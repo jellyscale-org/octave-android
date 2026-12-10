@@ -48,10 +48,11 @@ Octave for Android is the Android TV and Android phone app for jellyscale, built
 - Treat every document under `octave-docs: docs/proposals/` as undecided; never build on one as if approved.
 - Name the app, Android TV or Android phone, in every issue, plan and pull request.
 
-## Documents
+## Repository contents
 
-- Keep only durable instructions and guiding documents in this repository.
-- Put plans, decisions, findings, dependency checks and anything true only at one time in `octave-docs`, an issue or a pull request, never in this repository.
+- Keep only the code and the documentation needed to develop the application in this repository.
+- Never refer to a task, a task ID, a plan, a decision or a decision file anywhere in this repository: not in code, comments, tests, documents or file names.
+- Keep write-ups, plans, decisions and other context outside this repository, in `octave-docs`, an issue or a pull request.
 
 ## Decisions
 
@@ -166,6 +167,8 @@ Octave for Android is the Android TV and Android phone app for jellyscale, built
 ## Pull requests
 
 - Keep each pull request to one small slice; don't stack one on another that hasn't merged.
+- Scope each piece of work to one purpose.
+- Keep each pull request small enough for a person to review without undue effort; split any change that would demand more.
 - Never review your own change; have each change reviewed in a fresh context before it ships.
 - Fix critical, high and medium review findings in the same pull request.
 - Merge only with green CI.
