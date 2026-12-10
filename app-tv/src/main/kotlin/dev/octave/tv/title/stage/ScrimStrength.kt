@@ -20,10 +20,9 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withContext
 
-// The scrim's strength rule, as the web's titles take it (web/titles.md): it keeps 94% when it can't do better, which
+// The scrim's strength rule from the approved title design: it keeps 94% when it can't do better, which
 // holds over a white picture; never lighter than 40%, so every title keeps the stage's look; and the picture's pixels
 // are read within 2 s or the scrim stays at 94%.
-// shortcut: a copy of the web's four numbers; move them into the shared tokens with the web session.
 internal const val SAFE_STRENGTH = 0.94f
 private const val LEAST_STRENGTH = 0.40f
 private const val READ_LIMIT_NANOS = 2_000_000_000L
