@@ -18,6 +18,14 @@ Run from the repository root, with JDK 21 or later and the Android SDK found thr
 
 Each app's README has the rest.
 
+## Read next
+
+- [PRODUCT.md](PRODUCT.md): what Octave is
+- [DESIGN.md](DESIGN.md): the design philosophy every Octave app shares
+- [ARCHITECTURE.md](ARCHITECTURE.md): how this app is built
+- [AGENTS.md](AGENTS.md): how the work is done
+- [SECURITY.md](SECURITY.md): reporting a vulnerability
+
 ## License
 
 Octave is free software under the [GNU General Public License, version 3](LICENSE).
