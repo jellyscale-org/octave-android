@@ -14,3 +14,8 @@ android {
         minSdk = libs.versions.minSdk.get().toInt()
     }
 }
+
+dependencies {
+    testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.serialization.json)
+}

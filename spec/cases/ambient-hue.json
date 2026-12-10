@@ -1,4 +1,5 @@
 {
+  "$description": "Each picture is 24 by 36 sRGB pixels, row by row, and gives a hue bin from 0 to 23 or neutral; each name, for a title with no picture, gives floor(titleHue(name) / 15).",
   "width": 24,
   "height": 36,
   "pictures": [

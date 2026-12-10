@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 
-const here = (name) => new URL(name, import.meta.url);
+const here = (name) => new URL(`../spec/contract/${name}`, import.meta.url);
 const pinPath = here("source.json");
 const pin = JSON.parse(readFileSync(pinPath, "utf8"));
 const [commit = pin.commit] = process.argv.slice(2);

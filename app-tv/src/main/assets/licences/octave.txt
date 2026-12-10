@@ -5,4 +5,4 @@ Octave is distributed in the hope that it will be useful, but WITHOUT ANY WARRAN
 of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
 
 Its complete source code is available for each release from its release tag at
-https://github.com/jellyscale-org/octave. The license's text follows.
+https://github.com/jellyscale-org/octave-android. The license's text follows.

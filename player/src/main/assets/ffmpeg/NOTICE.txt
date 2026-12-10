@@ -9,7 +9,7 @@ the unmodified source https://ffmpeg.org/releases/ffmpeg-7.1.6.tar.xz
 
 They are linked statically into libffmpegJNI.so with Media3's FFmpeg wrapper (Apache License 2.0).
 The exact configure options and build script are in Octave's source code, under
-android/player/src/main/cpp/CMakeLists.txt. Octave's complete source code, under the GNU General Public
+player/src/main/cpp/CMakeLists.txt. Octave's complete source code, under the GNU General Public
 License version 3 or later, is available for each release from its release tag at
-https://github.com/jellyscale-org/octave, together with this FFmpeg source and the build script, so
+https://github.com/jellyscale-org/octave-android, together with this FFmpeg source and the build script, so
 the library can be changed, rebuilt and relinked.
