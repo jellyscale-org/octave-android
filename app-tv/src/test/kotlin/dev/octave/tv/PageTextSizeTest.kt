@@ -175,7 +175,7 @@ class PageTextSizeTest(private val textScale: Float) {
     }
 
     // From 115% text, with focus on the tabs or a card, only the title stays above them; the cards take the sizes the
-    // supplement gives them, and the tabs stay put as the season changes.
+    // design gives them, and the tabs stay put as the season changes.
     @Test
     fun withFocusOnTheSeasonsOnlyTheTitleStaysAboveThem() {
         compose.openSaltmarshRadio(large)

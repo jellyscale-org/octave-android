@@ -96,8 +96,8 @@ private fun markPlace(track: SubtitleTrack): Int = when {
 internal fun audioRows(state: PlayerState): List<TrackRow> =
     state.audioTracks.filter { it.supported }.map { TrackRow.Audio(it) }
 
-// What shows over the picture, where focus is, and how the remote moves it (screen 07 and the TV supplement's
-// player). `player` is the one open now, none while Octave is put away. `skipMs` is the skip step chosen in Settings,
+// What shows over the picture, where focus is, and how the remote moves it.
+// `player` is the one open now, none while Octave is put away. `skipMs` is the skip step chosen in Settings,
 // read at each press. `viewer` is the language the track names are shown in, and `unknownLanguage` the word a track with
 // neither a language nor a name shows.
 internal class PlayerControls(
@@ -123,7 +123,7 @@ internal class PlayerControls(
     var seekingTo by mutableStateOf<Long?>(null)
         private set
 
-    // "Resumed at" on the band, for a while after the start (screen 07, B1).
+    // "Resumed at" on the band, for a while after the start.
     var resumedAt by mutableStateOf(startedAtMs.takeIf { it > 0 })
 
     // Counts presses, so the band's five seconds start again at each.
@@ -208,7 +208,7 @@ internal class PlayerControls(
         hide()
     }
 
-    // A new player has opened. Back from being put away, it waits paused on the band (the TV supplement, P3);
+    // A new player has opened. Back from being put away, it waits paused on the band;
     // otherwise focus goes where what shows says, as the message it replaces held it.
     fun opened(opened: VideoPlayer, returning: Boolean) {
         player = opened

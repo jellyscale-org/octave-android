@@ -34,7 +34,7 @@ private const val VERSION_NOT_SERVED = "version-not-served"
 // Not a server reason: what the screen says when the sign-in itself failed, with the general words.
 private const val OCTAVE_FAILED = "octave.unknown-reason"
 
-// The TV's sign-in, one step at a time (screen 01 and the TV sign-in frames). `holdPresses` is called as one screen
+// The TV's sign-in, one step at a time. `holdPresses` is called as one screen
 // replaces another, so presses wait for its focus; `signedIn` once Home may open. `again` after the server ended the
 // TV's sign-in: Octave didn't restart, so the code screen doesn't say it did.
 internal class SignInModel(
@@ -80,8 +80,7 @@ internal class SignInModel(
         }
     }
 
-    // The address step, the kept address in the field to change: nothing is forgotten until a sign-in succeeds
-    // (screen 01, B20).
+    // The address step, the kept address in the field to change: nothing is forgotten until a sign-in succeeds.
     fun openAtAddress() {
         work = scope.launch {
             remembered.read()?.let(::usableServer)?.let { typed.setTextAndPlaceCursorAtEnd(it.shown) }
@@ -121,7 +120,7 @@ internal class SignInModel(
         restart(shown.server) { follow(shown.server) }
     }
 
-    // The address step, the address kept (screen 01, B20).
+    // The address step, the address kept.
     fun useAnotherServer() {
         work?.cancel()
         isFirstScreen = false
@@ -145,7 +144,7 @@ internal class SignInModel(
         ParsedAddress.PublicPlainHttp, ParsedAddress.Invalid -> null
     }
 
-    // Plain http is judged by where the name leads before anything is sent (screen 01, B5): the warning only when
+    // Plain http is judged by where the name leads before anything is sent: the warning only when
     // every address is at home.
     private fun judgePlain(server: Server) {
         show(Step.Connecting(server))

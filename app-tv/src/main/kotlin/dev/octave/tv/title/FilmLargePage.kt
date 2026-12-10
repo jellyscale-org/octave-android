@@ -49,7 +49,7 @@ import dev.octave.design.OctaveTokensTvDark as Tokens
 
 // From 130% text a title's page is the stage still: the words end `l` above its foot and grow upward, and once they
 // outgrow it they start `l` under the top safe edge and the stage grows to hold them. A lone poster's place gives way
-// as FP1 says. The page scrolls by whole items as focus moves, and nothing shows cut or outside the safe area.
+// as on the default page. The page scrolls by whole items as focus moves, and nothing shows cut or outside the safe area.
 @Composable
 internal fun FilmLargePage(state: FilmPageState) {
     val largest = LocalDensity.current.fontScale >= LARGEST_TEXT

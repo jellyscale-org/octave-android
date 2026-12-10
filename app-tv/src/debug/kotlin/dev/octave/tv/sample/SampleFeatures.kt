@@ -1,8 +1,8 @@
 package dev.octave.tv.sample
 
 // Sample features: a film's genres, age rating and people, which the pinned contract doesn't serve yet. Only the
-// debug build has this file; every other build has one that holds none, so a release build never shows them
-// (components.md, Sample mark). Every person is invented, and their headshots are generated (README).
+// debug build has this file; every other build has one that holds none, so a release build never shows them.
+// Every person is invented, and their headshots are generated (README).
 internal object SampleFeatures {
     fun film(title: String): SampleFilmExtras? = films[title]
 

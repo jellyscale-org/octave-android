@@ -29,8 +29,7 @@ import org.robolectric.annotation.GraphicsMode
 
 private const val MINUTE = 60_000L
 
-// Finish by on Films, written from screen 02's B14, the TV supplement's FB rules and voice.md's Tonight's time. The
-// evening is 21:40: the times offered are 22:30, 23:00, 23:30, 00:00 and 00:30.
+// Finish by on Films. The evening is 21:40: the times offered are 22:30, 23:00, 23:30, 00:00 and 00:30.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P)

@@ -15,7 +15,7 @@ import dev.octave.design.R as SharedR
 
 internal enum class Setting { Autoplay, SkipStep, Server, SignOut, ChangeServer, Version, Licences }
 
-// The groups, in screen 08's order, with only what the TV can offer today: Subtitles and audio waits for
+// The groups, in the design's order, with only what the TV can offer today: Subtitles and audio waits for
 // jellyscale's start languages, Home for its rows. Account shows only where the build signs in.
 internal enum class Group(@StringRes val heading: Int, val settings: List<Setting>) {
     Playback(SharedR.string.heading_playback, listOf(Setting.Autoplay, Setting.SkipStep)),
@@ -23,7 +23,7 @@ internal enum class Group(@StringRes val heading: Int, val settings: List<Settin
     About(SharedR.string.heading_about_octave, listOf(Setting.Version, Setting.Licences)),
 }
 
-// How deep the viewer is: the panel shows one level at a time (the TV supplement, ST2).
+// How deep the viewer is: the panel shows one level at a time.
 internal enum class Level { Groups, Settings, Choices, Licences, Text }
 
 private const val KEY_STEP = "step"
@@ -32,8 +32,8 @@ internal const val KEY_CANCEL = "cancel"
 
 private val SELECT = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
 
-// Where focus is in the Settings panel, and how the remote moves it (the TV supplement, ST1 to ST4; screen 08, B2,
-// B4, B9, B11 and B14). `holdPresses` makes presses wait for the next level's focus. `account` is null where the
+// Where focus is in the Settings panel, and how the remote moves it.
+// `holdPresses` makes presses wait for the next level's focus. `account` is null where the
 // build doesn't sign in.
 internal class SettingsState(
     private val store: PlaybackSettings,
@@ -60,7 +60,7 @@ internal class SettingsState(
     var levelsOpened by mutableIntStateOf(1)
         private set
 
-    // Sign out's question shows over the panel (the TV's shared screens, PM3).
+    // Sign out's question shows over the panel.
     var confirmingSignOut by mutableStateOf(false)
         private set
 

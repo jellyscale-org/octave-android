@@ -14,7 +14,7 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import dev.octave.design.OctaveTokensTvDark as Tokens
 
-// Above the default text size the plate takes its words' height and the grid starts `m` under its foot (LP6); where
+// Above the default text size the plate takes its words' height and the grid starts `m` under its foot; where
 // the focused row's captions would pass the safe area, its posters give way, to three quarters, before the note gives
 // lines back, to three, so that every caption in the row ends inside it.
 internal data class GridFit(val plateHeight: Int, val posterWidth: Int, val noteLines: Int)

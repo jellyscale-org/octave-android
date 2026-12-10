@@ -12,7 +12,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-// Where a plain http name leads (screen 01, B5): every address it resolves to on this device or the home network.
+// Where a plain http name leads: every address it resolves to on this device or the home network.
 class HomeNetworkTest {
     @After
     fun restore() {

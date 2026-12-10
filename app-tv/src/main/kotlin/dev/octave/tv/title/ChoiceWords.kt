@@ -47,7 +47,7 @@ private fun trackValues(known: SampleTracks?, kind: ChoiceKind): List<String> {
     return listOf(stringResource(SharedR.string.state_off)) + tracks.subtitles
 }
 
-// Automatic, the original with its picture, then each lighter step, heaviest first (the TV supplement, QU2).
+// Automatic, the original with its picture, then each lighter step, heaviest first.
 @Composable
 private fun qualityValues(qualities: SampleQualities): List<ChoiceValue> {
     val stepHelp = stringResource(SharedR.string.quality_step_help)

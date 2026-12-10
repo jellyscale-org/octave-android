@@ -40,7 +40,7 @@ internal const val FIRST_PEOPLE_ROW = 0
 // Which episode an episode's page is, for the line above its title.
 internal data class EpisodeOf(val show: String, val season: Int, val episode: Int)
 
-// A film's page, or an episode's laid out as one (the TV supplement, FP1 to FP13 and EP1 to EP3). `onMarked` hears
+// A film's page, or an episode's laid out as one. `onMarked` hears
 // the watched button change.
 internal class FilmPageState(
     val page: SampleFilmPage,
@@ -186,7 +186,7 @@ internal class FilmPageState(
     }
 
     // Resume, the watched button and More: on one row while they fit, else the round buttons on the line under
-    // Resume (FP2, FP6a). Down from them reaches the first choice; below the choices, Cast and crew.
+    // Resume. Down from them reaches the first choice; below the choices, Cast and crew.
     private fun pressOnButton(button: FilmButton, key: Key) {
         // On its own line, Resume has nothing beside it: Right and Left keep focus where it is.
         if (button == FilmButton.Primary && actionsSplit) {

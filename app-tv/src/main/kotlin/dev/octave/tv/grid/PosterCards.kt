@@ -54,7 +54,7 @@ private fun Poster(title: SampleTitle, width: Dp, focused: Boolean, showTitle: (
 
 // A card in the grid: the poster, the viewer's place where they have one, then its caption. `showWords` is false
 // where the words would be cut. Select opens the title's page. Above the default text size the poster takes the width
-// that keeps the row's captions in the safe area (LP6).
+// that keeps the row's captions in the safe area.
 @Composable
 internal fun PosterCard(
     title: SampleTitle,

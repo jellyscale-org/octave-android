@@ -126,7 +126,7 @@ fun TopBar(
         horizontalArrangement = Arrangement.spacedBy(TABS_APART),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // No wordmark: the bar starts with the Home tab at the left safe edge (the TV supplement's N8).
+        // No wordmark: the bar starts with the Home tab at the left safe edge.
         Tab.entries.forEach { tab ->
             TopBarTab(
                 label = stringResource(tab.label),

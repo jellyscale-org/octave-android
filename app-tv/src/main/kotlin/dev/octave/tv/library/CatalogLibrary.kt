@@ -103,8 +103,8 @@ internal class CatalogLibrary(
     override fun pictures(assets: AssetManager): PictureSource = posters
 }
 
-// Continue watching that failed holds its row's place with the reason, the other rows working (screen 05, A row
-// fails). Not where the server says to sign in, which ends what Home shows, or where no other row has cards: then
+// Continue watching that failed holds its row's place with the reason, the other rows working.
+// Not where the server says to sign in, which ends what Home shows, or where no other row has cards: then
 // Home fails as a whole.
 private fun failedRow(problem: Loaded.Problem, others: SampleRow?): SampleRow? {
     if (problem.action == Action.SIGN_IN || others == null) return null

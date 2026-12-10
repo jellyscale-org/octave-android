@@ -8,7 +8,7 @@ import com.google.zxing.common.BitMatrix
 import dev.octave.session.ParsedAddress
 import dev.octave.session.ServerAddress
 
-// Octave tries a server that doesn't answer again this often (screen 01, B4).
+// Octave tries a server that doesn't answer again this often.
 internal const val RETRY_SECONDS = 15
 
 internal class Server(val address: ServerAddress) {
@@ -66,7 +66,7 @@ internal sealed interface Step {
     data object SignedIn : Step
 }
 
-// The approval page is linked only where the server's own address could be (screen 01, B5): https, or plain http
+// The approval page is linked only where the server's own address could be: https, or plain http
 // whose every resolved address is at home. The link must also make a QR code a camera can read.
 internal suspend fun approvalFor(waiting: SignInState.Waiting): Approval {
     val page = when (val parsed = ServerAddress.parse(waiting.approveAt)) {

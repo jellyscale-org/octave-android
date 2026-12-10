@@ -36,9 +36,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-// A show's page with the remote, written from the TV supplement's show page (browse.md, SP1 to SP13) and screen 03,
-// on the evening the Finish by tests are set in: 21:40. The viewer is 22 minutes from the end of Season 2's fourth
-// episode; the fifth runs 54 minutes and the sixth 51.
+// A show's page with the remote, on the evening the Finish by tests are set in: 21:40. The viewer is 22 minutes
+// from the end of Season 2's fourth episode; the fifth runs 54 minutes and the sixth 51.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P)
@@ -72,7 +71,7 @@ class ShowPageTest {
         compose.onNode(hasText("Episode 1, 51 min, Watched")).assertExists()
     }
 
-    // The stage's keys (the TV supplement, SP6 to SP9): Up reaches the note's More; the action and the watched button
+    // The stage's keys: Up reaches the note's More; the action and the watched button
     // share a row; Down from either reaches the first choice; the choices run Left and Right; Up from them returns to
     // the action. The show's More would hold nothing the server can carry out yet, so it isn't there.
     @Test
@@ -112,8 +111,8 @@ class ShowPageTest {
         assertEquals(RESUME, compose.focusedName())
     }
 
-    // Down from the choices reaches the open season's tab and moves the page up (SP9); Down again its card at the
-    // viewer's place (SP10). Left and Right run along the cards, the row scrolling to keep the focused one whole
+    // Down from the choices reaches the open season's tab and moves the page up; Down again its card at the
+    // viewer's place. Left and Right run along the cards, the row scrolling to keep the focused one whole
     // inside the safe area, and stop at its ends; Up returns to the tab, and Up again to the first choice, the page
     // moving back.
     @Test
@@ -154,7 +153,7 @@ class ShowPageTest {
     }
 
     // Left and Right along the tabs move focus at once and stop at the ends; the cards follow once focus rests
-    // (SP11). The action keeps naming its episode whichever season is open (SP3). Down enters the season shown at
+    //. The action keeps naming its episode whichever season is open. Down enters the season shown at
     // its first episode; Up returns to its tab.
     @Test
     fun theTabsShowEachSeasonOnceFocusRests() {
@@ -179,7 +178,7 @@ class ShowPageTest {
         compose.assertFocused("Season 1")
     }
 
-    // Moved up, the title's top is at the top safe edge (SP1) whichever season is open: neither it nor the tabs move
+    // Moved up, the title's top is at the top safe edge whichever season is open: neither it nor the tabs move
     // as another season shows, its cards fewer or shorter.
     @Test
     fun theTitleAndTabsStayPutAsTheSeasonChanges() {
@@ -231,7 +230,7 @@ class ShowPageTest {
         compose.card("Season 1").assertIsSelected()
     }
 
-    // Back from a card or a tab returns to the action, the page moving back (SP10, SP10a); Back from the action
+    // Back from a card or a tab returns to the action, the page moving back; Back from the action
     // leaves the page.
     @Test
     fun backReturnsToTheActionThenLeaves() {
@@ -411,7 +410,7 @@ class ShowPageTest {
 
     // At the largest text the tabs and the cards take the page with only the title above them: Down from the choices
     // moves up to the open season's tab, then to its card at the viewer's place; Up returns to the tab and then to the
-    // first choice, the words coming back (SP13).
+    // first choice, the words coming back.
     @Test
     @Config(fontScale = 2f)
     fun atTheLargestTextTheCardsTakeThePageWithOnlyTheTitleAboveThem() {

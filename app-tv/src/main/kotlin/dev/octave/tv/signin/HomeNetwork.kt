@@ -8,7 +8,7 @@ import java.net.InetAddress
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// Where a plain http address's name leads (screen 01, B5): Octave judges the addresses the name resolves to before
+// Where a plain http address's name leads: Octave judges the addresses the name resolves to before
 // sending anything.
 internal enum class Reach { Home, NotHome, Unresolved }
 

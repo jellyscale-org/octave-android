@@ -26,7 +26,7 @@ import dev.octave.tv.ui.theme.OctaveType
 import dev.octave.tv.ui.theme.tvDp
 import dev.octave.design.OctaveTokensTvDark as Tokens
 
-// A row the server couldn't give (screen 05, A row fails): its heading, then in its place the reason's words and one
+// A row the server couldn't give: its heading, then in its place the reason's words and one
 // button, as a list's message has: Try again asks once more; OK leaves the words to be read. Up and Down leave it for
 // the rows around it, and Left and Right go nowhere.
 @Composable

@@ -36,7 +36,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-// The actions by measured width (FP2, FP6a): on one row while Resume, the watched button and More fit the words'
+// The actions by measured width: on one row while Resume, the watched button and More fit the words'
 // column, else the round buttons on the line under Resume, where Right and Left from Resume stay on their own line.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

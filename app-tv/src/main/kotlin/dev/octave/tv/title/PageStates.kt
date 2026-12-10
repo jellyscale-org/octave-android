@@ -23,7 +23,7 @@ private val pageInsets = Modifier
     .fillMaxSize()
     .padding(horizontal = Tokens.sysSpaceInsetX.tvDp, vertical = Tokens.sysSpaceInsetY.tvDp)
 
-// Loading (screen 04, B10): the title from the card at once, then the picture's place in the placeholder tone.
+// Loading: the title from the card at once, then the picture's place in the placeholder tone.
 @Composable
 internal fun LoadingTitle(state: LoadingPage) {
     Column(pageInsets, verticalArrangement = Arrangement.spacedBy(Tokens.sysSpaceL.tvDp)) {
@@ -32,7 +32,7 @@ internal fun LoadingTitle(state: LoadingPage) {
     }
 }
 
-// A refusal as a screen (screen 04, B11), its button following the refusal's action: Try again asks again; OK and
+// A refusal as a screen, its button following the refusal's action: Try again asks again; OK and
 // Back close the page.
 @Composable
 internal fun MessageTitle(state: MessagePage, onRetry: () -> Unit, onBack: () -> Unit) {

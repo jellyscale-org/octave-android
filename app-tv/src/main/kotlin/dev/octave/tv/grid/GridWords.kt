@@ -67,7 +67,7 @@ internal fun countWords(grid: GridState): String {
     return sharedWords(SharedR.string.filter_of_total, "shown" to grid.shown.size, "total" to total)
 }
 
-// The summary line heading the plate's words while focus is in the grid (LP2): the filters in use, the count and the
+// The summary line heading the plate's words while focus is in the grid: the filters in use, the count and the
 // order. After a letter switched the order, it says so until the next change.
 @Composable
 internal fun summaryLine(grid: GridState): String {

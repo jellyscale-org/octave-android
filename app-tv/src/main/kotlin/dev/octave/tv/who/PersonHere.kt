@@ -50,7 +50,7 @@ import dev.octave.tv.ui.theme.tvDp
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 
-// Who's watching? with the person signed in on this TV (screen 09, B1, B2 and B15; the TV's shared screens, W1 to W4):
+// Who's watching? with the person signed in on this TV:
 // every start after the first approval opens here, even with one person, and shows nothing of their library until
 // they are chosen. Their tile has focus; Select opens their Home. Back is the system's: it leaves Octave.
 // shortcut: one person, named "This account", with no Options, menu or Add a person beside them: jellyscale names no
@@ -138,7 +138,7 @@ private fun Person(requester: FocusRequester, size: DpSize, onChoose: () -> Unit
 
 // The remote's Select on the person: a press chooses them as Select comes up. Holding Select is the press that opens a
 // name's menu, which this TV doesn't have yet, so a hold chooses nothing, the rest of the hold included; it must never
-// open anyone's Home (screen 09, B14).
+// open anyone's Home.
 private class SelectPress(private val onChoose: () -> Unit) {
     private var down = false
     private var held = false

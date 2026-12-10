@@ -37,8 +37,8 @@ private const val UNUSABLE =
 private const val PLAIN_REFUSED =
     "Plain http works only on this device or your home network. Ask whoever runs the server for its https address."
 
-// Signing the TV in with the remote, written from screen 01 and the approved TV sign-in frames, with their keys,
-// focus and Back, and the rules the sign-in design's review added.
+// Signing the TV in with the remote, written from the approved sign-in design, with its keys,
+// focus and Back.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P, application = SignInApp::class)
@@ -183,7 +183,7 @@ class SignInTest {
         assertEquals(0, server.checks.get())
     }
 
-    // Judged by where the name leads (screen 01, B5): every address must be at home, before anything is sent.
+    // Judged by where the name leads: every address must be at home, before anything is sent.
     @Test
     fun aHomeNameThatLeadsAnywhereElseIsRefused() {
         listOf(arrayOf("203.0.113.5"), arrayOf("192.168.1.20", "203.0.113.5")).forEach { addresses ->

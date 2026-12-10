@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.filterNotNull
 // A menu beside a show's choice, in canvas pixels: as wide as a film's.
 private const val MENU_WIDTH = 616
 
-// A show's page (the TV supplement, SP1 to SP13): the stage, the seasons and their episodes. An episode's page opens
+// A show's page: the stage, the seasons and their episodes. An episode's page opens
 // over it.
 @Composable
 internal fun ShowPage(state: ShowPageState) {

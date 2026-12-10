@@ -2,8 +2,8 @@ package dev.octave.tv
 
 import android.view.KeyEvent
 
-// What a viewer expects to have focus in the player. Written from screen 07 (B2 to B6, B12, B16) and the TV
-// supplement's player (P5, P6, P10), with its own copy of the debug build's test film's tracks: it shares nothing
+// What a viewer expects to have focus in the player. Written from the intended behaviour, with its own
+// copy of the debug build's test film's tracks: it shares nothing
 // with the app. Sizes are in dp.
 private const val CONTROL = 36
 

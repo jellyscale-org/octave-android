@@ -68,12 +68,12 @@ internal fun Octave(opened: Opening?, open: suspend () -> Opening) {
 }
 
 // Where the build signs in, Octave starts on Who's watching?: with a sign-in held, on the person, whose Home opens once
-// chosen; a sign-in just approved opens Home (screen 09, B1 and B11). With a server kept and nobody signed in, it
-// starts on Who's watching? with nobody, whose Add a person opens the code screen (screen 09, N1 to N10); with none
+// chosen; a sign-in just approved opens Home. With a server kept and nobody signed in, it
+// starts on Who's watching? with nobody, whose Add a person opens the code screen; with none
 // kept, on the address step. Once the server ends the TV's sign-in, the app gives way to the signed-out screen, and
-// from there to sign-in again (the TV supplement, E6 and E7). Signing out in Settings forgets the sign-in and returns to
-// Who's watching? with nobody (screen 08, B9; screen 09, N7); Use another server opens the address step and forgets
-// nothing until a new sign-in succeeds (screen 08, B11).
+// from there to sign-in again. Signing out in Settings forgets the sign-in and returns to
+// Who's watching? with nobody; Use another server opens the address step and forgets
+// nothing until a new sign-in succeeds.
 @Composable
 internal fun Octave(library: Library, signIn: TvSignIn?, signedIn: Boolean = false, account: Account? = null) {
     if (signIn == null) {
@@ -81,7 +81,7 @@ internal fun Octave(library: Library, signIn: TvSignIn?, signedIn: Boolean = fal
         return
     }
     var stage by rememberSaveable { mutableStateOf(if (signedIn) Stage.Choosing else Stage.Nobody) }
-    // A build that can't keep a sign-in says so after a restart (the TV's sign-in, SI5).
+    // A build that can't keep a sign-in says so after a restart.
     var notice by rememberSaveable { mutableStateOf(NobodyNotice.Restarted.takeUnless { signIn.keepsSignIn }) }
     val gate = LocalKeyGate.current
 
@@ -105,7 +105,7 @@ internal fun Octave(library: Library, signIn: TvSignIn?, signedIn: Boolean = fal
         moveTo(Stage.Nobody)
     }
 
-    // The code screen shows no notice, and coming back from it shows none (N6).
+    // The code screen shows no notice, and coming back from it shows none.
     fun addPerson() {
         notice = null
         moveTo(Stage.AddingPerson)
@@ -132,8 +132,8 @@ internal fun hasSignInEnded(lists: LibraryLists, page: TitlePageState?): Boolean
     return answers.any { it is Loaded.Problem && it.action == Action.SIGN_IN }
 }
 
-// The reason's words as a screen, Sign in focused (E6). Back is the system's: it leaves Octave (E9).
-// shortcut: a TV holds one person, so Back leaves Octave; Who's watching? comes first once a TV holds several (E8).
+// The reason's words as a screen, Sign in focused. Back is the system's: it leaves Octave.
+// shortcut: a TV holds one person, so Back leaves Octave; Who's watching? comes first once a TV holds several.
 @Composable
 private fun SignedOutScreen(onSignIn: () -> Unit) {
     val button = remember { FocusRequester() }

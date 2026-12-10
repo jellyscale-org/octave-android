@@ -13,7 +13,7 @@ private val accountWork = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
 // The account this TV is signed in with, for Settings' Account group: the server's address, signing out, and ending
 // the sign-in a new server's sign-in replaces. A TV holds one person; the latest sign-in is theirs. `forgetChoices`
-// forgets what is that person's own on this TV (screen 09, B12).
+// forgets what is that person's own on this TV.
 internal class Account(private val signIns: SignIns, private val forgetChoices: suspend () -> Unit) {
     // The address of the server signed in to, as the sign-in screens show it; null while none is held.
     val address: String? get() = signIns.signedIn.value.lastOrNull()?.let { shownAddress(it.server) }
@@ -26,7 +26,7 @@ internal class Account(private val signIns: SignIns, private val forgetChoices: 
         signIns.signedIn.value.forEach { it.signOut() }
     }
 
-    // Once a sign-in to another server succeeds, the one before it ends (screen 01, B20).
+    // Once a sign-in to another server succeeds, the one before it ends.
     fun endAllButLatest(): Job = signIns.endAllButLatest()
 }
 

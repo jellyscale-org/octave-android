@@ -29,9 +29,9 @@ import okhttp3.OkHttpClient
 private const val TICK_MS = 1_000L
 
 // A title's own film from the signed-in server, as the Playback library says it plays: its link loaded into the
-// player, and reports as the binding gate asks (screen 07, B17). The library is asked about once a second while
+// player, and reports as the binding gate asks. The library is asked about once a second while
 // Octave is in front whether a report is due; it reports at once when the viewer pauses, plays or moves, when Octave
-// is put away (P3) and when it comes back; and a last time as the viewer leaves, before the playback ends.
+// is put away and when it comes back; and a last time as the viewer leaves, before the playback ends.
 internal class ServerFeed(
     private val request: PlayRequest,
     source: PlaySource.Server,
@@ -110,7 +110,7 @@ internal class ServerFeed(
     private fun play(state: PlaybackState.Playing) {
         val reader = client ?: return
         val started = state.playback
-        // "Resumed at" only as the film first starts (screen 07, B1).
+        // "Resumed at" only as the film first starts.
         if (!begun) {
             controls.resumedAt = started.playerStartMs.takeIf { it > 0 }
             controls.positionMs = started.playerStartMs

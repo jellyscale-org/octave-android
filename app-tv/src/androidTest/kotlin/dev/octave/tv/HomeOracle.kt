@@ -2,8 +2,8 @@ package dev.octave.tv
 
 import android.view.KeyEvent
 
-// What a viewer expects to have focus, on Home and through the top bar. Written from the intended behaviour (screen 05 and the TV
-// supplement's top bar rules) with its own copy of the names and sizes: it shares nothing with the app.
+// What a viewer expects to have focus, on Home and through the top bar. Written from the intended behaviour, with its own
+// copy of the names and sizes: it shares nothing with the app.
 internal sealed interface Expected {
     val name: String
 

@@ -27,8 +27,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-// The letter index, written from screen 02's B5, B18 and accessibility rules and the TV supplement's F5 and F6. The
-// TV has no Jump to a letter button: Right from the end of a row is the way in.
+// The letter index. The TV has no Jump to a letter button: Right from the end of a row is the way in.
 // Films has titles under every letter but A, D, F, X and Z; the one title in another script files under #.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

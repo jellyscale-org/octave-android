@@ -346,7 +346,7 @@ internal class GridState(
         private const val TIMES_IN_SHEET = 7
 
         // shortcut: the order and filters are kept while Octave is open, as saved screen state, not on the device
-        // across a restart as screen 02 asks; store them once a server's lists replace the sample.
+        // across a restart as the design asks; store them once a server's lists replace the sample.
         fun saver(collection: Collection, titles: List<SampleTitle>, tonight: Tonight): Saver<GridState, List<Int>> = Saver(
             save = { grid ->
                 listOf(grid.place, grid.sort.ordinal) + Toggle.entries.map { if (it in grid.toggles) 1 else 0 }

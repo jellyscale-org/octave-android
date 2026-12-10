@@ -2,8 +2,8 @@ package dev.octave.tv
 
 import android.view.KeyEvent
 
-// What a viewer expects to have focus on Films and Shows. Written from the intended behaviour (screen 02 and the TV
-// supplement's focus rules) with its own copy of the titles, what has been watched, the orders and the sizes: it
+// What a viewer expects to have focus on Films and Shows. Written from the intended behaviour, with its own
+// copy of the titles, what has been watched, the orders and the sizes: it
 // shares nothing with the app. The gate never chooses a time in Finish by: when a title ends depends on the clock.
 private const val COLUMNS = 7
 

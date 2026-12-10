@@ -43,7 +43,7 @@ import dev.octave.tv.ui.theme.tvDp
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 
-// About and the episode menu are wider than Settings' third of the screen (the TV supplement, FP8 and SP12).
+// About and the episode menu are wider than Settings' third of the screen.
 internal const val WIDE_SHEET = 704
 
 private val ACTION_PADDING_X = 20.tvDp

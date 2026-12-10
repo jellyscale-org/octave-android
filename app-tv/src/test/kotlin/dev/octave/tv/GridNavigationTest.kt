@@ -30,8 +30,7 @@ import org.robolectric.annotation.GraphicsMode
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.tv.home.CAPTION_TAG
 
-// What a viewer with a remote sees on Films and Shows, written from octave-docs: docs/design/screens/02-films-and-shows.md
-// and the TV supplement's focus rules.
+// What a viewer with a remote sees on Films and Shows.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P)
@@ -156,8 +155,7 @@ class GridNavigationTest {
     }
 
     // The grid keeps one whole row in view, with the next row's pictures starting below its captions and showing
-    // no words. LP4 asks for rows `l` apart and for the next row not to peek; those contradict at the default text
-    // size, and octave-docs#42 proposes the wording this holds to.
+    // no words.
     @Test
     fun theGridScrollsAWholeRowAtATimeAndTheRowBelowShowsNoWords() {
         compose.openFilms()

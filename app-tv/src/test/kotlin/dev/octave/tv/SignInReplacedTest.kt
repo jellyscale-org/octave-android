@@ -23,7 +23,7 @@ import org.robolectric.annotation.Config
 
 private const val WAIT_MS = 10_000L
 
-// A TV holds one person. Use another server saves the new sign-in before the one it replaces ends (screen 08, B11), so
+// A TV holds one person. Use another server saves the new sign-in before the one it replaces ends, so
 // Octave stopping in between keeps both; the next start ends the former, here and on its server.
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])

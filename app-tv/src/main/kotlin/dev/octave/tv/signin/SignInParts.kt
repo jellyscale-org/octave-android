@@ -127,7 +127,7 @@ internal fun Question(text: String, modifier: Modifier = Modifier, live: Boolean
     )
 }
 
-// The server's address beneath its heading (screen 01, B6).
+// The server's address beneath its heading.
 @Composable
 internal fun AddressLine(text: String) {
     OctaveText(text, OctaveType.body, Modifier.padding(top = 14.tvDp), color = OctaveColors.textSecondary)

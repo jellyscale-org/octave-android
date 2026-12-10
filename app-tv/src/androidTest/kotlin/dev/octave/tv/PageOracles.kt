@@ -2,9 +2,8 @@ package dev.octave.tv
 
 import android.view.KeyEvent
 
-// What a viewer expects to have focus on a film's or a show's page. Written from the intended behaviour (the TV
-// supplement's film page FP1 to FP13, show page SP1 to SP13 and episode page EP1 to EP3) with its own copy of the
-// pages the gate opens: it shares nothing with the app. Sizes are in dp.
+// What a viewer expects to have focus on a film's or a show's page. Written from the intended behaviour, with its own copy
+// of the pages the gate opens: it shares nothing with the app. Sizes are in dp.
 internal const val PAGE_BUTTON_HEIGHT = 36
 
 // Resume or Play, the play button: 96 px tall with one block of words.

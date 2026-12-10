@@ -18,7 +18,7 @@ private val BUTTONS_GAP = 16.tvDp
 
 // Resume (or Play), the play button carrying the place, then the watched button and More, on one row while they fit
 // the words' column; where they would pass it, by measured width, the round buttons take the line under Resume,
-// decided once at layout (FP2, FP6a). Focus is the ring; nothing moves along the row.
+// decided once at layout. Focus is the ring; nothing moves along the row.
 @Composable
 internal fun StageActions(state: FilmPageState, modifier: Modifier = Modifier) {
     Layout(

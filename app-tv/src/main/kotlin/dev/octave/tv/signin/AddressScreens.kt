@@ -56,7 +56,7 @@ private val FIELD_GAP = 36.tvDp
 private val FIELD_TEXT = OctaveType.body.copy(fontSize = 16.sp)
 private val SELECT_KEYS = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
 
-// "Where is your server?" (screen 01, B1, B2 and B5): the field has focus; Select on it opens the system keyboard,
+// "Where is your server?": the field has focus; Select on it opens the system keyboard,
 // whose own action key continues; Down reaches Continue. A refused address is said under the field, which keeps focus.
 @Composable
 internal fun AddressStep(model: SignInModel, step: Step.Address, opening: FocusRequester) {
@@ -111,7 +111,7 @@ internal fun ConnectingStep(step: Step.Connecting, opening: FocusRequester) {
     )
 }
 
-// No answer (screen 01, B4): Try again has focus; Octave asks again every 15 seconds while this shows.
+// No answer: Try again has focus; Octave asks again every 15 seconds while this shows.
 @Composable
 internal fun CantReachStep(model: SignInModel, step: Step.CantReach, opening: FocusRequester) {
     val change = remember { FocusRequester() }
@@ -156,7 +156,7 @@ private fun retryWords(secondsLeft: Int): String {
     return sharedWords(SharedR.string.sign_in_retry_in, "wait" to wait)
 }
 
-// A plain http address on this device or the home network (screen 01, B5): the warning, Cancel has focus.
+// A plain http address on this device or the home network: the warning, Cancel has focus.
 @Composable
 internal fun PlainWarningStep(model: SignInModel, step: Step.PlainWarning, opening: FocusRequester) {
     val carryOn = remember { FocusRequester() }

@@ -117,7 +117,7 @@ private fun codeWords(step: Step.Code): CodeWords {
     )
 }
 
-// The TV's code (screen 01, B7 and B8): the steps on the left, the code and its QR code on the right, New code focused.
+// The TV's code: the steps on the left, the code and its QR code on the right, New code focused.
 // A new code replaces the old in place, read once, and focus stays.
 @Composable
 internal fun CodeStep(model: SignInModel, step: Step.Code, focus: CodeFocus) {

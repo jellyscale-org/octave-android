@@ -64,7 +64,7 @@ import kotlin.math.roundToInt
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 
-// A show's page (the TV supplement, SP1 to SP13): the stage, its words at its foot as a film's, then the season tabs
+// A show's page: the stage, its words at its foot as a film's, then the season tabs
 // and the open season's cards. Above the default text size the cards grow with the text, and with focus on the tabs or
 // the cards only the title stays above them: the page is the title, the tabs and the row, whole inside the safe area.
 @Composable
@@ -125,7 +125,7 @@ internal fun ShowStage(state: ShowPageState) {
 }
 
 // Above the default text size, with focus on the tabs or the cards: the title at the top safe edge, the tabs a step
-// under it, the open season's cards a step under them, and the row scrolling by whole cards (SP13).
+// under it, the open season's cards a step under them, and the row scrolling by whole cards.
 @Composable
 private fun ShowPickedUp(state: ShowPageState) {
     var words by remember { mutableStateOf(STAGE_WORDS_UNPLACED) }
@@ -367,7 +367,7 @@ private fun Episodes(state: ShowPageState, stageHeight: Int, onFoot: (Int) -> Un
     }
 }
 
-// Below the stage the row is a peek at the screen's foot, cut there as a row is (RC1): its pictures, no words, until
+// Below the stage the row is a peek at the screen's foot, cut there as a row is: its pictures, no words, until
 // focus takes it and the page moves up for it.
 @Composable
 private fun EpisodePeek(state: ShowPageState, modifier: Modifier) {

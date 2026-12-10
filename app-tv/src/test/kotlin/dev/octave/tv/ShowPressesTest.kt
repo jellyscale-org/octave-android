@@ -23,7 +23,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-// The TV supplement's press counts for a show's page (browse.md, after SP13): from Resume, with Season 2 open at
+// The design's press counts for a show's page: from Resume, with Season 2 open at
 // episode 4, every count including the final Select. The counts through the episode menu are in EpisodeMenuTest.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

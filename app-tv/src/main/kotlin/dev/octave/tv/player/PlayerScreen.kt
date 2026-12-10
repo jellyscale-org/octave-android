@@ -90,7 +90,7 @@ private val PLAYER_KEYS = setOf(
     Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause, Key.MediaRewind, Key.MediaFastForward, Key.MediaPrevious,
 )
 
-// A film playing over the whole screen (screen 07 and the TV supplement's player). The player is made when Octave
+// A film playing over the whole screen. The player is made when Octave
 // is in front and released when it is put away, the screen goes off or the viewer leaves; Back reaches the player
 // through `back`, from the app's one Back handler. A film from the server is reported to it (ServerFilm.kt).
 //
@@ -118,7 +118,7 @@ internal fun PlayerScreen(
     OpeningFocus(controls)
     SideEffect { surface.keepScreenOn = controls.keepsScreenOn }
     LaunchedEffect(controls.state.phase) {
-        // The end of a film returns to its page (screen 07, B15).
+        // The end of a film returns to its page.
         if (controls.state.phase == PlayerPhase.ENDED) leave()
     }
 
