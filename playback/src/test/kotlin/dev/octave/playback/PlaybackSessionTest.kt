@@ -1,0 +1,420 @@
+package dev.octave.playback
+
+import dev.octave.contract.Action
+import dev.octave.contract.AudioCapability
+import dev.octave.contract.DeviceStatement
+import dev.octave.contract.DeviceStatementFile
+import dev.octave.session.ParsedAddress
+import dev.octave.session.ServerAddress
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+private const val secret = "q3J8vX0bF2kT9mN4wZ7cH1sL6pR5yE8uA0dG3jK2nB4"
+
+// Published playbacks the TV does not play yet: it asks only for a whole file and does not handle an HLS stream.
+private val notHandledYet = setOf("hls")
+
+class PlaybackSessionTest {
+    private val clock = FakeClock()
+    private val server = FakeServer(clock)
+    private val states = mutableListOf<PlaybackState>()
+    private val address = (ServerAddress.parse("https://films.example") as ParsedAddress.Ready).address
+    private val device = DeviceStatement(
+        audio = listOf(AudioCapability("aac", 2)),
+        delivery = listOf("file"),
+        file = DeviceStatementFile(choosesAudio = true, containers = listOf("mkv")),
+    )
+
+    private fun session(target: PlaybackTarget = PlaybackTarget("film")) =
+        PlaybackSession(server, address, clock, target, { device }, { states.add(it) })
+
+    // The caller ticks once a second with where the player is.
+    private fun passSeconds(session: PlaybackSession, count: Int, point: () -> PlayerPoint) {
+        repeat(count) {
+            clock.now += 1_000
+            session.tick(point())
+        }
+    }
+
+    private fun playing(index: Int = states.lastIndex) = states[index] as PlaybackState.Playing
+
+    @Test
+    fun playAsksForTheVersionFromThePlaceAndThePlayerGetsTheLinkAtTheServersAddress() {
+        session(PlaybackTarget("film", versionId = "chosen", startMs = 2_712_000)).start()
+
+        val request = server.startRequests.single()
+        assertEquals("film", request.getValue("titleId").jsonPrimitive.content)
+        assertEquals("chosen", request.getValue("versionId").jsonPrimitive.content)
+        assertEquals(2_712_000, request.getValue("startMs").jsonPrimitive.int)
+        assertEquals(listOf(JsonPrimitive("file")), request.getValue("device").jsonObject.getValue("delivery").jsonArray)
+        val started = playing().playback
+        assertEquals("https://films.example/api/stream/v1/playbacks/$secret/film.mkv", started.link.url)
+        assertEquals(2_712_000L, started.playerStartMs)
+        assertEquals("7d2a4f10-5c3e-4b9a-8f61-0e2d3c4b5a69", started.versionId)
+        assertEquals("not-ready", started.chosen?.because)
+        assertFalse(playing().startPaused)
+    }
+
+    @Test
+    fun withNoPlaceOrVersionTheServerChooses() {
+        session().start()
+
+        val request = server.startRequests.single()
+        assertNull(request["startMs"])
+        assertNull(request["versionId"])
+    }
+
+    @Test
+    fun aPlaybackIsReportedEvery10SecondsPlayingAnd30SecondsPausedWithItsPlace() {
+        val session = session()
+        session.start()
+        var positionMs = 0L
+        passSeconds(session, 30) {
+            positionMs += 1_000
+            PlayerPoint(positionMs, paused = false)
+        }
+        passSeconds(session, 90) { PlayerPoint(positionMs, paused = true) }
+
+        assertEquals(listOf(10_000L, 20_000L, 30_000L, 60_000L, 90_000L, 120_000L), server.reportCalls.map { it.atMs })
+        assertTrue(server.reportCalls.all { it.path == "/api/v1/playbacks/p1/reports" })
+        val bodies = server.reportBodies
+        assertEquals(listOf(10_000, 20_000, 30_000, 30_000), bodies.take(4).map { it.getValue("positionMs").jsonPrimitive.int })
+        assertEquals(listOf(false, false, false, true, true, true), bodies.map { it.getValue("paused").jsonPrimitive.content.toBoolean() })
+    }
+
+    @Test
+    fun pausingReportsAtOnce() {
+        val session = session()
+        session.start()
+        clock.now = 3_000
+        session.changed(PlayerPoint(3_000, paused = true))
+
+        assertEquals(listOf(3_000L), server.reportCalls.map { it.atMs })
+        passSeconds(session, 30) { PlayerPoint(3_000, paused = true) }
+        assertEquals(listOf(3_000L, 33_000L), server.reportCalls.map { it.atMs })
+    }
+
+    @Test
+    fun aPlaybackTheServerEndedPlaysAgainFromTheViewersPlaceWithTheSameVersion() {
+        server.reportAnswer = { count ->
+            if (count == 0) FakeServer.refusal(reportsContract, "post", "410", "playback-ended") else ServerAnswer.Answer(204, "")
+        }
+        val session = session()
+        session.start()
+        passSeconds(session, 10) { PlayerPoint(42_500, paused = false) }
+
+        assertEquals(listOf("p1"), server.ended)
+        val again = server.startRequests[1]
+        assertEquals(42_500, again.getValue("startMs").jsonPrimitive.int)
+        assertEquals("7d2a4f10-5c3e-4b9a-8f61-0e2d3c4b5a69", again.getValue("versionId").jsonPrimitive.content)
+        // Nothing is said: the viewer sees only the film carry on from the new link.
+        assertEquals(2, states.size)
+        assertEquals(42_500L, playing(1).playback.playerStartMs)
+        passSeconds(session, 10) { PlayerPoint(52_500, paused = false) }
+        assertEquals("/api/v1/playbacks/p2/reports", server.reportCalls.last().path)
+    }
+
+    @Test
+    fun aPlaybackTheServerKeepsEndingBeforeItIsSteadyPlaysAgainTwiceThenSaysWhy() {
+        server.reportAnswer = { FakeServer.refusal(reportsContract, "post", "410", "playback-ended") }
+        val session = session()
+        session.start()
+        passSeconds(session, 60) { PlayerPoint(1_000, paused = false) }
+
+        assertEquals(3, server.startRequests.size)
+        assertEquals(PlaybackState.Refused("playback-ended", Action.PLAY_AGAIN), states.last())
+
+        // Try again is the viewer's own: it starts afresh.
+        session.retry(paused = false)
+        assertEquals(4, server.startRequests.size)
+        assertEquals(PlaybackState.Starting, states[states.lastIndex - 1])
+    }
+
+    @Test
+    fun aSteadyPlaybackPlaysAgainEachTimeTheServerEndsIt() {
+        val ended = FakeServer.refusal(reportsContract, "post", "410", "playback-ended")
+        // Each playback is taken three times, the last 30 s after it started, then ended.
+        server.reportAnswer = { count -> if (count % 4 == 3) ended else ServerAnswer.Answer(204, "") }
+        val session = session()
+        session.start()
+        passSeconds(session, 200) { PlayerPoint(1_000, paused = false) }
+
+        assertEquals(6, server.startRequests.size)
+        assertTrue(states.all { it is PlaybackState.Playing })
+    }
+
+    @Test
+    fun tryAgainAfterARefusalSayingTheAppIsOutOfDateLetsTheServerChooseTheVersion() {
+        server.reportAnswer = { FakeServer.refusal(reportsContract, "post", "410", "film-gone") }
+        val session = session(PlaybackTarget("film", versionId = "chosen"))
+        session.start()
+        passSeconds(session, 10) { PlayerPoint(5_000, paused = false) }
+        assertEquals(PlaybackState.Refused("film-gone", Action.RELOAD), states.last())
+        passSeconds(session, 60) { PlayerPoint(5_000, paused = false) }
+        assertEquals(1, server.reportCalls.size)
+
+        session.retry(paused = true)
+        assertEquals("chosen", server.startRequests[0].getValue("versionId").jsonPrimitive.content)
+        assertNull(server.startRequests[1]["versionId"])
+        assertEquals(5_000, server.startRequests[1].getValue("startMs").jsonPrimitive.int)
+        assertTrue(playing().startPaused)
+    }
+
+    @Test
+    fun aReportTheServerCannotTakeYetIsSentAgainWhenNextDue() {
+        server.reportAnswer = { count -> if (count == 0) FakeServer.refusal(reportsContract, "post", "503") else ServerAnswer.NoAnswer }
+        val session = session()
+        session.start()
+        passSeconds(session, 30) { PlayerPoint(1_000, paused = false) }
+
+        assertEquals(listOf(10_000L, 20_000L, 30_000L), server.reportCalls.map { it.atMs })
+        assertEquals(1, states.size)
+        assertTrue(server.ended.isEmpty())
+    }
+
+    @Test
+    fun aReportRefusedAsAnInvalidRequestKeepsTheFilmPlayingAndReportsGoOn() {
+        server.reportAnswer = { FakeServer.refusal(reportsContract, "post", "400") }
+        val session = session()
+        session.start()
+        passSeconds(session, 30) { PlayerPoint(1_000, paused = false) }
+        session.changed(PlayerPoint(2_000, paused = true))
+
+        assertEquals(listOf(10_000L, 20_000L, 30_000L, 30_000L), server.reportCalls.map { it.atMs })
+        assertEquals(1, states.size)
+        assertEquals(1, server.startRequests.size)
+        assertTrue(server.ended.isEmpty())
+    }
+
+    @Test
+    fun everyRefusalOfPlayIsShownWithItsReasonAndActionAndLeavesNothingToEnd() {
+        val refusals = Published.statuses(playbacksContract, "post").filter { it != "201" }.flatMap { status ->
+            Published.examples(playbacksContract, "post", status).keys.map { name -> status to name }
+        }
+        assertTrue(refusals.size >= 10)
+        refusals.forEach { (status, name) ->
+            states.clear()
+            server.startAnswer = { _, _ -> FakeServer.refusal(playbacksContract, "post", status, name) }
+            val session = session()
+            session.start()
+            passSeconds(session, 15) { PlayerPoint(0, paused = false) }
+
+            val refusal = states.single() as PlaybackState.Refused
+            val published = Json.parseToJsonElement(Published.example(playbacksContract, "post", status, name)).jsonObject
+            assertEquals(published.getValue("reason").jsonPrimitive.content, refusal.reason)
+            assertEquals(published.getValue("action").jsonPrimitive.content, refusal.action.wire)
+        }
+        assertTrue(server.ended.isEmpty())
+        assertTrue(server.reportCalls.isEmpty())
+    }
+
+    @Test
+    fun everyPublishedPlaybackTheTvTakesPlaysItsLinkFromItsPlace() {
+        val playbacks = Published.playbacks().filterKeys { it !in notHandledYet }
+        assertTrue(playbacks.isNotEmpty())
+        playbacks.forEach { (name, published) ->
+            states.clear()
+            server.startAnswer = { _, _ -> ServerAnswer.Answer(201, published.toString()) }
+            session().start()
+
+            val started = playing().playback
+            val link = published.getValue("link").jsonPrimitive.content
+            assertEquals(name, "https://films.example$link", started.link.url)
+            val fromMs = published.getValue("startMs").jsonPrimitive.long - published.getValue("fileStartMs").jsonPrimitive.long
+            assertEquals(name, fromMs, started.playerStartMs)
+        }
+        assertTrue(server.ended.isEmpty())
+    }
+
+    @Test
+    fun aPlaybackInADeliveryTheTvDoesNotTakeYetIsEndedAndFailsPlay() {
+        val streamed = JsonObject(Published.playback + ("delivery" to JsonPrimitive("hls")))
+        val answers = listOf(streamed) + Published.playbacks().filterKeys { it in notHandledYet }.values
+        answers.forEach { answer ->
+            states.clear()
+            server.calls.clear()
+            server.startAnswer = { _, _ -> ServerAnswer.Answer(201, answer.toString()) }
+            session().start()
+
+            assertEquals(PlaybackState.Failed, states.single())
+            assertEquals(listOf(answer.getValue("id").jsonPrimitive.content), server.ended)
+        }
+    }
+
+    @Test
+    fun anAnswerTheContractDoesNotDescribeFailsPlayWithoutACrash() {
+        val answers = listOf(
+            ServerAnswer.NoAnswer,
+            ServerAnswer.Answer(201, "{\"id\":\"p1\"}"),
+            ServerAnswer.Answer(200, "not json"),
+            ServerAnswer.Answer(302, ""),
+            ServerAnswer.Answer(500, "{\"action\":\"retry\",\"reason\":\"failed\",\"service\":\"another\"}"),
+        )
+        answers.forEach { answer ->
+            states.clear()
+            server.startAnswer = { _, _ -> answer }
+            session().start()
+            assertEquals(listOf(PlaybackState.Failed), states)
+        }
+    }
+
+    @Test
+    fun tryAgainBeforePlayIsAskedStartsNothingAndPlayIsAskedOnce() {
+        val session = session()
+        session.retry(paused = false)
+        assertTrue(server.calls.isEmpty())
+
+        session.start()
+        assertEquals(1, server.startRequests.size)
+        assertEquals(1, states.size)
+    }
+
+    @Test
+    fun aRedirectIsAnErrorEvenWhenItsBodyReadsAsARefusal() {
+        val redirected = ServerAnswer.Answer(302, Published.example(reportsContract, "post", "410", "playback-ended"))
+        server.startAnswer = { _, _ -> redirected }
+        session().start()
+        assertEquals(listOf(PlaybackState.Failed), states)
+
+        states.clear()
+        server.startAnswer = { count, request -> FakeServer.started(count, request) }
+        server.reportAnswer = { redirected }
+        val session = session()
+        session.start()
+        passSeconds(session, 20) { PlayerPoint(1_000, paused = false) }
+        // Not taken as the server ending the playback: nothing starts again, and the next report goes when due.
+        assertEquals(2, server.startRequests.size)
+        assertEquals(listOf(10_000L, 20_000L), server.reportCalls.map { it.atMs })
+        assertEquals(1, states.size)
+    }
+
+    @Test
+    fun aPlaybackWithNoIdFailsAndIsNeverReportedOrEnded() {
+        val noId = JsonObject(Published.playback + ("id" to JsonPrimitive(""))).toString()
+        server.startAnswer = { _, _ -> ServerAnswer.Answer(201, noId) }
+        val session = session()
+        session.start()
+        passSeconds(session, 20) { PlayerPoint(1_000, paused = false) }
+        session.stop(1_000)
+
+        assertEquals(listOf(PlaybackState.Failed), states)
+        assertEquals(listOf(startPath), server.calls.map { it.path })
+    }
+
+    @Test
+    fun leavingSendsTheLastReportThenEndsThePlaybackAndNothingAfter() {
+        val session = session()
+        session.start()
+        clock.now = 4_000
+        session.stop(12_000)
+
+        assertEquals(listOf("POST", "POST", "DELETE"), server.calls.map { it.method })
+        val last = server.reportBodies.single()
+        assertEquals(12_000, last.getValue("positionMs").jsonPrimitive.int)
+        assertEquals("true", last.getValue("paused").jsonPrimitive.content)
+        assertEquals(listOf("p1"), server.ended)
+
+        passSeconds(session, 60) { PlayerPoint(12_000, paused = false) }
+        session.retry(paused = false)
+        session.start()
+        assertEquals(3, server.calls.size)
+        assertEquals(1, states.size)
+    }
+
+    @Test
+    fun leavingWhilePlayIsAskedEndsThePlaybackItsAnswerBringsAndPlaysNothing() {
+        val session = session()
+        server.duringStart = { session.stop(null) }
+        session.start()
+
+        assertEquals(listOf("p1"), server.ended)
+        assertTrue(states.isEmpty())
+        assertTrue(server.reportCalls.isEmpty())
+    }
+
+    @Test
+    fun aLinkOutsideOnePlaybacksFolderAtTheServersAddressIsNeverPlayedAndItsPlaybackEnds() {
+        val links = listOf(
+            "https://elsewhere.example/api/stream/v1/playbacks/$secret/film.mkv",
+            "//elsewhere.example/api/stream/v1/playbacks/$secret/film.mkv",
+            "http://films.example/api/stream/v1/playbacks/$secret/film.mkv",
+            "https://films.example:8443/api/stream/v1/playbacks/$secret/film.mkv",
+            "https://user@films.example/api/stream/v1/playbacks/$secret/film.mkv",
+            "/api/v1/me",
+            "/api/stream/v1/playbacks/$secret/../../../v1/me",
+            "/api/stream/v1/playbacks/$secret/%2e%2e/film.mkv",
+            "/api/stream/v1/playbacks/$secret/film.mkv?token=secret",
+            "/api/stream/v1/playbacks/$secret/film.mkv#t=10",
+            "/api/stream/v1/playbacks/short/film.mkv",
+            "",
+        )
+        links.forEach { link ->
+            states.clear()
+            server.startAnswer = { count, request -> FakeServer.started(count, request, link) }
+            session().start()
+            assertEquals(link, listOf(PlaybackState.Failed), states)
+        }
+        assertEquals(links.size, server.ended.size)
+    }
+
+    @Test
+    fun theMediaLinkIsNeverPrinted() {
+        session().start()
+
+        val answer = FakeServer.started(0, server.startRequests.single())
+        val printed = listOf(states.last(), playing().playback, playing().playback.link, answer).joinToString()
+        assertFalse(printed.contains(secret))
+        assertFalse(printed.contains("/api/stream/"))
+    }
+
+    @Test
+    fun aPlayerErrorOnAPlaybackTheServerEndedPlaysAgainFromThePlace() {
+        server.reportAnswer = { FakeServer.refusal(reportsContract, "post", "410", "playback-ended") }
+        val session = session()
+        session.start()
+        session.playerFailed(PlayerPoint(20_000, paused = false))
+
+        assertEquals(listOf("p1"), server.ended)
+        assertEquals(20_000, server.startRequests[1].getValue("startMs").jsonPrimitive.int)
+        assertEquals(2, states.size)
+    }
+
+    @Test
+    fun aPlayerErrorOnALivePlaybackEndsItAndFails() {
+        val session = session()
+        session.start()
+        session.playerFailed(PlayerPoint(20_000, paused = false))
+
+        assertEquals(listOf("p1"), server.ended)
+        assertEquals(PlaybackState.Failed, states.last())
+        assertEquals(1, server.startRequests.size)
+        passSeconds(session, 60) { PlayerPoint(20_000, paused = false) }
+        assertEquals(1, server.reportCalls.size)
+    }
+
+    @Test
+    fun theServersFileClockCountsInEveryPlace() {
+        server.startAnswer = { count, request ->
+            val answer = FakeServer.started(count, request) as ServerAnswer.Answer
+            val shifted = Json.parseToJsonElement(answer.body).jsonObject + ("fileStartMs" to JsonPrimitive(1_000))
+            ServerAnswer.Answer(201, JsonObject(shifted).toString())
+        }
+        val session = session(PlaybackTarget("film", startMs = 61_000))
+        session.start()
+        assertEquals(60_000L, playing().playback.playerStartMs)
+
+        session.changed(PlayerPoint(70_000, paused = true))
+        assertEquals(71_000, server.reportBodies.single().getValue("positionMs").jsonPrimitive.int)
+    }
+}

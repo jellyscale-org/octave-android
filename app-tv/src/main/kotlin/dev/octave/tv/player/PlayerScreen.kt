@@ -1,0 +1,292 @@
+package dev.octave.tv.player
+
+import android.content.Context
+import android.view.SurfaceView
+import android.widget.FrameLayout
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleStartEffect
+import dev.octave.player.Media
+import dev.octave.player.PlayerPhase
+import dev.octave.player.VideoPlayer
+import dev.octave.tv.rememberOpenGate
+import dev.octave.tv.title.TitleSubject
+import dev.octave.tv.title.pageColor
+import dev.octave.tv.title.screenRow
+import dev.octave.tv.ui.theme.TitleRowTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import kotlin.coroutines.CoroutineContext
+import dev.octave.design.OctaveTokensTvDark as Tokens
+
+// How the player screen makes its player. Tests hand in their own.
+internal object Players {
+    // The client reads a link from the server; Session's for that server, which holds no credential.
+    var make: (Context, OkHttpClient) -> VideoPlayer = { context, client -> VideoPlayer(context, client) }
+
+    // Where the test film's link is read: off the main thread. Tests read it in step with the screen.
+    var linkContext: CoroutineContext = Dispatchers.IO
+
+    // The test film is a file on this device, so its client reaches nothing.
+    val fileClient: OkHttpClient by lazy { OkHttpClient() }
+}
+
+// What the player loads: a link, the client it is read with, and where the first player for it starts. A player made
+// again for the same link, after Octave was put away, starts where the last one was.
+internal class FilmLink(val url: String, val client: OkHttpClient, val startMs: Long, val startPaused: Boolean = false) {
+    // A link from the server is secret.
+    override fun toString(): String = "FilmLink([redacted])"
+}
+
+// Where the player's film comes from, as the screen sees it.
+internal interface FilmFeed {
+    // What to load now; null while there is nothing to load.
+    val link: FilmLink?
+
+    // The viewer's Try again, after the message's own.
+    fun tryAgain()
+}
+
+private const val BAND_HIDES_MS = 5_000L
+private const val POSITION_EVERY_MS = 250L
+
+// The keys the player acts on. Their release is taken too, so that nothing else acts on half a press.
+private val PLAYER_KEYS = setOf(
+    Key.DirectionCenter, Key.Enter, Key.NumPadEnter,
+    Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight,
+    Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause, Key.MediaRewind, Key.MediaFastForward, Key.MediaPrevious,
+)
+
+// A film playing over the whole screen (screen 07 and the TV supplement's player). The player is made when Octave
+// is in front and released when it is put away, the screen goes off or the viewer leaves; Back reaches the player
+// through `back`, from the app's one Back handler. A film from the server is reported to it (ServerFilm.kt).
+//
+// shortcut: nothing plays next.
+@Composable
+internal fun PlayerScreen(
+    request: PlayRequest,
+    controls: PlayerControls,
+    onLeave: () -> Unit,
+    onSignInEnded: () -> Unit = {},
+) {
+    val context = LocalContext.current
+    val surface = remember { SurfaceView(context) }
+    val subtitles = remember { FrameLayout(context) }
+    val leave by rememberUpdatedState(onLeave)
+    // A request's source never changes: the app shell keys the player screen by its request.
+    val feed = when (val source = request.source) {
+        is PlaySource.Bundled -> bundledFeed(request, source.film, controls)
+        is PlaySource.Server -> serverFeed(request, source, controls, onSignInEnded)
+    }
+    val link = feed.link
+
+    PlayerLifecycle(request, controls, surface, subtitles, link)
+    PlayerTimers(request, controls)
+    OpeningFocus(controls)
+    SideEffect { surface.keepScreenOn = controls.keepsScreenOn }
+    LaunchedEffect(controls.state.phase) {
+        // The end of a film returns to its page (screen 07, B15).
+        if (controls.state.phase == PlayerPhase.ENDED) leave()
+    }
+
+    // The player takes the playing title's color, once: its band, the sheets and menus over it. Nothing is drawn on
+    // the picture, so the color reaches it only there.
+    val screen = screenRow(TitleSubject(request.showName ?: request.title, request.art))
+
+    // The band and the overlay stay composed under the message, so that a player made afresh can focus them at once.
+    TitleRowTheme(screen.row) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .onPreviewKeyEvent { event -> !controls.failed && controls.handle(event) }
+                .semantics { pageColor = screen.shown },
+        ) {
+            Picture(request.title, controls, surface, subtitles)
+            Band(request.title, controls, waiting = waiting(link, controls))
+            TracksOverlay(controls)
+            controls.why?.let { why ->
+                CantPlay(
+                    why,
+                    request.kind,
+                    onTryAgain = {
+                        controls.tryAgain()
+                        feed.tryAgain()
+                    },
+                    onBack = { leave() },
+                )
+            }
+        }
+    }
+}
+
+// The test film, read out of the app off the main thread, and again on Try again, as it may not have been readable
+// the first time.
+private class BundledFeed : FilmFeed {
+    override var link by mutableStateOf<FilmLink?>(null)
+    var attempt by mutableIntStateOf(0)
+        private set
+
+    override fun tryAgain() {
+        link = null
+        attempt++
+    }
+}
+
+@Composable
+private fun bundledFeed(request: PlayRequest, film: TestFilm, controls: PlayerControls): FilmFeed {
+    val context = LocalContext.current
+    val feed = remember(request) { BundledFeed() }
+    LaunchedEffect(feed, feed.attempt) {
+        val read = withContext(Players.linkContext) { runCatching { film.link(context) } }
+        feed.link = read.getOrNull()?.let { FilmLink(it, Players.fileClient, request.positionMs ?: 0L) }
+        if (read.isFailure) controls.unplayable = Unplayable.OnThisDevice
+    }
+    return feed
+}
+
+private fun PlayerControls.handle(event: KeyEvent): Boolean {
+    if (event.key !in PLAYER_KEYS) return false
+    if (event.type == KeyEventType.KeyUp) return true
+    if (event.type != KeyEventType.KeyDown) return false
+    return press(event.key)
+}
+
+// The player, made each time Octave comes to the front and released each time it goes, keeping the place between.
+// A new link gets a new player.
+@Composable
+private fun PlayerLifecycle(
+    request: PlayRequest,
+    controls: PlayerControls,
+    surface: SurfaceView,
+    subtitles: FrameLayout,
+    link: FilmLink?,
+) {
+    val opened = remember { OpenedLink() }
+    LifecycleStartEffect(link) {
+        if (link == null) return@LifecycleStartEffect onStopOrDispose {}
+        val first = opened.link !== link
+        opened.link = link
+        val player = Players.make(surface.context, link.client)
+        player.setListener { controls.state = it }
+        player.show(surface)
+        player.showSubtitles(subtitles)
+        val startMs = if (first) link.startMs else request.positionMs ?: link.startMs
+        player.load(Media(link.url, startPositionMs = startMs))
+        controls.opened(player, returning = request.returning || (first && link.startPaused))
+        onStopOrDispose {
+            request.positionMs = player.positionMs()
+            controls.player = null
+            // Put away, as opposed to a try again or a new link making a new player.
+            request.returning = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+            player.release()
+        }
+    }
+}
+
+// The link the last player was made for.
+private class OpenedLink {
+    var link: FilmLink? = null
+}
+
+// Where the film is, read as it plays; the band hiding after five quiet seconds; "Resumed at" for a while.
+@Composable
+private fun PlayerTimers(request: PlayRequest, controls: PlayerControls) {
+    LaunchedEffect(controls) {
+        while (true) {
+            controls.player?.let { player ->
+                controls.positionMs = player.positionMs()
+                request.positionMs = controls.positionMs
+            }
+            delay(POSITION_EVERY_MS)
+        }
+    }
+    LaunchedEffect(controls.shown, controls.presses, controls.paused) {
+        delay(BAND_HIDES_MS)
+        controls.quiet()
+    }
+    LaunchedEffect(controls.resumedAt) {
+        if (controls.resumedAt == null) return@LaunchedEffect
+        delay(Tokens.sysMotionDurationLinger.toLong())
+        controls.resumedAt = null
+    }
+}
+
+// Presses wait until the picture has focus.
+@Composable
+private fun OpeningFocus(controls: PlayerControls) {
+    val openGate = rememberOpenGate()
+    LaunchedEffect(controls) {
+        controls.picture.requestFocus()
+        withFrameNanos {}
+        openGate()
+    }
+}
+
+// "Buffering…" shows only once a wait has lasted `duration.patience`, the server's judging of a player's error too.
+@Composable
+private fun waiting(link: FilmLink?, controls: PlayerControls): Boolean {
+    val phase = controls.state.phase
+    val loading = link == null || phase == PlayerPhase.BUFFERING || phase == PlayerPhase.IDLE || controls.judging
+    val waited by produceState(false, loading) {
+        value = false
+        if (!loading) return@produceState
+        delay(Tokens.sysMotionDurationPatience.toLong())
+        value = true
+    }
+    return waited
+}
+
+// The picture at its own shape, centred on black, with its subtitles laid exactly over it. It holds focus while
+// nothing is on screen. Nothing else in the player may be focusable round the band: Compose turns a Back no one
+// takes into a move to the focusable around what has focus, and Back would then never reach the app.
+@Composable
+private fun BoxScope.Picture(title: String, controls: PlayerControls, surface: SurfaceView, subtitles: FrameLayout) {
+    val shape = controls.state.pictureAspectRatio?.let { Modifier.aspectRatio(it) } ?: Modifier.fillMaxSize()
+    Box(
+        Modifier
+            .matchParentSize()
+            .focusRequester(controls.picture)
+            .focusProperties { canFocus = !controls.failed }
+            .focusable()
+            .semantics { contentDescription = title },
+    ) {
+        Box(Modifier.align(Alignment.Center).then(shape)) {
+            AndroidView(factory = { surface }, modifier = Modifier.fillMaxSize())
+            AndroidView(factory = { subtitles }, modifier = Modifier.fillMaxSize())
+        }
+    }
+}

@@ -1,0 +1,128 @@
+package dev.octave.session
+
+import dev.octave.contract.Me
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import okhttp3.Dns
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.net.InetAddress
+import java.util.concurrent.TimeUnit
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class SignedInServerTest {
+    private val thisDevice = InetAddress.getByName("127.0.0.1")
+    private val server = MockWebServer()
+    private val elsewhere = MockWebServer()
+    private val fake = FakeJellyscale(System::currentTimeMillis)
+    private val signIns = SignIns()
+
+    @Before
+    fun start() {
+        server.start(thisDevice, 0)
+        elsewhere.start(thisDevice, 0)
+    }
+
+    @After
+    fun stop() {
+        server.close()
+        elsewhere.close()
+    }
+
+    @Test
+    fun everyRequestCarriesTheCredentialToTheServerUnderItsBasePath() {
+        repeat(3) { server.enqueue(json(200, "{}")) }
+        val signedIn = signedIn()
+
+        signedIn.get("/api/v1/films", mapOf("from" to "a b&c"))
+        signedIn.post("/api/v1/playbacks", """{"titleId":"t"}""")
+        signedIn.delete("/api/v1/playbacks/p")
+
+        val requests = List(3) { server.takeRequest() }
+        assertEquals(listOf("GET", "POST", "DELETE"), requests.map { it.method })
+        assertEquals("/films/api/v1/films?from=a%20b%26c", requests[0].target)
+        assertEquals("""{"titleId":"t"}""", requests[1].body?.utf8())
+        requests.forEach { request -> assertEquals("Bearer ${ContractExamples.credential}", request.headers["Authorization"]) }
+    }
+
+    @Test
+    fun aRedirectIsAFailureThatTakesTheCredentialNowhere() {
+        server.enqueue(
+            MockResponse.Builder().code(302).addHeader("Location", elsewhere.url("/").toString())
+                .body("""{"service":"jellyscale","reason":"not-signed-in","action":"sign-in"}""").build(),
+        )
+
+        val answer = signedIn().get("/api/v1/films") as ServerReply.Answer
+
+        assertEquals(302, answer.status)
+        assertEquals("", answer.body)
+        assertEquals(0, elsewhere.requestCount)
+    }
+
+    @Test
+    fun anAnswerIsWaitedForAsLongAsTheContractAsks() {
+        server.enqueue(json(200, "{}").newBuilder().headersDelay(16, TimeUnit.SECONDS).build())
+
+        assertEquals(200, (signedIn().get("/api/v1/films") as ServerReply.Answer).status)
+    }
+
+    @Test
+    fun anAnswerTooLargeToBeJellyscalesIsNoAnswer() {
+        server.enqueue(json(200, "{}".padEnd(4 * 1024 * 1024 + 1, ' ')))
+
+        assertEquals(ServerReply.NoAnswer, signedIn().get("/api/v1/films"))
+    }
+
+    @Test
+    fun meSaysWhoThisDeviceIsSignedInAs() {
+        server.dispatcher = fake
+
+        assertEquals(Answered.Ok(Me(isOperator = false)), signedIn().me())
+        assertEquals(Answered.Refused("not-signed-in", "sign-in"), signedIn(credential = "Another-credential").me())
+    }
+
+    @Test
+    fun signingOutEndsTheSignInOnTheServerAndSendsTheCredentialNoMore() {
+        server.dispatcher = fake
+        val signedIn = signedIn()
+
+        assertEquals(Answered.Ok(Unit), signedIn.signOut())
+
+        assertEquals(listOf(ContractExamples.credential), fake.signedOut)
+        assertTrue(signIns.signedIn.value.isEmpty())
+        assertEquals(ServerReply.NoAnswer, signedIn.get("/api/v1/me"))
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun aSignInTheServerHadAlreadyEndedIsSignedOut() {
+        server.enqueue(ContractExamples.refusal("not-signed-in"))
+
+        assertEquals(Answered.Ok(Unit), signedIn().signOut())
+    }
+
+    @Test
+    fun aSignOutTheServerDidNotHearStillForgetsTheSignIn() {
+        val signedIn = signedIn()
+        server.close()
+
+        assertEquals(Answered.Failed, signedIn.signOut())
+
+        assertTrue(signIns.signedIn.value.isEmpty())
+        assertEquals(ServerReply.NoAnswer, signedIn.get("/api/v1/me"))
+    }
+
+    private fun signedIn(credential: String = ContractExamples.credential): SignedInServer {
+        // The address the server listens on: its URL names "localhost", which may reach another program here first.
+        val typed = "http://127.0.0.1:${server.port}${FakeJellyscale.BASE_PATH}/"
+        val address = (ServerAddress.parse(typed) as ParsedAddress.NeedsWarning).address
+        return signIns.add(address, credential, Dns.SYSTEM)
+    }
+}

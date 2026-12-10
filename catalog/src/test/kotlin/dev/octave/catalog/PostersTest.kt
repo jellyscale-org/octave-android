@@ -1,0 +1,65 @@
+package dev.octave.catalog
+
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Test
+import java.io.File
+
+class PostersTest {
+    private val server = "https://films.example.test:8443/base".toHttpUrl()
+    private val contract = File("../spec/contract/contract.json").readText()
+    private val published = Regex(""""poster": ?"([^"]+)"""")
+        .findAll(contract)
+        .map { it.groupValues[1] }
+        .toList()
+    private val publishedWide = Regex(""""link": ?"([^"]*pictures[^"]*)"""")
+        .findAll(contract)
+        .map { it.groupValues[1] }
+        .toList()
+
+    @Test
+    fun aPublishedPosterLoadsFromTheSignedInServer() {
+        assertFalse(published.isEmpty())
+        for (poster in published) {
+            assertEquals("https://films.example.test:8443$poster", pictureAddress(poster, server))
+        }
+    }
+
+    @Test
+    fun aPublishedWidePicturesPathLoadsFromTheSignedInServer() {
+        assertFalse(publishedWide.isEmpty())
+        for (wide in publishedWide) {
+            assertEquals("https://films.example.test:8443$wide", pictureAddress(wide, server))
+        }
+    }
+
+    @Test
+    fun aTitleWithNoPictureHasNoAddress() {
+        assertNull(pictureAddress(null, server))
+    }
+
+    @Test
+    fun anythingButAPicturesPathOnThisServerIsRefused() {
+        val version = "a".repeat(43)
+        val refused = listOf(
+            "",
+            "https://other.example.test/api/stream/v1/pictures/id/$version",
+            "//other.example.test/api/stream/v1/pictures/id/$version",
+            "api/stream/v1/pictures/id/$version",
+            "/api/v1/me",
+            "/api/stream/v1/playbacks/$version/film.mp4",
+            "/api/stream/v1/pictures/../$version",
+            "/api/stream/v1/pictures/%2E%2E/$version",
+            "/api/stream/v1/pictures/id/$version/../../../../v1/me",
+            "/api/stream/v1/pictures\\id\\$version",
+            "/api/stream/v1/pictures/id/$version?next=1",
+            "/api/stream/v1/pictures/id/$version#part",
+            "/api/stream/v1/pictures/id/$version\n",
+            "/api/stream/v1/pictures/id/still/$version",
+            "/api/stream/v1/pictures/id/wide/../$version",
+        )
+        for (picture in refused) assertNull(picture, pictureAddress(picture, server))
+    }
+}

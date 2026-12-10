@@ -1,0 +1,138 @@
+package dev.octave.player
+
+import androidx.annotation.OptIn
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.TrackSelectionParameters
+import androidx.media3.common.Tracks
+import androidx.media3.common.util.UnstableApi
+
+/**
+ * One choice of sound. [id] is the track's place in the file, the same each time that file is loaded,
+ * so it can be saved for that file only. A null fact was not reported; a false mark was not set.
+ */
+data class AudioTrack(
+    val id: String,
+    /** A BCP 47 tag. */
+    val language: String?,
+    val name: String?,
+    val channels: Int?,
+    val isDefault: Boolean,
+    val audioDescription: Boolean,
+    val commentary: Boolean,
+    val selected: Boolean,
+    /** False when this device cannot play it; choosing it does nothing. */
+    val supported: Boolean,
+)
+
+/** One choice of subtitles; [id] and the facts are as for [AudioTrack]. */
+data class SubtitleTrack(
+    val id: String,
+    val language: String?,
+    val name: String?,
+    val isDefault: Boolean,
+    val forced: Boolean,
+    val forDeaf: Boolean,
+    val commentary: Boolean,
+    /** Pictures of text: the viewer's size and style cannot change them. */
+    val isPictures: Boolean,
+    /** Carries styling of its own. A style the viewer chose replaces its colours; other parts may stay. */
+    val hasOwnStyle: Boolean,
+    val selected: Boolean,
+    val supported: Boolean,
+)
+
+sealed interface SubtitleChoice {
+    /** What the file's marks and the device's caption settings pick. */
+    data object Automatic : SubtitleChoice
+
+    data object Off : SubtitleChoice
+
+    data class Track(val id: String) : SubtitleChoice
+}
+
+private val PICTURE_SUBTITLES = setOf(MimeTypes.APPLICATION_PGS, MimeTypes.APPLICATION_VOBSUB, MimeTypes.APPLICATION_DVBSUBS)
+
+private fun Tracks.ofType(type: Int) = groups.filter { it.type == type }
+
+@OptIn(UnstableApi::class)
+internal fun Tracks.audioTracks(): List<AudioTrack> = ofType(C.TRACK_TYPE_AUDIO).map { group ->
+    val format = group.getTrackFormat(0)
+    AudioTrack(
+        id = group.mediaTrackGroup.id,
+        language = format.knownLanguage(),
+        name = format.label,
+        channels = knownChannels(format),
+        isDefault = format.isMarked(C.SELECTION_FLAG_DEFAULT),
+        audioDescription = format.hasRole(C.ROLE_FLAG_DESCRIBES_VIDEO),
+        commentary = format.hasRole(C.ROLE_FLAG_COMMENTARY),
+        selected = group.isSelected,
+        supported = group.isSupported,
+    )
+}
+
+@OptIn(UnstableApi::class)
+internal fun Tracks.subtitleTracks(): List<SubtitleTrack> = ofType(C.TRACK_TYPE_TEXT).map { group ->
+    val format = group.getTrackFormat(0)
+    // Media3 turns subtitles into its own form while reading and keeps the file's kind in `codecs`.
+    val kind = if (format.sampleMimeType == MimeTypes.APPLICATION_MEDIA3_CUES) format.codecs else format.sampleMimeType
+    SubtitleTrack(
+        id = group.mediaTrackGroup.id,
+        language = format.knownLanguage(),
+        name = format.label,
+        isDefault = format.isMarked(C.SELECTION_FLAG_DEFAULT),
+        forced = format.isMarked(C.SELECTION_FLAG_FORCED),
+        forDeaf = format.hasRole(C.ROLE_FLAG_DESCRIBES_MUSIC_AND_SOUND),
+        commentary = format.hasRole(C.ROLE_FLAG_COMMENTARY),
+        isPictures = kind in PICTURE_SUBTITLES,
+        hasOwnStyle = kind == MimeTypes.TEXT_SSA,
+        selected = group.isSelected,
+        supported = group.isSupported,
+    )
+}
+
+/**
+ * These parameters with the viewer's choices among [tracks]. A choice the file does not offer is left out.
+ * [soundOff] stops the sound for a moment, so that it starts again with a fresh choice of output.
+ */
+internal fun TrackSelectionParameters.choosing(
+    tracks: Tracks,
+    audioId: String?,
+    subtitle: SubtitleChoice,
+    soundOff: Boolean = false,
+): TrackSelectionParameters {
+    val chosen = buildUpon()
+        .clearOverrides()
+        .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, soundOff)
+        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, subtitle == SubtitleChoice.Off)
+    tracks.overrideFor(C.TRACK_TYPE_AUDIO, audioId)?.let(chosen::addOverride)
+    tracks.overrideFor(C.TRACK_TYPE_TEXT, (subtitle as? SubtitleChoice.Track)?.id)?.let(chosen::addOverride)
+    return chosen.build()
+}
+
+/** The format of the selected track of [type], if any. */
+internal fun Tracks.selectedFormat(type: Int): Format? {
+    val group = ofType(type).firstOrNull { it.isSelected } ?: return null
+    val index = (0 until group.length).firstOrNull(group::isTrackSelected) ?: return null
+    return group.getTrackFormat(index)
+}
+
+/** Whether choosing the track [id] of [type] would change what plays: it is offered, playable and not playing. */
+@OptIn(UnstableApi::class)
+internal fun Tracks.wouldSwitchTo(type: Int, id: String?): Boolean {
+    val group = ofType(type).firstOrNull { it.mediaTrackGroup.id == id } ?: return false
+    return group.isSupported && !group.isSelected
+}
+
+@OptIn(UnstableApi::class)
+private fun Tracks.overrideFor(type: Int, id: String?): TrackSelectionOverride? = ofType(type)
+    .firstOrNull { it.mediaTrackGroup.id == id && it.isSupported }
+    ?.let { TrackSelectionOverride(it.mediaTrackGroup, 0) }
+
+private fun Format.knownLanguage(): String? = language?.takeIf { it != C.LANGUAGE_UNDETERMINED }
+
+private fun Format.isMarked(flag: Int) = selectionFlags and flag != 0
+
+private fun Format.hasRole(role: Int) = roleFlags and role != 0

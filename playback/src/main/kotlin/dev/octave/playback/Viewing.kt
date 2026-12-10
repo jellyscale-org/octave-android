@@ -1,0 +1,100 @@
+package dev.octave.playback
+
+import dev.octave.contract.Action
+import dev.octave.contract.Chosen
+import dev.octave.contract.How
+import dev.octave.contract.Playback
+import dev.octave.contract.TrackDelivery
+import dev.octave.session.ServerAddress
+
+/** What the viewer asked to play. */
+data class PlaybackTarget(
+    val titleId: String,
+    /** The version the viewer chose; null lets the server choose. */
+    val versionId: String? = null,
+    /** Where to start on the version's own clock: the viewer's place to resume, 0 to start over. */
+    val startMs: Long? = null,
+)
+
+/** Where the player is now. */
+data class PlayerPoint(
+    /** On the player's own clock, as the player reports it; null while it does not know yet. */
+    val positionMs: Long?,
+    val paused: Boolean,
+)
+
+/** A clock that only moves forwards, such as the time since the device started. */
+fun interface Clock {
+    fun nowMs(): Long
+}
+
+/**
+ * The link the player plays. It is secret: give [url] only to the player; never log, store, show or share it.
+ * It carries no credential, and none is sent with it.
+ */
+class MediaLink internal constructor(val url: String) {
+    override fun toString(): String = "MediaLink([redacted])"
+}
+
+/** A playback the server started: how it plays, and the link to play. */
+class StartedPlayback internal constructor(
+    val titleId: String,
+    /** The version that plays. */
+    val versionId: String,
+    /** Why another version than the one asked for plays; null when the asked one does. */
+    val chosen: Chosen?,
+    val how: How,
+    val audio: List<TrackDelivery>,
+    val subtitles: List<TrackDelivery>,
+    val lengthMs: Long,
+    val mimeType: String,
+    val link: MediaLink,
+    /** Where the player starts, on its own clock. */
+    val playerStartMs: Long,
+) {
+    override fun toString(): String = "StartedPlayback(titleId=$titleId, versionId=$versionId)"
+}
+
+/** Where the viewing is. */
+sealed interface PlaybackState {
+    /** Play is asked; nothing plays yet. */
+    data object Starting : PlaybackState
+
+    /** Load [playback] into the player, paused when [startPaused]. A new one replaces the one before it. */
+    data class Playing(val playback: StartedPlayback, val startPaused: Boolean) : PlaybackState
+
+    /** The server refused, and says what this app may do about it. */
+    data class Refused(val reason: String, val action: Action) : PlaybackState
+
+    /** The server answered as something else, or not at all, or the player could not go on. */
+    data object Failed : PlaybackState
+}
+
+// The link is a path on the server's own address, inside one playback's folder; anything else is never played.
+private val streamPath = Regex("""^/api/stream/[A-Za-z0-9]+/playbacks/[A-Za-z0-9_-]{43}/film\.[A-Za-z0-9]+$""")
+
+internal fun mediaLinkOf(link: String, server: ServerAddress): MediaLink? {
+    val address = server.url
+    val resolved = address.resolve(link) ?: return null
+    val sameOrigin = resolved.scheme == address.scheme && resolved.host == address.host && resolved.port == address.port
+    if (!sameOrigin) return null
+    if (resolved.encodedUsername.isNotEmpty() || resolved.encodedPassword.isNotEmpty()) return null
+    if (resolved.encodedQuery != null || resolved.encodedFragment != null) return null
+    if (!streamPath.matches(resolved.encodedPath)) return null
+    return MediaLink(resolved.toString())
+}
+
+// The player counts from the file's start, so the version's clock is the file's start plus the player's position.
+// Unverified for a file whose clock does not start at 0: no such file has been played on Android yet.
+internal fun startedPlayback(playback: Playback, link: MediaLink) = StartedPlayback(
+    titleId = playback.titleId,
+    versionId = playback.versionId,
+    chosen = playback.chosen,
+    how = playback.how,
+    audio = playback.audio,
+    subtitles = playback.subtitles,
+    lengthMs = playback.lengthMs.toLong(),
+    mimeType = playback.mimeType,
+    link = link,
+    playerStartMs = maxOf(0L, playback.startMs.toLong() - playback.fileStartMs),
+)

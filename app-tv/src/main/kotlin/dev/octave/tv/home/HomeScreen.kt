@@ -1,0 +1,198 @@
+package dev.octave.tv.home
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.LocalPinnableContainer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import dev.octave.tv.NoChasing
+import dev.octave.tv.player.PlayAsk
+import dev.octave.tv.title.TitleColored
+import dev.octave.tv.title.TitleSubject
+import dev.octave.tv.ui.theme.OctaveTokens
+import dev.octave.tv.ui.theme.OctaveType
+import dev.octave.tv.ui.theme.capLineBelow
+import dev.octave.tv.ui.theme.isLargeText
+import dev.octave.tv.ui.theme.isReducedMotion
+import dev.octave.tv.ui.theme.tvDp
+import dev.octave.design.OctaveTokensTvDark as Tokens
+
+// Keeps the lazy list's item this is in composed while it is off screen, so that focus can still be asked for in it.
+@Composable
+internal fun KeepComposed() {
+    val container = LocalPinnableContainer.current
+    DisposableEffect(container) {
+        val pin = container?.pin()
+        onDispose { pin?.release() }
+    }
+}
+
+// What decides a row's picture size, read together so a step is judged on one measurement.
+private data class Fit(val focused: Boolean, val room: Int, val height: Int, val measuredSteps: Int, val steps: Int)
+
+// Above the default text size the focused row's captions could pass the safe area. Its pictures then give way at
+// once, a step at a time, and grow back a step at a time once the page has settled and the larger size fits again,
+// so they end at the largest that keeps the words on screen.
+// shortcut: words keep the card's width. Enough for the sample titles up to 129%; narrow the words if real titles
+// need it.
+@Composable
+private fun ShrinkPicturesToFit(list: LazyListState, row: RowState, isFocusedRow: () -> Boolean) {
+    val density = LocalDensity.current
+    if (density.fontScale <= 1f) return
+    val safe = with(density) { Tokens.sysSpaceInsetY.tvDp.roundToPx() }
+    // How much taller the row is one step larger, rounded up.
+    val stepTaller = with(density) { (pictureHeight(pictureWidth(row.row.wide), row.row.wide) / 8).roundToPx() + 1 }
+    val tokens = OctaveTokens
+    val settle = (tokens.sysMotionDurationDwell + tokens.sysMotionDurationCrossfade).toLong()
+    LaunchedEffect(list, row, stepTaller, settle) {
+        snapshotFlow {
+            val room = list.layoutInfo.viewportSize.height - 2 * safe
+            Fit(isFocusedRow(), room, row.height, row.heightSteps, row.shrinkSteps)
+        }.collectLatest { fit ->
+            // Judged only on a height measured since the last step.
+            if (!fit.focused || fit.room <= 0 || fit.measuredSteps != fit.steps) return@collectLatest
+            if (fit.height > fit.room) {
+                if (fit.steps < MOST_SHRINK_STEPS) row.shrinkSteps = fit.steps + 1
+                return@collectLatest
+            }
+            if (fit.steps == 0 || fit.height + stepTaller > fit.room) return@collectLatest
+            // A page still moving can leave the row taller for a moment: grow only once nothing has moved for a while.
+            delay(settle)
+            row.shrinkSteps = fit.steps - 1
+        }
+    }
+}
+
+// Home: the top bar on its band and the lead under it, then the rows. The screen takes the lead's color.
+@Composable
+internal fun HomeScreen(
+    home: HomeState,
+    onOpen: (id: String, name: String) -> Unit,
+    onPlay: (PlayAsk) -> Unit,
+    onRetry: () -> Unit = {},
+) {
+    val lead = home.lead
+    if (lead == null) {
+        HomePage(home, onOpen, onPlay, onRetry)
+        return
+    }
+    key(lead.id) { TitleColored(TitleSubject(lead.title, lead.art)) { HomePage(home, onOpen, onPlay, onRetry) } }
+}
+
+@Composable
+private fun HomePage(
+    home: HomeState,
+    onOpen: (id: String, name: String) -> Unit,
+    onPlay: (PlayAsk) -> Unit,
+    onRetry: () -> Unit,
+) {
+    val large = isLargeText()
+    val reducedMotion by rememberUpdatedState(isReducedMotion())
+    home.measures = with(LocalDensity.current) {
+        PageMeasures(Tokens.sysSpaceInsetY.tvDp.roundToPx(), ringReach.roundToPx(), rowsAtTop = large)
+    }
+
+    // Opening focus: Resume, or with nothing to continue the first row's first card.
+    LaunchedEffect(home) { home.focusTopRow() }
+    // After a move between rows the page glides to its place; where what is drawn changes height, it is put back
+    // there at once, wherever a move under way was heading.
+    LaunchedEffect(home) {
+        var moves = home.rowMoves
+        snapshotFlow { home.rowMoves to home.pagePlace() }.collectLatest { (rowMoves, place) ->
+            val moved = rowMoves != moves
+            moves = rowMoves
+            // A jump waits for the next layout: forcing one here would lay a row out before it is composed in its
+            // new layout, and lose the place that row asks for.
+            if (moved && !reducedMotion) home.list.animateScrollToItem(place.first, place.second)
+            else home.list.requestScrollToItem(place.first, place.second)
+        }
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // Every row but the first sits from the top of the safe area.
+        HomeList(home, large, listHeight = maxHeight - Tokens.sysSpaceInsetY.tvDp, onOpen, onPlay, onRetry)
+    }
+}
+
+// The page scrolls a whole row at a time, to the focused one.
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun HomeList(
+    home: HomeState,
+    large: Boolean,
+    listHeight: Dp,
+    onOpen: (id: String, name: String) -> Unit,
+    onPlay: (PlayAsk) -> Unit,
+    onRetry: () -> Unit,
+) {
+    // The first row's heading sits a section's gap under the words above it: the lead's foot is `l` below them.
+    val firstGap = if (home.lead != null) sectionGap() - Tokens.sysSpaceL.tvDp else sectionGap()
+    CompositionLocalProvider(LocalBringIntoViewSpec provides NoChasing) {
+        LazyColumn(state = home.list, modifier = Modifier.fillMaxSize()) {
+            item {
+                // Down from the top bar reaches Resume, drawn or not.
+                KeepComposed()
+                HomeHead(home, onOpen, onPlay)
+            }
+            itemsIndexed(home.rows) { rowIndex, rowState ->
+                val first = rowIndex == 0
+                // The last row needs the height below it to sit at the top of the safe area.
+                val isLast = rowIndex == home.rows.lastIndex
+                val size = if (isLast) Modifier.fillParentMaxHeight() else Modifier
+                val apart = if (first) Modifier else Modifier.padding(top = Tokens.sysSpaceM.tvDp)
+                val headingPlace = if (first) Modifier.capLineBelow(firstGap, OctaveType.subheading) else Modifier
+                val captioned = remember(home) { { rowIndex <= home.topRow } }
+                // Down from the lead goes to the first row even before the page has moved to it.
+                if (first) {
+                    KeepComposed()
+                }
+                val measured = Modifier.onSizeChanged { rowState.measured(it.height) }
+                val problem = rowState.row.problem
+                if (problem != null) {
+                    Box(size.then(apart)) {
+                        FailedRow(rowState, problem, onFocus = { home.showRow(rowIndex) }, onRetry, measured, headingPlace)
+                    }
+                    return@itemsIndexed
+                }
+                if (!large) {
+                    ShrinkPicturesToFit(home.list, rowState) { home.topRow == rowIndex }
+                }
+                // The box is stretched for the last row; the row inside it keeps its own height.
+                Box(size.then(apart)) {
+                    HomeRow(
+                        state = rowState,
+                        large = large,
+                        captioned = captioned,
+                        listHeight = listHeight,
+                        onFocus = { home.showRow(rowIndex) },
+                        onOpen = onOpen,
+                        onPlay = onPlay,
+                        modifier = measured,
+                        headingPlace = headingPlace,
+                        countsMore = home.lead != null && isContinueWatching(rowState.row),
+                    )
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,318 @@
+package dev.octave.tv
+
+import android.view.KeyEvent.KEYCODE_BACK
+import android.view.KeyEvent.KEYCODE_DPAD_CENTER
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.lifecycle.Lifecycle
+import androidx.test.core.app.ApplicationProvider
+import dev.octave.contract.DeviceStatement
+import dev.octave.playback.Clock
+import dev.octave.tv.player.Players
+import dev.octave.tv.player.ServerPlaying
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+private const val FILM_ID = "5eb97db7-0e14-4f7e-a883-38f7173f875f"
+private const val EPISODE_ID = "9a1c2e4f-6b7d-4c88-9d3e-2f4a6b8c0d12"
+private const val FILM_LENGTH_MS = 5_712_000L
+private const val SERVER_COULDNT = "The server couldn’t do that."
+
+// Playing a server's film from its page (screen 07, B1, B15 to B18; the TV supplement, P3), signed in through Session's
+// real client to a jellyscale on this computer. The Player library stands behind its interface, as a player that plays
+// at once; the reports' clock is the test's.
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = TV_1080P, application = ServerPlaybackApp::class)
+class ServerPlaybackTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<MainActivity>()
+
+    private val app get() = ApplicationProvider.getApplicationContext<ServerPlaybackApp>()
+    private val jellyscale get() = app.jellyscale
+    private val players = mutableListOf<FakePlayer>()
+    private val player get() = players.last()
+    private val now = AtomicLong(1_000_000)
+    private val madeBefore = Players.make
+    private val clockBefore = ServerPlaying.clock
+    private val deviceBefore = ServerPlaying.device
+
+    @Before
+    fun open() {
+        Players.make = { _, _ -> FakePlayer(settlesLater = true).also { players += it } }
+        ServerPlaying.clock = Clock { now.get() }
+        ServerPlaying.device = { DeviceStatement(delivery = listOf("file")) }
+        app.signInToServer()
+        compose.openSignedIn(app.signIn, FIRST_CODE)
+        compose.waitForCard("The Quiet Coast")
+    }
+
+    @After
+    fun restore() {
+        Players.make = madeBefore
+        ServerPlaying.clock = clockBefore
+        ServerPlaying.device = deviceBefore
+        app.server.close()
+    }
+
+    @Test
+    fun playStartsAtTheViewersPlaceOnTheServerAndSaysSo() {
+        playTheFilm()
+
+        val play = jellyscale.plays.single()
+        assertEquals(FILM_ID, play.json.getString("titleId"))
+        // No start: the server's place for the viewer, whichever device they watched on.
+        assertFalse(play.json.has("startMs"))
+        assertTrue(play.json.has("device"))
+        assertEquals("Bearer credential-1", play.authorization)
+        assertEquals(app.origin + jellyscale.linkPath(1), player.media?.link)
+        assertEquals(SERVER_PLACE_MS, player.media?.startPositionMs)
+        compose.onNode(hasText("Resumed at 45:12")).assertIsDisplayed()
+    }
+
+    @Test
+    fun aReportGoesEveryTenSecondsWhilePlaying() {
+        playTheFilm()
+
+        moveOn(9_000)
+        assertTrue(jellyscale.reports.isEmpty())
+
+        moveOn(1_000)
+        compose.waitUntil(TIMEOUT) { jellyscale.reports.size == 1 }
+        val report = jellyscale.reports.single()
+        assertEquals("$PLAYBACKS/${jellyscale.playbackId(1)}/reports", report.path)
+        assertFalse(report.json.getBoolean("paused"))
+        assertEquals(SERVER_PLACE_MS + 10_000, report.json.getLong("positionMs"))
+    }
+
+    @Test
+    fun pausingReportsAtOnceAndLeavingReportsThenEndsThePlayback() {
+        playTheFilm()
+
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { jellyscale.reports.size == 1 }
+        assertTrue(jellyscale.reports.single().json.getBoolean("paused"))
+        // Select on the band's Play plays again, and says so at once.
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { jellyscale.reports.size == 2 }
+        assertFalse(jellyscale.reports.last().json.getBoolean("paused"))
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { jellyscale.reports.size == 3 }
+        assertTrue(jellyscale.reports.last().json.getBoolean("paused"))
+
+        player.position = SERVER_PLACE_MS + 3_000
+        compose.press(KEYCODE_BACK)
+        compose.press(KEYCODE_BACK)
+        compose.waitUntil(TIMEOUT) { jellyscale.ends.size == 1 }
+
+        val (last, end) = jellyscale.requests.takeLast(2)
+        assertTrue(last.json.getBoolean("paused"))
+        assertEquals(SERVER_PLACE_MS + 3_000, last.json.getLong("positionMs"))
+        assertEquals("$PLAYBACKS/${jellyscale.playbackId(1)}", end.path)
+        compose.waitForFocus("Play")
+    }
+
+    // The end of the film is reported, so the server marks it played, before the playback ends.
+    @Test
+    fun theEndIsReportedBeforeThePlaybackEnds() {
+        playTheFilm()
+
+        compose.runOnUiThread {
+            player.position = FILM_LENGTH_MS
+            player.end()
+        }
+        compose.waitUntil(TIMEOUT) { jellyscale.ends.size == 1 }
+
+        val (last, end) = jellyscale.requests.takeLast(2)
+        assertEquals(FILM_LENGTH_MS, last.json.getLong("positionMs"))
+        assertEquals("DELETE", end.method)
+        compose.waitForFocus("Play")
+    }
+
+    // Home or the screen going off pauses and reports (P3); back in front the film waits paused, and the server hears
+    // at once.
+    @Test
+    fun puttingOctaveAwayReportsPausedAndComingBackReportsAgain() {
+        playTheFilm()
+        player.position = SERVER_PLACE_MS + 5_000
+
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        compose.waitUntil(TIMEOUT) { jellyscale.reports.size == 1 }
+        assertTrue(jellyscale.reports.last().json.getBoolean("paused"))
+        assertEquals(SERVER_PLACE_MS + 5_000, jellyscale.reports.last().json.getLong("positionMs"))
+
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        compose.waitUntil(TIMEOUT) { jellyscale.reports.size == 2 }
+        assertTrue(jellyscale.reports.last().json.getBoolean("paused"))
+        assertEquals(2, players.size)
+        assertEquals(app.origin + jellyscale.linkPath(1), player.media?.link)
+        assertEquals(SERVER_PLACE_MS + 5_000, player.media?.startPositionMs)
+        assertFalse(player.state.playWhenReady)
+        assertTrue(jellyscale.ends.isEmpty())
+    }
+
+    // The server ended the playback, as after a long silence: Octave plays again from the viewer's place, saying
+    // nothing.
+    @Test
+    fun aPlaybackTheServerEndedPlaysAgainFromThePlace() {
+        playTheFilm()
+        jellyscale.report = { answer(410, PLAYBACK_ENDED) }
+        jellyscale.play = null
+
+        moveOn(10_000)
+        compose.waitUntil(TIMEOUT) { players.size == 2 }
+
+        assertEquals(SERVER_PLACE_MS + 10_000, jellyscale.plays.last().json.getLong("startMs"))
+        assertEquals(app.origin + jellyscale.linkPath(2), player.media?.link)
+        assertEquals(SERVER_PLACE_MS + 10_000, player.media?.startPositionMs)
+        assertTrue(players.first().released)
+        assertEquals("$PLAYBACKS/${jellyscale.playbackId(1)}", jellyscale.ends.single().path)
+        assertFalse(compose.hasWords(SERVER_COULDNT))
+    }
+
+    // The server ended the playback and Octave is already asking for a new one when the old link's player fails: the
+    // failure belongs to the old playback, so the new one plays on.
+    @Test
+    fun aFailureOfAReplacedLinkLeavesTheNewPlaybackPlaying() {
+        playTheFilm()
+        val first = player
+        val answerPlay = CountDownLatch(1)
+        jellyscale.report = { answer(410, PLAYBACK_ENDED) }
+        jellyscale.playWaitsFor = answerPlay
+
+        player.position += 10_000
+        now.addAndGet(10_000)
+        compose.mainClock.advanceTimeBy(1_100)
+        compose.waitUntil(TIMEOUT) { jellyscale.plays.size == 2 }
+        jellyscale.report = null
+        compose.runOnUiThread { first.fail() }
+        compose.waitForIdle()
+        answerPlay.countDown()
+
+        compose.waitUntil(TIMEOUT) { players.size == 2 }
+        reportsSent()
+        compose.waitForIdle()
+        assertEquals(app.origin + jellyscale.linkPath(2), player.media?.link)
+        assertFalse(player.released)
+        assertEquals(listOf("$PLAYBACKS/${jellyscale.playbackId(1)}"), jellyscale.ends.map { it.path })
+        assertFalse(compose.hasWords("This device couldn’t play this film."))
+    }
+
+    @Test
+    fun aRefusalShowsItsReasonWithItsAction() {
+        jellyscale.play = {
+            answer(422, """{"action":"choose-another","reason":"device-cannot-play","service":"jellyscale"}""")
+        }
+        openTheFilm()
+        compose.press(KEYCODE_DPAD_CENTER)
+
+        compose.waitForFocus("Back")
+        compose.onNode(hasText(SERVER_COULDNT)).assertIsDisplayed()
+        assertTrue(players.isEmpty())
+
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitForFocus("Play")
+    }
+
+    @Test
+    fun tryAgainAfterARefusalToRetryAsksAgain() {
+        jellyscale.play = { answer(409, """{"action":"retry","reason":"not-ready","service":"jellyscale"}""") }
+        openTheFilm()
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitForFocus("Try again")
+        compose.onNode(hasText("Back to details")).assertIsDisplayed()
+
+        jellyscale.play = null
+        compose.press(KEYCODE_DPAD_CENTER)
+
+        compose.waitUntil(TIMEOUT) { players.size == 1 }
+        assertEquals(2, jellyscale.plays.size)
+        // The first playback the server started.
+        assertEquals(app.origin + jellyscale.linkPath(1), player.media?.link)
+    }
+
+    // The player stopped with an error while the server keeps the playback: this device couldn't play it.
+    @Test
+    fun aPlayerErrorTheServerKeepsSaysThisDeviceCouldntPlayIt() {
+        playTheFilm()
+
+        compose.runOnUiThread { player.fail() }
+
+        compose.waitForFocus("Try again")
+        compose.onNode(hasText("This device couldn’t play this film.")).assertIsDisplayed()
+        assertEquals(1, jellyscale.reports.size)
+        assertEquals(1, jellyscale.ends.size)
+    }
+
+    // The server ended the TV's sign-in during the film: the picture stops, then Octave asks to sign in again, and
+    // nothing more is sent with the ended sign-in.
+    @Test
+    fun anEndedSignInStopsThePictureAndAsksToSignIn() {
+        playTheFilm()
+        jellyscale.report = { answer(401, NOT_SIGNED_IN_REFUSAL) }
+
+        moveOn(10_000)
+
+        compose.waitForFocus("Sign in")
+        compose.onNode(hasText("You’ve been signed out.")).assertIsDisplayed()
+        assertTrue(player.released)
+        assertTrue(app.signIns.signedIn.value.isEmpty())
+        assertTrue(jellyscale.ends.isEmpty())
+    }
+
+    @Test
+    fun anEpisodePlaysItsOwnFilm() {
+        compose.openShows()
+        compose.waitForCard("The Harbour")
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitForFocus("Play")
+        compose.press(KEYCODE_DPAD_CENTER)
+
+        compose.waitUntil(TIMEOUT) { players.isNotEmpty() }
+        assertEquals(EPISODE_ID, jellyscale.plays.single().json.getString("titleId"))
+    }
+
+    private fun openTheFilm() {
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitForFocus("Play")
+    }
+
+    private fun playTheFilm() {
+        openTheFilm()
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { players.isNotEmpty() && player.media != null }
+        compose.waitForIdle()
+        reportsSent()
+    }
+
+    // Time passes for the film and the reports' clock alike, and the player is asked about it. What the player was
+    // asked is sent before time moves on again: the test's clock jumps, where a real one would have moved on only a
+    // moment while the reporting thread took the tick.
+    private fun moveOn(ms: Long) {
+        player.position += ms
+        now.addAndGet(ms)
+        compose.mainClock.advanceTimeBy(1_100)
+        compose.waitForIdle()
+        reportsSent()
+    }
+
+    // Everything handed to the reporting thread so far has been sent.
+    private fun reportsSent() {
+        val sent = CountDownLatch(1)
+        ServerPlaying.reports.execute { sent.countDown() }
+        assertTrue(sent.await(TIMEOUT, TimeUnit.MILLISECONDS))
+    }
+}

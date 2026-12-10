@@ -1,0 +1,192 @@
+package dev.octave.tv.home
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Dp
+import dev.octave.tv.sample.SampleCard
+import dev.octave.tv.ui.theme.OctaveColors
+import dev.octave.tv.ui.theme.OctaveText
+import dev.octave.tv.ui.theme.OctaveType
+import dev.octave.tv.ui.theme.TightText
+import dev.octave.tv.ui.theme.TitleText
+import dev.octave.tv.ui.theme.capLineBelow
+import dev.octave.tv.ui.theme.focusRing
+import dev.octave.tv.ui.theme.tvDp
+import dev.octave.design.OctaveTokensTvDark as Tokens
+import dev.octave.design.R as SharedR
+
+// Home's row posters are 198 by 297, under the lead.
+private const val ROW_POSTER_WIDTH = 198
+
+internal fun pictureWidth(wide: Boolean): Dp = if (wide) Tokens.sysSizeWideCardWidth.tvDp else ROW_POSTER_WIDTH.tvDp
+
+internal fun pictureHeight(width: Dp, wide: Boolean): Dp = if (wide) width * 9 / 16 else width * 3 / 2
+
+// The picture a row's card shows at its start: narrower each step the row's pictures give way to their words, by an
+// eighth of its width, to half.
+internal const val MOST_SHRINK_STEPS = 3
+
+internal fun shownPictureWidth(wide: Boolean, shrinkSteps: Int): Dp {
+    val width = pictureWidth(wide)
+    if (shrinkSteps == 0) return width
+    return width * (7 - shrinkSteps) / 8
+}
+
+// A large card's picture, and the picture of a card peeking in a row below it at large text.
+internal fun largePictureWidth(): Dp = Tokens.sysLargeTextPlateWidth.tvDp
+
+internal fun peekPictureWidth(wide: Boolean): Dp =
+    if (wide) Tokens.sysLargeTextThumbWidth.tvDp else Tokens.sysLargeTextCardPosterWidth.tvDp
+
+// A card's title takes a third line above the default text size.
+@Composable
+internal fun captionLines(): Int = if (LocalDensity.current.fontScale > 1f) 3 else 2
+
+// A card's caption, as the tests and the screen's layout read it.
+internal const val CAPTION_TAG = "card-caption"
+
+// How far the ring reaches past a picture.
+internal val ringReach = (Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth).tvDp
+
+// A card's picture with its ring, and on Continue watching the play mark while it has focus.
+@Composable
+private fun CardPicture(card: SampleCard, wide: Boolean, width: Dp, focused: Boolean, showTitle: () -> Boolean) {
+    Box {
+        val ring = Modifier.focusRing(focused, OctaveColors.focusRing)
+        Artwork(card.title, card.art, wide, width, pictureHeight(width, wide), ring, showTitle = showTitle)
+        if (focused && card.progress != null) {
+            PlayMark(Modifier.align(Alignment.BottomStart))
+        }
+    }
+}
+
+// A card in a row: the picture, the place line on Continue watching, then its caption. Focus changes only the ring
+// and the play mark; `captioned` is false in the rows below the focused one, which show pictures only.
+@Composable
+internal fun HomeCard(card: SampleCard, wide: Boolean, shrinkSteps: Int, focused: Boolean, captioned: () -> Boolean) {
+    val shown = shownPictureWidth(wide, shrinkSteps)
+    Column(Modifier.width(pictureWidth(wide))) {
+        // A shrunk picture is too narrow for a type card's words: it keeps its initial, the title in the caption.
+        CardPicture(card, wide, shown, focused) { captioned() && shrinkSteps == 0 }
+        card.progress?.let { PlaceLine(it.watched, shown, Modifier.padding(top = Tokens.sysSpaceS.tvDp)) }
+        val meta = if (card.progress != null) OctaveType.time else OctaveType.meta
+        CardCaption(card.title, metaLine(card), captioned, meta)
+    }
+}
+
+// A picture's caption: the title and its meta, one line unless `metaLines` says more. The picture to the title's cap
+// line is `s`, each line's baseline to the next cap line `s`, and the caption ends on its last baseline, so a grid's
+// next row sits `l` under it. Focus changes neither: the picture's ring marks it.
+@Composable
+internal fun CardCaption(
+    title: String,
+    meta: String,
+    showWords: () -> Boolean,
+    metaStyle: TextStyle = OctaveType.meta,
+    metaLines: Int = 1,
+) {
+    Column(
+        Modifier
+            .graphicsLayer { alpha = if (showWords()) 1f else 0f }
+            .fillMaxWidth()
+            .clearAndSetSemantics { testTag = CAPTION_TAG },
+    ) {
+        val titleStyle = OctaveType.cardTitle
+        OctaveText(
+            title,
+            titleStyle,
+            Modifier.capLineBelow(Tokens.sysSpaceS.tvDp, titleStyle),
+            maxLines = captionLines(),
+        )
+        OctaveText(
+            meta,
+            metaStyle,
+            Modifier.capLineBelow(Tokens.sysSpaceS.tvDp, metaStyle),
+            color = OctaveColors.textSecondary,
+            maxLines = metaLines,
+        )
+    }
+}
+
+// Large text: the card carries its title's words beside its picture, nothing cut. Its words may take
+// `wordsHeight`; a note that would pass it gives way to the hint that holding Select shows it whole.
+@Composable
+internal fun LargeHomeCard(card: SampleCard, wide: Boolean, focused: Boolean, wordsHeight: Dp, showWords: () -> Boolean) {
+    val width = largePictureWidth()
+    Row(horizontalArrangement = Arrangement.spacedBy(Tokens.sysSpaceGutter.tvDp)) {
+        Column {
+            CardPicture(card, wide, width, focused) { true }
+            card.progress?.let { PlaceLine(it.watched, width, Modifier.padding(top = Tokens.sysSpaceS.tvDp)) }
+        }
+        LargeCardWords(
+            card,
+            Modifier
+                .weight(1f)
+                .heightIn(max = wordsHeight)
+                .graphicsLayer { alpha = if (showWords()) 1f else 0f },
+        )
+    }
+}
+
+// A card in a row below the focused one at large text: its picture alone, smaller.
+@Composable
+internal fun PeekingCard(card: SampleCard, wide: Boolean) {
+    val width = peekPictureWidth(wide)
+    Artwork(card.title, card.art, wide, width, pictureHeight(width, wide))
+}
+
+@Composable
+private fun LargeCardWords(card: SampleCard, modifier: Modifier) {
+    val gap = with(LocalDensity.current) { Tokens.sysSpaceS.tvDp.roundToPx() }
+    val secondary = OctaveColors.textSecondary
+    Layout(
+        modifier = modifier,
+        content = {
+            TitleText(card.title, Modifier.clearAndSetSemantics { testTag = "card-title" }, maxLines = Int.MAX_VALUE)
+            Column(
+                Modifier.clearAndSetSemantics { testTag = "card-facts" },
+                verticalArrangement = Arrangement.spacedBy(Tokens.sysSpaceS.tvDp),
+            ) {
+                TightText(leadLine(card), OctaveType.lead)
+                endsAtLine(card)?.let { OctaveText(it, OctaveType.time, color = secondary) }
+            }
+            OctaveText(card.note.orEmpty(), OctaveType.body, Modifier.clearAndSetSemantics { testTag = "card-note" }, secondary)
+            // shortcut: holding Select opens nothing yet, so the hint promises a note no menu shows; add the note to the
+            // title menu when it is built.
+            OctaveText(
+                stringResource(SharedR.string.details_hold_for_description),
+                OctaveType.body,
+                Modifier.clearAndSetSemantics { testTag = "card-hint" },
+                color = secondary,
+            )
+        },
+    ) { measurables, constraints ->
+        val loose = constraints.copy(minHeight = 0, maxHeight = Int.MAX_VALUE)
+        val (title, facts, note, hint) = measurables.map { it.measure(loose) }
+        val above = title.height + gap + facts.height + gap
+        // The note whole, or not at all.
+        val shown = if (above + note.height <= constraints.maxHeight) note else hint
+        val height = (above + shown.height).coerceIn(constraints.minHeight, constraints.maxHeight)
+        layout(constraints.maxWidth, height) {
+            title.place(0, 0)
+            facts.place(0, title.height + gap)
+            shown.place(0, above)
+        }
+    }
+}

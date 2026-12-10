@@ -1,0 +1,77 @@
+package dev.octave.tv
+
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
+import dev.octave.tv.title.TitlePageState
+
+// The app shell's effects on focus and Back as screens replace one another.
+
+// Once a page has closed, the presses that waited go on to the screen it was opened from, once that has its place
+// back: its own effects ask for it as it is drawn again, by the frame after.
+@Composable
+internal fun OpenGateOnReturn(page: TitlePageState?) {
+    val openGate = rememberOpenGate()
+    LaunchedEffect(page) {
+        if (page != null) return@LaunchedEffect
+        withFrameNanos {}
+        withFrameNanos {}
+        openGate()
+    }
+}
+
+// Once Settings has closed, the screen it was opened from takes its opening focus as it is drawn again; the account
+// button takes it back, by the frame after, and the presses that waited go on to it.
+@Composable
+internal fun BackOnTheAccountButton(closed: Boolean, topBar: TopBarState, done: () -> Unit) {
+    val openGate = rememberOpenGate()
+    LaunchedEffect(closed) {
+        if (!closed) return@LaunchedEffect
+        withFrameNanos {}
+        withFrameNanos {}
+        topBar.focus(null)
+        done()
+        openGate()
+    }
+}
+
+// Back goes to the top bar; with focus already there it is the system's, and leaves Octave, unless `leavesTopBar`
+// takes it. Where focus is gets read when Back is pressed: a handler switched on and off by recomposition is a frame
+// late for a quick key pair. `stays` answers whether the screen kept Back for itself. Back waits behind presses the
+// gate holds.
+@Composable
+internal fun BackToTopBar(
+    gate: KeyGate,
+    topBar: TopBarState,
+    stays: () -> Boolean,
+    leavesTopBar: () -> Boolean,
+    goToTopBar: () -> Unit,
+) {
+    val dispatcher = checkNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
+    val latestStays by rememberUpdatedState(stays)
+    val latestLeavesTopBar by rememberUpdatedState(leavesTopBar)
+    val latestGoToTopBar by rememberUpdatedState(goToTopBar)
+    DisposableEffect(dispatcher, topBar) {
+        val callback = object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (gate.holdsBack(::handleOnBackPressed)) return
+                if (!topBar.hasFocus) {
+                    if (!latestStays()) latestGoToTopBar()
+                    return
+                }
+                if (latestLeavesTopBar()) return
+                // Stand aside and let the same Back through.
+                isEnabled = false
+                dispatcher.onBackPressed()
+                isEnabled = true
+            }
+        }
+        dispatcher.addCallback(callback)
+        onDispose { callback.remove() }
+    }
+}

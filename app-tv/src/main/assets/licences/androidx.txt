@@ -1,0 +1,7 @@
+Android Jetpack (AndroidX) libraries, among them Activity, Collection, Compose, Core, DataStore, Emoji2, Lifecycle,
+Media3 (with its FFmpeg wrapper, built into libffmpegJNI.so), Profile Installer, RecyclerView, Saved State, Startup
+and Window, and their native libraries libandroidx.graphics.path.so and libdatastore_shared_counter.so.
+
+Copyright The Android Open Source Project.
+
+Licensed under the Apache License, Version 2.0, whose text follows.

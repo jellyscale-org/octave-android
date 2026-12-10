@@ -1,0 +1,164 @@
+package dev.octave.tv
+
+import android.app.Application
+import dev.octave.catalog.Catalog
+import dev.octave.catalog.ServerAnswer
+import dev.octave.session.ApprovalSignIn
+import dev.octave.session.ParsedAddress
+import dev.octave.session.ServerAddress
+import dev.octave.session.SignIns
+import dev.octave.session.SignInState
+import dev.octave.tv.library.CatalogLibrary
+import dev.octave.tv.library.ContractExamples
+import dev.octave.tv.library.Plays
+import dev.octave.tv.library.SignedInCall
+import java.io.File
+import java.net.InetAddress
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
+import org.json.JSONObject
+
+// A jellyscale on this computer for playback: it signs the TV in at once, answers the titles as the pinned contract's
+// examples do, and starts, keeps and ends playbacks as each test says. Every request but sign-in's is kept.
+
+internal const val PLAYBACKS = "/api/v1/playbacks"
+
+// The viewer's place on the server, 45:12 into the film, where Play without a start begins.
+internal const val SERVER_PLACE_MS = 2_712_000L
+
+internal const val NOT_SIGNED_IN_REFUSAL = """{"action":"sign-in","reason":"not-signed-in","service":"jellyscale"}"""
+internal const val PLAYBACK_ENDED = """{"action":"play-again","reason":"playback-ended","service":"jellyscale"}"""
+
+internal class Sent(val method: String, val path: String, val body: String, val authorization: String?) {
+    val json: JSONObject get() = JSONObject(body)
+}
+
+internal class PlaybackJellyscale : Dispatcher() {
+    val requests = CopyOnWriteArrayList<Sent>()
+
+    // Each answer as the test sets it; null answers as a working server does.
+    @Volatile var play: ((Sent) -> MockResponse)? = null
+    @Volatile var report: ((Sent) -> MockResponse)? = null
+    @Volatile var signOut: ((Sent) -> MockResponse)? = null
+
+    // While set, Play waits for it before answering.
+    @Volatile var playWaitsFor: CountDownLatch? = null
+
+    // What Continue watching holds. Empty, so Home opens on Recently added where the tests start.
+    @Volatile var continues = """{"entries":[],"next":null}"""
+
+    private val examples by lazy { ContractExamples(File("../spec/contract/contract.json").readText()) }
+    private val credentials = AtomicInteger()
+    private val playbacks = AtomicInteger()
+
+    val plays get() = requests.filter { it.method == "POST" && it.path == PLAYBACKS }
+    val reports get() = requests.filter { it.path.endsWith("/reports") }
+    val ends get() = requests.filter { it.method == "DELETE" }
+    val signOuts get() = requests.filter { it.path == "/api/v1/sign-out" }
+
+    override fun dispatch(request: RecordedRequest): MockResponse {
+        val path = request.url.encodedPath
+        when (path) {
+            "/api/v1/tv-sign-ins" -> return answer(201, started())
+            "/api/v1/tv-sign-ins/finish" -> return answer(201, approved("credential-${credentials.incrementAndGet()}"))
+        }
+        val asked = Sent(request.method.orEmpty(), path, request.body?.utf8().orEmpty(), request.headers["Authorization"])
+        requests.add(asked)
+        return when {
+            asked.method == "GET" -> catalog(path, queryOf(request))
+            asked.path == PLAYBACKS -> {
+                playWaitsFor?.await(10, TimeUnit.SECONDS)
+                play?.invoke(asked) ?: answer(201, playback(asked))
+            }
+            asked.path.endsWith("/reports") -> report?.invoke(asked) ?: empty(204)
+            asked.method == "DELETE" -> empty(204)
+            asked.path == "/api/v1/sign-out" -> signOut?.invoke(asked) ?: answer(401, NOT_SIGNED_IN_REFUSAL)
+            else -> answer(404, """{"action":"check-address","reason":"unknown-address","service":"jellyscale"}""")
+        }
+    }
+
+    // The playback's link for the nth Play: a path inside its own folder, 43 characters of secret.
+    fun linkPath(number: Int) = "/api/stream/v1/playbacks/${"q".repeat(41)}${"%02d".format(number)}/film.mkv"
+
+    fun playbackId(number: Int) = "0b6f3c1e-2d4a-4e8b-9c7d-5a1f2e3d4c%02d".format(number)
+
+    private fun playback(asked: Sent): String {
+        val number = playbacks.incrementAndGet()
+        val startMs = asked.json.optLong("startMs", SERVER_PLACE_MS)
+        val titleId = asked.json.getString("titleId")
+        return """{"audio":[],"chosen":null,"delivery":"file","endsAfterSilenceMs":120000,"fileStartMs":0,""" +
+            """"how":{"as":"as-it-is","container":{"sent":"as-it-is"},"picture":{"codec":"h264","hdr":"sdr",""" +
+            """"height":1080,"sent":"as-it-is","shown":"sdr","width":1920},"sound":{"sent":"as-it-is"},"why":[]},""" +
+            """"id":"${playbackId(number)}","lengthMs":5712000,"link":"${linkPath(number)}",""" +
+            """"mimeType":"video/x-matroska","reportEveryMs":10000,"startMs":$startMs,"subtitles":[],""" +
+            """"titleId":"$titleId","versionId":"7d2a4f10-5c3e-4b9a-8f61-0e2d3c4b5a69"}"""
+    }
+
+    // With nothing to continue, Home opens on Recently added, where these tests start.
+    private fun catalog(path: String, query: Map<String, String>): MockResponse {
+        if (path == "/api/v1/continue-watching") return answer(200, continues)
+        return when (val example = examples.get(path, query)) {
+            is ServerAnswer.Answer -> answer(example.status, example.body)
+            ServerAnswer.NoAnswer -> answer(404, """{"action":"check-address","reason":"unknown-address","service":"jellyscale"}""")
+        }
+    }
+
+    private fun started(): String {
+        val format = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.ROOT).apply { timeZone = TimeZone.getTimeZone("UTC") }
+        val expires = format.format(Date(System.currentTimeMillis() + TimeUnit.MINUTES.toMillis(10)))
+        return """{"approveAt":"http://127.0.0.1/tv","code":"BDFG-HJKL","expiresAt":"$expires","pollAfter":1}"""
+    }
+
+    private fun approved(credential: String) =
+        """{"credential":"$credential","device":{"app":"android-tv","current":true,""" +
+            """"id":"5eb97db7-0e14-4f7e-a883-38f7173f875f","lastUsedAt":"2026-12-04T18:04:11Z","name":"Test TV",""" +
+            """"signedInAt":"2026-12-04T18:04:11Z"}}"""
+}
+
+private fun queryOf(request: RecordedRequest): Map<String, String> =
+    request.url.queryParameterNames.associateWith { request.url.queryParameter(it).orEmpty() }
+
+internal fun answer(status: Int, body: String): MockResponse =
+    MockResponse.Builder().code(status).addHeader("Content-Type", "application/json").body(body).build()
+
+private fun empty(status: Int): MockResponse = MockResponse.Builder().code(status).build()
+
+// Octave signed in to the jellyscale above through Session's real sign-in, showing its titles and playing their films.
+internal class ServerPlaybackApp : Application(), SignInOwner, LibraryOwner {
+    val jellyscale = PlaybackJellyscale()
+    val server = MockWebServer().apply {
+        dispatcher = jellyscale
+        start(InetAddress.getByName("127.0.0.1"), 0)
+    }
+    val signIns = SignIns()
+
+    override val signIn = ScriptedSignIn()
+
+    override val library = CatalogLibrary(Catalog(SignedInCall(signIns)), Plays.FromServer(signIns))
+
+    // The address the server listens on, as the player's links begin. Its URL names "localhost", which may reach
+    // another program here first.
+    val origin: String get() = "http://127.0.0.1:${server.port}"
+
+    fun signInToServer() {
+        val address = (ServerAddress.parse("$origin/") as ParsedAddress.NeedsWarning).address
+        runBlocking {
+            withTimeout(TimeUnit.SECONDS.toMillis(10)) {
+                ApprovalSignIn("Test TV", signIns).signIn(address).first { it == SignInState.SignedIn }
+            }
+        }
+    }
+}

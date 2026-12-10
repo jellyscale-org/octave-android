@@ -1,0 +1,31 @@
+.env
+.env.*
+!.env.example
+.jellyscale.env
+*.local.*
+local.properties
+*throwaway*.properties
+signing*.properties
+*.log
+build/
+!**/src/**/build/
+# Android and Gradle (commit the wrapper jar and verification metadata)
+.gradle/
+.kotlin/
+.cxx/
+.externalNativeBuild/
+.idea/
+*.iml
+captures/
+*.apk
+*.aab
+*.hprof
+# Keys and signing
+keystore.properties
+*.keystore
+*.jks
+*.p12
+*.pk8
+*.pem
+*.pepk
+*.key

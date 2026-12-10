@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The word LAB in block letters, so the lab is not mistaken for the app in the TV launcher. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="160dp"
+    android:height="90dp"
+    android:viewportWidth="160"
+    android:viewportHeight="90">
+    <path
+        android:fillColor="#202020"
+        android:pathData="M0,0h160v90h-160z" />
+    <!-- L, A, B: the even-odd rule cuts the holes out of A and B. -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M30,25h10v30h20v10h-30z M65,25h30v40h-10v-12h-10v12h-10z M75,35h10v8h-10z M100,25h25l5,5v10l-5,5l5,5v10l-5,5h-25z M110,33h10v8h-10z M110,49h10v8h-10z" />
+</vector>

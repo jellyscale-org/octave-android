@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Placeholder launcher banner (16:9) until the design language supplies one. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <size
+        android:width="160dp"
+        android:height="90dp" />
+    <solid android:color="#202020" />
+</shape>

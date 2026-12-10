@@ -1,0 +1,229 @@
+package dev.octave.tv.ui.theme
+
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.text.style.TextOverflow
+import kotlin.math.ceil
+import kotlin.math.min
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import dev.octave.design.OctaveTokensTvDarkMoreContrast
+import dev.octave.design.OctaveTokensTvDarkMoreContrastReducedMotion
+import dev.octave.design.OctaveTokensTvDarkReducedMotion
+import dev.octave.design.TvDarkTokens
+import dev.octave.tv.title.stage.EDGE_RATIO
+import dev.octave.tv.title.stage.stageMark
+import dev.octave.tv.title.stage.wordsMark
+import dev.octave.design.OctaveTokensTvDark as Tokens
+
+// A token `px` is a pixel of the 1920x1080 canvas: half a dp on Android TV.
+val Int.tvDp: Dp get() = (this / 2f).dp
+
+internal fun tokenColor(hex: String, alpha: Double = 1.0): Color =
+    Color(android.graphics.Color.parseColor(hex)).copy(alpha = alpha.toFloat())
+
+// The colors of one variant of the design. On a title's screens `row` stands in for the neutral ground, raised and
+// control tones.
+class OctavePalette(tokens: TvDarkTokens, row: AmbientRow? = null) {
+    val ground = row?.ground ?: tokenColor(tokens.sysColorGround)
+    val wash = row?.wash ?: tokenColor(tokens.refColorAmbientNeutralWash)
+    val textPrimary = tokenColor(tokens.sysColorTextPrimary)
+    val textSecondary = tokenColor(tokens.sysColorTextSecondary)
+    val textDisplay = tokenColor(tokens.sysColorTextDisplay)
+    val focusRing = tokenColor(tokens.sysColorFocusRing)
+    val placeholder = row?.raised ?: tokenColor(tokens.sysColorSurfacePlaceholder)
+    val surfaceControl = row?.control ?: tokenColor(tokens.sysColorSurfaceControl)
+    val tabTextRest = tokenColor(tokens.compTabTextRest)
+    val tabTextSelected = tokenColor(tokens.compTabTextSelected)
+    val tabIndicator = tokenColor(tokens.compTabIndicator)
+    val progressTrack = tokenColor(tokens.compProgressTrack)
+    val progressFill = tokenColor(tokens.compProgressFill)
+    val playMarkDisc = tokenColor(tokens.sysColorPlayMarkDisc, tokens.sysColorPlayMarkDiscAlpha)
+    val playMarkSymbol = tokenColor(tokens.sysColorPlayMarkSymbol)
+    val typeCardTint = tokenColor(tokens.sysColorTypeCardTint)
+    val typeCardInitial = tokenColor(tokens.sysColorTypeCardInitial)
+    val textAccent = tokenColor(tokens.sysColorTextAccent)
+    val textDisabled = tokenColor(tokens.sysColorTextDisabled)
+    val accentMark = tokenColor(tokens.sysColorAccentMark)
+    val accentTint = tokenColor(tokens.sysColorAccentTint)
+    val accentFill = tokenColor(tokens.sysColorAccentFill)
+    val lineStrong = tokenColor(tokens.sysColorLineStrong)
+    val lineSubtle = tokenColor(tokens.sysColorLineSubtle)
+    val lineHairline = tokenColor(tokens.sysColorLineHairline, tokens.sysColorLineHairlineAlpha)
+    val sheetFill = row?.raised ?: tokenColor(tokens.compSheetFill)
+    val rowFillCurrent = row?.control ?: tokenColor(tokens.compRowFillCurrent)
+    val scrim = row?.scrim ?: tokenColor(tokens.compSheetScrim, tokens.compSheetScrimAlpha)
+    val playerBand = row?.band ?: tokenColor(tokens.sysColorPlayerBand, tokens.sysColorPlayerBandAlpha)
+    val playerFill = tokenColor(tokens.sysColorPlayerFill)
+    val playerTextPrimary = tokenColor(tokens.sysColorPlayerTextPrimary)
+    val playerTextSecondary = tokenColor(tokens.sysColorPlayerTextSecondary)
+    val scrubberThumb = tokenColor(tokens.compScrubberThumb)
+    val stateDanger = tokenColor(tokens.sysColorStateDanger)
+    val textOnAccent = tokenColor(tokens.sysColorTextOnAccent)
+    val surfaceRaised = row?.raised ?: tokenColor(tokens.sysColorSurfaceRaised)
+    val fieldFill = tokenColor(tokens.compFieldFill)
+    val fieldRule = tokenColor(tokens.compFieldRule)
+    val fieldRuleError = tokenColor(tokens.compFieldRuleError)
+}
+
+// The design's variant for the device's contrast and motion settings, on a title's ambient `row` where one is given.
+internal class ThemeVariant(
+    val tokens: TvDarkTokens,
+    val reducedMotion: Boolean,
+    val higherContrast: Boolean,
+    row: AmbientRow? = null,
+) {
+    val colors = OctavePalette(tokens, row)
+}
+
+private fun tokensFor(higherContrast: Boolean, reducedMotion: Boolean): TvDarkTokens = when {
+    higherContrast && reducedMotion -> OctaveTokensTvDarkMoreContrastReducedMotion
+    higherContrast -> OctaveTokensTvDarkMoreContrast
+    reducedMotion -> OctaveTokensTvDarkReducedMotion
+    else -> Tokens
+}
+
+private val LocalOctaveTheme = staticCompositionLocalOf {
+    ThemeVariant(Tokens, reducedMotion = false, higherContrast = false)
+}
+
+@Composable
+internal fun OctaveTheme(higherContrast: Boolean, reducedMotion: Boolean, content: @Composable () -> Unit) {
+    val theme = remember(higherContrast, reducedMotion) {
+        ThemeVariant(tokensFor(higherContrast, reducedMotion), reducedMotion, higherContrast)
+    }
+    CompositionLocalProvider(LocalOctaveTheme provides theme, content = content)
+}
+
+// `content` sits on a title's ambient row: its ground, raised and control tones stand in for the neutral ones.
+@Composable
+internal fun TitleRowTheme(row: AmbientRow, content: @Composable () -> Unit) {
+    val theme = LocalOctaveTheme.current
+    val titled = remember(theme, row) { ThemeVariant(theme.tokens, theme.reducedMotion, theme.higherContrast, row) }
+    CompositionLocalProvider(LocalOctaveTheme provides titled, content = content)
+}
+
+// Follows the device's settings for as long as it is shown.
+@Composable
+internal fun DeviceOctaveTheme(content: @Composable () -> Unit) {
+    val context = LocalContext.current.applicationContext
+    val settings = remember(context) { DeviceSettings(context) }
+    DisposableEffect(settings) {
+        val stop = settings.watch()
+        onDispose { stop() }
+    }
+    OctaveTheme(settings.higherContrast, settings.reducedMotion, content)
+}
+
+val OctaveColors: OctavePalette
+    @Composable @ReadOnlyComposable get() = LocalOctaveTheme.current.colors
+
+// The tokens of the variant in use: the colours and motion durations that differ by the device's settings.
+internal val OctaveTokens: TvDarkTokens
+    @Composable @ReadOnlyComposable get() = LocalOctaveTheme.current.tokens
+
+// Scrolling jumps instead of gliding.
+@Composable
+@ReadOnlyComposable
+internal fun isReducedMotion(): Boolean = LocalOctaveTheme.current.reducedMotion
+
+// The device asks for more contrast.
+@Composable
+@ReadOnlyComposable
+internal fun isHigherContrast(): Boolean = LocalOctaveTheme.current.higherContrast
+
+// Soft corners, sized to what they round.
+object OctaveCorners {
+    val small = Tokens.refRadiusSmall.tvDp
+    val large = Tokens.refRadiusLarge.tvDp
+}
+
+fun cornerShape(corner: Dp) = RoundedCornerShape(corner)
+
+// Android TV's settings offer up to 130%, where the large-text layouts start.
+@Composable
+fun isLargeText(): Boolean = LocalDensity.current.fontScale >= 1.3f
+
+@Composable
+fun OctaveText(
+    text: String,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+    color: Color = OctaveColors.textPrimary,
+    maxLines: Int = Int.MAX_VALUE,
+) {
+    BasicText(
+        text = text,
+        modifier = modifier.wordsMark(color),
+        style = style.copy(color = color),
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+// A film's or show's title set large.
+@Composable
+fun TitleText(text: String, modifier: Modifier = Modifier, maxLines: Int = 2) =
+    TightText(text, OctaveType.title, modifier, OctaveColors.textDisplay, maxLines)
+
+// Words in a role whose line height is shorter than its face, which Android never sets a line shorter than: the box
+// is trimmed to the line height, as on the web, the words centred in it.
+@Composable
+fun TightText(
+    text: String,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+    color: Color = OctaveColors.textPrimary,
+    maxLines: Int = Int.MAX_VALUE,
+) {
+    val lineHeight = with(LocalDensity.current) { style.fontSize.toPx() * style.lineHeight.value }
+    val lines = remember { intArrayOf(1) }
+    BasicText(
+        text = text,
+        modifier = modifier.wordsMark(color).layout { measurable, constraints ->
+            val placeable = measurable.measure(constraints)
+            val height = min(placeable.height, ceil(lines[0] * lineHeight).toInt())
+            layout(placeable.width, height) { placeable.place(0, (height - placeable.height) / 2) }
+        },
+        style = style.copy(color = color),
+        onTextLayout = { lines[0] = it.lineCount },
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+// The ring sits outside what has focus, past a gap of ground, its corners those of what it surrounds widened by the
+// gap and the ring, so the two stay concentric. `corner` is the radius of what it surrounds. On a stage, the ring's
+// place is held to 3:1 over the picture whether or not it is drawn, so focus moving changes nothing under it.
+fun Modifier.focusRing(focused: Boolean, color: Color, corner: Dp = OctaveCorners.small): Modifier = this
+    .stageMark(color, EDGE_RATIO, (Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth).tvDp)
+    .drawBehind {
+        if (!focused) return@drawBehind
+        val width = Tokens.sysFocusRingWidth.tvDp.toPx()
+        val outset = Tokens.sysFocusRingOffset.tvDp.toPx() + width / 2
+        val radius = corner.toPx().coerceAtMost(size.minDimension / 2) + outset
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(-outset, -outset),
+            size = Size(size.width + 2 * outset, size.height + 2 * outset),
+            cornerRadius = CornerRadius(radius),
+            style = Stroke(width),
+        )
+    }

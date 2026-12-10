@@ -1,0 +1,139 @@
+package dev.octave.tv.title.stage
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.isSpecified
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
+import androidx.compose.ui.node.GlobalPositionAwareModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.currentValueOf
+import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import dev.octave.tv.ui.theme.tvDp
+import kotlin.math.roundToInt
+
+// Room round a word's box for anti-aliasing, in canvas pixels.
+private const val WORD_ROOM = 2
+
+// One word, icon, edge or focus ring that must stay legible over the stage's picture: its box in pixels from the
+// stage's top left, its color, the ratio it needs, and any see-through fill of its own between it and the scrim.
+internal data class Mark(val box: Rect, val color: Rgb, val ratio: Float, val fill: Fill?)
+
+// Every mark laid over a stage, where each rests. A page holds one for its stage; the words on the stage report
+// themselves to it as they are placed.
+internal class StageMarks {
+    private val placed = mutableStateMapOf<Any, Mark>()
+    private var stageAt by mutableStateOf(Offset.Unspecified)
+
+    fun stageAt(rootPosition: Offset) {
+        stageAt = rootPosition
+    }
+
+    fun place(key: Any, mark: Mark) {
+        if (placed[key] != mark) placed[key] = mark
+    }
+
+    fun remove(key: Any) {
+        placed.remove(key)
+    }
+
+    // The marks from the stage's top left, in whole pixels, so moving the page with its stage changes nothing.
+    fun onStage(): List<Mark> {
+        val origin = stageAt
+        if (!origin.isSpecified) return emptyList()
+        return placed.values.map { it.copy(box = wholePixels(it.box.translate(-origin))) }
+    }
+}
+
+private fun wholePixels(box: Rect) = Rect(
+    box.left.roundToInt().toFloat(),
+    box.top.roundToInt().toFloat(),
+    box.right.roundToInt().toFloat(),
+    box.bottom.roundToInt().toFloat(),
+)
+
+// Where marks report to, and the fill they lie on. Null where nothing is over a picture, or inside an opaque fill.
+internal class MarkScope(val marks: StageMarks, val fill: Fill?)
+
+internal val LocalStageMarks = staticCompositionLocalOf<MarkScope?> { null }
+
+// The words in `content` lie on the stage, straight on the scrim.
+@Composable
+internal fun OnStage(marks: StageMarks, content: @Composable () -> Unit) =
+    CompositionLocalProvider(LocalStageMarks provides MarkScope(marks, fill = null), content = content)
+
+// What `content` draws reports no mark: it shows only with focus, and what has focus is never under the scrim.
+@Composable
+internal fun WithoutMarks(content: @Composable () -> Unit) =
+    CompositionLocalProvider(LocalStageMarks provides null, content = content)
+
+// The words in `content` lie on a control's own fill: see-through, they count it; opaque, they need nothing of the
+// scrim.
+@Composable
+internal fun OnFill(color: Color, content: @Composable () -> Unit) {
+    val scope = LocalStageMarks.current
+    val fill = Fill(Rgb.of(color), color.alpha)
+    val inside = scope?.takeIf { color.alpha < 1f }?.let { MarkScope(it.marks, fill) }
+    CompositionLocalProvider(LocalStageMarks provides inside, content = content)
+}
+
+// Words in `color`, held to 4.5:1 over the picture where they lie on a stage. Elsewhere it does nothing.
+internal fun Modifier.wordsMark(color: Color): Modifier = stageMark(color, WORDS_RATIO, WORD_ROOM.tvDp)
+
+// A mark of `color` needing `ratio`, its box grown by `outset` (a ring lies outside its control).
+internal fun Modifier.stageMark(color: Color, ratio: Float, outset: Dp = 0.dp): Modifier =
+    this then StageMarkElement(color, ratio, outset)
+
+private data class StageMarkElement(val color: Color, val ratio: Float, val outset: Dp) :
+    ModifierNodeElement<StageMarkNode>() {
+    override fun create() = StageMarkNode(color, ratio, outset)
+
+    override fun update(node: StageMarkNode) {
+        node.color = color
+        node.ratio = ratio
+        node.outset = outset
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "stageMark"
+    }
+}
+
+private class StageMarkNode(var color: Color, var ratio: Float, var outset: Dp) :
+    Modifier.Node(),
+    CompositionLocalConsumerModifierNode,
+    GlobalPositionAwareModifierNode {
+    private var reportedTo: StageMarks? = null
+
+    override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
+        val scope = currentValueOf(LocalStageMarks) ?: return
+        val grow = outset.value * currentValueOf(LocalDensity).density
+        val at = coordinates.positionInRoot()
+        val box = Rect(
+            at.x - grow,
+            at.y - grow,
+            at.x + coordinates.size.width + grow,
+            at.y + coordinates.size.height + grow,
+        )
+        reportedTo = scope.marks
+        scope.marks.place(this, Mark(box, Rgb.of(color), ratio, scope.fill))
+    }
+
+    override fun onDetach() {
+        reportedTo?.remove(this)
+        reportedTo = null
+    }
+}

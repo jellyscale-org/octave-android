@@ -1,0 +1,150 @@
+package dev.octave.tv
+
+import android.view.KeyEvent
+
+// What a viewer expects to have focus in the player. Written from screen 07 (B2 to B6, B12, B16) and the TV
+// supplement's player (P5, P6, P10), with its own copy of the debug build's test film's tracks: it shares nothing
+// with the app. Sizes are in dp.
+private const val CONTROL = 36
+
+// The timeline's track and thumb, as tall as what is drawn of it: Android reports it at the thumb's height.
+private const val TIMELINE_HEIGHT = 14
+
+// A bare control's room hangs this far into the safe area's side margin, so the leftmost room starts 40 from the
+// screen's edge.
+private const val ROOM_HANG = 8
+private const val ROOM_EDGE = 48 - ROOM_HANG
+
+// The test film's tracks as the player names them, in the order the lists show them: Off first, then by name. Until the
+// viewer chooses subtitles the player picks them for the sound in use, as Media3's automatic choice does: the forced
+// English ones with the English sound, none with the French, since they only translate the foreign parts of the English
+// sound.
+private val SUBTITLES = listOf("Off", "English", "English, signs and foreign words only", "French")
+private const val SUBTITLES_OFF = 0
+private const val FORCED_ENGLISH = 2
+private val AUDIO = listOf("English", "French")
+private const val ENGLISH_AUDIO = 0
+
+private const val TRACKS_BUTTON = 3
+
+private enum class PlayerShown { Nothing, Band, Tracks }
+
+// The band's spot: the timeline, or a button by its place, left to right.
+private const val TIMELINE = -1
+
+// Only ever walked paused once the band shows, so the band never hides by itself under the gate's checks.
+internal class PlayerOracle(private val title: String) {
+    private var shown = PlayerShown.Nothing
+    private var paused = false
+    private var spot = TIMELINE
+    private var inSubtitles = true
+    private var row = 0
+    private var chosenSubtitles: Int? = null
+    private var audioInUse = ENGLISH_AUDIO
+
+    private val subtitlesInUse get() = chosenSubtitles ?: automaticSubtitles()
+
+    private fun automaticSubtitles() = if (audioInUse == ENGLISH_AUDIO) FORCED_ENGLISH else SUBTITLES_OFF
+
+    private val buttons get() = listOf("Back 10 seconds", if (paused) "Play" else "Pause", "Forward 10 seconds")
+
+    val expected: Expected
+        get() = when (shown) {
+            PlayerShown.Nothing -> Expected.Picture(title)
+            PlayerShown.Band -> bandExpected()
+            PlayerShown.Tracks -> Expected.Control(trackList()[row], height = CONTROL)
+        }
+
+    private fun bandExpected(): Expected {
+        if (spot == TIMELINE) return Expected.Control("Timeline", height = TIMELINE_HEIGHT)
+        if (spot == TRACKS_BUTTON) return Expected.Control("Subtitles and audio", height = CONTROL)
+        // The first room starts on the safe edge; the other two sit further right.
+        val atLeftEdge = spot == 0
+        return Expected.Control(
+            buttons[spot],
+            width = CONTROL,
+            height = CONTROL,
+            hangs = ROOM_HANG,
+            roomEdge = if (atLeftEdge) ROOM_EDGE else null,
+        )
+    }
+
+    private fun trackList() = if (inSubtitles) SUBTITLES else AUDIO
+
+    // Answers whether the press left the player.
+    fun press(key: Int): Boolean {
+        when (shown) {
+            PlayerShown.Nothing -> return pressOnPicture(key)
+            PlayerShown.Band -> pressInBand(key)
+            PlayerShown.Tracks -> pressInTracks(key)
+        }
+        return false
+    }
+
+    private fun pressOnPicture(key: Int): Boolean {
+        when (key) {
+            KeyEvent.KEYCODE_BACK -> return true
+            KeyEvent.KEYCODE_DPAD_CENTER -> togglePlay()
+            KeyEvent.KEYCODE_DPAD_DOWN -> showBand(TRACKS_BUTTON)
+            KeyEvent.KEYCODE_DPAD_UP -> showBand(TIMELINE)
+        }
+        return false
+    }
+
+    private fun togglePlay() {
+        paused = !paused
+        if (paused) showBand(1)
+    }
+
+    private fun showBand(at: Int) {
+        shown = PlayerShown.Band
+        spot = at
+    }
+
+    private fun pressInBand(key: Int) {
+        if (key == KeyEvent.KEYCODE_BACK) {
+            shown = PlayerShown.Nothing
+            return
+        }
+        if (spot == TIMELINE) {
+            if (key == KeyEvent.KEYCODE_DPAD_DOWN) spot = 1
+            if (key == KeyEvent.KEYCODE_DPAD_CENTER) paused = false
+            return
+        }
+        when (key) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> spot = (spot - 1).coerceAtLeast(0)
+            KeyEvent.KEYCODE_DPAD_RIGHT -> spot = (spot + 1).coerceAtMost(TRACKS_BUTTON)
+            KeyEvent.KEYCODE_DPAD_UP -> spot = TIMELINE
+            KeyEvent.KEYCODE_DPAD_CENTER -> selectInBand()
+        }
+    }
+
+    private fun selectInBand() {
+        if (spot == 1) paused = !paused
+        if (spot != TRACKS_BUTTON) return
+        shown = PlayerShown.Tracks
+        inSubtitles = true
+        row = subtitlesInUse
+    }
+
+    private fun pressInTracks(key: Int) {
+        when (key) {
+            KeyEvent.KEYCODE_DPAD_UP -> row = (row - 1).coerceAtLeast(0)
+            KeyEvent.KEYCODE_DPAD_DOWN -> row = (row + 1).coerceAtMost(trackList().lastIndex)
+            KeyEvent.KEYCODE_DPAD_RIGHT -> if (inSubtitles) openList(subtitles = false)
+            KeyEvent.KEYCODE_DPAD_LEFT -> if (!inSubtitles) openList(subtitles = true)
+            KeyEvent.KEYCODE_DPAD_CENTER -> choose()
+            KeyEvent.KEYCODE_BACK -> showBand(TRACKS_BUTTON)
+        }
+    }
+
+    private fun openList(subtitles: Boolean) {
+        inSubtitles = subtitles
+        row = if (subtitles) subtitlesInUse else audioInUse
+    }
+
+    private fun choose() {
+        if (inSubtitles) chosenSubtitles = row else audioInUse = row
+        showBand(TRACKS_BUTTON)
+    }
+}

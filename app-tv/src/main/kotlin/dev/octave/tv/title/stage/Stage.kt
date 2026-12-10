@@ -1,0 +1,223 @@
+package dev.octave.tv.title.stage
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsPropertyKey
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import dev.octave.tv.home.Artwork
+import dev.octave.tv.home.TypeCard
+import dev.octave.tv.sample.SampleArt
+import dev.octave.tv.ui.theme.OctaveCorners
+import dev.octave.tv.ui.theme.OctaveColors
+import dev.octave.tv.ui.theme.tvDp
+import kotlin.math.max
+import dev.octave.design.OctaveTokensTvDark as Tokens
+
+// A title page's stage on the 1920 by 1080 canvas, from the screen's top.
+internal const val STAGE_WIDTH = 1920
+internal const val STAGE_HEIGHT = 908
+
+// The picture's own fade at its foot: whole to 163 px above it, 40% at 64 px above it, clear at the foot.
+private const val FADE_WHOLE_ABOVE_FOOT = 163f
+private const val FADE_LIGHT_ABOVE_FOOT = 64f
+private const val FADE_LIGHT_ALPHA = 0.4f
+
+// How tall a stage is, how far its picture fades in from its top, and where a lone poster sits in it: a 2:3 place
+// against the trailing safe edge, its foot on the stage's. In canvas pixels.
+internal data class StageShape(
+    val height: Int,
+    val fadeIn: Int,
+    val posterWidth: Int,
+    val posterHeight: Int,
+    val posterTop: Int,
+)
+
+// A stage's height and the fade in at its top, in pixels, and the pixels in a canvas pixel: what the picture's share
+// under a mark is read from.
+internal data class StageFades(val height: Float, val unit: Float, val fadeIn: Float)
+
+// A title's page: from the screen's top, a lone poster from the top safe edge to the stage's foot.
+internal val PAGE_STAGE = StageShape(STAGE_HEIGHT, fadeIn = 0, posterWidth = 569, posterHeight = 854, Tokens.sysSpaceInsetY)
+
+// The scrim's corner: full strength to 24 px past the words across and up, then easing to clear over the larger of
+// 320 px and 45% of its reach across, and of 240 px and half its height upward, two eased ramps multiplied so the
+// corner rounds itself; it eases out over `l` at the stage's foot. As the web's stage draws it.
+private const val PAST_WORDS = 24
+private const val LEAST_FADE_ACROSS = 320
+private const val LEAST_FADE_UP = 240
+private const val FADE_ACROSS_SHARE = 0.45f
+private const val FADE_UP_SHARE = 0.5f
+private val RAMP = listOf(0f to 1f, 0.15f to 0.93f, 0.35f to 0.72f, 0.55f to 0.45f, 0.75f to 0.2f, 0.9f to 0.06f, 1f to 0f)
+
+// What a title's stage shows: its wide picture under the scrim; only a poster, the poster whole beside the words with
+// no scrim; neither, its type card under the scrim.
+internal enum class StageForm { Wide, Poster, TypeCard }
+
+internal fun stageForm(art: SampleArt, wideFailed: Boolean): StageForm = when {
+    art.wide != null && !wideFailed -> StageForm.Wide
+    art.poster != null -> StageForm.Poster
+    else -> StageForm.TypeCard
+}
+
+// The stage behind a title's words. `words` is where the words are, in canvas pixels from the stage's top left; the
+// scrim reaches past them. `marks` are the words, icons, edges and rings laid over it, whose contrast sets the scrim's
+// strength over a wide picture. Decorative to a screen reader: the page's heading names the title.
+@Composable
+internal fun Stage(title: String, art: SampleArt, words: Rect, marks: StageMarks, shape: StageShape = PAGE_STAGE) {
+    val wide = art.wide
+    val load = if (wide == null) StageLoad.Failed else rememberWidePicture(wide, shape.height)
+    val form = stageForm(art, wideFailed = load is StageLoad.Failed)
+    val picture = (load as? StageLoad.Shown)?.picture
+    val unit = with(LocalDensity.current) { 1.tvDp.toPx() }
+    val strength = when (form) {
+        StageForm.Wide -> scrimStrength(picture?.source, marks, StageFades(shape.height * unit, unit, shape.fadeIn * unit))
+        StageForm.TypeCard -> SAFE_STRENGTH
+        StageForm.Poster -> null
+    }
+    Box(
+        Modifier
+            .size(STAGE_WIDTH.tvDp, shape.height.tvDp)
+            .onGloballyPositioned { marks.stageAt(it.positionInRoot()) }
+            .clearAndSetSemantics { strength?.let { scrimStrength = it } },
+    ) {
+        when (form) {
+            StageForm.Wide -> picture?.let { WidePicture(it, shape) }
+            StageForm.Poster -> PosterPlace(title, art, shape)
+            StageForm.TypeCard -> Box(Modifier.fades(shape)) {
+                TypeCard(title, wide = true, STAGE_WIDTH.tvDp, shape.height.tvDp, corner = 0.dp)
+            }
+        }
+        strength?.let { Scrim(words, it, shape.height) }
+    }
+}
+
+// The scrim's strength on a stage, for a test to read; the stage itself is silent to a screen reader.
+internal val ScrimStrength = SemanticsPropertyKey<Float>("ScrimStrength")
+private var SemanticsPropertyReceiver.scrimStrength by ScrimStrength
+
+@Composable
+private fun rememberWidePicture(name: String, height: Int): StageLoad {
+    val pixels = with(LocalDensity.current) { STAGE_WIDTH.tvDp.roundToPx() to height.tvDp.roundToPx() }
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    return rememberStagePicture(name, pixels.first, pixels.second, rtl)
+}
+
+// The wide picture covering the stage.
+@Composable
+private fun WidePicture(picture: StagePicture, shape: StageShape) {
+    Image(
+        remember(picture) { picture.bitmap.asImageBitmap() },
+        contentDescription = null,
+        Modifier
+            .fillMaxSize()
+            .fades(shape),
+        contentScale = ContentScale.FillBounds,
+    )
+}
+
+// How much of the picture shows at `top` pixels from the stage's top, through its fades, as `fades` draws them.
+// `unit` is the pixels in a canvas pixel; `fadeIn` is in pixels.
+internal fun pictureShare(top: Float, height: Float, unit: Float = height / STAGE_HEIGHT, fadeIn: Float = 0f): Float {
+    val inShare = if (top < fadeIn) top / fadeIn else 1f
+    return inShare * footShare(top, height, unit)
+}
+
+private fun footShare(top: Float, height: Float, unit: Float): Float {
+    val whole = height - FADE_WHOLE_ABOVE_FOOT * unit
+    val light = height - FADE_LIGHT_ABOVE_FOOT * unit
+    if (top <= whole) return 1f
+    if (top >= height) return 0f
+    if (top <= light) return 1f - (top - whole) / (light - whole) * (1f - FADE_LIGHT_ALPHA)
+    return FADE_LIGHT_ALPHA * (1f - (top - light) / (height - light))
+}
+
+// The stage's picture fades in from its top and out at its foot onto the page's ground.
+private fun Modifier.fades(shape: StageShape): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        drawRect(fadeBrush(shape), blendMode = BlendMode.DstIn)
+    }
+
+private fun fadeBrush(shape: StageShape): Brush {
+    val height = shape.height.toFloat()
+    val foot = listOf(
+        (height - FADE_WHOLE_ABOVE_FOOT) / height to Color.Black,
+        (height - FADE_LIGHT_ABOVE_FOOT) / height to Color.Black.copy(alpha = FADE_LIGHT_ALPHA),
+        1f to Color.Transparent,
+    )
+    val top = if (shape.fadeIn > 0) listOf(0f to Color.Transparent, shape.fadeIn / height to Color.Black) else listOf(0f to Color.Black)
+    return Brush.verticalGradient(*(top + foot).toTypedArray())
+}
+
+@Composable
+private fun PosterPlace(title: String, art: SampleArt, shape: StageShape) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .padding(top = shape.posterTop.tvDp, end = Tokens.sysSpaceInsetX.tvDp),
+        contentAlignment = Alignment.TopEnd,
+    ) {
+        Artwork(title, art, wide = false, shape.posterWidth.tvDp, shape.posterHeight.tvDp, corner = OctaveCorners.small)
+    }
+}
+
+// One soft corner of the title's ground from the bottom leading corner, under every word, ring and edge, at
+// `strength`.
+@Composable
+private fun Scrim(words: Rect, strength: Float, height: Int) {
+    val tone = OctaveColors.ground.copy(alpha = strength)
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    Canvas(
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen },
+    ) {
+        val unit = 1.tvDp.toPx()
+        val across = (words.right + PAST_WORDS) * unit
+        val up = (height - words.top + PAST_WORDS) * unit
+        val mirror = if (rtl) -1f else 1f
+        scale(scaleX = mirror, scaleY = 1f) { drawCorner(tone, across, up, unit) }
+    }
+}
+
+private fun DrawScope.drawCorner(tone: Color, across: Float, up: Float, unit: Float) {
+    val fadeAcross = max(LEAST_FADE_ACROSS * unit, across * FADE_ACROSS_SHARE)
+    val fadeUp = max(LEAST_FADE_UP * unit, up * FADE_UP_SHARE)
+    val toneStops = RAMP.map { (at, strength) -> at to tone.copy(alpha = tone.alpha * strength) }.toTypedArray()
+    drawRect(Brush.horizontalGradient(*toneStops, startX = across, endX = across + fadeAcross))
+    val upStops = RAMP.map { (at, strength) -> at to Color.Black.copy(alpha = strength) }.toTypedArray()
+    val top = size.height - up
+    drawRect(Brush.verticalGradient(*upStops, startY = top, endY = top - fadeUp), blendMode = BlendMode.DstIn)
+    val foot = Tokens.sysSpaceL * unit
+    drawRect(
+        Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = size.height - foot, endY = size.height),
+        blendMode = BlendMode.DstIn,
+    )
+}

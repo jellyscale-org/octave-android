@@ -1,0 +1,433 @@
+package dev.octave.contract
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class AudioCapability(
+    val codec: String,
+    val maxChannels: Int,
+)
+
+@Serializable
+data class CannotPlay(
+    val trackId: String?,
+    val versionId: String,
+)
+
+@Serializable
+data class Chapter(
+    val name: String?,
+    val startMs: Int,
+)
+
+@Serializable
+data class Chosen(
+    val asked: String,
+    val because: String,
+)
+
+@Serializable
+data class ContinueWatching(
+    val entries: List<ContinueWatchingEntry>,
+    val next: String?,
+)
+
+@Serializable
+data class ContinueWatchingEntry(
+    val episode: Episode? = null,
+    val film: Film? = null,
+    val lengthMs: Int?,
+    val positionMs: Int,
+    val show: Show? = null,
+)
+
+@Serializable
+data class Device(
+    val credential: String,
+    val device: SignedInDevice? = null,
+)
+
+@Serializable
+data class DeviceList(
+    val devices: List<SignedInDevice>,
+)
+
+@Serializable
+data class DeviceRequest(
+    val code: String,
+    val name: String? = null,
+    val verifier: String,
+)
+
+@Serializable
+data class DeviceStatementFile(
+    val choosesAudio: Boolean? = null,
+    val containers: List<String>? = null,
+    val subtitles: List<String>? = null,
+)
+
+@Serializable
+data class DeviceStatementHl(
+    val audio: List<AudioCapability>? = null,
+    val video: List<VideoCapability>? = null,
+)
+
+@Serializable
+data class DeviceStatement(
+    val audio: List<AudioCapability>? = null,
+    val cannotPlay: List<CannotPlay>? = null,
+    val delivery: List<String>? = null,
+    val file: DeviceStatementFile? = null,
+    val hls: DeviceStatementHl? = null,
+    val video: List<VideoCapability>? = null,
+)
+
+@Serializable
+data class Episode(
+    val id: String,
+    val lastNumber: Int?,
+    val name: String?,
+    val number: Int?,
+    val ready: Boolean,
+    val seasonName: String?,
+    val seasonNumber: Int,
+    val seasonSpecials: Boolean,
+    val showName: String,
+)
+
+@Serializable
+data class EpisodeDetails(
+    val id: String,
+    val kind: String,
+    val lastNumber: Int?,
+    val name: String?,
+    val number: Int?,
+    val ready: Boolean,
+    val seasonId: String,
+    val seasonName: String?,
+    val seasonNumber: Int,
+    val seasonSpecials: Boolean,
+    val showId: String,
+    val showName: String,
+    val versions: List<Version>,
+)
+
+@Serializable
+data class Film(
+    val id: String,
+    val label: String?,
+    val name: String,
+    val poster: String?,
+    val widePicture: WidePicture?,
+    val year: Int?,
+)
+
+@Serializable
+data class FilmDetails(
+    val id: String,
+    val kind: String,
+    val label: String?,
+    val name: String,
+    val poster: String?,
+    val ready: Boolean,
+    val versions: List<Version>,
+    val widePicture: WidePicture?,
+    val year: Int?,
+)
+
+@Serializable
+data class FilmList(
+    val films: List<Film>,
+    val next: String?,
+)
+
+@Serializable
+data class HowContainer(
+    val sent: String,
+)
+
+@Serializable
+data class HowPicture(
+    val codec: String,
+    val hdr: String,
+    val height: Int,
+    val sent: String,
+    val shown: String,
+    val width: Int,
+)
+
+@Serializable
+data class HowSound(
+    val channels: Int? = null,
+    val codec: String? = null,
+    val filmChannels: Int? = null,
+    val filmCodec: String? = null,
+    val sent: String,
+)
+
+@Serializable
+data class How(
+    val `as`: String,
+    val container: HowContainer,
+    val picture: HowPicture,
+    val sound: HowSound,
+    val why: List<String>,
+)
+
+@Serializable
+data class IdentityVersion(
+    val operations: List<String>,
+    val optionalFields: Map<String, List<String>>? = null,
+    val version: String,
+)
+
+@Serializable
+data class Identity(
+    val release: String,
+    val service: String,
+    val versions: List<IdentityVersion>,
+)
+
+@Serializable
+data class LetterListLetter(
+    val from: String,
+    val letter: String,
+)
+
+@Serializable
+data class LetterList(
+    val letters: List<LetterListLetter>,
+)
+
+@Serializable
+data class Me(
+    val isOperator: Boolean,
+)
+
+@Serializable
+data class Picture(
+    val codec: String,
+    val hdr: String,
+    val height: Int,
+    val width: Int,
+)
+
+@Serializable
+data class PlayRequest(
+    val device: DeviceStatement,
+    val startMs: Int? = null,
+    val titleId: String,
+    val versionId: String? = null,
+)
+
+@Serializable
+data class Playback(
+    val audio: List<TrackDelivery>,
+    val chosen: Chosen?,
+    val delivery: String,
+    val endsAfterSilenceMs: Int,
+    val fileStartMs: Int,
+    val how: How,
+    val id: String,
+    val lengthMs: Int,
+    val link: String,
+    val mimeType: String,
+    val reportEveryMs: Int,
+    val startMs: Int,
+    val streamStartMs: Int? = null,
+    val subtitles: List<TrackDelivery>,
+    val titleId: String,
+    val versionId: String,
+)
+
+@Serializable
+data class PlaybackReport(
+    val paused: Boolean? = null,
+    val positionMs: Int,
+)
+
+@Serializable
+data class Refusal(
+    val action: String,
+    val reason: String,
+    val service: String,
+)
+
+@Serializable
+data class Season(
+    val episodes: List<Episode>,
+    val id: String,
+    val name: String?,
+    val number: Int,
+    val specials: Boolean,
+)
+
+@Serializable
+data class SeasonDetails(
+    val episodes: List<Episode>,
+    val id: String,
+    val kind: String,
+    val name: String?,
+    val number: Int,
+    val showId: String,
+    val showName: String,
+    val specials: Boolean,
+)
+
+@Serializable
+data class Show(
+    val id: String,
+    val name: String,
+    val poster: String?,
+    val widePicture: WidePicture?,
+    val year: Int?,
+)
+
+@Serializable
+data class ShowDetails(
+    val id: String,
+    val kind: String,
+    val name: String,
+    val poster: String?,
+    val seasons: List<Season>,
+    val widePicture: WidePicture?,
+    val year: Int?,
+)
+
+@Serializable
+data class ShowList(
+    val next: String?,
+    val shows: List<Show>,
+)
+
+@Serializable
+data class SignedInDevice(
+    val app: String,
+    val current: Boolean,
+    val id: String,
+    val lastUsedAt: String,
+    val name: String?,
+    val signedInAt: String,
+)
+
+@Serializable
+data class Track(
+    val audioDescription: Boolean,
+    val beside: Boolean,
+    val channels: Int?,
+    val codec: String,
+    val commentary: Boolean,
+    val default: Boolean,
+    val forced: Boolean,
+    val hearingImpaired: Boolean,
+    val id: String,
+    val image: Boolean,
+    val kind: String,
+    val language: String?,
+    val text: Boolean,
+    val title: String?,
+)
+
+@Serializable
+data class TrackDelivery(
+    val delivery: String,
+    val fileOrder: Int?,
+    val reason: String?,
+    val trackId: String,
+)
+
+@Serializable
+data class TvApproval(
+    val app: String,
+    val code: String,
+    val expiresAt: String,
+    val name: String?,
+)
+
+@Serializable
+data class TvApprovalRequest(
+    val proof: String? = null,
+)
+
+@Serializable
+data class TvSignIn(
+    val approveAt: String,
+    val code: String,
+    val expiresAt: String,
+    val pollAfter: Int,
+)
+
+@Serializable
+data class TvSignInFinish(
+    val code: String,
+    val verifier: String,
+)
+
+@Serializable
+data class TvSignInRequest(
+    val app: String,
+    val challenge: String,
+    val name: String? = null,
+)
+
+@Serializable
+data class TvSignInWaiting(
+    val expiresAt: String,
+    val pollAfter: Int,
+)
+
+@Serializable
+data class Version(
+    val chapters: List<Chapter>?,
+    val id: String,
+    val lengthMs: Int?,
+    val picture: Picture?,
+    val reason: String? = null,
+    val state: String,
+    val tracks: List<Track>?,
+)
+
+@Serializable
+data class VideoCapability(
+    val codec: String,
+    val dolbyVisionProfiles: List<Int>? = null,
+    val interlaced: Boolean,
+    val maxFrameRate: Double,
+    val maxHeight: Int,
+    val maxLevel: Int,
+    val maxWidth: Int,
+    val profiles: List<String>,
+    val ranges: List<String>,
+)
+
+@Serializable
+data class WebDevice(
+    val device: SignedInDevice,
+)
+
+@Serializable
+data class WebSignInRequest(
+    val code: String,
+    val name: String? = null,
+    val pageKey: String,
+)
+
+@Serializable
+data class WidePicture(
+    val height: Int,
+    val lettering: Boolean,
+    val link: String,
+    val width: Int,
+)
+
+const val service = "jellyscale"
+enum class Action(val wire: String) {
+    ASK_OPERATOR("ask-operator"),
+    CHECK_ADDRESS("check-address"),
+    CHOOSE_ANOTHER("choose-another"),
+    PLAY_AGAIN("play-again"),
+    RELOAD("reload"),
+    RETRY("retry"),
+    SIGN_IN("sign-in"),
+    UPDATE_APP("update-app"),
+}

@@ -1,0 +1,433 @@
+package dev.octave.tv
+
+import dev.octave.session.ServerCheck
+import dev.octave.session.SignInState
+import android.view.KeyEvent.KEYCODE_BACK
+import android.view.KeyEvent.KEYCODE_DPAD_CENTER
+import android.view.KeyEvent.KEYCODE_DPAD_DOWN
+import android.view.KeyEvent.KEYCODE_DPAD_LEFT
+import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+import android.view.KeyEvent.KEYCODE_DPAD_UP
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.test.core.app.ApplicationProvider
+import dev.octave.tv.signin.HostLookup
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+private const val FIELD = "Server address"
+private const val CODE_SPOKEN = "Code B D F G H J K L"
+private const val NEW_CODE = "New code"
+private const val OTHER_SERVER = "Use another server"
+private const val UNUSABLE =
+    "Octave can’t show where to approve this TV: the server’s approval page is too long to scan. Ask whoever runs " +
+        "the server to fix it."
+private const val PLAIN_REFUSED =
+    "Plain http works only on this device or your home network. Ask whoever runs the server for its https address."
+
+// Signing the TV in with the remote, written from screen 01 and the approved TV sign-in frames, with their keys,
+// focus and Back, and the rules the sign-in design's review added.
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = TV_1080P, application = SignInApp::class)
+class SignInTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<MainActivity>()
+
+    private val server get() = ApplicationProvider.getApplicationContext<SignInApp>().signIn
+
+    @Before
+    fun open() {
+        namesResolveTo("192.168.1.20")
+        compose.openWithRemote(compose.activityRule.scenario)
+        compose.waitForTheAddress()
+    }
+
+    @After
+    fun restore() {
+        HostLookup.lookup = systemLookup
+    }
+
+    @Test
+    fun theFieldHasFocusAndDownReachesContinue() {
+        compose.onNode(hasText("Where is your server?")).assertIsDisplayed()
+        assertEquals(FIELD, compose.focusedName())
+        compose.assertRingAroundControl()
+        listOf(KEYCODE_DPAD_LEFT, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_UP).forEach { key ->
+            compose.press(key)
+            assertEquals(FIELD, compose.focusedName())
+        }
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertEquals("Continue", compose.focusedName())
+        compose.assertRingAroundControl()
+        compose.press(KEYCODE_DPAD_UP)
+        assertEquals(FIELD, compose.focusedName())
+    }
+
+    @Test
+    fun backOnTheAddressLeavesOctave() {
+        compose.press(KEYCODE_BACK)
+        assertTrue(compose.activity.isFinishing)
+    }
+
+    @Test
+    fun anAddressLeadsToTheCodeWithNewCodeFocused() {
+        showCode()
+
+        compose.onNode(hasContentDescription(CODE_SPOKEN)).assertIsDisplayed()
+        compose.onNode(hasText("media.example.com")).assertIsDisplayed()
+        compose.onNode(hasText("No camera? On any phone or computer, open watch.example.com/tv and type the code."))
+            .assertIsDisplayed()
+        compose.onNode(hasContentDescription("QR code: opens watch.example.com/tv with the code B D F G H J K L"))
+            .assertIsDisplayed()
+        assertEquals(NEW_CODE, compose.focusedName())
+        compose.assertRingAroundControl()
+        compose.press(KEYCODE_DPAD_RIGHT)
+        assertEquals(OTHER_SERVER, compose.focusedName())
+        compose.assertRingAroundControl()
+        listOf(KEYCODE_DPAD_UP, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_RIGHT).forEach { key ->
+            compose.press(key)
+            assertEquals(OTHER_SERVER, compose.focusedName())
+        }
+        compose.press(KEYCODE_DPAD_LEFT)
+        assertEquals(NEW_CODE, compose.focusedName())
+    }
+
+    // A code that runs out is replaced in place, and focus stays where the viewer left it.
+    @Test
+    fun aNewCodeFromTheServerKeepsFocus() {
+        showCode()
+        compose.press(KEYCODE_DPAD_RIGHT)
+
+        server.send(waiting(SECOND_CODE))
+        compose.waitForIdle()
+
+        compose.onNode(hasContentDescription("Code M P R T V W X Z")).assertIsDisplayed()
+        assertEquals(OTHER_SERVER, compose.focusedName())
+    }
+
+    @Test
+    fun newCodeAsksForAnotherAtOnce() {
+        showCode()
+
+        compose.press(KEYCODE_DPAD_CENTER)
+
+        assertEquals(2, server.starts.get())
+        assertEquals(NEW_CODE, compose.focusedName())
+        server.send(waiting(SECOND_CODE))
+        compose.waitForIdle()
+        compose.onNode(hasContentDescription("Code M P R T V W X Z")).assertIsDisplayed()
+        assertEquals(NEW_CODE, compose.focusedName())
+    }
+
+    @Test
+    fun useAnotherServerReturnsToTheAddressKept() {
+        showCode()
+
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.press(KEYCODE_DPAD_CENTER)
+
+        assertEquals(FIELD, compose.focusedName())
+        compose.onNode(hasSetTextAction() and hasText("media.example.com")).assertIsDisplayed()
+    }
+
+    @Test
+    fun backOnTheCodeReturnsToTheAddress() {
+        showCode()
+
+        compose.press(KEYCODE_BACK)
+
+        assertFalse(compose.activity.isFinishing)
+        assertEquals(FIELD, compose.focusedName())
+    }
+
+    @Test
+    fun plainHttpAtHomeWarnsWithCancelFocused() {
+        continueTo("http://media.home.arpa")
+        compose.waitForFocusedName("Cancel")
+
+        compose.onNode(hasText("This server doesn’t use a secure connection")).assertIsDisplayed()
+        compose.onNode(hasText("http://media.home.arpa")).assertIsDisplayed()
+        assertEquals("Cancel", compose.focusedName())
+        assertEquals(0, server.checks.get())
+        compose.press(KEYCODE_BACK)
+        assertEquals(FIELD, compose.focusedName())
+
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitForFocusedName("Cancel")
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertEquals("Continue anyway", compose.focusedName())
+        compose.press(KEYCODE_DPAD_CENTER)
+        assertEquals(1, server.checks.get())
+    }
+
+    @Test
+    fun plainHttpElsewhereIsRefusedUnderTheField() {
+        continueTo("http://media.example.com")
+
+        compose.onNode(hasText(PLAIN_REFUSED)).assertIsDisplayed()
+        assertEquals(FIELD, compose.focusedName())
+        assertEquals(0, server.checks.get())
+    }
+
+    // Judged by where the name leads (screen 01, B5): every address must be at home, before anything is sent.
+    @Test
+    fun aHomeNameThatLeadsAnywhereElseIsRefused() {
+        listOf(arrayOf("203.0.113.5"), arrayOf("192.168.1.20", "203.0.113.5")).forEach { addresses ->
+            namesResolveTo(*addresses)
+            continueTo("http://media.home.arpa")
+            compose.waitForText(PLAIN_REFUSED)
+
+            assertEquals(FIELD, compose.focusedName())
+            assertEquals(0, server.checks.get())
+        }
+    }
+
+    @Test
+    fun aHomeNameThatDoesntResolveCantBeReachedUntilItDoes() {
+        namesDontResolve()
+        continueTo("http://media.home.arpa")
+        compose.waitForFocusedName("Try again")
+        compose.onNode(hasText("Can’t reach http://media.home.arpa.")).assertIsDisplayed()
+
+        namesResolveTo("192.168.1.20")
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitForFocusedName("Cancel")
+        assertEquals(0, server.checks.get())
+    }
+
+    @Test
+    fun aServerThatIsNotJellyscaleIsSaidUnderTheField() {
+        server.answer = ServerCheck.NotJellyscale
+        continueTo("media.example.com")
+
+        compose.onNode(
+            hasText(
+                "media.example.com answered, but it isn’t a server Octave can use. Check the address with whoever runs it.",
+            ),
+        ).assertIsDisplayed()
+        assertEquals(FIELD, compose.focusedName())
+    }
+
+    @Test
+    fun noAnswerTriesAgainEvery15Seconds() {
+        server.answer = ServerCheck.NoAnswer
+        continueTo("media.example.com")
+
+        compose.onNode(hasText("Can’t reach media.example.com.")).assertIsDisplayed()
+        compose.onNode(hasText("Trying again in 15 seconds.")).assertIsDisplayed()
+        assertEquals("Try again", compose.focusedName())
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertEquals("Change the address", compose.focusedName())
+
+        compose.mainClock.advanceTimeBy(15_000)
+        compose.waitForIdle()
+        assertEquals(2, server.checks.get())
+        assertEquals("Change the address", compose.focusedName())
+
+        server.answer = ServerCheck.Ready
+        compose.press(KEYCODE_DPAD_UP)
+        compose.press(KEYCODE_DPAD_CENTER)
+        server.send(waiting())
+        compose.waitForIdle()
+        assertEquals(NEW_CODE, compose.focusedName())
+    }
+
+    @Test
+    fun aServerThatCantApproveTvsSaysSo() {
+        server.answer = ServerCheck.CantApproveTvs
+        continueTo("media.example.com")
+
+        compose.onNode(hasText("This server can’t sign in TVs yet")).assertIsDisplayed()
+        assertEquals("Try again", compose.focusedName())
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertEquals(OTHER_SERVER, compose.focusedName())
+        compose.press(KEYCODE_BACK)
+        assertEquals(FIELD, compose.focusedName())
+    }
+
+    @Test
+    fun aBusyServerBeforeACodeCountsDownWithOnlyUseAnotherServer() {
+        continueTo("media.example.com")
+
+        server.send(busyFor(58))
+        compose.waitForIdle()
+
+        compose.onNode(hasText("Octave can’t sign in right now")).assertIsDisplayed()
+        compose.onNode(hasText("The server is busy. Octave tries again by itself in 58 seconds.")).assertIsDisplayed()
+        assertEquals(OTHER_SERVER, compose.focusedName())
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertEquals(OTHER_SERVER, compose.focusedName())
+
+        server.send(waiting())
+        compose.waitForIdle()
+        assertEquals(NEW_CODE, compose.focusedName())
+    }
+
+    // A wait under 5 s shows no screen, until the third in a row.
+    @Test
+    fun shortBusyWaitsShowNothingUntilTheThird() {
+        continueTo("media.example.com")
+
+        repeat(2) {
+            server.send(busyFor(2))
+            compose.waitForIdle()
+            compose.onNode(hasText("Connecting to media.example.com…")).assertIsDisplayed()
+        }
+        server.send(busyFor(2))
+        compose.waitForIdle()
+        compose.onNode(hasText("Octave can’t sign in right now")).assertIsDisplayed()
+    }
+
+    @Test
+    fun aBusyServerWhileACodeShowsKeepsTheCode() {
+        showCode()
+
+        server.send(busyFor(30))
+        compose.waitForIdle()
+
+        compose.onNode(hasContentDescription(CODE_SPOKEN)).assertIsDisplayed()
+        assertEquals(NEW_CODE, compose.focusedName())
+    }
+
+    // Each keeps the code, with its note above the steps; focus stays on New code.
+    @Test
+    fun refusalsWhileWaitingKeepTheCodeWithANote() {
+        val notes = mapOf(
+            "account-off" to "That account can’t sign in right now",
+            "invalid-request" to "Octave can’t sign in to this server",
+            "version-not-served" to "This server can’t sign in TVs yet",
+        )
+        showCode()
+        notes.forEach { (reason, note) ->
+            server.send(SignInState.Refused(reason, "ask-operator"))
+            compose.waitForIdle()
+
+            compose.onNode(hasText(note)).assertIsDisplayed()
+            compose.onNode(hasContentDescription(CODE_SPOKEN)).assertIsDisplayed()
+            assertEquals(NEW_CODE, compose.focusedName())
+        }
+    }
+
+    // A refusal while waiting reports, and asking goes on: someone else can still approve the same code.
+    @Test
+    fun aRefusalWhileWaitingThenApprovalOpensHome() {
+        showCode()
+
+        server.send(SignInState.Refused("account-off", "sign-in"))
+        compose.waitForIdle()
+        compose.onNode(hasText("That account can’t sign in right now")).assertIsDisplayed()
+        server.send(SignInState.SignedIn)
+
+        compose.waitForText("Continue watching")
+    }
+
+    // A link or code far too long for a QR code never crashes the screen: the code shows, with why nothing can be
+    // scanned.
+    @Test
+    fun anOverLongPageOrCodeStillShowsTheCode() {
+        continueTo("media.example.com")
+        val longPage = "https://watch.example.com/" + "tv/".repeat(800)
+        listOf(waiting(page = longPage), waiting(code = "BDFG-".repeat(600))).forEach { state ->
+            server.send(state)
+            compose.waitForIdle()
+
+            compose.onNode(hasText(UNUSABLE)).assertIsDisplayed()
+            assertEquals(0, compose.onAllNodes(hasContentDescription("QR code", substring = true)).fetchSemanticsNodes().size)
+            assertEquals(0, compose.onAllNodes(hasText("No camera?", substring = true)).fetchSemanticsNodes().size)
+            assertEquals(NEW_CODE, compose.focusedName())
+        }
+        compose.onNode(hasContentDescription("Code B D F G", substring = true)).assertIsDisplayed()
+    }
+
+    @Test
+    fun invalidRequestBeforeACodeSaysUpdatingMayFixIt() {
+        continueTo("media.example.com")
+
+        server.send(SignInState.Refused("invalid-request", "update-app"))
+        compose.waitForIdle()
+
+        compose.onNode(hasText("Octave can’t sign in to this server")).assertIsDisplayed()
+        compose.onNode(hasText("Updating Octave may fix it.")).assertIsDisplayed()
+        assertEquals("Try again", compose.focusedName())
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertEquals(OTHER_SERVER, compose.focusedName())
+    }
+
+    @Test
+    fun anUnknownRefusalShowsTheGeneralWords() {
+        continueTo("media.example.com")
+
+        server.send(SignInState.Refused("something-new", "something-else"))
+        compose.waitForIdle()
+
+        compose.onNode(hasText("The server couldn’t do that.")).assertIsDisplayed()
+        assertEquals("Try again", compose.focusedName())
+    }
+
+    // An answer that wasn't jellyscale's has no reason: the general words, before a code and while one waits.
+    @Test
+    fun anEmptyReasonShowsTheGeneralWords() {
+        continueTo("media.example.com")
+        server.send(SignInState.Refused("", ""))
+        compose.waitForIdle()
+        compose.onNode(hasText("The server couldn’t do that.")).assertIsDisplayed()
+        assertEquals("Try again", compose.focusedName())
+
+        compose.press(KEYCODE_DPAD_CENTER)
+        server.send(waiting())
+        compose.waitForIdle()
+        assertEquals(NEW_CODE, compose.focusedName())
+        server.send(SignInState.Refused("", ""))
+        compose.waitForIdle()
+        compose.onNode(hasText("The server couldn’t do that.")).assertIsDisplayed()
+        assertEquals("Try again", compose.focusedName())
+    }
+
+    @Test
+    fun approvedOpensHome() {
+        showCode()
+
+        compose.mainClock.autoAdvance = false
+        server.send(SignInState.SignedIn)
+        // Short of the time "You're signed in" shows, while the address is kept off the main thread.
+        compose.waitUntil(5_000) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.onAllNodes(hasText("You’re signed in")).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNode(hasText("You’re signed in")).assertIsDisplayed()
+        compose.onNode(hasText("Opening Home…")).assertIsDisplayed()
+        compose.press(KEYCODE_BACK)
+        assertFalse(compose.activity.isFinishing)
+
+        compose.mainClock.autoAdvance = true
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+        compose.onNode(hasText("Continue watching")).assertIsDisplayed()
+    }
+
+    private fun continueTo(address: String) {
+        compose.typeAddress(address)
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+    }
+
+    private fun showCode() {
+        continueTo("media.example.com")
+        server.send(waiting())
+        compose.waitForIdle()
+    }
+}

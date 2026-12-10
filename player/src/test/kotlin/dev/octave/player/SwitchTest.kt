@@ -1,0 +1,118 @@
+package dev.octave.player
+
+import android.content.Context
+import android.media.MediaCrypto
+import android.media.MediaFormat
+import android.net.Uri
+import android.view.Surface
+import androidx.annotation.OptIn
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.MediaCodecInfoBuilder
+import org.robolectric.shadows.ShadowMediaCodec
+import org.robolectric.shadows.ShadowMediaCodecList
+import java.nio.ByteBuffer
+
+private const val BROKEN_DECODER = "test.broken.decoder"
+
+/** `switch.mkv` is four seconds of silence: mono PCM, stereo PCM, then AC-3 5.1 sound. Made with ffmpeg. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], shadows = [PacedAudioTrack::class])
+@OptIn(UnstableApi::class)
+class SwitchTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private val context: Context = RuntimeEnvironment.getApplication()
+    private lateinit var player: VideoPlayer
+
+    @Before
+    fun start() {
+        player = VideoPlayer(context, okhttp3.OkHttpClient())
+    }
+
+    @After
+    fun stop() {
+        player.release()
+        ShadowMediaCodec.clearCodecs()
+        ShadowMediaCodecList.reset()
+        MediaCodecUtil.clearDecoderInfoCache()
+    }
+
+    @Test
+    fun saysASwitchIsUnderWayAndThenThatItFailedWithTheOldSoundPlayingOn() {
+        addBrokenAc3Decoder(BrokenWhileDecoding)
+        player.load(Media(film()))
+        waitUntil(player) { player.state.phase == PlayerPhase.READY && player.state.sound != null }
+        val (mono, _, surround) = player.state.audioTracks
+
+        player.selectAudio(surround.id)
+        assertTrue(player.state.switchingTrack)
+        waitUntil(player) { player.state.trackSwitchFailed }
+        waitUntil(player) { player.state.isPlaying }
+
+        assertNull(player.state.failure)
+        assertEquals(mono.id, player.state.audioTracks.single { it.selected }.id)
+        assertEquals(MimeTypes.AUDIO_RAW, player.state.sound?.format)
+    }
+
+    @Test
+    fun aSwitchWhilePausedEndsAndALaterFailureGoesBackToIt() {
+        addBrokenAc3Decoder(BrokenAtStart)
+        player.load(Media(film()))
+        player.pause()
+        waitUntil(player) { player.state.phase == PlayerPhase.READY && player.state.sound != null }
+        val (_, stereo, surround) = player.state.audioTracks
+
+        player.selectAudio(stereo.id)
+        waitUntil(player) { !player.state.switchingTrack }
+        assertFalse(player.state.trackSwitchFailed)
+
+        player.selectAudio(surround.id)
+        waitUntil(player) { player.state.trackSwitchFailed }
+        waitUntil(player) { player.state.phase == PlayerPhase.READY && player.state.audioTracks.any { it.selected } }
+
+        assertEquals(stereo.id, player.state.audioTracks.single { it.selected }.id)
+        assertNull(player.state.failure)
+        player.play()
+        waitUntil(player) { player.state.isPlaying }
+    }
+
+    private fun film(): String {
+        val file = folder.newFile("switch.mkv")
+        javaClass.getResourceAsStream("/switch.mkv")!!.use { input -> file.outputStream().use(input::copyTo) }
+        return Uri.fromFile(file).toString()
+    }
+
+    private fun addBrokenAc3Decoder(decoder: ShadowMediaCodec.CodecConfig.Codec) {
+        val format = MediaFormat.createAudioFormat(MimeTypes.AUDIO_AC3, 48_000, 6)
+        val capabilities = MediaCodecInfoBuilder.CodecCapabilitiesBuilder.newBuilder().setMediaFormat(format).build()
+        ShadowMediaCodecList.addCodec(MediaCodecInfoBuilder.newBuilder().setName(BROKEN_DECODER).setCapabilities(capabilities).build())
+        ShadowMediaCodec.addDecoder(BROKEN_DECODER, ShadowMediaCodec.CodecConfig(64 * 1024, 64 * 1024, decoder))
+        MediaCodecUtil.clearDecoderInfoCache()
+    }
+}
+
+private object BrokenWhileDecoding : ShadowMediaCodec.CodecConfig.Codec {
+    override fun process(input: ByteBuffer, output: ByteBuffer) = error("broken")
+}
+
+private object BrokenAtStart : ShadowMediaCodec.CodecConfig.Codec {
+    override fun onConfigured(format: MediaFormat?, surface: Surface?, crypto: MediaCrypto?, flags: Int) = error("broken")
+
+    override fun process(input: ByteBuffer, output: ByteBuffer) = Unit
+}

@@ -1,0 +1,74 @@
+package dev.octave.tv
+
+import android.view.KeyEvent
+import androidx.activity.compose.LocalActivity
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+
+// Holds the remote's presses while a screen is being replaced, and hands them on, in order, once the new screen has
+// its focus. A press that arrived before the new screen was drawn would otherwise reach the screen being left, or
+// nothing at all.
+internal class KeyGate {
+    private sealed interface Held {
+        data class Key(val event: KeyEvent) : Held
+
+        data class Back(val handle: () -> Unit) : Held
+    }
+
+    private val held = ArrayDeque<Held>()
+    private var closed = false
+    private var replaying = false
+
+    // From now until `open`, presses wait.
+    fun close() {
+        closed = true
+    }
+
+    // Answers whether the press waits: while the gate is closed, or behind presses still waiting.
+    fun holds(event: KeyEvent): Boolean {
+        if (!waits()) return false
+        held.addLast(Held.Key(KeyEvent(event)))
+        return true
+    }
+
+    // Back reaches the app through its own path, so it waits in the same line as the keys.
+    fun holdsBack(handle: () -> Unit): Boolean {
+        if (!waits()) return false
+        held.addLast(Held.Back(handle))
+        return true
+    }
+
+    private fun waits(): Boolean {
+        if (replaying) return false
+        return closed || held.isNotEmpty()
+    }
+
+    // Hands the waiting presses on, in order. One that replaces the screen again closes the gate, and the rest wait
+    // for that screen.
+    fun open(dispatch: (KeyEvent) -> Unit) {
+        closed = false
+        while (!closed) {
+            val next = held.removeFirstOrNull() ?: return
+            replaying = true
+            try {
+                when (next) {
+                    is Held.Key -> dispatch(next.event)
+                    is Held.Back -> next.handle()
+                }
+            } finally {
+                replaying = false
+            }
+        }
+    }
+}
+
+internal val LocalKeyGate = staticCompositionLocalOf { KeyGate() }
+
+// Opens the gate, handing the waiting presses to the activity as the remote sent them.
+@Composable
+internal fun rememberOpenGate(): () -> Unit {
+    val gate = LocalKeyGate.current
+    val activity = LocalActivity.current
+    return remember(gate, activity) { { gate.open { event -> activity?.dispatchKeyEvent(event) } } }
+}

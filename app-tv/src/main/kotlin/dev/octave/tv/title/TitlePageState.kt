@@ -1,0 +1,98 @@
+package dev.octave.tv.title
+
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import dev.octave.tv.KeyGate
+import dev.octave.tv.library.Library
+import dev.octave.tv.library.Loaded
+import dev.octave.tv.library.TitleData
+import dev.octave.tv.player.PlayAsk
+
+// An open film's or show's page: what has focus there, and how the remote moves it.
+internal sealed interface TitlePageState {
+    // The server's id for the title, and its name, as the card that opened it gave them.
+    val id: String
+    val name: String
+
+    // The page's opening focus: its primary action.
+    fun focusOpening()
+
+    // A direction pressed on the page. Answers whether the page took it; every direction stays on the page.
+    fun press(key: Key): Boolean
+
+    // Back: answers whether the page kept it, stepping out a part at a time, or whether the page should close.
+    fun back(): Boolean
+
+    // Any key before it reaches what has focus, such as a held Select. Answers whether the page took it.
+    fun key(event: KeyEvent): Boolean = false
+}
+
+// While the server is asked: the title, from the card, and nothing to focus. Only Back acts.
+internal class LoadingPage(override val id: String, override val name: String) : TitlePageState {
+    override fun focusOpening() = Unit
+
+    override fun press(key: Key) = true
+
+    override fun back() = false
+}
+
+// The reason's words in place of the page, with its button focused. Back leaves.
+internal class MessagePage(
+    override val id: String,
+    override val name: String,
+    val problem: Loaded.Problem,
+) : TitlePageState {
+    val button = FocusRequester()
+
+    override fun focusOpening() {
+        button.requestFocus()
+    }
+
+    override fun press(key: Key) = true
+
+    override fun back() = false
+}
+
+// The page for a title: at once where the library has it at hand, else the waiting page, which the app shell fills.
+internal fun openingPage(
+    id: String,
+    name: String,
+    library: Library,
+    gate: KeyGate,
+    play: (PlayAsk) -> Unit,
+): TitlePageState {
+    if (!library.atHand) return LoadingPage(id, name)
+    return loadedPage(id, name, library.title(id), gate, play)
+}
+
+internal fun loadedPage(
+    id: String,
+    name: String,
+    loaded: Loaded<TitleData>,
+    gate: KeyGate,
+    play: (PlayAsk) -> Unit,
+): TitlePageState = when (loaded) {
+    Loaded.Loading -> LoadingPage(id, name)
+    is Loaded.Problem -> problemPage(id, name, loaded)
+    is Loaded.Ready -> when (val title = loaded.value) {
+        is TitleData.Film -> FilmPageState(title.page, gate, play)
+        is TitleData.Show -> ShowPageState(title.page, gate, play)
+    }
+}
+
+// shortcut: a title gone stays in the lists until Octave opens again, where the reason's words ask that it leave them
+// until they refresh; remove it once lists refresh while Octave is open.
+private fun problemPage(id: String, name: String, problem: Loaded.Problem): TitlePageState =
+    MessagePage(id, name, problem)
+
+// Kept across Android rebuilding the screen: which title is open. The page opens again on its opening focus.
+internal fun titlePageSaver(
+    library: Library,
+    gate: KeyGate,
+    play: (PlayAsk) -> Unit,
+): Saver<TitlePageState?, List<String>> = Saver(
+    save = { page -> page?.let { listOf(it.id, it.name) } },
+    restore = { (id, name) -> openingPage(id, name, library, gate, play) },
+)

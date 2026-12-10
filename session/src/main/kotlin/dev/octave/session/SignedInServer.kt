@@ -1,0 +1,197 @@
+package dev.octave.session
+
+import android.content.Context
+import dev.octave.contract.Me
+import dev.octave.contract.decodeMe
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
+import okhttp3.Dns
+import okhttp3.Interceptor
+import okhttp3.Request
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+// The contract asks an app to wait at least 15 seconds for an answer.
+private const val ANSWER_TIMEOUT_SECONDS = 20L
+
+// The most one request may take, its answer read whole.
+private const val CALL_LIMIT_SECONDS = 60L
+
+private const val ME_PATH = "/api/v1/me"
+private const val SIGN_OUT_PATH = "/api/v1/sign-out"
+private const val NOT_SIGNED_IN = "not-signed-in"
+
+/** One answer from the server: its status and body, or that there was none. */
+sealed interface ServerReply {
+    /** A body may hold a media link, so it is never printed. A redirect's body is never kept. */
+    class Answer(val status: Int, val body: String) : ServerReply {
+        override fun toString(): String = "Answer($status, [redacted])"
+    }
+
+    data object NoAnswer : ServerReply
+}
+
+/** What the server answered to one of Session's own requests. */
+sealed interface Answered<out T> {
+    data class Ok<T>(val value: T) : Answered<T>
+
+    /** The contract's reason and action, as the server sent them, known to Octave or not. */
+    data class Refused(val reason: String, val action: String) : Answered<Nothing>
+
+    /** The server answered as something else, or not at all. */
+    data object Failed : Answered<Nothing>
+}
+
+/**
+ * The sign-ins this app holds, oldest first. [SignIns.open] keeps them in the protected store, so they outlast the
+ * app; `SignIns()` holds them in memory only.
+ */
+class SignIns internal constructor(private val store: SignInStore?) {
+    /** Sign-ins that last only while the app runs. */
+    constructor() : this(null)
+
+    private val held = MutableStateFlow<List<SignedInServer>>(emptyList())
+
+    val signedIn: StateFlow<List<SignedInServer>> = held.asStateFlow()
+
+    /** Whether a sign-in outlasts the app. */
+    val keepsSignIns: Boolean get() = store != null
+
+    internal fun add(server: ServerAddress, credential: String, resolver: Dns): SignedInServer {
+        val signedIn = SignedInServer(server, credential, resolver, ::forget)
+        change { it + signedIn }
+        return signedIn
+    }
+
+    // A sign-in gone from memory must not stay readable on disk. When the rest cannot be saved without it, every
+    // kept sign-in is made unreadable; the others last until the app ends, or are kept again by the next change.
+    // The lock covers the clear too, so a sign-in kept meanwhile is not wiped with the rest.
+    private fun forget(gone: SignedInServer): Unit = synchronized(this) {
+        if (change { it - gone }) return
+        try {
+            store?.clear()
+        } catch (_: Exception) {
+            // shortcut: a Keystore that can delete no key may bring the sign-in back after a restart, where the server
+            // refuses it if it heard the sign-out; tell the viewer once a screen can say so.
+            Unit
+        }
+    }
+
+    // True once the change is kept. When it is not, memory still changes: this run goes on with it.
+    private fun change(update: (List<SignedInServer>) -> List<SignedInServer>): Boolean = synchronized(this) {
+        held.update(update)
+        val store = store ?: return true
+        try {
+            store.save(held.value.mapNotNull(SignedInServer::kept))
+            true
+        } catch (_: Exception) {
+            // The Keystore fails with checked and unchecked exceptions alike, differing by device.
+            false
+        }
+    }
+
+    companion object {
+        /** Sign-ins kept in the protected store, with those it held already. Reads the disk and the Keystore. */
+        suspend fun open(context: Context): SignIns = withContext(Dispatchers.IO) { opened(SignInStore(context)) }
+
+        internal fun opened(store: SignInStore): SignIns {
+            val signIns = SignIns(store)
+            signIns.held.value = store.load().map { kept ->
+                SignedInServer(kept.server, kept.credential, Dns.SYSTEM, signIns::forget)
+            }
+            return signIns
+        }
+    }
+}
+
+/**
+ * The one signed-in client: every request that needs the sign-in goes through one of these. It sends the credential
+ * as a Bearer only to [server]'s origin, follows no redirect, and gives no way to read the credential.
+ *
+ * Every call blocks: make none on the main thread. Each path is the server's own, already percent-encoded, and goes
+ * after the address's base path.
+ */
+class SignedInServer internal constructor(
+    val server: ServerAddress,
+    credential: String,
+    resolver: Dns,
+    private val forget: (SignedInServer) -> Unit,
+) {
+    // Null once signed out, so nothing more is sent with it.
+    @Volatile
+    private var credential: String? = credential
+
+    // What the store keeps for this sign-in, or null once signed out.
+    internal val kept: SignIn? get() = credential?.let { SignIn(server, it) }
+
+    // Refuses any other origin; only sign-out sets the credential itself.
+    private val bare = serverClient(server, resolver).newBuilder()
+        .readTimeout(ANSWER_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        .callTimeout(CALL_LIMIT_SECONDS, TimeUnit.SECONDS)
+        .build()
+
+    // The base client refuses any other origin before this adds the credential.
+    private val http = bare.newBuilder()
+        .addInterceptor(Interceptor { chain -> chain.proceed(withCredential(chain.request())) })
+        .build()
+
+    /** [query]'s values are not encoded yet. */
+    fun get(path: String, query: Map<String, String> = emptyMap()): ServerReply {
+        val url = server.at(path).newBuilder()
+        query.forEach { (name, value) -> url.addQueryParameter(name, value) }
+        return send(getRequest(url.build()))
+    }
+
+    /** Sends [json], a JSON object. */
+    fun post(path: String, json: String): ServerReply = send(postRequest(server.at(path), json))
+
+    fun delete(path: String): ServerReply = send(deleteRequest(server.at(path)))
+
+    /** Who this device is signed in as. */
+    fun me(): Answered<Me> {
+        val reply = http.exchangeNow(getRequest(server.at(ME_PATH)))
+        if (reply?.status != 200) return failureOf(reply)
+        val me = runCatching { decodeMe(reply.body) }.getOrNull() ?: return Answered.Failed
+        return Answered.Ok(me)
+    }
+
+    /**
+     * Ends this sign-in on the server and forgets it here, in memory and on disk, whatever the server answers:
+     * nothing is sent with it again. [Answered.Ok] means the server has ended it, or had already; otherwise it may
+     * still be in the person's list of devices, where they can sign it out. A second call sends nothing and fails.
+     */
+    fun signOut(): Answered<Unit> {
+        val taken = synchronized(this) { credential.also { credential = null } } ?: return Answered.Failed
+        // Forgotten before the server is asked, which can take a minute: a restart meanwhile must not bring it back.
+        forget(this)
+        val request = postRequest(server.at(SIGN_OUT_PATH), "{}").newBuilder().header("Authorization", "Bearer $taken").build()
+        val reply = bare.exchangeNow(request)
+        if (reply?.status == 204) return Answered.Ok(Unit)
+        val failure = failureOf(reply)
+        if (failure is Answered.Refused && failure.reason == NOT_SIGNED_IN) return Answered.Ok(Unit)
+        return failure
+    }
+
+    override fun toString(): String = "SignedInServer([redacted])"
+
+    private fun send(request: Request): ServerReply {
+        val reply = http.exchangeNow(request) ?: return ServerReply.NoAnswer
+        // A redirect is a failure, and nothing it says is read.
+        if (reply.isRedirect) return ServerReply.Answer(reply.status, "")
+        return ServerReply.Answer(reply.status, reply.body)
+    }
+
+    private fun withCredential(request: Request): Request {
+        val held = credential ?: throw IOException("Signed out")
+        return request.newBuilder().header("Authorization", "Bearer $held").build()
+    }
+}
+
+private fun failureOf(reply: Reply?): Answered<Nothing> {
+    val refusal = reply?.let(::refusalIn) ?: return Answered.Failed
+    return Answered.Refused(refusal.reason, refusal.action)
+}

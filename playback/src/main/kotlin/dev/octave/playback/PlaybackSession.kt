@@ -1,0 +1,221 @@
+package dev.octave.playback
+
+import dev.octave.contract.Action
+import dev.octave.contract.DeviceStatement
+import dev.octave.contract.PlayRequest
+import dev.octave.contract.Playback
+import dev.octave.contract.PlaybackReport
+import dev.octave.session.ServerAddress
+import kotlinx.serialization.json.Json
+
+// The binding gate: every 10 s playing and every 30 s paused. Playing follows the server when it asks for more
+// often; paused stays well inside the server's silence.
+private const val playingEveryMs = 10_000L
+private const val pausedEveryMs = 30_000L
+private const val shortestEveryMs = 1_000L
+
+// Play again silently at most this many times before a playback is steady, then say why it ended.
+private const val quickRestartLimit = 2
+
+// A playback is steady once the server takes a report this long after it started.
+private const val steadyMs = 30_000L
+
+private const val invalidRequest = "invalid-request"
+
+/**
+ * One viewing from Play to stop: Play, reports while it plays and while paused, Play again from the viewer's place
+ * after the server ends it, and its end when the viewer leaves. The media link reaches only [onState]'s
+ * [PlaybackState.Playing], for the player.
+ *
+ * Every call blocks on the server, so call each from a background thread; they run one at a time. [onState] runs on
+ * the calling thread. Call [tick] about once a second while the app is in front, with where the player is.
+ *
+ * [device] states what this device plays; it is asked afresh for each Play.
+ */
+class PlaybackSession(
+    private val calls: PlaybackCalls,
+    private val server: ServerAddress,
+    private val clock: Clock,
+    private val target: PlaybackTarget,
+    private val device: () -> DeviceStatement,
+    private val onState: (PlaybackState) -> Unit,
+) {
+    private val lock = Any()
+
+    // Set before the lock is taken, so leaving while Play is asked ends whatever its answer brings.
+    @Volatile
+    private var stopped = false
+    private var begun = false
+    private var current: Playback? = null
+    private var versionId = target.versionId
+
+    // On the version's own clock.
+    private var positionMs: Long? = target.startMs
+    private var lastReportAtMs = 0L
+    private var startedAtMs = 0L
+    private var quickRestarts = 0
+    private var playing = false
+
+    // After a refusal saying what the app holds is out of date, Try again lets the server choose the version.
+    private var outOfDate = false
+
+    /** Asks Play once. */
+    fun start() {
+        synchronized(lock) {
+            if (stopped || begun) return
+            begun = true
+            begin(target.startMs, paused = false)
+        }
+    }
+
+    /** Reports when one is due. */
+    fun tick(point: PlayerPoint) {
+        synchronized(lock) {
+            val playback = current ?: return
+            note(playback, point)
+            if (clock.nowMs() - lastReportAtMs < reportEvery(point.paused, playback)) return
+            report(playback, point.paused)
+        }
+    }
+
+    /** Reports now: the viewer paused, played or moved. */
+    fun changed(point: PlayerPoint) {
+        synchronized(lock) {
+            val playback = current ?: return
+            note(playback, point)
+            report(playback, point.paused)
+        }
+    }
+
+    /** The viewer's Try again: it starts afresh. */
+    fun retry(paused: Boolean) {
+        synchronized(lock) {
+            // Before Play is asked there is nothing to try again, and start would ask it a second time.
+            if (stopped || !begun) return
+            quickRestarts = 0
+            if (outOfDate) versionId = null
+            restart(paused)
+        }
+    }
+
+    /** The player stopped with an error: the server says whether the playback lives, and it plays again if it ended. */
+    fun playerFailed(point: PlayerPoint) {
+        synchronized(lock) {
+            val playback = current ?: return
+            note(playback, point)
+            val answer = send(playback, paused = true)
+            interrupting(answer)?.let { return refused(it, point.paused) }
+            current = null
+            calls.delete(endPath(playback.id))
+            show(PlaybackState.Failed)
+        }
+    }
+
+    /** The viewer left: the last report says where they were, then the playback ends. Nothing is said after. */
+    fun stop(playerPositionMs: Long?) {
+        stopped = true
+        synchronized(lock) {
+            val playback = current ?: return
+            current = null
+            note(playback, PlayerPoint(playerPositionMs, paused = true))
+            send(playback, paused = true)
+            calls.delete(endPath(playback.id))
+        }
+    }
+
+    private fun begin(fromMs: Long?, paused: Boolean) {
+        if (stopped) return
+        val request = PlayRequest(
+            device = device(),
+            startMs = fromMs?.let(::contractMs),
+            titleId = target.titleId,
+            versionId = versionId,
+        )
+        val answer = startAnswerOf(calls.post(startPath, Json.encodeToString(PlayRequest.serializer(), request)))
+        if (stopped) return endOrphan(answer)
+        when (answer) {
+            is StartAnswer.Started -> play(answer.playback, paused)
+            is StartAnswer.Refused -> show(PlaybackState.Refused(answer.reason, answer.action))
+            StartAnswer.Failed -> show(PlaybackState.Failed)
+        }
+    }
+
+    private fun play(playback: Playback, paused: Boolean) {
+        val link = mediaLinkOf(playback.link, server)
+        // This library plays only a whole file, so any other delivery is one it can't take.
+        if (link == null || playback.delivery != "file") {
+            calls.delete(endPath(playback.id))
+            return show(PlaybackState.Failed)
+        }
+        current = playback
+        versionId = playback.versionId
+        positionMs = playback.startMs.toLong()
+        startedAtMs = clock.nowMs()
+        lastReportAtMs = startedAtMs
+        show(PlaybackState.Playing(startedPlayback(playback, link), paused))
+    }
+
+    private fun endOrphan(answer: StartAnswer) {
+        if (answer is StartAnswer.Started) calls.delete(endPath(answer.playback.id))
+    }
+
+    private fun report(playback: Playback, paused: Boolean) {
+        val answer = send(playback, paused)
+        interrupting(answer)?.let { return refused(it, paused) }
+        if (answer == ReportAnswer.Live && clock.nowMs() - startedAtMs >= steadyMs) quickRestarts = 0
+    }
+
+    private fun send(playback: Playback, paused: Boolean): ReportAnswer {
+        lastReportAtMs = clock.nowMs()
+        val report = PlaybackReport(paused = paused, positionMs = contractMs(positionMs ?: 0L))
+        val body = Json.encodeToString(PlaybackReport.serializer(), report)
+        return reportAnswerOf(calls.post(reportPath(playback.id), body))
+    }
+
+    private fun refused(refusal: ReportAnswer.Refused, paused: Boolean) {
+        if (refusal.action == Action.PLAY_AGAIN && quickRestarts < quickRestartLimit) {
+            quickRestarts += 1
+            return restart(paused)
+        }
+        current = null
+        show(PlaybackState.Refused(refusal.reason, refusal.action))
+    }
+
+    // After any end, Play again from where the viewer was, saying nothing unless Play is refused.
+    private fun restart(paused: Boolean) {
+        val old = current
+        current = null
+        if (old != null) calls.delete(endPath(old.id))
+        if (!playing) show(PlaybackState.Starting)
+        begin(positionMs, paused)
+    }
+
+    private fun note(playback: Playback, point: PlayerPoint) {
+        val playerMs = point.positionMs ?: return
+        positionMs = playback.fileStartMs + playerMs
+    }
+
+    private fun show(state: PlaybackState) {
+        // A report already on its way when the viewer left may still answer.
+        if (stopped) return
+        playing = state is PlaybackState.Playing
+        outOfDate = state is PlaybackState.Refused && state.action == Action.RELOAD
+        onState(state)
+    }
+}
+
+// The refusal that stops the film, if the answer is one. A report the server couldn't read changes nothing the viewer
+// sees, and one it may take later is sent again when due.
+private fun interrupting(answer: ReportAnswer): ReportAnswer.Refused? {
+    if (answer !is ReportAnswer.Refused) return null
+    if (answer.action == Action.RETRY || answer.reason == invalidRequest) return null
+    return answer
+}
+
+private fun reportEvery(paused: Boolean, playback: Playback): Long {
+    if (paused) return maxOf(shortestEveryMs, minOf(pausedEveryMs, playback.endsAfterSilenceMs / 3L))
+    return maxOf(shortestEveryMs, minOf(playingEveryMs, playback.reportEveryMs.toLong()))
+}
+
+// The contract counts milliseconds from 0 in a 32-bit number.
+private fun contractMs(value: Long): Int = value.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()

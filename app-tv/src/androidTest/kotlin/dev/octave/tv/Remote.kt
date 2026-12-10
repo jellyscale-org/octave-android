@@ -1,0 +1,102 @@
+package dev.octave.tv
+
+import android.app.UiAutomation
+import android.graphics.Rect
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.KeyCharacterMap
+import android.view.KeyEvent
+import android.util.Log
+import android.view.accessibility.AccessibilityNodeInfo
+
+private const val REPEAT_MILLIS = 50L
+
+// How long after a key the accessibility tree may take to report the focus the app has already drawn.
+private const val TREE_AGAIN_MILLIS = 10L
+
+// `content` is where the node that names it is drawn: the control's own bounds, or those of the child Compose gives
+// its name to, which for a small control are what is drawn, not the larger touch target the control reports.
+internal data class Focused(val label: String?, val bounds: Rect, val visible: Boolean, val content: Rect)
+
+// Real key events through the system, and focus as the system reports it: nothing reaches inside the app.
+internal class Remote(private val automation: UiAutomation) {
+    fun tap(key: Int) = hold(key, presses = 1)
+
+    // A held key: one down, then repeats at a remote's pace. Each one is a press.
+    fun hold(key: Int, presses: Int) {
+        val downTime = SystemClock.uptimeMillis()
+        repeat(presses) { count ->
+            if (count > 0) SystemClock.sleep(REPEAT_MILLIS)
+            // Not waiting here stops a slow frame making the system add repeats of its own.
+            send(key, KeyEvent.ACTION_DOWN, downTime, count, wait = false)
+        }
+        send(key, KeyEvent.ACTION_UP, downTime, 0, wait = true)
+    }
+
+    private fun send(key: Int, action: Int, downTime: Long, count: Int, wait: Boolean) {
+        val event = KeyEvent(
+            downTime, SystemClock.uptimeMillis(), action, key, count, 0,
+            KeyCharacterMap.VIRTUAL_KEYBOARD, 0, KeyEvent.FLAG_FROM_SYSTEM, InputDevice.SOURCE_DPAD,
+        )
+        check(automation.injectInputEvent(event, wait)) { "the key event was refused" }
+    }
+
+    // Focus once it has stopped changing and moving for quietMillis. It never waits for the expected answer.
+    fun settledFocus(quietMillis: Long): Focused? {
+        val deadline = SystemClock.uptimeMillis() + 15_000
+        var last = focusNow()
+        var since = SystemClock.uptimeMillis()
+        while (SystemClock.uptimeMillis() - since < quietMillis) {
+            check(SystemClock.uptimeMillis() < deadline) { "focus never settled, last $last" }
+            SystemClock.sleep(50)
+            val next = focusNow()
+            if (next == last) continue
+            last = next
+            since = SystemClock.uptimeMillis()
+        }
+        return last
+    }
+
+    // Focus as it is right after a key, before any wait for a transition.
+    fun focusNow(): Focused? {
+        automation.clearCache()
+        val node = automation.rootInActiveWindow?.deepestFocused() ?: return null
+        return focused(node)
+    }
+
+    // The read straight after a key, and nothing more: a row that takes focus while the page moves to it can leave
+    // the accessibility tree without a focused node for a frame, with the ring already drawn. Where that happens, one
+    // more read 10 ms later answers, and says it did; focus that is really lost is lost on both.
+    fun focusRightAfterKey(): Focused? {
+        focusNow()?.let { return it }
+        SystemClock.sleep(TREE_AGAIN_MILLIS)
+        val again = focusNow()
+        Log.i("FocusTest", "focus came back to the tree ${TREE_AGAIN_MILLIS} ms after the key: ${again?.label}")
+        return again
+    }
+
+    private fun focused(node: AccessibilityNodeInfo): Focused {
+        val bounds = Rect().also(node::getBoundsInScreen)
+        val named = node.namer()
+        val content = Rect().also { (named ?: node).getBoundsInScreen(it) }
+        return Focused(named?.spoken()?.toString(), bounds, node.isVisibleToUser, content)
+    }
+
+    // What a screen reader would say comes from the description, else the words; a field is named by its hint, its
+    // label, whatever is typed in it. Compose reports the name of a control with children on a child node of its own.
+    private fun AccessibilityNodeInfo.namer(): AccessibilityNodeInfo? {
+        if (spoken() != null) return this
+        return (0 until childCount).firstNotNullOfOrNull { index -> getChild(index)?.takeIf { it.spoken() != null } }
+    }
+
+    private fun AccessibilityNodeInfo.spoken(): CharSequence? {
+        if (isEditable && hintText != null) return hintText
+        return contentDescription ?: text
+    }
+
+    private fun AccessibilityNodeInfo.deepestFocused(): AccessibilityNodeInfo? {
+        val below = (0 until childCount).firstNotNullOfOrNull { getChild(it)?.deepestFocused() }
+        if (below != null) return below
+        return takeIf { isFocused }
+    }
+}

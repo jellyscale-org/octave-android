@@ -1,0 +1,222 @@
+package dev.octave.tv
+
+import android.view.KeyEvent.KEYCODE_BACK
+import android.view.KeyEvent.KEYCODE_DPAD_CENTER
+import android.view.KeyEvent.KEYCODE_DPAD_DOWN
+import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
+import androidx.compose.ui.test.junit4.AndroidComposeTestRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.test.core.app.ApplicationProvider
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+// What a viewer sees once Home, Films, Shows and the title pages come from the server, here the pinned contract's
+// example answers, read through the Catalog library.
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = TV_1080P, application = ExamplesApp::class)
+class ServerTitlesTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<MainActivity>()
+
+    @Before
+    fun open() = compose.openWithRemote(compose.activityRule.scenario)
+
+    // Home opens on Continue watching's first title, leading the page, with Resume focused. The rest of Continue
+    // watching follows, each card saying what plays, then Recently added, newest first.
+    @Test
+    fun homeOpensOnContinueWatchingThenTheNewestTitles() {
+        compose.waitForFocus("Resume")
+        assertTrue(compose.focusedName(), compose.focusedName().startsWith("Resume, 1 hour 2 minutes left"))
+        compose.onNode(hasText("The Quiet Coast") and isHeading()).assertExists()
+
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.waitForFocus("The Harbour")
+        assertEquals("The Harbour, no picture, season 2, episode 4", compose.focusedName())
+
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.waitForFocus("The Quiet Coast")
+        assertEquals("The Quiet Coast, 1961", compose.focusedName())
+    }
+
+    @Test
+    fun aFilmOpensOnPlayWithWhatTheServerReports() {
+        compose.waitForFocus("Resume")
+        compose.openFilms()
+        compose.waitForCard("The Quiet Coast")
+        compose.assertFocused("The Quiet Coast")
+
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull()?.startsWith("Play, Ends at ") == true }
+        // The year, the running time and when it ends from now.
+        compose.onNode(hasText("1961, 1 h 35 min")).assertExists()
+        // What the server doesn't report is hidden, never "Unknown".
+        compose.onNode(hasText("Unknown", substring = true)).assertDoesNotExist()
+
+        compose.press(KEYCODE_BACK)
+        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull()?.startsWith("The Quiet Coast") == true }
+    }
+
+    // The contract's example answers have no film to send, and a server's film never plays the debug build's test film
+    // in its place.
+    @Test
+    fun playOnAServersFilmStaysOnThePage() {
+        compose.waitForFocus("Resume")
+        // Recently added's card opens the film's page.
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.waitForFocus("The Quiet Coast, 1961")
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull()?.startsWith("Play, Ends at ") == true }
+
+        compose.press(KEYCODE_DPAD_CENTER)
+        assertTrue(compose.focusedNameOrNull().orEmpty().startsWith("Play, Ends at "))
+        compose.onNode(hasText("1961, 1 h 35 min")).assertExists()
+    }
+
+    @Test
+    fun aShowOpensWithItsEpisodes() {
+        compose.waitForFocus("Resume")
+        compose.openShows()
+        compose.waitForCard("The Harbour")
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { compose.onAllNodes(hasText("Episode 1")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(hasText("The Harbour")).assertExists()
+    }
+}
+
+// A film whose running time the server doesn't know: Play has no second line, since when it ends can't be known, and
+// the fact line gives only the year.
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = TV_1080P, application = NoRunningTimeApp::class)
+class NoRunningTimeTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<MainActivity>()
+
+    @Before
+    fun open() = compose.openWithRemote(compose.activityRule.scenario)
+
+    @Test
+    fun playHasNoSecondLine() {
+        compose.waitForCard("The Quiet Coast")
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == "Play" }
+
+        compose.onNode(hasText("Ends at", substring = true)).assertDoesNotExist()
+        compose.onNode(hasText("1961")).assertExists()
+    }
+}
+
+// The server refuses at first: the reason's words show in place of the titles, with Try again focused.
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = TV_1080P, application = RefusesListsApp::class)
+class ServerRefusalTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<MainActivity>()
+
+    @Before
+    fun open() = compose.openWithRemote(compose.activityRule.scenario)
+
+    @Test
+    fun tryAgainAsksOnceMore() {
+        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == "Try again" }
+        compose.onNode(hasText("The server couldn’t do that.")).assertExists()
+
+        // From now on the server answers, so only asking again can show the titles.
+        ApplicationProvider.getApplicationContext<RefusesListsApp>().answering = true
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitForCard("The Quiet Coast")
+        compose.assertFocused("The Quiet Coast")
+    }
+}
+
+// A library with nothing in it yet says so, with nothing to press; focus rests on the tab.
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = TV_1080P, application = EmptyApp::class)
+class EmptyLibraryTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<MainActivity>()
+
+    @Before
+    fun open() = compose.openWithRemote(compose.activityRule.scenario)
+
+    @Test
+    fun eachScreenSaysNothingIsHereYet() {
+        compose.waitUntil(TIMEOUT) { compose.hasWords("No films or shows here yet") }
+
+        compose.openFilms()
+        compose.waitUntil(TIMEOUT) { compose.hasWords("No films here yet") }
+        compose.card("Films").assertIsFocused()
+    }
+}
+
+// A title gone from the server since its list was read: its page says so, with Back focused.
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = TV_1080P, application = TitleGoneApp::class)
+class TitleGoneTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<MainActivity>()
+
+    @Before
+    fun open() = compose.openWithRemote(compose.activityRule.scenario)
+
+    @Test
+    fun backReturnsToTheCard() {
+        compose.waitForCard("The Quiet Coast")
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == "Back" }
+        compose.onNode(hasText("This isn’t available any more.")).assertExists()
+
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull()?.startsWith("The Quiet Coast") == true }
+    }
+}
+
+// A film the server can't play yet opens no player.
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = TV_1080P, application = NotReadyApp::class)
+class NotReadyFilmTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<MainActivity>()
+
+    @Before
+    fun open() = compose.openWithRemote(compose.activityRule.scenario)
+
+    @Test
+    fun playStaysOnThePage() {
+        compose.waitForCard("The Quiet Coast")
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull()?.startsWith("Play, Ends at ") == true }
+
+        compose.press(KEYCODE_DPAD_CENTER)
+        assertTrue(compose.focusedNameOrNull().orEmpty().startsWith("Play, Ends at "))
+    }
+}
+
+internal const val TIMEOUT = 5_000L
+
+internal fun AndroidComposeTestRule<*, *>.waitForCard(name: String) =
+    waitUntil(TIMEOUT) { onAllNodes(control(name)).fetchSemanticsNodes().isNotEmpty() }
+
+internal fun AndroidComposeTestRule<*, *>.hasWords(words: String) =
+    onAllNodes(hasText(words)).fetchSemanticsNodes().isNotEmpty()
+
+internal fun AndroidComposeTestRule<*, *>.focusedNameOrNull(): String? = runCatching { focusedName() }.getOrNull()
+
+internal fun AndroidComposeTestRule<*, *>.waitForFocus(name: String, timeout: Long = TIMEOUT) =
+    waitUntil(timeout) { focusedNameOrNull()?.startsWith(name) == true }

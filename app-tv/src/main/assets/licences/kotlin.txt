@@ -1,0 +1,5 @@
+The Kotlin standard library and kotlinx.coroutines.
+
+Copyright JetBrains s.r.o. and Kotlin Programming Language contributors.
+
+Licensed under the Apache License, Version 2.0, whose text follows.

@@ -1,0 +1,104 @@
+package dev.octave.tv
+
+import dev.octave.session.TvSignIn
+import dev.octave.session.ServerCheck
+import dev.octave.session.SignInState
+import android.app.Application
+import android.view.KeyEvent.KEYCODE_DPAD_CENTER
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.junit4.AndroidComposeTestRule
+import androidx.test.ext.junit.rules.ActivityScenarioRule
+import androidx.compose.ui.test.performTextReplacement
+import dev.octave.session.ServerAddress
+import dev.octave.tv.signin.HostLookup
+import java.net.InetAddress
+import java.net.UnknownHostException
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+
+// A sign-in the test drives: the server's check answers as set, and each state the test sends reaches whichever
+// sign-in is under way. Nothing is sent anywhere.
+internal class ScriptedSignIn(override val keepsSignIn: Boolean = false) : TvSignIn {
+    @Volatile var answer: ServerCheck = ServerCheck.Ready
+    val checks = AtomicInteger()
+    val starts = AtomicInteger()
+    private val states = Channel<SignInState>(Channel.UNLIMITED)
+
+    override suspend fun check(address: ServerAddress): ServerCheck {
+        checks.incrementAndGet()
+        return answer
+    }
+
+    override fun signIn(address: ServerAddress): Flow<SignInState> = flow {
+        starts.incrementAndGet()
+        for (state in states) emit(state)
+    }
+
+    fun send(state: SignInState) {
+        states.trySend(state)
+    }
+}
+
+internal const val FIRST_CODE = "BDFG-HJKL"
+internal const val SECOND_CODE = "MPRT-VWXZ"
+internal const val APPROVAL_PAGE = "https://watch.example.com/tv"
+
+internal fun waiting(code: String = FIRST_CODE, page: String = APPROVAL_PAGE) =
+    SignInState.Waiting(code, System.currentTimeMillis() + 600_000, page)
+
+internal fun busyFor(seconds: Long) = SignInState.Busy(System.currentTimeMillis() + seconds * 1_000)
+
+// Octave opened to sign in first, in a build that can't keep a sign-in.
+internal class SignInApp : Application(), SignInOwner {
+    override val signIn = ScriptedSignIn()
+}
+
+// The same, in a build that keeps the sign-in in the device's protected store.
+internal class KeptSignInApp : Application(), SignInOwner {
+    override val signIn = ScriptedSignIn(keepsSignIn = true)
+}
+
+// The address step shows once Octave has read whether it keeps a server, which is not on the main thread.
+internal fun AndroidComposeTestRule<*, MainActivity>.waitForTheAddress() {
+    waitUntil(WAIT_MILLIS) { onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
+    waitForIdle()
+}
+
+internal fun AndroidComposeTestRule<*, MainActivity>.typeAddress(address: String) {
+    waitForTheAddress()
+    onNode(hasSetTextAction()).performTextReplacement(address)
+}
+
+private const val WAIT_MILLIS = 5_000L
+
+// Opens Octave holding a sign-in: Who's watching? asks first, and choosing the person opens Home.
+internal fun AndroidComposeTestRule<ActivityScenarioRule<MainActivity>, MainActivity>.openAsThePerson() {
+    openWithRemote(activityRule.scenario)
+    waitForFocus("This account")
+    press(KEYCODE_DPAD_CENTER)
+    waitForCard("The Quiet Coast")
+}
+
+// Names resolve to these addresses, written as literals so nothing is looked up.
+internal fun namesResolveTo(vararg addresses: String) {
+    HostLookup.lookup = { addresses.map { InetAddress.getByName(it) } }
+}
+
+internal fun namesDontResolve() {
+    HostLookup.lookup = { host -> throw UnknownHostException(host) }
+}
+
+internal val systemLookup = HostLookup.lookup
+
+// Some judgements happen off the main thread, which waiting for idle doesn't cover.
+internal fun AndroidComposeTestRule<*, MainActivity>.waitForFocusedName(name: String) {
+    waitUntil(WAIT_MILLIS) { onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty() && focusedName() == name }
+}
+
+internal fun AndroidComposeTestRule<*, MainActivity>.waitForText(text: String) {
+    waitUntil(WAIT_MILLIS) { onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty() }
+}

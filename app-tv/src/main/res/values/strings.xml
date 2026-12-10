@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Words only the TV app uses; words every Android app uses are in :design. -->
+<resources>
+    <string name="app_name">Octave</string>
+    <!-- The full words screen readers say for an episode and the time left. -->
+    <string name="a11y_season_episode">season %1$d, episode %2$d</string>
+    <plurals name="a11y_hours">
+        <item quantity="one">%1$d hour</item>
+        <item quantity="other">%1$d hours</item>
+    </plurals>
+    <plurals name="a11y_minutes_left">
+        <item quantity="one">%1$d minute left</item>
+        <item quantity="other">%1$d minutes left</item>
+    </plurals>
+    <string name="a11y_hours_minutes_left">%1$s %2$s</string>
+    <!-- How a card's one meta line joins an episode and its time left. -->
+    <string name="format_episode_time_left">%1$s, %2$s</string>
+    <!-- What a title is, on the plate: "Film, 2023"; "Show, 2 seasons". -->
+    <string name="format_kind_detail">%1$s, %2$s</string>
+    <!-- The Finish by sheet: its heading, and its first choice, which takes the time off. -->
+    <string name="finish_by_heading">Finish by</string>
+    <string name="finish_by_any_time">Any time</string>
+    <!-- What a screen reader says for a letter in the letter index: "Jump to M". -->
+    <string name="a11y_jump_to_letter">Jump to %1$s</string>
+    <!-- What a screen reader calls the letter index as a whole. -->
+    <string name="a11y_letters">Letters</string>
+    <plurals name="a11y_minutes">
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
+    <plurals name="a11y_seconds">
+        <item quantity="one">%1$d second</item>
+        <item quantity="other">%1$d seconds</item>
+    </plurals>
+    <!-- A show's years on its page: "2023 to now"; "2019 to 2024". -->
+    <string name="format_years_running">%1$d to now</string>
+    <string name="format_years">%1$d to %2$d</string>
+    <!-- Two facts on one line: "3 seasons, 2023 to now"; "54 min, 22 min left, ends at 21:52"; and for a screen
+         reader, "Season 9, 14 seasons". -->
+    <string name="format_two_facts">%1$s, %2$s</string>
+    <!-- Above an episode page's title: "Saltmarsh Radio, season 2, episode 6"; for a special, "…, Specials, episode 2". -->
+    <string name="format_show_season_episode">%1$s, season %2$d, episode %3$d</string>
+    <string name="format_show_special">%1$s, Specials, episode %2$d</string>
+    <!-- A season's state at the right of a show's page: "3 new". -->
+    <plurals name="format_new_count">
+        <item quantity="one">%1$d new</item>
+        <item quantity="other">%1$d new</item>
+    </plurals>
+    <!-- TV sign-in words.
+         ICU patterns, filled by sharedWords. -->
+    <!-- In place of the steps when the approval page's link is too long for a QR code a camera can read. -->
+    <string name="sign_in_approval_page_unusable">Octave can’t show where to approve this TV: the server’s approval page is too long to scan. Ask whoever runs the server to fix it.</string>
+    <!-- What a screen reader says for the code, letter by letter: "Code B D F G H J K L". -->
+    <string name="sign_in_code_spoken">Code {letters}</string>
+    <!-- Who's watching? with nobody signed in (screen 09, N2). -->
+    <string name="who_nobody">Nobody is signed in here.</string>
+    <string name="who_nobody_next_unnamed">Add a person to sign in.</string>
+</resources>

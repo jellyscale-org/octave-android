@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!-- Exported so the benchmark module can start it. Never part of the release build. -->
+        <activity
+            android:name="dev.octave.tv.harness.HarnessActivity"
+            android:exported="true" />
+    </application>
+</manifest>

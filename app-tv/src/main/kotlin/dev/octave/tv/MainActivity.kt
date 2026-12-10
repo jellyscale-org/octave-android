@@ -1,0 +1,424 @@
+package dev.octave.tv
+
+import dev.octave.session.TvSignIn
+import android.content.Context
+import android.os.Bundle
+import android.util.AttributeSet
+import android.view.KeyEvent
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.widget.FrameLayout
+import androidx.activity.ComponentActivity
+import androidx.activity.viewModels
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.octave.tv.grid.Collection
+import dev.octave.tv.grid.GridScreen
+import dev.octave.tv.grid.GridSheets
+import dev.octave.tv.grid.GridState
+import dev.octave.tv.grid.Tonight
+import dev.octave.tv.home.HomeScreen
+import dev.octave.tv.home.HomeState
+import dev.octave.tv.library.Library
+import dev.octave.tv.library.LibraryLists
+import dev.octave.tv.library.Loaded
+import dev.octave.tv.library.readyValue
+import dev.octave.tv.player.PlayAsk
+import dev.octave.tv.player.PlayRequest
+import dev.octave.tv.player.PlayerControls
+import dev.octave.tv.player.PlayerScreen
+import dev.octave.tv.player.playRequestSaver
+import dev.octave.tv.player.request
+import dev.octave.tv.sample.SampleArt
+import dev.octave.tv.settings.PlaybackChoices
+import dev.octave.tv.settings.PlaybackSettings
+import dev.octave.tv.settings.SettingsPanel
+import dev.octave.tv.settings.SettingsState
+import dev.octave.tv.title.LoadingPage
+import dev.octave.tv.title.MessagePage
+import dev.octave.tv.title.TitleColored
+import dev.octave.tv.title.TitlePage
+import dev.octave.tv.title.TitlePageState
+import dev.octave.tv.title.TitleSubject
+import dev.octave.tv.title.loadedPage
+import dev.octave.tv.title.openingPage
+import dev.octave.tv.title.titlePageSaver
+import dev.octave.tv.ui.theme.DeviceOctaveTheme
+import dev.octave.tv.ui.theme.OctaveColors
+import dev.octave.tv.ui.theme.OctaveText
+import dev.octave.tv.ui.theme.OctaveType
+import dev.octave.tv.ui.theme.tvDp
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import dev.octave.design.OctaveTokensTvDark as Tokens
+import dev.octave.design.R as SharedR
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val keyGate = KeyGate()
+        val kept: KeptOpening by viewModels()
+        val content = ComposeView(this).apply {
+            setContent {
+                CompositionLocalProvider(LocalKeyGate provides keyGate) {
+                    DeviceOctaveTheme { Octave(kept.opening) { open().also { kept.opening = it } } }
+                }
+            }
+        }
+        setContentView(KeyGateLayout(this).apply {
+            gate = keyGate
+            addView(content, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        })
+    }
+
+    // What the build opens on, unless the application names the library or the sign-in, as the tests' do.
+    private suspend fun open(): Opening {
+        val built = buildOpening(applicationContext, intent)
+        val library = (application as? LibraryOwner)?.library ?: built.library
+        val owner = application as? SignInOwner ?: return Opening(library, built.signIn, built.signedIn, built.account)
+        return Opening(library, owner.signIn, owner.startsSignedIn, owner.account)
+    }
+}
+
+// What Octave opened on, kept while Android rebuilds the activity, so the rebuilt one opens at once: a press made as
+// it is rebuilt then reaches its screen.
+internal class KeptOpening : ViewModel() {
+    var opening: Opening? = null
+}
+
+// The activity's content. Every key press passes the gate on its way in: presses wait while one screen replaces
+// another (see KeyGate).
+internal class KeyGateLayout @JvmOverloads constructor(context: Context, attributes: AttributeSet? = null) :
+    FrameLayout(context, attributes) {
+    var gate: KeyGate? = null
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (gate?.holds(event) == true) return true
+        return super.dispatchKeyEvent(event)
+    }
+}
+
+// An application that names the library, as the tests' does. Otherwise the build chooses (BuildOpening).
+internal interface LibraryOwner {
+    val library: Library
+}
+
+// An application that names the sign-in, as the tests' does. Otherwise the build chooses (BuildOpening).
+internal interface SignInOwner {
+    val signIn: TvSignIn
+
+    // Whether a sign-in is held as Octave opens, so Home opens at once.
+    val startsSignedIn: Boolean get() = false
+
+    // The account Settings can sign out; none where the tests' sign-in holds nothing to end.
+    val account: Account? get() = null
+}
+
+// The app's screens. `signInEnded` is called once the server says the TV's sign-in has ended; null in a build that
+// can't sign in. `account` gives Settings its Account group, where the build signs in.
+@Composable
+internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: AccountChoices? = null) {
+    var tab by rememberSaveable { mutableStateOf(Tab.Home) }
+    val scope = rememberCoroutineScope()
+    val lists = remember(library) { LibraryLists(library, scope) }
+    // Home and each grid exist once their titles have come, and there are some.
+    val homeRows = lists.home.readyValue()?.takeIf { it.isNotEmpty() }
+    val homeHolder = homeRows?.let { rows ->
+        rememberSaveable(rows, stateSaver = HomeState.saver(rows)) { mutableStateOf(HomeState.of(rows)) }
+    }
+    val home = homeHolder?.value
+    // The time to finish by is one choice for Films and Shows.
+    val tonight = rememberSaveable(saver = Tonight.Saver) { Tonight() }
+    val films = lists.films.readyValue()?.takeIf { it.isNotEmpty() }?.let { titles ->
+        rememberSaveable(titles, saver = GridState.saver(Collection.Films, titles, tonight)) {
+            GridState(Collection.Films, titles, tonight)
+        }
+    }
+    val shows = lists.shows.readyValue()?.takeIf { it.isNotEmpty() }?.let { titles ->
+        rememberSaveable(titles, saver = GridState.saver(Collection.Shows, titles, tonight)) {
+            GridState(Collection.Shows, titles, tonight)
+        }
+    }
+    // The button of whichever list's refusal shows.
+    val messageButton = remember { FocusRequester() }
+    val topBar = remember { TopBarState() }
+    val gate = LocalKeyGate.current
+    // The playback settings, kept on this device; the defaults until they are read.
+    val context = LocalContext.current
+    val playback = remember(context) { PlaybackSettings.of(context) }
+    val choices by playback.choices.collectAsStateWithLifecycle(PlaybackChoices())
+    val latestChoices by rememberUpdatedState(choices)
+    // A film playing, over everything else. The page it was played from keeps its place underneath.
+    var playing by rememberSaveable(stateSaver = playRequestSaver(library.plays)) { mutableStateOf<PlayRequest?>(null) }
+    // The language the player's track names are shown in, and the word a track with no name shows.
+    val viewer = LocalConfiguration.current.locales[0]
+    val unknownLanguage = stringResource(SharedR.string.info_unknown)
+    val player = remember(playing) {
+        playing?.let {
+            PlayerControls(
+                startedAtMs = it.positionMs ?: 0L,
+                viewer = viewer,
+                unknownLanguage = unknownLanguage,
+            ) { latestChoices.skipMs }
+        }
+    }
+    // The server said, during playback, that the TV must sign in again.
+    var playbackSignedOut by remember { mutableStateOf(false) }
+
+    // Presses wait until the player, or the page it closes to, has its opening focus. A library that plays nothing
+    // leaves the page as it is.
+    fun play(ask: PlayAsk) {
+        playing = ask.request(library.plays) ?: return
+        gate.close()
+    }
+
+    fun stopPlaying() {
+        playing = null
+        gate.close()
+    }
+
+    // Back in the player closes a menu or hides the band first; with nothing on screen it leaves the film.
+    fun playerBack(): Boolean {
+        val shown = player ?: return false
+        if (!shown.back()) stopPlaying()
+        return true
+    }
+
+    // A film's or show's page, over everything else. The screen it was opened from keeps its place underneath.
+    var page by rememberSaveable(stateSaver = titlePageSaver(library, gate, ::play)) {
+        mutableStateOf<TitlePageState?>(null)
+    }
+
+    // Presses wait until the page has its opening focus, or the screen left has its place back.
+    fun openPage(id: String, name: String) {
+        page = openingPage(id, name, library, gate, ::play)
+        gate.close()
+    }
+
+    // A page waiting for the server is filled once it answers. Back meanwhile closes it, and the answer is dropped.
+    val waiting = page as? LoadingPage
+    LaunchedEffect(waiting) {
+        val opening = waiting ?: return@LaunchedEffect
+        val loaded = withContext(Dispatchers.IO) { library.title(opening.id) }
+        page = loadedPage(opening.id, opening.name, loaded, gate, ::play)
+        gate.close()
+    }
+
+    fun retryPage() {
+        val shown = page as? MessagePage ?: return
+        page = LoadingPage(shown.id, shown.name)
+        gate.close()
+    }
+
+    fun closePage() {
+        page = null
+        gate.close()
+    }
+
+    // Back on a page steps out a part at a time, then closes it.
+    fun pageBack(): Boolean {
+        val shown = page ?: return false
+        if (!shown.back()) closePage()
+        return true
+    }
+
+    // Settings, a panel over the tab's screen, opened from the account button. Each opening starts on the first group.
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    var settingsClosed by remember { mutableStateOf(false) }
+    val settings = remember(settingsOpen) {
+        if (!settingsOpen) return@remember null
+        SettingsState(playback, scope, { latestChoices }, holdPresses = gate::close, account = account)
+    }
+
+    fun openSettings() {
+        if (settingsOpen) return
+        settingsOpen = true
+        gate.close()
+    }
+
+    // Back from Settings' groups closes it, with focus on the account button.
+    fun closeSettings(): Boolean {
+        if (!settingsOpen) return false
+        settingsOpen = false
+        settingsClosed = true
+        gate.close()
+        return true
+    }
+
+    // Back in Settings steps out a level; from the groups it closes the panel.
+    fun settingsBack(): Boolean {
+        val shown = settings ?: return false
+        if (!shown.back()) closeSettings()
+        return true
+    }
+
+    fun gridOn(shown: Tab): GridState? = when (shown) {
+        Tab.Films -> films
+        Tab.Shows -> shows
+        Tab.Home, Tab.Search -> null
+    }
+
+    // What a tab's titles are while it has no screen of them: loading, a problem, or none.
+    fun listOn(shown: Tab): Loaded<*>? = when (shown) {
+        Tab.Home -> lists.home
+        Tab.Films -> lists.films
+        Tab.Shows -> lists.shows
+        Tab.Search -> null
+    }
+
+    fun retry(shown: Tab) = when (shown) {
+        Tab.Home -> lists.loadHome()
+        Tab.Films -> lists.loadFilms()
+        Tab.Shows -> lists.loadShows()
+        Tab.Search -> Unit
+    }
+
+    // What tells one tab's screen from another's, and a Home opened afresh from the one before.
+    fun screenOn(shown: Tab): Any {
+        if (shown == Tab.Home) return home ?: lists.home
+        return gridOn(shown) ?: listOn(shown) ?: shown
+    }
+
+    // The screen last composed. Presses can arrive after a tab is chosen and before its screen replaces this.
+    val composed = remember { AtomicReference<Any>() }
+    val screen = playing ?: page ?: screenOn(tab)
+    SideEffect { composed.set(screen) }
+
+    fun isComposed(shown: Tab) = composed.get() === screenOn(shown)
+
+    // Down from the top bar, to what the screen had focused last. It waits for the chosen screen: moving before
+    // then would enter the one before, and change its place.
+    fun goDown() {
+        if (!isComposed(tab)) return
+        if (tab == Tab.Home && home != null) {
+            home.focusBelowTopBar()
+            return
+        }
+        gridOn(tab)?.let {
+            it.focusLast()
+            return
+        }
+        // Down reaches a refusal's button; while titles load, or where there are none, focus stays on the tab.
+        if (listOn(tab) is Loaded.Problem) messageButton.requestFocus()
+    }
+
+    // A grid's sheet, controls and letters take Back first. Then Home scrolls back to its top; a grid stays on the
+    // card the viewer left.
+    BackToTopBar(
+        gate,
+        topBar,
+        stays = { playerBack() || pageBack() || settingsBack() || gridOn(tab)?.back() == true },
+        leavesTopBar = ::closeSettings,
+    ) {
+        if (tab == Tab.Home) home?.showTop()
+        topBar.focus(tab)
+    }
+
+    val shownGrid = gridOn(tab)
+    val shownPage = page
+    val ended = signInEnded != null && (playbackSignedOut || hasSignInEnded(lists, shownPage))
+    if (ended) LaunchedEffect(Unit) { signInEnded?.invoke() }
+    OpenGateOnReturn(shownPage)
+    BackOnTheAccountButton(settingsClosed, topBar) { settingsClosed = false }
+    val shownFilm = playing
+    Box(Modifier.fillMaxSize().background(OctaveColors.ground)) {
+        // Nothing more shows from a server that has signed this TV out.
+        if (ended) return@Box
+        if (shownFilm != null && player != null) {
+            key(shownFilm) {
+                PlayerScreen(shownFilm, player, ::stopPlaying, onSignInEnded = { playbackSignedOut = true })
+            }
+            return@Box
+        }
+        if (shownPage != null) {
+            key(shownPage) { TitlePage(shownPage, onRetry = ::retryPage, onBack = ::closePage) }
+            return@Box
+        }
+        // A grid's screen takes the color of the title its plate shows; the top bar lies on it too.
+        val subject = shownGrid?.resting?.let { TitleSubject(it.title, SampleArt(poster = it.poster, wide = it.wide)) }
+        // Home lies under the top bar, which moves up with its page; the other screens start under it.
+        val shownHome = home?.takeIf { tab == Tab.Home }
+        // The wrapper stays whether or not a title colors the screen, so that choosing a tab never rebuilds the bar.
+        TitleColored(subject) {
+            shownHome?.let { HomeScreen(it, ::openPage, ::play, lists::loadHome) }
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .padding(top = Tokens.sysSpaceInsetY.tvDp),
+                // The bar's rooms are a control tall, so the screens below it start a step closer than before.
+                verticalArrangement = Arrangement.spacedBy(Tokens.sysSpaceS.tvDp),
+            ) {
+                TopBar(
+                    modifier = Modifier.offset { IntOffset(0, -(shownHome?.barShift() ?: 0)) },
+                    state = topBar,
+                    current = tab,
+                    accountInitial = library.accountInitial,
+                    onSelect = { selected ->
+                        settingsOpen = false
+                        tab = selected
+                        // Choosing Home opens it afresh, on its opening focus.
+                        if (selected == Tab.Home) homeRows?.let { homeHolder?.value = HomeState.of(it) }
+                        // A grid still composed does not open again, so its card is asked for here.
+                        if (isComposed(selected)) gridOn(selected)?.focusPlace()
+                    },
+                    onAccount = ::openSettings,
+                    onDown = ::goDown,
+                )
+                if (shownHome != null) return@Column
+                val list = listOn(tab)
+                if (home == null && shownGrid == null && list != null) {
+                    ListState(tab, list, messageButton, onRetry = { retry(tab) }, onEmpty = { topBar.focus(tab) })
+                    return@Column
+                }
+                Screen(tab, shownGrid, ::openPage)
+            }
+        }
+        // Nothing drawn for one grid is carried over to the other.
+        if (shownGrid != null) key(shownGrid) { GridSheets(shownGrid) }
+        settings?.let { SettingsPanel(it, choices) }
+    }
+}
+
+@Composable
+private fun Screen(tab: Tab, grid: GridState?, onOpen: (id: String, name: String) -> Unit) {
+    if (grid == null) {
+        PlaceholderScreen(stringResource(tab.label))
+        return
+    }
+    key(grid) { GridScreen(grid, onOpen) }
+}
+
+// shortcut: only the tab's name until the screen is built. Nothing to press, so focus stays on the tab.
+@Composable
+private fun PlaceholderScreen(title: String) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        OctaveText(title, OctaveType.heading)
+    }
+}

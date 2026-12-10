@@ -1,0 +1,61 @@
+package dev.octave.tv
+
+import android.os.SystemClock
+import android.view.KeyEvent
+import androidx.compose.ui.test.junit4.AndroidComposeTestRule
+import androidx.test.core.app.ActivityScenario
+import androidx.test.platform.app.InstrumentationRegistry
+import dev.octave.tv.pictures.Pictures
+import kotlin.coroutines.EmptyCoroutineContext
+
+// A 1080p Android TV: 960x540 dp at xhdpi.
+const val TV_1080P = "w960dp-h540dp-land-television-xhdpi-notouch-dpad"
+
+// A TV is never in touch mode, where nothing clickable can take focus. Robolectric's window starts in it, so
+// Octave is opened again once it is off.
+internal fun AndroidComposeTestRule<*, MainActivity>.openWithRemote(scenario: ActivityScenario<MainActivity>) {
+    drawPicturesInStep()
+    InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+    scenario.recreate()
+    waitForIdle()
+}
+
+// Pictures are decoded as they are asked for, so each frame a test reads is drawn alike, whatever the machine.
+internal fun drawPicturesInStep() {
+    Pictures.decodeContext = EmptyCoroutineContext
+}
+
+// One press of a remote key, sent to the window as Android sends it.
+internal fun AndroidComposeTestRule<*, MainActivity>.press(key: Int) = pressTogether(key)
+
+// Select held as a remote holds it: one down, the system's repeats past the long-press time, then its release.
+internal fun AndroidComposeTestRule<*, MainActivity>.holdSelect(repeats: Int = 3) {
+    waitForIdle()
+    runOnUiThread {
+        val down = SystemClock.uptimeMillis()
+        (0..repeats).forEach { count ->
+            val flags = if (count == 1) KeyEvent.FLAG_LONG_PRESS else 0
+            val at = down + count * REPEAT_MILLIS
+            activity.dispatchKeyEvent(
+                KeyEvent(down, at, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, count, 0, -1, 0, flags),
+            )
+        }
+        val up = down + (repeats + 1) * REPEAT_MILLIS
+        activity.dispatchKeyEvent(KeyEvent(down, up, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER, 0))
+    }
+    waitForIdle()
+}
+
+private const val REPEAT_MILLIS = 50L
+
+// Presses with nothing drawn between them, as from a quick thumb.
+internal fun AndroidComposeTestRule<*, MainActivity>.pressTogether(vararg keys: Int) {
+    waitForIdle()
+    runOnUiThread {
+        keys.forEach { key ->
+            activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key))
+            activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key))
+        }
+    }
+    waitForIdle()
+}

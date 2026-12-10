@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Plain http is allowed here because Android can't name the home network's ranges. The Session library holds it to
+     this device and the home network: an address is judged before anything is sent, and its client dials only the
+     addresses a name resolves to that are still at home (ServerAddress.kt, ServerClient.kt). Certificates are the
+     system's, the default. Debug has its own, narrower file. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>
