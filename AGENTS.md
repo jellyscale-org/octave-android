@@ -92,11 +92,9 @@ Octave for Android is the Android TV and Android phone app for jellyscale, built
 
 - Treat jellyscale and Octave as two products in separate repositories, each with its own Product Owner, plan and releases.
 - Treat jellyscale's published API contract as the source of truth for the server; build against its test server and example answers.
-- File every jellyscale request as an issue on `jellyscale-org/jellyscale`, labeled `from:octave`, and add it to jellyscale's project board, for its Product Owner to evaluate; never edit the jellyscale repository.
-- Name your platform in each request, and add jellyscale's platform label where one exists.
-- Write each request in general wording, with its evidence and what is unproven.
-- Search both boards before filing a request.
-- Have every open `from:jellyscale` issue on this repository planned.
+- Bring every request for jellyscale to the owner, who passes it on; never file it on jellyscale's repository or contact jellyscale's agents yourself, and never edit the jellyscale repository.
+- Name your platform in each request, and write it in general wording, with its evidence and what is unproven.
+- Plan each request from jellyscale that the owner passes to this app.
 
 ## Safety
 
