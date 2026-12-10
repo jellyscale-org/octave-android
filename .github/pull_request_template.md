@@ -10,9 +10,9 @@
 
 <!-- What a viewer notices; "none" for internal changes. -->
 
-## Plan or issue
+## Plan
 
-<!-- Link the plan or issue. -->
+<!-- Name the plan in octave-docs, or link the reported problem this fixes. -->
 
 ## Security
 

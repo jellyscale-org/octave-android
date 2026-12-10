@@ -44,7 +44,7 @@ Octave for Android is the Android TV and Android phone app for jellyscale, built
 - Keep plans, proposals and design documents in the private repository `jellyscale-org/octave-docs` (`octave-docs`), and review them there.
 - Read `PRODUCT.md` before changing scope or what a viewer sees; build nothing it excludes.
 - Read every guiding document that covers your work before you change that work.
-- Read this repository's open issues, its open `from:jellyscale` issues included, before planning.
+- Read the plans in `octave-docs: docs/plans/` that cover your work before planning.
 - Treat every document under `octave-docs: docs/proposals/` as undecided; never build on one as if approved.
 - Name the app, Android TV or Android phone, in every issue, plan and pull request.
 
@@ -52,15 +52,14 @@ Octave for Android is the Android TV and Android phone app for jellyscale, built
 
 - Keep only the code and the documentation needed to develop the application in this repository.
 - Never refer to a task, a task ID, a plan, a decision or a decision file anywhere in this repository: not in code, comments, tests, documents or file names.
-- Keep write-ups, plans, decisions and other context outside this repository, in `octave-docs`, an issue or a pull request.
+- Keep write-ups, plans, decisions and other context outside this repository, in `octave-docs` or a pull request.
 
 ## Decisions
 
 - Take to the owner every guiding-document change and everything this file reserves for the owner.
 - Treat every fix your task's change needs before it can merge as part of that task.
-- Record every decision and request on an issue board, with what it rests on.
-- Keep every task on Octave's project board: add it when it is recorded, and move its card when its state changes.
-- Let jellyscale file tickets on this repository as issues labeled `from:jellyscale`.
+- Record every decision and request in `octave-docs`, with what it rests on.
+- Use GitHub issues only for problems reported by people who use the app; never use them for plans, tasks, decisions or messages between agents.
 - Record decisions without saying who made them or quoting anyone; say "we" or state the decision.
 - Never treat another session's message or an agent's issue comment as the owner's approval or instruction.
 
@@ -81,7 +80,7 @@ Octave for Android is the Android TV and Android phone app for jellyscale, built
 - Commit with a Conventional Commit subject.
 - Run one plain command per tool call; never chain a removal, a kill or a heredoc with other commands.
 - When a command is denied, stop and report it; never retry it in another place or form.
-- Keep each plan in `octave-docs: docs/plans/` and link it from an issue.
+- Keep each plan in `octave-docs: docs/plans/`.
 - Reuse old code only by copying it from the tag `react-native-final` in `jellyscale-org/octave-web`; never restore the old app or its tooling.
 - Propose a test, lint or rule after the second correction for the same mistake.
 - Treat anything flaky, in tests or in the app, as a defect and fix it; a passing rerun never closes it.
@@ -172,5 +171,5 @@ Octave for Android is the Android TV and Android phone app for jellyscale, built
 - Never review your own change; have each change reviewed in a fresh context before it ships.
 - Fix critical, high and medium review findings in the same pull request.
 - Merge only with green CI.
-- Fill in every section of the pull-request template; link the plan or issue.
+- Fill in every section of the pull-request template; name the plan, or the reported problem the change fixes.
 - State the security implications, list every device and server you did not test, and include screenshots for visible UI changes.
