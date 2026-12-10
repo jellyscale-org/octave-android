@@ -81,13 +81,13 @@ class PageSafeAreaTest(private val textScale: Float) {
             .forEach { node ->
                 val spoken = node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
                 if (spoken.any { it.startsWith(CAST) }) {
-                    // FP13 lets the cast's pictures hang past the foot; their names and roles still draw whole
+                    // The cast's pictures may hang past the foot; their names and roles still draw whole
                     // inside the safe area, so no words of theirs may land in the part below it.
                     val cut = Rect(node.boundsInRoot.left, SAFE_FOOT, node.boundsInRoot.right, HEIGHT)
                     assertEquals("$context: Cast and crew's words below the safe area", 0, screen.inkIn(cut))
                     return@forEach
                 }
-                // A row's cards are cut by the screen's sides, words and all, as every row's are (RC1).
+                // A row's cards are cut by the screen's sides, words and all, as every row's are.
                 val whole = Rect(node.positionInRoot, node.size.toSize())
                 if ((whole.left < 0f || whole.right > WIDTH) && node.boundsInRoot.top >= ABOVE &&
                     node.boundsInRoot.bottom <= BELOW

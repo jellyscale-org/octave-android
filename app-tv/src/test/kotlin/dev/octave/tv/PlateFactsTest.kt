@@ -12,7 +12,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-// The facts under the plate's title (LP1): a film's year and running time, a show's seasons and new episode, and when
+// The facts under the plate's title: a film's year and running time, a show's seasons and new episode, and when
 // it ends while a time to finish by is chosen.
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])

@@ -32,7 +32,7 @@ import dev.octave.tv.ui.theme.tvDp
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 
-// Sign out's question, a centered dialog over the panel and its scrim (the TV's shared screens, PM3; screen 09, B12):
+// Sign out's question, a centered dialog over the panel and its scrim:
 // Cancel first and focused, Sign out under it. Back is Cancel (SettingsState.back). Focus stays inside it. At large
 // text it takes the safe area's width.
 // shortcut: jellyscale gives no account name, so the question speaks of "this account" as the web's does.

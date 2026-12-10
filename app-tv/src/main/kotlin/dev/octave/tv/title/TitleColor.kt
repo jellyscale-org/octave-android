@@ -50,7 +50,7 @@ internal var SemanticsPropertyReceiver.pageColor by PageColor
 // A screen whose subject is one title: the row it shows, and its color with how far in it has come.
 internal data class ScreenRow(val row: AmbientRow, val shown: ShownColor)
 
-// A screen whose subject is one title takes its title's color (foundations.md, Ambient): the row's ground, raised and
+// A screen whose subject is one title takes its title's color: the row's ground, raised and
 // control tones in place of the neutral ones. The color comes from the poster, else the wide picture, else the name.
 // It is taken where it is known as the screen opens; else it comes in when the picture has loaded, in one crossfade in
 // linear light. A plate's color follows its plate, from the row it showed to the new one. With reduced motion it

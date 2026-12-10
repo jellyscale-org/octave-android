@@ -77,7 +77,7 @@ internal fun RefusedStep(model: SignInModel, step: Step.Refused, opening: FocusR
     TryAgainStep(model, heading, body, opening)
 }
 
-// A server that can't sign in TVs (screen 01, B12): why, Try again focused, Use another server beside it.
+// A server that can't sign in TVs: why, Try again focused, Use another server beside it.
 @Composable
 internal fun CantApproveStep(model: SignInModel, opening: FocusRequester) {
     TryAgainStep(
@@ -117,7 +117,7 @@ private fun TryAgainStep(model: SignInModel, heading: String, body: String?, ope
     )
 }
 
-// Approved (screen 01, B11): read as it appears; nothing to press, and Home opens by itself.
+// Approved: read as it appears; nothing to press, and Home opens by itself.
 @Composable
 internal fun SignedInStep() {
     Panes(

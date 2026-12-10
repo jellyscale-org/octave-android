@@ -26,8 +26,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-// What a film's page opens: the watched button, More's side sheet and About (the TV supplement, FP2 and FP8), and the
-// page at the largest text (FP11). Nothing on the page moves while they open and close.
+// What a film's page opens: the watched button, More's side sheet and About, and the
+// page at the largest text. Nothing on the page moves while they open and close.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P)

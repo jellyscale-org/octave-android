@@ -43,7 +43,7 @@ private val MEASURE = Tokens.sysSizeNoteMeasure.tvDp
 // A message's one button: its words, and what Select does.
 internal class MessageButton(@StringRes val words: Int, val requester: FocusRequester, val onClick: () -> Unit)
 
-// Words in place of a screen or a list (components.md, Message): a heading, what happens next, and at most one button.
+// Words in place of a screen or a list: a heading, what happens next, and at most one button.
 @Composable
 internal fun Message(heading: String, body: String?, button: MessageButton?, modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(Tokens.sysSpaceM.tvDp)) {
@@ -128,7 +128,7 @@ private fun wordsFor(problem: Loaded.Problem): ReasonWords {
     return serverWords[problem.reason] ?: generalWords
 }
 
-// While titles load (components.md, Loading): nothing for `duration.patience`, then rows of posters in the placeholder
+// While titles load: nothing for `duration.patience`, then rows of posters in the placeholder
 // tone, which never shimmer. A screen reader hears that it is loading.
 @Composable
 internal fun Placeholders(rows: Int, width: Dp, height: Dp, modifier: Modifier = Modifier, columns: Int = 1) {

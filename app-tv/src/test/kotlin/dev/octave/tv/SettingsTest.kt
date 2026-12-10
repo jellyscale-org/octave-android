@@ -35,8 +35,7 @@ private const val AUTOPLAY = "Autoplay next episode"
 private const val SKIP_STEP = "Skip back and forward by"
 private const val PLAYBACK = "Playback, How films and episodes play, everywhere you watch."
 
-// Settings with the remote, written from the TV supplement's Settings (ST1 to ST4) and screen 08 (its commonest
-// tasks, B1 to B4 and B14): a panel at the right, a third of the screen, one level at a time.
+// Settings with the remote: a panel at the right, a third of the screen, one level at a time.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P)

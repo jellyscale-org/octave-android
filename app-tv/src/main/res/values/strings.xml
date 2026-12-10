@@ -52,7 +52,7 @@
     <string name="sign_in_approval_page_unusable">Octave can’t show where to approve this TV: the server’s approval page is too long to scan. Ask whoever runs the server to fix it.</string>
     <!-- What a screen reader says for the code, letter by letter: "Code B D F G H J K L". -->
     <string name="sign_in_code_spoken">Code {letters}</string>
-    <!-- Who's watching? with nobody signed in (screen 09, N2). -->
+    <!-- Who's watching? with nobody signed in. -->
     <string name="who_nobody">Nobody is signed in here.</string>
     <string name="who_nobody_next_unnamed">Add a person to sign in.</string>
 </resources>

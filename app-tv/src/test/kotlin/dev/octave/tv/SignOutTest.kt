@@ -46,8 +46,7 @@ private const val SIGNED_OUT = "You’re signed out"
 private const val ADD_A_PERSON = "Add a person"
 private const val SIGN_OUT_QUESTION = "Sign out?"
 
-// Signing out and Use another server from Settings' Account group, with the remote (screen 08, B9 and B11; the TV's
-// shared screens, PM3; the TV's sign-in, SI11; screen 09, N1 to N9). The TV is signed in to a jellyscale on this computer through Session's
+// Signing out and Use another server from Settings' Account group, with the remote. The TV is signed in to a jellyscale on this computer through Session's
 // real sign-in, so what the server hears, and what this TV still holds, are both seen.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -112,7 +111,7 @@ class SignOutTest {
     }
 
     // Down, Select signs out: the credential is gone from this TV, the server is told with it, and Who's watching?
-    // with nobody opens, saying so, Add a person focused (screen 09, N7).
+    // with nobody opens, saying so, Add a person focused.
     @Test
     fun signingOutForgetsTheCredentialAndEndsItOnTheServer() {
         app.jellyscale.signOut = { noBody(204) }
@@ -126,8 +125,7 @@ class SignOutTest {
         assertEquals("Bearer credential-1", app.jellyscale.signOuts.single().authorization)
     }
 
-    // "Autoplay next episode" is the person's own, so signing out returns it to on; the skip step is the TV's and stays
-    // (screen 09, B12).
+    // "Autoplay next episode" is the person's own, so signing out returns it to on; the skip step is the TV's and stays.
     @Test
     fun signingOutForgetsTheirAutoplayButNotTheTvsSkipStep() {
         val settings = PlaybackSettings.of(app)
@@ -163,7 +161,7 @@ class SignOutTest {
     }
 
     // The address is kept: Add a person opens the code screen for the same server, and Back returns to Add a person,
-    // the notice gone (N6).
+    // the notice gone.
     @Test
     fun theAddressIsKeptThroughSigningOut() {
         app.jellyscale.signOut = { noBody(204) }

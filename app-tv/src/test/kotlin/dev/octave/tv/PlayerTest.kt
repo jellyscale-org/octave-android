@@ -82,8 +82,7 @@ private fun AndroidComposeTestRule<*, *>.isCut(words: String): Boolean {
 // Nine Winters North's place, 51% of the way, in the test film.
 private const val PLACE_MS = 45_900L
 
-// The player with the remote, written from screen 07 (its press limits, B1 to B6, B12, B15, B16 and B18) and the TV
-// supplement's player (P1, P3, P5, P6, P9 to P11). Resume on Nine Winters North plays the debug build's test film;
+// The player with the remote. Resume on Nine Winters North plays the debug build's test film;
 // the Player library stands behind its interface, as a player that plays at once.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

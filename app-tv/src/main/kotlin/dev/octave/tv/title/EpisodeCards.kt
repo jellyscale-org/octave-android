@@ -73,7 +73,7 @@ internal const val EPISODE_ROW = "episode-row"
 internal const val CARD_WIDTH = 344
 internal const val CARD_HEIGHT = 194
 
-// Above the default text size the cards grow with the text, so their words stay whole (SP13).
+// Above the default text size the cards grow with the text, so their words stay whole.
 internal class CardSize(val width: Int, val height: Int)
 
 internal fun cardSize(fontScale: Float): CardSize = when {
@@ -128,8 +128,8 @@ private fun EmptySeason() {
 }
 
 // The cards `gutter` apart from the left safe edge. Left or Right scrolls the row as focus moves, just far enough
-// that the focused card is whole inside the safe area (RC4); above the default text size it moves by whole cards and
-// the cards that scrolled past the left edge are hidden, leaving the ring's reach (SP13). With reduced motion it
+// that the focused card is whole inside the safe area; above the default text size it moves by whole cards and
+// the cards that scrolled past the left edge are hidden, leaving the ring's reach. With reduced motion it
 // jumps.
 @Composable
 private fun CardRow(state: ShowPageState, season: Int, episodes: List<SampleEpisodeFacts>) {
@@ -198,8 +198,8 @@ private class CardRowGeometry(
     val screen: Int,
     val wholeCards: Boolean,
 ) {
-    // Where the row rests to show the card wholly inside the safe area: moving as little as it can (RC4), or above
-    // the default text size on a whole card, the least offset that does (SP13).
+    // Where the row rests to show the card wholly inside the safe area: moving as little as it can, or above
+    // the default text size on a whole card, the least offset that does.
     fun restFor(card: Int, from: Int): Int {
         val start = card * stride
         val least = from.coerceAtLeast(start + width + 2 * inset - screen).coerceIn(0, start)

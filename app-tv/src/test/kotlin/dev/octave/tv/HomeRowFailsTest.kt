@@ -18,7 +18,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 // Continue watching fails while the lists answer: that row's place holds the reason and Try again, and the other rows
-// work (screen 05, A row fails).
+// work.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P, application = ContinueWatchingFailsApp::class)

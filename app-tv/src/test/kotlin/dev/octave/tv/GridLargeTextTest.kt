@@ -18,8 +18,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-// Films and Shows from 130% text, written from the large-text rules of
-// octave-docs: docs/design/screens/02-films-and-shows.md.
+// Films and Shows from 130% text.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P)

@@ -179,7 +179,7 @@ internal fun pageShift(moved: Boolean, distance: Int): Int {
     return shift
 }
 
-// The gaps inside a page's words, measured as seen (FP1b): one step up from 130% text, and at 200% a step up again
+// The gaps inside a page's words, measured as seen: one step up from 130% text, and at 200% a step up again
 // inside a group, so lines stay wider than their own leading.
 internal class StageGaps(val title: Dp, val lines: Dp, val actions: Dp, val choices: Dp)
 

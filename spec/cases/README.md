@@ -61,5 +61,3 @@ For apps that show a letter on a card with no picture. Cases: `card-letters.json
 6. An empty name shows no letter: the empty string.
 
 Not confirmed against the server: that the articles are English `the`, `a` and `an` only, and that a tab, a no-break space or a bare `A ` count as the contract's name order counts them. The cases mark these in `why`.
-
-Octave's decision, to confirm with Octave's Product Owner, not jellyscale's rule: rule 5, that the card shows the title's own character rather than the index's group, because a placeholder is meant to look like the title.

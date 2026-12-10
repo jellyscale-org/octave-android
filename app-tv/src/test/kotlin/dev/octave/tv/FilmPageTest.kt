@@ -36,9 +36,9 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-// A film's page with the remote, written from the TV supplement's film page (browse.md, FP1 to FP13) and screen 04,
-// on the evening the Finish by tests are set in: 21:40. Nine Winters North has a place 1 h 12 min from its end, two
-// versions, and its people and lighter qualities in the debug build's Sample features.
+// A film's page with the remote, on the evening the Finish by tests are set in: 21:40. Nine Winters North has a
+// place 1 h 12 min from its end, two versions, and its people and lighter qualities in the debug build's Sample
+// features.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P)
@@ -84,7 +84,7 @@ class FilmPageTest {
         assertEquals("Resume, 1 hour 12 minutes left, ends at 22:53", compose.focusedName())
     }
 
-    // The stage's keys (the TV supplement, FP3 to FP6a): Up reaches the description's More; Resume, the watched button
+    // The stage's keys: Up reaches the description's More; Resume, the watched button
     // and More share a row, Left and Right moving along it; Down from any of them reaches the first choice. The
     // choices run Left and Right in order, wrapping onto a second line here, Up and Down moving between the lines;
     // Up from the first line returns to Resume.
@@ -257,7 +257,7 @@ class FilmPageTest {
     }
 
     // Quality offers Automatic, the original with its picture, then each lighter step, each with what it means; a
-    // step chosen shows on the row (the TV supplement, QU1 and QU2). Quality to 1080p is 8 presses from Resume.
+    // step chosen shows on the row. Quality to 1080p is 8 presses from Resume.
     @Test
     fun qualityOffersAutomaticTheOriginalAndLighterSteps() {
         compose.openNineWintersNorth()

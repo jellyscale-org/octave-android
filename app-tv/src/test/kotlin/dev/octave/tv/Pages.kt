@@ -94,7 +94,7 @@ internal fun AndroidComposeTestRule<*, *>.assertRingAroundControl() {
 }
 
 // What has focus lies wholly inside the safe area; a bare control's focus room, as a choice's on the stage, may hang
-// `s` (16 px) past its sides (the TV supplement, FO6).
+// `s` (16 px) past its sides.
 internal fun AndroidComposeTestRule<*, *>.assertFocusedInsideTheSafeArea(where: String, roomHangs: Boolean = false) {
     val bounds = focusedBounds()
     val hang = if (roomHangs) ROOM_HANG else 0

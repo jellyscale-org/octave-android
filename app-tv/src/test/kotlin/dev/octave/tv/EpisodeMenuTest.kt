@@ -27,7 +27,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 // An episode's card on a show's page: Select plays it; holding Select, the Menu key or an accessibility action opens
-// its menu, which reaches its page (the TV supplement, SP4, SP5, SP12 and EP1 to EP3). At 21:40 on the test evening.
+// its menu, which reaches its page. At 21:40 on the test evening.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P)

@@ -26,7 +26,7 @@ import dev.octave.design.R as SharedR
 // An episode under way: its place, unless the server says it is watched. Marking it on this page keeps its place.
 private fun ShowPageState.placeOf(at: EpisodeAt) = page.episode(at).let { facts -> facts.place?.takeIf { !facts.watched } }
 
-// The episode menu (the TV supplement, SP12): Play or Resume first, then the title menu's other items in their
+// The episode menu: Play or Resume first, then the title menu's other items in their
 // order, each where it applies, then Episode page.
 internal fun episodeActions(state: ShowPageState, at: EpisodeAt): List<SheetAction> {
     val underWay = state.placeOf(at) != null
@@ -102,7 +102,7 @@ private fun markFromMenu(state: ShowPageState, at: EpisodeAt, action: SheetActio
     state.episodeMenu.show(episodeActions(state, at), focus = opposite)
 }
 
-// An episode's page, laid out as a film's (the TV supplement, EP1): the episode's still, or the show's picture where
+// An episode's page, laid out as a film's: the episode's still, or the show's picture where
 // it has none, else the show's poster; the show's choices; its watched button marking the row too.
 internal fun episodePageFor(state: ShowPageState, at: EpisodeAt, gate: KeyGate, name: String): FilmPageState {
     val page = state.page

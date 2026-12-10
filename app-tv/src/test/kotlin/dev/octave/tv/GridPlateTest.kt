@@ -30,7 +30,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
 
-// The plate above Films and Shows (LP1, LP2 and LP4): where its picture and words sit, that it takes the focused
+// The plate above Films and Shows: where its picture and words sit, that it takes the focused
 // title's color once focus rests, where the grid and letters sit under it, and that the controls stay reachable while
 // it shows.
 private const val SETTLED = 1_000L
@@ -47,7 +47,7 @@ class GridPlateTest {
         compose.openWithRemote(compose.activityRule.scenario)
     }
 
-    // A wide picture fills the place LP1 gives it, level with the top bar and level with the grid's last poster.
+    // A wide picture fills its place, level with the top bar and level with the grid's last poster.
     @Test
     fun aWidePictureFillsItsPlaceFromTheTopBarsTopToTheGridsEdge() {
         compose.openFilms()
@@ -89,7 +89,7 @@ class GridPlateTest {
         listOf(summary, title, facts).forEach { screen.assertWords(it) }
     }
 
-    // The note sits under the facts at the note measure, cut at two lines at the default size (LP1).
+    // The note sits under the facts at the note measure, cut at two lines at the default size.
     @Test
     fun theNoteSitsUnderTheFactsCutAtTwoLines() {
         compose.openFilms()

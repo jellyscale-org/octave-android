@@ -63,12 +63,12 @@ import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 
 // What Who's watching? with nobody says above Add a person: that the viewer just signed out, or that a build which
-// can't keep a sign-in has restarted (the TV's sign-in, SI5).
+// can't keep a sign-in has restarted.
 internal enum class NobodyNotice { SignedOut, Restarted }
 
-// Who's watching? with nobody signed in (screen 09, N1 to N10; the TV's shared screens, W5, W6 and W9), for the server
+// Who's watching? with nobody signed in, for the server
 // this TV keeps: Add a person alone, focused, opening the code screen. With no server kept there is nobody to add yet,
-// so `onNoServer` opens the address step. Back is the system's: this is the first screen, and it leaves Octave (N9).
+// so `onNoServer` opens the address step. Back is the system's: this is the first screen, and it leaves Octave.
 @Composable
 internal fun NobodyHere(notice: NobodyNotice?, onAddPerson: () -> Unit, onNoServer: () -> Unit) {
     val context = LocalContext.current
@@ -128,7 +128,7 @@ private fun Nobody(address: String, notice: NobodyNotice?, onAddPerson: () -> Un
         Spacer(Modifier.height(Tokens.sysSpaceL.tvDp))
         AddPerson(tile, if (large) LARGE_TILE else TILE, "$nobody $next $address", onAddPerson)
         Spacer(Modifier.height(Tokens.sysSpaceXl.tvDp))
-        // Read with Add a person as focus lands; they take no focus at any size (N2).
+        // Read with Add a person as focus lands; they take no focus at any size.
         Column(
             Modifier.widthIn(max = LINES_MEASURE),
             verticalArrangement = Arrangement.spacedBy(Tokens.sysSpaceXs.tvDp),
@@ -144,7 +144,7 @@ private fun Nobody(address: String, notice: NobodyNotice?, onAddPerson: () -> Un
 private fun Notice(notice: NobodyNotice) {
     val modifier = Modifier.widthIn(max = LINES_MEASURE)
     when (notice) {
-        // The TV shows the title only: it has no sign-in page that may still remember anyone (screen 09, Words).
+        // The TV shows the title only: it has no sign-in page that may still remember anyone.
         NobodyNotice.SignedOut ->
             NoteInPlace(sharedWords(SharedR.string.sign_in_signed_out_title), null, LiveRegionMode.Polite, modifier)
         NobodyNotice.Restarted -> NoteInPlace(
@@ -203,7 +203,7 @@ private val TILE_WIDTH = 240.tvDp
 internal val TILE = DpSize(TILE_WIDTH, TILE_WIDTH)
 
 // At large text a tile is wider and lower, a quarter of the row, so its name and the lines under it stay whole: the
-// picture gives way before words (screen 09, Accessibility).
+// picture gives way before words.
 internal val LARGE_TILE = DpSize(400.tvDp, 120.tvDp)
 private val EDGE = 2.tvDp
 private val PLUS_STROKE = 4.tvDp

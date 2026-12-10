@@ -80,7 +80,7 @@ private fun KeyEvent.isDown() = type == KeyEventType.KeyDown
 private fun canvas(pixels: Float): Dp = (pixels / 2f).dp
 
 // The line above the grid: the quick filters, the count, then Sort, its right edge on the grid's. While focus is in
-// the grid, the plate's summary line takes its place (LP2); the line's words start on the safe edge and Sort is a
+// the grid, the plate's summary line takes its place; the line's words start on the safe edge and Sort is a
 // filter's shape, so every stop on it reads as one line.
 @Composable
 internal fun FilterLine(grid: GridState, modifier: Modifier = Modifier) {

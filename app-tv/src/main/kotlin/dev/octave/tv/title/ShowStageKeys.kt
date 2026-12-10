@@ -3,7 +3,7 @@ package dev.octave.tv.title
 import androidx.compose.ui.input.key.Key
 import dev.octave.tv.sample.EpisodeAt
 
-// A show's page (the TV supplement, SP6 to SP10a): the note's More or its block; the action and the watched button on
+// A show's page: the note's More or its block; the action and the watched button on
 // a row; the choices on a row under them; the season tabs, with one season its heading alone; the open season's cards.
 internal class ShowStageKeys(private val state: ShowPageState) {
     private val oneSeason: Boolean get() = state.page.seasons.size == 1

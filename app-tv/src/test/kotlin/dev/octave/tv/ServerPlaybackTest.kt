@@ -31,7 +31,7 @@ private const val EPISODE_ID = "9a1c2e4f-6b7d-4c88-9d3e-2f4a6b8c0d12"
 private const val FILM_LENGTH_MS = 5_712_000L
 private const val SERVER_COULDNT = "The server couldn’t do that."
 
-// Playing a server's film from its page (screen 07, B1, B15 to B18; the TV supplement, P3), signed in through Session's
+// Playing a server's film from its page, signed in through Session's
 // real client to a jellyscale on this computer. The Player library stands behind its interface, as a player that plays
 // at once; the reports' clock is the test's.
 @RunWith(RobolectricTestRunner::class)
@@ -142,7 +142,7 @@ class ServerPlaybackTest {
         compose.waitForFocus("Play")
     }
 
-    // Home or the screen going off pauses and reports (P3); back in front the film waits paused, and the server hears
+    // Home or the screen going off pauses and reports; back in front the film waits paused, and the server hears
     // at once.
     @Test
     fun puttingOctaveAwayReportsPausedAndComingBackReportsAgain() {

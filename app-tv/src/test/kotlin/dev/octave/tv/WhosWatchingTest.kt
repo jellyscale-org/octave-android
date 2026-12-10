@@ -28,7 +28,7 @@ private const val FIRST_CARD = "The Quiet Coast"
 private val ARROWS = listOf(KEYCODE_DPAD_UP, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_RIGHT)
 
 // A later start with a person signed in asks who's watching, even with one person, and shows nothing of their library
-// until they are chosen (screen 09, B1, B2, B14 and B15).
+// until they are chosen.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P, application = HeldSignInApp::class)

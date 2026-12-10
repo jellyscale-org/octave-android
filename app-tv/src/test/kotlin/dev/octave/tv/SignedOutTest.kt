@@ -24,7 +24,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-// The server ends the TV's sign-in while Octave is open (the TV supplement, E6, E7 and E9).
+// The server ends the TV's sign-in while Octave is open.
 
 private const val SIGNED_OUT = "You’ve been signed out."
 private const val SIGN_IN_AGAIN = "Sign in again to keep watching. Your place in every film and show is kept."
@@ -116,7 +116,7 @@ internal fun AndroidComposeTestRule<ActivityScenarioRule<MainActivity>, MainActi
     approve(signIn, code)
 }
 
-// With a server kept and nobody signed in, Octave opens on Who's watching? with Add a person focused (screen 09, N3);
+// With a server kept and nobody signed in, Octave opens on Who's watching? with Add a person focused;
 // Select opens the code screen.
 internal fun AndroidComposeTestRule<*, MainActivity>.addAPerson() {
     waitForFocus("Add a person")

@@ -41,7 +41,7 @@ internal sealed interface ShowSpot {
     data object NoEpisodes : ShowSpot
 }
 
-// A show's page (the TV supplement, SP1 to SP13): below 130% the stage, then the season tabs and the open season's
+// A show's page: below 130% the stage, then the season tabs and the open season's
 // episode cards; from 130% one column, the details, then the episodes with the seasons at their right. An episode's
 // page opens over it from the episode menu.
 internal class ShowPageState(

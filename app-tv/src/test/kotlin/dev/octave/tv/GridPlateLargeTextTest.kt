@@ -21,7 +21,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-// Films and Shows at 115% text and above, below the size where the title-per-line layout takes over (LP6): the plate
+// Films and Shows at 115% text and above, below the size where the title-per-line layout takes over: the plate
 // still heads the grid, takes the height its words need, and the posters give way so that the focused row's captions
 // stay inside the safe area.
 private const val SETTLED = 1_000L
@@ -103,7 +103,7 @@ class GridPlateLargeTextTest {
         compose.onNode(hasTestTag("card-picture") and hasAnyAncestor(isFocused()), useUnmergedTree = true).assertExists()
     }
 
-    // The filters come back above the grid from the plate's place, and the plate goes (LP3).
+    // The filters come back above the grid from the plate's place, and the plate goes.
     @Test
     @Config(fontScale = 1.15f)
     fun at115UpFromTheGridBringsTheFilterLineBack() {

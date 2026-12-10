@@ -53,7 +53,7 @@ import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 
 // Settings: a side sheet at the right, a third of the screen (half from 130%), over the screen it was opened from,
-// with no top bar (the TV supplement, ST1 to ST4). It shows one level at a time; directions and Select move only as
+// with no top bar. It shows one level at a time; directions and Select move only as
 // SettingsState says. Presses wait until a new level is focused.
 @Composable
 internal fun SettingsPanel(state: SettingsState, choices: PlaybackChoices) {
@@ -219,7 +219,7 @@ private fun LicenceRows(state: SettingsState) {
 
 // The account's row is the server's address.
 // shortcut: jellyscale gives neither the server's nor the account's name, so "Signed in to {serverName} as
-// {accountName}" (screen 08, Account) waits for them; until then the row is the address alone.
+// {accountName}" waits for them; until then the row is the address alone.
 @Composable
 private fun rowName(state: SettingsState, setting: Setting): String {
     if (setting != Setting.Server) return settingName(setting)

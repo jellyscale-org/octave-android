@@ -49,7 +49,7 @@ import dev.octave.tv.ui.theme.tvDp
 import dev.octave.design.OctaveTokensTvDark as Tokens
 
 // The plate above the grid, in canvas pixels from the screen's top: the picture's top at y 54, the words from y 142;
-// the picture is 830 by 467 at x 914, its right edge level with the grid's last poster (LP4 puts it at 1744), and the
+// the picture is 830 by 467 at x 914, its right edge level with the grid's last poster (its right edge at 1744), and the
 // grid's own top space puts its first row `m` under the picture's foot (y 545). The screen's content starts at 142, so
 // the picture is lifted 88 above it, beside the top bar and clear of it.
 private const val PICTURE_TOP = 54
@@ -59,7 +59,7 @@ private const val PICTURE_HEIGHT = 467
 private const val POSTER_WIDTH = 311
 private const val POSTER_HEIGHT = 467
 
-// The plate's parts, for a test to measure: LP1 gives the picture 830 by 467 at x 914, y 54, and the words the
+// The plate's parts, for a test to measure: the picture is 830 by 467 at x 914, y 54, and the words take the
 // column from x 96 with the summary at y 142.
 internal const val PICTURE_TAG = "plate-picture"
 internal const val PLATE_SUMMARY_TAG = "plate-summary"
@@ -74,7 +74,7 @@ private const val LIFT = WORDS_TOP - PICTURE_TOP
 // puts its first row 24 under that foot.
 internal val PLATE_HEIGHT = (PICTURE_HEIGHT - LIFT).tvDp
 
-// The focused title above the grid (LP1): its words at the left on the screen's ground, its picture beside them; only a
+// The focused title above the grid: its words at the left on the screen's ground, its picture beside them; only a
 // poster, the poster whole; neither, its type card. The screen's top takes its title's color. Above the default text
 // size the plate takes the height its words need, `noteLines` of its note, and the picture keeps its place.
 // Decorative: the focused card names the title, and only the summary line is read.

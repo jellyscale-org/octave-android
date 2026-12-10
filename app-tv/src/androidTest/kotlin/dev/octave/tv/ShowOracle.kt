@@ -2,7 +2,7 @@ package dev.octave.tv
 
 import android.view.KeyEvent
 
-// A show's page on its stage, written from the TV supplement's show page (SP1 to SP13) and episode page (EP1 to EP3)
+// A show's page on its stage, written from the intended behaviour
 // with its own copy of the pages. Sizes are in dp.
 
 private const val ROUND_SIZE = 36
@@ -15,7 +15,7 @@ private const val TAB_HANG = 8
 private const val CARD_WIDTH = 172
 private const val STILL_HEIGHT = 97
 
-// "Resume episode 4", whichever season is open (SP3). It is read on with the time left.
+// "Resume episode 4", whichever season is open. It is read on with the time left.
 internal class ShowAction(private val verb: String, val episode: Int) {
     val name get() = "$verb episode $episode"
 }

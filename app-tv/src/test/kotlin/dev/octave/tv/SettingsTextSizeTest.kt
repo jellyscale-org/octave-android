@@ -18,7 +18,7 @@ import org.robolectric.annotation.GraphicsMode
 
 // Every row of Settings reached with the remote, whole inside the safe area and ringed, at the default text size,
 // each size the TV offers and 200%: nothing is lost at large text. The panel takes a third of the screen, and half
-// from 130% (the TV supplement, ST1).
+// from 130%.
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P)

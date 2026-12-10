@@ -40,7 +40,7 @@ internal sealed interface PlaySource {
 // A film being played: its title, where it comes from, the art and name its color comes from, and the place the
 // player is at, kept as it plays so that the player starts there again after Octave is put away or Android rebuilds the
 // screen. `returning` is set while Octave is put away, and on a request Android rebuilt: the next player waits paused,
-// with the band showing (the TV supplement, P3). From the server, a null place asks it for the viewer's own.
+// with the band showing. From the server, a null place asks it for the viewer's own.
 internal class PlayRequest(
     val title: String,
     val kind: String,

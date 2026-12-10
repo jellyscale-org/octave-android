@@ -20,11 +20,11 @@ import kotlinx.coroutines.flow.map
 import java.io.IOException
 import kotlin.coroutines.CoroutineContext
 
-// The skip steps a viewer can choose, in seconds; 10 until changed (screen 08).
+// The skip steps a viewer can choose, in seconds; 10 until changed.
 internal val SKIP_STEPS = listOf(5, 10, 30)
 private const val DEFAULT_SKIP_STEP = 10
 
-// The playback settings, kept on this device (screen 08, B13).
+// The playback settings, kept on this device.
 internal data class PlaybackChoices(val autoplay: Boolean = true, val skipStep: Int = DEFAULT_SKIP_STEP) {
     val skipMs: Long get() = skipStep * 1000L
 }
@@ -54,7 +54,7 @@ internal class PlaybackSettings(private val store: DataStore<Preferences>) {
     }
 
     // "Autoplay next episode" is the person's own, so signing them out returns it to the default; the skip step is the
-    // TV's (screen 09).
+    // TV's.
     suspend fun forgetPersonChoices(): Boolean = save { it.remove(AUTOPLAY) }
 
     private suspend fun save(change: (MutablePreferences) -> Unit): Boolean =

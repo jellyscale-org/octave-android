@@ -106,8 +106,8 @@ class SignInCodeTest {
         assertFalse("the address was logged", logged.contains("media.example.com"))
     }
 
-    // After a restart in a build that can't keep a sign-in: Who's watching? with nobody, the note above Add a person
-    // (the TV's sign-in, SI5). Add a person opens a new code for the server kept, asking nothing first.
+    // After a restart in a build that can't keep a sign-in: Who's watching? with nobody, the note above Add a person.
+    // Add a person opens a new code for the server kept, asking nothing first.
     @Test
     fun afterARestartWhosWatchingSaysSoAndAddAPersonOpensACode() {
         keepServer()
@@ -122,7 +122,7 @@ class SignInCodeTest {
         assertEquals(0, server.checks.get())
     }
 
-    // Who's watching? is the first screen: Back leaves Octave (screen 09, N9).
+    // Who's watching? is the first screen: Back leaves Octave.
     @Test
     fun backOnWhosWatchingLeavesOctave() {
         keepServer()
@@ -133,7 +133,7 @@ class SignInCodeTest {
         assertTrue(compose.activity.isFinishing)
     }
 
-    // Back from the code screen returns to Who's watching?, Add a person focused, with no note (N4, N6).
+    // Back from the code screen returns to Who's watching?, Add a person focused, with no note.
     @Test
     fun backFromTheCodeReturnsToAddAPerson() {
         keepServer()

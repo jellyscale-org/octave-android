@@ -113,7 +113,7 @@ internal fun bandHeight(): Int {
 @Composable
 internal fun sectionGap(): Dp = if (isLargeText()) Tokens.sysSpace2xl.tvDp else Tokens.sysSpaceXl.tvDp
 
-// The gaps inside the lead's words, on FP1b's rhythm: one step up from 130% text, and at 200% the lines of a group
+// The gaps inside the lead's words, on the title page's rhythm: one step up from 130% text, and at 200% the lines of a group
 // take `l`, so they stay wider than the lines' own leading.
 private class LeadGaps(val title: Dp, val lines: Dp, val actions: Dp)
 
@@ -202,7 +202,7 @@ private class LeadPlace(val words: Int, val posterWidth: Int, val posterHeight: 
 
 // A poster's place is 2:3, from the stage's top to its foot, and keeps 48 px between it and the words' column, never
 // under half the height the stage has by design. Where the words' column wants more room than that leaves, the place
-// keeps its half and the column narrows, as FP1 says.
+// keeps its half and the column narrows.
 private fun leadPlace(full: Int, wanted: Int): LeadPlace {
     val inset = Tokens.sysSpaceInsetX
     val room = (STAGE_WIDTH - 2 * inset - wanted - POSTER_GAP) * 3 / 2

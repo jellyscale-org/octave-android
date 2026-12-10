@@ -31,8 +31,8 @@ import dev.octave.design.R as SharedR
 // The words take no more than the note's measure.
 private val MEASURE = Tokens.sysSizeNoteMeasure.tvDp
 
-// When the film can't play: the reason's words in place of the picture, on the dark ground, with its action focused
-// (screen 07, B18; reasons.en.json). The player's own failure, and a server answering as something else or not at
+// When the film can't play: the reason's words in place of the picture, on the dark ground, with its action focused.
+// The player's own failure, and a server answering as something else or not at
 // all, get the player's words with Try again, and Back to details beside it. A refusal gets the server's words and the
 // button its action names: Try again for retry, play-again and any action Octave doesn't know, again with Back to
 // details; Back for choose-another and a title gone; OK for the rest, which return to the page. `kind` is film or

@@ -178,7 +178,7 @@ internal fun GridScreen(grid: GridState, onOpen: (id: String, name: String) -> U
     }
 }
 
-// What the plate and the grid take above the default text size (LP6), measured from the plate's words and the focused
+// What the plate and the grid take above the default text size, measured from the plate's words and the focused
 // row's captions. At the default size the plate is its picture's height and the posters keep their width. Nothing when
 // the row's captions pass the safe area even at three-quarter posters and three note lines: the plate gives way.
 @Composable

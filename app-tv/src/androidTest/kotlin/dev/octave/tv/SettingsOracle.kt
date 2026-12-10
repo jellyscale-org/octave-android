@@ -8,8 +8,8 @@ import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 
-// What a viewer expects to have focus in the Settings panel. Written from the intended behaviour (the TV supplement's
-// ST1 to ST4; screen 08, B1 to B4 and B14) with its own copy of the names: it shares nothing with the app.
+// What a viewer expects to have focus in the Settings panel. Written from the intended behaviour, with its own
+// copy of the names: it shares nothing with the app.
 private val GROUPS = listOf("Playback", "About Octave")
 private const val PLAYBACK = 0
 private val STEPS = listOf(5, 10, 30)
