@@ -1,49 +1,41 @@
 # Design
 
-Octave is one family of apps for jellyscale: Android TV and phones, the web, iPhone and iPad, and Apple TV. Each app is its own code, built natively for its device. They share no code, only this design philosophy. Every Octave repository keeps the same copy of this file; change it in all of them together.
+Octave is one family of apps for jellyscale: Android TV, the web, phones and tablets, and later Apple TV. Each app is built natively for its device, and they share no code. What they share is this design language, **Immersive**. Every Octave repository keeps the same copy of this file; change it in all of them together.
 
-The full design language, with its tokens, screens and components, is in `octave-docs: docs/design/`. Each app keeps its own copy of the values it uses, in its platform's own form.
+The full design language lives in `octave-docs: docs/design/`, together with reference screens you can open offline. That covers foundations, components, each platform's rules, the screens and the decision log. When this file and those docs disagree, fix whichever is wrong in the same change.
 
-## Dark room
+## Immersive: the picture is the room
 
-Octave is mostly watched in the evening, often with the lights down. Everything Octave draws stays quieter than the films and shows it lists.
+Octave shows someone's own library of films and shows, mostly in the evening with the lights down. The artwork leads, and Octave's own interface steps back until it's needed.
 
-- **Dark, and the title's own.** Every app is dark; there is no light appearance. Around a title, the ground takes a deep tone of that title's hue. Screens without a title sit on a neutral near-black.
-- **Rose means "here and now".** Focus, your place in a film, the play disc that returns you to it, and the selected tab, filter or track. Nothing decorative is rose.
-- **Focus is a rose ring, plain to see.** It surrounds what has focus. Nothing scales or slides when focus moves.
-- **A title card, then quiet type.** A title set large is in Geist Serif; everything else is Geist, never lighter than Regular.
-- **Large pictures, whole.** Posters, stills and cards carry nothing but the play mark; their words sit beneath or beside them. A title without pictures gets a designed type card, never a broken image.
-- **Shelves.** Rows scroll sideways with no scrollbar, and a card cut at the edge shows there is more.
-- **Quiet shapes.** Soft corners, no shadows. Layers separate by tone.
-- **Calm.** Nothing moves, plays or reorders unless the viewer asked. Honor the device's reduced-motion setting.
+- **The picture is the room.** A title's picture fills the screen behind its page and behind Home's lead. Around it, the ground takes a deep tone of that title's color. Words always sit on a scrim that keeps them readable.
+- **Dark only.** There is no light appearance.
+- **Fewer, larger things.** Big posters and stills, little chrome, and one obvious next step on every screen.
+- **Every poster is captioned.** Its title and year sit beneath it.
+- **Rose means here and now:** focus, your place in a title, the play disc, and the selected tab or filter. On the TV a chosen filter takes the text tone instead. Nothing decorative is rose.
+- **Focus is a rose ring with a slight lift.** Pictures grow a little (1.08) and buttons less (1.04). Nothing else moves.
+- **Type:** Geist for everything, and Geist Serif only for a title set large.
+- **Icons:** Phosphor, the regular weight at rest, and the fill weight for what is current or selected and for Play and Pause. Every icon has a name.
+- **Calm.** Nothing moves, plays or reorders unless the viewer asked. Honor reduced motion.
 
-## What every screen achieves
+## One family, native on each device
 
-1. **One press to your place.** From opening Octave, what you were watching resumes with one press, tap or click.
-2. **One obvious next step.** Every screen has one primary action, focused or most prominent when it opens.
-3. **Plain words, and always a way forward.** Every refusal has an Octave sentence and an action. No screen shows a code, a status number or a technical term in its main sentence; an unknown reason gets the general sentence.
-4. **Readable from the sofa and in one hand.** Text reaches 4.5:1 contrast, and focus rings and meaningful lines 3:1. No text is drawn on a picture.
-5. **Untrusted words stay in their place.** Titles, notes and the server's name come from the server: shown as plain text, apart from Octave's sentences, never interpreted.
+You can tell the apps are related, but they aren't the same app.
 
-## One family, different apps
-
-You can tell the apps are related; they are not the same app.
-
-- **Shared:** the wordmark and icons, the dark grounds and the one rose, the type, large artwork, shelves, the rose focus ring, one name for each thing, the voice, and the accessibility, safety and untrusted-text rules.
-- **Each app decides from its device's conventions:** navigation, layout, density and type scale, how focus, hover and pressed look, menus and sheets, shortcuts, and which features suit the device.
-- **A thing keeps its name, icon and meaning** on every app, even where it moves.
-- **Selecting a title does one thing:** in Continue watching it resumes; anywhere else it opens the title's page.
-- **Convention for how things work, Dark room for how they look.**
-- **Follow the device's settings** for text size, contrast, motion and captions; offer no copy of them.
+- **Shared:** the look above, the Resume button ("Resume Storm Signal", then "Season 2, episode 4 · 38 min left, ends at 10:20 PM"), captioned posters, the single-choice watch filter (All, Not watched yet, In progress), icon-only players, the voice, and the same name and icon for each thing.
+- **Each device follows its own conventions for how things work:**
+  - **TV:** a slim icon rail at the left edge.
+  - **Phones:** a bottom tab bar, with Filter and sort in thumb reach.
+  - **Web:** a light top bar over the picture.
+- **Follow the device's settings** for text size, contrast, motion and captions. Every screen works at the default text size; larger sizes are best effort.
 
 ## Voice
 
-A friend who runs the film club: knows the films, speaks plainly, never fusses.
+Like a friend who runs the film club: knows the films, speaks plainly, never fusses.
 
-- Sentence case, always. No exclamation marks, no "sorry" or "oops".
-- Say what happened, then what happens next.
-- No blame: never "you entered" or "invalid".
+- Sentence case, no exclamation marks, no "sorry".
+- Say what happened, then what happens next. Never blame the viewer.
 - Buttons are verbs that keep their name.
-- No machinery in main sentences: never server error, token, HTTP, API, codec or bitrate.
-- Nothing tells one viewer what another watched.
-- American English, spelled as Merriam-Webster gives first.
+- No machinery in the main sentence: no error codes, HTTP, tokens or codecs.
+- Words that come from the server (titles, names, notes) are shown as plain text and never interpreted.
+- American English.
