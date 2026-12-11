@@ -32,7 +32,7 @@ Octave for Android is the Android TV and Android phone app for jellyscale, built
 - **NEVER test static assets, documentation, prose or templates.**
 - **NEVER test styling: no tests of CSS values, colors, spacing, fonts, breakpoints, themes or screenshots.**
 - **Test business logic and how the app behaves.**
-- Test that every control can still be reached and used with the D-pad or touch, on small screens and at 200% text.
+- Test that every control can still be reached and used with the D-pad or touch, on small screens and at the default text size.
 - Run the automated accessibility check once per screen, never once per theme.
 - Cover every behavior change with a test.
 - Never skip, weaken or delete a test to pass a check.
@@ -120,10 +120,10 @@ Octave for Android is the Android TV and Android phone app for jellyscale, built
 ## Design
 
 - Follow `DESIGN.md`, the design philosophy every Octave app shares.
-- Design a new or changed screen, at every window size it changes, and have it approved before its spec.
-- Before changing an approved design on anyone's feedback, research platform guidance, usability research and comparable apps, with evidence for and against, its sources and their strength, and what only testing can answer.
-- Never change an approved design on one person's or one agent's opinion alone.
-- Fix a bug, a broken binding gate or a mismatch with the approved design without this research.
+- Defer to the Product Designer on design: build each screen to the design the Product Designer writes and the owner approves.
+- Take design feedback and every design question to the Product Designer; never design a screen or change an approved design yourself.
+- Fix a bug or a mismatch with the approved design directly.
+- Make every screen work at the default text size; for the MVP, losing nothing at 200% text is a best-effort goal, not a gate.
 - Check TV layout, focus and remote behavior against current Android TV guidance.
 
 ## Binding gates
@@ -134,7 +134,6 @@ Octave for Android is the Android TV and Android phone app for jellyscale, built
 - Report playback to the server every 10 s (±2) playing and every 30 s (±5) paused; never leave a gap over 45 s with the app in front.
 - Show "Unknown" in the info sheet for any fact the engine did not report; show HDR only when the display reports it.
 - Never crash or blank the screen on an unknown reason, action or field from the server; show the general message.
-- Lose nothing at 200% text.
 - Make touch targets at least 48 dp.
 - TV: make every journey work with D-pad, select and Back; keep text at 24 px or more at 1080p and focus rings at 3 px or more.
 - TV: allow no wrong, lost or invisible focus move in three runs of 500 presses, on an emulator before merge and on devices before release.
@@ -155,7 +154,8 @@ Octave for Android is the Android TV and Android phone app for jellyscale, built
 ## Guiding documents
 
 - Treat `PRODUCT.md`, `DESIGN.md`, `ARCHITECTURE.md`, this file, and each design document the owner approves as guiding documents.
-- Change one only in this order: a standalone proposal in `octave-docs: docs/proposals/` (what is wrong or missing, the exact new text, what it affects); a fresh-context review; the owner's explicit approval; a pull request for that change alone.
+- Leave `DESIGN.md` and the design documents in `octave-docs: docs/design/` to the Product Designer, who writes them, and the owner, who approves them.
+- Change `PRODUCT.md`, `ARCHITECTURE.md` or this file only in this order: a standalone proposal in `octave-docs: docs/proposals/` (what is wrong or missing, the exact new text, what it affects); a fresh-context review; the owner's explicit approval; a pull request for that change alone.
 - Only the owner approves a guiding-document change.
 - Keep `DESIGN.md` the same in every Octave repository; change it in all of them together.
 - Add no history, reason, status or per-task detail to a guiding document.
