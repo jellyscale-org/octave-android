@@ -1,8 +1,9 @@
 # Design
 
-Octave is one family of apps for jellyscale: Android TV, the web, phones and tablets, and later Apple TV. Each app is built natively for its device, and they share no code. What they share is this design language, **Immersive**. Every Octave repository keeps the same copy of this file; change it in all of them together.
+Octave's design language is **Immersive**. Its root is `octave-docs: docs/design/`, which holds the foundations, the components, each platform's rules, the reference screens (viewable offline) and the decision log. This file adapts that root to the apps in this repository.
 
-The full design language lives in `octave-docs: docs/design/`, together with reference screens you can open offline. That covers foundations, components, each platform's rules, the screens and the decision log. When this file and those docs disagree, fix whichever is wrong in the same change.
+- **The sections "Immersive", "One family" and "Voice"** are shared. They are identical in every Octave repository and change only together with the root.
+- **"This repository"** is this app's own adaptation. It may change on its own, as long as it stays within the shared rules. Record each such change in the root's decision log.
 
 ## Immersive: the picture is the room
 
@@ -39,3 +40,14 @@ Like a friend who runs the film club: knows the films, speaks plainly, never fus
 - No machinery in the main sentence: no error codes, HTTP, tokens or codecs.
 - Words that come from the server (titles, names, notes) are shown as plain text and never interpreted.
 - American English.
+
+## This repository: Octave for Android
+
+- **Covers:** Android TV now, and Android phones and tablets later in the same build.
+- **TV navigation:** a slim icon rail at the left edge (Home, Films, Shows, Search, account), in the same place on every screen. Left reaches it.
+- **TV focus:** the rose ring plus a lift: pictures scale 1.08 and buttons 1.04. Nothing else moves.
+- **TV layout:** a 1920×1080 canvas with 96/54 px safe margins. Rail buttons sit at x 24 by design. Text is 24 px or larger.
+- **Phones:** a floating bottom tab bar, and Filter and sort in thumb reach. Targets are at least 48 dp.
+- **Players:** icons only, on a scrim over the picture.
+- **Tokens:** this app keeps its own generated copy of the design values in the `design` module, which follows the root's foundations.
+- **Reference screens:** TV Home, the title page, Films, Search and the player, and the phone screens. They're in the root's `reference/`.
