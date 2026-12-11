@@ -119,7 +119,7 @@ Octave for Android is the Android TV and Android phone app for jellyscale, built
 
 ## Design
 
-- Follow `DESIGN.md`, the design philosophy every Octave app shares.
+- Follow `DESIGN.md`: its shared sections hold the design philosophy every Octave app shares, and its own section adapts it to this app.
 - Defer to the Product Designer on design: build each screen to the design the Product Designer writes and the owner approves.
 - Take design feedback and every design question to the Product Designer; never design a screen or change an approved design yourself.
 - Fix a bug or a mismatch with the approved design directly.
@@ -157,7 +157,7 @@ Octave for Android is the Android TV and Android phone app for jellyscale, built
 - Leave `DESIGN.md` and the design documents in `octave-docs: docs/design/` to the Product Designer, who writes them, and the owner, who approves them.
 - Change `PRODUCT.md`, `ARCHITECTURE.md` or this file only in this order: a standalone proposal in `octave-docs: docs/proposals/` (what is wrong or missing, the exact new text, what it affects); a fresh-context review; the owner's explicit approval; a pull request for that change alone.
 - Only the owner approves a guiding-document change.
-- Keep `DESIGN.md` the same in every Octave repository; change it in all of them together.
+- Keep `DESIGN.md`'s shared sections the same in every Octave repository and change them in all of them together; each repository's own section may differ.
 - Add no history, reason, status or per-task detail to a guiding document.
 - Keep this file to short imperative rules; keep it near 150 lines and never past 500.
 
