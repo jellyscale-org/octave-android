@@ -122,7 +122,7 @@ Octave for Android is the Android TV and Android phone app for jellyscale, built
 - Follow `DESIGN.md`: its shared sections hold the design philosophy every Octave app shares, and its own section adapts it to this app.
 - Defer to the Product Designer on design: build each screen to the design the Product Designer writes and the owner approves.
 - Take design feedback and every design question to the Product Designer; never design a screen or change an approved design yourself.
-- Fix a bug or a mismatch with the approved design directly.
+- Fix a bug, a broken binding gate or a mismatch with the approved design directly.
 - Make every screen work at the default text size; for the MVP, losing nothing at 200% text is a best-effort goal, not a gate.
 - Check TV layout, focus and remote behavior against current Android TV guidance.
 
