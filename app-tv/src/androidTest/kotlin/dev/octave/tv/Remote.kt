@@ -64,11 +64,8 @@ internal class Remote(private val automation: UiAutomation) {
         return focused(node)
     }
 
-    // The read straight after a key pressed at `pressedAt`, by the system's uptime. Measured on Home: Down from a
-    // Continue watching card into Recently added draws a frame with no ring as the key lands, draws the ring on
-    // the card it left by about 170 ms, and only from about 560 ms does the tree report the new card, its ring
-    // drawn once the page has glided to it. So no ring is let through only within the key's first 200 ms; past
-    // that, reads repeat while `ringDrawn` finds a ring on the screen at each one, until the tree reports focus.
+    // The read straight after a key pressed at `pressedAt`, by the system's uptime. Where the tree has not caught up
+    // with the screen, reads repeat while `ringDrawn` finds a ring on the screen at each one, until it reports focus.
     fun focusRightAfterKey(pressedAt: Long, ringDrawn: () -> Boolean): AfterKey<Focused> {
         var reads = 0
         val result = focusAfterKey(
