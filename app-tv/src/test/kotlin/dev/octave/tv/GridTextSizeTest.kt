@@ -19,8 +19,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 // Every control on Films reached with the remote, whole on screen, at each text size the TV offers and at 200%:
-// the gate that nothing is lost at large text. Where the quick filters wrap, Left and Right still go through them in
-// order, and Down from a filter reaches the grid only from their last line.
+// the gate that nothing is lost at large text. The sort line's one control stays whole, and Down from it reaches the
+// card left.
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P)
@@ -42,29 +42,22 @@ class GridTextSizeTest(private val textScale: Float) {
     @Test
     fun everyControlAboveTheGridIsReachedWhole() {
         compose.press(KEYCODE_DPAD_UP)
-        listOf("All", "Not watched yet", "In progress", "Finish by: any time").forEachIndexed { index, chip ->
-            if (index > 0) compose.press(KEYCODE_DPAD_RIGHT)
-            assertFocusedWhole(chip)
-        }
-        repeat(3) { compose.press(KEYCODE_DPAD_LEFT) }
-        assertFocusedWhole("All")
-        repeat(4) { compose.press(KEYCODE_DPAD_RIGHT) }
         assertFocusedWhole("Sort: Title, A to Z")
-        // Up leaves the line for the screen's tab; above the default size Sort has a line of its own under the
-        // filters, so Up crosses the filters first.
-        repeat(2) { compose.press(KEYCODE_DPAD_UP) }
+        // Sort is the line's one stop: Right and Left stay on it.
+        compose.press(KEYCODE_DPAD_RIGHT)
+        assertFocusedWhole("Sort: Title, A to Z")
+        compose.press(KEYCODE_DPAD_LEFT)
+        assertFocusedWhole("Sort: Title, A to Z")
+        compose.press(KEYCODE_DPAD_UP)
         compose.assertFocused("Films")
     }
 
-    // Down from the filters' last line reaches the card left; above the default size the filters wrap, and Finish by
-    // is on the last line.
+    // Down from the sort line reaches the card left.
     @Test
-    fun downFromTheFiltersReachesTheGridFromTheirLastLine() {
+    fun downFromTheSortLineReachesTheGrid() {
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_UP)
-        compose.assertFocused("All")
-        repeat(3) { compose.press(KEYCODE_DPAD_RIGHT) }
-        compose.assertFocused("Finish by: any time")
+        compose.assertFocused("Sort: Title, A to Z")
 
         compose.press(KEYCODE_DPAD_DOWN)
 
@@ -75,7 +68,7 @@ class GridTextSizeTest(private val textScale: Float) {
     // Along the first row into the letters, up to the first, and down through every one in reading order.
     @Test
     fun everyLetterWithTitlesIsReachedWhole() {
-        val columns = if (textScale >= 1.3f) 2 else 7
+        val columns = if (textScale >= 1.3f) 2 else 5
         repeat(columns) { compose.press(KEYCODE_DPAD_RIGHT) }
         repeat(LETTERS_WITH_FILMS.size) { compose.press(KEYCODE_DPAD_UP) }
         LETTERS_WITH_FILMS.forEachIndexed { index, letter ->
@@ -87,40 +80,15 @@ class GridTextSizeTest(private val textScale: Float) {
     }
 
     @Test
-    fun everyRowOfBothSheetsIsReachedWhole() {
+    fun everyRowOfTheSortSheetIsReachedWhole() {
         compose.press(KEYCODE_DPAD_UP)
-        repeat(4) { compose.press(KEYCODE_DPAD_RIGHT) }
         compose.press(KEYCODE_DPAD_CENTER)
         listOf("Title, A to Z", "Title, Z to A", "Newest added", "Oldest added").forEachIndexed { index, order ->
             if (index > 0) compose.press(KEYCODE_DPAD_DOWN)
             assertFocusedWhole(order)
         }
         compose.press(KEYCODE_BACK)
-        compose.press(KEYCODE_DPAD_LEFT)
-        compose.press(KEYCODE_DPAD_CENTER)
-        listOf("Any time", "22:30", "23:00", "23:30", "00:00", "00:30").forEachIndexed { index, time ->
-            if (index > 0) compose.press(KEYCODE_DPAD_DOWN)
-            assertFocusedWhole(time)
-        }
-        compose.press(KEYCODE_DPAD_CENTER)
-        assertFocusedWhole("Finish by 00:30")
-    }
-
-    // While a time is chosen each focused card keeps both lines of when it ends inside the safe area.
-    @Test
-    fun cardsWithWhenTheyEndStayWhole() {
-        compose.press(KEYCODE_DPAD_UP)
-        repeat(3) { compose.press(KEYCODE_DPAD_RIGHT) }
-        compose.press(KEYCODE_DPAD_CENTER)
-        repeat(5) { compose.press(KEYCODE_DPAD_DOWN) }
-        compose.press(KEYCODE_DPAD_CENTER)
-        compose.press(KEYCODE_DPAD_DOWN)
-
-        repeat(4) {
-            val card = compose.focusedBounds()
-            assertTrue("at ${textScale}x the card is at $card", card.top >= 0 && card.bottom <= SAFE_FOOT)
-            compose.press(KEYCODE_DPAD_DOWN)
-        }
+        assertFocusedWhole("Sort: Title, A to Z")
     }
 
     private fun assertFocusedWhole(name: String) {

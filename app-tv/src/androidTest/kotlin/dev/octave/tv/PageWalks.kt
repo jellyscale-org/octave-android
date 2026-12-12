@@ -133,29 +133,29 @@ private fun numberedShowWalk(): List<Step> = buildList {
 
 // From Films' first card: Nine Winters North, the third row's fourth card, its page, and back to the first card.
 internal fun filmFromFilms(): List<Step> = buildList {
-    addAll(times(2, KEYCODE_DPAD_DOWN))
-    addAll(times(3, KEYCODE_DPAD_RIGHT))
+    addAll(times(3, KEYCODE_DPAD_DOWN))
+    addAll(times(2, KEYCODE_DPAD_RIGHT))
     add(Step.Tap(KEYCODE_DPAD_CENTER))
     addAll(filmWalk(rows = 4, hasMore = true, descriptionCut = true, hasCast = true))
-    addAll(times(3, KEYCODE_DPAD_LEFT))
-    addAll(times(2, KEYCODE_DPAD_UP))
+    addAll(times(2, KEYCODE_DPAD_LEFT))
+    addAll(times(3, KEYCODE_DPAD_UP))
 }
 
 // From Shows' first card: Saltmarsh Radio, under way in its second season, then Orrery Lane, whose seven seasons'
 // tabs all fit on its page, each page and back to the first card.
 internal fun showsFromShows(): List<Step> = buildList {
-    addAll(times(2, KEYCODE_DPAD_DOWN))
-    addAll(times(2, KEYCODE_DPAD_RIGHT))
+    addAll(times(3, KEYCODE_DPAD_DOWN))
+    add(Step.Tap(KEYCODE_DPAD_RIGHT))
     add(Step.Tap(KEYCODE_DPAD_CENTER))
     addAll(showUnderWayWalk())
-    addAll(times(2, KEYCODE_DPAD_LEFT))
-    addAll(times(2, KEYCODE_DPAD_UP))
-    add(Step.Tap(KEYCODE_DPAD_DOWN))
-    addAll(times(4, KEYCODE_DPAD_RIGHT))
+    add(Step.Tap(KEYCODE_DPAD_LEFT))
+    addAll(times(3, KEYCODE_DPAD_UP))
+    addAll(times(2, KEYCODE_DPAD_DOWN))
+    add(Step.Tap(KEYCODE_DPAD_RIGHT))
     add(Step.Tap(KEYCODE_DPAD_CENTER))
     addAll(manySeasonsWalk())
-    addAll(times(4, KEYCODE_DPAD_LEFT))
-    add(Step.Tap(KEYCODE_DPAD_UP))
+    add(Step.Tap(KEYCODE_DPAD_LEFT))
+    addAll(times(2, KEYCODE_DPAD_UP))
 }
 
 // Audio's menu chosen from; Quality's menu along and closed; the watched button on and off; the note's More, its

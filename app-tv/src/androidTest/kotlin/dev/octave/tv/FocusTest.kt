@@ -210,13 +210,13 @@ class FocusTest {
         // and both sheets; then Home again, which opens it afresh. Each walk ends on the top bar.
         addAll(taps(KEYCODE_DPAD_UP, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_CENTER))
         addAll(filmFromFilms())
-        // Four films in Films' short last row, six shows in Shows'.
+        // Four films in Films' short last row, four shows in Shows'.
         addAll(gridWalk(along = 4))
-        addAll(controlsWalk(upsToFilters = 5))
+        addAll(controlsWalk())
         addAll(taps(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_CENTER))
         addAll(showsFromShows())
-        addAll(gridWalk(along = 6))
-        addAll(controlsWalk(upsToFilters = 3))
+        addAll(gridWalk(along = 4))
+        addAll(controlsWalk())
         addAll(taps(KEYCODE_DPAD_LEFT, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN))
         // Home chosen again while its rows are scrolled.
         HomeOracle.ROW_SIZES.asReversed().forEach { size ->
@@ -241,44 +241,31 @@ class FocusTest {
         add(Step.Burst(listOf(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_RIGHT)))
     }
 
-    // From the grid's first card: along its first row into the letters, down them while the grid follows, Left to
-    // choose one, then down to the short last row and along it into the letters, Back to its last card, up a row, Back
-    // and Down to the same card, and Back to the top bar.
+    // From the grid's first card: along its first row into the letters, down them, Select to choose one, down to the
+    // short last row and along it into the letters, up them and Select again, then up to the first row, along to its
+    // first card and Back to the top bar.
     private fun gridWalk(along: Int): List<Step> = buildList {
-        add(Step.Hold(KEYCODE_DPAD_RIGHT, 7))
+        add(Step.Hold(KEYCODE_DPAD_RIGHT, 5))
         addAll(List(7) { Step.Tap(KEYCODE_DPAD_DOWN) })
-        add(Step.Tap(KEYCODE_DPAD_RIGHT))
-        add(Step.Hold(KEYCODE_DPAD_LEFT, 6))
-        addAll(List(5) { Step.Tap(KEYCODE_DPAD_DOWN) })
+        add(Step.Tap(KEYCODE_DPAD_CENTER))
+        addAll(List(8) { Step.Tap(KEYCODE_DPAD_DOWN) })
         addAll(List(along) { Step.Tap(KEYCODE_DPAD_RIGHT) })
-        addAll(taps(KEYCODE_BACK, KEYCODE_DPAD_UP, KEYCODE_BACK, KEYCODE_DPAD_DOWN, KEYCODE_BACK))
+        addAll(List(8) { Step.Tap(KEYCODE_DPAD_UP) })
+        add(Step.Tap(KEYCODE_DPAD_CENTER))
+        addAll(List(8) { Step.Tap(KEYCODE_DPAD_UP) })
+        addAll(List(4) { Step.Tap(KEYCODE_DPAD_LEFT) })
+        add(Step.Tap(KEYCODE_BACK))
     }
 
-    // From the top bar: down to the card left and up to the filter line, through Finish by's sheet and Back, each
-    // filter on and off, Sort at the line's end and its sheet to Newest added, the letters in that order entered and
-    // left, and Back to the top bar.
-    private fun controlsWalk(upsToFilters: Int): List<Step> = buildList {
-        add(Step.Tap(KEYCODE_DPAD_DOWN))
-        addAll(List(upsToFilters) { Step.Tap(KEYCODE_DPAD_UP) })
-        // Three filters along from All to Finish by.
-        addAll(List(3) { Step.Tap(KEYCODE_DPAD_RIGHT) })
-        add(Step.Tap(KEYCODE_DPAD_CENTER))
-        addAll(List(6) { Step.Tap(KEYCODE_DPAD_DOWN) })
-        addAll(List(5) { Step.Tap(KEYCODE_DPAD_UP) })
-        addAll(taps(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_CENTER, KEYCODE_BACK))
-        addAll(taps(KEYCODE_DPAD_LEFT, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_UP))
-        addAll(taps(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN))
-        addAll(List(4) { Step.Tap(KEYCODE_DPAD_RIGHT) })
-        addAll(taps(KEYCODE_BACK, KEYCODE_DPAD_UP, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_CENTER))
-        // Four along the line from All to Sort, then its sheet to Newest added.
-        addAll(List(4) { Step.Tap(KEYCODE_DPAD_RIGHT) })
+    // From the top bar: down to the first card and up to the sort line, its sheet to Newest added, along the first row
+    // into the letters, down them and Left choosing one, and Back to the top bar.
+    private fun controlsWalk(): List<Step> = buildList {
+        addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_UP))
+        // The sheet opens on the order in use: Newest added is two rows down.
         addAll(taps(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER))
-        addAll(List(6) { Step.Tap(KEYCODE_DPAD_RIGHT) })
-        // Down the grid, the letters in this order entered at the last row's end and Left leaving them unchanged and
-        // Back leaving them for the card, then Back to the top bar.
-        addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_RIGHT))
-        addAll(List(3) { Step.Tap(KEYCODE_DPAD_DOWN) })
-        addAll(taps(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_LEFT, KEYCODE_BACK))
+        addAll(List(4) { Step.Tap(KEYCODE_DPAD_RIGHT) })
+        add(Step.Tap(KEYCODE_DPAD_RIGHT))
+        addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_LEFT, KEYCODE_BACK))
     }
 
     private fun randomStep(random: Random, oracle: HomeOracle): Step {

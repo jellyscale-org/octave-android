@@ -149,6 +149,6 @@ class GridBatchTest(private val textScale: Float, private val columns: Int) {
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "text at {0}")
         fun layouts(): List<Array<Any>> =
-            listOf(arrayOf<Any>(1f, 7), arrayOf<Any>(1.3f, 2), arrayOf<Any>(2f, 2))
+            listOf(arrayOf<Any>(1f, 5), arrayOf<Any>(1.3f, 2), arrayOf<Any>(2f, 2))
     }
 }

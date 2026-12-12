@@ -641,7 +641,7 @@ object OctaveTokensTvDark : TvDarkTokens {
   override val sysLargeTextPlateWidth = 448 // px (dp on handheld, canvas px on TV)
   override val sysLargeTextSheetWidth = 960 // px (dp on handheld, canvas px on TV)
   override val sysLargeTextThumbWidth = 240 // px (dp on handheld, canvas px on TV)
-  override val sysLayoutColumns = 7
+  override val sysLayoutColumns = 5
   override val sysMotionDurationCrossfade = 320 // ms (dp on handheld, canvas px on TV)
   override val sysMotionDurationDwell = 250 // ms (dp on handheld, canvas px on TV)
   override val sysMotionDurationEnter = 200 // ms (dp on handheld, canvas px on TV)
@@ -658,7 +658,7 @@ object OctaveTokensTvDark : TvDarkTokens {
   override val sysSizeNavHeight = 64 // px (dp on handheld, canvas px on TV)
   override val sysSizeNoteMeasure = 768 // px (dp on handheld, canvas px on TV)
   override val sysSizePlateWidth = 576 // px (dp on handheld, canvas px on TV)
-  override val sysSizePosterWidth = 208 // px (dp on handheld, canvas px on TV)
+  override val sysSizePosterWidth = 280 // px (dp on handheld, canvas px on TV)
   override val sysSizeProgress = 4 // px (dp on handheld, canvas px on TV)
   override val sysSizeProgressFocused = 8 // px (dp on handheld, canvas px on TV)
   override val sysSizeRowHeight = 118 // px (dp on handheld, canvas px on TV)

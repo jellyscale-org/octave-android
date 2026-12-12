@@ -15,9 +15,6 @@ internal enum class Sort(@StringRes val words: Int, val byTitle: Boolean) {
     OldestAdded(SharedR.string.sort_oldest_added, byTitle = false),
 }
 
-// The quick filters that turn on and off. All and Finish by are not toggles.
-internal enum class Toggle { NotWatched, InProgress }
-
 // `#` for anything that does not start with A to Z, then the alphabet.
 internal val LETTERS: List<Char> = listOf('#') + ('A'..'Z')
 
@@ -34,33 +31,18 @@ internal fun letterOf(title: String): Char {
     return '#'
 }
 
-// What a grid shows: the titles that pass every filter in use, in the order chosen. `titles` is newest added first.
-internal fun browse(
-    titles: List<SampleTitle>,
-    sort: Sort,
-    toggles: Set<Toggle>,
-    locale: Locale,
-    passesFinishBy: (SampleTitle) -> Boolean,
-): List<SampleTitle> {
-    val shown = titles.filter { title -> passesFinishBy(title) && toggles.all { it.passes(title) } }
-    return when (sort) {
-        Sort.TitleAscending -> shown.sortedWith(byTitle(locale))
-        Sort.TitleDescending -> shown.sortedWith(byTitle(locale)).asReversed()
-        Sort.NewestAdded -> shown
-        Sort.OldestAdded -> shown.asReversed()
-    }
+// What a grid shows, in the order chosen. `titles` is newest added first.
+internal fun browse(titles: List<SampleTitle>, sort: Sort, locale: Locale): List<SampleTitle> = when (sort) {
+    Sort.TitleAscending -> titles.sortedWith(byTitle(locale))
+    Sort.TitleDescending -> titles.sortedWith(byTitle(locale)).asReversed()
+    Sort.NewestAdded -> titles
+    Sort.OldestAdded -> titles.asReversed()
 }
 
 // Titles compared as people read them, in the device's language.
 private fun byTitle(locale: Locale): Comparator<SampleTitle> {
     val collator = Collator.getInstance(locale)
     return Comparator { first, second -> collator.compare(sortTitle(first.title), sortTitle(second.title)) }
-}
-
-// A title in progress has not been watched yet, so Not watched yet keeps it.
-private fun Toggle.passes(title: SampleTitle): Boolean = when (this) {
-    Toggle.NotWatched -> !title.watched
-    Toggle.InProgress -> title.inProgress
 }
 
 // Where each letter's titles start in the list as shown: the first title under it. Letters with none are absent.

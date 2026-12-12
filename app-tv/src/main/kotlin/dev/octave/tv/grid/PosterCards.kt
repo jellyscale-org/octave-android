@@ -36,12 +36,6 @@ import dev.octave.tv.ui.theme.focusRing
 import dev.octave.tv.ui.theme.tvDp
 import dev.octave.design.OctaveTokensTvDark as Tokens
 
-// Two lines while a time to finish by is chosen: how long, then when it ends.
-internal fun metaLines(tonight: Tonight): Int = if (tonight.finishBy != null) 2 else 1
-
-internal fun metaStyle(title: SampleTitle, tonight: Tonight) =
-    if (tonight.finishBy != null || title.place != null) OctaveType.time else OctaveType.meta
-
 // The poster, with the ring round it while focused; a type card where there is none.
 @Composable
 private fun Poster(title: SampleTitle, width: Dp, focused: Boolean, showTitle: () -> Boolean) {
@@ -57,20 +51,18 @@ private fun Poster(title: SampleTitle, width: Dp, focused: Boolean, showTitle: (
 }
 
 // A card in the grid: the poster, the viewer's place where they have one, then its caption. `showWords` is false
-// where the words would be cut. Select opens the title's page. Above the default text size the poster takes the width
-// that keeps the row's captions in the safe area.
+// where the words would be cut. Select opens the title's page.
 @Composable
 internal fun PosterCard(
     title: SampleTitle,
-    tonight: Tonight,
-    posterWidth: Int?,
+    posterWidth: Int,
     showWords: () -> Boolean,
     onSelect: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val width = (posterWidth ?: Tokens.sysSizePosterWidth).tvDp
-    val name = spokenName(title, tonight)
+    val width = posterWidth.tvDp
+    val name = spokenName(title)
     Column(
         modifier
             .width(width)
@@ -83,14 +75,7 @@ internal fun PosterCard(
         title.place?.let { PlaceLine(it.watched, width, Modifier.padding(top = placeGap.tvDp)) }
         // The caption sits `l` under the picture: with a place line between, its gap gives back the line's room.
         val gapAbove = if (title.place != null) Tokens.sysSpaceL - placeGap - Tokens.sysSizeProgress else Tokens.sysSpaceL
-        CardCaption(
-            title.title,
-            metaLine(title, tonight),
-            showWords,
-            metaStyle(title, tonight),
-            metaLines(tonight),
-            gapAbove,
-        )
+        CardCaption(title.title, metaLine(title), showWords, OctaveType.meta, 1, gapAbove)
     }
 }
 
@@ -98,14 +83,13 @@ internal fun PosterCard(
 @Composable
 internal fun LargePosterCard(
     title: SampleTitle,
-    tonight: Tonight,
     showWords: () -> Boolean,
     onSelect: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
     val width = Tokens.sysLargeTextCardPosterWidth.tvDp
-    val name = spokenName(title, tonight)
+    val name = spokenName(title)
     Row(
         modifier
             .onFocusChanged { focused = it.isFocused }
@@ -127,8 +111,8 @@ internal fun LargePosterCard(
         ) {
             OctaveText(title.title, OctaveType.cardTitle, Modifier.clearAndSetSemantics { testTag = "card-title" })
             OctaveText(
-                metaLine(title, tonight),
-                metaStyle(title, tonight),
+                metaLine(title),
+                OctaveType.meta,
                 Modifier.clearAndSetSemantics { testTag = "card-facts" },
                 color = OctaveColors.textSecondary,
             )

@@ -68,11 +68,8 @@ class GridLargeTextTest {
         compose.assertFocused("Bumper Cars")
         compose.onNode(hasText("39 films")).assertIsDisplayed()
         compose.press(KEYCODE_DPAD_UP)
-        compose.assertFocused("All")
-        repeat(4) { compose.press(KEYCODE_DPAD_RIGHT) }
         compose.assertFocused("Sort: Title, A to Z")
-        // At large text Sort takes a line of its own under the filters, so Up crosses the filters first.
-        repeat(2) { compose.press(KEYCODE_DPAD_UP) }
+        compose.press(KEYCODE_DPAD_UP)
         compose.assertFocused("Films")
     }
 

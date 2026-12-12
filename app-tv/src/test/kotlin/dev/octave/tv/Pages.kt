@@ -18,21 +18,21 @@ internal const val PAGE_SAFE_LEFT = 96
 internal const val PAGE_SAFE_RIGHT = 1920 - 96
 internal const val PAGE_SAFE_TOP = 54
 
-// Nine Winters North is the third row's fourth card in seven columns, the ninth row's second in two.
+// Nine Winters North is the fourth row's third card in five columns, the ninth row's second in two.
 internal fun AndroidComposeTestRule<*, MainActivity>.openNineWintersNorth(large: Boolean = false) {
     openFilms()
     if (large) {
         repeat(8) { press(KEYCODE_DPAD_DOWN) }
         press(KEYCODE_DPAD_RIGHT)
     } else {
-        repeat(2) { press(KEYCODE_DPAD_DOWN) }
-        repeat(3) { press(KEYCODE_DPAD_RIGHT) }
+        repeat(3) { press(KEYCODE_DPAD_DOWN) }
+        repeat(2) { press(KEYCODE_DPAD_RIGHT) }
     }
     assertFocused("Nine Winters North")
     press(KEYCODE_DPAD_CENTER)
 }
 
-// Opens a film from Films, walking its seven columns row by row until the card is focused.
+// Opens a film from Films, walking its columns row by row until the card is focused.
 internal fun AndroidComposeTestRule<*, MainActivity>.openFilmCalled(title: String) {
     openFilms()
     repeat(FILM_ROWS_SEARCHED) {
@@ -46,17 +46,17 @@ internal fun AndroidComposeTestRule<*, MainActivity>.openFilmCalled(title: Strin
     throw AssertionError("$title is not in the first $FILM_ROWS_SEARCHED rows of Films")
 }
 
-private const val FILMS_ACROSS = 7
+private const val FILMS_ACROSS = 5
 private const val FILM_ROWS_SEARCHED = 8
 
-// Saltmarsh Radio is the third row's third card in seven columns, the ninth row's first in two.
+// Saltmarsh Radio is the fourth row's second card in five columns, the ninth row's first in two.
 internal fun AndroidComposeTestRule<*, MainActivity>.openSaltmarshRadio(large: Boolean = false) {
     openShows()
     if (large) {
         repeat(8) { press(KEYCODE_DPAD_DOWN) }
     } else {
-        repeat(2) { press(KEYCODE_DPAD_DOWN) }
-        repeat(2) { press(KEYCODE_DPAD_RIGHT) }
+        repeat(3) { press(KEYCODE_DPAD_DOWN) }
+        press(KEYCODE_DPAD_RIGHT)
     }
     assertFocused("Saltmarsh Radio")
     press(KEYCODE_DPAD_CENTER)

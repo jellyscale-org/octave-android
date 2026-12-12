@@ -14,7 +14,6 @@ import androidx.compose.ui.test.printToString
 import dev.octave.catalog.Catalog
 import dev.octave.catalog.ServerAnswer
 import dev.octave.catalog.ServerCall
-import dev.octave.tv.grid.PICTURE_TAG as PLATE_PICTURE_TAG
 import dev.octave.tv.home.PICTURE_TAG as CARD_PICTURE_TAG
 import dev.octave.tv.library.CatalogLibrary
 import dev.octave.tv.pictures.Fetched
@@ -40,11 +39,8 @@ private const val NOTHING_TO_CONTINUE = """{"entries":[],"next":null}"""
 private val WIDE_COLOR = Color(0xFF12C04A)
 private val POSTER_COLOR = Color(0xFF2F6FD0)
 
-// Inside the plate's 830 by 467 picture and the stage's top right, away from the scrim at its foot and corner.
-private val PLATE_AREA = Rect(1000f, 100f, 1600f, 400f)
+// Inside the stage's top right, away from the scrim at its foot and corner.
 private val STAGE_AREA = Rect(1500f, 100f, 1800f, 300f)
-
-private const val SETTLED = 1_000L
 
 private fun widePicture(link: String) = """{"link":"$link","width":1920,"height":1080,"lettering":false}"""
 
@@ -104,15 +100,11 @@ class ServerWidePicturesTest {
     @Before
     fun open() = compose.openWithRemote(compose.activityRule.scenario)
 
-    // A wide picture the server offers fills the plate and the film page's stage; the poster never stands in its place.
+    // A wide picture the server offers fills the film page's stage; the poster never stands in its place.
     @Test
-    fun aServersWidePictureFillsThePlateAndThePage() {
+    fun aServersWidePictureFillsThePage() {
         compose.waitForFocus("The Quiet Coast")
         compose.openFilms()
-        compose.mainClock.advanceTimeBy(SETTLED)
-        compose.waitForColor(PLATE_AREA, WIDE_COLOR)
-        assertEquals(0, compose.screen().count(PLATE_AREA, POSTER_COLOR))
-
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitForFocus("Play")
         compose.waitForColor(STAGE_AREA, WIDE_COLOR)
@@ -130,16 +122,11 @@ class FailedWidePictureTest {
     @Before
     fun open() = compose.openWithRemote(compose.activityRule.scenario)
 
-    // A wide picture that can't be fetched leaves the poster form: the poster whole at the plate's right, then at the
-    // stage's right.
+    // A wide picture that can't be fetched leaves the poster form: the poster whole at the stage's right.
     @Test
     fun aWidePictureThatFailsToLoadShowsThePosterForm() {
         compose.waitForFocus("The Quiet Coast")
         compose.openFilms()
-        compose.mainClock.advanceTimeBy(SETTLED)
-        compose.waitForPicture(PLATE_PICTURE_TAG, Rect(1433f, 54f, 1744f, 521f))
-        compose.waitForColor(Rect(1433f, 54f, 1744f, 521f), POSTER_COLOR)
-
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitForFocus("Play")
         compose.waitForPicture(CARD_PICTURE_TAG, Rect(1255f, 54f, 1824f, 908f))

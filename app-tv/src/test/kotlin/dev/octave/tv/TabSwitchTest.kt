@@ -21,8 +21,8 @@ import kotlin.math.abs
 // viewer left there; Search has nothing to press), and for a grid the card below that one.
 enum class Destination(val lands: String, val below: String = lands) {
     Home("Resume"),
-    Films("The Cartographer’s Daughter", "Ironwood"),
-    Shows("Fieldwork", "Mill Pond Nocturne"),
+    Films("The Cartographer’s Daughter", "Grandad’s 80th"),
+    Shows("Fieldwork", "Low Orbit Café"),
     Search("Search"),
 }
 

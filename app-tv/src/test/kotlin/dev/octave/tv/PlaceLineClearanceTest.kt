@@ -19,7 +19,6 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.octave.tv.grid.PosterCard
-import dev.octave.tv.grid.Tonight
 import dev.octave.tv.home.PICTURE_TAG
 import dev.octave.tv.sample.SampleProgress
 import dev.octave.tv.sample.SampleTitle
@@ -38,8 +37,9 @@ import kotlin.math.roundToInt
 // A 1080p screen at a lower density than the TV's usual one: 1280x720 dp at hdpi, 1.5 pixels to the dp.
 private const val TV_1080P_HDPI = "w1280dp-h720dp-land-television-hdpi-notouch-dpad"
 
-// How far a drawn pixel may be from its color: the edges of a lifted ring fall between pixels.
-private const val SHADE = 24
+// How far a drawn pixel may be from its color. A lifted picture's antialiased edge falls between pixels and can land
+// within a shade of the place line's track, so only a pixel drawn in the color itself counts.
+private const val SHADE = 8
 
 // A focused poster's lifted ring clears the place line under it, and the caption keeps the place a poster without a
 // place line gives it, at any density.
@@ -64,8 +64,8 @@ class PlaceLineClearanceTest {
         compose.setContent {
             OctaveTheme(higherContrast = false, reducedMotion = true) {
                 Row(Modifier.padding(60.dp), horizontalArrangement = Arrangement.spacedBy(60.dp)) {
-                    PosterCard(placed, Tonight(), null, { true }, {}, Modifier.testTag(PLACED))
-                    PosterCard(unplaced, Tonight(), null, { true }, {}, Modifier.testTag(UNPLACED))
+                    PosterCard(placed, 280, { true }, {}, Modifier.testTag(PLACED))
+                    PosterCard(unplaced, 280, { true }, {}, Modifier.testTag(UNPLACED))
                 }
             }
         }
