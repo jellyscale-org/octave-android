@@ -68,8 +68,8 @@ internal class FilmOracle(private val film: FilmModel) : PageOracle {
         }
 
     private fun buttonExpected(index: Int): Expected {
-        if (index == 0) return Expected.Control(film.primary, height = PLAY_BUTTON_HEIGHT, named = Naming.Start)
-        return Expected.Control(buttons[index], ROUND_SIZE, ROUND_SIZE)
+        if (index == 0) return Expected.Control(film.primary, height = PLAY_BUTTON_HEIGHT, named = Naming.Start, lift = LIFT_BUTTON)
+        return Expected.Control(buttons[index], ROUND_SIZE, ROUND_SIZE, lift = LIFT_BUTTON)
     }
 
     override fun press(key: Int): Boolean {

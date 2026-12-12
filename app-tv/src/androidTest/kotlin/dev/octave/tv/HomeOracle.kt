@@ -4,6 +4,9 @@ import android.view.KeyEvent
 
 // What a viewer expects to have focus, on Home and through the top bar. Written from the intended behaviour, with its own
 // copy of the names and sizes: it shares nothing with the app.
+// A standalone button lifts to 1.04 with focus.
+internal const val LIFT_BUTTON = 1.04f
+
 internal sealed interface Expected {
     val name: String
 
@@ -32,6 +35,8 @@ internal sealed interface Expected {
         // The drawn height in dp, or none where it follows the words' own box.
         val height: Int? = null,
         val named: Naming = Naming.Whole,
+        // How far the control lifts with focus (1.04 for a standalone button), or 1 where it does not lift.
+        val lift: Float = 1f,
         val hangs: Int = 0,
         val roomEdge: Int? = null,
     ) : Expected
@@ -192,9 +197,9 @@ internal class HomeOracle {
             page?.let { return it.expected }
             settings?.let { return it.expected }
             if (onLead) {
-                if (onDetails) return Expected.Control("Details", height = DETAILS_HEIGHT)
+                if (onDetails) return Expected.Control("Details", height = DETAILS_HEIGHT, lift = LIFT_BUTTON)
                 // Resume's name adds the place's words, which hold a clock time.
-                return Expected.Control("Resume, ", height = PLAY_BUTTON_HEIGHT, named = Naming.Start)
+                return Expected.Control("Resume, ", height = PLAY_BUTTON_HEIGHT, named = Naming.Start, lift = LIFT_BUTTON)
             }
             if (inRows) {
                 grid?.let { return it.expected }
