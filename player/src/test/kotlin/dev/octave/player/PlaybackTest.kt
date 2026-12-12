@@ -2,9 +2,11 @@ package dev.octave.player
 
 import android.net.Uri
 import androidx.media3.common.C
+import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.source.LoadEventInfo
 import androidx.media3.exoplayer.source.MediaLoadData
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import java.io.IOException
 import mockwebserver3.Dispatcher
@@ -157,16 +159,28 @@ class PlaybackTest {
     // The delay itself: the policy answers the server's Retry-After, 1 s here. (This test device's clock is
     // virtual, so the wait above is measured in frames of it, not in real time.)
     @Test
-    fun theRetryDelayHonoursTheServersRetryAfter() {
-        val spec = androidx.media3.datasource.DataSpec(Uri.parse("http://127.0.0.1/film/seg000.m4s"))
-        val busy = HttpDataSource.InvalidResponseCodeException(
-            503, "busy", IOException(), mapOf("retry-after" to listOf("1")), spec, ByteArray(0),
-        )
-        val info = LoadErrorHandlingPolicy.LoadErrorInfo(
-            LoadEventInfo(1, spec, 0), MediaLoadData(C.DATA_TYPE_MEDIA), busy, 1,
-        )
+    fun theRetryDelayHonorsTheServersRetryAfter() {
+        assertEquals(1_000L, FinalRefusals.getRetryDelayMsFor(busyAnswer("1")))
+    }
 
-        assertEquals(1_000L, FinalRefusals.getRetryDelayMsFor(info))
+    // A Retry-After that is no date, negative, or too large to count falls back to Media3's own delay.
+    @Test
+    fun aRetryAfterThatCannotBeTrustedFallsBackToMedia3sDelay() {
+        val media3Delay = DefaultLoadErrorHandlingPolicy().getRetryDelayMsFor(busyAnswer("1"))
+        assertTrue(media3Delay > 0)
+
+        for (value in listOf("Tue, 99 Foo 2026 25:00:00 GMT", "soon", "-5", "99999999999999999", "99999999999999999999")) {
+            assertEquals(value, media3Delay, FinalRefusals.getRetryDelayMsFor(busyAnswer(value)))
+        }
+    }
+
+    // A segment answered as busy, on its third try, so Media3's own delay is more than nothing.
+    private fun busyAnswer(retryAfter: String): LoadErrorHandlingPolicy.LoadErrorInfo {
+        val spec = DataSpec(Uri.parse("http://127.0.0.1/film/seg000.m4s"))
+        val busy = HttpDataSource.InvalidResponseCodeException(
+            503, "busy", IOException(), mapOf("retry-after" to listOf(retryAfter)), spec, ByteArray(0),
+        )
+        return LoadErrorHandlingPolicy.LoadErrorInfo(LoadEventInfo(1, spec, 0), MediaLoadData(C.DATA_TYPE_MEDIA), busy, 3)
     }
 
     @Test
