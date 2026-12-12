@@ -12,7 +12,8 @@ import android.view.accessibility.AccessibilityNodeInfo
 private const val REPEAT_MILLIS = 50L
 
 // How long after a key the accessibility tree may take to report the focus the app has already drawn.
-private const val TREE_AGAIN_MILLIS = 10L
+private const val TREE_AGAIN_MILLIS = 25L
+private const val TREE_AGAIN_LIMIT_MILLIS = 2_000
 
 // `content` is where the node that names it is drawn: the control's own bounds, or those of the child Compose gives
 // its name to, which for a small control are what is drawn, not the larger touch target the control reports.
@@ -65,14 +66,21 @@ internal class Remote(private val automation: UiAutomation) {
     }
 
     // The read straight after a key, and nothing more: a row that takes focus while the page moves to it can leave
-    // the accessibility tree without a focused node for a frame, with the ring already drawn. Where that happens, one
-    // more read 10 ms later answers, and says it did; focus that is really lost is lost on both.
+    // the accessibility tree without a focused node while the page glides, with the ring already drawn. Where that
+    // happens, reads repeat a few tens of milliseconds apart until the tree settles or two seconds pass, and say
+    // how long it took; focus that is really lost is lost on every read.
     fun focusRightAfterKey(): Focused? {
         focusNow()?.let { return it }
-        SystemClock.sleep(TREE_AGAIN_MILLIS)
-        val again = focusNow()
-        Log.i("FocusTest", "focus came back to the tree ${TREE_AGAIN_MILLIS} ms after the key: ${again?.label}")
-        return again
+        var waited = 0
+        while (waited < TREE_AGAIN_LIMIT_MILLIS) {
+            SystemClock.sleep(TREE_AGAIN_MILLIS)
+            waited += TREE_AGAIN_MILLIS
+            focusNow()?.let { focused ->
+                Log.i("FocusTest", "focus came back to the tree ${waited} ms after the key: ${focused.label}")
+                return focused
+            }
+        }
+        return null
     }
 
     private fun focused(node: AccessibilityNodeInfo): Focused {
