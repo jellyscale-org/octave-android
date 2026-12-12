@@ -8,11 +8,10 @@ import dev.octave.contract.PlaybackReport
 import dev.octave.session.ServerAddress
 import kotlinx.serialization.json.Json
 
-// The binding gate: every 10 s playing and every 30 s paused. Playing follows the server when it asks for more
-// often; paused stays well inside the server's silence.
-private const val playingEveryMs = 10_000L
-private const val pausedEveryMs = 30_000L
+// The binding gate: report as often as the Play answer asks, playing and paused alike, hidden included. A shorter
+// answer than the caller's one-second tick cannot be honoured, and a 40 s ceiling leaves room under the 45 s gate.
 private const val shortestEveryMs = 1_000L
+private const val longestEveryMs = 40_000L
 
 // Play again silently at most this many times before a playback is steady, then say why it ended.
 private const val quickRestartLimit = 2
@@ -74,7 +73,7 @@ class PlaybackSession(
             val playback = current ?: return
             if (fromElsewhere(playback, point.link)) return
             note(playback, point)
-            if (clock.nowMs() - lastReportAtMs < reportEvery(point.paused, playback)) return
+            if (clock.nowMs() - lastReportAtMs < reportEvery(playback)) return
             report(playback, point.paused)
         }
     }
@@ -241,10 +240,10 @@ private fun interrupting(answer: ReportAnswer): ReportAnswer.Refused? {
     return answer
 }
 
-private fun reportEvery(paused: Boolean, playback: Playback): Long {
-    if (paused) return maxOf(shortestEveryMs, minOf(pausedEveryMs, playback.endsAfterSilenceMs / 3L))
-    return maxOf(shortestEveryMs, minOf(playingEveryMs, playback.reportEveryMs.toLong()))
-}
+private fun reportEvery(playback: Playback): Long = maxOf(
+    shortestEveryMs,
+    minOf(playback.reportEveryMs.toLong(), longestEveryMs, playback.endsAfterSilenceMs / 3L),
+)
 
 // The contract counts milliseconds from 0 in a 32-bit number.
 private fun contractMs(value: Long): Int = value.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
