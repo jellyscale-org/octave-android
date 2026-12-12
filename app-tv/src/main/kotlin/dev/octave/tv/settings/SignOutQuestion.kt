@@ -67,14 +67,14 @@ internal fun SignOutQuestion(state: SettingsState) {
                     state.requester(KEY_CANCEL),
                     ButtonLook.Primary,
                     Stacked,
-                    state::cancelSignOut,
+                    onClick = state::cancelSignOut,
                 )
                 SignInButton(
                     sharedWords(SharedR.string.action_sign_out),
                     state.requester(KEY_SIGN_OUT),
                     ButtonLook.Secondary,
                     Stacked,
-                    state::confirmSignOut,
+                    onClick = state::confirmSignOut,
                 )
             }
         }

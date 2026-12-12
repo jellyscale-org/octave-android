@@ -248,6 +248,7 @@
   <string name="kind_film">Film</string>
   <string name="kind_show">Show</string>
   <string name="sign_in_where_is_server">Where is your server?</string>
+  <string name="sign_in_where_is_server_body">Octave plays the films and shows on your own server. Whoever runs it can tell you its address.</string>
   <string name="sign_in_address_label">Server address</string>
   <string name="sign_in_address_hint">The address you were given, such as media.example.com</string>
   <string name="sign_in_heading_named">Sign in to {serverName}</string>

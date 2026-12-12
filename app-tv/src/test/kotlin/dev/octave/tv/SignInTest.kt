@@ -169,7 +169,7 @@ class SignInTest {
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitForFocusedName("Cancel")
-        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_RIGHT)
         assertEquals("Continue anyway", compose.focusedName())
         compose.press(KEYCODE_DPAD_CENTER)
         assertEquals(1, server.checks.get())

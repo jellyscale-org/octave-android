@@ -64,12 +64,14 @@ internal fun signInWalk(): List<WalkStep> = buildList {
     // Back from the code.
     addAll(continueWith("media.example.com", newCode))
     add(tap(KEYCODE_BACK, field))
-    // Plain http at home: the warning, Cancel focused; Back is Cancel.
+    // Plain http at home: the warning, Cancel focused, Continue anyway beside it; Back is Cancel.
     addAll(continueWith("http://192.168.1.20", button("Cancel")))
+    add(tap(KEYCODE_DPAD_RIGHT, button("Continue anyway")))
+    add(tap(KEYCODE_DPAD_RIGHT, button("Continue anyway")))
     add(tap(KEYCODE_DPAD_DOWN, button("Continue anyway")))
-    add(tap(KEYCODE_DPAD_DOWN, button("Continue anyway")))
-    add(tap(KEYCODE_DPAD_UP, button("Cancel")))
-    add(tap(KEYCODE_DPAD_UP, button("Cancel")))
+    add(tap(KEYCODE_DPAD_UP, button("Continue anyway")))
+    add(tap(KEYCODE_DPAD_LEFT, button("Cancel")))
+    add(tap(KEYCODE_DPAD_LEFT, button("Cancel")))
     add(tap(KEYCODE_BACK, field))
     add(tap(KEYCODE_DPAD_DOWN, continueButton))
     add(tap(KEYCODE_DPAD_CENTER, button("Cancel")))
