@@ -208,7 +208,7 @@ class ChoicesTest {
         player.load(Media(film(seconds = 45), chapters = chapters))
         val seen = mutableListOf<PlayerState>()
         player.setListener { seen += it }
-        waitUntil(player) { player.state.phase == PlayerPhase.ENDED }
+        waitUntil(player, timeoutSeconds = 120) { player.state.phase == PlayerPhase.ENDED }
         // Said on the way, not only at the end. Which chapter it is by then depends on how far Robolectric has run.
         assertTrue(seen.any { it.phase == PlayerPhase.READY && it.chapter != null })
         assertEquals(1, player.state.chapter)

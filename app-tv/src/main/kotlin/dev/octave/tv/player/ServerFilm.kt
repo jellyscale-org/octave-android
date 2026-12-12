@@ -62,30 +62,34 @@ internal class ServerFeed(
         for (state in viewing.states) heard(state)
     }
 
-    fun stop() = viewing.stop(positionMs())
+    fun stop() = viewing.stop(positionMs(), link?.url)
 
     fun tick() {
         val player = controls.player ?: return
-        viewing.tick(PlayerPoint(player.positionMs(), paused = controls.paused))
+        viewing.tick(point(player.positionMs(), paused = controls.paused))
     }
 
     // The viewer paused, played or moved: `paused` is what they asked for, which the player's state may not show yet.
-    fun changed(paused: Boolean) = viewing.changed(PlayerPoint(positionMs(), paused))
+    fun changed(paused: Boolean) = viewing.changed(point(positionMs(), paused))
 
     // Put away, the player is let go, so the film is paused where it was.
-    fun putAway() = viewing.changed(PlayerPoint(positionMs(), paused = true))
+    fun putAway() = viewing.changed(point(positionMs(), paused = true))
 
     // Back in front, the film waits paused; the server hears at once, and says if it ended the playback meanwhile.
     fun inFront() {
-        if (inFrontBefore) viewing.changed(PlayerPoint(positionMs(), paused = true))
+        if (inFrontBefore) viewing.changed(point(positionMs(), paused = true))
         inFrontBefore = true
     }
 
     // The player for the link shown now stopped with an error.
     fun playerFailed() {
         val failed = link ?: return
-        viewing.playerFailed(PlayerPoint(positionMs(), paused = true), failed.url)
+        viewing.playerFailed(point(positionMs(), paused = true, failed.url))
     }
+
+    // A sample bound to the link its player is playing, so the session drops it once a new playback replaces it.
+    private fun point(positionMs: Long?, paused: Boolean, fromLink: String? = link?.url) =
+        PlayerPoint(positionMs, paused, fromLink)
 
     override fun tryAgain() {
         drop()

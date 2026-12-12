@@ -79,9 +79,10 @@ class FakeServer(private val clock: FakeClock) : PlaybackCalls {
 
     companion object {
         /** The contract's playback, numbered, starting where it was asked to. */
-        fun started(count: Int, request: JsonObject, link: String? = null): ServerAnswer {
+        fun started(count: Int, request: JsonObject, link: String? = null, delivery: String = "file"): ServerAnswer {
             val changes = buildMap {
                 put("id", JsonPrimitive("p${count + 1}"))
+                put("delivery", JsonPrimitive(delivery))
                 put("startMs", request["startMs"] ?: JsonPrimitive(0))
                 if (link != null) put("link", JsonPrimitive(link))
             }

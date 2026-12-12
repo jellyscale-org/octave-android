@@ -8,14 +8,37 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 
-/** A redirect or a refused link is final: the server is not asked again. Other load errors keep Media3's retries. */
+/**
+ * A redirect or a refused link is final: the server is not asked again. A link answered as not ready yet
+ * (a segment still being made) is asked again after the server's Retry-After, not at once. Other load
+ * errors keep Media3's retries.
+ */
 @OptIn(UnstableApi::class)
 internal object FinalRefusals : DefaultLoadErrorHandlingPolicy() {
     override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
-        val status = (loadErrorInfo.exception as? HttpDataSource.InvalidResponseCodeException)?.responseCode
-        if (status != null && (status in 300..399 || status == 401 || status == 403)) return C.TIME_UNSET
+        val refused = loadErrorInfo.exception as? HttpDataSource.InvalidResponseCodeException
+        if (refused != null && (refused.responseCode in 300..399 || refused.responseCode == 401 || refused.responseCode == 403)) {
+            return C.TIME_UNSET
+        }
+        if (refused != null) retryAfterMs(refused)?.let { return it }
         return super.getRetryDelayMsFor(loadErrorInfo)
     }
+}
+
+// The server's Retry-After, in seconds or as an HTTP date, counted from now.
+@OptIn(UnstableApi::class)
+private fun retryAfterMs(refused: HttpDataSource.InvalidResponseCodeException): Long? {
+    val value = refused.headerFields.entries
+        .firstOrNull { it.key.equals("Retry-After", ignoreCase = true) }
+        ?.value?.firstOrNull() ?: return null
+    val trimmed = value.trim()
+    trimmed.toLongOrNull()?.let { return it.coerceAtLeast(0L) * 1_000 }
+    val at = try {
+        java.text.SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss zzz", java.util.Locale.US).parse(trimmed)
+    } catch (error: RuntimeException) {
+        return null
+    } ?: return null
+    return (at.time - System.currentTimeMillis()).coerceAtLeast(0L)
 }
 
 /** Only the code is read: an error's message can carry the media link. */

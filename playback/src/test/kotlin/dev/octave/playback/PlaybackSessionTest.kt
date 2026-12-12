@@ -272,7 +272,52 @@ class PlaybackSessionTest {
             assertEquals(name, listOf(10_000L, 40_000L), server.reportCalls.map { it.atMs })
             assertEquals(name, startMs + 10_000, server.reportBodies.last().getValue("positionMs").jsonPrimitive.int.toLong())
             assertTrue(name, server.ended.isEmpty())
+
+            // Leaving: the last report says where the viewer was, on the version's clock, then it ends.
+            session.stop(started.playerStartMs + 20_000, started.link.url)
+            assertEquals(name, startMs + 20_000, server.reportBodies.last().getValue("positionMs").jsonPrimitive.int.toLong())
+            assertEquals(name, listOf(published.getValue("id").jsonPrimitive.content), server.ended)
         }
+    }
+
+    // A move or stop sampled from the player a restart replaced is on that playback's clock: with a different
+    // stream zero it must not be applied to the new playback.
+    @Test
+    fun aSampleFromAReplacedPlaybackIsNotAppliedToItsReplacement() {
+        val stream = JsonObject(
+            publishedDelivery("hls").values.first() +
+                mapOf(
+                    "id" to JsonPrimitive("p2"),
+                    "startMs" to JsonPrimitive(60_000),
+                    "streamStartMs" to JsonPrimitive(5_000),
+                ),
+        )
+        server.startAnswer = { count, request ->
+            if (count == 0) FakeServer.started(count, request) else ServerAnswer.Answer(201, stream.toString())
+        }
+        server.reportAnswer = { count ->
+            if (count == 0) FakeServer.refusal(reportsContract, "post", "410", "playback-ended") else ServerAnswer.Answer(204, "")
+        }
+        val session = session()
+        session.start()
+        val fileLink = playing().playback.link.url
+        passSeconds(session, 10) { PlayerPoint(10_000, paused = false, link = fileLink) }
+        val streamLink = playing().playback.link.url
+        assertEquals(55_000L, playing().playback.playerStartMs)
+
+        // The old player's queued move reports nothing and moves nothing.
+        val reportsWhenReplaced = server.reportCalls.size
+        session.changed(PlayerPoint(99_000, paused = true, link = fileLink))
+        assertEquals(reportsWhenReplaced, server.reportCalls.size)
+
+        // The new player's own move reports on the new playback's clock.
+        session.changed(PlayerPoint(56_000, paused = true, link = streamLink))
+        assertEquals(61_000, server.reportBodies.last().getValue("positionMs").jsonPrimitive.int)
+
+        // A stop sampled from the old player ends the new playback at its own known place, not the old sample's.
+        session.stop(99_000, fileLink)
+        assertEquals(61_000, server.reportBodies.last().getValue("positionMs").jsonPrimitive.int)
+        assertEquals(listOf("p1", "p2"), server.ended)
     }
 
     @Test
@@ -423,6 +468,30 @@ class PlaybackSessionTest {
             assertEquals(link, listOf(PlaybackState.Failed), states)
         }
         assertEquals(links.size, server.ended.size)
+
+        // The same guard applies to a playlist link: an hls answer naming anything but this playback's
+        // playlist at the server's address is never played.
+        val playlistLinks = listOf(
+            "https://elsewhere.example/api/stream/v1/playbacks/$secret/main.m3u8",
+            "//elsewhere.example/api/stream/v1/playbacks/$secret/main.m3u8",
+            "http://films.example/api/stream/v1/playbacks/$secret/main.m3u8",
+            "https://films.example:8443/api/stream/v1/playbacks/$secret/main.m3u8",
+            "https://user@films.example/api/stream/v1/playbacks/$secret/main.m3u8",
+            "/api/stream/v1/playbacks/$secret/main.m3u8?token=secret",
+            "/api/stream/v1/playbacks/$secret/main.m3u8#t=10",
+            "/api/stream/v1/playbacks/$secret/%2e%2e/main.m3u8",
+            "/api/stream/v1/playbacks/$secret/stream/index.m3u8",
+            "/api/stream/v1/playbacks/$secret/film.mkv",
+            "",
+        )
+        val endedBefore = server.ended.size
+        playlistLinks.forEach { link ->
+            states.clear()
+            server.startAnswer = { count, request -> FakeServer.started(count, request, link, delivery = "hls") }
+            session().start()
+            assertEquals(link, listOf(PlaybackState.Failed), states)
+        }
+        assertEquals(endedBefore + playlistLinks.size, server.ended.size)
     }
 
     @Test
@@ -430,7 +499,8 @@ class PlaybackSessionTest {
         session().start()
 
         val answer = FakeServer.started(0, server.startRequests.single())
-        val printed = listOf(states.last(), playing().playback, playing().playback.link, answer).joinToString()
+        val point = PlayerPoint(0, paused = false, link = playing().playback.link.url)
+        val printed = listOf(states.last(), playing().playback, playing().playback.link, point, answer).joinToString()
         assertFalse(printed.contains(secret))
         assertFalse(printed.contains("/api/stream/"))
     }

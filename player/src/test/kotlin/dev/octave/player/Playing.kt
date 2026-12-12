@@ -10,9 +10,10 @@ import java.time.Duration
 internal const val WAV_PCM = 1
 internal const val WAV_A_LAW = 6
 
-// The player reports on the main looper, whose clock moves only when the test moves it.
-internal fun waitUntil(player: VideoPlayer, condition: () -> Boolean) {
-    val deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos()
+// The player reports on the main looper, whose clock moves only when the test moves it. A test playing a
+// film longer than the default wait extends it: under load the film can take longer than realtime to play.
+internal fun waitUntil(player: VideoPlayer, timeoutSeconds: Long = 30, condition: () -> Boolean) {
+    val deadline = System.nanoTime() + Duration.ofSeconds(timeoutSeconds).toNanos()
     while (!condition()) {
         assertTrue("timed out in ${player.state}", System.nanoTime() < deadline)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10))

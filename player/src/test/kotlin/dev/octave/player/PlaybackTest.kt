@@ -1,6 +1,12 @@
 package dev.octave.player
 
 import android.net.Uri
+import androidx.media3.common.C
+import androidx.media3.datasource.HttpDataSource
+import androidx.media3.exoplayer.source.LoadEventInfo
+import androidx.media3.exoplayer.source.MediaLoadData
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
+import java.io.IOException
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -83,38 +89,128 @@ class PlaybackTest {
     }
 
     // A converted stream as the server sends it: a multivariant playlist naming one stream's playlist in its
-    // own folder, whose segments sit beside it (raw sound, which this test's device can decode). Every request
-    // goes to the one origin, with no credential or cookie.
+    // own folder, with an init segment, fragmented-MP4 segments and EXT-X-START (raw sound, which this test's
+    // device can decode). Every request goes to the link's folder on the one origin, with no credential.
     @Test
-    fun playsAnHlsPlaylistFromItsStartPosition() {
-        val asked = mutableListOf<RecordedRequest>()
+    fun startsSeeksAndEndsAnHlsPlaylist() {
+        val answers = HlsAnswers()
+        serveHls(answers)
+
+        // The place asked for wins over the playlist's EXT-X-START of 1 s: the first ready position is it,
+        // before playback advances.
+        player.load(Media(hlsLink(), startPositionMs = 2_000))
+        player.pause()
+        waitUntil { player.state.phase == PlayerPhase.READY }
+        assertEquals(2_000L, player.positionMs())
+        assertTrue(player.state.durationMs in 2_900L..3_100L)
+
+        player.seekTo(500)
+        waitUntil { player.positionMs() == 500L }
+
+        player.play()
+        waitUntil { player.state.phase == PlayerPhase.ENDED }
+        assertTrue(player.positionMs() >= 2_900)
+
+        // With no place asked, the playlist's own start is where it begins.
+        player.load(Media(hlsLink(), startPositionMs = 0))
+        player.pause()
+        waitUntil { player.state.phase == PlayerPhase.READY }
+        assertEquals(1_000L, player.positionMs())
+
+        val folder = "/media/api/stream/v1/playbacks/$SECRET/"
+        val paths = answers.asked.map { it.url.encodedPath }
+        assertTrue(paths.any { it.endsWith("/main.m3u8") })
+        assertTrue(paths.any { it.endsWith("/stream/index.m3u8") })
+        assertTrue(paths.any { it.endsWith("/stream/init.mp4") })
+        assertTrue(paths.any { it.contains("/stream/seg") })
+        assertTrue(paths.all { it.startsWith(folder) })
+        assertTrue(answers.asked.all { it.headers["Cookie"] == null && it.headers["Authorization"] == null })
+    }
+
+    // A playlist naming a segment outside its folder: the segment is never requested and playback fails.
+    @Test
+    fun aSegmentOutsideThePlaylistsFolderIsNeverRequested() {
+        val answers = HlsAnswers().apply { segOutside = true }
+        serveHls(answers)
+
+        player.load(Media(hlsLink()))
+        waitUntil { player.state.phase == PlayerPhase.FAILED }
+
+        val paths = answers.asked.map { it.url.encodedPath }
+        assertTrue(paths.any { it.endsWith("/main.m3u8") })
+        assertTrue(paths.any { it.endsWith("/stream/index.m3u8") })
+        assertTrue(paths.none { it.contains("outside") })
+    }
+
+    // A segment still being made is answered with Retry-After: the player waits for it, then asks again.
+    @Test
+    fun aSegmentNotReadyYetIsRetriedAfterTheServersRetryAfter() {
+        val answers = HlsAnswers().apply { seg000BusyOnce = true }
+        serveHls(answers)
+
+        player.load(Media(hlsLink()))
+        waitUntil { player.state.phase == PlayerPhase.ENDED }
+
+        assertTrue(answers.seg000AskedAt.size >= 2)
+    }
+
+    // The delay itself: the policy answers the server's Retry-After, 1 s here. (This test device's clock is
+    // virtual, so the wait above is measured in frames of it, not in real time.)
+    @Test
+    fun theRetryDelayHonoursTheServersRetryAfter() {
+        val spec = androidx.media3.datasource.DataSpec(Uri.parse("http://127.0.0.1/film/seg000.m4s"))
+        val busy = HttpDataSource.InvalidResponseCodeException(
+            503, "busy", IOException(), mapOf("retry-after" to listOf("1")), spec, ByteArray(0),
+        )
+        val info = LoadErrorHandlingPolicy.LoadErrorInfo(
+            LoadEventInfo(1, spec, 0), MediaLoadData(C.DATA_TYPE_MEDIA), busy, 1,
+        )
+
+        assertEquals(1_000L, FinalRefusals.getRetryDelayMsFor(info))
+    }
+
+    @Test
+    fun aMissingSegmentFailsThePlayback() {
+        val answers = HlsAnswers().apply { missingSegment = "seg001.m4s" }
+        serveHls(answers)
+
+        player.load(Media(hlsLink()))
+        waitUntil { player.state.phase == PlayerPhase.FAILED }
+
+        assertEquals(PlayerFailure.SOURCE, player.state.failure)
+    }
+
+    private fun hlsLink() = link("/api/stream/v1/playbacks/$SECRET/main.m3u8")
+
+    // The fixture's server: playlists and segments from the test resources, as each test shapes them.
+    private fun serveHls(answers: HlsAnswers) {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
-                asked += request
+                answers.asked += request
                 val path = request.url.encodedPath
+                val name = path.substringAfterLast('/')
+                if (name == answers.missingSegment) return MockResponse.Builder().code(404).build()
+                if (name == "seg000.m4s") {
+                    answers.seg000AskedAt += System.nanoTime()
+                    if (answers.seg000BusyOnce && answers.seg000AskedAt.size == 1) {
+                        return MockResponse.Builder().code(503).addHeader("Retry-After", "1").build()
+                    }
+                }
                 val resource = when {
                     path.endsWith("/main.m3u8") -> "/hls/main.m3u8"
                     path.endsWith("/stream/index.m3u8") -> "/hls/stream/index.m3u8"
-                    path.contains("/stream/seg") -> "/hls/stream/${path.substringAfterLast('/')}"
+                    path.endsWith("/stream/init.mp4") -> "/hls/stream/init.mp4"
+                    path.contains("/stream/seg") -> "/hls/stream/$name"
                     else -> return MockResponse.Builder().code(404).build()
                 }
-                val bytes = javaClass.getResourceAsStream(resource)?.readBytes()
+                var bytes = javaClass.getResourceAsStream(resource)?.readBytes()
                     ?: return MockResponse.Builder().code(404).build()
+                if (answers.segOutside && resource.endsWith("index.m3u8")) {
+                    bytes = String(bytes).replace("seg000.m4s", "/outside/seg000.m4s").toByteArray()
+                }
                 return MockResponse.Builder().body(Buffer().write(bytes)).build()
             }
         }
-
-        player.load(Media(link("/api/stream/v1/playbacks/$SECRET/main.m3u8"), startPositionMs = 2_000))
-        waitUntil { player.state.phase == PlayerPhase.ENDED }
-
-        val ready = seen.first { it.phase == PlayerPhase.READY }
-        assertTrue(ready.durationMs in 2_900L..3_100L)
-        assertTrue(player.positionMs() >= 2_000)
-        val paths = asked.map { it.url.encodedPath }
-        assertTrue(paths.any { it.endsWith("/main.m3u8") })
-        assertTrue(paths.any { it.endsWith("/stream/index.m3u8") })
-        assertTrue(paths.any { it.contains("/stream/seg") })
-        assertTrue(asked.all { it.headers["Cookie"] == null && it.headers["Authorization"] == null })
     }
 
     @Test
@@ -226,9 +322,19 @@ class PlaybackTest {
         assertEquals(PlayerPhase.FAILED, seen.last().phase)
     }
 
-    private fun link(path: String) = server.url("$path?key=$SECRET").toString()
+    // Inside a folder, as a media link must be for the player to guard what it reads.
+    private fun link(path: String) = server.url("/media$path?key=$SECRET").toString()
 
     private fun file(bytes: ByteArray) = MockResponse.Builder().body(Buffer().write(bytes)).build()
 
-    private fun waitUntil(condition: () -> Boolean) = waitUntil(player, condition)
+    private fun waitUntil(condition: () -> Boolean) = waitUntil(player, condition = condition)
+}
+
+// What the HLS fixture's server was asked, and how it answers, as each test sets it.
+private class HlsAnswers {
+    val asked = mutableListOf<RecordedRequest>()
+    val seg000AskedAt = mutableListOf<Long>()
+    var seg000BusyOnce = false
+    var segOutside = false
+    var missingSegment: String? = null
 }
