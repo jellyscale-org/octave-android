@@ -52,6 +52,16 @@ class SettledTest {
         assertTrue("$settled", (settled as Settled.Unsettled).why.startsWith("UNSETTLED focus"))
     }
 
+    // A field's rose caret blinks inside its ring, which has stopped moving.
+    @Test
+    fun aRingWithACaretBlinkingInsideSettles() {
+        val caret = PixelBox(lifted.left + 40, lifted.centerY - 20, lifted.left + 42, lifted.centerY + 20)
+
+        val settled = settle(listOf(ring(lifted, caret), ring(lifted), ring(lifted, caret), ring(lifted)))
+
+        assertTrue("$settled", settled is Settled.Shown)
+    }
+
     @Test
     fun aFailedCaptureIsTakenAgain() {
         val settled = settle(listOf(null, ring(lifted), null, ring(lifted)))
@@ -71,7 +81,7 @@ class SettledTest {
         val untaken = ArrayDeque(captures)
         return settledCapture(
             capture = { untaken.removeFirst() },
-            agree = { earlier, next -> earlier.sameRoseAs(next, area, ::isRose) },
+            agree = { earlier, next -> earlier.roseBox(area, ::isRose) == next.roseBox(area, ::isRose) },
             release = {},
             elapsed = { clock },
             pause = { clock += step },
@@ -80,12 +90,15 @@ class SettledTest {
 
     private fun isRose(pixel: Int) = pixel == ROSE
 
-    private fun ring(box: PixelBox): Pixels {
+    private fun ring(box: PixelBox, filled: PixelBox? = null): Pixels {
         val argb = IntArray(WIDTH * HEIGHT) { GROUND }
         for (line in box.top..box.bottom) for (column in box.left..box.right) {
             val onEdge = column < box.left + STROKE || column > box.right - STROKE ||
                 line < box.top + STROKE || line > box.bottom - STROKE
             if (onEdge) argb[line * WIDTH + column] = ROSE
+        }
+        if (filled != null) {
+            for (line in filled.top..filled.bottom) for (column in filled.left..filled.right) argb[line * WIDTH + column] = ROSE
         }
         return Pixels(WIDTH, HEIGHT, argb)
     }

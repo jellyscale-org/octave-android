@@ -47,9 +47,12 @@ private fun unsettledWhy(last: Any?, at: Int): String {
     return "UNSETTLED focus: the ring was still changing $at ms after focus settled"
 }
 
-// Whether two screens draw rose on the same pixels inside `area`: what the ring's place and lift show.
-internal fun Pixels.sameRoseAs(other: Pixels, area: PixelBox, isRose: (Int) -> Boolean): Boolean {
-    val columns = maxOf(area.left, 0)..minOf(area.right, width - 1, other.width - 1)
-    val lines = maxOf(area.top, 0)..minOf(area.bottom, height - 1, other.height - 1)
-    return lines.all { line -> columns.all { column -> isRose(this[column, line]) == isRose(other[column, line]) } }
+// The box the rose takes inside `area`, or null where none is drawn: where a ring is and how far it has lifted. A
+// rose caret blinking inside a field's ring leaves it as it is.
+internal fun Pixels.roseBox(area: PixelBox, isRose: (Int) -> Boolean): PixelBox? {
+    val columns = maxOf(area.left, 0)..minOf(area.right, width - 1)
+    val lines = maxOf(area.top, 0)..minOf(area.bottom, height - 1)
+    val rose = lines.flatMap { line -> columns.filter { column -> isRose(this[column, line]) }.map { it to line } }
+    if (rose.isEmpty()) return null
+    return PixelBox(rose.minOf { it.first }, rose.minOf { it.second }, rose.maxOf { it.first }, rose.maxOf { it.second })
 }
