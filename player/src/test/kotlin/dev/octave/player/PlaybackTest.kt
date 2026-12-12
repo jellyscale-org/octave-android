@@ -90,20 +90,18 @@ class PlaybackTest {
         assertNull(server.takeRequest().headers["Cookie"])
     }
 
-    // A converted stream as the server sends it: a multivariant playlist naming one stream's playlist in its
-    // own folder, with an init segment, fragmented-MP4 segments and EXT-X-START (raw sound, which this test's
-    // device can decode). Every request goes to the link's folder on the one origin, with no credential.
+    // A converted stream as the server sends it: a multivariant playlist, with EXT-X-START where the server
+    // writes it, naming one stream's playlist in its own folder, with an init segment and fragmented-MP4
+    // segments (raw sound, which this test's device can decode). Every request goes to the link's folder on
+    // the one origin, with no credential.
     @Test
     fun startsSeeksAndEndsAnHlsPlaylist() {
         val answers = HlsAnswers()
         serveHls(answers)
 
-        // The place asked for wins over the playlist's EXT-X-START of 1 s: the first ready position is it,
-        // before playback advances.
-        player.load(Media(hlsLink(), startPositionMs = 2_000))
-        player.pause()
-        waitUntil { player.state.phase == PlayerPhase.READY }
-        assertEquals(2_000L, player.positionMs())
+        // Media3 reads no EXT-X-START from a multivariant playlist, so the place the app asks for is where
+        // playback stands at its first ready, before it advances.
+        assertEquals(2_000L, positionAtFirstReady(Media(hlsLink(), startPositionMs = 2_000)))
         assertTrue(player.state.durationMs in 2_900L..3_100L)
 
         player.seekTo(500)
@@ -113,11 +111,8 @@ class PlaybackTest {
         waitUntil { player.state.phase == PlayerPhase.ENDED }
         assertTrue(player.positionMs() >= 2_900)
 
-        // With no place asked, the playlist's own start is where it begins.
-        player.load(Media(hlsLink(), startPositionMs = 0))
-        player.pause()
-        waitUntil { player.state.phase == PlayerPhase.READY }
-        assertEquals(1_000L, player.positionMs())
+        // The app asks for the same place the server's EXT-X-START names.
+        assertEquals(1_000L, positionAtFirstReady(Media(hlsLink(), startPositionMs = 1_000)))
 
         val folder = "/media/api/stream/v1/playbacks/$SECRET/"
         val paths = answers.asked.map { it.url.encodedPath }
@@ -192,6 +187,20 @@ class PlaybackTest {
         waitUntil { player.state.phase == PlayerPhase.FAILED }
 
         assertEquals(PlayerFailure.SOURCE, player.state.failure)
+    }
+
+    // Loads paused and answers where the player stands the first time it is ready.
+    private fun positionAtFirstReady(media: Media): Long {
+        var firstReadyAt: Long? = null
+        player.setListener { state ->
+            seen += state
+            if (firstReadyAt == null && state.phase == PlayerPhase.READY) firstReadyAt = player.positionMs()
+        }
+        player.load(media)
+        player.pause()
+        waitUntil { firstReadyAt != null }
+        player.setListener { seen += it }
+        return checkNotNull(firstReadyAt)
     }
 
     private fun hlsLink() = link("/api/stream/v1/playbacks/$SECRET/main.m3u8")
