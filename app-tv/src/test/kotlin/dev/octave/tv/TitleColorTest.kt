@@ -44,6 +44,9 @@ private const val SALTMARSH_POSTER = "p-saltmarsh.webp"
 // A second of frames: past the page showing after Select, and past a color's crossfade.
 private const val FRAMES_WATCHED = 60
 
+// Ten seconds of frames: until a color worked out off the main thread has come in, under load.
+private const val MAX_FRAMES = 600
+
 // The app's own sample pictures are told apart from a server's by no server at all.
 private const val APP_PICTURES = ""
 
@@ -100,10 +103,10 @@ class TitleColorTest {
     @Test
     fun aColorThatArrivesAfterThePageOpensComesInOnce() {
         compose.onNineWintersNorthsCard()
-        compose.waitForIdle()
+        awaitKeptPosterColor()
         KeptColours.forgetAll()
 
-        val shown = colorsInFramesAfter(KEYCODE_DPAD_CENTER)
+        val shown = colorsInFramesUntilSettled(KEYCODE_DPAD_CENTER)
 
         val shares = shown.map { it.share }
         assertEquals(ShownColor(TitleColour.Neutral, 0f), shown.first())
@@ -117,10 +120,10 @@ class TitleColorTest {
     fun withReducedMotionAColorComesInAtOnce() {
         setAnimatorDurationScale(0f)
         compose.onNineWintersNorthsCard()
-        compose.waitForIdle()
+        awaitKeptPosterColor()
         KeptColours.forgetAll()
 
-        val shares = colorsInFramesAfter(KEYCODE_DPAD_CENTER).map { it.share }.distinct()
+        val shares = colorsInFramesUntilSettled(KEYCODE_DPAD_CENTER).map { it.share }.distinct()
 
         assertEquals(listOf(0f, 1f), shares)
     }
@@ -177,6 +180,34 @@ class TitleColorTest {
 
     // The color in the first frame the page shows after a press.
     private fun colorInFirstFrameAfter(key: Int): ShownColor? = colorsInFramesAfter(key).firstOrNull()
+
+    // The card's poster color, worked out off the main thread: wait until that work is done, so forgetting it
+    // afterwards leaves nothing in flight to keep it again before the page opens.
+    private fun awaitKeptPosterColor() {
+        compose.waitUntil(timeoutMillis = 5_000) { KeptColours.kept(APP_PICTURES, NINE_WINTERS_POSTER) != null }
+    }
+
+    // The color in each frame after a press until it settles whole, with the clock stopped. The poster's color
+    // is worked out off the main thread, so a fixed count of frames can end before it arrives under load.
+    private fun colorsInFramesUntilSettled(key: Int): List<ShownColor> {
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        compose.runOnUiThread {
+            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key))
+            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key))
+        }
+        val shown = mutableListOf<ShownColor>()
+        var frames = 0
+        while (frames < MAX_FRAMES) {
+            ShadowLooper.idleMainLooper()
+            compose.mainClock.advanceTimeByFrame()
+            pageColorIfShown()?.let { shown += it }
+            if (shown.lastOrNull()?.share == 1f) break
+            frames++
+        }
+        compose.mainClock.autoAdvance = true
+        return shown
+    }
 
     // The color in each frame the page shows after a press, with the clock stopped, for a second of frames.
     private fun colorsInFramesAfter(key: Int): List<ShownColor> {
