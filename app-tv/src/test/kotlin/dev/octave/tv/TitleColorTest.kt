@@ -188,10 +188,11 @@ class TitleColorTest {
         compose.waitUntil(timeoutMillis = 5_000) { KeptColours.kept(APP_PICTURES, NINE_WINTERS_POSTER) != null }
     }
 
-    // The color in each frame after a press until it settles whole and stays settled for a further second of
-    // frames, with the clock stopped. The poster's color is worked out off the main thread, so the wait for it
-    // is a real-time deadline, not a frame count: frames here cost no real time, and decoding can take longer
-    // than any count of them under load.
+    // The color in each frame after a press until it settles whole, then in a full second of frames after, each with
+    // the page's own color whole, with the clock stopped. The poster's color is worked out off the main thread, so
+    // the wait for it to settle is a real-time deadline, not a frame count: frames here cost no real time, and
+    // decoding can take longer than any count of them under load. A frame without the color, or one not whole,
+    // starts the second again; failing to see it within the deadline fails the test.
     private fun colorsInFramesUntilSettled(key: Int): List<ShownColor> {
         compose.waitForIdle()
         compose.mainClock.autoAdvance = false
@@ -202,13 +203,20 @@ class TitleColorTest {
         val deadline = System.nanoTime() + Duration.ofSeconds(SETTLE_WAIT_SECONDS).toNanos()
         val shown = mutableListOf<ShownColor>()
         var settledFrames = 0
-        while (System.nanoTime() < deadline && settledFrames <= FRAMES_WATCHED) {
-            ShadowLooper.idleMainLooper()
-            compose.mainClock.advanceTimeByFrame()
-            pageColorIfShown()?.let { shown += it }
-            settledFrames = if (shown.lastOrNull()?.share == 1f) settledFrames + 1 else 0
+        try {
+            while (settledFrames <= FRAMES_WATCHED) {
+                if (settledFrames == 0) {
+                    assertTrue("never settled for a second: ${shown.map { it.share }}", System.nanoTime() < deadline)
+                }
+                ShadowLooper.idleMainLooper()
+                compose.mainClock.advanceTimeByFrame()
+                val color = pageColorIfShown()
+                color?.let { shown += it }
+                settledFrames = if (color?.share == 1f) settledFrames + 1 else 0
+            }
+        } finally {
+            compose.mainClock.autoAdvance = true
         }
-        compose.mainClock.autoAdvance = true
         return shown
     }
 
