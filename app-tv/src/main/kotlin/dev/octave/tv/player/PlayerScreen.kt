@@ -206,7 +206,7 @@ private fun PlayerLifecycle(
         player.showSubtitles(subtitles)
         val startMs = if (first) link.startMs else request.positionMs ?: link.startMs
         player.load(Media(link.url, startPositionMs = startMs))
-        controls.opened(player, returning = request.returning || (first && link.startPaused))
+        controls.opened(player, link.url, returning = request.returning || (first && link.startPaused))
         onStopOrDispose {
             request.positionMs = player.positionMs()
             controls.player = null
