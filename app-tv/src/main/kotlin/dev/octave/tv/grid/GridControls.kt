@@ -92,8 +92,14 @@ internal fun FilterLine(grid: GridState, modifier: Modifier = Modifier) {
             CountAndSort(grid, Modifier.fillMaxWidth().padding(top = Tokens.sysSpaceS.tvDp), Arrangement.End)
         } else {
             // The filters keep the width the count and Sort leave them; the line ends on the grid's right edge.
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { QuickFilters(grid) }
+            // Space between, not a weighted box: the count and Sort are measured at their own width, so Sort's
+            // reported bounds are the pill drawn.
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                QuickFilters(grid)
                 CountAndSort(grid)
             }
         }

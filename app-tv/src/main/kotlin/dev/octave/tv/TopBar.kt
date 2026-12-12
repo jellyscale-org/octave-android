@@ -109,18 +109,13 @@ fun TopBar(
     val room = if (large) Tokens.sysLargeTextControl else Tokens.sysSizeControl
     val avatarCanvas = if (large) Tokens.sysLargeTextAvatar else Tokens.sysSizeAvatar
     val avatar = avatarCanvas.tvDp
-    // The avatar's target is at least the minimum, centred on the avatar's slot, so it overflows that slot by
-    // half the difference each side. Both the top and the end take the lifted ring's reach plus that overflow,
-    // so the lifted avatar and its whole ring stay inside the safe area.
-    val ringReach = liftedRingReach(avatarCanvas, BUTTON_LIFT)
-    val overflow = (maxOf(avatarCanvas, Tokens.sysSizeTargetMin) - avatarCanvas) / 2
     Row(
         modifier
             .fillMaxWidth()
             .padding(
                 start = Tokens.sysSpaceInsetX.tvDp - TAB_PADDING_X,
-                top = ringReach.tvDp,
-                end = Tokens.sysSpaceInsetX.tvDp + (ringReach + overflow).tvDp,
+                top = accountTopRoom(avatarCanvas),
+                end = Tokens.sysSpaceInsetX.tvDp + accountEndRoom(avatarCanvas).tvDp,
             )
             .heightIn(min = room.tvDp)
             .onFocusChanged { state.hasFocus = it.hasFocus }
@@ -187,6 +182,23 @@ private fun TopBarTab(label: String, current: Boolean, modifier: Modifier, onCli
         OctaveText(label, OctaveType.label, color = color)
     }
 }
+
+// The avatar's target is at least the minimum, centred on the avatar's slot, so it overflows that slot by
+// half the difference each side. The bar's top takes the lifted ring's reach past the target's top, and its
+// end the reach plus that overflow, so the lifted avatar and its whole ring stay inside the safe area.
+private fun avatarOverflow(avatarCanvas: Int) = (maxOf(avatarCanvas, Tokens.sysSizeTargetMin) - avatarCanvas) / 2
+
+private fun accountEndRoom(avatarCanvas: Int) =
+    liftedRingReach(avatarCanvas, BUTTON_LIFT) + avatarOverflow(avatarCanvas)
+
+@Composable
+internal fun accountTopRoom(): Dp {
+    val avatarCanvas = if (isLargeText()) Tokens.sysLargeTextAvatar else Tokens.sysSizeAvatar
+    return (liftedRingReach(avatarCanvas, BUTTON_LIFT) - avatarOverflow(avatarCanvas)).tvDp
+}
+
+private fun accountTopRoom(avatarCanvas: Int): Dp =
+    (liftedRingReach(avatarCanvas, BUTTON_LIFT) - avatarOverflow(avatarCanvas)).tvDp
 
 // The avatar is drawn at its own size inside a larger target, which reaches into the margin.
 // shortcut: Select opens Settings, the account menu's one entry the TV can offer yet; the menu (profile-menu.md) comes
