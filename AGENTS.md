@@ -131,7 +131,7 @@ Octave for Android is the Android TV and Android phone app for jellyscale, built
 - Hold every gate in this section from the first build.
 - Keep text contrast at 4.5:1, and at 3:1 for large text and for focus rings, progress and borders that carry meaning.
 - Name every control; run a screen-reader pass each release; honor reduced-motion and caption settings; flash at most three times a second.
-- Report playback to the server every 10 s (±2) playing and every 30 s (±5) paused; never leave a gap over 45 s with the app in front.
+- Report playback to the server at least every `reportEveryMs` from the Play answer, playing and paused alike; never leave a gap over 45 s with the app in front.
 - Show "Unknown" in the info sheet for any fact the engine did not report; show HDR only when the display reports it.
 - Never crash or blank the screen on an unknown reason, action or field from the server; show the general message.
 - Make touch targets at least 48 dp.
