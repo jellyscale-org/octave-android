@@ -1,5 +1,6 @@
 package dev.octave.tv.home
 
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Box
@@ -18,7 +19,8 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.ui.Modifier
@@ -109,6 +111,7 @@ private fun HomePage(
 ) {
     val large = isLargeText()
     val reducedMotion by rememberUpdatedState(isReducedMotion())
+    home.reducedMotion = reducedMotion
     home.measures = with(LocalDensity.current) {
         PageMeasures(
             Tokens.sysSpaceInsetY.tvDp.roundToPx(),
@@ -120,23 +123,29 @@ private fun HomePage(
 
     // Opening focus: Resume, or with nothing to continue the first row's first card.
     LaunchedEffect(home) { home.focusTopRow() }
-    // After a move between rows the page glides to its place; where what is drawn changes height, it is put back
-    // there at once, wherever a move under way was heading.
-    LaunchedEffect(home) {
+    // After a move between rows the page glides to its place, following it there if what is drawn changes height on
+    // the way; with reduced motion it jumps. Otherwise, where what is drawn changes height, it is put back there at
+    // once.
+    val tokens = OctaveTokens
+    val glideMillis = tokens.sysMotionDurationEnter
+    val easing = remember(tokens.sysMotionEasingEnter) {
+        tokens.sysMotionEasingEnter.let { CubicBezierEasing(it[0], it[1], it[2], it[3]) }
+    }
+    LaunchedEffect(home, glideMillis, easing) {
         var moves = home.rowMoves
-        snapshotFlow { home.rowMoves to home.pagePlace() }.collectLatest { (rowMoves, place) ->
+        var glide: Job? = null
+        snapshotFlow { home.rowMoves to home.pagePlace() }.collect { (rowMoves, place) ->
             val moved = rowMoves != moves
             moves = rowMoves
+            if (moved && !reducedMotion) {
+                glide?.cancel()
+                glide = launch { home.glideToPlace(glideMillis, easing) }
+                return@collect
+            }
+            if (glide?.isActive == true) return@collect
             // A jump waits for the next layout: forcing one here would lay a row out before it is composed in its
             // new layout, and lose the place that row asks for.
-            if (!moved || reducedMotion) {
-                home.list.requestScrollToItem(place.first, place.second)
-                return@collectLatest
-            }
-            // A glide works out how far to go from the list as last laid out: it waits for the jump `showRow` may
-            // have asked for to be laid out.
-            withFrameNanos {}
-            home.list.animateScrollToItem(place.first, place.second)
+            home.list.requestScrollToItem(place.first, place.second)
         }
     }
 
@@ -173,7 +182,8 @@ private fun HomeList(
                 val size = if (isLast) Modifier.fillParentMaxHeight() else Modifier
                 val apart = if (first) Modifier else Modifier.padding(top = Tokens.sysSpaceM.tvDp)
                 val headingPlace = if (first) Modifier.capLineBelow(firstGap, OctaveType.subheading) else Modifier
-                val captioned = remember(home) { { rowIndex <= home.topRow } }
+                // A row keeping the ring keeps its captions, and at large text its large cards, until it lets go.
+                val captioned = remember(home) { { rowIndex <= home.topRow || home.ringKept == rowIndex } }
                 // Down from the lead goes to the first row even before the page has moved to it.
                 if (first) {
                     KeepComposed()
@@ -202,6 +212,7 @@ private fun HomeList(
                         modifier = measured,
                         headingPlace = headingPlace,
                         countsMore = home.lead != null && isContinueWatching(rowState.row),
+                        ring = remember(home) { RowRing(home, rowIndex) },
                     )
                 }
             }
