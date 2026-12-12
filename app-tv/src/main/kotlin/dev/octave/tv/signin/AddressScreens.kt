@@ -5,12 +5,18 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,71 +50,82 @@ import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
 import dev.octave.tv.ui.theme.cornerShape
 import dev.octave.tv.ui.theme.focusRing
+import dev.octave.tv.ui.theme.isLargeText
 import dev.octave.tv.ui.theme.tvDp
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 
-private val FIELD_WIDTH = 640.tvDp
+// The sizes the approved TV sign-in frame draws, in canvas pixels, where no token holds them: one column from
+// x 120, its question 286 down the canvas, and a field 760 by 88.
+private val COLUMN_LEFT = (Tokens.sysSpaceInsetX + Tokens.sysSpaceM).tvDp
+private val COLUMN_TOP = 286.tvDp
+
+// At larger text the column starts higher, as the approved TV reflow boards do, so the ring round the last button
+// still clears the safe foot.
+private val LARGE_TEXT_TOP = Tokens.sysSpace2xl.tvDp
+private val COLUMN_WIDTH = 900.tvDp
+private val FIELD_WIDTH = 760.tvDp
 private val FIELD_HEIGHT = 88.tvDp
-private val FIELD_GAP = 36.tvDp
+private val FIELD_CORNER = OctaveCorners.poster
+private val FIELD_PADDING = 28.tvDp
+private val LABEL_GAP = 56.tvDp
+private val LINE_GAP = 16.tvDp
+private val BUTTON_GAP = 48.tvDp
+private val BUTTONS_APART = 32.tvDp
+private val BUTTON_MIN_WIDTH = 300.tvDp
 
 // The field's words: 32 canvas pixels, between the body and the lead.
 private val FIELD_TEXT = OctaveType.body.copy(fontSize = 16.sp)
 private val SELECT_KEYS = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
 
-// "Where is your server?": the field has focus; Select on it opens the system keyboard,
-// whose own action key continues; Down reaches Continue. A refused address is said under the field, which keeps focus.
+// "Where is your server?": one column on the neutral ground, the field with focus; Select on it opens the system
+// keyboard, whose own action key continues; Down reaches Continue. A refused address is said under the field, which
+// keeps focus.
 @Composable
 internal fun AddressStep(model: SignInModel, step: Step.Address, opening: FocusRequester) {
     val continueButton = remember { FocusRequester() }
-    Panes(
-        left = { Question(sharedWords(SharedR.string.sign_in_where_is_server)) },
-        right = {
-            Column(verticalArrangement = Arrangement.spacedBy(FIELD_GAP)) {
-                AddressField(model, problemWords(step.problem), opening, continueButton)
-                ButtonStack(FIELD_WIDTH) {
-                    SignInButton(
-                        sharedWords(SharedR.string.action_continue),
-                        continueButton,
-                        ButtonLook.Primary,
-                        Stacked,
-                        onClick = model::submit,
-                    )
-                }
-            }
-        },
-    )
+    Ground {
+        Question(sharedWords(SharedR.string.sign_in_where_is_server))
+        Line(sharedWords(SharedR.string.sign_in_where_is_server_body))
+        AddressField(model, problemWords(step.problem), opening, continueButton)
+        Box(Modifier.padding(top = BUTTON_GAP)) {
+            SignInButton(
+                sharedWords(SharedR.string.action_continue),
+                continueButton,
+                ButtonLook.Primary,
+                Modifier.widthIn(min = BUTTON_MIN_WIDTH),
+                roomForLift = false,
+                onClick = model::submit,
+            )
+        }
+    }
 }
 
 // "Connecting to media.example.com…": the address as typed, and a Continue that can't be pressed.
 @Composable
 internal fun ConnectingStep(step: Step.Connecting, opening: FocusRequester) {
-    Panes(
-        left = {
-            Question(sharedWords(SharedR.string.sign_in_where_is_server))
-            Body(sharedWords(SharedR.string.state_connecting, "address" to step.server.shown), Modifier.announced())
-        },
-        right = {
-            Column(verticalArrangement = Arrangement.spacedBy(FIELD_GAP)) {
-                Column {
-                    FieldLabel()
-                    Box(Modifier.fieldLook(focused = false, refused = false), contentAlignment = Alignment.CenterStart) {
-                        OctaveText(step.server.shown, FIELD_TEXT, maxLines = 1)
-                    }
-                    FieldHint()
-                }
-                ButtonStack(FIELD_WIDTH) {
-                    SignInButton(
-                        sharedWords(SharedR.string.state_connecting_short),
-                        opening,
-                        ButtonLook.Busy,
-                        Stacked,
-                        onClick = {},
-                    )
-                }
-            }
-        },
-    )
+    Ground {
+        Question(sharedWords(SharedR.string.sign_in_where_is_server))
+        Line(
+            sharedWords(SharedR.string.state_connecting, "address" to step.server.shown),
+            Modifier.announced(),
+        )
+        Column(Modifier.padding(top = LABEL_GAP)) {
+            FieldLabel()
+            AddressShown(step.server.shown)
+            FieldHint()
+        }
+        Box(Modifier.padding(top = BUTTON_GAP)) {
+            SignInButton(
+                sharedWords(SharedR.string.state_connecting_short),
+                opening,
+                ButtonLook.Busy,
+                Modifier.widthIn(min = BUTTON_MIN_WIDTH),
+                roomForLift = false,
+                onClick = {},
+            )
+        }
+    }
 }
 
 // No answer: Try again has focus; Octave asks again every 15 seconds while this shows.
@@ -160,30 +177,61 @@ private fun retryWords(secondsLeft: Int): String {
 @Composable
 internal fun PlainWarningStep(model: SignInModel, step: Step.PlainWarning, opening: FocusRequester) {
     val carryOn = remember { FocusRequester() }
-    Panes(
-        left = {
-            Question(sharedWords(SharedR.string.sign_in_plain_http_title))
-            Body(sharedWords(SharedR.string.sign_in_plain_http_body_tv))
-            Small(step.server.shown)
-        },
-        right = {
-            ButtonStack {
-                SignInButton(
-                    sharedWords(SharedR.string.action_cancel),
-                    opening,
-                    ButtonLook.Primary,
-                    Stacked,
-                    onClick = model::useAnotherServer,
-                )
-                SignInButton(
-                    sharedWords(SharedR.string.sign_in_plain_http_continue),
-                    carryOn,
-                    ButtonLook.Secondary,
-                    Stacked,
-                    onClick = model::continuePlain,
-                )
-            }
-        },
+    Ground {
+        Question(sharedWords(SharedR.string.sign_in_plain_http_title))
+        Line(sharedWords(SharedR.string.sign_in_plain_http_body_tv))
+        Small(step.server.shown)
+        Row(
+            Modifier.padding(top = BUTTON_GAP),
+            horizontalArrangement = Arrangement.spacedBy(BUTTONS_APART),
+        ) {
+            SignInButton(
+                sharedWords(SharedR.string.action_cancel),
+                opening,
+                ButtonLook.Primary,
+                Modifier.widthIn(min = BUTTON_MIN_WIDTH),
+                roomForLift = false,
+                onClick = model::useAnotherServer,
+            )
+            SignInButton(
+                sharedWords(SharedR.string.sign_in_plain_http_continue),
+                carryOn,
+                ButtonLook.Secondary,
+                Modifier.widthIn(min = BUTTON_MIN_WIDTH),
+                roomForLift = false,
+                onClick = model::continuePlain,
+            )
+        }
+    }
+}
+
+// The sign-in ground: the question, what the viewer reads, and what they can press, in one column down the canvas.
+// Larger text may run past the foot, so the column scrolls to whatever takes focus.
+@Composable
+private fun Ground(content: @Composable ColumnScope.() -> Unit) {
+    val top = if (isLargeText()) LARGE_TEXT_TOP else COLUMN_TOP
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(
+                start = COLUMN_LEFT,
+                top = top,
+                end = Tokens.sysSpaceInsetX.tvDp,
+                bottom = Tokens.sysSpaceInsetY.tvDp,
+            ),
+        content = content,
+    )
+}
+
+// The line under the question, set as body text.
+@Composable
+private fun Line(text: String, modifier: Modifier = Modifier) {
+    OctaveText(
+        text,
+        OctaveType.body,
+        modifier.padding(top = LINE_GAP).widthIn(max = COLUMN_WIDTH),
+        color = OctaveColors.textSecondary,
     )
 }
 
@@ -220,7 +268,7 @@ private fun AddressField(
         return true
     }
 
-    Column {
+    Column(Modifier.padding(top = LABEL_GAP)) {
         FieldLabel()
         BasicTextField(
             state = model.typed,
@@ -258,7 +306,15 @@ private fun AddressField(
             FieldHint()
             return@Column
         }
-        Refusal(refusal, Modifier.padding(top = 12.tvDp).width(FIELD_WIDTH))
+        Refusal(refusal, Modifier.padding(top = LINE_GAP).width(FIELD_WIDTH))
+    }
+}
+
+// The address as the field shows it while it can't be typed in.
+@Composable
+private fun AddressShown(shown: String) {
+    Box(Modifier.fieldLook(focused = false, refused = false), contentAlignment = Alignment.CenterStart) {
+        OctaveText(shown, FIELD_TEXT, maxLines = 1)
     }
 }
 
@@ -267,7 +323,7 @@ private fun FieldHint() {
     OctaveText(
         sharedWords(SharedR.string.sign_in_address_hint),
         OctaveType.meta,
-        Modifier.padding(top = 12.tvDp).width(FIELD_WIDTH),
+        Modifier.padding(top = LINE_GAP).width(FIELD_WIDTH),
         color = OctaveColors.textSecondary,
     )
 }
@@ -277,20 +333,21 @@ private fun FieldLabel() {
     OctaveText(
         sharedWords(SharedR.string.sign_in_address_label),
         OctaveType.meta.copy(fontWeight = FontWeight.SemiBold),
-        Modifier.padding(bottom = 12.tvDp),
+        Modifier.padding(bottom = LINE_GAP),
     )
 }
 
 @Composable
 private fun Modifier.fieldLook(focused: Boolean, refused: Boolean): Modifier {
     val colors = OctaveColors
-    val shape = cornerShape(OctaveCorners.small)
-    val rule = if (refused) colors.fieldRuleError else colors.fieldRule
+    val shape = cornerShape(FIELD_CORNER)
+    // The control tone, edged in the text tone at 28%: the text tone itself would read as words.
+    val rule = if (refused) colors.fieldRuleError else colors.textPrimary.copy(alpha = 0.28f)
     return this
         .width(FIELD_WIDTH)
         .heightIn(min = FIELD_HEIGHT)
-        .focusRing(focused, colors.focusRing)
-        .background(colors.fieldFill, shape)
+        .focusRing(focused, colors.focusRing, corner = FIELD_CORNER)
+        .background(colors.surfaceControl, shape)
         .border(2.tvDp, rule, shape)
-        .padding(horizontal = Tokens.sysSpaceM.tvDp)
+        .padding(horizontal = FIELD_PADDING)
 }

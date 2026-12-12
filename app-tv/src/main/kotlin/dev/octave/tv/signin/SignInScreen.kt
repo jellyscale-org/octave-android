@@ -68,7 +68,7 @@ private fun SignInScreen(model: SignInModel, gate: KeyGate, onBack: (() -> Unit)
             .fillMaxSize()
             .background(OctaveColors.ground),
     ) {
-        Wordmark()
+        GroundWordmark()
         when (val step = model.step) {
             Step.Opening -> Unit
             is Step.Address -> AddressStep(model, step, opening)

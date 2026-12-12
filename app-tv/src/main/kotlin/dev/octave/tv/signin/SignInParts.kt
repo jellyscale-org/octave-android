@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -67,6 +68,29 @@ private val BUTTON_PADDING_X = 36.tvDp
 private val QUIET_PADDING_X = 20.tvDp
 internal val STACK_GAP = 16.tvDp
 internal val BUTTON_STACK_WIDTH = 560.tvDp
+
+// The wordmark, set very large and faint off the screen's bottom right: a screen with no title has this as its only
+// decoration, and it never sits under a word.
+@Composable
+internal fun BoxScope.GroundWordmark() {
+    Image(
+        painterResource(SharedR.drawable.wordmark),
+        contentDescription = null,
+        modifier = Modifier
+            .align(Alignment.BottomEnd)
+            .offset(GROUND_WORDMARK_HANG_X.tvDp, GROUND_WORDMARK_HANG_Y.tvDp)
+            .size(GROUND_WORDMARK_WIDTH.tvDp, GROUND_WORDMARK_HEIGHT.tvDp)
+            .alpha(GROUND_WORDMARK_OPACITY),
+        colorFilter = ColorFilter.tint(OctaveColors.textPrimary),
+    )
+}
+
+// How the frames draw it, in canvas pixels: 1240 by 304, bleeding off the corner.
+private val GROUND_WORDMARK_WIDTH = 1240
+private val GROUND_WORDMARK_HEIGHT = 304
+private val GROUND_WORDMARK_HANG_X = 110
+private val GROUND_WORDMARK_HANG_Y = 78
+private const val GROUND_WORDMARK_OPACITY = 0.07f
 
 // The wordmark, at the top left inside the safe area.
 @Composable
@@ -118,16 +142,18 @@ internal fun Panes(left: @Composable ColumnScope.() -> Unit, right: @Composable 
     }
 }
 
-// The question or outcome, set large; read first and as a heading.
+// The question or outcome, set as a page heading: 64 px Geist SemiBold, never the serif a title takes. Read first
+// and as a heading.
 @Composable
 internal fun Question(text: String, modifier: Modifier = Modifier, live: Boolean = false) {
     OctaveText(
         text,
-        OctaveType.title,
+        OctaveType.heading.copy(fontWeight = FontWeight.SemiBold),
         modifier.semantics {
             heading()
             if (live) liveRegion = LiveRegionMode.Polite
         },
+        color = OctaveColors.textDisplay,
     )
 }
 
@@ -169,12 +195,15 @@ internal enum class ButtonLook { Primary, Secondary, Busy, Quiet }
 
 // A pill-shaped button as the frames draw it: the primary filled in the words' colour, the others on the control
 // tone, the quiet one underlined on the ground; a busy one can take focus but does nothing. Focus is the ring outside.
+// `roomForLift` is for a button standing on the safe area's edge, where its lifted ring needs room at its start; a
+// button further in takes none, so its words line up with what is above it.
 @Composable
 internal fun SignInButton(
     label: String,
     requester: FocusRequester,
     look: ButtonLook,
     modifier: Modifier = Modifier,
+    roomForLift: Boolean = true,
     onClick: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -198,9 +227,7 @@ internal fun SignInButton(
     )
     Box(
         modifier
-            // Room at the start for the lifted ring, by the measured width: a button at the safe area's edge
-            // keeps its lifted shape and whole ring inside it.
-            .liftRoom()
+            .then(if (roomForLift) Modifier.liftRoom() else Modifier)
             .heightIn(min = height.tvDp)
             .focusRequester(requester)
             .onFocusChanged { focused = it.isFocused }
@@ -215,7 +242,7 @@ internal fun SignInButton(
             .focusRing(focused, colors.focusRing, corner = height.tvDp)
             .background(fill, pill)
             .padding(horizontal = padding),
-        contentAlignment = Alignment.CenterStart,
+        contentAlignment = Alignment.Center,
     ) {
         OctaveText(label, style, color = words)
     }
