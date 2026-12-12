@@ -70,13 +70,17 @@ internal class Remote(private val automation: UiAutomation) {
     // drawn once the page has glided to it. So no ring is let through only within the key's first 200 ms; past
     // that, reads repeat while `ringDrawn` finds a ring on the screen at each one, until the tree reports focus.
     fun focusRightAfterKey(pressedAt: Long, ringDrawn: () -> Boolean): AfterKey<Focused> {
+        var reads = 0
         val result = focusAfterKey(
-            read = { focusNow()?.takeIf { it.visible } },
+            read = {
+                reads++
+                focusNow()?.takeIf { it.visible }
+            },
             ringDrawn = ringDrawn,
             elapsed = { (SystemClock.uptimeMillis() - pressedAt).toInt() },
             pause = { SystemClock.sleep(TREE_AGAIN_MILLIS) },
         )
-        if (result is AfterKey.Found && result.waitedMillis > 0) {
+        if (result is AfterKey.Found && reads > 1) {
             Log.i("FocusTest", "focus came back to the tree ${result.waitedMillis} ms after the key: ${result.focused.label}")
         }
         return result
