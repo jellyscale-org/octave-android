@@ -71,7 +71,8 @@ sealed interface PlaybackState {
 }
 
 // The link is a path on the server's own address, inside one playback's folder; anything else is never played.
-private val streamPath = Regex("""^/api/stream/[A-Za-z0-9]+/playbacks/[A-Za-z0-9_-]{43}/film\.[A-Za-z0-9]+$""")
+// A file delivery names the film file; an hls delivery names the multivariant playlist.
+private val streamPath = Regex("""^/api/stream/[A-Za-z0-9]+/playbacks/[A-Za-z0-9_-]{43}/(film\.[A-Za-z0-9]+|main\.m3u8)$""")
 
 internal fun mediaLinkOf(link: String, server: ServerAddress): MediaLink? {
     val address = server.url
@@ -84,8 +85,9 @@ internal fun mediaLinkOf(link: String, server: ServerAddress): MediaLink? {
     return MediaLink(resolved.toString())
 }
 
-// The player counts from the file's start, so the version's clock is the file's start plus the player's position.
-// Unverified for a file whose clock does not start at 0: no such file has been played on Android yet.
+// The player's zero sits at the file's start for a file, and at streamStartMs for hls (the contract's clock
+// fields); a start before that zero is the player's position 0. Unverified for a file whose clock does not start
+// at 0: no such file has been played on Android yet.
 internal fun startedPlayback(playback: Playback, link: MediaLink) = StartedPlayback(
     titleId = playback.titleId,
     versionId = playback.versionId,
@@ -96,5 +98,9 @@ internal fun startedPlayback(playback: Playback, link: MediaLink) = StartedPlayb
     lengthMs = playback.lengthMs.toLong(),
     mimeType = playback.mimeType,
     link = link,
-    playerStartMs = maxOf(0L, playback.startMs.toLong() - playback.fileStartMs),
+    playerStartMs = maxOf(0L, playback.startMs.toLong() - playerZeroMs(playback)),
 )
+
+// Where the player's position 0 sits on the version's clock.
+internal fun playerZeroMs(playback: Playback): Long =
+    if (playback.delivery == "hls") playback.streamStartMs?.toLong() ?: 0L else playback.fileStartMs.toLong()

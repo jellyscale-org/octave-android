@@ -142,8 +142,15 @@ class PlaybackSession(
 
     private fun play(playback: Playback, paused: Boolean) {
         val link = mediaLinkOf(playback.link, server)
-        // This library plays only a whole file, so any other delivery is one it can't take.
-        if (link == null || playback.delivery != "file") {
+        // A file delivery's link names the film file; an hls delivery's names the playlist. Any other
+        // delivery, or a link of the wrong kind for its delivery, is one this library can't take.
+        val fileName = link?.url?.substringAfterLast('/')
+        val kindMatches = when (playback.delivery) {
+            "file" -> fileName != null && fileName.startsWith("film.")
+            "hls" -> fileName == "main.m3u8"
+            else -> false
+        }
+        if (link == null || !kindMatches) {
             calls.delete(endPath(playback.id))
             return show(PlaybackState.Failed)
         }
@@ -192,7 +199,8 @@ class PlaybackSession(
 
     private fun note(playback: Playback, point: PlayerPoint) {
         val playerMs = point.positionMs ?: return
-        positionMs = playback.fileStartMs + playerMs
+        // The version's clock is the player's zero plus the player's position.
+        positionMs = playerZeroMs(playback) + playerMs
     }
 
     private fun show(state: PlaybackState) {

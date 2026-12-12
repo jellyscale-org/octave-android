@@ -1,8 +1,10 @@
 package dev.octave.player
 
 import android.net.Uri
+import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
 import okhttp3.Authenticator
 import okhttp3.Cookie
 import okhttp3.CookieJar
@@ -78,6 +80,41 @@ class PlaybackTest {
         assertNull(ready.pictureAspectRatio)
         assertTrue(player.positionMs() >= 2_000)
         assertNull(server.takeRequest().headers["Cookie"])
+    }
+
+    // A converted stream as the server sends it: a multivariant playlist naming one stream's playlist in its
+    // own folder, whose segments sit beside it (raw sound, which this test's device can decode). Every request
+    // goes to the one origin, with no credential or cookie.
+    @Test
+    fun playsAnHlsPlaylistFromItsStartPosition() {
+        val asked = mutableListOf<RecordedRequest>()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                asked += request
+                val path = request.url.encodedPath
+                val resource = when {
+                    path.endsWith("/main.m3u8") -> "/hls/main.m3u8"
+                    path.endsWith("/stream/index.m3u8") -> "/hls/stream/index.m3u8"
+                    path.contains("/stream/seg") -> "/hls/stream/${path.substringAfterLast('/')}"
+                    else -> return MockResponse.Builder().code(404).build()
+                }
+                val bytes = javaClass.getResourceAsStream(resource)?.readBytes()
+                    ?: return MockResponse.Builder().code(404).build()
+                return MockResponse.Builder().body(Buffer().write(bytes)).build()
+            }
+        }
+
+        player.load(Media(link("/api/stream/v1/playbacks/$SECRET/main.m3u8"), startPositionMs = 2_000))
+        waitUntil { player.state.phase == PlayerPhase.ENDED }
+
+        val ready = seen.first { it.phase == PlayerPhase.READY }
+        assertTrue(ready.durationMs in 2_900L..3_100L)
+        assertTrue(player.positionMs() >= 2_000)
+        val paths = asked.map { it.url.encodedPath }
+        assertTrue(paths.any { it.endsWith("/main.m3u8") })
+        assertTrue(paths.any { it.endsWith("/stream/index.m3u8") })
+        assertTrue(paths.any { it.contains("/stream/seg") })
+        assertTrue(asked.all { it.headers["Cookie"] == null && it.headers["Authorization"] == null })
     }
 
     @Test

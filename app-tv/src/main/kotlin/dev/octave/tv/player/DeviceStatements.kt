@@ -34,7 +34,8 @@ internal data class VideoLimits(val levels: List<Int>, val maxFrameRate: Double)
 internal fun statementOf(device: DeviceCapabilities, limits: CodecLimits): DeviceStatement = DeviceStatement(
     audio = audioOf(device, limits),
     cannotPlay = emptyList(),
-    delivery = listOf("file"),
+    // The Player library plays a whole file and, through Media3's HLS module, a converted HLS stream.
+    delivery = listOf("file", "hls"),
     file = DeviceStatementFile(choosesAudio = true, containers = CONTAINERS, subtitles = SUBTITLES),
     video = videoOf(device, limits),
 )
