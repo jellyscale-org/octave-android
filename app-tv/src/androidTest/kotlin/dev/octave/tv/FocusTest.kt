@@ -401,10 +401,11 @@ class FocusTest {
     private fun settledScreenshot(focused: Focused?, expected: Expected, context: () -> String): Bitmap {
         if (focused == null || expected is Expected.Picture) return screenshot()
         val area = roseArea(focused)
+        fun roseOf(shot: Bitmap) = shot.pixels().roseBox(area, ::isPink)
         val start = SystemClock.uptimeMillis()
         val result = settledCapture(
             capture = { instrumentation.uiAutomation.takeScreenshot() },
-            agree = { earlier, next -> earlier.pixels().sameRoseAs(next.pixels(), area, ::isPink) },
+            agree = { earlier, next -> roseOf(earlier) == roseOf(next) },
             release = Bitmap::recycle,
             elapsed = { (SystemClock.uptimeMillis() - start).toInt() },
             pause = { SystemClock.sleep(SETTLE_PAUSE_MILLIS) },
