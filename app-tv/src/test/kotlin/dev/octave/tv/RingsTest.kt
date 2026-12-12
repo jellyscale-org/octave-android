@@ -59,6 +59,21 @@ class RingsTest {
         assertNotNull("an unlifted ring passed", screen.ringProblem(lifted, STROKE, SAFE, ::isRose))
     }
 
+    // The account button's avatar lifts to 1.04, which moves its ring a pixel at each edge, inside the slack.
+    @Test
+    fun aSmallControlsRingThatDidNotLiftIsNotLifted() {
+        val avatarLifted = PixelBox(103, 103, 176, 176)
+        val avatarUnlifted = PixelBox(104, 104, 175, 175)
+
+        fun problem(drawn: PixelBox) =
+            screen { outline(drawn) }.ringProblem(avatarLifted, STROKE, SAFE, ::isRose, unlifted = avatarUnlifted)
+        val still = problem(avatarUnlifted)
+        val moved = problem(avatarLifted)
+
+        assertTrue("an unlifted ring passed: $still", still?.startsWith("RING NOT LIFTED") == true)
+        assertNull(moved)
+    }
+
     @Test
     fun aRingCutByAClipIsNoRing() {
         // A scroller's clip ten pixels inside the ring's left edge.

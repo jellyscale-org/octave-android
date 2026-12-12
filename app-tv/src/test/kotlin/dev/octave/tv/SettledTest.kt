@@ -1,7 +1,6 @@
 package dev.octave.tv
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -11,11 +10,12 @@ private const val GROUND = 0xFF101010.toInt()
 private const val STROKE = 4
 private const val WIDTH = 1000
 private const val HEIGHT = 1000
+private const val LEAST = 48
 private val SAFE = PixelBox(0, 0, WIDTH - 1, HEIGHT - 1)
 
-// The focus gate judges a ring only once the screen round focus has settled: a capture caught partway through a lift
-// is taken again, a ring that settles where no lift put it still fails, a screen still changing at the limit fails,
-// and a failed capture is taken again, never skipped.
+// The focus gate judges each capture once focus has settled in the tree: a ring caught partway through its lift is
+// taken again until it ends lifted; a ring missing or clipped fails at the capture that shows it, whatever follows; a
+// ring that never lifts fails at the limit; a failed capture is taken again; and a pass past the limit fails.
 class SettledTest {
     // A 300 by 450 poster at (300, 200), lifted to 1.08 about its center: its ring's outer edge, 8 px out.
     private val unlifted = PixelBox(300, 200, 599, 649).grown(8)
@@ -23,82 +23,109 @@ class SettledTest {
     private val lifted = lift(unlifted, 1.08f)
     private val area = lifted.grown(STROKE)
 
-    // Each capture takes this long, as a screenshot and its pause do on the emulator.
+    // Each capture and its pause take this long on the emulator.
     private val step = 150
     private var clock = 0
 
     @Test
-    fun aCaptureTakenPartwayThroughALiftIsJudgedOnceSettled() {
-        val settled = settle(listOf(ring(unlifted), ring(partway), ring(lifted), ring(lifted)))
+    fun aRingCaughtPartwayThroughItsLiftPassesOnceLifted() {
+        val settled = settle(listOf(ring(unlifted), ring(partway), ring(lifted)))
 
-        assertTrue("$settled", settled is Settled.Shown)
-        assertNull((settled as Settled.Shown).capture.ringProblem(lifted, STROKE, SAFE, ::isRose))
+        assertTrue("$settled", settled is Settled.Passed)
+        assertNull((settled as Settled.Passed).capture.ringProblem(lifted, STROKE, SAFE, ::isRose))
+    }
+
+    // A busy device can show the same frame again before it draws the lift.
+    @Test
+    fun aLiftDrawnLateStillPasses() {
+        val settled = settle(listOf(ring(unlifted), ring(unlifted), ring(unlifted), ring(lifted)))
+
+        assertTrue("$settled", settled is Settled.Passed)
     }
 
     @Test
-    fun aRingThatSettlesUnliftedFails() {
-        val settled = settle(listOf(ring(unlifted), ring(unlifted)))
+    fun aRingThatNeverLiftsFailsAtTheLimit() {
+        val settled = settle(List(10) { ring(unlifted) })
 
-        assertTrue("$settled", settled is Settled.Shown)
-        val problem = (settled as Settled.Shown).capture.ringProblem(lifted, STROKE, SAFE, ::isRose)
-        assertNotNull("an unlifted ring passed", problem)
+        assertTrue("$settled", settled is Settled.Failed)
+        assertTrue("$settled", (settled as Settled.Failed).why.endsWith("still 1050 ms after focus settled"))
     }
 
     @Test
-    fun aRingStillChangingAtTheLimitFails() {
-        val settled = settle(List(10) { if (it % 2 == 0) ring(unlifted) else ring(partway) })
+    fun noRingSeenOnceFailsThoughALaterCaptureIsWhole() {
+        val settled = settle(listOf(blank(), ring(lifted), ring(lifted)))
 
-        assertTrue("$settled", settled is Settled.Unsettled)
-        assertTrue("$settled", (settled as Settled.Unsettled).why.startsWith("UNSETTLED focus"))
+        assertEquals("NO VISIBLE FOCUS RING", (settled as Settled.Failed).why)
     }
 
-    // A field's rose caret blinks inside its ring, which has stopped moving.
     @Test
-    fun aRingWithACaretBlinkingInsideSettles() {
-        val caret = PixelBox(lifted.left + 40, lifted.centerY - 20, lifted.left + 42, lifted.centerY + 20)
+    fun aClippedRingSeenOnceFailsThoughALaterCaptureIsWhole() {
+        val clipped = ring(lifted, cut = PixelBox(lifted.left, lifted.top, lifted.right, lifted.top + 40))
 
-        val settled = settle(listOf(ring(lifted, caret), ring(lifted), ring(lifted, caret), ring(lifted)))
+        val settled = settle(listOf(clipped, ring(lifted)))
 
-        assertTrue("$settled", settled is Settled.Shown)
+        assertTrue("$settled", settled is Settled.Failed)
     }
 
     @Test
     fun aFailedCaptureIsTakenAgain() {
-        val settled = settle(listOf(null, ring(lifted), null, ring(lifted)))
+        val settled = settle(listOf(null, ring(lifted)))
 
-        assertTrue("$settled", settled is Settled.Shown)
-        assertNull((settled as Settled.Shown).capture.ringProblem(lifted, STROKE, SAFE, ::isRose))
+        assertTrue("$settled", settled is Settled.Passed)
     }
 
     @Test
     fun noCaptureAtAllFails() {
         val settled = settle(List(10) { null })
 
-        assertEquals(Settled.Unsettled<Pixels>("NO SCREENSHOT in 1050 ms", null), settled)
+        assertEquals(Settled.Failed<Pixels>("NO SCREENSHOT in 1050 ms", null), settled)
+    }
+
+    // A capture can take long on a busy device: a pass that comes past the limit is not a pass.
+    @Test
+    fun aPassPastTheLimitFails() {
+        val slow = ArrayDeque(listOf(ring(unlifted), ring(lifted)))
+        val settled = settledCapture(
+            capture = { slow.removeFirst().also { clock += 800 } },
+            judge = ::judge,
+            release = {},
+            elapsed = { clock },
+            pause = { clock += step },
+        )
+
+        assertTrue("$settled", (settled as Settled.Failed).why.startsWith("UNSETTLED focus"))
     }
 
     private fun settle(captures: List<Pixels?>): Settled<Pixels> {
         val untaken = ArrayDeque(captures)
         return settledCapture(
             capture = { untaken.removeFirst() },
-            agree = { earlier, next -> earlier.roseBox(area, ::isRose) == next.roseBox(area, ::isRose) },
+            judge = ::judge,
             release = {},
             elapsed = { clock },
             pause = { clock += step },
         )
     }
 
+    // As the gate judges a capture: a closed ring round focus, not yet where the lift ends, is still lifting.
+    private fun judge(capture: Pixels): Judged {
+        val problem = capture.ringProblem(lifted, STROKE, SAFE, ::isRose, unlifted = unlifted) ?: return Judged.Passed
+        if (capture.anyRing(LEAST, STROKE * 2, ::isRose, area) != null) return Judged.Lifting(problem)
+        return Judged.Failed(problem)
+    }
+
     private fun isRose(pixel: Int) = pixel == ROSE
 
-    private fun ring(box: PixelBox, filled: PixelBox? = null): Pixels {
+    private fun blank() = Pixels(WIDTH, HEIGHT, IntArray(WIDTH * HEIGHT) { GROUND })
+
+    // The ring's outline, less what `cut` covers.
+    private fun ring(box: PixelBox, cut: PixelBox? = null): Pixels {
         val argb = IntArray(WIDTH * HEIGHT) { GROUND }
         for (line in box.top..box.bottom) for (column in box.left..box.right) {
             val onEdge = column < box.left + STROKE || column > box.right - STROKE ||
                 line < box.top + STROKE || line > box.bottom - STROKE
-            if (onEdge) argb[line * WIDTH + column] = ROSE
-        }
-        if (filled != null) {
-            for (line in filled.top..filled.bottom) for (column in filled.left..filled.right) argb[line * WIDTH + column] = ROSE
+            val isCut = cut != null && line in cut.top..cut.bottom && column in cut.left..cut.right
+            if (onEdge && !isCut) argb[line * WIDTH + column] = ROSE
         }
         return Pixels(WIDTH, HEIGHT, argb)
     }

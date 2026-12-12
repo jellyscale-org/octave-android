@@ -381,12 +381,31 @@ class FocusTest {
     private fun check(oracle: HomeOracle, quietMillis: Long, context: () -> String) =
         checkExpected(oracle.expected, quietMillis, context)
 
+    // Focus once the tree has settled, judged on captures until one passes: see `settledCapture`.
     private fun checkExpected(expected: Expected, quietMillis: Long, context: () -> String) {
-        val focused = remote.settledFocus(quietMillis)
-        val screenshot = settledScreenshot(focused, expected, context)
-        val problem = problemWith(focused, expected, screenshot)
-        if (problem == null) return screenshot.recycle()
-        failShowing(screenshot, "$problem\nexpected $expected, focused $focused\n${context()}")
+        remote.settledFocus(quietMillis)
+        val start = SystemClock.uptimeMillis()
+        val result = settledCapture(
+            capture = { instrumentation.uiAutomation.takeScreenshot() },
+            judge = { shot -> judge(remote.focusNow(), expected, shot) },
+            release = Bitmap::recycle,
+            elapsed = { (SystemClock.uptimeMillis() - start).toInt() },
+            pause = { SystemClock.sleep(SETTLE_PAUSE_MILLIS) },
+        )
+        if (result is Settled.Passed) return result.capture.recycle()
+        val failed = result as Settled.Failed
+        val message = "${failed.why}\nexpected $expected, focused ${remote.focusNow()}\n${context()}"
+        failShowing(failed.last ?: throw AssertionError(message), message)
+    }
+
+    // Focus as the tree reports it with this capture. A ring that closes round focus but is not yet where its lift
+    // puts it is still lifting; anything else wrong fails.
+    private fun judge(focused: Focused?, expected: Expected, shot: Bitmap): Judged {
+        val problem = problemWith(focused, expected, shot) ?: return Judged.Passed
+        val misplaced = problem.startsWith("RING NOT") || problem.startsWith("NO VISIBLE FOCUS RING")
+        val closed = focused != null && shot.pixels().anyRing(px(RING_LEAST), px(RING_BAND), ::isPink, roseArea(focused)) != null
+        if (misplaced && closed) return Judged.Lifting(problem)
+        return Judged.Failed(problem)
     }
 
     // Keeps the screenshot that failed the check: what was on screen may be gone a moment later.
@@ -394,27 +413,6 @@ class FocusTest {
         File(instrumentation.targetContext.filesDir, failureShot).outputStream()
             .use { screenshot.compress(Bitmap.CompressFormat.PNG, 100, it) }
         throw AssertionError(message)
-    }
-
-    // The screen once the rose round what has focus has stopped changing, so a lift is judged where it ends. A
-    // picture has no ring, and focus that is lost has nowhere to look, so either is taken as it is.
-    private fun settledScreenshot(focused: Focused?, expected: Expected, context: () -> String): Bitmap {
-        if (focused == null || expected is Expected.Picture) return screenshot()
-        val area = roseArea(focused)
-        fun roseOf(shot: Bitmap) = shot.pixels().roseBox(area, ::isPink)
-        val start = SystemClock.uptimeMillis()
-        val result = settledCapture(
-            capture = { instrumentation.uiAutomation.takeScreenshot() },
-            agree = { earlier, next -> roseOf(earlier) == roseOf(next) },
-            release = Bitmap::recycle,
-            elapsed = { (SystemClock.uptimeMillis() - start).toInt() },
-            pause = { SystemClock.sleep(SETTLE_PAUSE_MILLIS) },
-        )
-        if (result is Settled.Shown) return result.capture
-        val unsettled = result as Settled.Unsettled
-        val message = "${unsettled.why}\nfocused $focused\n${context()}"
-        val last = unsettled.last ?: throw AssertionError(message)
-        failShowing(last, message)
     }
 
     // Where focus draws its ring: what it reports, grown by the most a lift moves its edge and by the ring's reach.
@@ -592,20 +590,27 @@ class FocusTest {
     // drawn pixels stay inside the safe area, allowing a room that hangs `hangs` into a side margin.
     private fun ringProblem(screenshot: Bitmap, bounds: Rect, across: Int, down: Int, lift: Float, hangs: Int = 0): String? {
         val halfStroke = px(RING_OUTER - RING_MIDDLE)
+        val expected = ringBox(bounds, across, down, lift)
+        val side = px(SAFE_SIDE - hangs)
+        val screen = PixelBox(0, 0, screenshot.width - 1, screenshot.height - 1)
+        val safe = if (lift > 1f) PixelBox(side, px(SAFE_TOP), screenshot.width - side - 1, px(SAFE_FOOT) - 1) else screen
+        val unlifted = if (lift > 1f) ringBox(bounds, across, down, 1f) else null
+        return screenshot.pixels().ringProblem(expected, (2 * halfStroke * lift).roundToInt(), safe, ::isPink, unlifted = unlifted)
+    }
+
+    // The outer edge of the ring `across` and `down` from the middle of `bounds` to its stroke's middle, lifted.
+    private fun ringBox(bounds: Rect, across: Int, down: Int, lift: Float): PixelBox {
+        val halfStroke = px(RING_OUTER - RING_MIDDLE)
         val halfWidth = (across + halfStroke) * lift
         val halfHeight = (down + halfStroke) * lift
         val centerX = bounds.exactCenterX()
         val centerY = bounds.exactCenterY()
-        val expected = PixelBox(
+        return PixelBox(
             (centerX - halfWidth).roundToInt(),
             (centerY - halfHeight).roundToInt(),
             (centerX + halfWidth).roundToInt() - 1,
             (centerY + halfHeight).roundToInt() - 1,
         )
-        val side = px(SAFE_SIDE - hangs)
-        val screen = PixelBox(0, 0, screenshot.width - 1, screenshot.height - 1)
-        val safe = if (lift > 1f) PixelBox(side, px(SAFE_TOP), screenshot.width - side - 1, px(SAFE_FOOT) - 1) else screen
-        return screenshot.pixels().ringProblem(expected, (2 * halfStroke * lift).roundToInt(), safe, ::isPink)
     }
 
     private fun isPink(pixel: Int) = isShade(pixel, PINK_RGB)
