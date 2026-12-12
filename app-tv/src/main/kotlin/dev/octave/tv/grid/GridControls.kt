@@ -233,8 +233,9 @@ private fun widestFinishByLabel(tonight: Tonight): Dp {
     return with(LocalDensity.current) { widest.toDp() }
 }
 
-// A quick filter: outlined, with full corners. Chosen, it has a check and rose words and border on a rose tint, and
-// keeps its width: unchosen, the check's room is split either side of the label.
+// A quick filter pill: on the control tone at rest, outlined. Chosen on the TV it is filled in the text tone with
+// dark words and a check, because rose means focus here; it keeps its width, the check's room split either side of
+// the label while unchosen.
 @Composable
 private fun FilterChip(
     label: String,
@@ -253,7 +254,7 @@ private fun FilterChip(
     val padding = canvas(CHIP_PADDING + CHIP_PADDING_GROWTH * scale)
     val checkRoom = check + CHECK_GAP.tvDp
     val colors = OctaveColors
-    val words = if (on) colors.textAccent else colors.textPrimary
+    val words = if (on) colors.ground else colors.textPrimary
     val action = if (isMenu) {
         // A menu button: it says it opens a menu, and whether that menu is open.
         Modifier
@@ -274,8 +275,8 @@ private fun FilterChip(
             .onFocusChanged { focused = it.isFocused }
             .then(action)
             .focusRing(focused, colors.focusRing, corner = height / 2)
-            .background(if (on) colors.accentTint else Color.Transparent, CircleShape)
-            .border(OUTLINE, if (on) colors.accentMark else colors.lineStrong, CircleShape)
+            .background(if (on) colors.textPrimary else colors.surfaceControl, CircleShape)
+            .border(OUTLINE, if (on) colors.textPrimary else colors.lineStrong, CircleShape)
             .padding(horizontal = if (on) padding else padding + checkRoom / 2),
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -67,7 +67,9 @@ import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveTokens
 import dev.octave.tv.ui.theme.OctaveType
 import dev.octave.tv.ui.theme.capLineBelow
+import dev.octave.tv.ui.theme.BUTTON_LIFT
 import dev.octave.tv.ui.theme.endsOnBaseline
+import dev.octave.tv.ui.theme.focusLift
 import dev.octave.tv.ui.theme.focusRing
 import dev.octave.tv.ui.theme.isLargeText
 import dev.octave.tv.ui.theme.tokenColor
@@ -298,7 +300,8 @@ private fun LeadActions(
                 if (it.type == KeyEventType.KeyDown) home.focusFirstRow()
                 true
             },
-        horizontalArrangement = Arrangement.spacedBy(Tokens.sysSpaceS.tvDp),
+        // `l` apart, so Resume's lifted ring clears Details.
+        horizontalArrangement = Arrangement.spacedBy(Tokens.sysSpaceL.tvDp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PlayButton(
@@ -338,6 +341,7 @@ private fun DetailsButton(home: HomeState, onOpen: () -> Unit) {
                 home.showRow(ON_LEAD)
             }
             .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onOpen)
+            .focusLift(focused, BUTTON_LIFT)
             .focusRing(focused, colors.focusRing, Dp.Infinity)
             .background(colors.surfaceControl.copy(alpha = if (focused) FOCUS_FILL else REST_FILL), CAPSULE)
             .border(HAIRLINE, colors.lineHairline, CAPSULE)

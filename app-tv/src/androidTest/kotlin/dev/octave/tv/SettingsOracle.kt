@@ -22,6 +22,7 @@ private val LICENCES = listOf(
     "OkHttp, Apache License 2.0",
     "Protocol Buffers, inside DataStore, BSD 3-Clause License",
     "Public Suffix List, inside OkHttp, Mozilla Public License 2.0",
+    "Phosphor Icons 2.1.1, MIT License",
     "Geist, SIL Open Font License 1.1",
     "Geist Serif, SIL Open Font License 1.1",
 )

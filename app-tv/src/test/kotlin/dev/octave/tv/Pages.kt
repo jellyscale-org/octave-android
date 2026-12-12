@@ -9,8 +9,11 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
+import dev.octave.tv.ui.theme.BUTTON_LIFT
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+
+private val BUTTON_LIFT_GROWTH = BUTTON_LIFT - 1f
 
 // Opening the sample's film and show pages with the remote, as a viewer would from Films and Shows.
 
@@ -76,21 +79,26 @@ internal fun AndroidComposeTestRule<*, *>.focusedName(): String {
 private const val RING_MIDDLE = 6
 private const val ROOM_HANG = 16
 
-// The ring round a control on all four sides, outside what is drawn: 6 px out is the middle of the ring.
+// The ring round a control on all four sides, outside what is drawn: 6 px out is the middle of the ring. A
+// standalone button's ring lifts with it on focus (1.04 about its center), so the rose is looked for from the
+// ring's place out to where the lift puts it.
 internal fun AndroidComposeTestRule<*, *>.assertRingAroundControl() {
+    if (!mainClock.autoAdvance) mainClock.advanceTimeBy(300)
     val bounds = focusedBounds()
     val screen = screen()
     val middleX = bounds.center.x
     val middleY = bounds.center.y
-    val edges = listOf(
-        middleX to bounds.top - RING_MIDDLE,
-        middleX to bounds.bottom + RING_MIDDLE,
-        bounds.left - RING_MIDDLE to middleY,
-        bounds.right + RING_MIDDLE to middleY,
-    )
-    edges.forEach { (x, y) ->
-        assertEquals("ring at $x, $y", StandardColors.focusRing.toArgb(), screen.getPixel(x.toInt(), y.toInt()))
+    val rose = StandardColors.focusRing.toArgb()
+    fun assertEdge(x: Float, y: Float, stepX: Int, stepY: Int, reach: Int) {
+        val found = (-2..reach).any { offset ->
+            screen.getPixel(x.toInt() + stepX * offset, y.toInt() + stepY * offset) == rose
+        }
+        assertTrue("ring at $x, $y", found)
     }
+    assertEdge(middleX, bounds.top - RING_MIDDLE, 0, -1, ((middleY - bounds.top) * BUTTON_LIFT_GROWTH).toInt() + 3)
+    assertEdge(middleX, bounds.bottom + RING_MIDDLE, 0, 1, ((bounds.bottom - middleY) * BUTTON_LIFT_GROWTH).toInt() + 3)
+    assertEdge(bounds.left - RING_MIDDLE, middleY, -1, 0, ((middleX - bounds.left) * BUTTON_LIFT_GROWTH).toInt() + 3)
+    assertEdge(bounds.right + RING_MIDDLE, middleY, 1, 0, ((bounds.right - middleX) * BUTTON_LIFT_GROWTH).toInt() + 3)
 }
 
 // What has focus lies wholly inside the safe area; a bare control's focus room, as a choice's on the stage, may hang

@@ -14,7 +14,9 @@ import dev.octave.tv.ui.theme.tvDp
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 
-private val BUTTONS_GAP = 16.tvDp
+// Wide enough for Resume's lifted ring to clear the round buttons: the lift moves its edge by 4% of its width,
+// up to the words column's width.
+private val BUTTONS_GAP = Tokens.sysSpaceL.tvDp
 
 // Resume (or Play), the play button carrying the place, then the watched button and More, on one row while they fit
 // the words' column; where they would pass it, by measured width, the round buttons take the line under Resume,

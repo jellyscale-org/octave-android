@@ -19,7 +19,8 @@ import dev.octave.design.R as SharedR
 internal fun ShowStageActions(state: ShowPageState, modifier: Modifier) {
     Row(
         modifier,
-        horizontalArrangement = Arrangement.spacedBy(Tokens.sysSpaceS.tvDp),
+        // `l` apart, so the action's lifted ring clears the watched button.
+        horizontalArrangement = Arrangement.spacedBy(Tokens.sysSpaceL.tvDp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ShowPlayButton(state, Modifier)
