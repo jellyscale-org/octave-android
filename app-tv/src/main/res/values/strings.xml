@@ -13,8 +13,8 @@
         <item quantity="other">%1$d minutes left</item>
     </plurals>
     <string name="a11y_hours_minutes_left">%1$s %2$s</string>
-    <!-- How a card's one meta line joins an episode and its time left. -->
-    <string name="format_episode_time_left">%1$s, %2$s</string>
+    <!-- How a card's two lines join an episode and its time left, breaking between the two facts. -->
+    <string name="format_episode_time_left">%1$s,\n%2$s</string>
     <!-- What a title is, on the plate: "Film, 2023"; "Show, 2 seasons". -->
     <string name="format_kind_detail">%1$s, %2$s</string>
     <!-- The Finish by sheet: its heading, and its first choice, which takes the time off. -->
