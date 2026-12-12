@@ -45,9 +45,7 @@ import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 
 internal val ROW_PADDING_X = 20.tvDp
-// A row whose words take two lines is drawn taller than the 48 dp target Android reports, so its reported
-// bounds are its drawn bounds and its ring is found round them; a one-line row stays the control tall.
-private val ROW_PADDING_Y = 20.tvDp
+private val ROW_PADDING_Y = 14.tvDp
 private val TRAILING_GAP = 16.tvDp
 private val SWITCH_GAP = 16.tvDp
 private val SWITCH_EDGE = 2.tvDp
@@ -86,6 +84,9 @@ internal fun SettingRow(
     focusable: Boolean,
     under: String? = null,
     role: Role = Role.Button,
+    // A row whose words take more than one line, drawn at least a full touch target tall, so the bounds
+    // reported for it are the bounds its ring is drawn round.
+    wholeTarget: Boolean = false,
 ) {
     var focused by remember { mutableStateOf(false) }
     val colors = OctaveColors
@@ -95,7 +96,7 @@ internal fun SettingRow(
     val shown = Modifier
         .fillMaxWidth()
         .drawnOnlyWhole()
-        .heightIn(min = Tokens.sysSizeControl.tvDp)
+        .heightIn(min = if (under != null || wholeTarget) maxOf(Tokens.sysSizeControl.tvDp, 48.dp) else Tokens.sysSizeControl.tvDp)
         .focusRequester(state.requester(key))
         .focusProperties { canFocus = focusable }
         .onFocusChanged { focused = it.isFocused }
