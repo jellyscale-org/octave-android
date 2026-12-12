@@ -245,6 +245,27 @@ class SurroundTest {
         assertTrue("heard after release: $heard", heard.isEmpty())
     }
 
+    // A TV changing its picture mode drops its HDMI sound and brings it back, and each drop kills the sound output.
+    @Test
+    @Config(shadows = [DyingAudioTrack::class])
+    fun keepsPlayingWhenTheSoundOutputDiesAsTheReceiverDropsAndComesBack() {
+        DyingAudioTrack.reset()
+        addAc3Decoder()
+        play()
+        val seen = recordStates()
+
+        DyingAudioTrack.deaths = 3
+        plugReceiver(false)
+        plugReceiver(true)
+        waitUntil(player) { player.state.phase == PlayerPhase.ENDED || player.state.phase == PlayerPhase.FAILED }
+        val deathsLeft = DyingAudioTrack.deaths
+        DyingAudioTrack.reset()
+
+        assertNull(player.state.failure)
+        assertTrue(seen.none { it.phase == PlayerPhase.FAILED })
+        assertEquals(0, deathsLeft)
+    }
+
     @Test
     fun keepsPlayingOnTheTvWhenTheReceiverIsSwitchedOff() {
         addAc3Decoder()
