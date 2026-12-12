@@ -43,6 +43,7 @@ import androidx.compose.ui.semantics.scrollBy
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
@@ -54,7 +55,9 @@ import dev.octave.tv.showsWhole
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
+import dev.octave.tv.ui.theme.PICTURE_LIFT
 import dev.octave.tv.ui.theme.isReducedMotion
+import dev.octave.tv.ui.theme.liftedRingReach
 import dev.octave.tv.ui.theme.tvDp
 
 private fun KeyEvent.isSidewaysPress(): Boolean =
@@ -100,7 +103,19 @@ internal fun LazyItemScope.HomeRow(
         CardLayout.Large -> largePictureWidth()
         CardLayout.Peeking -> peekPictureWidth(wide)
     }
-    val (leastInView, pictureWidth) = with(LocalDensity.current) { ringReach.toPx() to picture.toPx() }
+    // A card row's ends take the picture's lifted ring reach, so a lifted card and its whole ring stay inside
+    // the safe area wherever the row rests; the follower keeps that much of the picture in view while it glides.
+    // A large card fills the safe area, so its picture takes the room inside the card instead (LargeHomeCard).
+    val pictureReachCanvas = liftedRingReach(with(LocalDensity.current) { picture.roundToPx() }, PICTURE_LIFT)
+    val pictureReach = if (layout == CardLayout.Card) pictureReachCanvas.tvDp else 0.dp
+    // While gliding, the follower keeps that much of the picture in view: a card row's lifted ring reach; a
+    // large card's picture stands that far inside its card besides, so both count there.
+    val leastCanvas = when (layout) {
+        CardLayout.Card -> pictureReachCanvas
+        CardLayout.Large -> pictureReachCanvas
+        CardLayout.Peeking -> Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth
+    }
+    val (leastInView, pictureWidth) = with(LocalDensity.current) { leastCanvas.tvDp.toPx() to picture.toPx() }
     val reducedMotion by rememberUpdatedState(isReducedMotion())
     val follower = remember(state, scope, leastInView, pictureWidth) {
         FocusFollower(state.scroll, scope, leastInView, pictureWidth) { reducedMotion }
@@ -136,7 +151,7 @@ internal fun LazyItemScope.HomeRow(
                         // In place of the row's own: a screen reader scrolls the row, and shows a card, through it.
                         scrollBy { x, _ -> follower.scrollFromOutside(state.place, x) }
                     },
-                contentPadding = PaddingValues(start = inset, end = inset, top = Tokens.sysSpaceS.tvDp),
+                contentPadding = PaddingValues(start = inset + pictureReach, end = inset + pictureReach, top = Tokens.sysSpaceS.tvDp),
                 horizontalArrangement = Arrangement.spacedBy(Tokens.sysSpaceGutter.tvDp),
             ) {
                 itemsIndexed(cards) { index, card ->

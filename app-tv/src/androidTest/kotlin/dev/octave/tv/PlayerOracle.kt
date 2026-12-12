@@ -10,10 +10,10 @@ private const val CONTROL = 36
 // The timeline's track and thumb, as tall as what is drawn of it: Android reports it at the thumb's height.
 private const val TIMELINE_HEIGHT = 14
 
-// A bare control's room hangs this far into the safe area's side margin, so the leftmost room starts 40 from the
-// screen's edge.
-private const val ROOM_HANG = 8
-private const val ROOM_EDGE = 48 - ROOM_HANG
+// The leftmost room starts its lifted ring's reach (5 dp) inside the safe area's edge, so its lifted shape
+// and whole ring stay inside it.
+private const val ROOM_HANG = 0
+private const val ROOM_EDGE = 53
 
 // The test film's tracks as the player names them, in the order the lists show them: Off first, then by name. Until the
 // viewer chooses subtitles the player picks them for the sound in use, as Media3's automatic choice does: the forced
@@ -64,6 +64,7 @@ internal class PlayerOracle(private val title: String) {
             buttons[spot],
             width = CONTROL,
             height = CONTROL,
+            lift = LIFT_BUTTON,
             hangs = ROOM_HANG,
             roomEdge = if (atLeftEdge) ROOM_EDGE else null,
         )

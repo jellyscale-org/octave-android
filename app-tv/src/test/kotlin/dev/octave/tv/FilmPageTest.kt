@@ -1,4 +1,5 @@
 package dev.octave.tv
+import dev.octave.tv.ui.theme.BUTTON_LIFT
 
 import android.provider.Settings
 import android.view.KeyEvent
@@ -67,7 +68,7 @@ class FilmPageTest {
         compose.onNode(hasText("Resume")).assertIsDisplayed()
         compose.onNode(hasText("1 h 12 min left, ends at 22:52")).assertIsDisplayed()
         assertEquals(0.51f, compose.focusedProgress()?.current)
-        compose.assertRingAroundControl()
+        compose.assertRingAroundControl(lift = BUTTON_LIFT)
         compose.onNode(hasText("2021, 2 h 28 min")).assertIsDisplayed()
         compose.onNode(hasText("From 1:16:00", substring = true)).assertDoesNotExist()
         compose.onNode(hasContentDescription("Age rating 12")).assertIsDisplayed()
@@ -203,7 +204,7 @@ class FilmPageTest {
 
         compose.press(KEYCODE_DPAD_RIGHT)
         assertEquals("Watched", compose.focusedName())
-        compose.assertRingAroundControl()
+        compose.assertRingAroundControl(lift = BUTTON_LIFT)
         compose.onNode(hasText("Mark watched")).assertIsDisplayed()
         val watched = compose.focusedBounds()
         assertTrue("the watched button is beside Resume", watched.left > resume.right)
@@ -211,7 +212,7 @@ class FilmPageTest {
         assertEquals(resume, compose.onNode(hasContentDescription(RESUME)).fetchSemanticsNode().boundsInRoot)
         compose.press(KEYCODE_DPAD_RIGHT)
         assertEquals("More", compose.focusedName())
-        compose.assertRingAroundControl()
+        compose.assertRingAroundControl(lift = BUTTON_LIFT)
         compose.onNode(hasText("Mark watched")).assertDoesNotExist()
         // The description's More, and now More's caption.
         compose.onAllNodes(hasText("More")).assertCountEquals(2)

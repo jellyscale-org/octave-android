@@ -8,6 +8,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import dev.octave.tv.home.pictureHeight
 import dev.octave.tv.ui.theme.OctaveType
+import dev.octave.tv.ui.theme.PICTURE_LIFT
+import dev.octave.tv.ui.theme.liftedRingReach
 import dev.octave.tv.ui.theme.capTopBelow
 import dev.octave.tv.ui.theme.tvDp
 import kotlin.math.max
@@ -117,7 +119,7 @@ private fun largestPosterThatFits(
     fun fits(width: Int): Boolean {
         val bottom = captions.maxOfOrNull { caption ->
             with(density) { pictureHeight(width.toDp(), wide = false).roundToPx() } +
-                captionHeight(caption, width, measurer, density, captionLines) + placeHeight(caption, density)
+                captionHeight(caption, width, measurer, density, captionLines) + placeHeight(caption, density, width)
         } ?: 0
         return gridTop + bottom <= safeFoot
     }
@@ -138,7 +140,7 @@ private fun largestPosterThatFits(
 }
 
 // A caption as the row draws it: the picture sits `l` above the title's cap line, then `s` to the meta's, ending on
-// the last baseline.
+// the last baseline. With a place line between, the gap above the title gives back the line's room.
 private fun captionHeight(
     caption: Caption,
     width: Int,
@@ -149,15 +151,25 @@ private fun captionHeight(
     val bounds = Constraints(maxWidth = width)
     val title = measurer.measure(caption.title, OctaveType.cardTitle, maxLines = captionLines, constraints = bounds)
     val meta = measurer.measure(caption.meta, caption.metaStyle, maxLines = caption.metaLines, constraints = bounds)
-    return boxHeight(density, Tokens.sysSpaceL.tvDp, OctaveType.cardTitle, title) +
+    val gapAbove = if (caption.hasPlace) {
+        Tokens.sysSpaceL - placeGapCanvas(width, density) - Tokens.sysSizeProgress
+    } else {
+        Tokens.sysSpaceL
+    }
+    return boxHeight(density, gapAbove.tvDp, OctaveType.cardTitle, title) +
         boxHeight(density, Tokens.sysSpaceS.tvDp, caption.metaStyle, meta)
 }
 
-// The viewer's place under a picture takes `s` and the bar's height.
-private fun placeHeight(caption: Caption, density: Density): Int {
+// The viewer's place under a picture: the lifted ring's reach below the picture, so the ring clears it, and the
+// bar's height.
+private fun placeHeight(caption: Caption, density: Density, width: Int): Int {
     if (!caption.hasPlace) return 0
-    return with(density) { (Tokens.sysSpaceS.tvDp + Tokens.sysSizeProgress.tvDp).roundToPx() }
+    return with(density) { placeGapCanvas(width, density) + Tokens.sysSizeProgress.tvDp.roundToPx() }
 }
+
+// How far a lifted grid picture's ring reaches below it, in canvas pixels, at a poster `width` wide.
+private fun placeGapCanvas(width: Int, density: Density): Int =
+    liftedRingReach(with(density) { pictureHeight(width.toDp(), wide = false).roundToPx() }, PICTURE_LIFT)
 
 // A text's box as `capLineBelow` lays it out: `gap` over its cap line, ending on its last baseline. The box's own
 // top cancels in a trimmed box, so words set tight measure the same.

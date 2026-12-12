@@ -28,6 +28,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
@@ -51,6 +52,7 @@ import dev.octave.tv.ui.theme.BUTTON_LIFT
 import dev.octave.tv.ui.theme.cornerShape
 import dev.octave.tv.ui.theme.focusLift
 import dev.octave.tv.ui.theme.focusRing
+import dev.octave.tv.ui.theme.liftedRingReach
 import dev.octave.tv.ui.theme.tvDp
 import dev.octave.design.R as SharedR
 
@@ -113,6 +115,9 @@ internal fun PlayButton(
     val shape = cornerShape(corner)
     Row(
         modifier
+            // Room at the start for the lifted ring, by the measured width: the button stands at the safe area's
+            // edge on the stage, and its lifted shape and whole ring stay inside it.
+            .liftRoom()
             .widthIn(min = LEAST_WIDTH.tvDp)
             .heightIn(min = part(HEIGHT))
             .focusRequester(requester)
@@ -143,6 +148,14 @@ internal fun PlayButton(
             }
         }
     }
+}
+
+// Gives the button `liftedRingReach` of room at its start, by its measured width, so its lifted ring clears the
+// safe area's edge it stands on.
+private fun Modifier.liftRoom(): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val room = liftedRingReach(placeable.width, BUTTON_LIFT)
+    layout(placeable.width + room, placeable.height) { placeable.place(room, 0) }
 }
 
 @Composable

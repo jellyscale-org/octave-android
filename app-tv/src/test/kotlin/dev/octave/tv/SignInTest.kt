@@ -1,4 +1,5 @@
 package dev.octave.tv
+import dev.octave.tv.ui.theme.BUTTON_LIFT
 
 import dev.octave.session.ServerCheck
 import dev.octave.session.SignInState
@@ -71,7 +72,7 @@ class SignInTest {
         }
         compose.press(KEYCODE_DPAD_DOWN)
         assertEquals("Continue", compose.focusedName())
-        compose.assertRingAroundControl()
+        compose.assertRingAroundControl(lift = BUTTON_LIFT)
         compose.press(KEYCODE_DPAD_UP)
         assertEquals(FIELD, compose.focusedName())
     }
@@ -93,10 +94,10 @@ class SignInTest {
         compose.onNode(hasContentDescription("QR code: opens watch.example.com/tv with the code B D F G H J K L"))
             .assertIsDisplayed()
         assertEquals(NEW_CODE, compose.focusedName())
-        compose.assertRingAroundControl()
+        compose.assertRingAroundControl(lift = BUTTON_LIFT)
         compose.press(KEYCODE_DPAD_RIGHT)
         assertEquals(OTHER_SERVER, compose.focusedName())
-        compose.assertRingAroundControl()
+        compose.assertRingAroundControl(lift = BUTTON_LIFT)
         listOf(KEYCODE_DPAD_UP, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_RIGHT).forEach { key ->
             compose.press(key)
             assertEquals(OTHER_SERVER, compose.focusedName())

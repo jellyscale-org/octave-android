@@ -56,7 +56,7 @@ class GridPlateTest {
         compose.assertFocused("Copper Sky")
         compose.mainClock.advanceTimeBy(SETTLED)
 
-        assertBounds(platePicture(), left = 914, top = 54, right = 1744, bottom = 521)
+        assertBounds(platePicture(), left = 931, top = 54, right = 1761, bottom = 521)
     }
 
     // A title with only a poster shows it whole, at the plate's right edge.
@@ -65,7 +65,7 @@ class GridPlateTest {
         compose.openFilms()
         compose.mainClock.advanceTimeBy(SETTLED)
 
-        assertBounds(platePicture(), left = 1744 - 311, top = 54, right = 1744, bottom = 521)
+        assertBounds(platePicture(), left = 1761 - 311, top = 54, right = 1761, bottom = 521)
     }
 
     // The words are the summary line, the title and the facts, in that order, at the plate's leading edge.
@@ -115,15 +115,15 @@ class GridPlateTest {
     fun thePlateFollowsTheFocusedCardOnceFocusRests() {
         compose.openFilms()
         compose.mainClock.advanceTimeBy(SETTLED)
-        assertBounds(platePicture(), left = 1744 - 311, top = 54, right = 1744, bottom = 521)
+        assertBounds(platePicture(), left = 1761 - 311, top = 54, right = 1761, bottom = 521)
 
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.assertFocused("Copper Sky")
-        assertBounds(platePicture(), left = 1744 - 311, top = 54, right = 1744, bottom = 521)
+        assertBounds(platePicture(), left = 1761 - 311, top = 54, right = 1761, bottom = 521)
 
         compose.mainClock.advanceTimeBy(SETTLED)
-        assertBounds(platePicture(), left = 914, top = 54, right = 1744, bottom = 521)
+        assertBounds(platePicture(), left = 931, top = 54, right = 1761, bottom = 521)
     }
 
     // The screen under the plate takes the color the same title's page takes.
@@ -145,7 +145,8 @@ class GridPlateTest {
     fun theGridStartsUnderThePlateAndItsCaptionsStayInsideTheSafeArea() {
         compose.openFilms()
 
-        assertBounds(compose.focusedArea("card-picture"), left = 96, top = 545, right = 96 + 208, bottom = 545 + 312)
+        // The row starts the poster's lifted ring reach (17 px) inside the safe edge, so its ring stays inside.
+        assertBounds(compose.focusedArea("card-picture"), left = 113, top = 545, right = 113 + 208, bottom = 545 + 312)
         val caption = compose.focusedArea("card-caption")
         assertTrue("the caption ends at ${caption.bottom}", caption.bottom <= SAFE_FOOT)
         compose.press(KEYCODE_DPAD_RIGHT)
@@ -155,7 +156,7 @@ class GridPlateTest {
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.assertFocused("Grandad’s 80th")
-        assertBounds(compose.focusedArea("card-picture"), left = 96 + 6 * (208 + 32), top = 545, right = 96 + 6 * 240 + 208, bottom = 857)
+        assertBounds(compose.focusedArea("card-picture"), left = 113 + 6 * (208 + 32), top = 545, right = 113 + 6 * 240 + 208, bottom = 857)
     }
 
     // The letters stand in their column from the plate's words' top to the safe foot.

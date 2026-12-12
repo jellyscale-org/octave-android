@@ -30,6 +30,7 @@ import dev.octave.tv.ui.theme.capLineBelow
 import dev.octave.tv.ui.theme.PICTURE_LIFT
 import dev.octave.tv.ui.theme.focusLift
 import dev.octave.tv.ui.theme.focusRing
+import dev.octave.tv.ui.theme.liftedRingReach
 import dev.octave.tv.ui.theme.tvDp
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
@@ -67,6 +68,12 @@ internal const val CAPTION_TAG = "card-caption"
 // How far the ring reaches past a picture.
 internal val ringReach = (Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth).tvDp
 
+// How far a lifted picture's ring reaches below it, in canvas pixels, for a picture that tall: the place line
+// sits that far under the picture, so the ring clears it, and the caption then sits `l` under the picture.
+@Composable
+internal fun placeGapCanvas(pictureHeight: Dp): Int =
+    liftedRingReach(with(LocalDensity.current) { pictureHeight.roundToPx() }, PICTURE_LIFT)
+
 // A card's picture with its ring, and on Continue watching the play mark while it has focus.
 @Composable
 private fun CardPicture(card: SampleCard, wide: Boolean, width: Dp, focused: Boolean, showTitle: () -> Boolean) {
@@ -84,12 +91,15 @@ private fun CardPicture(card: SampleCard, wide: Boolean, width: Dp, focused: Boo
 @Composable
 internal fun HomeCard(card: SampleCard, wide: Boolean, shrinkSteps: Int, focused: Boolean, captioned: () -> Boolean) {
     val shown = shownPictureWidth(wide, shrinkSteps)
+    val placeGap = placeGapCanvas(pictureHeight(shown, wide))
     Column(Modifier.width(pictureWidth(wide))) {
         // A shrunk picture is too narrow for a type card's words: it keeps its initial, the title in the caption.
         CardPicture(card, wide, shown, focused) { captioned() && shrinkSteps == 0 }
-        card.progress?.let { PlaceLine(it.watched, shown, Modifier.padding(top = Tokens.sysSpaceS.tvDp)) }
+        card.progress?.let { PlaceLine(it.watched, shown, Modifier.padding(top = placeGap.tvDp)) }
         val meta = if (card.progress != null) OctaveType.time else OctaveType.meta
-        CardCaption(card.title, metaLine(card), captioned, meta)
+        // The caption sits `l` under the picture: with a place line between, its gap gives back the line's room.
+        val gapAbove = if (card.progress != null) Tokens.sysSpaceL - placeGap - Tokens.sysSizeProgress else Tokens.sysSpaceL
+        CardCaption(card.title, metaLine(card), captioned, meta, gapAboveCanvas = gapAbove)
     }
 }
 
@@ -104,6 +114,7 @@ internal fun CardCaption(
     showWords: () -> Boolean,
     metaStyle: TextStyle = OctaveType.meta,
     metaLines: Int = 1,
+    gapAboveCanvas: Int = Tokens.sysSpaceL,
 ) {
     Column(
         Modifier
@@ -115,7 +126,7 @@ internal fun CardCaption(
         OctaveText(
             title,
             titleStyle,
-            Modifier.capLineBelow(Tokens.sysSpaceL.tvDp, titleStyle),
+            Modifier.capLineBelow(gapAboveCanvas.tvDp, titleStyle),
             maxLines = captionLines(),
         )
         OctaveText(
@@ -133,10 +144,18 @@ internal fun CardCaption(
 @Composable
 internal fun LargeHomeCard(card: SampleCard, wide: Boolean, focused: Boolean, wordsHeight: Dp, showWords: () -> Boolean) {
     val width = largePictureWidth()
-    Row(horizontalArrangement = Arrangement.spacedBy(Tokens.sysSpaceGutter.tvDp)) {
+    // The picture takes its lifted ring's reach at its start, inside the card, so its lifted ring stays inside
+    // the safe area the card fills.
+    val pictureRoom = liftedRingReach(with(LocalDensity.current) { width.roundToPx() }, PICTURE_LIFT).tvDp
+    Row(
+        Modifier.padding(start = pictureRoom),
+        horizontalArrangement = Arrangement.spacedBy(Tokens.sysSpaceGutter.tvDp),
+    ) {
         Column {
             CardPicture(card, wide, width, focused) { true }
-            card.progress?.let { PlaceLine(it.watched, width, Modifier.padding(top = Tokens.sysSpaceS.tvDp)) }
+            card.progress?.let {
+                PlaceLine(it.watched, width, Modifier.padding(top = placeGapCanvas(pictureHeight(width, wide)).tvDp))
+            }
         }
         LargeCardWords(
             card,

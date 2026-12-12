@@ -63,6 +63,7 @@ import dev.octave.tv.ui.theme.cornerShape
 import dev.octave.tv.ui.theme.focusLift
 import dev.octave.tv.ui.theme.focusRing
 import dev.octave.tv.ui.theme.isReducedMotion
+import dev.octave.tv.ui.theme.liftedRingReach
 import dev.octave.tv.ui.theme.tvDp
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
@@ -139,13 +140,11 @@ private fun CardRow(state: ShowPageState, season: Int, episodes: List<SampleEpis
     val scroll = state.cardRow(season)
     FollowFocusedCard(state, season, scroll)
     val whole = LocalDensity.current.fontScale > 1f
-    val ringReach = (Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth).tvDp
-    // Above the default size the row clips at its left edge, so the reach left there is the lifted ring's: the
-    // ring's own reach grown by the lift, which moves it out by the lift's share of half the card and the reach.
+    // The row's viewport starts the lifted ring's reach left of the safe edge, and the first card rests that
+    // reach inside it again, so a lifted first card's whole ring is inside the safe area and clear of the clip;
+    // the row's end takes the same reach, so the last card's ring is inside at the far end too.
     val cardWidth = cardSize(LocalDensity.current.fontScale).width
-    val outset = Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth
-    val liftReach = (outset + ((cardWidth / 2 + outset) * (PICTURE_LIFT - 1f)).roundToInt()).tvDp
-    val reach = if (whole) liftReach else ringReach
+    val reach = liftedRingReach(cardWidth, PICTURE_LIFT).tvDp
     // The row scrolls itself, rather than to whatever focus asks to bring into view.
     CompositionLocalProvider(LocalBringIntoViewSpec provides NoChasing) {
         Box(
@@ -159,7 +158,7 @@ private fun CardRow(state: ShowPageState, season: Int, episodes: List<SampleEpis
                     .fillMaxWidth()
                     .testTag(EPISODE_ROW)
                     .horizontalScroll(scroll, enabled = false)
-                    .padding(start = reach, end = Tokens.sysSpaceInsetX.tvDp),
+                    .padding(start = reach * 2, end = Tokens.sysSpaceInsetX.tvDp + reach),
                 horizontalArrangement = Arrangement.spacedBy(Tokens.sysSpaceGutter.tvDp),
             ) {
                 episodes.forEachIndexed { index, facts -> EpisodeCard(state, EpisodeAt(season, index), facts) }
@@ -176,10 +175,12 @@ private fun FollowFocusedCard(state: ShowPageState, season: Int, scroll: ScrollS
     val wholeCards = density.fontScale > 1f
     LaunchedEffect(state, season, reducedMotion, width) {
         val row = with(density) {
+            // Both insets carry the lifted ring's reach: a card rests whole with its lifted shape and ring
+            // inside the safe area at either end.
             CardRowGeometry(
                 width = width.tvDp.roundToPx(),
                 stride = (width + Tokens.sysSpaceGutter).tvDp.roundToPx(),
-                inset = Tokens.sysSpaceInsetX.tvDp.roundToPx(),
+                inset = (Tokens.sysSpaceInsetX + liftedRingReach(width, PICTURE_LIFT)).tvDp.roundToPx(),
                 screen = STAGE_WIDTH.tvDp.roundToPx(),
                 wholeCards = wholeCards,
             )

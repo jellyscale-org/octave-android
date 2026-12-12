@@ -95,10 +95,12 @@ class HeldKeyTest(private val smooth: Smoothness) {
                 Smoothness(100, scale, POSTER_STRIDE, largestAhead = 63, largestBehind = 63),
             )
         } + listOf(1.3f, 2f).flatMap { scale ->
+            // Re-measured with the large picture's ring room counted out of the follower's least-in-view: the
+            // row hurries a little more to keep the lifted ring in sight.
             listOf(
-                Smoothness(50, scale, LARGE_STRIDE, largestAhead = 1085, largestBehind = 1479),
-                Smoothness(83, scale, LARGE_STRIDE, largestAhead = 547, largestBehind = 1297),
-                Smoothness(100, scale, LARGE_STRIDE, largestAhead = 549, largestBehind = 1260),
+                Smoothness(50, scale, LARGE_STRIDE, largestAhead = 1120, largestBehind = 1500),
+                Smoothness(83, scale, LARGE_STRIDE, largestAhead = 547, largestBehind = 1320),
+                Smoothness(100, scale, LARGE_STRIDE, largestAhead = 549, largestBehind = 1290),
             )
         }
     }

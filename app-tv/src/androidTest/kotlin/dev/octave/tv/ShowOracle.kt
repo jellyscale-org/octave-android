@@ -89,8 +89,8 @@ internal class ShowOracle(private val show: ShowModel) : PageOracle {
             episodeMenu?.let { return it.expected() }
             return when (val at = spot) {
                 ShowSpot.NoteMore -> Expected.Control("More", height = PAGE_BUTTON_HEIGHT)
-                ShowSpot.Action -> Expected.Control(show.action.name, height = PLAY_BUTTON_HEIGHT, named = Naming.Start)
-                ShowSpot.Watched -> Expected.Control("Watched", ROUND_SIZE, ROUND_SIZE)
+                ShowSpot.Action -> Expected.Control(show.action.name, height = PLAY_BUTTON_HEIGHT, named = Naming.Start, lift = LIFT_BUTTON)
+                ShowSpot.Watched -> Expected.Control("Watched", ROUND_SIZE, ROUND_SIZE, lift = LIFT_BUTTON)
                 is ShowSpot.Choice -> rows[at.index].stageExpected()
                 is ShowSpot.Tab ->
                     Expected.Control("Season ${at.season + 1}", height = TAB_ROOM_HEIGHT, hangs = TAB_HANG)

@@ -76,12 +76,13 @@ import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 
 // The words on the stage, in canvas pixels: at most 1,040 wide from the left safe edge, ending at y 868 and growing
-// upward; the title in lines of at most 900. At 200% the words may run wider, and a poster's place gives way.
+// upward; the title in lines of at most the words' column, so a stage title set at 128 stays on one line where it
+// can. At 200% the words may run wider, and a poster's place gives way.
 internal const val STAGE_WORDS_WIDTH = 1040
 internal const val LARGEST_WORDS_WIDTH = 1416
 internal const val STAGE_WORDS_END = 868
-private const val TITLE_WIDTH = 900
-private const val TITLE_LINES = 2
+private const val TITLE_WIDTH = 1040
+private const val TITLE_LINES = 1
 internal const val STAGE_DESCRIPTION_LINES = 2
 internal const val LARGEST_TEXT = 2f
 
@@ -338,7 +339,8 @@ internal fun Modifier.endingAt(foot: Int): Modifier = layout { measurable, const
     layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(0, top) }
 }
 
-// The title in display type in lines of at most 900 px; past two lines, at title size, whole.
+// The title in display type on one line where it can; past one line, at title size, whole: at 128 a second
+// display line makes the stage's words taller than the page under them holds.
 @Composable
 internal fun StageTitle(title: String, modifier: Modifier) {
     val measurer = rememberTextMeasurer()

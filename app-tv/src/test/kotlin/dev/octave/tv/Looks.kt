@@ -37,8 +37,14 @@ private const val RING_MIDDLE = 6
 // Far fewer pixels than the shortest line of words has.
 private const val WORD_PIXELS = 100
 
-// The ink the palette draws words in. A test asks that words are shown or hidden, never which ink they take.
-private val inkColors = listOf(StandardColors.textPrimary, StandardColors.textSecondary, StandardColors.textDisplay)
+// The ink the palette draws words in, including the secondary tone it takes on a blue ground. A test asks
+// that words are shown or hidden, never which ink they take.
+private val inkColors = listOf(
+    StandardColors.textPrimary,
+    StandardColors.textSecondary,
+    StandardColors.textDisplay,
+    Color(0xFFC9D2DD),
+)
 
 // A control by its name: a tab by its words, a letter by what a screen reader says, a card by the start of it.
 internal fun control(name: String): SemanticsMatcher =
@@ -89,37 +95,61 @@ internal fun Bitmap.assertNoWords(area: Rect) {
 internal fun AndroidComposeTestRule<*, *>.assertRingAroundFocus(pictureWidth: Int? = null) {
     if (!mainClock.autoAdvance) mainClock.advanceTimeBy(300)
     val card = focusedBounds()
-    val picture = runCatching { focusedArea("card-picture") }.getOrNull()
+    val picture = focusedPicture("card-picture") ?: focusedPicture("episode-picture")
     val screen = screen()
-    val right = card.left + (pictureWidth?.toFloat() ?: picture?.width ?: card.width)
+    // The picture itself where it lays out a node (a large card's picture stands its ring's reach inside the
+    // card), else the card's own edges and the width it is given.
+    val picLeft = picture?.left ?: card.left
+    val right = picture?.right ?: (card.left + (pictureWidth?.toFloat() ?: card.width))
+    val picTop = picture?.top ?: card.top
     val bottom = picture?.bottom ?: card.bottom
-    val centerX = (card.left + right) / 2
-    val centerY = (card.top + bottom) / 2
+    val centerX = (picLeft + right) / 2
+    val centerY = (picTop + bottom) / 2
     fun lifted(x: Float, y: Float) =
         (centerX + PICTURE_LIFT * (x - centerX)).roundToInt() to (centerY + PICTURE_LIFT * (y - centerY)).roundToInt()
-    // Each edge scanned across the ring's whole travel: its place unlifted and lifted, since a frame caught
-    // mid-lift draws it between. Where the card draws no picture node (a placeholder still, a person), the card's
-    // own foot stands in for the picture's, and the scan takes up the few pixels that leaves uncertain.
-    val edges = listOf(
-        Triple(card.left + 40 to card.top - RING_MIDDLE, lifted(card.left + 40, card.top - RING_MIDDLE), 0 to 1),
-        Triple(card.left - RING_MIDDLE to card.top + 40, lifted(card.left - RING_MIDDLE, card.top + 40), 1 to 0),
-        Triple(right + RING_MIDDLE to card.top + 40, lifted(right + RING_MIDDLE, card.top + 40), 1 to 0),
+    // The lifted shape and its whole ring (the stroke's outer edge, 2 px past its middle) stay inside the
+    // safe area on all four sides.
+    val outer = RING_MIDDLE + 2f
+    fun liftedEdge(center: Float, edge: Float) = center + PICTURE_LIFT * (edge - center)
+    val liftedLeft = liftedEdge(centerX, picLeft - outer)
+    val liftedRight = liftedEdge(centerX, right + outer)
+    val liftedTop = liftedEdge(centerY, picTop - outer)
+    val liftedBottom = liftedEdge(centerY, bottom + outer)
+    assertTrue(
+        "lifted ring leaves the safe area: $card, picture to $right, $bottom",
+        liftedLeft >= PAGE_SAFE_LEFT - 1f && liftedRight <= PAGE_SAFE_RIGHT + 1f &&
+            liftedTop >= PAGE_SAFE_TOP - 1f && liftedBottom <= SAFE_FOOT + 1f,
     )
+    // Each of the four edges is looked for between its unlifted place and where the lift puts it, and nowhere
+    // else: rose past the lift, or short of it, is not this card's ring.
     val rose = StandardColors.focusRing.toArgb()
-    edges.forEach { (rest, liftedPoint, step) ->
-        val (stepX, stepY) = step
-        val from = if (stepX == 1) minOf(rest.first.toInt(), liftedPoint.first) - 14 else rest.first.toInt()
-        val to = if (stepX == 1) maxOf(rest.first.toInt(), liftedPoint.first) + 14 else rest.first.toInt()
-        val fromY = if (stepY == 1) minOf(rest.second.toInt(), liftedPoint.second) - 14 else rest.second.toInt()
-        val toY = if (stepY == 1) maxOf(rest.second.toInt(), liftedPoint.second) + 14 else rest.second.toInt()
-        val found = (fromY..toY).any { yy -> (from..to).any { xx -> screen.getPixel(xx, yy) == rose } }
-        assertTrue("ring near ${rest.first}, ${rest.second}", found)
+    fun assertVerticalEdge(x: Float, y: Float) {
+        val rest = y.roundToInt()
+        val liftedY = lifted(x, y).second
+        val found = (minOf(rest, liftedY)..maxOf(rest, liftedY)).any { yy -> screen.getPixel(x.roundToInt(), yy) == rose }
+        assertTrue("ring near ${x.roundToInt()}, $y", found)
     }
+    fun assertHorizontalEdge(x: Float, y: Float) {
+        val rest = x.roundToInt()
+        val liftedX = lifted(x, y).first
+        val found = (minOf(rest, liftedX)..maxOf(rest, liftedX)).any { xx -> screen.getPixel(xx, y.roundToInt()) == rose }
+        assertTrue("ring near $x, ${y.roundToInt()}", found)
+    }
+    assertVerticalEdge(picLeft + 40, picTop - RING_MIDDLE)
+    assertVerticalEdge(picLeft + 40, bottom + RING_MIDDLE)
+    assertHorizontalEdge(picLeft - RING_MIDDLE, picTop + 40)
+    assertHorizontalEdge(right + RING_MIDDLE, picTop + 40)
 }
 
 // Where the focused card lays out a named part of itself, so words are read only where they belong.
 internal fun AndroidComposeTestRule<*, *>.focusedArea(tag: String): Rect =
     onNode(hasTestTag(tag) and hasAnyAncestor(isFocused()), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+
+// The focused card's picture where it lays one out under `tag`, or none: a row may compose more than one
+// picture under the focused card while it moves, so the first is taken, not demanded to be the only one.
+private fun AndroidComposeTestRule<*, *>.focusedPicture(tag: String): Rect? =
+    onAllNodes(hasTestTag(tag) and hasAnyAncestor(isFocused()), useUnmergedTree = true)
+        .fetchSemanticsNodes().firstOrNull()?.boundsInRoot
 
 // The ring marks the focused card, which draws its words in its caption, under its picture, never on the picture.
 internal fun AndroidComposeTestRule<*, *>.assertFocusedCaption(pictureWidth: Int? = null) {

@@ -1,4 +1,5 @@
 package dev.octave.tv
+import dev.octave.tv.ui.theme.BUTTON_LIFT
 
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
@@ -69,7 +70,7 @@ class FilmPageSheetsTest {
         compose.onNode(isFocused()).assertIsOn()
         compose.onNode(hasText("Marked as watched.")).assertIsDisplayed()
         compose.onNode(hasText("Mark watched")).assertDoesNotExist()
-        compose.assertRingAroundControl()
+        compose.assertRingAroundControl(lift = BUTTON_LIFT)
 
         compose.press(KEYCODE_DPAD_CENTER)
         compose.onNode(isFocused()).assertIsOff()

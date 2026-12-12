@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,6 +42,7 @@ import dev.octave.tv.ui.theme.capLineBelow
 import dev.octave.tv.ui.theme.cornerShape
 import dev.octave.tv.ui.theme.focusLift
 import dev.octave.tv.ui.theme.focusRing
+import dev.octave.tv.ui.theme.liftedRingReach
 import dev.octave.tv.ui.theme.isLargeText
 import dev.octave.tv.ui.theme.tvDp
 import dev.octave.design.OctaveTokensTvDark as Tokens
@@ -66,6 +68,9 @@ internal fun BoxScope.Band(title: String, controls: PlayerControls, waiting: Boo
     val shown = controls.shown
     val visible = (shown != Shown.Nothing || waiting) && !controls.failed
     val colors = OctaveColors
+    // The foot and the right edge take the transport buttons' lifted ring reach, so a lifted shape and its whole
+    // ring stay inside the safe area there.
+    val ringRoom = liftedRingReach(if (isLargeText()) Tokens.sysLargeTextControl else Tokens.sysSizeControl, BUTTON_LIFT).tvDp
     Column(
         Modifier
             .align(Alignment.BottomStart)
@@ -75,8 +80,8 @@ internal fun BoxScope.Band(title: String, controls: PlayerControls, waiting: Boo
             .background(colors.playerBand)
             .padding(
                 start = Tokens.sysSpaceInsetX.tvDp,
-                end = Tokens.sysSpaceInsetX.tvDp,
-                bottom = Tokens.sysSpaceInsetY.tvDp,
+                end = Tokens.sysSpaceInsetX.tvDp + ringRoom,
+                bottom = Tokens.sysSpaceInsetY.tvDp + ringRoom,
             ),
     ) {
         TitleLines(title, statusLine(controls, waiting))
@@ -126,10 +131,11 @@ private fun BandButtons(controls: PlayerControls, modifier: Modifier) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // The transport's glyphs sit on the left safe edge, their rooms hanging `s` into the margin: the row starts
-        // `s` left of it, each room a control wide, so the glyphs are `l` apart with their rooms `xs` apart.
+        // The transport's rooms start their lifted ring's reach inside the left safe edge, so the first room's
+        // lifted shape and whole ring stay inside it: each room a control wide, so the glyphs are `l` apart with
+        // their rooms `xs` apart.
         Row(
-            Modifier.offset(x = -Tokens.sysSpaceS.tvDp),
+            Modifier.offset(x = liftedRingReach(if (isLargeText()) Tokens.sysLargeTextControl else Tokens.sysSizeControl, BUTTON_LIFT).tvDp),
             horizontalArrangement = Arrangement.spacedBy(Tokens.sysSpaceXs.tvDp),
         ) {
             IconButton(
@@ -164,7 +170,7 @@ private fun BandButtons(controls: PlayerControls, modifier: Modifier) {
 
 // The skip icons carry no number; the step is in each button's name.
 
-// A bare glyph with a control's room drawn round it, only with focus: nothing moves as focus moves.
+// A round disc with a bare glyph in it, drawn round it only with focus: nothing moves as focus moves.
 @Composable
 private fun IconButton(controls: PlayerControls, control: BandControl, icon: Int, name: String) {
     BandButton(
@@ -173,8 +179,9 @@ private fun IconButton(controls: PlayerControls, control: BandControl, icon: Int
         name,
         Modifier.size(controlSize()),
         liftScale = BUTTON_LIFT,
+        corner = controlSize() / 2,
         look = { focused ->
-            if (focused) Modifier.background(OctaveColors.surfaceControl, cornerShape(OctaveCorners.small)) else Modifier
+            if (focused) Modifier.background(OctaveColors.surfaceControl, CircleShape) else Modifier
         },
     ) {
         Icon(icon, iconSize(), OctaveColors.playerTextPrimary)

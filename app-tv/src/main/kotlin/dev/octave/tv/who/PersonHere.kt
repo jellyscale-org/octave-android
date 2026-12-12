@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -25,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -32,6 +34,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.DpSize
@@ -43,9 +46,12 @@ import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveCorners
 import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
+import dev.octave.tv.ui.theme.PICTURE_LIFT
 import dev.octave.tv.ui.theme.cornerShape
+import dev.octave.tv.ui.theme.focusLift
 import dev.octave.tv.ui.theme.focusRing
 import dev.octave.tv.ui.theme.isLargeText
+import dev.octave.tv.ui.theme.liftedRingReach
 import dev.octave.tv.ui.theme.tvDp
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
@@ -107,9 +113,13 @@ private fun Person(requester: FocusRequester, size: DpSize, onChoose: () -> Unit
     val name = sharedWords(SharedR.string.who_this_account)
     val select = remember(onChoose) { SelectPress(onChoose) }
     val colors = OctaveColors
+    // The tile stands its lifted ring's reach inside the safe edge it starts on, so the lifted square and its
+    // whole ring stay inside it.
+    val tileRoom = liftedRingReach(with(LocalDensity.current) { size.width.roundToPx() }, PICTURE_LIFT).tvDp
     // The tile and its name are one control, read as its name; the ring goes round the square.
     Column(
         Modifier
+            .offset(x = tileRoom)
             .width(size.width)
             .focusRequester(requester)
             .onFocusChanged { focused = it.isFocused }
@@ -126,6 +136,8 @@ private fun Person(requester: FocusRequester, size: DpSize, onChoose: () -> Unit
         Box(
             Modifier
                 .size(size)
+                .testTag("card-picture")
+                .focusLift(focused, PICTURE_LIFT)
                 .focusRing(focused, colors.focusRing, OctaveCorners.large)
                 .background(colors.surfaceRaised, cornerShape(OctaveCorners.large)),
             contentAlignment = Alignment.Center,

@@ -10,6 +10,8 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Constraints
 import dev.octave.tv.home.runningTime
+import dev.octave.tv.ui.theme.BUTTON_LIFT
+import dev.octave.tv.ui.theme.liftedRingReach
 import dev.octave.tv.ui.theme.tvDp
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
@@ -17,6 +19,10 @@ import dev.octave.design.R as SharedR
 // Wide enough for Resume's lifted ring to clear the round buttons: the lift moves its edge by 4% of its width,
 // up to the words column's width.
 private val BUTTONS_GAP = Tokens.sysSpaceL.tvDp
+
+// The gap the split decision counts between Resume and the round buttons, in canvas pixels: the width the row
+// had before the placement gap widened, so where Right and Down from Resume go is unchanged.
+private const val DECISION_GAP = 16
 
 // Resume (or Play), the play button carrying the place, then the watched button and More, on one row while they fit
 // the words' column; where they would pass it, by measured width, the round buttons take the line under Resume,
@@ -40,13 +46,18 @@ internal fun StageActions(state: FilmPageState, modifier: Modifier = Modifier) {
         val placedPlay = play.single().measure(constraints.copy(minWidth = 0))
         val placedRounds = rounds.single().measure(constraints.copy(minWidth = 0))
         val gap = BUTTONS_GAP.roundToPx()
-        val sideBySide = placedPlay.width + gap + placedRounds.width <= constraints.maxWidth
+        // Resume's measured width carries its lifted ring's room at its start; the decision counts the button
+        // itself, less that room, and the narrower gap the split was decided by before the widening.
+        var playWidth = placedPlay.width
+        repeat(2) { playWidth = placedPlay.width - liftedRingReach(playWidth, BUTTON_LIFT) }
+        val sideBySide = playWidth + DECISION_GAP + placedRounds.width <= constraints.maxWidth
         state.actionsSplit = !sideBySide
         if (!sideBySide) {
             val height = placedPlay.height + gap + placedRounds.height
+            val roundsRoom = liftedRingReach(placedRounds.height, BUTTON_LIFT)
             return@Layout layout(constraints.maxWidth, height) {
                 placedPlay.place(0, 0)
-                placedRounds.place(0, placedPlay.height + gap)
+                placedRounds.place(roundsRoom, placedPlay.height + gap)
             }
         }
         val height = maxOf(placedPlay.height, placedRounds.height)

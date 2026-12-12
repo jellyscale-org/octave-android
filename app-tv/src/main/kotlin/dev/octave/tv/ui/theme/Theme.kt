@@ -44,13 +44,37 @@ val Int.tvDp: Dp get() = (this / 2f).dp
 internal fun tokenColor(hex: String, alpha: Double = 1.0): Color =
     Color(android.graphics.Color.parseColor(hex)).copy(alpha = alpha.toFloat())
 
+// Secondary text on a blue ground, where the neutral warm gray would sit wrong against the blue.
+private val BLUE_SECONDARY = Color(0xFFC9D2DD)
+
+// Whether a ground's hue is blue, by its RGB: hue between 190 and 260 degrees with some saturation.
+private fun isBlueGround(ground: Color): Boolean {
+    val red = ground.red
+    val green = ground.green
+    val blue = ground.blue
+    val largest = maxOf(red, green, blue)
+    val smallest = minOf(red, green, blue)
+    val spread = largest - smallest
+    if (spread < 0.02f) return false
+    val hue = when (largest) {
+        red -> (60f * ((green - blue) / spread) + 360f) % 360f
+        green -> 60f * ((blue - red) / spread) + 120f
+        else -> 60f * ((red - green) / spread) + 240f
+    }
+    return hue in 190f..260f
+}
+
 // The colors of one variant of the design. On a title's screens `row` stands in for the neutral ground, raised and
-// control tones.
-class OctavePalette(tokens: TvDarkTokens, row: AmbientRow? = null) {
+// control tones. Secondary text takes the blue tone on a blue ground, unless the device asks for more contrast.
+class OctavePalette(tokens: TvDarkTokens, row: AmbientRow? = null, higherContrast: Boolean = false) {
     val ground = row?.ground ?: tokenColor(tokens.sysColorGround)
     val wash = row?.wash ?: tokenColor(tokens.refColorAmbientNeutralWash)
     val textPrimary = tokenColor(tokens.sysColorTextPrimary)
-    val textSecondary = tokenColor(tokens.sysColorTextSecondary)
+    val textSecondary = if (!higherContrast && row != null && isBlueGround(row.ground)) {
+        BLUE_SECONDARY
+    } else {
+        tokenColor(tokens.sysColorTextSecondary)
+    }
     val textDisplay = tokenColor(tokens.sysColorTextDisplay)
     val focusRing = tokenColor(tokens.sysColorFocusRing)
     val placeholder = row?.raised ?: tokenColor(tokens.sysColorSurfacePlaceholder)
@@ -95,7 +119,7 @@ internal class ThemeVariant(
     val higherContrast: Boolean,
     row: AmbientRow? = null,
 ) {
-    val colors = OctavePalette(tokens, row)
+    val colors = OctavePalette(tokens, row, higherContrast)
 }
 
 private fun tokensFor(higherContrast: Boolean, reducedMotion: Boolean): TvDarkTokens = when {
@@ -164,6 +188,16 @@ object OctaveCorners {
 // Focus lift scales: pictures grow more than standalone buttons.
 const val PICTURE_LIFT = 1.08f
 const val BUTTON_LIFT = 1.04f
+
+// How far a lifted shape's ring reaches past its edge, in canvas pixels, for a shape `sizeCanvasPx` across: the
+// ring's own reach (offset plus width) grown by the lift, which moves the ring out by the lift's share of half
+// the shape and the reach. Layouts that place a lifted item at the safe area's edge give it this much room, so
+// the lifted shape and its whole ring stay inside and touch nothing.
+fun liftedRingReach(sizeCanvasPx: Int, lift: Float): Int {
+    val outset = Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth
+    val grown = (sizeCanvasPx / 2f + outset) * (lift - 1f)
+    return outset + grown.toInt() + if (grown > grown.toInt()) 1 else 0
+}
 
 // The lift that comes with focus: it scales from the center over the focus duration, which the reduced-motion
 // tokens set to nothing, so the change is instant where the device asks for stillness. It scales the drawing only,

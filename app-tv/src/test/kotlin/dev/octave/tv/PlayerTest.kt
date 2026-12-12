@@ -34,6 +34,7 @@ import dev.octave.tv.pictures.KeptColours
 import dev.octave.tv.player.Players
 import dev.octave.tv.title.PageColor
 import dev.octave.tv.title.ShownColor
+import dev.octave.tv.ui.theme.BUTTON_LIFT
 import dev.octave.tv.ui.theme.TitleColour
 import dev.octave.tv.ui.theme.nameColour
 import kotlinx.coroutines.Dispatchers
@@ -149,7 +150,7 @@ class PlayerTest {
         compose.press(KEYCODE_DPAD_CENTER)
         assertFalse(player.state.playWhenReady)
         assertEquals("Play", compose.focusedName())
-        compose.assertRingAroundControl()
+        compose.assertRingAroundControl(lift = BUTTON_LIFT)
 
         compose.press(KEYCODE_DPAD_CENTER)
         assertTrue(player.state.playWhenReady)
@@ -321,7 +322,8 @@ class PlayerTest {
         ).fetchSemanticsNode().boundsInRoot
         saveCapture(compose.screen(), "band-worded-button.png")
 
-        assertEquals("the button ends at ${button.right}", 1824f, button.right, 1f)
+        // The band's end takes the transport buttons' lifted ring reach (10 px) inside the safe edge.
+        assertEquals("the button ends at ${button.right}", 1814f, button.right, 1f)
         assertEquals("the button is a control tall", 72f, button.height, 1f)
         assertEquals("the words end 32 in from its edge", 32f, button.right - words.right, 1f)
         assertEquals("the icon and its gap start 32 in", 80f, words.left - button.left, 1f)

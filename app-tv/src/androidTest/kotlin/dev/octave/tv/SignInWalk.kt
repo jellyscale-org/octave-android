@@ -30,7 +30,7 @@ private val tryAgain = button("Try again")
 // The sign-in opens with the field focused.
 internal val SIGN_IN_OPENING: Expected = field
 
-private fun button(name: String) = Expected.Control(name, height = BUTTON_HEIGHT)
+private fun button(name: String) = Expected.Control(name, height = BUTTON_HEIGHT, lift = LIFT_BUTTON)
 
 private fun tap(key: Int, expected: Expected) = WalkStep.Tap(key, expected)
 

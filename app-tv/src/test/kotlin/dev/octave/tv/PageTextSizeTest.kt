@@ -1,4 +1,5 @@
 package dev.octave.tv
+import dev.octave.tv.ui.theme.BUTTON_LIFT
 
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
@@ -57,11 +58,11 @@ class PageTextSizeTest(private val textScale: Float) {
             "Audio, English 5.1, original", "Subtitles, Off", "Version, 4K HDR, original", "Quality, Automatic",
         )
         // The stage at every size: the round buttons beside Resume, the choices along a row under them.
-        assertFocusedWhole(RESUME)
+        assertFocusedWhole(RESUME, lift = BUTTON_LIFT)
         compose.press(KEYCODE_DPAD_RIGHT)
-        assertFocusedWhole("Watched")
+        assertFocusedWhole("Watched", lift = BUTTON_LIFT)
         compose.press(KEYCODE_DPAD_RIGHT)
-        assertFocusedWhole("More")
+        assertFocusedWhole("More", lift = BUTTON_LIFT)
         compose.press(KEYCODE_DPAD_CENTER)
         settle()
         assertFocusedWhole("Start over")
@@ -109,7 +110,7 @@ class PageTextSizeTest(private val textScale: Float) {
                 downs++
             }
             assertTrue("the description did not scroll", downs > 1)
-            assertFocusedWhole(RESUME)
+            assertFocusedWhole(RESUME, lift = BUTTON_LIFT)
             compose.press(KEYCODE_DPAD_UP)
             compose.press(KEYCODE_DPAD_CENTER)
             assertAbout()
@@ -122,7 +123,7 @@ class PageTextSizeTest(private val textScale: Float) {
             compose.press(KEYCODE_BACK)
             compose.press(KEYCODE_DPAD_DOWN)
         }
-        assertFocusedWhole(RESUME)
+        assertFocusedWhole(RESUME, lift = BUTTON_LIFT)
         compose.press(KEYCODE_BACK)
         compose.assertFocused("Nine Winters North")
     }
@@ -131,7 +132,7 @@ class PageTextSizeTest(private val textScale: Float) {
     fun everyControlOnAShowsPageIsReachedWhole() {
         compose.openSaltmarshRadio(large)
 
-        assertFocusedWhole("Resume episode 4, 22 minutes left, ends at 22:02")
+        assertFocusedWhole("Resume episode 4, 22 minutes left, ends at 22:02", lift = BUTTON_LIFT)
         walkTheShowStage()
     }
 
@@ -139,7 +140,7 @@ class PageTextSizeTest(private val textScale: Float) {
     // below it, which above the default size take the page with only the title above them.
     private fun walkTheShowStage() {
         compose.press(KEYCODE_DPAD_RIGHT)
-        assertFocusedWhole("Watched")
+        assertFocusedWhole("Watched", lift = BUTTON_LIFT)
         compose.press(KEYCODE_DPAD_DOWN)
         listOf("Audio, English 5.1, original", "Subtitles, Off", "Quality, Automatic").forEachIndexed { index, choice ->
             if (index > 0) compose.press(KEYCODE_DPAD_RIGHT)
@@ -171,7 +172,7 @@ class PageTextSizeTest(private val textScale: Float) {
         assertEpisodeMenuWhole()
         compose.press(KEYCODE_BACK)
         settle()
-        assertFocusedWhole("Resume episode 4")
+        assertFocusedWhole("Resume episode 4", lift = BUTTON_LIFT)
     }
 
     // From 115% text, with focus on the tabs or a card, only the title stays above them; the cards take the sizes the
@@ -291,16 +292,16 @@ class PageTextSizeTest(private val textScale: Float) {
         compose.assertFocusedInsideTheSafeArea(where)
     }
 
-    private fun assertFocusedWhole(name: String, roomHangs: Boolean = false) {
+    private fun assertFocusedWhole(name: String, roomHangs: Boolean = false, lift: Float = 1f) {
         assertTrue("$name, focused ${compose.focusedName()}", compose.focusedName().startsWith(name))
-        assertWhole(name, roomHangs)
+        assertWhole(name, roomHangs, lift)
     }
 
-    private fun assertWhole(name: String, roomHangs: Boolean) {
+    private fun assertWhole(name: String, roomHangs: Boolean, lift: Float = 1f) {
         val where = "$name at ${textScale * 100}%, focused ${compose.focusedName()}"
         compose.assertFocusedInsideTheSafeArea(where, roomHangs)
         try {
-            compose.assertRingAroundControl()
+            compose.assertRingAroundControl(lift, roomHangs)
         } catch (unringed: AssertionError) {
             throw AssertionError("$where: ${unringed.message}", unringed)
         }

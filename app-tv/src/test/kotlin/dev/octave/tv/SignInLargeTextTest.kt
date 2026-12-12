@@ -1,4 +1,5 @@
 package dev.octave.tv
+import dev.octave.tv.ui.theme.BUTTON_LIFT
 
 import dev.octave.session.SignInState
 import android.view.KeyEvent.KEYCODE_BACK
@@ -51,7 +52,7 @@ class SignInLargeTextTest {
         compose.press(KEYCODE_DPAD_DOWN)
         assertEquals("Continue", compose.focusedName())
         compose.assertFocusedInsideTheSafeArea("Continue")
-        compose.assertRingAroundControl()
+        compose.assertRingAroundControl(lift = BUTTON_LIFT)
     }
 
     @Test
