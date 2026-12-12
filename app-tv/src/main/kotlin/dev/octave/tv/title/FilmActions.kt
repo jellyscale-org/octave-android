@@ -75,7 +75,7 @@ private fun FilmPlayButton(state: FilmPageState, modifier: Modifier) {
     )
 }
 
-// The watched button reads "Mark watched", then "Watched" with its check in rose on the rose tint; for a screen
+// The watched button reads "Mark as watched", then "Watched" with its check in rose on the rose tint; for a screen
 // reader it is a toggle named "Watched", read as on or off. More opens its sheet.
 @Composable
 private fun UnderPlayButton(state: FilmPageState, button: FilmButton) {
@@ -85,7 +85,7 @@ private fun UnderPlayButton(state: FilmPageState, button: FilmButton) {
         FilmButton.Primary -> Unit
         FilmButton.Watched -> RoundButton(
             SharedR.drawable.ic_check,
-            stringResource(if (state.watched) SharedR.string.state_watched else SharedR.string.action_mark_watched_short),
+            stringResource(if (state.watched) SharedR.string.state_watched else SharedR.string.action_mark_watched),
             stringResource(SharedR.string.state_watched),
             requester,
             onFocused,

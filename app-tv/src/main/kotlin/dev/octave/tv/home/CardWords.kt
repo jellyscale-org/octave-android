@@ -134,7 +134,7 @@ internal fun metaLine(card: SampleCard): String {
     val left = timeLeft(progress.minutesLeft)
     val episode = (kind as? SampleKind.Episode)?.episode ?: return left
     val short = sharedWords(
-        SharedR.string.format_episode_short,
+        SharedR.string.format_season_episode,
         "season" to episode.season.toString(),
         "episode" to episode.number.toString(),
     )

@@ -33,7 +33,6 @@
   <string name="action_play_unnumbered">Play the unnumbered episode</string>
   <string name="action_start_over">Start over</string>
   <string name="action_mark_watched">Mark as watched</string>
-  <string name="action_mark_watched_short">Mark watched</string>
   <string name="action_episode_page">Episode page</string>
   <string name="action_mark_not_watched">Mark as not watched</string>
   <string name="action_remove_from_continue">Remove from Continue watching</string>
@@ -166,7 +165,6 @@
   <string name="format_minutes_left">{minutes} min left</string>
   <string name="format_hours_minutes_left">{hours} h {minutes} min left</string>
   <string name="format_duration">{hours, plural, =0 {{minutes} min} other {{hours} h {minutes} min}}</string>
-  <string name="format_episode_short">S{season} E{episode}</string>
   <string name="format_episode_short_with_name">S{season} E{episode}, {title}</string>
   <string name="format_episode_long">Season {season}, episode {episode}: {title}</string>
   <string name="format_episode_untitled">Episode {episode}</string>

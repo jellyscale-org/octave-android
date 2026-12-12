@@ -62,19 +62,19 @@ class FilmPageSheetsTest {
         compose.openNineWintersNorth()
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.onNode(isFocused()).assertIsOff()
-        compose.onNode(hasText("Mark watched")).assertIsDisplayed()
+        compose.onNode(hasText("Mark as watched")).assertIsDisplayed()
 
         compose.press(KEYCODE_DPAD_CENTER)
         assertEquals("Watched", compose.focusedName())
         compose.onNode(isFocused()).assertIsOn()
         compose.onNode(hasText("Marked as watched.")).assertIsDisplayed()
-        compose.onNode(hasText("Mark watched")).assertDoesNotExist()
+        compose.onNode(hasText("Mark as watched")).assertDoesNotExist()
         compose.assertRingAroundControl()
 
         compose.press(KEYCODE_DPAD_CENTER)
         compose.onNode(isFocused()).assertIsOff()
         compose.onNode(hasText("Marked as not watched.")).assertIsDisplayed()
-        compose.onNode(hasText("Mark watched")).assertIsDisplayed()
+        compose.onNode(hasText("Mark as watched")).assertIsDisplayed()
         compose.mainClock.advanceTimeBy(LINGER)
         compose.onNode(hasText("Marked as not watched.")).assertDoesNotExist()
     }
