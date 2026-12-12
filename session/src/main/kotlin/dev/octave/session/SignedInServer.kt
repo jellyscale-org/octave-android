@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import okhttp3.Dns
 import okhttp3.Interceptor
+import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -20,6 +21,10 @@ private const val ANSWER_TIMEOUT_SECONDS = 20L
 
 // The most one request may take, its answer read whole.
 private const val CALL_LIMIT_SECONDS = 60L
+
+// The most a playback report may take. The next report is due inside the binding gate's 45 s, so a report gives up
+// this soon even when the server is still sending; the contract's 15 s minimum still holds.
+internal const val REPORT_LIMIT_SECONDS = 30L
 
 private const val ME_PATH = "/api/v1/me"
 private const val SIGN_OUT_PATH = "/api/v1/sign-out"
@@ -139,6 +144,15 @@ class SignedInServer internal constructor(
         .addInterceptor(Interceptor { chain -> chain.proceed(withCredential(chain.request())) })
         .build()
 
+    /**
+     * A playback's report: given up at [REPORT_LIMIT_SECONDS], so a report the server hardly answers holds the next
+     * one for no longer. Every other call keeps the whole [CALL_LIMIT_SECONDS].
+     */
+    fun postReport(path: String, json: String): ServerReply = postReport(path, json, REPORT_LIMIT_SECONDS)
+
+    internal fun postReport(path: String, json: String, limitSeconds: Long): ServerReply =
+        send(http.newBuilder().callTimeout(limitSeconds, TimeUnit.SECONDS).build(), postRequest(server.at(path), json))
+
     /** [query]'s values are not encoded yet. */
     fun get(path: String, query: Map<String, String> = emptyMap()): ServerReply {
         val url = server.at(path).newBuilder()
@@ -178,8 +192,10 @@ class SignedInServer internal constructor(
 
     override fun toString(): String = "SignedInServer([redacted])"
 
-    private fun send(request: Request): ServerReply {
-        val reply = http.exchangeNow(request) ?: return ServerReply.NoAnswer
+    private fun send(request: Request): ServerReply = send(http, request)
+
+    private fun send(client: OkHttpClient, request: Request): ServerReply {
+        val reply = client.exchangeNow(request) ?: return ServerReply.NoAnswer
         // A redirect is a failure, and nothing it says is read.
         if (reply.isRedirect) return ServerReply.Answer(reply.status, "")
         return ServerReply.Answer(reply.status, reply.body)

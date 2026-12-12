@@ -197,6 +197,28 @@ class PlaybackSessionTest {
         assertTrue(resumeCalls[1] - resumeCalls[0] <= 41_000L)
     }
 
+    // A report the server hardly answers is given up at the app's own limit there, and the next one goes out on the
+    // tick after it: the widest gap between report sends stays inside the binding gate's 45 s.
+    @Test
+    fun aReportThatNeverAnswersKeepsTheNextSendInsideTheGate() {
+        val reportLimitMs = 30_000L
+        // The app's report call spends its own limit before failing, as a call the server hardly answers does.
+        fun hardlyAnswered(count: Int): ServerAnswer {
+            if (count > 0) return ServerAnswer.Answer(204, "")
+            clock.now += reportLimitMs
+            return ServerAnswer.NoAnswer
+        }
+        server.reportAnswer = ::hardlyAnswered
+        val session = session()
+        session.start()
+        passSeconds(session, 11) { PlayerPoint(1_000, paused = false) }
+        passSeconds(session, 2) { PlayerPoint(1_000, paused = true) }
+
+        val sent = server.reportCalls.map { it.atMs }
+        assertEquals(listOf(10_000L, reportLimitMs + 11_000), sent)
+        assertTrue(sent[1] - sent[0] <= 45_000L)
+    }
+
     @Test
     fun badCadencesAreRaisedToTheOneSecondFloor() {
         listOf(500, 0, -1_000).forEach { askedEveryMs ->

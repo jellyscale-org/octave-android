@@ -19,6 +19,7 @@ import dev.octave.tv.player.Players
 import dev.octave.tv.player.ServerFeed
 import dev.octave.tv.player.ServerPlaying
 import java.util.Locale
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
@@ -174,6 +175,69 @@ class ServerPlaybackTest {
         assertEquals(SERVER_PLACE_MS + 5_000, player.media?.startPositionMs)
         assertFalse(player.state.playWhenReady)
         assertTrue(jellyscale.ends.isEmpty())
+    }
+
+    // A report the server has not answered holds the wire: the ticks meanwhile add none to wait behind it, so none
+    // is sent with a sample from before it.
+    @Test
+    fun aTickWhileAReportIsOnTheWireAddsNoSecondReport() {
+        playTheFilm()
+        val release = CountDownLatch(1)
+        jellyscale.report = {
+            release.await(TIMEOUT, TimeUnit.MILLISECONDS)
+            empty(204)
+        }
+
+        // The cadence passes, and the report is on the wire, unanswered.
+        player.position += 10_000
+        now.addAndGet(10_000)
+        compose.mainClock.advanceTimeBy(1_100)
+        compose.waitForIdle()
+        compose.waitUntil(TIMEOUT) { jellyscale.reports.size == 1 }
+
+        // Ticks while it is unanswered, with the cadence long past, add nothing to the queue.
+        player.position += 10_000
+        now.addAndGet(10_000)
+        compose.mainClock.advanceTimeBy(2_100)
+        compose.waitForIdle()
+
+        release.countDown()
+        reportsSent()
+        assertEquals(1, jellyscale.reports.size)
+    }
+
+    // A report the server never answers is given up at the app's limit; the next one goes out one tick later, so the
+    // gap between sends stays inside the binding gate's 45 s.
+    @Test
+    fun aReportThatNeverAnswersLetsTheNextOneOutOneTickAfterItsGivenUp() {
+        playTheFilm()
+        val reportedAt = CopyOnWriteArrayList<Long>()
+        val release = CountDownLatch(1)
+        jellyscale.report = {
+            reportedAt.add(now.get())
+            release.await(TIMEOUT, TimeUnit.MILLISECONDS)
+            empty(204)
+        }
+
+        // The cadence passes, and the first report is on the wire.
+        player.position += 10_000
+        now.addAndGet(10_000)
+        compose.mainClock.advanceTimeBy(1_100)
+        compose.waitForIdle()
+        compose.waitUntil(TIMEOUT) { jellyscale.reports.size == 1 }
+
+        // Half a minute passes while it is unanswered: the report is given up at the app's own limit.
+        now.addAndGet(30_000)
+        release.countDown()
+        reportsSent()
+
+        // The next tick reports, and the two sends are one tick beyond that limit apart.
+        compose.mainClock.advanceTimeBy(1_100)
+        compose.waitForIdle()
+        compose.waitUntil(TIMEOUT) { jellyscale.reports.size == 2 }
+        reportsSent()
+        val gapMs = reportedAt[1] - reportedAt[0]
+        assertTrue("the sends were $gapMs ms apart", gapMs <= 45_000)
     }
 
     // Hidden, no player reads the place, but the playback stays open and the reports keep coming.

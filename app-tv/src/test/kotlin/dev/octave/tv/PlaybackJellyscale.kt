@@ -137,7 +137,7 @@ private fun queryOf(request: RecordedRequest): Map<String, String> =
 internal fun answer(status: Int, body: String): MockResponse =
     MockResponse.Builder().code(status).addHeader("Content-Type", "application/json").body(body).build()
 
-private fun empty(status: Int): MockResponse = MockResponse.Builder().code(status).build()
+internal fun empty(status: Int): MockResponse = MockResponse.Builder().code(status).build()
 
 // Octave signed in to the jellyscale above through Session's real sign-in, showing its titles and playing their films.
 internal class ServerPlaybackApp : Application(), SignInOwner, LibraryOwner {
