@@ -62,7 +62,7 @@ private fun Pixels.ringAt(expected: PixelBox, stroke: Int, slack: Int, isRose: (
     val roseAt = (maxOf(expected.left - slack, 0)..minOf(reach, width - 1)).firstOrNull { isRose(this[it, line]) }
         ?: return null
     val insideAt = (roseAt until minOf(expected.right, width)).firstOrNull { !isRose(this[it, line]) } ?: return null
-    return closedRingFrom(insideAt, line, expected.grown(slack + stroke), isRose)
+    return closedRingFrom(insideAt, line, expected.grown(slack + stroke), stroke + slack, isRose)
 }
 
 // Whether any focus ring is drawn on the screen: a closed rose outline at least `least` pixels across inside, its
@@ -84,8 +84,9 @@ internal fun Pixels.anyRing(least: Int, band: Int, isRose: (Int) -> Boolean): Ri
 }
 
 // The ground round (`column`, `line`) filled outward through every pixel that isn't rose, side to side and up and down, and
-// the rose that bounds it; null where the fill reaches the edge of `room` or of the screen, so the rose is open.
-internal fun Pixels.closedRingFrom(column: Int, line: Int, room: PixelBox, isRose: (Int) -> Boolean): Ring? {
+// the rose that bounds it, out to `band` pixels from that ground: rose that merely touches the ring, as a rose letter
+// beside it, is not the ring. Null where the fill reaches the edge of `room` or of the screen, so the rose is open.
+internal fun Pixels.closedRingFrom(column: Int, line: Int, room: PixelBox, band: Int, isRose: (Int) -> Boolean): Ring? {
     val area = PixelBox(maxOf(room.left, 0), maxOf(room.top, 0), minOf(room.right, width - 1), minOf(room.bottom, height - 1))
     if (column !in area.left..area.right || line !in area.top..area.bottom || isRose(this[column, line])) return null
     val inside = BooleanArray(area.width * area.height)
@@ -114,21 +115,34 @@ internal fun Pixels.closedRingFrom(column: Int, line: Int, room: PixelBox, isRos
         visit(px, py - 1)
         visit(px, py + 1)
     }
-    val seen = BooleanArray(width * height)
-    val outer = rose.map { roseBox(it % width, it / width, seen, isRose, area) }.reduce { one, other ->
-        PixelBox(minOf(one.left, other.left), minOf(one.top, other.top), maxOf(one.right, other.right), maxOf(one.bottom, other.bottom))
+    return Ring(bandBox(rose, band, area, isRose), bounds)
+}
+
+// The box of the rose within `band` pixels of `edge`, corner to corner too, inside `area`.
+private fun Pixels.bandBox(edge: List<Int>, band: Int, area: PixelBox, isRose: (Int) -> Boolean): PixelBox {
+    val seen = edge.toMutableSet()
+    var front = edge
+    repeat(band - 1) {
+        front = front.flatMap { at ->
+            val px = at % width
+            val py = at / width
+            (-1..1).flatMap { dy -> (-1..1).map { dx -> (px + dx) to (py + dy) } }
+                .filter { (nx, ny) -> nx in area.left..area.right && ny in area.top..area.bottom && isRose(this[nx, ny]) }
+                .map { (nx, ny) -> ny * width + nx }
+                .filter(seen::add)
+        }
     }
-    return Ring(outer, bounds)
+    return PixelBox(
+        seen.minOf { it % width },
+        seen.minOf { it / width },
+        seen.maxOf { it % width },
+        seen.maxOf { it / width },
+    )
 }
 
 // The box of the rose joined to (`column`, `line`), corner to corner too, inside `area`. A pixel already `seen` adds nothing.
-private fun Pixels.roseBox(
-    column: Int,
-    line: Int,
-    seen: BooleanArray,
-    isRose: (Int) -> Boolean,
-    area: PixelBox = PixelBox(0, 0, width - 1, height - 1),
-): PixelBox {
+private fun Pixels.roseBox(column: Int, line: Int, seen: BooleanArray, isRose: (Int) -> Boolean): PixelBox {
+    val area = PixelBox(0, 0, width - 1, height - 1)
     var box = PixelBox(column, line, column, line)
     if (seen[line * width + column]) return box
     seen[line * width + column] = true

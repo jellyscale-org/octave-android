@@ -26,6 +26,17 @@ class RingsTest {
         assertNull(screen.ringProblem(lifted, STROKE, SAFE, ::isRose))
     }
 
+    // A rose word beside the ring, as the current letter beside a focused one, touches it and is not part of it.
+    @Test
+    fun roseTouchingTheRingIsNotTheRing() {
+        val screen = screen {
+            outline(lifted)
+            fill(PixelBox(lifted.centerX, lifted.top - 12, lifted.centerX + 20, lifted.top))
+        }
+
+        assertNull(screen.ringProblem(lifted, STROKE, SAFE, ::isRose))
+    }
+
     @Test
     fun roseOnlyAtTheMiddleOfEachEdgeIsNoRing() {
         val screen = screen {
