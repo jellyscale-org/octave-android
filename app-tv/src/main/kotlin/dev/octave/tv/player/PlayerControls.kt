@@ -109,6 +109,10 @@ internal class PlayerControls(
     var player: VideoPlayer? = null
     var state by mutableStateOf(PlayerState())
 
+    // The link loaded by the player open now, or by the one let go last, whose place the request keeps. A sample of
+    // that player, its place or its state is bound to this link, not to whatever link has come since.
+    var playerLink: String? = null
+
     // Where the film is, read from the player as it plays.
     var positionMs by mutableLongStateOf(startedAtMs)
 
@@ -210,8 +214,9 @@ internal class PlayerControls(
 
     // A new player has opened. Back from being put away, it waits paused on the band;
     // otherwise focus goes where what shows says, as the message it replaces held it.
-    fun opened(opened: VideoPlayer, returning: Boolean) {
+    fun opened(opened: VideoPlayer, link: String, returning: Boolean) {
         player = opened
+        playerLink = link
         state = opened.state
         if (returning) {
             opened.pause()

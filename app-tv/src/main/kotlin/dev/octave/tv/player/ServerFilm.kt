@@ -62,34 +62,35 @@ internal class ServerFeed(
         for (state in viewing.states) heard(state)
     }
 
-    fun stop() = viewing.stop(positionMs(), link?.url)
+    fun stop() {
+        val last = point(paused = true)
+        viewing.stop(last.positionMs, last.link)
+    }
 
     fun tick() {
-        val player = controls.player ?: return
-        viewing.tick(point(player.positionMs(), paused = controls.paused))
+        if (controls.player == null) return
+        viewing.tick(point(paused = controls.paused))
     }
 
     // The viewer paused, played or moved: `paused` is what they asked for, which the player's state may not show yet.
-    fun changed(paused: Boolean) = viewing.changed(point(positionMs(), paused))
+    fun changed(paused: Boolean) = viewing.changed(point(paused))
 
     // Put away, the player is let go, so the film is paused where it was.
-    fun putAway() = viewing.changed(point(positionMs(), paused = true))
+    fun putAway() = viewing.changed(point(paused = true))
 
     // Back in front, the film waits paused; the server hears at once, and says if it ended the playback meanwhile.
     fun inFront() {
-        if (inFrontBefore) viewing.changed(point(positionMs(), paused = true))
+        if (inFrontBefore) viewing.changed(point(paused = true))
         inFrontBefore = true
     }
 
-    // The player for the link shown now stopped with an error.
-    fun playerFailed() {
-        val failed = link ?: return
-        viewing.playerFailed(point(positionMs(), paused = true, failed.url))
-    }
+    // The player stopped with an error.
+    fun playerFailed() = viewing.playerFailed(point(paused = true))
 
-    // A sample bound to the link its player is playing, so the session drops it once a new playback replaces it.
-    private fun point(positionMs: Long?, paused: Boolean, fromLink: String? = link?.url) =
-        PlayerPoint(positionMs, paused, fromLink)
+    // A sample bound to the link of the player it was read from, so the session drops it once a new playback has
+    // replaced that player's. A new link can be heard before the screen replaces the player, so it is never the
+    // link heard last.
+    private fun point(paused: Boolean) = PlayerPoint(positionMs(), paused, controls.playerLink)
 
     override fun tryAgain() {
         drop()
@@ -120,7 +121,12 @@ internal class ServerFeed(
             controls.positionMs = started.playerStartMs
         }
         begun = true
-        request.positionMs = started.playerStartMs
+        // With no player open, the new playback's start is the place, on its own clock. An open player keeps the place
+        // until the screen replaces it.
+        if (controls.player == null) {
+            request.positionMs = started.playerStartMs
+            controls.playerLink = started.link.url
+        }
         link = FilmLink(started.link.url, reader, started.playerStartMs, state.startPaused)
     }
 

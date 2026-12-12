@@ -1,5 +1,6 @@
 package dev.octave.tv
 
+import android.view.KeyEvent
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import androidx.compose.ui.test.assertIsDisplayed
@@ -9,14 +10,25 @@ import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import dev.octave.contract.DeviceStatement
 import dev.octave.playback.Clock
+import dev.octave.player.Media
+import dev.octave.tv.player.KIND_FILM
+import dev.octave.tv.player.PlayRequest
+import dev.octave.tv.player.PlaySource
+import dev.octave.tv.player.PlayerControls
 import dev.octave.tv.player.Players
+import dev.octave.tv.player.ServerFeed
 import dev.octave.tv.player.ServerPlaying
+import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -209,6 +221,75 @@ class ServerPlaybackTest {
         assertFalse(player.released)
         assertEquals(listOf("$PLAYBACKS/${jellyscale.playbackId(1)}"), jellyscale.ends.map { it.path })
         assertFalse(compose.hasWords("This device couldn’t play this film."))
+    }
+
+    // The server ended the playback, and the new one's link is heard before the screen has replaced the player: the
+    // viewer's pause on the old player belongs to the old playback, so the new one hears nothing of it and plays.
+    @Test
+    fun aPauseBeforeThePlayerIsReplacedIsNotTakenForTheNewPlayback() {
+        playTheFilm()
+        val first = player
+        jellyscale.report = { answer(410, PLAYBACK_ENDED) }
+
+        player.position += 10_000
+        now.addAndGet(10_000)
+        compose.mainClock.advanceTimeBy(1_100)
+        // Frames only when the test moves the clock from here, so the new link is heard but the player not replaced.
+        compose.mainClock.autoAdvance = false
+        reportsSent()
+        assertEquals(2, jellyscale.plays.size)
+        jellyscale.report = null
+        compose.waitForIdle()
+        compose.runOnUiThread {
+            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KEYCODE_DPAD_CENTER))
+            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KEYCODE_DPAD_CENTER))
+        }
+        reportsSent()
+        assertEquals(listOf(first), players)
+        compose.mainClock.autoAdvance = true
+
+        compose.waitUntil(TIMEOUT) { players.size == 2 }
+        compose.waitForIdle()
+        reportsSent()
+        assertTrue(jellyscale.requests.none { it.path.startsWith("$PLAYBACKS/${jellyscale.playbackId(2)}") })
+        assertEquals(app.origin + jellyscale.linkPath(2), player.media?.link)
+        assertFalse(player.released)
+    }
+
+    // The same moment for a failure, which the screen hears a moment after the player has it: the old player's
+    // failure, heard once the new link is, belongs to the old playback, and the new one keeps playing.
+    @Test
+    fun aFailureOfThePlayerBeforeItIsReplacedLeavesTheNewPlaybackPlaying() {
+        val controls = PlayerControls(0, Locale.US, "Unknown") { 10_000 }
+        val request = PlayRequest("The Quiet Coast", KIND_FILM, PlaySource.Server(FILM_ID, app.signIns), startMs = null)
+        val feed = ServerFeed(request, request.source as PlaySource.Server, controls) { DeviceStatement(delivery = listOf("file")) }
+        val following = CoroutineScope(Dispatchers.Default).launch { feed.follow() }
+        try {
+            feed.start()
+            compose.waitUntil(TIMEOUT) { feed.link != null }
+            // Opened as the screen opens a player for a link.
+            val first = FakePlayer()
+            first.load(Media(checkNotNull(feed.link).url, SERVER_PLACE_MS))
+            controls.player = first
+            controls.playerLink = checkNotNull(feed.link).url
+            controls.state = first.state
+            jellyscale.report = { answer(410, PLAYBACK_ENDED) }
+
+            first.position += 10_000
+            now.addAndGet(10_000)
+            feed.tick()
+            compose.waitUntil(TIMEOUT) { feed.link?.url == app.origin + jellyscale.linkPath(2) }
+            jellyscale.report = null
+            first.fail()
+            controls.state = first.state
+            feed.playerFailed()
+            reportsSent()
+
+            assertTrue(jellyscale.requests.none { it.path.startsWith("$PLAYBACKS/${jellyscale.playbackId(2)}") })
+            assertNull(controls.unplayable)
+        } finally {
+            following.cancel()
+        }
     }
 
     @Test
