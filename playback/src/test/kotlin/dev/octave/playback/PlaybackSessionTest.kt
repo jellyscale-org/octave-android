@@ -22,7 +22,7 @@ import org.junit.Test
 
 private const val secret = "q3J8vX0bF2kT9mN4wZ7cH1sL6pR5yE8uA0dG3jK2nB4"
 
-// The TV asks only for a whole file; it does not handle another delivery yet.
+// The deliveries the contract publishes for Play.
 private fun publishedDelivery(delivery: String) = Published.playbacks().filterValues { published ->
     published.getValue("delivery").jsonPrimitive.content == delivery
 }
@@ -34,7 +34,7 @@ class PlaybackSessionTest {
     private val address = (ServerAddress.parse("https://films.example") as ParsedAddress.Ready).address
     private val device = DeviceStatement(
         audio = listOf(AudioCapability("aac", 2)),
-        delivery = listOf("file"),
+        delivery = listOf("file", "hls"),
         file = DeviceStatementFile(choosesAudio = true, containers = listOf("mkv")),
     )
 
@@ -59,7 +59,10 @@ class PlaybackSessionTest {
         assertEquals("film", request.getValue("titleId").jsonPrimitive.content)
         assertEquals("chosen", request.getValue("versionId").jsonPrimitive.content)
         assertEquals(2_712_000, request.getValue("startMs").jsonPrimitive.int)
-        assertEquals(listOf(JsonPrimitive("file")), request.getValue("device").jsonObject.getValue("delivery").jsonArray)
+        assertEquals(
+            listOf(JsonPrimitive("file"), JsonPrimitive("hls")),
+            request.getValue("device").jsonObject.getValue("delivery").jsonArray,
+        )
         val started = playing().playback
         assertEquals("https://films.example/api/stream/v1/playbacks/$secret/film.mkv", started.link.url)
         assertEquals(2_712_000L, started.playerStartMs)
@@ -240,10 +243,59 @@ class PlaybackSessionTest {
     }
 
     @Test
-    fun aPlaybackInADeliveryTheTvDoesNotTakeYetIsEndedAndFailsPlay() {
-        val streamed = JsonObject(Published.playback + ("delivery" to JsonPrimitive("hls")))
-        val answers = listOf(streamed) + publishedDelivery("hls").values
-        answers.forEach { answer ->
+    fun everyPublishedHlsPlaybackPlaysItsPlaylistFromItsStreamPlaceAndReportsOnTheVersionsClock() {
+        val streams = publishedDelivery("hls")
+        assertTrue(streams.isNotEmpty())
+        streams.forEach { (name, published) ->
+            states.clear()
+            server.calls.clear()
+            clock.now = 0
+            server.startAnswer = { _, _ -> ServerAnswer.Answer(201, published.toString()) }
+            val session = session()
+            session.start()
+
+            val started = playing().playback
+            val link = published.getValue("link").jsonPrimitive.content
+            assertEquals(name, "https://films.example$link", started.link.url)
+            val startMs = published.getValue("startMs").jsonPrimitive.long
+            val streamStartMs = published.getValue("streamStartMs").jsonPrimitive.long
+            assertEquals(name, maxOf(0L, startMs - streamStartMs), started.playerStartMs)
+            assertTrue(name, server.ended.isEmpty())
+
+            // Ten seconds playing: one report, at the version's place the player is at.
+            passSeconds(session, 10) { PlayerPoint(started.playerStartMs + 10_000, paused = false) }
+            assertEquals(name, listOf(10_000L), server.reportCalls.map { it.atMs })
+            assertEquals(name, startMs + 10_000, server.reportBodies.single().getValue("positionMs").jsonPrimitive.int.toLong())
+
+            // Paused, the report is due at 30 s, still on the version's clock.
+            passSeconds(session, 30) { PlayerPoint(started.playerStartMs + 10_000, paused = true) }
+            assertEquals(name, listOf(10_000L, 40_000L), server.reportCalls.map { it.atMs })
+            assertEquals(name, startMs + 10_000, server.reportBodies.last().getValue("positionMs").jsonPrimitive.int.toLong())
+            assertTrue(name, server.ended.isEmpty())
+        }
+    }
+
+    @Test
+    fun anHlsPlaybackAskedToStartBeforeTheStreamStartsAtThePlayersZero() {
+        val beforeStream = JsonObject(
+            publishedDelivery("hls").values.first() +
+                mapOf("startMs" to JsonPrimitive(10), "streamStartMs" to JsonPrimitive(42)),
+        )
+        server.startAnswer = { _, _ -> ServerAnswer.Answer(201, beforeStream.toString()) }
+        session().start()
+
+        assertEquals(0L, playing().playback.playerStartMs)
+    }
+
+    @Test
+    fun aPlaybackInADeliveryTheTvDoesNotKnowIsEndedAndFailsPlay() {
+        val unknown = JsonObject(Published.playback + ("delivery" to JsonPrimitive("dash")))
+        // An hls delivery naming a film file is not a playlist either.
+        val wrongKind = JsonObject(
+            publishedDelivery("hls").values.first() +
+                mapOf("link" to Published.playback.getValue("link")),
+        )
+        listOf(unknown, wrongKind).forEach { answer ->
             states.clear()
             server.calls.clear()
             server.startAnswer = { _, _ -> ServerAnswer.Answer(201, answer.toString()) }
@@ -359,6 +411,9 @@ class PlaybackSessionTest {
             "/api/stream/v1/playbacks/$secret/film.mkv?token=secret",
             "/api/stream/v1/playbacks/$secret/film.mkv#t=10",
             "/api/stream/v1/playbacks/short/film.mkv",
+            "https://elsewhere.example/api/stream/v1/playbacks/$secret/main.m3u8",
+            "/api/stream/v1/playbacks/$secret/main.m3u8?token=secret",
+            "/api/stream/v1/playbacks/$secret/stream/index.m3u8",
             "",
         )
         links.forEach { link ->

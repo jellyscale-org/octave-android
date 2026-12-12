@@ -22,6 +22,7 @@ import androidx.media3.datasource.FileDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import okhttp3.Authenticator
 import okhttp3.CookieJar
@@ -169,10 +170,18 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
             fail(PlayerFailure.UNSUPPORTED)
             return
         }
-        // Progressive only: one file, which cannot name further addresses.
-        val source = ProgressiveMediaSource.Factory(dataSources, Extractors)
-            .setLoadErrorHandlingPolicy(FinalRefusals)
-            .createMediaSource(MediaItem.fromUri(link))
+        // A playlist is read as HLS: its segments are named inside its own folder, on the same origin the
+        // one client reaches. Anything else is one whole file, which cannot name further addresses.
+        val item = MediaItem.fromUri(link)
+        val source = if (link.path?.endsWith(".m3u8") == true) {
+            HlsMediaSource.Factory(dataSources)
+                .setLoadErrorHandlingPolicy(FinalRefusals)
+                .createMediaSource(item)
+        } else {
+            ProgressiveMediaSource.Factory(dataSources, Extractors)
+                .setLoadErrorHandlingPolicy(FinalRefusals)
+                .createMediaSource(item)
+        }
         player.setMediaSource(source, media.startPositionMs)
         applyChoices()
         reportChapterStarts()

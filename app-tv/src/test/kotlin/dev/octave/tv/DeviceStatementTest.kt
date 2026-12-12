@@ -93,10 +93,10 @@ class DeviceStatementTest {
     }
 
     @Test
-    fun itTakesWholeFilesAndChoosesItsOwnSound() {
+    fun itTakesWholeFilesAndConvertedStreamsAndChoosesItsOwnSound() {
         val statement = statementOf(capabilities(), limits)
 
-        assertEquals(listOf("file"), statement.delivery)
+        assertEquals(listOf("file", "hls"), statement.delivery)
         assertEquals(true, statement.file?.choosesAudio)
         assertEquals(listOf("mkv", "mp4", "ts"), statement.file?.containers)
     }

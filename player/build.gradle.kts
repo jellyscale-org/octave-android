@@ -48,6 +48,7 @@ dependencies {
     // The app hands in the client, so its type is part of this library's interface.
     api(libs.okhttp)
     implementation(libs.media3.exoplayer)
+    implementation(libs.media3.exoplayer.hls)
     implementation(libs.media3.datasource.okhttp)
     // The bundled sound decoder's base classes and annotations.
     implementation(libs.media3.decoder)
