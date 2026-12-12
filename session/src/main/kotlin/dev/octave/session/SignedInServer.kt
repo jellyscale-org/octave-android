@@ -22,8 +22,9 @@ private const val ANSWER_TIMEOUT_SECONDS = 20L
 // The most one request may take, its answer read whole.
 private const val CALL_LIMIT_SECONDS = 60L
 
-// The most a playback report may take. The next report is due inside the binding gate's 45 s, so a report gives up
-// this soon even when the server is still sending; the contract's 15 s minimum still holds.
+// The most a playback report may take, its connection included: a slow reconnect takes from the answer, at most the
+// ten-second connect timeout every call keeps, which leaves 20 s over the contract's 15 s minimum. The next report is
+// due inside the binding gate's 45 s.
 internal const val REPORT_LIMIT_SECONDS = 30L
 
 private const val ME_PATH = "/api/v1/me"
