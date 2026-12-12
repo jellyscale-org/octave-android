@@ -199,12 +199,12 @@ class FilmPageTest {
     fun resumeTheWatchedButtonAndMoreShareARow() {
         compose.openNineWintersNorth()
         val resume = compose.focusedBounds()
-        compose.onNode(hasText("Mark watched")).assertDoesNotExist()
+        compose.onNode(hasText("Mark as watched")).assertDoesNotExist()
 
         compose.press(KEYCODE_DPAD_RIGHT)
         assertEquals("Watched", compose.focusedName())
         compose.assertRingAroundControl()
-        compose.onNode(hasText("Mark watched")).assertIsDisplayed()
+        compose.onNode(hasText("Mark as watched")).assertIsDisplayed()
         val watched = compose.focusedBounds()
         assertTrue("the watched button is beside Resume", watched.left > resume.right)
         assertEquals(resume.center.y, watched.center.y, 1f)
@@ -212,7 +212,7 @@ class FilmPageTest {
         compose.press(KEYCODE_DPAD_RIGHT)
         assertEquals("More", compose.focusedName())
         compose.assertRingAroundControl()
-        compose.onNode(hasText("Mark watched")).assertDoesNotExist()
+        compose.onNode(hasText("Mark as watched")).assertDoesNotExist()
         // The description's More, and now More's caption.
         compose.onAllNodes(hasText("More")).assertCountEquals(2)
 
@@ -366,7 +366,7 @@ class FilmPageTest {
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
 
-        compose.onNode(hasText("Mark watched")).assertDoesNotExist()
+        compose.onNode(hasText("Mark as watched")).assertDoesNotExist()
     }
 
     // A watched film plays from the start, its watched button on, and starts with the subtitles picked before.
