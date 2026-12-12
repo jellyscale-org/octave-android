@@ -150,9 +150,15 @@ class PlaybackSession(
     }
 
     private fun play(playback: Playback, paused: Boolean) {
+        // A delivery this release does not know is the server's to answer for, not this device's: end the
+        // playback and say so, rather than failing as a player that could not go on would.
+        if (playback.delivery != "file" && playback.delivery != "hls") {
+            calls.delete(endPath(playback.id))
+            return show(PlaybackState.UnknownDelivery)
+        }
         val link = mediaLinkOf(playback.link, server)
-        // A file delivery's link names the film file; an hls delivery's names the playlist. Any other
-        // delivery, or a link of the wrong kind for its delivery, is one this library can't take.
+        // A file delivery's link names the film file; an hls delivery's names the playlist. A link of the
+        // wrong kind for its delivery is one this library can't take.
         val fileName = link?.url?.substringAfterLast('/')
         val kindMatches = when (playback.delivery) {
             "file" -> fileName != null && fileName.startsWith("film.")

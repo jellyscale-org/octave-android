@@ -251,7 +251,27 @@ class CatalogTest {
     }
 
     @Test
-    fun aReasonThisReleaseHasNeverSeenStillGivesAnActionToFollow() {
+    fun aReasonThisReleaseHasNeverSeenIsHandledByTheKnownActionItCarries() {
+        server.answer(404, """{"service":"jellyscale","reason":"later-reason","action":"choose-another"}""")
+        val title = catalog.getTitle("one")
+        assertTrue(title is CatalogResult.Refused)
+        val refusal = title as CatalogResult.Refused
+        assertEquals("later-reason", refusal.reason)
+        assertEquals(Action.CHOOSE_ANOTHER, refusal.action)
+    }
+
+    @Test
+    fun aKnownReasonWithAnActionThisReleaseHasNeverSeenMeansRetry() {
+        server.answer(404, """{"service":"jellyscale","reason":"title-not-found","action":"later-action"}""")
+        val title = catalog.getTitle("one")
+        assertTrue(title is CatalogResult.Refused)
+        val refusal = title as CatalogResult.Refused
+        assertEquals("title-not-found", refusal.reason)
+        assertEquals(Action.RETRY, refusal.action)
+    }
+
+    @Test
+    fun aReasonAndAnActionThisReleaseHasNeverSeenMeanRetry() {
         server.answer(404, """{"service":"jellyscale","reason":"later-reason","action":"later-action"}""")
         val title = catalog.getTitle("one")
         assertTrue(title is CatalogResult.Refused)

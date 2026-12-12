@@ -73,6 +73,9 @@ sealed interface PlaybackState {
     /** The server refused, and says what this app may do about it. */
     data class Refused(val reason: String, val action: Action) : PlaybackState
 
+    /** The server started a playback in a delivery this release does not know. The playback has been ended. */
+    data object UnknownDelivery : PlaybackState
+
     /** The server answered as something else, or not at all, or the player could not go on. */
     data object Failed : PlaybackState
 }

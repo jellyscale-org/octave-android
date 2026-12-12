@@ -333,22 +333,27 @@ class PlaybackSessionTest {
     }
 
     @Test
-    fun aPlaybackInADeliveryTheTvDoesNotKnowIsEndedAndFailsPlay() {
+    fun aPlaybackInADeliveryThisReleaseDoesNotKnowIsEndedAndSaidSo() {
         val unknown = JsonObject(Published.playback + ("delivery" to JsonPrimitive("dash")))
-        // An hls delivery naming a film file is not a playlist either.
+        server.startAnswer = { _, _ -> ServerAnswer.Answer(201, unknown.toString()) }
+        session().start()
+
+        assertEquals(PlaybackState.UnknownDelivery, states.single())
+        assertEquals(listOf(unknown.getValue("id").jsonPrimitive.content), server.ended)
+    }
+
+    @Test
+    fun aKnownDeliveryNamingTheWrongKindOfLinkIsEndedAndFailsPlay() {
+        // An hls delivery naming a film file is not a playlist.
         val wrongKind = JsonObject(
             publishedDelivery("hls").values.first() +
                 mapOf("link" to Published.playback.getValue("link")),
         )
-        listOf(unknown, wrongKind).forEach { answer ->
-            states.clear()
-            server.calls.clear()
-            server.startAnswer = { _, _ -> ServerAnswer.Answer(201, answer.toString()) }
-            session().start()
+        server.startAnswer = { _, _ -> ServerAnswer.Answer(201, wrongKind.toString()) }
+        session().start()
 
-            assertEquals(PlaybackState.Failed, states.single())
-            assertEquals(listOf(answer.getValue("id").jsonPrimitive.content), server.ended)
-        }
+        assertEquals(PlaybackState.Failed, states.single())
+        assertEquals(listOf(wrongKind.getValue("id").jsonPrimitive.content), server.ended)
     }
 
     @Test

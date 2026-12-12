@@ -20,6 +20,7 @@ import dev.octave.playback.PlayerPoint
 import dev.octave.player.PlayerPhase
 import dev.octave.player.PlayerState
 import dev.octave.session.serverClient
+import dev.octave.tv.library.GENERAL_REASON
 import dev.octave.tv.library.Loaded
 import kotlinx.coroutines.delay
 import okhttp3.OkHttpClient
@@ -104,6 +105,11 @@ internal class ServerFeed(
             PlaybackState.Starting -> drop()
             is PlaybackState.Playing -> play(state)
             is PlaybackState.Refused -> refused(state)
+            // A delivery this release does not know: the general words, with Back, and no claim about this device.
+            PlaybackState.UnknownDelivery -> {
+                drop()
+                controls.unplayable = Unplayable.Refused(Loaded.Problem(GENERAL_REASON, Action.CHOOSE_ANOTHER))
+            }
             PlaybackState.Failed -> {
                 drop()
                 controls.unplayable = Unplayable.OnThisDevice
