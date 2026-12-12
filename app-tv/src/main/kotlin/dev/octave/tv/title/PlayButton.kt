@@ -47,7 +47,9 @@ import dev.octave.tv.title.stage.OnFill
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
+import dev.octave.tv.ui.theme.BUTTON_LIFT
 import dev.octave.tv.ui.theme.cornerShape
+import dev.octave.tv.ui.theme.focusLift
 import dev.octave.tv.ui.theme.focusRing
 import dev.octave.tv.ui.theme.tvDp
 import dev.octave.design.R as SharedR
@@ -120,6 +122,7 @@ internal fun PlayButton(
             }
             .semantics { contentDescription = spoken }
             .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick)
+            .focusLift(focused, BUTTON_LIFT)
             .focusRing(focused, colors.focusRing, corner)
             .background(colors.surfaceControl, shape)
             .border(HAIRLINE.tvDp, colors.lineHairline, shape)

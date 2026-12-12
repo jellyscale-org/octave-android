@@ -84,7 +84,7 @@ internal fun Artwork(
     width: Dp,
     height: Dp,
     modifier: Modifier = Modifier,
-    corner: Dp = OctaveCorners.small,
+    corner: Dp = OctaveCorners.poster,
     showTitle: () -> Boolean = { false },
 ) {
     val drawn = drawnPicture(art, wide, width, height)
@@ -124,7 +124,7 @@ internal fun TypeCard(
     width: Dp,
     height: Dp,
     modifier: Modifier = Modifier,
-    corner: Dp = OctaveCorners.small,
+    corner: Dp = OctaveCorners.poster,
     showTitle: () -> Boolean = { false },
 ) {
     val hue = titleHue(title)

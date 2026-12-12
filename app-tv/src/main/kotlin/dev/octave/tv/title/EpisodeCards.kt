@@ -58,7 +58,9 @@ import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveTokens
 import dev.octave.tv.ui.theme.OctaveType
 import dev.octave.tv.ui.theme.capLineBelow
+import dev.octave.tv.ui.theme.PICTURE_LIFT
 import dev.octave.tv.ui.theme.cornerShape
+import dev.octave.tv.ui.theme.focusLift
 import dev.octave.tv.ui.theme.focusRing
 import dev.octave.tv.ui.theme.isReducedMotion
 import dev.octave.tv.ui.theme.tvDp
@@ -66,6 +68,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
+import kotlin.math.roundToInt
 
 // An episode card's still, in canvas pixels.
 internal const val EPISODE_PICTURE = "episode-picture"
@@ -137,12 +140,18 @@ private fun CardRow(state: ShowPageState, season: Int, episodes: List<SampleEpis
     FollowFocusedCard(state, season, scroll)
     val whole = LocalDensity.current.fontScale > 1f
     val ringReach = (Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth).tvDp
+    // Above the default size the row clips at its left edge, so the reach left there is the lifted ring's: the
+    // ring's own reach grown by the lift, which moves it out by the lift's share of half the card and the reach.
+    val cardWidth = cardSize(LocalDensity.current.fontScale).width
+    val outset = Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth
+    val liftReach = (outset + ((cardWidth / 2 + outset) * (PICTURE_LIFT - 1f)).roundToInt()).tvDp
+    val reach = if (whole) liftReach else ringReach
     // The row scrolls itself, rather than to whatever focus asks to bring into view.
     CompositionLocalProvider(LocalBringIntoViewSpec provides NoChasing) {
         Box(
             Modifier
                 .fillMaxWidth()
-                .padding(start = Tokens.sysSpaceInsetX.tvDp - ringReach)
+                .padding(start = Tokens.sysSpaceInsetX.tvDp - reach)
                 .then(if (whole) Modifier.horizontallyClipped() else Modifier),
         ) {
             Row(
@@ -150,7 +159,7 @@ private fun CardRow(state: ShowPageState, season: Int, episodes: List<SampleEpis
                     .fillMaxWidth()
                     .testTag(EPISODE_ROW)
                     .horizontalScroll(scroll, enabled = false)
-                    .padding(start = ringReach, end = Tokens.sysSpaceInsetX.tvDp),
+                    .padding(start = reach, end = Tokens.sysSpaceInsetX.tvDp),
                 horizontalArrangement = Arrangement.spacedBy(Tokens.sysSpaceGutter.tvDp),
             ) {
                 episodes.forEachIndexed { index, facts -> EpisodeCard(state, EpisodeAt(season, index), facts) }
@@ -249,7 +258,8 @@ private fun EpisodeCard(state: ShowPageState, at: EpisodeAt, facts: SampleEpisod
             ) { state.playEpisode(at, fromPlace = true) },
     ) {
         CardStill(facts.still, placeShown(facts, shown.watched), focused, size.width, size.height)
-        OctaveText(cardMeta(shown), OctaveType.time, Modifier.capLineBelow(gap, OctaveType.time), OctaveColors.textSecondary, 1)
+        // The still sits `l` above its caption, so its lift and ring clear the words.
+        OctaveText(cardMeta(shown), OctaveType.time, Modifier.capLineBelow(Tokens.sysSpaceL.tvDp, OctaveType.time), OctaveColors.textSecondary, 1)
         OctaveText(title, OctaveType.cardTitle, Modifier.capLineBelow(gap, OctaveType.cardTitle), maxLines = captionLines())
         facts.note?.let {
             OctaveText(it, OctaveType.meta, Modifier.capLineBelow(gap, OctaveType.meta), OctaveColors.textSecondary, lines)
@@ -278,9 +288,9 @@ internal fun placeShown(facts: SampleEpisodeFacts, watched: Boolean): Float? {
 @Composable
 internal fun CardStill(still: String?, place: Float?, focused: Boolean, width: Int, height: Int) {
     val size = Modifier.size(width.tvDp, height.tvDp).testTag(EPISODE_PICTURE)
-    Box(size.focusRing(focused, OctaveColors.focusRing)) {
+    Box(size.focusLift(focused, PICTURE_LIFT).focusRing(focused, OctaveColors.focusRing, corner = OctaveCorners.poster)) {
         if (still == null) {
-            Box(size.background(OctaveColors.placeholder, cornerShape(OctaveCorners.small)))
+            Box(size.background(OctaveColors.placeholder, cornerShape(OctaveCorners.poster)))
         } else {
             Artwork("", SampleArt(wide = still), wide = true, width.tvDp, height.tvDp)
         }

@@ -48,7 +48,9 @@ import dev.octave.design.R as SharedR
 import dev.octave.tv.grid.Icon
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
+import dev.octave.tv.ui.theme.BUTTON_LIFT
 import dev.octave.tv.ui.theme.OctaveType
+import dev.octave.tv.ui.theme.focusLift
 import dev.octave.tv.ui.theme.focusRing
 import dev.octave.tv.ui.theme.isLargeText
 import dev.octave.tv.ui.theme.tvDp
@@ -196,6 +198,7 @@ private fun AccountButton(avatar: Dp, initial: String?, modifier: Modifier, onCl
         Box(
             Modifier
                 .size(avatar)
+                .focusLift(focused, BUTTON_LIFT)
                 .focusRing(focused, OctaveColors.focusRing, corner = avatar / 2)
                 .background(OctaveColors.surfaceControl, CircleShape),
             contentAlignment = Alignment.Center,
