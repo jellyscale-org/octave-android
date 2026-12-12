@@ -158,15 +158,29 @@ class PlaybackTest {
         assertEquals(1_000L, FinalRefusals.getRetryDelayMsFor(busyAnswer("1")))
     }
 
-    // A Retry-After that is no date, negative, or too large to count falls back to Media3's own delay.
+    // A Retry-After that is neither a count of seconds nor a date falls back to Media3's own delay.
     @Test
-    fun aRetryAfterThatCannotBeTrustedFallsBackToMedia3sDelay() {
-        val media3Delay = DefaultLoadErrorHandlingPolicy().getRetryDelayMsFor(busyAnswer("1"))
-        assertTrue(media3Delay > 0)
-
-        for (value in listOf("Tue, 99 Foo 2026 25:00:00 GMT", "soon", "-5", "99999999999999999", "99999999999999999999")) {
-            assertEquals(value, media3Delay, FinalRefusals.getRetryDelayMsFor(busyAnswer(value)))
+    fun aRetryAfterThatIsNoDateFallsBackToMedia3sDelay() {
+        for (value in listOf("Tue, 99 Foo 2026 25:00:00 GMT", "soon")) {
+            assertEquals(value, media3Delay(), FinalRefusals.getRetryDelayMsFor(busyAnswer(value)))
         }
+    }
+
+    // A count of seconds that is negative, longer than a minute, or too long to count falls back to Media3's
+    // own delay.
+    @Test
+    fun aRetryAfterOutOfRangeFallsBackToMedia3sDelay() {
+        for (value in listOf("-5", "61", "9223372036854775", "99999999999999999", "99999999999999999999")) {
+            assertEquals(value, media3Delay(), FinalRefusals.getRetryDelayMsFor(busyAnswer(value)))
+        }
+        assertEquals(60_000L, FinalRefusals.getRetryDelayMsFor(busyAnswer("60")))
+    }
+
+    // Media3's own delay for the busy answer below: more than nothing, so a delay cut to nothing is told apart.
+    private fun media3Delay(): Long {
+        val delay = DefaultLoadErrorHandlingPolicy().getRetryDelayMsFor(busyAnswer("1"))
+        assertTrue(delay > 0)
+        return delay
     }
 
     // A segment answered as busy, on its third try, so Media3's own delay is more than nothing.
