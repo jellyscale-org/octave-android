@@ -28,6 +28,9 @@ import dev.octave.tv.sample.SampleTitle
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
+import dev.octave.tv.ui.theme.OctaveCorners
+import dev.octave.tv.ui.theme.PICTURE_LIFT
+import dev.octave.tv.ui.theme.focusLift
 import dev.octave.tv.ui.theme.focusRing
 import dev.octave.tv.ui.theme.tvDp
 import dev.octave.design.OctaveTokensTvDark as Tokens
@@ -47,7 +50,7 @@ private fun Poster(title: SampleTitle, width: Dp, focused: Boolean, showTitle: (
         wide = false,
         width = width,
         height = pictureHeight(width, wide = false),
-        modifier = Modifier.focusRing(focused, OctaveColors.focusRing),
+        modifier = Modifier.focusLift(focused, PICTURE_LIFT).focusRing(focused, OctaveColors.focusRing, corner = OctaveCorners.poster),
         showTitle = showTitle,
     )
 }

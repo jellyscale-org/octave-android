@@ -31,17 +31,19 @@ import dev.octave.tv.grid.Icon
 import dev.octave.tv.title.stage.OnFill
 import dev.octave.tv.title.stage.WithoutMarks
 import dev.octave.tv.title.stage.wordsMark
+import dev.octave.tv.ui.theme.BUTTON_LIFT
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveTokens
 import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
+import dev.octave.tv.ui.theme.focusLift
 import dev.octave.tv.ui.theme.focusRing
 import dev.octave.tv.ui.theme.isLargeText
 import dev.octave.tv.ui.theme.tokenColor
 import dev.octave.tv.ui.theme.tvDp
 import dev.octave.design.OctaveTokensTvDark as Tokens
 
-private const val ICON_SIZE = 32
+private const val ICON_SIZE = 36
 private const val REST_FILL = 0.5f
 private const val FOCUS_FILL = 0.92f
 private val HAIRLINE = 2.tvDp
@@ -90,6 +92,7 @@ internal fun RoundButton(
                         }
                         .semantics { contentDescription = spoken }
                         .then(acts)
+                        .focusLift(focused, BUTTON_LIFT)
                         .focusRing(focused, colors.focusRing, corner = size)
                         .background(fill, CircleShape)
                         .border(HAIRLINE, if (lit) Color.Transparent else colors.lineHairline, CircleShape),

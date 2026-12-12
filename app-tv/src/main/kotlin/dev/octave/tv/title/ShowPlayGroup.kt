@@ -19,13 +19,14 @@ import dev.octave.design.R as SharedR
 internal fun ShowStageActions(state: ShowPageState, modifier: Modifier) {
     Row(
         modifier,
-        horizontalArrangement = Arrangement.spacedBy(Tokens.sysSpaceS.tvDp),
+        // `l` apart, so the action's lifted ring clears the watched button.
+        horizontalArrangement = Arrangement.spacedBy(Tokens.sysSpaceL.tvDp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ShowPlayButton(state, Modifier)
         val watched = state.isWatched(state.next)
         RoundButton(
-            SharedR.drawable.ic_check,
+            if (watched) SharedR.drawable.ic_mark_watched_fill else SharedR.drawable.ic_mark_watched,
             stringResource(if (watched) SharedR.string.state_watched else SharedR.string.action_mark_watched_short),
             stringResource(SharedR.string.state_watched),
             state.watched,

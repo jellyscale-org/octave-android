@@ -27,6 +27,7 @@ internal val LICENCES = listOf(
         "Mozilla Public License 2.0",
         listOf("licences/public-suffix-list.txt", "licences/mpl-2.0.txt"),
     ),
+    Licence("Phosphor Icons 2.1.1", "MIT License", listOf("icons/phosphor/LICENSE")),
     Licence("Geist", "SIL Open Font License 1.1", listOf("fonts/geist/OFL.txt")),
     Licence("Geist Serif", "SIL Open Font License 1.1", listOf("fonts/geistserif/OFL.txt")),
 )

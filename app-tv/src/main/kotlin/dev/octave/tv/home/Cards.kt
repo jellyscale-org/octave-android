@@ -21,11 +21,14 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import dev.octave.tv.sample.SampleCard
 import dev.octave.tv.ui.theme.OctaveColors
+import dev.octave.tv.ui.theme.OctaveCorners
 import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
 import dev.octave.tv.ui.theme.TightText
 import dev.octave.tv.ui.theme.TitleText
 import dev.octave.tv.ui.theme.capLineBelow
+import dev.octave.tv.ui.theme.PICTURE_LIFT
+import dev.octave.tv.ui.theme.focusLift
 import dev.octave.tv.ui.theme.focusRing
 import dev.octave.tv.ui.theme.tvDp
 import dev.octave.design.OctaveTokensTvDark as Tokens
@@ -68,7 +71,7 @@ internal val ringReach = (Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth).
 @Composable
 private fun CardPicture(card: SampleCard, wide: Boolean, width: Dp, focused: Boolean, showTitle: () -> Boolean) {
     Box {
-        val ring = Modifier.focusRing(focused, OctaveColors.focusRing)
+        val ring = Modifier.focusLift(focused, PICTURE_LIFT).focusRing(focused, OctaveColors.focusRing, corner = OctaveCorners.poster)
         Artwork(card.title, card.art, wide, width, pictureHeight(width, wide), ring, showTitle = showTitle)
         if (focused && card.progress != null) {
             PlayMark(Modifier.align(Alignment.BottomStart))
@@ -90,9 +93,10 @@ internal fun HomeCard(card: SampleCard, wide: Boolean, shrinkSteps: Int, focused
     }
 }
 
-// A picture's caption: the title and its meta, one line unless `metaLines` says more. The picture to the title's cap
-// line is `s`, each line's baseline to the next cap line `s`, and the caption ends on its last baseline, so a grid's
-// next row sits `l` under it. Focus changes neither: the picture's ring marks it.
+// A picture's caption: the title and its meta, one line unless `metaLines` says more. The picture sits `l` above
+// the title's cap line, so a lifted picture and its ring clear the words; each line's baseline to the next cap line
+// is `s`, and the caption ends on its last baseline, so a grid's next row sits `l` under it. Focus changes neither:
+// the picture's ring marks it.
 @Composable
 internal fun CardCaption(
     title: String,
@@ -111,7 +115,7 @@ internal fun CardCaption(
         OctaveText(
             title,
             titleStyle,
-            Modifier.capLineBelow(Tokens.sysSpaceS.tvDp, titleStyle),
+            Modifier.capLineBelow(Tokens.sysSpaceL.tvDp, titleStyle),
             maxLines = captionLines(),
         )
         OctaveText(

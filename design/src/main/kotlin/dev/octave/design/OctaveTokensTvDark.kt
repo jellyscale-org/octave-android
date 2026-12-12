@@ -623,7 +623,7 @@ object OctaveTokensTvDark : TvDarkTokens {
   override val sysColorSurfaceRaised = "#1a1a1a"
   override val sysColorTextAccent = "#f29ac0"
   override val sysColorTextDisabled = "#77726b"
-  override val sysColorTextDisplay = "#d9d4cc"
+  override val sysColorTextDisplay = "#e4e0d9"
   override val sysColorTextOnAccent = "#2b0e1b"
   override val sysColorTextOnFocus = "#2b0e1b"
   override val sysColorTextOnPrimary = "#1d1a17"

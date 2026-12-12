@@ -137,8 +137,8 @@ private fun largestPosterThatFits(
     return (best ?: widest).let { from -> (from downTo narrowest step 2).firstOrNull(::fits) }
 }
 
-// A caption as the row draws it: the title's cap line `s` under the picture, then `s` to the meta's, ending on the
-// last baseline.
+// A caption as the row draws it: the picture sits `l` above the title's cap line, then `s` to the meta's, ending on
+// the last baseline.
 private fun captionHeight(
     caption: Caption,
     width: Int,
@@ -149,7 +149,7 @@ private fun captionHeight(
     val bounds = Constraints(maxWidth = width)
     val title = measurer.measure(caption.title, OctaveType.cardTitle, maxLines = captionLines, constraints = bounds)
     val meta = measurer.measure(caption.meta, caption.metaStyle, maxLines = caption.metaLines, constraints = bounds)
-    return boxHeight(density, Tokens.sysSpaceS.tvDp, OctaveType.cardTitle, title) +
+    return boxHeight(density, Tokens.sysSpaceL.tvDp, OctaveType.cardTitle, title) +
         boxHeight(density, Tokens.sysSpaceS.tvDp, caption.metaStyle, meta)
 }
 

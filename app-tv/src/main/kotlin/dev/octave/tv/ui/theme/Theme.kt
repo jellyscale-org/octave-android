@@ -1,10 +1,13 @@
 package dev.octave.tv.ui.theme
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -14,7 +17,9 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -149,10 +154,31 @@ internal fun isReducedMotion(): Boolean = LocalOctaveTheme.current.reducedMotion
 @ReadOnlyComposable
 internal fun isHigherContrast(): Boolean = LocalOctaveTheme.current.higherContrast
 
-// Soft corners, sized to what they round.
+// Soft corners, sized to what they round. Pictures take `poster` (12 px); small is for what a ring defaults to.
 object OctaveCorners {
     val small = Tokens.refRadiusSmall.tvDp
     val large = Tokens.refRadiusLarge.tvDp
+    val poster = Tokens.refRadiusRow.tvDp
+}
+
+// Focus lift scales: pictures grow more than standalone buttons.
+const val PICTURE_LIFT = 1.08f
+const val BUTTON_LIFT = 1.04f
+
+// The lift that comes with focus: it scales from the center over the focus duration, which the reduced-motion
+// tokens set to nothing, so the change is instant where the device asks for stillness. It scales the drawing only,
+// so layout and the bounds a screen reader reports stay where they were laid out.
+@Composable
+fun Modifier.focusLift(focused: Boolean, scale: Float): Modifier {
+    val lifted by animateFloatAsState(
+        targetValue = if (focused) scale else 1f,
+        animationSpec = tween(OctaveTokens.sysMotionDurationFocus),
+        label = "focusLift",
+    )
+    return drawWithContent {
+        val content = this
+        scale(scaleX = lifted, scaleY = lifted, pivot = center) { with(content) { drawContent() } }
+    }
 }
 
 fun cornerShape(corner: Dp) = RoundedCornerShape(corner)

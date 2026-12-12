@@ -32,12 +32,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import dev.octave.tv.grid.Icon
 import dev.octave.tv.sharedWords
+import dev.octave.tv.ui.theme.BUTTON_LIFT
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveCorners
 import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
 import dev.octave.tv.ui.theme.capLineBelow
 import dev.octave.tv.ui.theme.cornerShape
+import dev.octave.tv.ui.theme.focusLift
 import dev.octave.tv.ui.theme.focusRing
 import dev.octave.tv.ui.theme.isLargeText
 import dev.octave.tv.ui.theme.tvDp
@@ -133,7 +135,7 @@ private fun BandButtons(controls: PlayerControls, modifier: Modifier) {
             IconButton(
                 controls,
                 BandControl.SkipBack,
-                skipBackIcon(step),
+                SharedR.drawable.ic_skip_back,
                 sharedWords(SharedR.string.action_skip_back, "count" to step),
             )
             IconButton(
@@ -145,7 +147,7 @@ private fun BandButtons(controls: PlayerControls, modifier: Modifier) {
             IconButton(
                 controls,
                 BandControl.SkipForward,
-                skipForwardIcon(step),
+                SharedR.drawable.ic_skip_forward,
                 sharedWords(SharedR.string.action_skip_forward, "count" to step),
             )
         }
@@ -160,18 +162,7 @@ private fun BandButtons(controls: PlayerControls, modifier: Modifier) {
     }
 }
 
-// The pair for the step in use, so an icon never shows a number the press doesn't skip (foundations, §7).
-private fun skipBackIcon(seconds: Int): Int = when (seconds) {
-    5 -> SharedR.drawable.ic_skip_back_5
-    30 -> SharedR.drawable.ic_skip_back_30
-    else -> SharedR.drawable.ic_skip_back_10
-}
-
-private fun skipForwardIcon(seconds: Int): Int = when (seconds) {
-    5 -> SharedR.drawable.ic_skip_forward_5
-    30 -> SharedR.drawable.ic_skip_forward_30
-    else -> SharedR.drawable.ic_skip_forward_10
-}
+// The skip icons carry no number; the step is in each button's name.
 
 // A bare glyph with a control's room drawn round it, only with focus: nothing moves as focus moves.
 @Composable
@@ -181,6 +172,7 @@ private fun IconButton(controls: PlayerControls, control: BandControl, icon: Int
         control,
         name,
         Modifier.size(controlSize()),
+        liftScale = BUTTON_LIFT,
         look = { focused ->
             if (focused) Modifier.background(OctaveColors.surfaceControl, cornerShape(OctaveCorners.small)) else Modifier
         },
@@ -215,6 +207,7 @@ private fun BandButton(
     control: BandControl,
     name: String,
     inner: Modifier = Modifier,
+    liftScale: Float = 1f,
     corner: Dp = OctaveCorners.small,
     look: @Composable (focused: Boolean) -> Modifier = { Modifier },
     content: @Composable BoxScope.() -> Unit,
@@ -232,6 +225,7 @@ private fun BandButton(
             }
             .semantics { contentDescription = name }
             .clickable(interactionSource = null, indication = null, role = Role.Button) { controls.activate(control) }
+            .focusLift(focused, liftScale)
             .focusRing(focused, colors.focusRing, corner)
             .then(look(focused))
             .then(inner),

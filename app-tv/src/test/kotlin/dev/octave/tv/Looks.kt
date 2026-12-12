@@ -21,6 +21,7 @@ import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.onRoot
 import dev.octave.design.OctaveTokensTvDark
 import dev.octave.tv.ui.theme.OctavePalette
+import dev.octave.tv.ui.theme.PICTURE_LIFT
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -81,20 +82,38 @@ internal fun Bitmap.assertNoWords(area: Rect) {
     assertEquals("words drawn in $area", 0, found)
 }
 
-// The ring is drawn outside the focused card's picture, which starts at the card's top left corner:
-// 6 px out is the middle of the ring on the top and both sides. A large card is wider than its picture, which is
-// as wide as `pictureWidth`, or else as the picture the card draws.
+// The ring is drawn outside the focused card's picture, which starts at the card's top left corner. Focus lifts
+// the picture (and its ring) to 1.08 about its center, so the ring the eye sees sits that much further out:
+// 6 px past the unlifted edge, lifted with the picture. A large card is wider than its picture, which is as wide
+// as `pictureWidth`, or else as the picture the card draws.
 internal fun AndroidComposeTestRule<*, *>.assertRingAroundFocus(pictureWidth: Int? = null) {
+    if (!mainClock.autoAdvance) mainClock.advanceTimeBy(300)
     val card = focusedBounds()
+    val picture = runCatching { focusedArea("card-picture") }.getOrNull()
     val screen = screen()
-    val right = card.left + (pictureWidth?.toFloat() ?: focusedArea("card-picture").width)
+    val right = card.left + (pictureWidth?.toFloat() ?: picture?.width ?: card.width)
+    val bottom = picture?.bottom ?: card.bottom
+    val centerX = (card.left + right) / 2
+    val centerY = (card.top + bottom) / 2
+    fun lifted(x: Float, y: Float) =
+        (centerX + PICTURE_LIFT * (x - centerX)).roundToInt() to (centerY + PICTURE_LIFT * (y - centerY)).roundToInt()
+    // Each edge scanned across the ring's whole travel: its place unlifted and lifted, since a frame caught
+    // mid-lift draws it between. Where the card draws no picture node (a placeholder still, a person), the card's
+    // own foot stands in for the picture's, and the scan takes up the few pixels that leaves uncertain.
     val edges = listOf(
-        card.left + 40 to card.top - RING_MIDDLE,
-        card.left - RING_MIDDLE to card.top + 40,
-        right + RING_MIDDLE to card.top + 40,
+        Triple(card.left + 40 to card.top - RING_MIDDLE, lifted(card.left + 40, card.top - RING_MIDDLE), 0 to 1),
+        Triple(card.left - RING_MIDDLE to card.top + 40, lifted(card.left - RING_MIDDLE, card.top + 40), 1 to 0),
+        Triple(right + RING_MIDDLE to card.top + 40, lifted(right + RING_MIDDLE, card.top + 40), 1 to 0),
     )
-    edges.forEach { (x, y) ->
-        assertEquals("ring at $x, $y", StandardColors.focusRing.toArgb(), screen.getPixel(x.toInt(), y.toInt()))
+    val rose = StandardColors.focusRing.toArgb()
+    edges.forEach { (rest, liftedPoint, step) ->
+        val (stepX, stepY) = step
+        val from = if (stepX == 1) minOf(rest.first.toInt(), liftedPoint.first) - 14 else rest.first.toInt()
+        val to = if (stepX == 1) maxOf(rest.first.toInt(), liftedPoint.first) + 14 else rest.first.toInt()
+        val fromY = if (stepY == 1) minOf(rest.second.toInt(), liftedPoint.second) - 14 else rest.second.toInt()
+        val toY = if (stepY == 1) maxOf(rest.second.toInt(), liftedPoint.second) + 14 else rest.second.toInt()
+        val found = (fromY..toY).any { yy -> (from..to).any { xx -> screen.getPixel(xx, yy) == rose } }
+        assertTrue("ring near ${rest.first}, ${rest.second}", found)
     }
 }
 

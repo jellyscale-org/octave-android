@@ -291,6 +291,7 @@ class SettingsTest {
             "OkHttp, Apache License 2.0" to "OkHttp.",
             "Protocol Buffers, inside DataStore, BSD 3-Clause License" to "Copyright 2008 Google Inc.",
             "Public Suffix List, inside OkHttp, Mozilla Public License 2.0" to "The Public Suffix List, which OkHttp",
+            "Phosphor Icons 2.1.1, MIT License" to "MIT License",
             "Geist, SIL Open Font License 1.1" to "Copyright 2024 The Geist Project Authors",
             "Geist Serif, SIL Open Font License 1.1" to "Copyright 2026 The Geist Project Authors",
         )

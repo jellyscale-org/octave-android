@@ -50,6 +50,10 @@ private const val SHADE = 4
 private const val SAFE_SIDE = 48
 private const val SAFE_FOOT = 540 - 27
 private const val RING_MIDDLE = 3
+
+// How far a lifted picture's ring moves out, as a share of its distance from the picture's center: the greatest
+// lift the design gives (pictures); standalone buttons lift less, and everything else not at all.
+private const val LIFT_GROWTH = 0.08f
 private const val CAPTION_LEAST = 30
 
 // A card's foot: its second line, starting below the title's descenders, with the title's last line above.
@@ -466,18 +470,29 @@ class FocusTest {
         return problemWithCaption(bounds, screenshot)
     }
 
-    // All four edges of the ring, which is drawn outside the picture.
+    // All four edges of the ring, which is drawn outside the picture. Focus lifts the picture and its ring to
+    // 1.08 about the picture's center, so each edge is looked for from its unlifted place out to where the lift
+    // puts it.
     private fun ringIsVisible(screenshot: Bitmap, bounds: Rect, card: Expected.Card): Boolean {
         val out = px(RING_MIDDLE)
         val foot = bounds.top + px(card.pictureHeight)
         val middle = (bounds.top + foot) / 2
-        val points = listOf(
-            bounds.left - out to middle,
-            bounds.right + out to middle,
-            bounds.centerX() to bounds.top - out,
-            bounds.centerX() to foot + out,
-        )
-        return points.all { (x, y) -> isShade(screenshot.getPixel(x, y), PINK_RGB) }
+        val centerX = bounds.centerX()
+        return ringOnEdge(screenshot, bounds.left - out, middle, -1, 0, (centerX - bounds.left + out)) &&
+            ringOnEdge(screenshot, bounds.right + out, middle, 1, 0, (bounds.right - centerX + out)) &&
+            ringOnEdge(screenshot, centerX, bounds.top - out, 0, -1, (middle - bounds.top + out)) &&
+            ringOnEdge(screenshot, centerX, foot + out, 0, 1, (foot - middle + out))
+    }
+
+    // Rose on the line from (x, y) outward, within the distance the lift moves a ring edge that far from center.
+    private fun ringOnEdge(screenshot: Bitmap, x: Int, y: Int, stepX: Int, stepY: Int, fromCenter: Int): Boolean {
+        val reach = (fromCenter * LIFT_GROWTH).roundToInt() + 2
+        return (0..reach).any { offset ->
+            val column = x + stepX * offset
+            val line = y + stepY * offset
+            column in 0 until screenshot.width && line in 0 until screenshot.height &&
+                isShade(screenshot.getPixel(column, line), PINK_RGB)
+        }
     }
 
     // The focused card must keep both its lines of words drawn, in whatever text colour.
@@ -520,15 +535,16 @@ class FocusTest {
         return null
     }
 
-    // The middle of each edge of a ring centred on the bounds, `across` and `down` from its centre.
+    // The middle of each edge of a ring centred on the bounds, `across` and `down` from its centre. A lifted
+    // control's ring sits out to the lift's share of that distance, so each edge is scanned that far out; a
+    // control that takes no lift is found at the scan's start.
     private fun isRinged(screenshot: Bitmap, bounds: Rect, across: Int, down: Int): Boolean {
-        val points = listOf(
-            bounds.centerX() - across to bounds.centerY(),
-            bounds.centerX() + across to bounds.centerY(),
-            bounds.centerX() to bounds.centerY() - down,
-            bounds.centerX() to bounds.centerY() + down,
-        )
-        return points.all { (column, line) -> isShade(screenshot.getPixel(column, line), PINK_RGB) }
+        val centerX = bounds.centerX()
+        val centerY = bounds.centerY()
+        return ringOnEdge(screenshot, centerX - across, centerY, -1, 0, across) &&
+            ringOnEdge(screenshot, centerX + across, centerY, 1, 0, across) &&
+            ringOnEdge(screenshot, centerX, centerY - down, 0, -1, down) &&
+            ringOnEdge(screenshot, centerX, centerY + down, 0, 1, down)
     }
 
     private fun isShade(pixel: Int, wanted: Int): Boolean = listOf(16, 8, 0).all { shift ->
