@@ -30,6 +30,9 @@ import dev.octave.tv.title.FilmButton
 import dev.octave.tv.title.FilmPageState
 import dev.octave.tv.title.StageActions
 import dev.octave.tv.ui.theme.OctaveTheme
+import dev.octave.tv.ui.theme.tvDp
+import dev.octave.tv.ui.theme.liftedRingReach
+import dev.octave.tv.ui.theme.BUTTON_LIFT
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -106,6 +109,36 @@ class StageActionsTest {
         assertTrue("the watched button not under Resume", compose.bounds("Watched").top >= compose.bounds("Resume").bottom)
         assertEquals("Right left Resume", "Resume", focusedAfter(Key.DirectionRight))
         assertEquals("Down did not reach the watched button", "Watched", focusedAfter(Key.DirectionDown))
+    }
+
+    // A film with no place has Play and the watched button only. Play's lifted ring takes room at its start that the
+    // row did not have before the lift, so near the original width the button can only stay beside Play by passing
+    // the column: there it goes under Play. Wherever the row sits, the button stays inside the column, and Right and
+    // Down from Play follow where it is drawn.
+    @Test
+    fun aLoneWatchedButtonStaysInsideTheColumn() {
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        compose.activityRule.scenario.recreate()
+        val unplaced = FilmPageState(filmWithoutPlace, KeyGate(), play = {})
+        var column by mutableStateOf(698.dp)
+        compose.setContent {
+            OctaveTheme(higherContrast = false, reducedMotion = false) {
+                Column(Modifier.width(column)) { StageActions(unplaced, Modifier) }
+            }
+        }
+        compose.waitForIdle()
+        val narrowGap = compose.density.run { 8.dp.roundToPx() }
+        val threshold = (compose.bounds("Play").width + compose.bounds("Watched").width).roundToInt() + narrowGap
+        val playRoom = compose.density.run { liftedRingReach(compose.bounds("Play").width.toDp(), BUTTON_LIFT).tvDp.roundToPx() }
+
+        (threshold - 1..threshold + playRoom).forEach { width ->
+            compose.runOnIdle { column = compose.density.run { width.toDp() } }
+            compose.waitForIdle()
+            val watched = compose.bounds("Watched")
+            assertTrue("the watched button ends at ${watched.right}, past the $width px column", watched.right <= width)
+            val under = watched.top >= compose.bounds("Play").bottom
+            assertEquals("split at $width px but drawn ${if (under) "under" else "beside"} Play", under, unplaced.actionsSplit)
+        }
     }
 
     @Test
@@ -186,6 +219,13 @@ class StageActionsTest {
         onNode(control(name)).fetchSemanticsNode().boundsInRoot
 
     companion object {
+        private val filmWithoutPlace = SampleFilmPage(
+            film = SampleTitle.Film("A Surveyor's Coastline", 2021, 148),
+            note = "A surveyor sent to map an Arctic coastline loses her team, her bearings and nearly her mind.",
+            art = SampleArt(),
+            tracks = SampleTracks(audio = listOf("English 5.1, original"), subtitles = listOf("Off")),
+        )
+
         private val longFilm = SampleFilmPage(
             film = SampleTitle.Film(
                 "A Surveyor's Coastline",

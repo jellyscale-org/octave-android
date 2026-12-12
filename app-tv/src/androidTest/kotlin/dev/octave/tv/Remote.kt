@@ -11,9 +11,8 @@ import android.view.accessibility.AccessibilityNodeInfo
 
 private const val REPEAT_MILLIS = 50L
 
-// How long after a key the accessibility tree may take to report the focus the app has already drawn.
-private const val TREE_AGAIN_MILLIS = 25
-private const val TREE_AGAIN_LIMIT_MILLIS = 2_000
+// How long the accessibility tree is left between reads while it catches up with the screen after a key.
+private const val TREE_AGAIN_MILLIS = 25L
 
 // `content` is where the node that names it is drawn: the control's own bounds, or those of the child Compose gives
 // its name to, which for a small control are what is drawn, not the larger touch target the control reports.
@@ -65,17 +64,17 @@ internal class Remote(private val automation: UiAutomation) {
         return focused(node)
     }
 
-    // The read straight after a key. A row that takes focus while the page moves to it can leave the accessibility
-    // tree without a focused node for a few frames while the page glides, with the ring already drawn; reads repeat
-    // a few tens of milliseconds apart while `ringDrawn` finds the ring on the screen at each one, and a read with
-    // neither focus in the tree nor a ring drawn is a gap.
-    fun focusRightAfterKey(ringDrawn: () -> Boolean): AfterKey<Focused> {
+    // The read straight after a key pressed at `pressedAt`, by the system's uptime. Measured on Home: Down from a
+    // Continue watching card into Recently added draws a frame with no ring as the key lands, draws the ring on
+    // the card it left by about 170 ms, and only from about 560 ms does the tree report the new card, its ring
+    // drawn once the page has glided to it. So no ring is let through only within the key's first 200 ms; past
+    // that, reads repeat while `ringDrawn` finds a ring on the screen at each one, until the tree reports focus.
+    fun focusRightAfterKey(pressedAt: Long, ringDrawn: () -> Boolean): AfterKey<Focused> {
         val result = focusAfterKey(
             read = { focusNow()?.takeIf { it.visible } },
             ringDrawn = ringDrawn,
-            pause = { SystemClock.sleep(TREE_AGAIN_MILLIS.toLong()) },
-            pauseMillis = TREE_AGAIN_MILLIS,
-            limitMillis = TREE_AGAIN_LIMIT_MILLIS,
+            elapsed = { (SystemClock.uptimeMillis() - pressedAt).toInt() },
+            pause = { SystemClock.sleep(TREE_AGAIN_MILLIS) },
         )
         if (result is AfterKey.Found && result.waitedMillis > 0) {
             Log.i("FocusTest", "focus came back to the tree ${result.waitedMillis} ms after the key: ${result.focused.label}")

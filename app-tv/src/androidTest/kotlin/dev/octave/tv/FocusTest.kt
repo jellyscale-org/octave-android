@@ -337,10 +337,11 @@ class FocusTest {
     // Sample focus immediately after any single key that is not a screen change. Where the tree has not caught up,
     // the screen must show a focus ring at every read until it has; the last screen read is kept for a failure.
     private fun tapChecked(key: Int, context: () -> String) {
+        val pressedAt = SystemClock.uptimeMillis()
         remote.tap(key)
         if (key == KEYCODE_DPAD_CENTER || key == KEYCODE_BACK || key == KEYCODE_MENU) return
         var lastShot: Bitmap? = null
-        val result = remote.focusRightAfterKey(ringDrawn = {
+        val result = remote.focusRightAfterKey(pressedAt, ringDrawn = {
             lastShot?.recycle()
             val shot = screenshot()
             lastShot = shot
