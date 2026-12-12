@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
 import dev.octave.tv.grid.Icon
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveCorners
@@ -163,7 +164,9 @@ private fun MenuItem(menus: ChoiceMenus, choice: Choice, index: Int, value: Choi
         Modifier
             .fillMaxWidth()
             .drawnOnlyWhole()
-            .heightIn(min = scaled(ITEM_HEIGHT))
+            // A value with what it means under it is drawn at least a full touch target tall, so the bounds
+            // reported for it are the bounds its ring is drawn round.
+            .heightIn(min = if (value.help != null) maxOf(scaled(ITEM_HEIGHT), 48.dp) else scaled(ITEM_HEIGHT))
             .focusRequester(choice.items[index])
             .focusProperties { canFocus = menus.open == choice }
             .onFocusChanged {
