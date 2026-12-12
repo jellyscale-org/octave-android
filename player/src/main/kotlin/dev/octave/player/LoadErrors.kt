@@ -28,25 +28,30 @@ internal object FinalRefusals : DefaultLoadErrorHandlingPolicy() {
     }
 }
 
+// The longest Retry-After waited for. A segment is made in seconds; a longer wait is no answer to wait on.
+private const val LONGEST_RETRY_AFTER_MS = 60_000L
+
 // The server's Retry-After, in seconds or as an HTTP date, counted from now. A value that is malformed, negative or
-// too large to count in milliseconds is not the server's to trust: Media3's own delay applies instead.
+// longer than a minute is not the server's to trust: Media3's own delay applies instead.
 @OptIn(UnstableApi::class)
 private fun retryAfterMs(refused: HttpDataSource.InvalidResponseCodeException): Long? {
     val value = refused.headerFields.entries
         .firstOrNull { it.key.equals("Retry-After", ignoreCase = true) }
         ?.value?.firstOrNull()?.trim() ?: return null
-    if (value.isNotEmpty() && value.all { it in '0'..'9' }) return secondsToMs(value)
-    val at = httpDateMs(value) ?: return null
-    return (at - System.currentTimeMillis()).coerceAtLeast(0L)
+    val delayMs = if (value.isNotEmpty() && value.all { it in '0'..'9' }) secondsToMs(value) else untilDateMs(value)
+    return delayMs?.takeIf { it <= LONGEST_RETRY_AFTER_MS }
 }
 
+// None for a count of seconds too long to wait for, however many digits it has.
 private fun secondsToMs(digits: String): Long? {
     val seconds = digits.toLongOrNull() ?: return null
-    return try {
-        Math.multiplyExact(seconds, 1_000L)
-    } catch (error: ArithmeticException) {
-        null
-    }
+    if (seconds > LONGEST_RETRY_AFTER_MS / 1_000) return null
+    return seconds * 1_000
+}
+
+private fun untilDateMs(value: String): Long? {
+    val at = httpDateMs(value) ?: return null
+    return (at - System.currentTimeMillis()).coerceAtLeast(0L)
 }
 
 private fun httpDateMs(value: String): Long? {
