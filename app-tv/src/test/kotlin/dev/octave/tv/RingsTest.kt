@@ -32,6 +32,7 @@ class RingsTest {
         val screen = screen {
             outline(lifted)
             fill(PixelBox(lifted.centerX, lifted.top - 12, lifted.centerX + 20, lifted.top))
+            fill(PixelBox(lifted.centerX, lifted.bottom, lifted.centerX + 20, lifted.bottom + 12))
         }
 
         assertNull(screen.ringProblem(lifted, STROKE, SAFE, ::isRose))

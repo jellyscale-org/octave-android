@@ -62,7 +62,7 @@ private fun Pixels.ringAt(expected: PixelBox, stroke: Int, slack: Int, isRose: (
     val roseAt = (maxOf(expected.left - slack, 0)..minOf(reach, width - 1)).firstOrNull { isRose(this[it, line]) }
         ?: return null
     val insideAt = (roseAt until minOf(expected.right, width)).firstOrNull { !isRose(this[it, line]) } ?: return null
-    return closedRingFrom(insideAt, line, expected.grown(slack + stroke), stroke + slack, isRose)
+    return closedRingFrom(insideAt, line, expected.grown(slack + stroke), stroke, isRose)
 }
 
 // Whether any focus ring is drawn on the screen: a closed rose outline at least `least` pixels across inside, its
