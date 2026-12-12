@@ -23,7 +23,8 @@ import dev.octave.tv.library.Loaded
 import kotlinx.coroutines.delay
 import okhttp3.OkHttpClient
 
-// How often the session is asked whether a report is due; the Playback library sends one as often as Play asks.
+// How often the session is asked whether a report is due; a bad Play answer cannot ask for faster than this
+// deliberate one-second engineering minimum. Playback sends reports at the cadence Play asks for.
 private const val TICK_MS = 1_000L
 
 // A title's own film from the signed-in server, as the Playback library says it plays: its link loaded into the

@@ -8,8 +8,9 @@ import dev.octave.contract.PlaybackReport
 import dev.octave.session.ServerAddress
 import kotlinx.serialization.json.Json
 
-// The binding gate: report as often as the Play answer asks, playing and paused alike, hidden included. A shorter
-// answer than the caller's one-second tick cannot be honoured, and a 40 s ceiling leaves room under the 45 s gate.
+// The binding gate: report as often as the Play answer asks, playing and paused alike, hidden included. A 40 s
+// ceiling leaves room under the 45 s gate. The one-second floor is a deliberate engineering minimum against bad
+// values: no report can be faster than the caller's tick.
 private const val shortestEveryMs = 1_000L
 private const val longestEveryMs = 40_000L
 
