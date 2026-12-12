@@ -3,12 +3,14 @@ package dev.octave.tv.home
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import dev.octave.tv.sample.SampleCard
+import dev.octave.tv.ui.theme.PICTURE_LIFT
 import dev.octave.tv.sample.SampleRow
 import dev.octave.design.R as SharedR
 
@@ -51,6 +53,14 @@ internal class RowState(val row: SampleRow, place: Int = 0, scrolled: Int = 0, s
 // the next row peeks under it.
 internal data class PageMeasures(val safe: Int, val ring: Int, val rowGap: Int, val rowsAtTop: Boolean)
 
+// One row's part in the ring's hand-over while the page glides: see `HomeState.drawsRing` and `ringPlaced`.
+internal class RowRing(private val home: HomeState, private val row: Int) {
+    fun drawn(focused: Boolean, isPlace: Boolean) = home.drawsRing(row, isPlace, focused)
+
+    fun placed(focused: Boolean, isPlace: Boolean, top: Float, bottom: Float) =
+        home.ringPlaced(row, isPlace, focused, top, bottom, PICTURE_LIFT)
+}
+
 // Where focus is on Home: the lead's buttons, else the index of a row.
 internal const val ON_LEAD = -1
 
@@ -83,38 +93,77 @@ internal class HomeState(
     // Set as the screen is drawn.
     var measures = PageMeasures(0, 0, 0, rowsAtTop = false)
 
-    // The list moves at once to a row that isn't on screen as focus reaches it: moving there over several frames
-    // would leave nothing on screen with focus. A row on screen only in part, as one peeking in at the screen's edge,
-    // is first brought at once wholly inside the safe area, so its ring is in sight from the first frame, then glides
-    // on to its place. At large text a row is laid out anew as it takes focus, so it goes straight to its place. The
-    // lead's buttons, already on screen, are glided to.
+    // The row, or ON_LEAD, whose place keeps drawing the ring while the page glides to the one focus moved to; null
+    // where what has focus draws it. See `ringPlaced`.
+    var ringKept by mutableStateOf<Int?>(null)
+        private set
+
+    // How much of the ring kept and of the ring waiting would be on screen, as last placed, from 0 to 1.
+    private var keptShown = 1f
+    private var waitingShown = 0f
+
+    // Set as the screen is drawn.
+    var reducedMotion = false
+
+    // As focus reaches a row, or the lead's buttons, the page glides to its place, and the ring stays where it was
+    // until the ring waiting to be drawn is in sight: see `ringPlaced`. Focus coming back to what keeps the ring takes
+    // it at once. With reduced motion the page jumps there in the frame focus moves in, so nothing keeps the ring.
+    // shortcut: a failed row's button draws its own ring, so the ring is not kept moving into or out of one; add the
+    // button to the hand-over if a failed row is seen to lose its ring while the page moves.
     fun showRow(index: Int) {
         if (index == topRow) return
+        if (ringKept == index) ringKept = null
+        val failed = rows.getOrNull(topRow)?.failed == true || rows.getOrNull(index)?.failed == true
+        if (ringKept == null && !failed && !reducedMotion) keepRing(topRow)
         topRow = index
         rowMoves++
-        val item = itemOf(index)
-        val shown = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == item }
-        if (shown != null && index == ON_LEAD) return
-        if (shown == null || measures.rowsAtTop) {
-            val (target, offset) = pagePlace()
-            list.requestScrollToItem(target, offset)
-            return
-        }
-        // What the row draws: the last row's item is stretched below it.
-        val gap = if (index == 0) 0 else measures.rowGap
-        val top = wholeInSafeArea(shown.offset, gap + rows[index].height)
-        if (top != shown.offset) list.requestScrollToItem(item, -top)
+        if (!reducedMotion) return
+        val (item, offset) = pagePlace()
+        list.requestScrollToItem(item, offset)
     }
 
-    // Where an item now starting at `top`, drawing `size` pixels, would start to draw them wholly inside the safe
-    // area, moving as little as it can. One taller than the safe area starts at its top.
-    private fun wholeInSafeArea(top: Int, size: Int): Int {
-        val foot = list.layoutInfo.viewportSize.height - measures.safe
-        return top.coerceAtMost(foot - size).coerceAtLeast(measures.safe)
+    private fun keepRing(row: Int) {
+        ringKept = row
+        keptShown = 1f
+        waitingShown = 0f
     }
 
-    // The top of Home, as it opens: with Back to the top bar.
-    fun showTop() = showRow(openingRow(lead, rows))
+    fun releaseRing() {
+        ringKept = null
+    }
+
+    // Whether the control at `row`, its place there or not, draws the ring: what has focus, unless the ring is kept
+    // while the page glides.
+    fun drawsRing(row: Int, isPlace: Boolean, focused: Boolean): Boolean {
+        val kept = ringKept ?: return focused
+        return kept == row && isPlace
+    }
+
+    // Told where a control is placed, its top and bottom on the screen in pixels, and how far focus lifts it. The ring
+    // moves, once, from the control keeping it to the one with focus as soon as the waiting ring would show as much of
+    // itself on screen as the kept one: at the default text size both are whole then, so a whole ring is always in
+    // sight; at large text a picture taller than half the screen is cut by the screen's edge for part of the glide.
+    fun ringPlaced(row: Int, isPlace: Boolean, focused: Boolean, top: Float, bottom: Float, lift: Float) {
+        val kept = ringKept ?: return
+        val keeps = kept == row && isPlace
+        if (!keeps && !focused) return
+        val reach = (lift - 1f) / 2f * (bottom - top) + measures.ring * lift
+        val shown = shownOnScreen(top - reach, bottom + reach)
+        if (keeps) keptShown = shown else waitingShown = shown
+        if (waitingShown >= keptShown) ringKept = null
+    }
+
+    private fun shownOnScreen(top: Float, bottom: Float): Float {
+        val height = list.layoutInfo.viewportSize.height
+        val inside = minOf(bottom, height.toFloat()) - maxOf(top, 0f)
+        return (inside / (bottom - top)).coerceIn(0f, 1f)
+    }
+
+    // The top of Home, as it opens: with Back to the top bar, where neither the rows nor the lead draw the ring.
+    fun showTop() {
+        showRow(openingRow(lead, rows))
+        releaseRing()
+    }
 
     // How far the top bar has moved up with the page, in pixels: once the band is out of view, by all of what sits
     // above the rows.
@@ -133,6 +182,27 @@ internal class HomeState(
         val foot = headHeight + (rows.firstOrNull()?.height ?: 0) + measures.ring
         val safeFoot = list.layoutInfo.viewportSize.height - measures.safe
         return 0 to maxOf(0, foot - safeFoot)
+    }
+
+    // How far the list has to scroll to the place of focus, in pixels: from where the place's item is laid out, or,
+    // where it is not, past the heights last measured of the items between.
+    fun distanceToPlace(): Float {
+        val (item, offset) = pagePlace()
+        val shown = list.layoutInfo.visibleItemsInfo
+        val first = shown.firstOrNull() ?: return 0f
+        val last = shown.last()
+        val top = shown.firstOrNull { it.index == item }?.offset ?: when {
+            item > last.index -> last.offset + last.size + (last.index + 1 until item).sumOf(::itemHeight)
+            else -> first.offset - (item until first.index).sumOf(::itemHeight)
+        }
+        return (top + offset).toFloat()
+    }
+
+    // The list's item 0 is what sits above the rows; each row after the first has the gap above it.
+    private fun itemHeight(item: Int): Int = when (item) {
+        0 -> headHeight
+        1 -> rows[0].height
+        else -> measures.rowGap + rows[item - 1].height
     }
 
     // Opening, or coming back from a page or after Android rebuilt the screen: the lead's button last focused, or the

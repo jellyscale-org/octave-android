@@ -32,7 +32,9 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -310,6 +312,8 @@ private fun LeadActions(
             spokenPlay(action, spokenPlayLine(progress?.minutesLeft, minutes, now)),
             progress?.watched,
             home.resume,
+            modifier = leadRingPlaced(home) { !home.onDetails },
+            drawsFocus = { focused -> home.drawsRing(ON_LEAD, isPlace = !home.onDetails, focused) },
             onFocused = {
                 home.onDetails = false
                 home.showRow(ON_LEAD)
@@ -325,6 +329,8 @@ private fun LeadActions(
 @Composable
 private fun DetailsButton(home: HomeState, onOpen: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
+    // Ring, lift and fill: on Details with focus, unless the ring is kept elsewhere while the page glides.
+    val shown = home.drawsRing(ON_LEAD, isPlace = home.onDetails, focused)
     val colors = OctaveColors
     val height = if (isLargeText()) Tokens.sysLargeTextControl.tvDp else Tokens.sysSizeControl.tvDp
     // Over a picture, the words are held to their contrast on the fill they have at rest; the neutral control tone
@@ -341,15 +347,24 @@ private fun DetailsButton(home: HomeState, onOpen: () -> Unit) {
                 home.showRow(ON_LEAD)
             }
             .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onOpen)
-            .focusLift(focused, BUTTON_LIFT)
-            .focusRing(focused, colors.focusRing, Dp.Infinity)
-            .background(colors.surfaceControl.copy(alpha = if (focused) FOCUS_FILL else REST_FILL), CAPSULE)
+            .then(leadRingPlaced(home) { home.onDetails })
+            .focusLift(shown, BUTTON_LIFT)
+            .focusRing(shown, colors.focusRing, Dp.Infinity)
+            .background(colors.surfaceControl.copy(alpha = if (shown) FOCUS_FILL else REST_FILL), CAPSULE)
             .border(HAIRLINE, colors.lineHairline, CAPSULE)
             .padding(horizontal = Tokens.sysSpaceL.tvDp),
         contentAlignment = Alignment.Center,
     ) {
         OnFill(restFill) { OctaveText(stringResource(SharedR.string.action_details), DETAILS_WORDS) }
     }
+}
+
+// Tells Home where a lead button is placed, for the ring's hand-over while the page glides. `isPlace` is whether it
+// is the button last focused, which has focus while the lead has.
+private fun leadRingPlaced(home: HomeState, isPlace: () -> Boolean) = Modifier.onGloballyPositioned { button ->
+    val top = button.positionInRoot().y
+    val focused = home.topRow == ON_LEAD && isPlace()
+    home.ringPlaced(ON_LEAD, isPlace(), focused, top, top + button.size.height, BUTTON_LIFT)
 }
 
 // With nothing to continue there is no lead: its message, the heading's cap line `xl` under the band.

@@ -76,8 +76,15 @@ internal fun placeGapCanvas(pictureHeight: Dp): Int =
 
 // A card's picture with its ring, and on Continue watching the play mark while it has focus.
 @Composable
-private fun CardPicture(card: SampleCard, wide: Boolean, width: Dp, focused: Boolean, showTitle: () -> Boolean) {
-    Box {
+private fun CardPicture(
+    card: SampleCard,
+    wide: Boolean,
+    width: Dp,
+    focused: Boolean,
+    modifier: Modifier = Modifier,
+    showTitle: () -> Boolean,
+) {
+    Box(modifier) {
         val ring = Modifier.focusLift(focused, PICTURE_LIFT).focusRing(focused, OctaveColors.focusRing, corner = OctaveCorners.poster)
         Artwork(card.title, card.art, wide, width, pictureHeight(width, wide), ring, showTitle = showTitle)
         if (focused && card.progress != null) {
@@ -89,12 +96,19 @@ private fun CardPicture(card: SampleCard, wide: Boolean, width: Dp, focused: Boo
 // A card in a row: the picture, the place line on Continue watching, then its caption. Focus changes only the ring
 // and the play mark; `captioned` is false in the rows below the focused one, which show pictures only.
 @Composable
-internal fun HomeCard(card: SampleCard, wide: Boolean, shrinkSteps: Int, focused: Boolean, captioned: () -> Boolean) {
+internal fun HomeCard(
+    card: SampleCard,
+    wide: Boolean,
+    shrinkSteps: Int,
+    focused: Boolean,
+    captioned: () -> Boolean,
+    pictureModifier: Modifier = Modifier,
+) {
     val shown = shownPictureWidth(wide, shrinkSteps)
     val placeGap = placeGapCanvas(pictureHeight(shown, wide))
     Column(Modifier.width(pictureWidth(wide))) {
         // A shrunk picture is too narrow for a type card's words: it keeps its initial, the title in the caption.
-        CardPicture(card, wide, shown, focused) { captioned() && shrinkSteps == 0 }
+        CardPicture(card, wide, shown, focused, pictureModifier) { captioned() && shrinkSteps == 0 }
         card.progress?.let { PlaceLine(it.watched, shown, Modifier.padding(top = placeGap.tvDp)) }
         val meta = if (card.progress != null) OctaveType.time else OctaveType.meta
         // The caption sits `l` under the picture: with a place line between, its gap gives back the line's room.
@@ -143,7 +157,14 @@ internal fun CardCaption(
 // Large text: the card carries its title's words beside its picture, nothing cut. Its words may take
 // `wordsHeight`; a note that would pass it gives way to the hint that holding Select shows it whole.
 @Composable
-internal fun LargeHomeCard(card: SampleCard, wide: Boolean, focused: Boolean, wordsHeight: Dp, showWords: () -> Boolean) {
+internal fun LargeHomeCard(
+    card: SampleCard,
+    wide: Boolean,
+    focused: Boolean,
+    wordsHeight: Dp,
+    pictureModifier: Modifier = Modifier,
+    showWords: () -> Boolean,
+) {
     val width = largePictureWidth()
     // The picture takes its lifted ring's reach at its start, inside the card, so its lifted ring stays inside
     // the safe area the card fills.
@@ -153,7 +174,7 @@ internal fun LargeHomeCard(card: SampleCard, wide: Boolean, focused: Boolean, wo
         horizontalArrangement = Arrangement.spacedBy(Tokens.sysSpaceGutter.tvDp),
     ) {
         Column {
-            CardPicture(card, wide, width, focused) { true }
+            CardPicture(card, wide, width, focused, pictureModifier) { true }
             card.progress?.let {
                 PlaceLine(it.watched, width, Modifier.padding(top = placeGapCanvas(pictureHeight(width, wide)).tvDp))
             }

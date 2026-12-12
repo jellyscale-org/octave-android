@@ -1,69 +1,203 @@
 package dev.octave.tv
 
+import android.graphics.Bitmap
+import android.provider.Settings
 import android.view.KeyEvent
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_UP
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onRoot
-import org.junit.Assert.assertNotNull
+import dev.octave.tv.home.PICTURE_TAG
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.roundToInt
+import kotlin.math.sign
 
-// Down into a row whose cards are still below the screen, and Up into one whose cards are above it: from the frame
-// the key lands in, every frame shows the ring whole round the card focus moved to, while the page moves to the row.
+// Moving between Home's rows, and between the lead and the first row: the page glides once, easing out, ending about
+// 200 ms after the key with the row in its place; some ring is drawn in every frame, on the control focus left until
+// the ring moves, once, to the one it reached. At the default text sizes that ring is whole in every frame; at large
+// text a picture taller than half the screen may be cut by the screen's edge for part of the glide. With reduced
+// motion the page jumps instead.
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P)
-class HomeRowMoveTest(textScale: Float) : HomeQuickPresses(textScale) {
-    @Test
-    fun downIntoTheRowBelowKeepsTheRingInSight() = assertRingInEveryFrameAfter(KEYCODE_DPAD_DOWN)
+class HomeRowMoveTest(private val textScale: Float) : HomeQuickPresses(textScale) {
+    // A frame drawn after a key: where the page is, whether a whole ring is drawn, and how much rose stands beside the
+    // control focus left and the one it reached.
+    private data class Seen(val page: Float, val whole: Boolean, val onLeft: Int, val onReached: Int)
 
     @Test
-    fun upIntoTheRowAboveKeepsTheRingInSight() {
+    fun downIntoTheRowBelowGlidesWithTheRingInSight() = assertGlides(KEYCODE_DPAD_DOWN)
+
+    @Test
+    fun upIntoTheRowAboveGlidesWithTheRingInSight() {
         slow(KEYCODE_DPAD_DOWN)
-        assertRingInEveryFrameAfter(KEYCODE_DPAD_UP)
+        assertGlides(KEYCODE_DPAD_UP)
     }
 
-    private fun assertRingInEveryFrameAfter(key: Int) {
-        val name = KeyEvent.keyCodeToString(key)
+    @Test
+    fun upIntoTheLeadGlidesWithTheRingInSight() = assertGlides(KEYCODE_DPAD_UP)
+
+    @Test
+    fun downFromTheLeadGlidesWithTheRingInSight() {
+        slow(KEYCODE_DPAD_UP)
+        assertGlides(KEYCODE_DPAD_DOWN)
+    }
+
+    // Keys pressed, and held, three frames apart while the page is still gliding: some ring in every frame.
+    @Test
+    fun keysWhileThePageGlidesKeepARingInSight() {
+        val names = listOf("Resume", "Nine Winters North", "The Long Quiet")
+        val down = KEYCODE_DPAD_DOWN
+        val up = KEYCODE_DPAD_UP
+        val presses = listOf(down to 0, down to 1, up to 0, up to 1, down to 0)
         compose.waitForIdle()
         compose.mainClock.autoAdvance = false
+        presses.forEachIndexed { step, (key, repeat) ->
+            compose.runOnUiThread {
+                compose.activity.dispatchKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, key, repeat))
+                compose.activity.dispatchKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_UP, key, 0))
+            }
+            expected.press(key)
+            repeat(if (step == presses.lastIndex) FRAMES else 3) { frame ->
+                compose.mainClock.advanceTimeByFrame()
+                val screen = compose.onRoot().captureToImage().asAndroidBitmap()
+                val after = "${frame + 1} frames after key ${step + 1}"
+                assertTrue("no ring $after", names.sumOf { roseBeside(screen, it) } > 0)
+                val whole = screen.pixels().anyRing(RING_LEAST, RING_BAND, ::isRing) != null
+                assertTrue("no whole ring $after", isLarge() || whole)
+            }
+        }
+        compose.mainClock.autoAdvance = true
+        assertSettled("keys while the page glides")
+    }
+
+    @Test
+    fun withReducedMotionThePageJumps() {
+        compose.runOnUiThread {
+            Settings.Global.putFloat(compose.activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        }
+        compose.waitForIdle()
+
+        val seen = afterKey(KEYCODE_DPAD_DOWN)
+
+        val moving = seen.zipWithNext { before, after -> before.page != after.page }
+        assertEquals("the page moved in more than one frame: ${seen.map { it.page }}", 1, moving.count { it })
+        assertRingInEveryFrame(seen)
+        assertSettled("reduced motion")
+    }
+
+    private fun assertGlides(key: Int) {
+        val name = KeyEvent.keyCodeToString(key)
+        val seen = afterKey(key)
+
+        val steps = seen.zipWithNext { before, after -> after.page - before.page }
+        val lastMove = steps.indexOfLast { it != 0f } + 1
+        assertTrue("$name: the page last moved $lastMove frames after the key", lastMove * FRAME_MILLIS in 176..208)
+        val directions = steps.filter { it != 0f }.map { sign(it) }.distinct()
+        assertEquals("$name: the page turned back on its way: $steps", 1, directions.size)
+        assertRingInEveryFrame(seen)
+        assertSettled(name)
+    }
+
+    // Some ring in every frame, on the control left and then, once and for good, on the one reached; whole at the
+    // default text sizes.
+    private fun assertRingInEveryFrame(seen: List<Seen>) {
+        var moved = false
+        seen.drop(1).forEachIndexed { frame, it ->
+            val after = "${frame + 1} frames after the key: $it"
+            assertTrue("no ring $after", it.onLeft + it.onReached > 0)
+            assertTrue("a ring on both $after", it.onLeft == 0 || it.onReached == 0)
+            if (it.onReached > 0) moved = true
+            assertTrue("the ring went back $after", !moved || it.onLeft == 0)
+            assertTrue("no whole ring $after", isLarge() || it.whole)
+        }
+        assertTrue("the ring never moved to ${expected.card}", moved)
+    }
+
+    // The frame before the key, then each frame after it.
+    private fun afterKey(key: Int): List<Seen> {
+        compose.waitForIdle()
+        val left = expected.card
+        compose.mainClock.autoAdvance = false
+        val before = seen(left, left)
         compose.runOnUiThread {
             compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key))
             compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key))
         }
         expected.press(key)
-        repeat(FRAMES) { frame ->
+        val reached = expected.card
+        val frames = List(FRAMES) {
             compose.mainClock.advanceTimeByFrame()
-            compose.assertFocused(expected.card)
-            val card = compose.focusedBounds()
-            val screen = compose.onRoot().captureToImage().asAndroidBitmap()
-            val ring = screen.pixels().anyRing(RING_LEAST, RING_BAND, ::isRing)
-            assertNotNull("$name: no whole ring ${frame + 1} frames after the key, ${expected.card} at $card", ring)
-            val middleX = (ring!!.outer.left + ring.outer.right) / 2f
-            val middleY = (ring.outer.top + ring.outer.bottom) / 2f
-            val around = middleX in card.left..card.right && middleY in card.top..card.bottom
-            assertTrue("$name: the ring at ${ring.outer} is not round ${expected.card} at $card", around)
+            seen(left, reached)
         }
         compose.mainClock.autoAdvance = true
-        assertSettled(name)
+        return listOf(before) + frames
     }
 
+    private fun seen(left: String, reached: String): Seen {
+        val screen = compose.onRoot().captureToImage().asAndroidBitmap()
+        val page = compose.onAllNodes(hasText("Continue watching")).fetchSemanticsNodes().first().positionInRoot.y
+        val whole = screen.pixels().anyRing(RING_LEAST, RING_BAND, ::isRing) != null
+        val onReached = if (reached == left) 0 else roseBeside(screen, reached)
+        return Seen(page, whole, roseBeside(screen, left), onReached)
+    }
+
+    // Rose in the bands beside a control's picture, or beside the control, where its ring is and a place line never.
+    private fun roseBeside(screen: Bitmap, name: String): Int {
+        val shape = shapeOf(name) ?: return 0
+        val rose = StandardColors.focusRing.toArgb()
+        val lines = shape.top.roundToInt().coerceAtLeast(0) until shape.bottom.roundToInt().coerceAtMost(screen.height)
+        val bands = listOf(shape.left - BAND to shape.left, shape.right to shape.right + BAND)
+        return bands.sumOf { (from, to) ->
+            val columns = from.roundToInt().coerceAtLeast(0) until to.roundToInt().coerceAtMost(screen.width)
+            lines.sumOf { line -> columns.count { column -> screen.getPixel(column, line) == rose } }
+        }
+    }
+
+    // Where the control's picture, or else the control, is laid out, whether on screen or not.
+    private fun shapeOf(name: String): Rect? {
+        val picture = hasTestTag(PICTURE_TAG) and hasAnyAncestor(control(name))
+        val node = compose.onAllNodes(picture, useUnmergedTree = true).fetchSemanticsNodes().firstOrNull()
+            ?: compose.onAllNodes(control(name)).fetchSemanticsNodes().firstOrNull()
+            ?: return null
+        return node.laidOut()
+    }
+
+    private fun SemanticsNode.laidOut(): Rect {
+        val at = positionInRoot
+        return Rect(at.x, at.y, at.x + size.width, at.y + size.height)
+    }
+
+    private fun isLarge() = textScale >= 1.3f
+
     companion object {
-        // Long enough for the page's glide to have finished.
-        private const val FRAMES = 40
+        // Long enough for any glide to have finished.
+        private const val FRAMES = 30
+        private const val FRAME_MILLIS = 16
 
         // As the focus gate reads a ring on a 1080p TV.
         private const val RING_LEAST = 48
         private const val RING_BAND = 8
 
+        // Wide enough to hold a lifted picture's ring beside it, narrower than the gap to the next card.
+        private const val BAND = 28f
+
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "text at {0}")
-        fun textScales(): List<Array<Any>> = listOf(arrayOf<Any>(1f), arrayOf<Any>(2f))
+        fun textScales(): List<Array<Any>> =
+            listOf(arrayOf<Any>(1f), arrayOf<Any>(1.15f), arrayOf<Any>(1.29f), arrayOf<Any>(2f))
     }
 }

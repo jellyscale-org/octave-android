@@ -104,10 +104,14 @@ internal fun PlayButton(
     watched: Float?,
     requester: FocusRequester,
     modifier: Modifier = Modifier,
+    // Whether the button draws its ring and lift, from whether it has focus: Home keeps them on the control focus
+    // left while its page glides.
+    drawsFocus: (focused: Boolean) -> Boolean = { it },
     onFocused: () -> Unit,
     onClick: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
+    val shown = drawsFocus(focused)
     val colors = OctaveColors
     val growth = playButtonGrowth(LocalDensity.current.fontScale)
     val part = { pixels: Int -> (pixels * growth).toInt().tvDp }
@@ -127,8 +131,8 @@ internal fun PlayButton(
             }
             .semantics { contentDescription = spoken }
             .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick)
-            .focusLift(focused, BUTTON_LIFT)
-            .focusRing(focused, colors.focusRing, corner)
+            .focusLift(shown, BUTTON_LIFT)
+            .focusRing(shown, colors.focusRing, corner)
             .background(colors.surfaceControl, shape)
             .border(HAIRLINE.tvDp, colors.lineHairline, shape)
             .padding(start = part(INSET), top = part(INSET), bottom = part(INSET), end = part(END_CLEAR)),

@@ -35,6 +35,8 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -84,6 +86,8 @@ internal fun LazyItemScope.HomeRow(
     headingPlace: Modifier = Modifier,
     // Under the lead, Continue watching counts the titles after the lead's: "5 more".
     countsMore: Boolean = false,
+    // Which card draws the ring while the page glides between rows.
+    ring: RowRing? = null,
 ) {
     val heading = stringResource(state.row.heading)
     val cards = state.row.cards
@@ -162,6 +166,13 @@ internal fun LazyItemScope.HomeRow(
                     // Up or Down can come back to the row's place before the row has scrolled to it.
                     if (index == state.place) KeepComposed()
                     var focused by remember { mutableStateOf(false) }
+                    val isPlace = index == state.place
+                    // Ring, lift and play mark: on the focused card, unless another keeps them while the page glides.
+                    val ringed = ring?.drawn(focused, isPlace) ?: focused
+                    val placed = Modifier.onGloballyPositioned { picture ->
+                        val top = picture.positionInRoot().y
+                        ring?.placed(focused, index == state.place, top, top + picture.size.height)
+                    }
                     // Keyed by the row's state: choosing Home again brings a new one to the same item.
                     val whole by remember(state) { derivedStateOf { state.scroll.showsWhole(index) } }
                     val name = cardName(card, wide, withNote = layout == CardLayout.Large)
@@ -189,10 +200,10 @@ internal fun LazyItemScope.HomeRow(
                             },
                     ) {
                         when (layout) {
-                            CardLayout.Card -> HomeCard(card, wide, state.shrinkSteps, focused, captioned)
+                            CardLayout.Card -> HomeCard(card, wide, state.shrinkSteps, ringed, captioned, placed)
                             // Nothing at large text is outside the safe area: a large card's words show once it is
                             // whole inside it.
-                            CardLayout.Large -> LargeHomeCard(card, wide, focused, wordsHeight) { whole }
+                            CardLayout.Large -> LargeHomeCard(card, wide, ringed, wordsHeight, placed) { whole }
                             CardLayout.Peeking -> PeekingCard(card, wide)
                         }
                     }
