@@ -70,6 +70,30 @@ class StageActionsTest {
         assertTrue("the watched button below Resume", compose.bounds("Watched").top < compose.bounds("Resume").bottom)
     }
 
+    // Between the two gaps: the column fits Resume and the round buttons with the narrow gap the split was
+    // decided by before the placement gap widened, but not with the wide one, so they stay on one row and Right
+    // from Resume still reaches the watched button; 4 dp under that width they split.
+    @Test
+    fun aColumnBetweenTheGapsKeepsTheActionsSideBySide() {
+        var column by mutableStateOf(698.dp)
+        compose.setContent { StageActionsIn(column) }
+        compose.waitForIdle()
+        val density = compose.density
+        val play = density.run { compose.bounds("Resume").width.toDp() }
+        val watched = compose.bounds("Watched")
+        val rounds = density.run { (compose.bounds("More").right - watched.left).toDp() }
+        // The decision gap is 16 canvas pixels (8 dp); the placement gap is 40 (20 dp).
+        val threshold = play + rounds + 8.dp
+
+        compose.runOnIdle { column = threshold + 4.dp }
+        compose.waitForIdle()
+        assertFalse("the actions split between the gaps", state.actionsSplit)
+
+        compose.runOnIdle { column = threshold - 4.dp }
+        compose.waitForIdle()
+        assertTrue("the actions did not split under the threshold", state.actionsSplit)
+    }
+
     @Test
     fun rightFromResumeStaysOnItsLineWhileSplit() {
         state.actionsSplit = true

@@ -1,4 +1,5 @@
 package dev.octave.tv
+import dev.octave.tv.ui.theme.BUTTON_LIFT
 
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
@@ -179,7 +180,7 @@ class EpisodeMenuTest {
         compose.press(KEYCODE_DPAD_CENTER)
 
         assertEquals("Play, Ends at 22:31", compose.focusedName())
-        compose.assertRingAroundControl()
+        compose.assertRingAroundControl(lift = BUTTON_LIFT)
         listOf("Saltmarsh Radio, season 2, episode 6", "Last Request", "Ends at 22:31").forEach {
             compose.onNode(hasText(it)).assertIsDisplayed()
         }

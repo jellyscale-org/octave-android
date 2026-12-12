@@ -1,4 +1,5 @@
 package dev.octave.tv
+import dev.octave.tv.ui.theme.BUTTON_LIFT
 
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
@@ -52,21 +53,21 @@ class SignOutTextSizeTest(private val textScale: Float) {
         compose.press(KEYCODE_DPAD_UP)
 
         compose.press(KEYCODE_DPAD_CENTER)
-        assertFocusedWhole("Cancel")
+        assertFocusedWhole("Cancel", lift = BUTTON_LIFT)
         compose.press(KEYCODE_DPAD_DOWN)
-        assertFocusedWhole("Sign out")
+        assertFocusedWhole("Sign out", lift = BUTTON_LIFT)
         compose.press(KEYCODE_BACK)
 
         assertFocusedWhole("Sign out")
         assertEquals(1, app.signIns.signedIn.value.size)
     }
 
-    private fun assertFocusedWhole(name: String) {
+    private fun assertFocusedWhole(name: String, lift: Float = 1f) {
         val where = "$name at ${textScale * 100}%, focused ${compose.focusedName()}"
         assertTrue(where, compose.focusedName().startsWith(name))
         compose.assertFocusedInsideTheSafeArea(where)
         try {
-            compose.assertRingAroundControl()
+            compose.assertRingAroundControl(lift)
         } catch (unringed: AssertionError) {
             throw AssertionError("$where: ${unringed.message}", unringed)
         }

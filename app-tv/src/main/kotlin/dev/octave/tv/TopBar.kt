@@ -53,6 +53,7 @@ import dev.octave.tv.ui.theme.OctaveType
 import dev.octave.tv.ui.theme.focusLift
 import dev.octave.tv.ui.theme.focusRing
 import dev.octave.tv.ui.theme.isLargeText
+import dev.octave.tv.ui.theme.liftedRingReach
 import dev.octave.tv.ui.theme.tvDp
 
 enum class Tab(@StringRes val label: Int) {
@@ -106,11 +107,17 @@ fun TopBar(
 ) {
     val large = isLargeText()
     val room = if (large) Tokens.sysLargeTextControl else Tokens.sysSizeControl
-    val avatar = (if (large) Tokens.sysLargeTextAvatar else Tokens.sysSizeAvatar).tvDp
+    val avatarCanvas = if (large) Tokens.sysLargeTextAvatar else Tokens.sysSizeAvatar
+    val avatar = avatarCanvas.tvDp
     Row(
         modifier
             .fillMaxWidth()
-            .padding(start = Tokens.sysSpaceInsetX.tvDp - TAB_PADDING_X, end = Tokens.sysSpaceInsetX.tvDp)
+            // The foot of the row's end takes the avatar's lifted ring reach, so its lifted ring stays inside
+            // the safe area's right edge.
+            .padding(
+                start = Tokens.sysSpaceInsetX.tvDp - TAB_PADDING_X,
+                end = Tokens.sysSpaceInsetX.tvDp + liftedRingReach(avatarCanvas, BUTTON_LIFT).tvDp,
+            )
             .heightIn(min = room.tvDp)
             .onFocusChanged { state.hasFocus = it.hasFocus }
             .focusProperties {

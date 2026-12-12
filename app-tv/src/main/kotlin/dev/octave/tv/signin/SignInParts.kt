@@ -32,6 +32,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -47,8 +48,11 @@ import dev.octave.tv.grid.Icon
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
+import dev.octave.tv.ui.theme.BUTTON_LIFT
+import dev.octave.tv.ui.theme.focusLift
 import dev.octave.tv.ui.theme.focusRing
 import dev.octave.tv.ui.theme.isLargeText
+import dev.octave.tv.ui.theme.liftedRingReach
 import dev.octave.tv.ui.theme.tvDp
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
@@ -194,6 +198,9 @@ internal fun SignInButton(
     )
     Box(
         modifier
+            // Room at the start for the lifted ring, by the measured width: a button at the safe area's edge
+            // keeps its lifted shape and whole ring inside it.
+            .liftRoom()
             .heightIn(min = height.tvDp)
             .focusRequester(requester)
             .onFocusChanged { focused = it.isFocused }
@@ -204,6 +211,7 @@ internal fun SignInButton(
             .clickable(interactionSource = null, indication = null, role = Role.Button) {
                 if (look != ButtonLook.Busy) onClick()
             }
+            .focusLift(focused, BUTTON_LIFT)
             .focusRing(focused, colors.focusRing, corner = height.tvDp)
             .background(fill, pill)
             .padding(horizontal = padding),
@@ -211,6 +219,15 @@ internal fun SignInButton(
     ) {
         OctaveText(label, style, color = words)
     }
+}
+
+// Gives a button `liftedRingReach` of room at its start, by its measured width, so its lifted ring clears the
+// safe area's edge it stands on. The button keeps its measured width and overflows at its end by the room, so
+// a stack places it as wide as before.
+private fun Modifier.liftRoom(): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val room = liftedRingReach(placeable.width, BUTTON_LIFT)
+    layout(placeable.width, placeable.height) { placeable.place(room, 0) }
 }
 
 // Buttons one above the other, each as wide as the stack.

@@ -23,6 +23,7 @@ import dev.octave.tv.home.Artwork
 import dev.octave.tv.home.CardCaption
 import dev.octave.tv.home.PlaceLine
 import dev.octave.tv.home.pictureHeight
+import dev.octave.tv.home.placeGapCanvas
 import dev.octave.tv.sample.SampleArt
 import dev.octave.tv.sample.SampleTitle
 import dev.octave.tv.ui.theme.OctaveColors
@@ -78,13 +79,17 @@ internal fun PosterCard(
             .clickable(interactionSource = null, indication = null, onClick = onSelect),
     ) {
         Poster(title, width, focused, showWords)
-        title.place?.let { PlaceLine(it.watched, width, Modifier.padding(top = Tokens.sysSpaceS.tvDp)) }
+        val placeGap = placeGapCanvas(pictureHeight(width, wide = false))
+        title.place?.let { PlaceLine(it.watched, width, Modifier.padding(top = placeGap.tvDp)) }
+        // The caption sits `l` under the picture: with a place line between, its gap gives back the line's room.
+        val gapAbove = if (title.place != null) Tokens.sysSpaceL - placeGap - Tokens.sysSizeProgress else Tokens.sysSpaceL
         CardCaption(
             title.title,
             metaLine(title, tonight),
             showWords,
             metaStyle(title, tonight),
             metaLines(tonight),
+            gapAbove,
         )
     }
 }
@@ -110,7 +115,9 @@ internal fun LargePosterCard(
     ) {
         Column {
             Poster(title, width, focused) { false }
-            title.place?.let { PlaceLine(it.watched, width, Modifier.padding(top = Tokens.sysSpaceS.tvDp)) }
+            title.place?.let {
+                PlaceLine(it.watched, width, Modifier.padding(top = placeGapCanvas(pictureHeight(width, wide = false)).tvDp))
+            }
         }
         Column(
             Modifier

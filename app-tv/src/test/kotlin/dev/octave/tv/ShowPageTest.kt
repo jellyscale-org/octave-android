@@ -1,4 +1,5 @@
 package dev.octave.tv
+import dev.octave.tv.ui.theme.BUTTON_LIFT
 
 import android.provider.Settings
 import android.view.KeyEvent
@@ -61,7 +62,7 @@ class ShowPageTest {
         compose.openSaltmarshRadio()
 
         assertEquals(RESUME, compose.focusedName())
-        compose.assertRingAroundControl()
+        compose.assertRingAroundControl(lift = BUTTON_LIFT)
         compose.onAllNodes(hasText("22 min left, ends at 22:02")).onFirst().assertIsDisplayed()
         compose.onNode(hasText("Show · 2023 · 3 seasons")).assertIsDisplayed()
         compose.card("Season 2").assertIsSelected()
@@ -89,7 +90,7 @@ class ShowPageTest {
         assertEquals(RESUME, compose.focusedName())
         compose.press(KEYCODE_DPAD_RIGHT)
         assertEquals("Watched", compose.focusedName())
-        compose.assertRingAroundControl()
+        compose.assertRingAroundControl(lift = BUTTON_LIFT)
         compose.press(KEYCODE_DPAD_RIGHT)
         assertEquals("Watched", compose.focusedName())
         compose.onNode(hasContentDescription("More")).assertDoesNotExist()
@@ -469,7 +470,7 @@ class ShowPageTest {
 
         assertEquals(RESUME, compose.focusedName())
         compose.assertFocusedInsideTheSafeArea("Resume")
-        compose.assertRingAroundControl()
+        compose.assertRingAroundControl(lift = BUTTON_LIFT)
         val button = compose.focusedBounds()
         listOf("Resume episode 4", "22 min left, ends at 22:02").forEach { words ->
             val node = compose.onNode(hasText(words), useUnmergedTree = true).fetchSemanticsNode()
