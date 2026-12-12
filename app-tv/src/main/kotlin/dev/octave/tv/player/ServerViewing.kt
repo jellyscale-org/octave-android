@@ -56,8 +56,9 @@ internal class ServerViewing(source: PlaySource.Server, startMs: Long?, device: 
         )
     }
 
-    // A tick waits behind a slow answer; the ones meanwhile add nothing.
-    private val tickWaiting = AtomicBoolean(false)
+    // A tick while a report is on the wire adds nothing, and queues nothing: the next tick is due from when that
+    // report went out.
+    private val reporting = AtomicBoolean(false)
 
     // Only the newest change waits to be sent.
     private val changeWaiting = AtomicReference<PlayerPoint?>(null)
@@ -68,10 +69,14 @@ internal class ServerViewing(source: PlaySource.Server, startMs: Long?, device: 
     }
 
     fun tick(point: PlayerPoint) {
-        if (!tickWaiting.compareAndSet(false, true)) return
-        send { open ->
-            tickWaiting.set(false)
-            open.tick(point)
+        val open = session ?: return
+        if (!reporting.compareAndSet(false, true)) return
+        ServerPlaying.reports.execute {
+            try {
+                open.tick(point)
+            } finally {
+                reporting.set(false)
+            }
         }
     }
 

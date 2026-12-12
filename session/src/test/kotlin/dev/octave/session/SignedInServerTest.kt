@@ -3,6 +3,7 @@ package dev.octave.session
 import dev.octave.contract.Me
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import mockwebserver3.SocketEffect
 import okhttp3.Dns
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -71,6 +72,22 @@ class SignedInServerTest {
         server.enqueue(json(200, "{}").newBuilder().headersDelay(16, TimeUnit.SECONDS).build())
 
         assertEquals(200, (signedIn().get("/api/v1/films") as ServerReply.Answer).status)
+    }
+
+    // The binding gate: a report the server hardly answers is given up at its own limit, inside the gate's 45 s. It is
+    // the report's call limit that ends it: the answer began, so the read timeout alone would never end it, and every
+    // other call keeps the whole 60 s.
+    @Test
+    fun aReportIsGivenUpAtItsOwnLimitInsideTheGatesFortyFiveSeconds() {
+        assertEquals(30L, REPORT_LIMIT_SECONDS)
+        server.enqueue(json(200, "{}").newBuilder().onResponseBody(SocketEffect.Stall).build())
+
+        val startedAt = System.nanoTime()
+        val answer = signedIn().postReport("/api/v1/playbacks/p1/reports", "{}", limitSeconds = 2)
+
+        val tookMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
+        assertEquals(ServerReply.NoAnswer, answer)
+        assertTrue("the report took $tookMs ms", tookMs < TimeUnit.SECONDS.toMillis(10))
     }
 
     @Test

@@ -191,7 +191,7 @@ class PlaybackSession(
         lastReportAtMs = clock.nowMs()
         val report = PlaybackReport(paused = paused, positionMs = contractMs(positionMs ?: 0L))
         val body = Json.encodeToString(PlaybackReport.serializer(), report)
-        return reportAnswerOf(calls.post(reportPath(playback.id), body))
+        return reportAnswerOf(calls.report(reportPath(playback.id), body))
     }
 
     private fun refused(refusal: ReportAnswer.Refused, paused: Boolean) {

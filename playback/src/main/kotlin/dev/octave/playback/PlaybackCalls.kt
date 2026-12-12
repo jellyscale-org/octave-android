@@ -21,6 +21,12 @@ interface PlaybackCalls {
     /** Sends [body], a JSON object, to the signed-in server. */
     fun post(path: String, body: String): ServerAnswer
 
+    /**
+     * Sends a playback's report. The app gives a report up sooner than any other call, so a report the server hardly
+     * answers still leaves room for the next one.
+     */
+    fun report(path: String, body: String): ServerAnswer
+
     fun delete(path: String): ServerAnswer
 }
 

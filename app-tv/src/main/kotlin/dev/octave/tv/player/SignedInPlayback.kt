@@ -14,6 +14,8 @@ import dev.octave.tv.library.asksToSignIn
 internal class SignedInPlayback(private val signIns: SignIns) : PlaybackCalls {
     override fun post(path: String, body: String): ServerAnswer = sent { it.post(path, body) }
 
+    override fun report(path: String, body: String): ServerAnswer = sent { it.postReport(path, body) }
+
     override fun delete(path: String): ServerAnswer = sent { it.delete(path) }
 
     private fun sent(request: (SignedInServer) -> ServerReply): ServerAnswer {
