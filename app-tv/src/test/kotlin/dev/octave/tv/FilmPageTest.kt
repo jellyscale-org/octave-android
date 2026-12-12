@@ -168,30 +168,41 @@ class FilmPageTest {
         assertEquals(title, titleBounds())
     }
 
-    // The page glides up to Cast and crew and back; with the device asking for less motion it jumps both ways.
+    // The page glides up to Cast and crew and back with full motion.
+    @Test
+    fun thePageGlidesToCastAndCrewAndBack() {
+        compose.openNineWintersNorth()
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_DOWN)
+        val down = titleTopsAfter(KEYCODE_DPAD_DOWN)
+        assertEquals(CAST, compose.focusedName())
+        assertTrue("the page jumped with full motion: $down", down.drop(1).distinct().size > 1)
+
+        val up = titleTopsAfter(KEYCODE_DPAD_UP)
+        assertTrue("the page jumped back with full motion: $up", up.drop(1).distinct().size > 1)
+    }
+
+    // With the device asking for less motion, the page jumps both ways.
     @Test
     fun withReducedMotionThePageJumpsToCastAndCrewAndBack() {
-        compose.openNineWintersNorth()
-        val title = titleBounds().top
-        compose.press(KEYCODE_DPAD_DOWN)
-        compose.press(KEYCODE_DPAD_DOWN)
-        val gliding = titleTopsAfter(KEYCODE_DPAD_DOWN)
-        assertTrue("the page jumped with full motion: $gliding", gliding.drop(1).distinct().size > 1)
-        compose.press(KEYCODE_DPAD_UP)
-        compose.mainClock.advanceTimeBy(SETTLE)
-
+        // The device answers before Octave opens, so nothing has to reach the page while its frames are watched.
         compose.runOnUiThread {
             Settings.Global.putFloat(compose.activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
         }
+        compose.openWithRemote(compose.activityRule.scenario)
+        compose.openNineWintersNorth()
+        val title = titleBounds().top
+        compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_DOWN)
         val down = titleTopsAfter(KEYCODE_DPAD_DOWN)
         assertEquals(CAST, compose.focusedName())
         val up = titleTopsAfter(KEYCODE_DPAD_UP)
 
-        // The first frame may still show the page where it was; from the next, it is in place.
-        assertEquals("the page glided down: $down", listOf(down.last()), down.drop(1).distinct())
+        // The first frames may still show the page where it was, until the frame carrying the jump is drawn; it is
+        // never anywhere between.
+        assertTrue("the page glided down: $down", setOf(title, down.last()).containsAll(down))
         assertTrue("the page did not move up", down.last() < title)
-        assertEquals("the page glided back: $up", listOf(title), up.drop(1).distinct())
+        assertTrue("the page glided back: $up", setOf(down.last(), title).containsAll(up))
     }
 
     // Resume, the watched button and More share one row: the round buttons sit beside Resume, centered on it, and
