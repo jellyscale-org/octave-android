@@ -373,7 +373,9 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
                     .fillMaxSize()
                     .padding(top = Tokens.sysSpaceInsetY.tvDp),
                 // The bar's rooms are a control tall, so the screens below it start a step closer than before.
-                verticalArrangement = Arrangement.spacedBy(Tokens.sysSpaceS.tvDp),
+                // The bar's top room for the account's lifted ring is given back from this gap, so the screens
+                // below stay where they were.
+                verticalArrangement = Arrangement.spacedBy(Tokens.sysSpaceS.tvDp - accountTopRoom()),
             ) {
                 TopBar(
                     modifier = Modifier.offset { IntOffset(0, -(shownHome?.barShift() ?: 0)) },
