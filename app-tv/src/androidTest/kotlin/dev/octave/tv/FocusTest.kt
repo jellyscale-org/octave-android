@@ -18,7 +18,6 @@ import android.view.KeyEvent.keyCodeToString
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
-import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -34,6 +33,9 @@ private const val TOUR_TAPS = 400
 // Longer than any address the sign-in walk types.
 private const val FIELD_LENGTH = 40
 private const val MOVE_QUIET_MILLIS = 300L
+
+// Longer than a lift takes, so a capture partway through one never agrees with the next.
+private const val SETTLE_PAUSE_MILLIS = 150L
 
 // Select and Back can change the whole screen, so they get longer.
 private const val SCREEN_QUIET_MILLIS = 1_000L
@@ -381,17 +383,45 @@ class FocusTest {
 
     private fun checkExpected(expected: Expected, quietMillis: Long, context: () -> String) {
         val focused = remote.settledFocus(quietMillis)
-        val screenshot = screenshot()
+        val screenshot = settledScreenshot(focused, expected, context)
         val problem = problemWith(focused, expected, screenshot)
         if (problem == null) return screenshot.recycle()
         failShowing(screenshot, "$problem\nexpected $expected, focused $focused\n${context()}")
     }
 
     // Keeps the screenshot that failed the check: what was on screen may be gone a moment later.
-    private fun failShowing(screenshot: Bitmap, message: String) {
+    private fun failShowing(screenshot: Bitmap, message: String): Nothing {
         File(instrumentation.targetContext.filesDir, failureShot).outputStream()
             .use { screenshot.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        fail(message)
+        throw AssertionError(message)
+    }
+
+    // The screen once the rose round what has focus has stopped changing, so a lift is judged where it ends. A
+    // picture has no ring, and focus that is lost has nowhere to look, so either is taken as it is.
+    private fun settledScreenshot(focused: Focused?, expected: Expected, context: () -> String): Bitmap {
+        if (focused == null || expected is Expected.Picture) return screenshot()
+        val area = roseArea(focused)
+        val start = SystemClock.uptimeMillis()
+        val result = settledCapture(
+            capture = { instrumentation.uiAutomation.takeScreenshot() },
+            agree = { earlier, next -> earlier.pixels().sameRoseAs(next.pixels(), area, ::isPink) },
+            release = Bitmap::recycle,
+            elapsed = { (SystemClock.uptimeMillis() - start).toInt() },
+            pause = { SystemClock.sleep(SETTLE_PAUSE_MILLIS) },
+        )
+        if (result is Settled.Shown) return result.capture
+        val unsettled = result as Settled.Unsettled
+        val message = "${unsettled.why}\nfocused $focused\n${context()}"
+        val last = unsettled.last ?: throw AssertionError(message)
+        failShowing(last, message)
+    }
+
+    // Where focus draws its ring: what it reports, grown by the most a lift moves its edge and by the ring's reach.
+    private fun roseArea(focused: Focused): PixelBox {
+        val shape = Rect(focused.bounds).apply { union(focused.content) }
+        val lifted = (maxOf(shape.width(), shape.height()) * LIFT_GROWTH / 2).roundToInt()
+        val reach = lifted + px(RING_OUTER) + px(2)
+        return PixelBox(shape.left - reach, shape.top - reach, shape.right + reach, shape.bottom + reach)
     }
 
     // The emulator can time out a capture once; a failed capture must never read as a passing ring.
