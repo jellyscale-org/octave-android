@@ -153,9 +153,68 @@ class PlaybackSessionTest {
         server.startAnswer = { _, _ -> ServerAnswer.Answer(201, asked.toString()) }
         val session = session()
         session.start()
-        passSeconds(session, 100) { PlayerPoint(1_000, paused = true) }
+        passSeconds(session, 64) { PlayerPoint(1_000, paused = false) }
+        passSeconds(session, 36) { PlayerPoint(1_000, paused = true) }
 
         assertEquals(listOf(32_000L, 64_000L, 96_000L), server.reportCalls.map { it.atMs })
+        assertEquals(
+            listOf(false, false, true),
+            server.reportBodies.map { it.getValue("paused").jsonPrimitive.content.toBoolean() },
+        )
+    }
+
+    @Test
+    fun aSeekPauseOrResumeNearTheCapTimesTheNextReportFromThatSend() {
+        val asked = JsonObject(
+            Published.playback + mapOf(
+                "reportEveryMs" to JsonPrimitive(300_000),
+                "endsAfterSilenceMs" to JsonPrimitive(300_000),
+            ),
+        )
+        server.startAnswer = { _, _ -> ServerAnswer.Answer(201, asked.toString()) }
+        val session = session()
+        session.start()
+
+        clock.now = 500
+        session.changed(PlayerPoint(10_000, paused = false))
+        passSeconds(session, 41) { PlayerPoint(11_000, paused = false) }
+        val seekCalls = server.reportCalls.take(2).map { it.atMs }
+        assertEquals(listOf(500L, 40_500L), seekCalls)
+        assertTrue(seekCalls[1] - seekCalls[0] <= 41_000L)
+
+        clock.now = 41_200
+        session.changed(PlayerPoint(11_200, paused = true))
+        passSeconds(session, 41) { PlayerPoint(11_200, paused = true) }
+        val pauseCalls = server.reportCalls.takeLast(2).map { it.atMs }
+        assertEquals(listOf(41_200L, 81_200L), pauseCalls)
+        assertTrue(pauseCalls[1] - pauseCalls[0] <= 41_000L)
+
+        clock.now = 82_700
+        session.changed(PlayerPoint(11_200, paused = false))
+        passSeconds(session, 41) { PlayerPoint(11_200, paused = false) }
+        val resumeCalls = server.reportCalls.takeLast(2).map { it.atMs }
+        assertEquals(listOf(82_700L, 122_700L), resumeCalls)
+        assertTrue(resumeCalls[1] - resumeCalls[0] <= 41_000L)
+    }
+
+    @Test
+    fun badCadencesAreRaisedToTheOneSecondFloor() {
+        listOf(500, 0, -1_000).forEach { askedEveryMs ->
+            states.clear()
+            server.calls.clear()
+            clock.now = 0
+            val asked = JsonObject(Published.playback + ("reportEveryMs" to JsonPrimitive(askedEveryMs)))
+            server.startAnswer = { _, _ -> ServerAnswer.Answer(201, asked.toString()) }
+            val session = session()
+            session.start()
+            passSeconds(session, 3) { PlayerPoint(1_000, paused = false) }
+
+            assertEquals(
+                "$askedEveryMs",
+                listOf(1_000L, 2_000L, 3_000L),
+                server.reportCalls.map { it.atMs },
+            )
+        }
     }
 
     @Test

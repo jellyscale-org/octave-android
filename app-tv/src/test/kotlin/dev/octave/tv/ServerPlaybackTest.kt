@@ -180,7 +180,8 @@ class ServerPlaybackTest {
     @Test
     fun aHiddenOctaveKeepsReportingPaused() {
         playTheFilm()
-        player.position = SERVER_PLACE_MS + 5_000
+        val savedMs = SERVER_PLACE_MS + 5_000
+        player.position = savedMs
 
         compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         compose.waitUntil(TIMEOUT) { jellyscale.reports.size == 1 }
@@ -192,6 +193,10 @@ class ServerPlaybackTest {
         reportsSent()
         compose.waitUntil(TIMEOUT) { jellyscale.reports.size == 2 }
         assertTrue(jellyscale.reports.last().json.getBoolean("paused"))
+        assertEquals(
+            listOf(savedMs, savedMs),
+            jellyscale.reports.map { it.json.getLong("positionMs") },
+        )
         assertTrue(jellyscale.ends.isEmpty())
     }
 
