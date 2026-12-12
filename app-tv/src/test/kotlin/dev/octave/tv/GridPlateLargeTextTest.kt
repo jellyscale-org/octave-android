@@ -52,9 +52,9 @@ class GridPlateLargeTextTest {
         compose.mainClock.advanceTimeBy(SETTLED)
 
         compose.onNode(hasTestTag(PICTURE_TAG), useUnmergedTree = true).assertExists()
-        assertBounds(platePicture(), left = 1761 - 311, top = 54, right = 1761, bottom = 521)
+        assertBounds(platePicture(), left = 1744 - 311, top = 54, right = 1744, bottom = 521)
         // The row starts the poster's lifted ring reach (17 px) inside the safe edge, so its ring stays inside.
-        assertBounds(compose.focusedArea("card-picture"), left = 833, top = 545, right = 833 + 208, bottom = 545 + 312)
+        assertBounds(compose.focusedArea("card-picture"), left = 824, top = 545, right = 824 + 208, bottom = 545 + 312)
         assertRowCaptionsStayInsideTheSafeArea(leftsToTheFirstCard = 3)
     }
 
@@ -68,7 +68,7 @@ class GridPlateLargeTextTest {
         focusTheLongestNote()
         compose.mainClock.advanceTimeBy(SETTLED)
 
-        assertBounds(platePicture(), left = 1761 - 311, top = 54, right = 1761, bottom = 521)
+        assertBounds(platePicture(), left = 1744 - 311, top = 54, right = 1744, bottom = 521)
         val row = compose.focusedArea("card-picture")
         assertTrue("the row starts at ${row.top}, not under the words' foot", row.top == 582f)
         assertTrue("the posters are ${row.width} wide", row.width < 208f && row.width >= 156f)

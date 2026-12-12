@@ -137,8 +137,8 @@ class FailedWidePictureTest {
         compose.waitForFocus("The Quiet Coast")
         compose.openFilms()
         compose.mainClock.advanceTimeBy(SETTLED)
-        compose.waitForPicture(PLATE_PICTURE_TAG, Rect(1450f, 54f, 1761f, 521f))
-        compose.waitForColor(Rect(1450f, 54f, 1761f, 521f), POSTER_COLOR)
+        compose.waitForPicture(PLATE_PICTURE_TAG, Rect(1433f, 54f, 1744f, 521f))
+        compose.waitForColor(Rect(1433f, 54f, 1744f, 521f), POSTER_COLOR)
 
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitForFocus("Play")

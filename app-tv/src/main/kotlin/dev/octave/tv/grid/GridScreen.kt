@@ -73,11 +73,9 @@ private const val GRID_READ_AFTER_LETTERS = 2f
 // The 1920 by 1080 canvas the design measures on.
 private const val CANVAS_HEIGHT = 1080
 
-// The letters sit this far from the screen's edge, and the grid's controls end this far before them. The gap
-// gives back the first poster's lifted ring reach: the row's posters, gaps and that reach exactly fill the
-// column beside the letters, so none of them is cut.
+// The letters sit this far from the screen's edge, and the grid's controls end this far before them.
 private val INDEX_END = 104.tvDp
-private val INDEX_GAP = 15.tvDp
+private val INDEX_GAP = 32.tvDp
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -321,16 +319,19 @@ private fun GridRow(
 ) {
     val large = columns == LARGE_TEXT_COLUMNS
     // The first poster's lifted ring reach: the row starts that far inside the safe area, so a lifted first
-    // poster and its whole ring stay inside it.
+    // poster and its whole ring stay inside it. The reach is given back from the gaps between posters, spread
+    // over them, so the row still ends at the grid's right edge.
     val posterCanvas = if (large) Tokens.sysLargeTextCardPosterWidth else (posterWidth ?: Tokens.sysSizePosterWidth)
+    val reach = liftedRingReach(posterCanvas, PICTURE_LIFT)
+    val gutter = Tokens.sysSpaceGutter - (reach + columns - 2) / (columns - 1)
     Row(
         Modifier
             // Every row is one full-width group. So a short last row is still the one below a card far to the
             // right, and Left and Right stop at a row's ends: no other row lies to either side.
             .fillMaxWidth()
-            .padding(start = Tokens.sysSpaceInsetX.tvDp + liftedRingReach(posterCanvas, PICTURE_LIFT).tvDp)
+            .padding(start = Tokens.sysSpaceInsetX.tvDp + reach.tvDp)
             .focusGroup(),
-        horizontalArrangement = Arrangement.spacedBy(Tokens.sysSpaceGutter.tvDp),
+        horizontalArrangement = Arrangement.spacedBy(gutter.tvDp),
     ) {
         titles.forEachIndexed { column, title ->
             // A card keeps its node, and so its focus, as titles move along the row.
