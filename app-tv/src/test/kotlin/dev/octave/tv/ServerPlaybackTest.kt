@@ -18,6 +18,8 @@ import dev.octave.tv.player.PlayerControls
 import dev.octave.tv.player.Players
 import dev.octave.tv.player.ServerFeed
 import dev.octave.tv.player.ServerPlaying
+import java.time.Duration
+import java.time.Instant
 import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
@@ -206,38 +208,59 @@ class ServerPlaybackTest {
         assertEquals(1, jellyscale.reports.size)
     }
 
-    // A report the server never answers is given up at the app's limit; the next one goes out one tick later, so the
-    // gap between sends stays inside the binding gate's 45 s.
+    // The binding gate through the real transport: a report the server hardly answers is cancelled at the app's own
+    // 30 s limit, so at the cadence ceiling the next report arrives inside the gate's 45 s.
     @Test
-    fun aReportThatNeverAnswersLetsTheNextOneOutOneTickAfterItsGivenUp() {
+    fun aReportTheServerHardlyAnswersIsCancelledInTimeForTheNextOneAtTheSlowestCadence() {
+        // Play asks for a minute, which the app caps at its 40 s ceiling.
+        jellyscale.reportEveryMs = 60_000
+        val arrivedAt = CopyOnWriteArrayList<Instant>()
+        jellyscale.report = {
+            arrivedAt.add(Instant.now())
+            if (arrivedAt.size == 1) trickling() else empty(204)
+        }
         playTheFilm()
-        val reportedAt = CopyOnWriteArrayList<Long>()
+
+        // The frames keep coming, and the cadence with them, however long the first report holds the wire.
+        val giveUpAt = Instant.now().plusSeconds(80)
+        while (jellyscale.reports.size < 2 && Instant.now().isBefore(giveUpAt)) {
+            now.addAndGet(1_000)
+            compose.mainClock.advanceTimeBy(1_100)
+            compose.waitForIdle()
+        }
+
+        assertEquals(2, jellyscale.reports.size)
+        val gapMs = Duration.between(arrivedAt[0], arrivedAt[1]).toMillis()
+        assertTrue("the next report arrived $gapMs ms after the one before it", gapMs <= 45_000)
+    }
+
+    // A report the viewer's own action started holds the wire, and the viewer acts again: the ticks meanwhile add
+    // nothing behind it, so the newer action's report does not wait behind a tick's sample from before it.
+    @Test
+    fun aNewerViewerActionWaitsBehindNoTickFromBeforeIt() {
+        playTheFilm()
         val release = CountDownLatch(1)
         jellyscale.report = {
-            reportedAt.add(now.get())
-            release.await(TIMEOUT, TimeUnit.MILLISECONDS)
+            if (jellyscale.reports.size == 1) release.await(TIMEOUT, TimeUnit.MILLISECONDS)
             empty(204)
         }
 
-        // The cadence passes, and the first report is on the wire.
-        player.position += 10_000
-        now.addAndGet(10_000)
-        compose.mainClock.advanceTimeBy(1_100)
-        compose.waitForIdle()
+        // Pausing reports at once, and the server does not answer that report.
+        compose.press(KEYCODE_DPAD_CENTER)
         compose.waitUntil(TIMEOUT) { jellyscale.reports.size == 1 }
+        assertTrue(jellyscale.reports.single().json.getBoolean("paused"))
 
-        // Half a minute passes while it is unanswered: the report is given up at the app's own limit.
-        now.addAndGet(30_000)
+        // The viewer plays again, and ticks pass with the cadence long past, while that report is unanswered.
+        player.position += 10_000
+        now.addAndGet(20_000)
+        compose.mainClock.advanceTimeBy(2_100)
+        compose.waitForIdle()
+        compose.press(KEYCODE_DPAD_CENTER)
+
         release.countDown()
         reportsSent()
-
-        // The next tick reports, and the two sends are one tick beyond that limit apart.
-        compose.mainClock.advanceTimeBy(1_100)
-        compose.waitForIdle()
-        compose.waitUntil(TIMEOUT) { jellyscale.reports.size == 2 }
-        reportsSent()
-        val gapMs = reportedAt[1] - reportedAt[0]
-        assertTrue("the sends were $gapMs ms apart", gapMs <= 45_000)
+        assertEquals(2, jellyscale.reports.size)
+        assertFalse(jellyscale.reports.last().json.getBoolean("paused"))
     }
 
     // Hidden, no player reads the place, but the playback stays open and the reports keep coming.

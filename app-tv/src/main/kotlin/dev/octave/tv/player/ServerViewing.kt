@@ -12,7 +12,7 @@ import dev.octave.playback.PlayerPoint
 import dev.octave.session.ServerAddress
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
@@ -56,9 +56,10 @@ internal class ServerViewing(source: PlaySource.Server, startMs: Long?, device: 
         )
     }
 
-    // A tick while a report is on the wire adds nothing, and queues nothing: the next tick is due from when that
-    // report went out.
-    private val reporting = AtomicBoolean(false)
+    // The calls of this viewing that wait on the reporting thread or are on the wire. A tick meanwhile is dropped,
+    // never queued: a tick that waited behind a report would send a sample older than a viewer's action that came
+    // after it, once that action is waiting behind the same report.
+    private val waiting = AtomicInteger(0)
 
     // Only the newest change waits to be sent.
     private val changeWaiting = AtomicReference<PlayerPoint?>(null)
@@ -69,15 +70,9 @@ internal class ServerViewing(source: PlaySource.Server, startMs: Long?, device: 
     }
 
     fun tick(point: PlayerPoint) {
-        val open = session ?: return
-        if (!reporting.compareAndSet(false, true)) return
-        ServerPlaying.reports.execute {
-            try {
-                open.tick(point)
-            } finally {
-                reporting.set(false)
-            }
-        }
+        // Nothing of this viewing waits, so this sample is the newest there is.
+        if (waiting.get() != 0) return
+        send { it.tick(point) }
     }
 
     fun changed(point: PlayerPoint) {
@@ -98,7 +93,14 @@ internal class ServerViewing(source: PlaySource.Server, startMs: Long?, device: 
 
     private fun send(call: (PlaybackSession) -> Unit) {
         val open = session ?: return
-        ServerPlaying.reports.execute { call(open) }
+        waiting.incrementAndGet()
+        ServerPlaying.reports.execute {
+            try {
+                call(open)
+            } finally {
+                waiting.decrementAndGet()
+            }
+        }
     }
 
     private fun heard(state: PlaybackState) {

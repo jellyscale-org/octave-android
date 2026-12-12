@@ -60,6 +60,9 @@ internal class PlaybackJellyscale : Dispatcher() {
     // The delivery each started playback names.
     @Volatile var delivery = "file"
 
+    // The cadence each started playback asks for; the app caps a longer one at 40 s.
+    @Volatile var reportEveryMs = 10_000
+
     // What Continue watching holds. Empty, so Home opens on Recently added where the tests start.
     @Volatile var continues = """{"entries":[],"next":null}"""
 
@@ -106,7 +109,7 @@ internal class PlaybackJellyscale : Dispatcher() {
             """"how":{"as":"as-it-is","container":{"sent":"as-it-is"},"picture":{"codec":"h264","hdr":"sdr",""" +
             """"height":1080,"sent":"as-it-is","shown":"sdr","width":1920},"sound":{"sent":"as-it-is"},"why":[]},""" +
             """"id":"${playbackId(number)}","lengthMs":5712000,"link":"${linkPath(number)}",""" +
-            """"mimeType":"video/x-matroska","reportEveryMs":10000,"startMs":$startMs,"subtitles":[],""" +
+            """"mimeType":"video/x-matroska","reportEveryMs":$reportEveryMs,"startMs":$startMs,"subtitles":[],""" +
             """"titleId":"$titleId","versionId":"7d2a4f10-5c3e-4b9a-8f61-0e2d3c4b5a69"}"""
     }
 
@@ -138,6 +141,11 @@ internal fun answer(status: Int, body: String): MockResponse =
     MockResponse.Builder().code(status).addHeader("Content-Type", "application/json").body(body).build()
 
 internal fun empty(status: Int): MockResponse = MockResponse.Builder().code(status).build()
+
+// An answer that begins and then trickles a byte at a time: no single read waits long enough to time out, so only the
+// report's own call limit can end it.
+internal fun trickling(): MockResponse =
+    MockResponse.Builder().code(200).body("x".repeat(80)).throttleBody(1, 15, TimeUnit.SECONDS).build()
 
 // Octave signed in to the jellyscale above through Session's real sign-in, showing its titles and playing their films.
 internal class ServerPlaybackApp : Application(), SignInOwner, LibraryOwner {
