@@ -10,6 +10,7 @@ data class AudioCapability(
 
 @Serializable
 data class CannotPlay(
+    val picture: String? = null,
     val trackId: String?,
     val versionId: String,
 )
@@ -149,6 +150,9 @@ data class HowContainer(
 @Serializable
 data class HowPicture(
     val codec: String,
+    val filmCodec: String? = null,
+    val filmHeight: Int? = null,
+    val filmWidth: Int? = null,
     val hdr: String,
     val height: Int,
     val sent: String,
@@ -214,8 +218,10 @@ data class Picture(
 
 @Serializable
 data class PlayRequest(
+    val audioTrackId: String? = null,
     val device: DeviceStatement,
     val startMs: Int? = null,
+    val subtitleTrackId: String? = null,
     val titleId: String,
     val versionId: String? = null,
 )
@@ -233,6 +239,8 @@ data class Playback(
     val link: String,
     val mimeType: String,
     val reportEveryMs: Int,
+    val selectedAudioTrackId: String? = null,
+    val selectedSubtitleTrackId: String? = null,
     val startMs: Int,
     val streamStartMs: Int? = null,
     val subtitles: List<TrackDelivery>,
@@ -332,6 +340,7 @@ data class Track(
 data class TrackDelivery(
     val delivery: String,
     val fileOrder: Int?,
+    val link: String? = null,
     val reason: String?,
     val trackId: String,
 )

@@ -648,6 +648,7 @@
   <string name="reason_server_cannot_convert_now_body">{serverNamed, select, yes {Ask whoever runs {serverName}.} other {Ask whoever runs the server.}}</string>
   <string name="reason_server_conversion_stopped_title">{serverNamed, select, yes {{serverName} couldn’t do that.} other {The server couldn’t do that.}}</string>
   <string name="reason_server_machines_busy_title">{serverNamed, select, yes {{serverName} couldn’t do that.} other {The server couldn’t do that.}}</string>
+  <string name="reason_server_machines_too_slow_title">{serverNamed, select, yes {{serverName} couldn’t do that.} other {The server couldn’t do that.}}</string>
   <string name="reason_server_cannot_play_yet_title">{serverNamed, select, yes {{serverName} couldn’t do that.} other {The server couldn’t do that.}}</string>
   <string name="reason_server_device_cannot_play_title">{serverNamed, select, yes {{serverName} couldn’t do that.} other {The server couldn’t do that.}}</string>
   <string name="reason_server_film_changed_title">{serverNamed, select, yes {{serverName} couldn’t do that.} other {The server couldn’t do that.}}</string>
@@ -658,6 +659,8 @@
   <string name="reason_server_playback_ended_title">{serverNamed, select, yes {{serverName} couldn’t do that.} other {The server couldn’t do that.}}</string>
   <string name="reason_server_picture_not_found_title">{serverNamed, select, yes {{serverName} couldn’t do that.} other {The server couldn’t do that.}}</string>
   <string name="reason_server_version_not_found_title">{serverNamed, select, yes {{serverName} couldn’t do that.} other {The server couldn’t do that.}}</string>
+  <string name="reason_server_track_not_found_title">{serverNamed, select, yes {{serverName} couldn’t do that.} other {The server couldn’t do that.}}</string>
+  <string name="reason_server_track_unavailable_title">{serverNamed, select, yes {{serverName} couldn’t do that.} other {The server couldn’t do that.}}</string>
   <string name="reason_server_cannot_approve_title">{serverNamed, select, yes {{serverName} couldn’t do that.} other {The server couldn’t do that.}}</string>
   <string name="reason_server_code_ended_title">{serverNamed, select, yes {{serverName} couldn’t do that.} other {The server couldn’t do that.}}</string>
   <string name="reason_server_list_changed_title">{serverNamed, select, yes {{serverName} couldn’t do that.} other {The server couldn’t do that.}}</string>
