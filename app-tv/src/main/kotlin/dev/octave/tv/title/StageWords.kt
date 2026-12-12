@@ -51,6 +51,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
 import dev.octave.tv.title.stage.OnStage
 import dev.octave.tv.title.stage.STAGE_HEIGHT
 import dev.octave.tv.title.stage.STAGE_WIDTH
@@ -437,6 +438,8 @@ private fun DescriptionMore(more: StageMore) {
             }
             .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = more.onOpen)
             .focusRing(focused, OctaveColors.focusRing)
+            // Never narrower than a touch target, so its ring is where its reported bounds say.
+            .widthIn(min = 48.dp)
             .heightIn(min = Tokens.sysSizeControl.tvDp)
             .wrapContentHeightCentered()
             .padding(horizontal = Tokens.sysSpaceS.tvDp),
