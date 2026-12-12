@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.ComposeView
@@ -378,7 +379,9 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
                 verticalArrangement = Arrangement.spacedBy(Tokens.sysSpaceS.tvDp - accountTopRoom()),
             ) {
                 TopBar(
-                    modifier = Modifier.offset { IntOffset(0, -(shownHome?.barShift() ?: 0)) },
+                    // The bar lies over the screen under it, as it lies over Home's lead: its rings stay whole
+                    // where a grid's plate picture reaches the bar's corner.
+                    modifier = Modifier.offset { IntOffset(0, -(shownHome?.barShift() ?: 0)) }.zIndex(1f),
                     state = topBar,
                     current = tab,
                     accountInitial = library.accountInitial,
