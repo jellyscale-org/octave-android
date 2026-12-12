@@ -1,4 +1,14 @@
 pluginManagement {
+    buildscript {
+        repositories {
+            google()
+            mavenCentral()
+        }
+        // AGP's bundled R8 predates Kotlin 2.5 metadata.
+        dependencies {
+            classpath("com.android.tools:r8:9.6.1")
+        }
+    }
     repositories {
         google()
         mavenCentral()
