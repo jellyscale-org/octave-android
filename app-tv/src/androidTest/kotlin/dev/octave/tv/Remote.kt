@@ -12,7 +12,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 private const val REPEAT_MILLIS = 50L
 
 // How long after a key the accessibility tree may take to report the focus the app has already drawn.
-private const val TREE_AGAIN_MILLIS = 25L
+private const val TREE_AGAIN_MILLIS = 25
 private const val TREE_AGAIN_LIMIT_MILLIS = 2_000
 
 // `content` is where the node that names it is drawn: the control's own bounds, or those of the child Compose gives
@@ -73,7 +73,7 @@ internal class Remote(private val automation: UiAutomation) {
         focusNow()?.let { return it }
         var waited = 0
         while (waited < TREE_AGAIN_LIMIT_MILLIS) {
-            SystemClock.sleep(TREE_AGAIN_MILLIS)
+            SystemClock.sleep(TREE_AGAIN_MILLIS.toLong())
             waited += TREE_AGAIN_MILLIS
             focusNow()?.let { focused ->
                 Log.i("FocusTest", "focus came back to the tree ${waited} ms after the key: ${focused.label}")
