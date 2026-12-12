@@ -16,12 +16,19 @@ data class PlaybackTarget(
     val startMs: Long? = null,
 )
 
-/** Where the player is now. */
+/**
+ * Where the player is now, taken from the player playing [link]. A sample from a player a new playback has
+ * replaced is dropped by the session: its place is on the old playback's clock, not the new one's.
+ */
 data class PlayerPoint(
     /** On the player's own clock, as the player reports it; null while it does not know yet. */
     val positionMs: Long?,
     val paused: Boolean,
-)
+    /** The link the sample was taken from, as the player holds it; null while it is not known. It is secret. */
+    val link: String? = null,
+) {
+    override fun toString(): String = "PlayerPoint(positionMs=$positionMs, paused=$paused, link=[redacted])"
+}
 
 /** A clock that only moves forwards, such as the time since the device started. */
 fun interface Clock {

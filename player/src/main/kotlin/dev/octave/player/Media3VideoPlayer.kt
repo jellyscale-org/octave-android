@@ -24,8 +24,11 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import java.io.IOException
 import okhttp3.Authenticator
 import okhttp3.CookieJar
+import okhttp3.HttpUrl
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 
 /**
@@ -43,6 +46,10 @@ private val SPEED_SAFE_PASSTHROUGH = setOf(MimeTypes.AUDIO_AC3, MimeTypes.AUDIO_
 
 @OptIn(UnstableApi::class)
 private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoPlayer, Player.Listener {
+    // The folder of the link now loaded, set in load(): every address read for it must stay inside it.
+    @Volatile
+    private var folderGuard: FolderGuard? = null
+
     private val mediaClient = client.newBuilder()
         .followRedirects(false)
         .followSslRedirects(false)
@@ -50,6 +57,12 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         .proxyAuthenticator(Authenticator.NONE)
         .cookieJar(CookieJar.NO_COOKIES)
         .cache(null)
+        .addInterceptor(Interceptor { chain ->
+            val guard = folderGuard
+            val url = chain.request().url
+            if (guard != null && !guard.allows(url)) throw IOException("Refused: outside the media link's folder")
+            chain.proceed(chain.request())
+        })
         .build()
 
     private val player: ExoPlayer
@@ -163,7 +176,11 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         chapters = media.chapters
         val link = Uri.parse(media.link)
         val dataSources = dataSourcesFor(link)
-        if (dataSources == null) {
+        // Every address read for this link must stay in its folder, on its origin. A link at the server's
+        // root covers the whole server, so it is refused rather than guarded.
+        folderGuard = mediaFolderGuardOf(link)
+        val rootLink = folderGuard == null && link.scheme?.lowercase() in setOf("http", "https")
+        if (dataSources == null || rootLink) {
             // The previous media's position and length must not outlive it.
             player.clearMediaItems()
             chapters = emptyList()
@@ -456,3 +473,35 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
 
 /** What played before a change, to go back to if the change fails. */
 private data class Choices(val audioId: String?, val subtitles: SubtitleChoice, val speed: Float)
+
+/**
+ * The addresses one media link may read: its own origin and folder only. The link's folder is its path up to
+ * and including the last slash; a root folder guards nothing, so such a link has no guard and is refused in
+ * load(). Dot segments arrive already resolved, as the client requests them.
+ */
+private class FolderGuard(
+    private val scheme: String,
+    private val host: String,
+    private val port: Int,
+    private val folder: String,
+) {
+    fun allows(url: HttpUrl): Boolean {
+        if (url.scheme != scheme || url.host != host || url.port != port) return false
+        if (url.username.isNotEmpty() || url.password.isNotEmpty()) return false
+        if (!url.encodedPath.startsWith(folder)) return false
+        // An escaped slash or backslash after the folder may be decoded by the server into another folder.
+        val afterFolder = url.encodedPath.substring(folder.length)
+        return !afterFolder.contains("%2f", ignoreCase = true) && !afterFolder.contains("%5c", ignoreCase = true)
+    }
+}
+
+private fun mediaFolderGuardOf(link: Uri): FolderGuard? {
+    val scheme = link.scheme?.lowercase() ?: return null
+    if (scheme != "http" && scheme != "https") return null
+    val host = link.host ?: return null
+    val path = link.encodedPath ?: return null
+    val folder = path.substring(0, path.lastIndexOf('/') + 1)
+    if (folder.isEmpty() || folder == "/") return null
+    val port = link.port.takeIf { it != -1 } ?: if (scheme == "https") 443 else 80
+    return FolderGuard(scheme, host, port, folder)
+}

@@ -68,20 +68,22 @@ class PlaybackSession(
         }
     }
 
-    /** Reports when one is due. */
+    /** Reports when one is due. A sample from a replaced playback is dropped: it is on that playback's clock. */
     fun tick(point: PlayerPoint) {
         synchronized(lock) {
             val playback = current ?: return
+            if (fromElsewhere(playback, point.link)) return
             note(playback, point)
             if (clock.nowMs() - lastReportAtMs < reportEvery(point.paused, playback)) return
             report(playback, point.paused)
         }
     }
 
-    /** Reports now: the viewer paused, played or moved. */
+    /** Reports now: the viewer paused, played or moved. A sample from a replaced playback is dropped. */
     fun changed(point: PlayerPoint) {
         synchronized(lock) {
             val playback = current ?: return
+            if (fromElsewhere(playback, point.link)) return
             note(playback, point)
             report(playback, point.paused)
         }
@@ -102,6 +104,7 @@ class PlaybackSession(
     fun playerFailed(point: PlayerPoint) {
         synchronized(lock) {
             val playback = current ?: return
+            if (fromElsewhere(playback, point.link)) return
             note(playback, point)
             val answer = send(playback, paused = true)
             interrupting(answer)?.let { return refused(it, point.paused) }
@@ -111,13 +114,19 @@ class PlaybackSession(
         }
     }
 
-    /** The viewer left: the last report says where they were, then the playback ends. Nothing is said after. */
-    fun stop(playerPositionMs: Long?) {
+    /**
+     * The viewer left: the last report says where they were, then the playback ends. Nothing is said after.
+     * [fromLink] binds the sample to its playback: a sample from a replaced playback is not used, and the
+     * last report says where this session knows the viewer is.
+     */
+    fun stop(playerPositionMs: Long?, fromLink: String? = null) {
         stopped = true
         synchronized(lock) {
             val playback = current ?: return
             current = null
-            note(playback, PlayerPoint(playerPositionMs, paused = true))
+            if (!fromElsewhere(playback, fromLink)) {
+                note(playback, PlayerPoint(playerPositionMs, paused = true))
+            }
             send(playback, paused = true)
             calls.delete(endPath(playback.id))
         }
@@ -201,6 +210,12 @@ class PlaybackSession(
         val playerMs = point.positionMs ?: return
         // The version's clock is the player's zero plus the player's position.
         positionMs = playerZeroMs(playback) + playerMs
+    }
+
+    // Whether a sample was taken from a player another playback replaced.
+    private fun fromElsewhere(playback: Playback, link: String?): Boolean {
+        if (link == null) return false
+        return link != mediaLinkOf(playback.link, server)?.url
     }
 
     private fun show(state: PlaybackState) {

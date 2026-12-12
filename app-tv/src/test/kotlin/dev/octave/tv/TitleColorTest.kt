@@ -22,6 +22,7 @@ import dev.octave.tv.title.ShownColor
 import dev.octave.tv.ui.theme.TitleColour
 import dev.octave.tv.ui.theme.colourOf
 import dev.octave.tv.ui.theme.nameColour
+import java.time.Duration
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -44,8 +45,8 @@ private const val SALTMARSH_POSTER = "p-saltmarsh.webp"
 // A second of frames: past the page showing after Select, and past a color's crossfade.
 private const val FRAMES_WATCHED = 60
 
-// Ten seconds of frames: until a color worked out off the main thread has come in, under load.
-private const val MAX_FRAMES = 600
+// How long to wait, in real time, for a color worked out off the main thread to come in.
+private const val SETTLE_WAIT_SECONDS = 10L
 
 // The app's own sample pictures are told apart from a server's by no server at all.
 private const val APP_PICTURES = ""
@@ -187,8 +188,10 @@ class TitleColorTest {
         compose.waitUntil(timeoutMillis = 5_000) { KeptColours.kept(APP_PICTURES, NINE_WINTERS_POSTER) != null }
     }
 
-    // The color in each frame after a press until it settles whole, with the clock stopped. The poster's color
-    // is worked out off the main thread, so a fixed count of frames can end before it arrives under load.
+    // The color in each frame after a press until it settles whole and stays settled for a further second of
+    // frames, with the clock stopped. The poster's color is worked out off the main thread, so the wait for it
+    // is a real-time deadline, not a frame count: frames here cost no real time, and decoding can take longer
+    // than any count of them under load.
     private fun colorsInFramesUntilSettled(key: Int): List<ShownColor> {
         compose.waitForIdle()
         compose.mainClock.autoAdvance = false
@@ -196,14 +199,14 @@ class TitleColorTest {
             compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key))
             compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key))
         }
+        val deadline = System.nanoTime() + Duration.ofSeconds(SETTLE_WAIT_SECONDS).toNanos()
         val shown = mutableListOf<ShownColor>()
-        var frames = 0
-        while (frames < MAX_FRAMES) {
+        var settledFrames = 0
+        while (System.nanoTime() < deadline && settledFrames <= FRAMES_WATCHED) {
             ShadowLooper.idleMainLooper()
             compose.mainClock.advanceTimeByFrame()
             pageColorIfShown()?.let { shown += it }
-            if (shown.lastOrNull()?.share == 1f) break
-            frames++
+            settledFrames = if (shown.lastOrNull()?.share == 1f) settledFrames + 1 else 0
         }
         compose.mainClock.autoAdvance = true
         return shown
