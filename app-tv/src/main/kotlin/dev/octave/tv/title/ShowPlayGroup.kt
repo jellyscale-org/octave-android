@@ -26,7 +26,7 @@ internal fun ShowStageActions(state: ShowPageState, modifier: Modifier) {
         ShowPlayButton(state, Modifier)
         val watched = state.isWatched(state.next)
         RoundButton(
-            SharedR.drawable.ic_check,
+            if (watched) SharedR.drawable.ic_mark_watched_fill else SharedR.drawable.ic_mark_watched,
             stringResource(if (watched) SharedR.string.state_watched else SharedR.string.action_mark_watched),
             stringResource(SharedR.string.state_watched),
             state.watched,

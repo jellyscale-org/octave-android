@@ -115,7 +115,7 @@ private fun Person(requester: FocusRequester, size: DpSize, onChoose: () -> Unit
     val colors = OctaveColors
     // The tile stands its lifted ring's reach inside the safe edge it starts on, so the lifted square and its
     // whole ring stay inside it.
-    val tileRoom = liftedRingReach(with(LocalDensity.current) { size.width.roundToPx() }, PICTURE_LIFT).tvDp
+    val tileRoom = liftedRingReach(size.width, PICTURE_LIFT).tvDp
     // The tile and its name are one control, read as its name; the ring goes round the square.
     Column(
         Modifier

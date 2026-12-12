@@ -226,7 +226,7 @@ internal fun SignInButton(
 // a stack places it as wide as before.
 private fun Modifier.liftRoom(): Modifier = layout { measurable, constraints ->
     val placeable = measurable.measure(constraints)
-    val room = liftedRingReach(placeable.width, BUTTON_LIFT)
+    val room = liftedRingReach(placeable.width.toDp(), BUTTON_LIFT).tvDp.roundToPx()
     layout(placeable.width, placeable.height) { placeable.place(room, 0) }
 }
 

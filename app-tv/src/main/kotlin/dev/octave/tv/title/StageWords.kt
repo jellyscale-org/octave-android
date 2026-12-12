@@ -62,7 +62,6 @@ import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveTokens
 import dev.octave.tv.ui.theme.OctaveType
-import dev.octave.tv.ui.theme.TightText
 import dev.octave.tv.ui.theme.capLineBelow
 import dev.octave.tv.ui.theme.capTopBelow
 import dev.octave.tv.ui.theme.endsOnBaseline
@@ -82,8 +81,6 @@ import dev.octave.design.R as SharedR
 internal const val STAGE_WORDS_WIDTH = 1040
 internal const val LARGEST_WORDS_WIDTH = 1416
 internal const val STAGE_WORDS_END = 868
-private const val TITLE_WIDTH = 1040
-private const val TITLE_LINES = 1
 internal const val STAGE_DESCRIPTION_LINES = 2
 internal const val LARGEST_TEXT = 2f
 
@@ -328,8 +325,9 @@ internal fun StageWords(state: FilmPageState, gaps: StageGaps, modifier: Modifie
 internal fun StageHeading(state: FilmPageState, gaps: StageGaps) {
     val showLine = state.episode?.let { episodeLine(it) }
     showLine?.let { OctaveText(it, OctaveType.body, Modifier.endsOnBaseline().drawnOnlyWhole()) }
-    val titlePlace = if (showLine == null) Modifier.endsOnBaseline() else Modifier.capLineBelow(gaps.lines, OctaveType.display)
-    StageTitle(state.page.film.title, titlePlace.drawnOnlyWhole())
+    val title = rememberStageTitle(state.page.film.title)
+    val titlePlace = if (showLine == null) Modifier.endsOnBaseline() else Modifier.capLineBelow(gaps.lines, title.style)
+    StageTitle(state.page.film.title, titlePlace.drawnOnlyWhole(), title)
     FactLine(state, Modifier.capLineBelow(gaps.title, OctaveType.meta))
 }
 
@@ -338,26 +336,6 @@ internal fun Modifier.endingAt(foot: Int): Modifier = layout { measurable, const
     val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
     val top = foot.tvDp.roundToPx() - placeable.height
     layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(0, top) }
-}
-
-// The title in display type on one line where it can; past one line, at title size, whole: at 128 a second
-// display line makes the stage's words taller than the page under them holds.
-@Composable
-internal fun StageTitle(title: String, modifier: Modifier) {
-    val measurer = rememberTextMeasurer()
-    val width = with(LocalDensity.current) { TITLE_WIDTH.tvDp.roundToPx() }
-    val display = OctaveType.display
-    val long = remember(title, width, measurer) {
-        measurer.measure(title, display, constraints = Constraints(maxWidth = width)).lineCount > TITLE_LINES
-    }
-    TightText(
-        title,
-        if (long) OctaveType.title else display,
-        modifier
-            .widthIn(max = TITLE_WIDTH.tvDp)
-            .semantics { heading() },
-        OctaveColors.textDisplay,
-    )
 }
 
 // The More after a stage's description: its focus, whether the description is cut, and what it opens.

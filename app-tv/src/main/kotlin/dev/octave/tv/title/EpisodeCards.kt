@@ -159,7 +159,7 @@ private fun CardRow(state: ShowPageState, season: Int, episodes: List<SampleEpis
                     .testTag(EPISODE_ROW)
                     .horizontalScroll(scroll, enabled = false)
                     .padding(start = reach * 2, end = Tokens.sysSpaceInsetX.tvDp + reach),
-                horizontalArrangement = Arrangement.spacedBy(Tokens.sysSpaceGutter.tvDp),
+                horizontalArrangement = Arrangement.spacedBy(cardGap(cardWidth).tvDp),
             ) {
                 episodes.forEachIndexed { index, facts -> EpisodeCard(state, EpisodeAt(season, index), facts) }
             }
@@ -179,7 +179,7 @@ private fun FollowFocusedCard(state: ShowPageState, season: Int, scroll: ScrollS
             // inside the safe area at either end.
             CardRowGeometry(
                 width = width.tvDp.roundToPx(),
-                stride = (width + Tokens.sysSpaceGutter).tvDp.roundToPx(),
+                stride = (width + cardGap(width)).tvDp.roundToPx(),
                 inset = (Tokens.sysSpaceInsetX + liftedRingReach(width, PICTURE_LIFT)).tvDp.roundToPx(),
                 screen = STAGE_WIDTH.tvDp.roundToPx(),
                 wholeCards = wholeCards,
@@ -193,6 +193,10 @@ private fun FollowFocusedCard(state: ShowPageState, season: Int, scroll: ScrollS
             }
     }
 }
+
+// The gap between cards, in canvas pixels: the gutter, or where a large card's lifted ring would reach its
+// neighbor, a pixel past that ring, so the lifted card and its ring touch nothing.
+private fun cardGap(cardWidth: Int): Int = maxOf(Tokens.sysSpaceGutter, liftedRingReach(cardWidth, PICTURE_LIFT) + 1)
 
 // Clips the row at its left edge only, so the ring round a card at that edge still draws its reach.
 private fun Modifier.horizontallyClipped(): Modifier = drawWithContent {

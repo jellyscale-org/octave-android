@@ -17,6 +17,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import dev.octave.tv.title.EPISODE_PICTURE
 import dev.octave.tv.title.EPISODE_ROW
+import dev.octave.tv.ui.theme.PICTURE_LIFT
+import dev.octave.tv.ui.theme.liftedRingReach
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -218,7 +220,9 @@ class PageTextSizeTest(private val textScale: Float) {
     // Where the row rests for a card, in canvas pixels: the least whole-card offset that shows it wholly inside the
     // safe area.
     private fun wholeCardRest(card: Int): Int {
-        val stride = cardWidth + CARD_GUTTER
+        // Cards stand the gutter apart, or a pixel past a lifted card's ring where that reaches further, so a
+        // lifted card touches no neighbor.
+        val stride = cardWidth + maxOf(CARD_GUTTER, liftedRingReach(cardWidth, PICTURE_LIFT) + 1)
         val least = (card * stride + cardWidth + 2 * PAGE_SAFE_LEFT - SCREEN_WIDTH).coerceAtLeast(0)
         return (least + stride - 1) / stride * stride
     }

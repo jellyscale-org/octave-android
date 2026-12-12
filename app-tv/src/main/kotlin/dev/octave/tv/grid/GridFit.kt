@@ -10,6 +10,7 @@ import dev.octave.tv.home.pictureHeight
 import dev.octave.tv.ui.theme.OctaveType
 import dev.octave.tv.ui.theme.PICTURE_LIFT
 import dev.octave.tv.ui.theme.liftedRingReach
+import dev.octave.tv.ui.theme.atTitleSize
 import dev.octave.tv.ui.theme.capTopBelow
 import dev.octave.tv.ui.theme.tvDp
 import kotlin.math.max
@@ -43,7 +44,18 @@ private const val NOTE_LINES_ABOVE_DEFAULT = 5
 private const val FEWEST_NOTE_LINES = 3
 
 internal const val PLATE_WORDS_WIDTH = 780
-private const val PLATE_TITLE_LINES = 2
+
+// The sizes the plate's title steps down through to stay on one line, in canvas pixels.
+private val PLATE_TITLE_STEPS = listOf(128, 96, 72)
+
+// The plate's title style: the hero role at the largest step that takes the title on one line, else the smallest,
+// where the line ends with an ellipsis.
+internal fun plateTitleStyle(title: String, hero: TextStyle, measurer: TextMeasurer, width: Int): TextStyle {
+    val steps = PLATE_TITLE_STEPS.map { size -> hero.atTitleSize(size, hero.lineHeight.value) }
+    return steps.firstOrNull { style ->
+        measurer.measure(title, style, constraints = Constraints(maxWidth = width)).lineCount == 1
+    } ?: steps.last()
+}
 
 // The plate's words as they are drawn, in px: the summary ends on its last baseline, then `s` to the title's cap
 // line, `l` to the facts', `s` to the note's, each ending on its last baseline.
@@ -53,16 +65,11 @@ internal fun plateWordsHeight(
     words: PlateWords,
     noteLines: Int,
 ): Int {
-    val column = Constraints(maxWidth = PLATE_WORDS_WIDTH)
+    val columnWidth = with(density) { PLATE_WORDS_WIDTH.tvDp.roundToPx() }
+    val column = Constraints(maxWidth = columnWidth)
     var height = measurer.measure(words.summary, OctaveType.meta, constraints = column).lastBaseline.roundToInt()
-    val hero = OctaveType.hero
-    val heroLine = measurer.measure(words.title, hero, constraints = column)
-    val titleStyle = if (heroLine.lineCount == 1) hero else OctaveType.title
-    val title = if (titleStyle == hero) {
-        heroLine
-    } else {
-        measurer.measure(words.title, titleStyle, maxLines = PLATE_TITLE_LINES, constraints = column)
-    }
+    val titleStyle = plateTitleStyle(words.title, OctaveType.hero, measurer, columnWidth)
+    val title = measurer.measure(words.title, titleStyle, maxLines = 1, constraints = column)
     height += boxHeight(density, Tokens.sysSpaceS.tvDp, titleStyle, title)
     val facts = measurer.measure(words.facts, OctaveType.meta, constraints = column)
     height += boxHeight(density, Tokens.sysSpaceL.tvDp, OctaveType.meta, facts)
@@ -71,7 +78,7 @@ internal fun plateWordsHeight(
             note,
             OctaveType.lead,
             maxLines = noteLines,
-            constraints = Constraints(maxWidth = Tokens.sysSizeNoteMeasure),
+            constraints = Constraints(maxWidth = with(density) { Tokens.sysSizeNoteMeasure.tvDp.roundToPx() }),
         )
         height += boxHeight(density, Tokens.sysSpaceS.tvDp, OctaveType.lead, measured)
     }
@@ -164,12 +171,12 @@ private fun captionHeight(
 // bar's height.
 private fun placeHeight(caption: Caption, density: Density, width: Int): Int {
     if (!caption.hasPlace) return 0
-    return with(density) { placeGapCanvas(width, density) + Tokens.sysSizeProgress.tvDp.roundToPx() }
+    return with(density) { (placeGapCanvas(width, density) + Tokens.sysSizeProgress).tvDp.roundToPx() }
 }
 
 // How far a lifted grid picture's ring reaches below it, in canvas pixels, at a poster `width` wide.
 private fun placeGapCanvas(width: Int, density: Density): Int =
-    liftedRingReach(with(density) { pictureHeight(width.toDp(), wide = false).roundToPx() }, PICTURE_LIFT)
+    liftedRingReach(pictureHeight(with(density) { width.toDp() }, wide = false), PICTURE_LIFT)
 
 // A text's box as `capLineBelow` lays it out: `gap` over its cap line, ending on its last baseline. The box's own
 // top cancels in a trimmed box, so words set tight measure the same.

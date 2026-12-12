@@ -24,6 +24,7 @@ import dev.octave.tv.ui.theme.OctavePalette
 import dev.octave.tv.ui.theme.PICTURE_LIFT
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import kotlin.math.roundToInt
 
@@ -32,7 +33,9 @@ import kotlin.math.roundToInt
 // The palette with the device's contrast setting off, as every test but the settings' own has it.
 internal val StandardColors = OctavePalette(OctaveTokensTvDark)
 
-private const val RING_MIDDLE = 6
+// The ring is 4 px wide, 4 px out from what it surrounds.
+private const val RING_WIDTH = 4
+private const val RING_OUTER = 8
 
 // Far fewer pixels than the shortest line of words has.
 private const val WORD_PIXELS = 100
@@ -103,8 +106,9 @@ internal fun Bitmap.wordLines(area: Rect): Int {
 
 // The ring is drawn outside the focused card's picture, which starts at the card's top left corner. Focus lifts
 // the picture (and its ring) to 1.08 about its center, so the ring the eye sees sits that much further out:
-// 6 px past the unlifted edge, lifted with the picture. A large card is wider than its picture, which is as wide
-// as `pictureWidth`, or else as the picture the card draws.
+// its outer edge 8 px past the unlifted edge, lifted with the picture. A large card is wider than its picture,
+// which is as wide as `pictureWidth`, or else as the picture the card draws. The ring must close all the way round
+// the picture there, and its drawn pixels stay inside the safe area.
 internal fun AndroidComposeTestRule<*, *>.assertRingAroundFocus(pictureWidth: Int? = null) {
     if (!mainClock.autoAdvance) mainClock.advanceTimeBy(300)
     val card = focusedBounds()
@@ -112,47 +116,38 @@ internal fun AndroidComposeTestRule<*, *>.assertRingAroundFocus(pictureWidth: In
     val screen = screen()
     // The picture itself where it lays out a node (a large card's picture stands its ring's reach inside the
     // card), else the card's own edges and the width it is given.
-    val picLeft = picture?.left ?: card.left
+    val left = picture?.left ?: card.left
     val right = picture?.right ?: (card.left + (pictureWidth?.toFloat() ?: card.width))
-    val picTop = picture?.top ?: card.top
+    val top = picture?.top ?: card.top
     val bottom = picture?.bottom ?: card.bottom
-    val centerX = (picLeft + right) / 2
-    val centerY = (picTop + bottom) / 2
-    fun lifted(x: Float, y: Float) =
-        (centerX + PICTURE_LIFT * (x - centerX)).roundToInt() to (centerY + PICTURE_LIFT * (y - centerY)).roundToInt()
-    // The lifted shape and its whole ring (the stroke's outer edge, 2 px past its middle) stay inside the
-    // safe area on all four sides.
-    val outer = RING_MIDDLE + 2f
-    fun liftedEdge(center: Float, edge: Float) = center + PICTURE_LIFT * (edge - center)
-    val liftedLeft = liftedEdge(centerX, picLeft - outer)
-    val liftedRight = liftedEdge(centerX, right + outer)
-    val liftedTop = liftedEdge(centerY, picTop - outer)
-    val liftedBottom = liftedEdge(centerY, bottom + outer)
-    assertTrue(
-        "lifted ring leaves the safe area: $card, picture to $right, $bottom",
-        liftedLeft >= PAGE_SAFE_LEFT - 1f && liftedRight <= PAGE_SAFE_RIGHT + 1f &&
-            liftedTop >= PAGE_SAFE_TOP - 1f && liftedBottom <= SAFE_FOOT + 1f,
+    val problem = screen.pixels().ringProblem(
+        liftedRing(Rect(left, top, right, bottom), PICTURE_LIFT),
+        ringStroke(PICTURE_LIFT),
+        pageSafeArea(),
+        ::isRing,
     )
-    // Each of the four edges is looked for between its unlifted place and where the lift puts it, and nowhere
-    // else: rose past the lift, or short of it, is not this card's ring.
-    val rose = StandardColors.focusRing.toArgb()
-    fun assertVerticalEdge(x: Float, y: Float) {
-        val rest = y.roundToInt()
-        val liftedY = lifted(x, y).second
-        val found = (minOf(rest, liftedY)..maxOf(rest, liftedY)).any { yy -> screen.getPixel(x.roundToInt(), yy) == rose }
-        assertTrue("ring near ${x.roundToInt()}, $y", found)
-    }
-    fun assertHorizontalEdge(x: Float, y: Float) {
-        val rest = x.roundToInt()
-        val liftedX = lifted(x, y).first
-        val found = (minOf(rest, liftedX)..maxOf(rest, liftedX)).any { xx -> screen.getPixel(xx, y.roundToInt()) == rose }
-        assertTrue("ring near $x, ${y.roundToInt()}", found)
-    }
-    assertVerticalEdge(picLeft + 40, picTop - RING_MIDDLE)
-    assertVerticalEdge(picLeft + 40, bottom + RING_MIDDLE)
-    assertHorizontalEdge(picLeft - RING_MIDDLE, picTop + 40)
-    assertHorizontalEdge(right + RING_MIDDLE, picTop + 40)
+    assertNull("focused card at $card, picture to $right, $bottom", problem)
 }
+
+// The outer edge of the ring round `shape`, 8 px out, lifted with it about its center.
+internal fun liftedRing(shape: Rect, lift: Float): PixelBox {
+    val middleX = shape.center.x
+    val middleY = shape.center.y
+    fun lifted(middle: Float, edge: Float) = (middle + lift * (edge - middle)).roundToInt()
+    return PixelBox(
+        lifted(middleX, shape.left - RING_OUTER),
+        lifted(middleY, shape.top - RING_OUTER),
+        lifted(middleX, shape.right + RING_OUTER) - 1,
+        lifted(middleY, shape.bottom + RING_OUTER) - 1,
+    )
+}
+
+internal fun ringStroke(lift: Float) = (RING_WIDTH * lift).roundToInt()
+
+// The safe area in pixels, both ends included, widened at the sides by `hang`.
+internal fun pageSafeArea(hang: Int = 0) = PixelBox(PAGE_SAFE_LEFT - hang, PAGE_SAFE_TOP, PAGE_SAFE_RIGHT - 1 + hang, SAFE_FOOT - 1)
+
+internal fun isRing(pixel: Int) = pixel == StandardColors.focusRing.toArgb()
 
 // Where the focused card lays out a named part of itself, so words are read only where they belong.
 internal fun AndroidComposeTestRule<*, *>.focusedArea(tag: String): Rect =

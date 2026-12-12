@@ -65,22 +65,22 @@ internal class Remote(private val automation: UiAutomation) {
         return focused(node)
     }
 
-    // The read straight after a key, and nothing more: a row that takes focus while the page moves to it can leave
-    // the accessibility tree without a focused node while the page glides, with the ring already drawn. Where that
-    // happens, reads repeat a few tens of milliseconds apart until the tree settles or two seconds pass, and say
-    // how long it took; focus that is really lost is lost on every read.
-    fun focusRightAfterKey(): Focused? {
-        focusNow()?.let { return it }
-        var waited = 0
-        while (waited < TREE_AGAIN_LIMIT_MILLIS) {
-            SystemClock.sleep(TREE_AGAIN_MILLIS.toLong())
-            waited += TREE_AGAIN_MILLIS
-            focusNow()?.let { focused ->
-                Log.i("FocusTest", "focus came back to the tree ${waited} ms after the key: ${focused.label}")
-                return focused
-            }
+    // The read straight after a key. A row that takes focus while the page moves to it can leave the accessibility
+    // tree without a focused node for a few frames while the page glides, with the ring already drawn; reads repeat
+    // a few tens of milliseconds apart while `ringDrawn` finds the ring on the screen at each one, and a read with
+    // neither focus in the tree nor a ring drawn is a gap.
+    fun focusRightAfterKey(ringDrawn: () -> Boolean): AfterKey<Focused> {
+        val result = focusAfterKey(
+            read = { focusNow()?.takeIf { it.visible } },
+            ringDrawn = ringDrawn,
+            pause = { SystemClock.sleep(TREE_AGAIN_MILLIS.toLong()) },
+            pauseMillis = TREE_AGAIN_MILLIS,
+            limitMillis = TREE_AGAIN_LIMIT_MILLIS,
+        )
+        if (result is AfterKey.Found && result.waitedMillis > 0) {
+            Log.i("FocusTest", "focus came back to the tree ${result.waitedMillis} ms after the key: ${result.focused.label}")
         }
-        return null
+        return result
     }
 
     private fun focused(node: AccessibilityNodeInfo): Focused {

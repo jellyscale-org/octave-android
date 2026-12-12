@@ -199,6 +199,10 @@ fun liftedRingReach(sizeCanvasPx: Int, lift: Float): Int {
     return outset + grown.toInt() + if (grown > grown.toInt()) 1 else 0
 }
 
+// The same reach, in canvas pixels, for a shape laid out `size` across: a dp is two canvas pixels at any density,
+// so a laid-out size never reaches the canvas helper as the device's own pixels.
+fun liftedRingReach(size: Dp, lift: Float): Int = liftedRingReach(ceil(size.value * 2f).toInt(), lift)
+
 // The lift that comes with focus: it scales from the center over the focus duration, which the reduced-motion
 // tokens set to nothing, so the change is instant where the device asks for stillness. It scales the drawing only,
 // so layout and the bounds a screen reader reports stay where they were laid out.

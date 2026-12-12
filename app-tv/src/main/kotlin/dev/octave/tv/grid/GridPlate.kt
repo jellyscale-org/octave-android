@@ -140,8 +140,8 @@ private fun WidePicture(picture: StagePicture?, width: Dp, height: Dp) {
     }
 }
 
-// The summary line, the title, the facts and the note, at the left of the stage. The title is set at `hero` while it
-// fits one line and at `title` past that, so a long title stays within the plate's foot.
+// The summary line, the title, the facts and the note, at the left of the stage. The title keeps one line, so a long
+// title stays within the plate's foot.
 @Composable
 private fun PlateWords(grid: GridState, resting: SampleTitle, noteLines: Int) {
     Column(
@@ -185,22 +185,22 @@ private fun PlateWords(grid: GridState, resting: SampleTitle, noteLines: Int) {
     }
 }
 
-// `s` from the summary's baseline to the title's cap line, then `l` to the facts'.
+// `s` from the summary's baseline to the title's cap line, then `l` to the facts'. One line, stepped down where
+// it is long and cut only past the smallest step. A screen reader reads the whole title in the focused card's name,
+// which the plate shows, so the plate's own words are not read again.
 @Composable
 private fun PlateTitle(title: String) {
     val measurer = rememberTextMeasurer()
     val width = with(LocalDensity.current) { PLATE_WORDS_WIDTH.tvDp.roundToPx() }
     val hero = OctaveType.hero
-    val fits = remember(title, width, measurer) {
-        measurer.measure(title, hero, constraints = Constraints(maxWidth = width)).lineCount == 1
-    }
+    val style = remember(title, width, measurer, hero) { plateTitleStyle(title, hero, measurer, width) }
     TightText(
         title,
-        if (fits) hero else OctaveType.title,
+        style,
         Modifier
-            .capLineBelow(Tokens.sysSpaceS.tvDp, if (fits) hero else OctaveType.title)
+            .capLineBelow(Tokens.sysSpaceS.tvDp, style)
             .clearAndSetSemantics { testTag = PLATE_TITLE_TAG },
         OctaveColors.textDisplay,
-        maxLines = 2,
+        maxLines = 1,
     )
 }

@@ -143,7 +143,7 @@ internal fun PlayButton(
                     .heightIn(min = part(RING)),
                 verticalArrangement = Arrangement.Center,
             ) {
-                OctaveText(action, OctaveType.label)
+                OctaveText(action, OctaveType.resume)
                 line?.let { OctaveText(keepDayPeriod(it), OctaveType.time, color = colors.textSecondary) }
             }
         }
@@ -154,7 +154,7 @@ internal fun PlayButton(
 // safe area's edge it stands on.
 private fun Modifier.liftRoom(): Modifier = layout { measurable, constraints ->
     val placeable = measurable.measure(constraints)
-    val room = liftedRingReach(placeable.width, BUTTON_LIFT)
+    val room = liftedRingReach(placeable.width.toDp(), BUTTON_LIFT).tvDp.roundToPx()
     layout(placeable.width + room, placeable.height) { placeable.place(room, 0) }
 }
 

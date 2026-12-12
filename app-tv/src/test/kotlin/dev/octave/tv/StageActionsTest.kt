@@ -1,5 +1,6 @@
 package dev.octave.tv
 
+import androidx.activity.ComponentActivity
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,8 +14,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.octave.tv.sample.SampleArt
@@ -26,6 +30,7 @@ import dev.octave.tv.title.FilmButton
 import dev.octave.tv.title.FilmPageState
 import dev.octave.tv.title.StageActions
 import dev.octave.tv.ui.theme.OctaveTheme
+import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -35,6 +40,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.roundToInt
 
 // The actions by measured width: on one row while Resume, the watched button and More fit the words'
 // column, else the round buttons on the line under Resume, where Right and Left from Resume stay on their own line.
@@ -43,7 +49,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [36], qualifiers = TV_1080P, fontScale = 2f)
 class StageActionsTest {
     @get:Rule
-    val compose = createComposeRule()
+    val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val state = FilmPageState(longFilm, KeyGate(), play = {})
     private var focused: FilmButton? by mutableStateOf(null)
@@ -70,28 +76,36 @@ class StageActionsTest {
         assertTrue("the watched button below Resume", compose.bounds("Watched").top < compose.bounds("Resume").bottom)
     }
 
-    // Between the two gaps: the column fits Resume and the round buttons with the narrow gap the split was
-    // decided by before the placement gap widened, but not with the wide one, so they stay on one row and Right
-    // from Resume still reaches the watched button; 4 dp under that width they split.
+    // The split is decided with the gaps the row had before it widened for the lift: 16 canvas pixels between
+    // each button. At exactly that width the actions stay on one row, Right from Resume reaches the watched
+    // button and the round buttons end inside the column; a pixel narrower they split, Right stays on Resume and
+    // Down reaches the watched button on the line under it.
     @Test
-    fun aColumnBetweenTheGapsKeepsTheActionsSideBySide() {
+    fun theSplitComesAtTheOriginalWidth() {
+        // A TV is never in touch mode, where the buttons could not take focus.
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        compose.activityRule.scenario.recreate()
         var column by mutableStateOf(698.dp)
         compose.setContent { StageActionsIn(column) }
         compose.waitForIdle()
-        val density = compose.density
-        val play = density.run { compose.bounds("Resume").width.toDp() }
-        val watched = compose.bounds("Watched")
-        val rounds = density.run { (compose.bounds("More").right - watched.left).toDp() }
-        // The decision gap is 16 canvas pixels (8 dp); the placement gap is 40 (20 dp).
-        val threshold = play + rounds + 8.dp
+        val narrowGap = compose.density.run { 8.dp.roundToPx() }
+        val buttons = compose.bounds("Resume").width + compose.bounds("Watched").width + compose.bounds("More").width
+        val threshold = buttons.roundToInt() + 2 * narrowGap
 
-        compose.runOnIdle { column = threshold + 4.dp }
+        compose.runOnIdle { column = compose.density.run { threshold.toDp() } }
         compose.waitForIdle()
-        assertFalse("the actions split between the gaps", state.actionsSplit)
+        assertFalse("the actions split at the original width", state.actionsSplit)
+        assertRoundsInside(threshold)
+        assertTrue("the watched button not beside Resume", compose.bounds("Watched").left >= compose.bounds("Resume").right)
+        assertEquals("Right did not reach the watched button", "Watched", focusedAfter(Key.DirectionRight))
 
-        compose.runOnIdle { column = threshold - 4.dp }
+        compose.runOnIdle { column = compose.density.run { (threshold - 1).toDp() } }
         compose.waitForIdle()
-        assertTrue("the actions did not split under the threshold", state.actionsSplit)
+        assertTrue("the actions did not split a pixel under the original width", state.actionsSplit)
+        assertRoundsInside(threshold - 1)
+        assertTrue("the watched button not under Resume", compose.bounds("Watched").top >= compose.bounds("Resume").bottom)
+        assertEquals("Right left Resume", "Resume", focusedAfter(Key.DirectionRight))
+        assertEquals("Down did not reach the watched button", "Watched", focusedAfter(Key.DirectionDown))
     }
 
     @Test
@@ -147,6 +161,20 @@ class StageActionsTest {
                 .onFocusChanged { if (it.isFocused) focused = button }
                 .focusable(),
         )
+    }
+
+    private fun assertRoundsInside(column: Int) {
+        val end = compose.bounds("More").right
+        assertTrue("More ends at $end, past the $column px column", end <= column)
+    }
+
+    // Focuses Resume, presses `key` as the page reads it, and names what has focus then.
+    private fun focusedAfter(key: Key): String {
+        focusResume()
+        compose.runOnIdle { state.press(key) }
+        compose.waitForIdle()
+        val node = compose.onNode(isFocused()).fetchSemanticsNode()
+        return node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().first().substringBefore(",")
     }
 
     private fun focusResume() {

@@ -54,6 +54,10 @@ private const val SAFE_FOOT = 540 - 27
 private const val RING_MIDDLE = 3
 private const val RING_OUTER = 4
 
+// A focus ring found anywhere on the screen, right after a key: at least this wide inside, its band no thicker.
+private const val RING_LEAST = 24
+private const val RING_BAND = 4
+
 // How far a lifted picture's ring moves out, as a share of its distance from the picture's center: the greatest
 // lift the design gives (pictures); standalone buttons lift less, and everything else not at all.
 private const val LIFT_GROWTH = 0.08f
@@ -330,12 +334,24 @@ class FocusTest {
         if (oracle.playing) tell(oracle, Step.Tap(KEYCODE_BACK))
     }
 
-    // Sample focus immediately after any single key that is not a screen change.
+    // Sample focus immediately after any single key that is not a screen change. Where the tree has not caught up,
+    // the screen must show a focus ring at every read until it has; the last screen read is kept for a failure.
     private fun tapChecked(key: Int, context: () -> String) {
         remote.tap(key)
         if (key == KEYCODE_DPAD_CENTER || key == KEYCODE_BACK || key == KEYCODE_MENU) return
-        if (remote.focusRightAfterKey() != null) return
-        failShowing(screenshot(), "LOST focus right after ${keyCodeToString(key)}\n${context()}")
+        var lastShot: Bitmap? = null
+        val result = remote.focusRightAfterKey(ringDrawn = {
+            lastShot?.recycle()
+            val shot = screenshot()
+            lastShot = shot
+            shot.pixels().anyRing(px(RING_LEAST), px(RING_BAND), ::isPink) != null
+        })
+        if (result is AfterKey.Found) {
+            lastShot?.recycle()
+            return
+        }
+        val why = (result as AfterKey.Gap).why
+        failShowing(lastShot ?: screenshot(), "LOST focus right after ${keyCodeToString(key)}: $why\n${context()}")
     }
 
     // A held Select is one press past the long-press time, not a run of Selects.
@@ -439,8 +455,8 @@ class FocusTest {
             if (!liftedSafe) return "OUTSIDE THE SAFE AREA"
         }
         if (control.roomEdge != null && !isAbout(drawn.left, control.roomEdge)) return "OFF ITS EDGE"
-        val ringed = isRinged(screenshot, drawn, halfWidth + px(RING_MIDDLE), halfHeight + px(RING_MIDDLE), control.lift - 1f)
-        if (!ringed) return "NO VISIBLE FOCUS RING"
+        ringProblem(screenshot, drawn, halfWidth + px(RING_MIDDLE), halfHeight + px(RING_MIDDLE), control.lift, control.hangs)
+            ?.let { return it }
         if (control.name == "Any time") anyTimeMiddle = middleY
         return null
     }
@@ -457,9 +473,7 @@ class FocusTest {
         val safe = bounds.left >= px(SAFE_SIDE) && bounds.right <= screenshot.width - px(SAFE_SIDE)
         if (!safe || bounds.top < 0 || bounds.bottom > px(SAFE_FOOT)) return "OUTSIDE THE SAFE AREA"
         val out = px(RING_MIDDLE)
-        val ringed = isRinged(screenshot, bounds, bounds.width() / 2 + out, bounds.height() / 2 + out, 0f)
-        if (!ringed) return "NO VISIBLE FOCUS RING"
-        return null
+        return ringProblem(screenshot, bounds, bounds.width() / 2 + out, bounds.height() / 2 + out, 1f)
     }
 
     // A time is the row-th below Any time: the right row, not only a time.
@@ -486,35 +500,16 @@ class FocusTest {
             middle - lift * (middle - bounds.top + px(RING_OUTER)) >= px(SAFE_TOP) - 1 &&
             middle + lift * (foot - middle + px(RING_OUTER)) <= px(SAFE_FOOT) + 1
         if (!liftedSafe) return "OUTSIDE THE SAFE AREA"
-        if (!ringIsVisible(screenshot, bounds, card)) return "NO VISIBLE FOCUS RING"
+        ringProblemRoundCard(screenshot, bounds, card)?.let { return it }
         if (!card.captioned) return null
         return problemWithCaption(bounds, screenshot)
     }
 
-    // All four edges of the ring, which is drawn outside the picture. Focus lifts the picture and its ring to
-    // 1.08 about the picture's center, so each edge is looked for from its unlifted place out to where the lift
-    // puts it.
-    private fun ringIsVisible(screenshot: Bitmap, bounds: Rect, card: Expected.Card): Boolean {
+    // The ring round the card's picture, which is drawn outside it and lifts with it to 1.08 about its center.
+    private fun ringProblemRoundCard(screenshot: Bitmap, bounds: Rect, card: Expected.Card): String? {
         val out = px(RING_MIDDLE)
-        val foot = bounds.top + px(card.pictureHeight)
-        val middle = (bounds.top + foot) / 2
-        val centerX = bounds.centerX()
-        return ringOnEdge(screenshot, bounds.left - out, middle, -1, 0, (centerX - bounds.left + out)) &&
-            ringOnEdge(screenshot, bounds.right + out, middle, 1, 0, (bounds.right - centerX + out)) &&
-            ringOnEdge(screenshot, centerX, bounds.top - out, 0, -1, (middle - bounds.top + out)) &&
-            ringOnEdge(screenshot, centerX, foot + out, 0, 1, (foot - middle + out))
-    }
-
-    // Rose on the line from (x, y) outward, no further than the distance `growth` of the lift moves a ring
-    // edge that far from center.
-    private fun ringOnEdge(screenshot: Bitmap, x: Int, y: Int, stepX: Int, stepY: Int, fromCenter: Int, growth: Float = LIFT_GROWTH): Boolean {
-        val reach = (fromCenter * growth).roundToInt() + 2
-        return (0..reach).any { offset ->
-            val column = x + stepX * offset
-            val line = y + stepY * offset
-            column in 0 until screenshot.width && line in 0 until screenshot.height &&
-                isShade(screenshot.getPixel(column, line), PINK_RGB)
-        }
+        val picture = Rect(bounds.left, bounds.top, bounds.right, bounds.top + px(card.pictureHeight))
+        return ringProblem(screenshot, picture, picture.width() / 2 + out, picture.height() / 2 + out, 1f + LIFT_GROWTH)
     }
 
     // The focused card must keep both its lines of words drawn, in whatever text colour.
@@ -543,8 +538,7 @@ class FocusTest {
         if (bounds.height() < px(CONTROL_MIN)) return "CLIPPED focus"
         val out = px(TAB_HEIGHT / 2 + RING_MIDDLE)
         val sides = px(RING_MIDDLE)
-        if (!isRinged(screenshot, focused.content, bounds.width() / 2 + sides, out, 0f)) return "NO VISIBLE FOCUS RING"
-        return null
+        return ringProblem(screenshot, focused.content, bounds.width() / 2 + sides, out, 1f)
     }
 
     // The round avatar has the ring round it: lifted to 1.04 with focus, its lifted shape and whole ring stay
@@ -558,21 +552,31 @@ class FocusTest {
             target.centerY() - liftedOuter >= px(SAFE_TOP) && target.centerY() + liftedOuter <= px(SAFE_FOOT)
         if (!safe) return "OUTSIDE THE SAFE AREA"
         val out = px(AVATAR / 2 + RING_MIDDLE)
-        if (!isRinged(screenshot, target, out, out, LIFT_BUTTON - 1f)) return "NO VISIBLE FOCUS RING"
-        return null
+        return ringProblem(screenshot, target, out, out, LIFT_BUTTON)
     }
 
-    // The middle of each edge of a ring centred on the bounds, `across` and `down` from its centre. Each edge
-    // is scanned only over its ring's travel: a lifted control's ring sits out to the lift's share of that
-    // distance, and a control that takes no lift has no travel, so its ring must be at the scan's start.
-    private fun isRinged(screenshot: Bitmap, bounds: Rect, across: Int, down: Int, growth: Float): Boolean {
-        val centerX = bounds.centerX()
-        val centerY = bounds.centerY()
-        return ringOnEdge(screenshot, centerX - across, centerY, -1, 0, across, growth) &&
-            ringOnEdge(screenshot, centerX + across, centerY, 1, 0, across, growth) &&
-            ringOnEdge(screenshot, centerX, centerY - down, 0, -1, down, growth) &&
-            ringOnEdge(screenshot, centerX, centerY + down, 0, 1, down, growth)
+    // Why no ring is drawn whole round the bounds' center, its stroke's middle `across` and `down` from it before
+    // the lift, null where one is. The ring must close all the way round where `lift` puts it; where it lifts, its
+    // drawn pixels stay inside the safe area, allowing a room that hangs `hangs` into a side margin.
+    private fun ringProblem(screenshot: Bitmap, bounds: Rect, across: Int, down: Int, lift: Float, hangs: Int = 0): String? {
+        val halfStroke = px(RING_OUTER - RING_MIDDLE)
+        val halfWidth = (across + halfStroke) * lift
+        val halfHeight = (down + halfStroke) * lift
+        val centerX = bounds.exactCenterX()
+        val centerY = bounds.exactCenterY()
+        val expected = PixelBox(
+            (centerX - halfWidth).roundToInt(),
+            (centerY - halfHeight).roundToInt(),
+            (centerX + halfWidth).roundToInt() - 1,
+            (centerY + halfHeight).roundToInt() - 1,
+        )
+        val side = px(SAFE_SIDE - hangs)
+        val screen = PixelBox(0, 0, screenshot.width - 1, screenshot.height - 1)
+        val safe = if (lift > 1f) PixelBox(side, px(SAFE_TOP), screenshot.width - side - 1, px(SAFE_FOOT) - 1) else screen
+        return screenshot.pixels().ringProblem(expected, (2 * halfStroke * lift).roundToInt(), safe, ::isPink)
     }
+
+    private fun isPink(pixel: Int) = isShade(pixel, PINK_RGB)
 
     private fun isShade(pixel: Int, wanted: Int): Boolean = listOf(16, 8, 0).all { shift ->
         abs((pixel shr shift and 0xFF) - (wanted shr shift and 0xFF)) <= SHADE

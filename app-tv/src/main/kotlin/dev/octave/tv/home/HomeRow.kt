@@ -106,7 +106,7 @@ internal fun LazyItemScope.HomeRow(
     // A card row's ends take the picture's lifted ring reach, so a lifted card and its whole ring stay inside
     // the safe area wherever the row rests; the follower keeps that much of the picture in view while it glides.
     // A large card fills the safe area, so its picture takes the room inside the card instead (LargeHomeCard).
-    val pictureReachCanvas = liftedRingReach(with(LocalDensity.current) { picture.roundToPx() }, PICTURE_LIFT)
+    val pictureReachCanvas = liftedRingReach(picture, PICTURE_LIFT)
     val pictureReach = if (layout == CardLayout.Card) pictureReachCanvas.tvDp else 0.dp
     // While gliding, the follower keeps that much of the picture in view: a card row's lifted ring reach; a
     // large card's picture stands that far inside its card besides, so both count there.
