@@ -81,7 +81,7 @@ class PlaybackSessionTest {
     }
 
     @Test
-    fun aPlaybackIsReportedEvery10SecondsPlayingAnd30SecondsPausedWithItsPlace() {
+    fun aPlaybackIsReportedEvery10SecondsPlayingAndPausedWithItsPlace() {
         val session = session()
         session.start()
         var positionMs = 0L
@@ -89,13 +89,73 @@ class PlaybackSessionTest {
             positionMs += 1_000
             PlayerPoint(positionMs, paused = false)
         }
-        passSeconds(session, 90) { PlayerPoint(positionMs, paused = true) }
+        passSeconds(session, 30) { PlayerPoint(positionMs, paused = true) }
 
-        assertEquals(listOf(10_000L, 20_000L, 30_000L, 60_000L, 90_000L, 120_000L), server.reportCalls.map { it.atMs })
+        assertEquals(
+            listOf(10_000L, 20_000L, 30_000L, 40_000L, 50_000L, 60_000L),
+            server.reportCalls.map { it.atMs },
+        )
         assertTrue(server.reportCalls.all { it.path == "/api/v1/playbacks/p1/reports" })
         val bodies = server.reportBodies
-        assertEquals(listOf(10_000, 20_000, 30_000, 30_000), bodies.take(4).map { it.getValue("positionMs").jsonPrimitive.int })
+        assertEquals(listOf(10_000, 20_000, 30_000, 30_000, 30_000, 30_000), bodies.map { it.getValue("positionMs").jsonPrimitive.int })
         assertEquals(listOf(false, false, false, true, true, true), bodies.map { it.getValue("paused").jsonPrimitive.content.toBoolean() })
+    }
+
+    @Test
+    fun theServerCanAskForAnotherCadencePlayingAndPaused() {
+        val asked = JsonObject(Published.playback + ("reportEveryMs" to JsonPrimitive(7_000)))
+        server.startAnswer = { _, _ -> ServerAnswer.Answer(201, asked.toString()) }
+        val session = session()
+        session.start()
+        var positionMs = 0L
+        passSeconds(session, 14) {
+            positionMs += 1_000
+            PlayerPoint(positionMs, paused = false)
+        }
+        passSeconds(session, 14) { PlayerPoint(positionMs, paused = true) }
+
+        assertEquals(listOf(7_000L, 14_000L, 21_000L, 28_000L), server.reportCalls.map { it.atMs })
+        assertEquals(
+            listOf(false, false, true, true),
+            server.reportBodies.map { it.getValue("paused").jsonPrimitive.content.toBoolean() },
+        )
+    }
+
+    @Test
+    fun anOverlongCadenceUsesFortySecondsPlayingAndPaused() {
+        val asked = JsonObject(
+            Published.playback + mapOf(
+                "reportEveryMs" to JsonPrimitive(60_000),
+                "endsAfterSilenceMs" to JsonPrimitive(150_000),
+            ),
+        )
+        server.startAnswer = { _, _ -> ServerAnswer.Answer(201, asked.toString()) }
+        val session = session()
+        session.start()
+        passSeconds(session, 40) { PlayerPoint(1_000, paused = false) }
+        passSeconds(session, 40) { PlayerPoint(1_000, paused = true) }
+
+        assertEquals(listOf(40_000L, 80_000L), server.reportCalls.map { it.atMs })
+        assertEquals(
+            listOf(false, true),
+            server.reportBodies.map { it.getValue("paused").jsonPrimitive.content.toBoolean() },
+        )
+    }
+
+    @Test
+    fun anOverlongCadenceUsesAThirdOfTheSilenceWhenThatIsShorter() {
+        val asked = JsonObject(
+            Published.playback + mapOf(
+                "reportEveryMs" to JsonPrimitive(60_000),
+                "endsAfterSilenceMs" to JsonPrimitive(95_000),
+            ),
+        )
+        server.startAnswer = { _, _ -> ServerAnswer.Answer(201, asked.toString()) }
+        val session = session()
+        session.start()
+        passSeconds(session, 100) { PlayerPoint(1_000, paused = true) }
+
+        assertEquals(listOf(32_000L, 64_000L, 96_000L), server.reportCalls.map { it.atMs })
     }
 
     @Test
@@ -106,8 +166,8 @@ class PlaybackSessionTest {
         session.changed(PlayerPoint(3_000, paused = true))
 
         assertEquals(listOf(3_000L), server.reportCalls.map { it.atMs })
-        passSeconds(session, 30) { PlayerPoint(3_000, paused = true) }
-        assertEquals(listOf(3_000L, 33_000L), server.reportCalls.map { it.atMs })
+        passSeconds(session, 12) { PlayerPoint(3_000, paused = true) }
+        assertEquals(listOf(3_000L, 13_000L), server.reportCalls.map { it.atMs })
     }
 
     @Test
@@ -267,9 +327,9 @@ class PlaybackSessionTest {
             assertEquals(name, listOf(10_000L), server.reportCalls.map { it.atMs })
             assertEquals(name, startMs + 10_000, server.reportBodies.single().getValue("positionMs").jsonPrimitive.int.toLong())
 
-            // Paused, the report is due at 30 s, still on the version's clock.
-            passSeconds(session, 30) { PlayerPoint(started.playerStartMs + 10_000, paused = true) }
-            assertEquals(name, listOf(10_000L, 40_000L), server.reportCalls.map { it.atMs })
+            // Paused, the next report is due at the server's cadence, still on the version's clock.
+            passSeconds(session, 10) { PlayerPoint(started.playerStartMs + 10_000, paused = true) }
+            assertEquals(name, listOf(10_000L, 20_000L), server.reportCalls.map { it.atMs })
             assertEquals(name, startMs + 10_000, server.reportBodies.last().getValue("positionMs").jsonPrimitive.int.toLong())
             assertTrue(name, server.ended.isEmpty())
 

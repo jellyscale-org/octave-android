@@ -176,6 +176,25 @@ class ServerPlaybackTest {
         assertTrue(jellyscale.ends.isEmpty())
     }
 
+    // Hidden, no player reads the place, but the playback stays open and the reports keep coming.
+    @Test
+    fun aHiddenOctaveKeepsReportingPaused() {
+        playTheFilm()
+        player.position = SERVER_PLACE_MS + 5_000
+
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        compose.waitUntil(TIMEOUT) { jellyscale.reports.size == 1 }
+        assertTrue(jellyscale.reports.single().json.getBoolean("paused"))
+
+        now.addAndGet(10_000)
+        compose.mainClock.advanceTimeBy(1_100)
+        compose.waitForIdle()
+        reportsSent()
+        compose.waitUntil(TIMEOUT) { jellyscale.reports.size == 2 }
+        assertTrue(jellyscale.reports.last().json.getBoolean("paused"))
+        assertTrue(jellyscale.ends.isEmpty())
+    }
+
     // The server ended the playback, as after a long silence: Octave plays again from the viewer's place, saying
     // nothing.
     @Test

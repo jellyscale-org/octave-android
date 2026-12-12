@@ -3,7 +3,6 @@ package dev.octave.tv.player
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -12,7 +11,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleStartEffect
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.octave.contract.Action
 import dev.octave.contract.DeviceStatement
 import dev.octave.playback.PlaybackState
@@ -25,14 +23,13 @@ import dev.octave.tv.library.Loaded
 import kotlinx.coroutines.delay
 import okhttp3.OkHttpClient
 
-// How often the player is asked whether a report is due; the Playback library sends one every 10 s playing and every
-// 30 s paused.
+// How often the session is asked whether a report is due; the Playback library sends one as often as Play asks.
 private const val TICK_MS = 1_000L
 
 // A title's own film from the signed-in server, as the Playback library says it plays: its link loaded into the
-// player, and reports as the binding gate asks. The library is asked about once a second while
-// Octave is in front whether a report is due; it reports at once when the viewer pauses, plays or moves, when Octave
-// is put away and when it comes back; and a last time as the viewer leaves, before the playback ends.
+// player, and reports as the binding gate asks. The library is asked about once a second, in front and hidden,
+// whether a report is due; it reports at once when the viewer pauses, plays or moves, when Octave is put away and
+// when it comes back; and a last time as the viewer leaves, before the playback ends.
 internal class ServerFeed(
     private val request: PlayRequest,
     source: PlaySource.Server,
@@ -52,8 +49,9 @@ internal class ServerFeed(
     // follows no redirect.
     private val client: OkHttpClient? = viewing.server?.let(::serverClient)
 
-    // Whether the viewer has seen the film start, and whether Octave has been in front before.
+    // Whether the viewer has seen the film start, whether Octave is in front, and whether it has been before.
     private var begun = false
+    private var front = false
     private var inFrontBefore = false
 
     fun start() = viewing.start()
@@ -68,21 +66,23 @@ internal class ServerFeed(
         viewing.stop(last.positionMs, last.link)
     }
 
-    fun tick() {
-        if (controls.player == null) return
-        viewing.tick(point(paused = controls.paused))
-    }
+    // Hidden, the player is gone, so the place is the last one the session was given; the report still says paused.
+    fun tick() = viewing.tick(point(paused = !front || controls.paused))
 
     // The viewer paused, played or moved: `paused` is what they asked for, which the player's state may not show yet.
     fun changed(paused: Boolean) = viewing.changed(point(paused))
 
     // Put away, the player is let go, so the film is paused where it was.
-    fun putAway() = viewing.changed(point(paused = true))
+    fun putAway() {
+        front = false
+        viewing.changed(point(paused = true))
+    }
 
     // Back in front, the film waits paused; the server hears at once, and says if it ended the playback meanwhile.
     fun inFront() {
         if (inFrontBefore) viewing.changed(point(paused = true))
         inFrontBefore = true
+        front = true
     }
 
     // The player stopped with an error.
@@ -177,10 +177,7 @@ internal fun serverFeed(
             if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) feed.putAway()
         }
     }
-    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
-    val inFront = lifecycleState.isAtLeast(Lifecycle.State.STARTED)
-    LaunchedEffect(feed, inFront) {
-        if (!inFront) return@LaunchedEffect
+    LaunchedEffect(feed) {
         while (true) {
             delay(TICK_MS)
             feed.tick()
