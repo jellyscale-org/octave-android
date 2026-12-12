@@ -7,6 +7,9 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
+import java.text.ParseException
+import java.text.SimpleDateFormat
+import java.util.Locale
 
 /**
  * A redirect or a refused link is final: the server is not asked again. A link answered as not ready yet
@@ -25,20 +28,34 @@ internal object FinalRefusals : DefaultLoadErrorHandlingPolicy() {
     }
 }
 
-// The server's Retry-After, in seconds or as an HTTP date, counted from now.
+// The server's Retry-After, in seconds or as an HTTP date, counted from now. A value that is malformed, negative or
+// too large to count in milliseconds is not the server's to trust: Media3's own delay applies instead.
 @OptIn(UnstableApi::class)
 private fun retryAfterMs(refused: HttpDataSource.InvalidResponseCodeException): Long? {
     val value = refused.headerFields.entries
         .firstOrNull { it.key.equals("Retry-After", ignoreCase = true) }
-        ?.value?.firstOrNull() ?: return null
-    val trimmed = value.trim()
-    trimmed.toLongOrNull()?.let { return it.coerceAtLeast(0L) * 1_000 }
-    val at = try {
-        java.text.SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss zzz", java.util.Locale.US).parse(trimmed)
-    } catch (error: RuntimeException) {
-        return null
-    } ?: return null
-    return (at.time - System.currentTimeMillis()).coerceAtLeast(0L)
+        ?.value?.firstOrNull()?.trim() ?: return null
+    if (value.isNotEmpty() && value.all { it in '0'..'9' }) return secondsToMs(value)
+    val at = httpDateMs(value) ?: return null
+    return (at - System.currentTimeMillis()).coerceAtLeast(0L)
+}
+
+private fun secondsToMs(digits: String): Long? {
+    val seconds = digits.toLongOrNull() ?: return null
+    return try {
+        Math.multiplyExact(seconds, 1_000L)
+    } catch (error: ArithmeticException) {
+        null
+    }
+}
+
+private fun httpDateMs(value: String): Long? {
+    val format = SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss zzz", Locale.US).apply { isLenient = false }
+    return try {
+        format.parse(value)?.time
+    } catch (error: ParseException) {
+        null
+    }
 }
 
 /** Only the code is read: an error's message can carry the media link. */
