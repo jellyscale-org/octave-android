@@ -72,7 +72,7 @@ internal val ringReach = (Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth).
 // sits that far under the picture, so the ring clears it, and the caption then sits `l` under the picture.
 @Composable
 internal fun placeGapCanvas(pictureHeight: Dp): Int =
-    liftedRingReach(with(LocalDensity.current) { pictureHeight.roundToPx() }, PICTURE_LIFT)
+    liftedRingReach(pictureHeight, PICTURE_LIFT)
 
 // A card's picture with its ring, and on Continue watching the play mark while it has focus.
 @Composable
@@ -147,7 +147,7 @@ internal fun LargeHomeCard(card: SampleCard, wide: Boolean, focused: Boolean, wo
     val width = largePictureWidth()
     // The picture takes its lifted ring's reach at its start, inside the card, so its lifted ring stays inside
     // the safe area the card fills.
-    val pictureRoom = liftedRingReach(with(LocalDensity.current) { width.roundToPx() }, PICTURE_LIFT).tvDp
+    val pictureRoom = liftedRingReach(width, PICTURE_LIFT).tvDp
     Row(
         Modifier.padding(start = pictureRoom),
         horizontalArrangement = Arrangement.spacedBy(Tokens.sysSpaceGutter.tvDp),

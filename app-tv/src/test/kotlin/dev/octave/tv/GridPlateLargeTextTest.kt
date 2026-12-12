@@ -70,7 +70,7 @@ class GridPlateLargeTextTest {
 
         assertBounds(platePicture(), left = 1744 - 311, top = 54, right = 1744, bottom = 521)
         val row = compose.focusedArea("card-picture")
-        assertTrue("the row starts at ${row.top}, not under the words' foot", row.top == 582f)
+        assertTrue("the row starts at ${row.top}, not under the words' foot", row.top == 585f)
         assertTrue("the posters are ${row.width} wide", row.width < 208f && row.width >= 156f)
         assertRowCaptionsStayInsideTheSafeArea(leftsToTheFirstCard = 3)
     }
@@ -134,7 +134,7 @@ class GridPlateLargeTextTest {
 
         val rested = compose.focusedArea("card-picture")
         assertTrue("the posters are ${rested.width} wide", rested.width < 208f)
-        assertTrue("the row starts at ${rested.top}", rested.top == 582f)
+        assertTrue("the row starts at ${rested.top}", rested.top == 585f)
         assertBounds(
             rested,
             straight.left.toInt(),

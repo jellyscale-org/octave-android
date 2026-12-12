@@ -39,6 +39,12 @@ android {
     // Robolectric renders with the app's resources.
     testOptions { unitTests.isIncludeAndroidResources = true }
 
+    // The ring reader the Robolectric tests and the focus gate both check the drawn focus ring with.
+    sourceSets {
+        getByName("test").kotlin.srcDir("src/sharedTest/kotlin")
+        getByName("androidTest").kotlin.srcDir("src/sharedTest/kotlin")
+    }
+
     // Coroutines' debugger hook; no debug tooling ships.
     packaging { resources { excludes += "DebugProbesKt.bin" } }
 }

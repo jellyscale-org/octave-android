@@ -1,14 +1,10 @@
 package dev.octave.tv.title
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.Constraints
 import dev.octave.tv.home.runningTime
 import dev.octave.tv.ui.theme.BUTTON_LIFT
 import dev.octave.tv.ui.theme.liftedRingReach
@@ -16,55 +12,73 @@ import dev.octave.tv.ui.theme.tvDp
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 
-// Wide enough for Resume's lifted ring to clear the round buttons: the lift moves its edge by 4% of its width,
-// up to the words column's width.
+// Wide enough for a lifted button's ring to clear the next button: the lift moves its edge by 4% of its width.
 private val BUTTONS_GAP = Tokens.sysSpaceL.tvDp
 
-// The gap the split decision counts between Resume and the round buttons, in canvas pixels: the width the row
-// had before the placement gap widened, so where Right and Down from Resume go is unchanged.
-private const val DECISION_GAP = 16
+// The gap the split decision counts between the buttons: the gap the row had before it widened for the lift, so
+// where Right and Down from Resume go is unchanged.
+private val DECISION_GAP = 16.tvDp
 
 // Resume (or Play), the play button carrying the place, then the watched button and More, on one row while they fit
 // the words' column; where they would pass it, by measured width, the round buttons take the line under Resume,
-// decided once at layout. Focus is the ring; nothing moves along the row.
+// decided once at layout. Focus is the ring; nothing moves along the row. The buttons stand `BUTTONS_GAP` apart
+// where the column has room, else closer, and never past the column's end.
 @Composable
 internal fun StageActions(state: FilmPageState, modifier: Modifier = Modifier) {
     Layout(
         contents = listOf(
             { FilmPlayButton(state, Modifier) },
-            {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(BUTTONS_GAP),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    state.underPlay.forEach { UnderPlayButton(state, it) }
-                }
-            },
+            { state.underPlay.forEach { UnderPlayButton(state, it) } },
         ),
         modifier = modifier.drawnOnlyWhole(),
     ) { (play, rounds), constraints ->
-        val placedPlay = play.single().measure(constraints.copy(minWidth = 0))
-        val placedRounds = rounds.single().measure(constraints.copy(minWidth = 0))
-        val gap = BUTTONS_GAP.roundToPx()
+        val loose = constraints.copy(minWidth = 0)
+        val placedPlay = play.single().measure(loose)
+        val placedRounds = rounds.map { it.measure(loose) }
+        val roundsWidth = placedRounds.sumOf { it.width }
+        val roundsHeight = placedRounds.maxOfOrNull { it.height } ?: 0
+        val wideGap = BUTTONS_GAP.roundToPx()
+        val narrowGap = DECISION_GAP.roundToPx()
         // Resume's measured width carries its lifted ring's room at its start; the decision counts the button
-        // itself, less that room, and the narrower gap the split was decided by before the widening.
+        // itself and the narrow gaps, as the row was decided before the lift.
         var playWidth = placedPlay.width
-        repeat(2) { playWidth = placedPlay.width - liftedRingReach(playWidth, BUTTON_LIFT) }
-        val sideBySide = playWidth + DECISION_GAP + placedRounds.width <= constraints.maxWidth
+        repeat(2) { playWidth = placedPlay.width - liftedRingReach(playWidth.toDp(), BUTTON_LIFT).tvDp.roundToPx() }
+        val decided = playWidth + narrowGap * placedRounds.size + roundsWidth
+        // Past that, the round buttons must still fit beside Resume and its room.
+        val leftover = constraints.maxWidth - placedPlay.width - roundsWidth
+        val sideBySide = decided <= constraints.maxWidth && leftover >= 0
         state.actionsSplit = !sideBySide
         if (!sideBySide) {
-            val height = placedPlay.height + gap + placedRounds.height
-            val roundsRoom = liftedRingReach(placedRounds.height, BUTTON_LIFT)
+            val roundsRoom = liftedRingReach(roundsHeight.toDp(), BUTTON_LIFT).tvDp.roundToPx()
+            val start = minOf(roundsRoom, (constraints.maxWidth - roundsWidth).coerceAtLeast(0))
+            val gap = fittedGap(constraints.maxWidth - start - roundsWidth, placedRounds.size - 1, wideGap)
+            val height = placedPlay.height + wideGap + roundsHeight
             return@Layout layout(constraints.maxWidth, height) {
                 placedPlay.place(0, 0)
-                placedRounds.place(roundsRoom, placedPlay.height + gap)
+                placeInLine(placedRounds, start, placedPlay.height + wideGap, gap, roundsHeight)
             }
         }
-        val height = maxOf(placedPlay.height, placedRounds.height)
+        val gap = fittedGap(leftover, placedRounds.size, wideGap)
+        val height = maxOf(placedPlay.height, roundsHeight)
         layout(constraints.maxWidth, height) {
             placedPlay.place(0, (height - placedPlay.height) / 2)
-            placedRounds.place(placedPlay.width + gap, (height - placedRounds.height) / 2)
+            placeInLine(placedRounds, placedPlay.width + gap, (height - roundsHeight) / 2, gap, roundsHeight)
         }
+    }
+}
+
+// The widest gap up to `wide` that `gaps` gaps can take out of `leftover` pixels.
+private fun fittedGap(leftover: Int, gaps: Int, wide: Int): Int {
+    if (gaps <= 0) return 0
+    return minOf(wide, leftover / gaps).coerceAtLeast(0)
+}
+
+// Places buttons left to right from `start`, `gap` apart, each centred in a line `height` tall from `top`.
+private fun Placeable.PlacementScope.placeInLine(buttons: List<Placeable>, start: Int, top: Int, gap: Int, height: Int) {
+    var x = start
+    buttons.forEach { button ->
+        button.place(x, top + (height - button.height) / 2)
+        x += button.width + gap
     }
 }
 
@@ -97,7 +111,7 @@ private fun UnderPlayButton(state: FilmPageState, button: FilmButton) {
     when (button) {
         FilmButton.Primary -> Unit
         FilmButton.Watched -> RoundButton(
-            SharedR.drawable.ic_check,
+            if (state.watched) SharedR.drawable.ic_mark_watched_fill else SharedR.drawable.ic_mark_watched,
             stringResource(if (state.watched) SharedR.string.state_watched else SharedR.string.action_mark_watched),
             stringResource(SharedR.string.state_watched),
             requester,

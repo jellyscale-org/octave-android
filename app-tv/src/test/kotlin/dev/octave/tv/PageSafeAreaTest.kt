@@ -9,6 +9,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.unit.toSize
 import org.junit.After
@@ -76,6 +77,9 @@ class PageSafeAreaTest(private val textScale: Float) {
         val context = "$where at ${textScale * 100}%"
         assertEquals("$context: words above the safe area", 0, screen.inkIn(Rect(0f, 0f, WIDTH, ABOVE)))
         assertEquals("$context: words below the safe area", 0, screen.inkIn(Rect(0f, BELOW, WIDTH, HEIGHT)))
+        // An open sheet's words are drawn over the page's: the page's are read only beside the sheet.
+        val inSheet = hasAnyAncestor(SemanticsMatcher.keyIsDefined(SemanticsProperties.PaneTitle))
+        val sheetLeft = compose.onAllNodes(inSheet).fetchSemanticsNodes().minOfOrNull { it.boundsInRoot.left } ?: WIDTH
         compose.onAllNodes(SemanticsMatcher("words") { it.hasWords() }).fetchSemanticsNodes()
             .filter { it.isPartlyShown() }
             .forEach { node ->
@@ -96,7 +100,9 @@ class PageSafeAreaTest(private val textScale: Float) {
                 }
                 val name = node.config.getOrNull(SemanticsProperties.ContentDescription)
                     ?: node.config.getOrNull(SemanticsProperties.Text)
-                assertEquals("$context: $name is partly shown", 0, screen.inkIn(node.boundsInRoot))
+                val bounds = node.boundsInRoot
+                val seen = if (inSheet.matches(node)) bounds else Rect(bounds.left, bounds.top, minOf(bounds.right, sheetLeft), bounds.bottom)
+                assertEquals("$context: $name is partly shown", 0, screen.inkIn(seen))
             }
     }
 

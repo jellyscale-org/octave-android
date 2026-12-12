@@ -23,6 +23,9 @@ private val geistSerif = FontFamily(Font(SharedR.font.geist_serif_regular, FontW
 // Geist's serifed I, so I, l and 1 always differ.
 private const val GEIST_FEATURES = "ss05"
 
+// Resume's name in canvas pixels, which the design tokens do not carry.
+private const val RESUME_NAME = 30
+
 // Token sizes are canvas pixels: half an sp on Android TV.
 private fun role(family: FontFamily, size: Int, lineHeight: Double, weight: Int, letterSpacing: Number) = TextStyle(
     fontFamily = family,
@@ -121,6 +124,8 @@ object OctaveType {
         Tokens.sysTypeLabelFontWeight,
         Tokens.sysTypeLabelLetterSpacing,
     )
+    // Resume's (or Play's) name on a title's play button: the design's own role, larger than a button's words.
+    val resume = label.copy(fontSize = (RESUME_NAME / 2f).sp)
     val meta = role(
         geist,
         Tokens.sysTypeMetaFontSize,
@@ -132,3 +137,12 @@ object OctaveType {
     // Times and clock times, whose digits must not shift as they change.
     val time = meta.copy(fontFeatureSettings = "$GEIST_FEATURES, tnum")
 }
+
+// A serif title role set at `size` canvas pixels, `lineHeight` to the size, its letter spacing kept in proportion,
+// and broken only between words: a long title steps down to a smaller size rather than splitting a word.
+fun TextStyle.atTitleSize(size: Int, lineHeight: Float): TextStyle = copy(
+    fontSize = (size / 2f).sp,
+    letterSpacing = letterSpacing * (size / (fontSize.value * 2f)),
+    lineHeight = lineHeight.em,
+    hyphens = Hyphens.None,
+)
