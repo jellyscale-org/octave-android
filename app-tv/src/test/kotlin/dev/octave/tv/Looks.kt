@@ -120,11 +120,13 @@ internal fun AndroidComposeTestRule<*, *>.assertRingAroundFocus(pictureWidth: In
     val right = picture?.right ?: (card.left + (pictureWidth?.toFloat() ?: card.width))
     val top = picture?.top ?: card.top
     val bottom = picture?.bottom ?: card.bottom
+    val shape = Rect(left, top, right, bottom)
     val problem = screen.pixels().ringProblem(
-        liftedRing(Rect(left, top, right, bottom), PICTURE_LIFT),
+        liftedRing(shape, PICTURE_LIFT),
         ringStroke(PICTURE_LIFT),
         pageSafeArea(),
         ::isRing,
+        unlifted = liftedRing(shape, 1f),
     )
     assertNull("focused card at $card, picture to $right, $bottom", problem)
 }

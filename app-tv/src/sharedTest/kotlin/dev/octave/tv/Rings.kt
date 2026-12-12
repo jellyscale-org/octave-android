@@ -30,6 +30,10 @@ internal data class PixelBox(val left: Int, val top: Int, val right: Int, val bo
     fun isInside(other: PixelBox) =
         left >= other.left && top >= other.top && right <= other.right && bottom <= other.bottom
 
+    // How far apart two boxes' edges are, all four together.
+    fun distanceTo(other: PixelBox) =
+        abs(left - other.left) + abs(top - other.top) + abs(right - other.right) + abs(bottom - other.bottom)
+
     fun isNear(other: PixelBox, slack: Int) = abs(left - other.left) <= slack && abs(top - other.top) <= slack &&
         abs(right - other.right) <= slack && abs(bottom - other.bottom) <= slack
 }
@@ -41,16 +45,21 @@ internal class Ring(val outer: PixelBox, val inner: PixelBox)
 // inside `safe`; null where it is. `slack` is the pixels of rounding allowed at each edge. The ring is found from
 // the middle of its left edge: past its rose, the ground inside it is filled outward, and must not reach past the
 // ring's room, so the rose closes round it; the rose round that ground is the ring, and must be where it was
-// expected and inside the safe area.
+// expected and inside the safe area. Where the ring lifts, `unlifted` is where it would be without its lift: a small
+// control's lift moves its ring less than the slack, so a ring nearer there than where the lift puts it is not lifted.
 internal fun Pixels.ringProblem(
     expected: PixelBox,
     stroke: Int,
     safe: PixelBox,
     isRose: (Int) -> Boolean,
     slack: Int = 2,
+    unlifted: PixelBox? = null,
 ): String? {
     val ring = ringAt(expected, stroke, slack, isRose) ?: return "NO VISIBLE FOCUS RING"
     if (!ring.outer.isNear(expected, slack)) return "RING NOT ROUND FOCUS: drawn at ${ring.outer}, expected at $expected"
+    if (unlifted != null && ring.outer.distanceTo(unlifted) < ring.outer.distanceTo(expected)) {
+        return "RING NOT LIFTED: drawn at ${ring.outer}, expected at $expected"
+    }
     if (!ring.outer.isInside(safe)) return "OUTSIDE THE SAFE AREA: ring drawn at ${ring.outer}"
     return null
 }
@@ -65,19 +74,25 @@ private fun Pixels.ringAt(expected: PixelBox, stroke: Int, slack: Int, isRose: (
     return closedRingFrom(insideAt, line, expected.grown(slack + stroke), stroke, isRose)
 }
 
-// Whether any focus ring is drawn on the screen: a closed rose outline at least `least` pixels across inside, its
-// band no thicker than `band`, so a rose disc with a mark on it, or a filled icon, is not taken for one.
-internal fun Pixels.anyRing(least: Int, band: Int, isRose: (Int) -> Boolean): Ring? {
+// Whether any focus ring is drawn on the screen, or wholly inside `area`: a closed rose outline at least `least`
+// pixels across inside, its band no thicker than `band`, so a rose disc with a mark on it, or a filled icon, is not
+// taken for one.
+internal fun Pixels.anyRing(
+    least: Int,
+    band: Int,
+    isRose: (Int) -> Boolean,
+    area: PixelBox = PixelBox(0, 0, width - 1, height - 1),
+): Ring? {
     val seen = BooleanArray(width * height)
-    for (line in 0 until height step 2) {
-        for (column in 0 until width) {
+    for (line in maxOf(area.top, 0)..minOf(area.bottom, height - 1) step 2) {
+        for (column in maxOf(area.left, 0)..minOf(area.right, width - 1)) {
             if (seen[line * width + column] || !isRose(this[column, line])) continue
             val box = roseBox(column, line, seen, isRose)
             if (box.width < least || box.height < least) continue
             val ring = ringAt(box, band, 0, isRose) ?: continue
             val thin = ring.inner.left - ring.outer.left <= band && ring.outer.right - ring.inner.right <= band &&
                 ring.inner.top - ring.outer.top <= band && ring.outer.bottom - ring.inner.bottom <= band
-            if (thin && ring.inner.width >= least) return ring
+            if (thin && ring.inner.width >= least && ring.outer.isInside(area)) return ring
         }
     }
     return null
