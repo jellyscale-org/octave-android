@@ -184,7 +184,8 @@ private fun GroupSettings(state: SettingsState, choices: PlaybackChoices) {
     state.group.settings.forEach { setting ->
         val name = rowName(state, setting)
         val trailing = trailingOf(setting, choices)
-        SettingRow(state, setting.name, name, trailing, spoken(name, trailing), focusable = true)
+        // The skip step's name wraps to two lines in a third of the screen, a row of more than one line.
+        SettingRow(state, setting.name, name, trailing, spoken(name, trailing), focusable = true, wholeTarget = setting == Setting.SkipStep)
     }
     if (!state.saveFailed) return
     val reason = sharedWords(SharedR.string.reason_octave_octave_failed_title)
