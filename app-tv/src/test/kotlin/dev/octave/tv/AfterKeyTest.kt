@@ -4,9 +4,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// The focus gate's read right after a key: a tree that lags a drawn ring is waited for, and the frame the key lands
-// in may show no ring; past that, focus that is neither in the tree nor drawn is a gap, failed at once however soon
-// the tree would report focus again, and a tree that never reports focus fails at the limit.
+// The focus gate's read right after a key: a tree that lags a drawn ring is waited for; focus that is neither in the
+// tree nor drawn is a gap, failed at once however soon after the key and however soon the tree would report focus
+// again; and a tree that never reports focus fails at the limit.
 class AfterKeyTest {
     // Each read and screen takes this long, as a screenshot does on the emulator.
     private val step = 80
@@ -19,19 +19,28 @@ class AfterKeyTest {
         assertEquals(AfterKey.Found("Films", 0), result)
     }
 
-    // As measured on Home: no ring as the key lands, the ring drawn again before 200 ms, the tree catching up later.
     @Test
-    fun noRingAsTheKeyLandsThenATreeThatLagsTheRingIsWaitedFor() {
+    fun aTreeThatLagsTheRingIsWaitedFor() {
         val reads = List(7) { null } + "The Long Quiet"
 
-        val result = readAfterKey(reads, rings = listOf(false, false, true, true, true, true, true))
+        val result = readAfterKey(reads, rings = List(7) { true })
 
         assertEquals(AfterKey.Found("The Long Quiet", 7 * step), result)
     }
 
+    // No ring as the key lands is a gap too, though the ring is drawn again at the next read.
     @Test
-    fun noRingPastTheKeysFrameIsAGapEvenWhereFocusComesBack() {
-        val result = readAfterKey(reads = listOf(null, null, null, null, "Films"), rings = listOf(false, false, false, false))
+    fun noRingAsTheKeyLandsIsAGap() {
+        val reads = List(7) { null } + "The Long Quiet"
+
+        val result = readAfterKey(reads, rings = listOf(false, true, true, true, true, true, true))
+
+        assertEquals(AfterKey.Gap("no focus in the tree and no ring on the screen 0 ms after the key"), result)
+    }
+
+    @Test
+    fun noRingIsAGapEvenWhereFocusComesBack() {
+        val result = readAfterKey(reads = listOf(null, null, null, null, "Films"), rings = listOf(true, true, false, false))
 
         assertTrue("a gap passed: $result", result is AfterKey.Gap)
         assertTrue("$result", (result as AfterKey.Gap).why.contains("no ring"))

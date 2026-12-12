@@ -18,6 +18,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.ui.Modifier
@@ -109,7 +110,12 @@ private fun HomePage(
     val large = isLargeText()
     val reducedMotion by rememberUpdatedState(isReducedMotion())
     home.measures = with(LocalDensity.current) {
-        PageMeasures(Tokens.sysSpaceInsetY.tvDp.roundToPx(), ringReach.roundToPx(), rowsAtTop = large)
+        PageMeasures(
+            Tokens.sysSpaceInsetY.tvDp.roundToPx(),
+            ringReach.roundToPx(),
+            Tokens.sysSpaceM.tvDp.roundToPx(),
+            rowsAtTop = large,
+        )
     }
 
     // Opening focus: Resume, or with nothing to continue the first row's first card.
@@ -123,8 +129,14 @@ private fun HomePage(
             moves = rowMoves
             // A jump waits for the next layout: forcing one here would lay a row out before it is composed in its
             // new layout, and lose the place that row asks for.
-            if (moved && !reducedMotion) home.list.animateScrollToItem(place.first, place.second)
-            else home.list.requestScrollToItem(place.first, place.second)
+            if (!moved || reducedMotion) {
+                home.list.requestScrollToItem(place.first, place.second)
+                return@collectLatest
+            }
+            // A glide works out how far to go from the list as last laid out: it waits for the jump `showRow` may
+            // have asked for to be laid out.
+            withFrameNanos {}
+            home.list.animateScrollToItem(place.first, place.second)
         }
     }
 

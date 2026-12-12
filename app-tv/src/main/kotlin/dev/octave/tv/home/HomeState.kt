@@ -46,9 +46,10 @@ internal class RowState(val row: SampleRow, place: Int = 0, scrolled: Int = 0, s
     }
 }
 
-// What places the page, in pixels: the safe area's inset at the screen's top and foot, and how far a ring reaches
-// past a picture. At large text every row sits at the top of the safe area, so the next row peeks under it.
-internal data class PageMeasures(val safe: Int, val ring: Int, val rowsAtTop: Boolean)
+// What places the page, in pixels: the safe area's inset at the screen's top and foot, how far a ring reaches past
+// a picture, and the gap above every row but the first. At large text every row sits at the top of the safe area, so
+// the next row peeks under it.
+internal data class PageMeasures(val safe: Int, val ring: Int, val rowGap: Int, val rowsAtTop: Boolean)
 
 // Where focus is on Home: the lead's buttons, else the index of a row.
 internal const val ON_LEAD = -1
@@ -80,18 +81,36 @@ internal class HomeState(
     var headHeight by mutableIntStateOf(0)
 
     // Set as the screen is drawn.
-    var measures = PageMeasures(0, 0, rowsAtTop = false)
+    var measures = PageMeasures(0, 0, 0, rowsAtTop = false)
 
     // The list moves at once to a row that isn't on screen as focus reaches it: moving there over several frames
-    // would leave nothing on screen with focus. One already on screen is moved to smoothly.
+    // would leave nothing on screen with focus. A row on screen only in part, as one peeking in at the screen's edge,
+    // is first brought at once wholly inside the safe area, so its ring is in sight from the first frame, then glides
+    // on to its place. At large text a row is laid out anew as it takes focus, so it goes straight to its place. The
+    // lead's buttons, already on screen, are glided to.
     fun showRow(index: Int) {
         if (index == topRow) return
         topRow = index
         rowMoves++
         val item = itemOf(index)
-        if (list.layoutInfo.visibleItemsInfo.any { it.index == item }) return
-        val (target, offset) = pagePlace()
-        list.requestScrollToItem(target, offset)
+        val shown = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == item }
+        if (shown != null && index == ON_LEAD) return
+        if (shown == null || measures.rowsAtTop) {
+            val (target, offset) = pagePlace()
+            list.requestScrollToItem(target, offset)
+            return
+        }
+        // What the row draws: the last row's item is stretched below it.
+        val gap = if (index == 0) 0 else measures.rowGap
+        val top = wholeInSafeArea(shown.offset, gap + rows[index].height)
+        if (top != shown.offset) list.requestScrollToItem(item, -top)
+    }
+
+    // Where an item now starting at `top`, drawing `size` pixels, would start to draw them wholly inside the safe
+    // area, moving as little as it can. One taller than the safe area starts at its top.
+    private fun wholeInSafeArea(top: Int, size: Int): Int {
+        val foot = list.layoutInfo.viewportSize.height - measures.safe
+        return top.coerceAtMost(foot - size).coerceAtLeast(measures.safe)
     }
 
     // The top of Home, as it opens: with Back to the top bar.
