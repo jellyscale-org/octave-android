@@ -109,14 +109,18 @@ fun TopBar(
     val room = if (large) Tokens.sysLargeTextControl else Tokens.sysSizeControl
     val avatarCanvas = if (large) Tokens.sysLargeTextAvatar else Tokens.sysSizeAvatar
     val avatar = avatarCanvas.tvDp
+    // The avatar's target is at least the minimum, centred on the avatar's slot, so it overflows that slot by
+    // half the difference each side. Both the top and the end take the lifted ring's reach plus that overflow,
+    // so the lifted avatar and its whole ring stay inside the safe area.
+    val ringReach = liftedRingReach(avatarCanvas, BUTTON_LIFT)
+    val overflow = (maxOf(avatarCanvas, Tokens.sysSizeTargetMin) - avatarCanvas) / 2
     Row(
         modifier
             .fillMaxWidth()
-            // The foot of the row's end takes the avatar's lifted ring reach, so its lifted ring stays inside
-            // the safe area's right edge.
             .padding(
                 start = Tokens.sysSpaceInsetX.tvDp - TAB_PADDING_X,
-                end = Tokens.sysSpaceInsetX.tvDp + liftedRingReach(avatarCanvas, BUTTON_LIFT).tvDp,
+                top = ringReach.tvDp,
+                end = Tokens.sysSpaceInsetX.tvDp + (ringReach + overflow).tvDp,
             )
             .heightIn(min = room.tvDp)
             .onFocusChanged { state.hasFocus = it.hasFocus }
