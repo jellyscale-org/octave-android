@@ -5,7 +5,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.text.TextLayoutResult
@@ -13,12 +12,10 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
-import dev.octave.tv.grid.PLATE_WORDS_WIDTH
 import dev.octave.tv.grid.plateTitleStyle
 import dev.octave.tv.title.StageTitle
 import dev.octave.tv.ui.theme.OctaveTheme
 import dev.octave.tv.ui.theme.OctaveType
-import dev.octave.tv.ui.theme.tvDp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -42,14 +39,14 @@ class LongTitleTest {
 
     private var shown by mutableStateOf("")
     private lateinit var measurer: TextMeasurer
-    private var plateWidth = 0
+    // A room the plate gives its title, beside facts wide enough to leave it this much.
+    private val plateWidth = 780
 
     @Before
     fun draw() {
         compose.setContent {
             OctaveTheme(higherContrast = false, reducedMotion = false) {
                 measurer = rememberTextMeasurer()
-                plateWidth = with(LocalDensity.current) { PLATE_WORDS_WIDTH.tvDp.roundToPx() }
                 StageTitle(shown, Modifier)
             }
         }

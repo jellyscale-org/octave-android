@@ -3,6 +3,7 @@ package dev.octave.tv
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
+import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.ui.test.assertIsDisplayed
@@ -28,9 +29,8 @@ class SortTest {
     fun open() {
         compose.openWithRemote(compose.activityRule.scenario)
         compose.openFilms()
-        // Up to the filter line, then Right past every filter to Sort, the line's last stop.
+        // Up to the sort line, whose one control is Sort.
         compose.press(KEYCODE_DPAD_UP)
-        repeat(4) { compose.press(KEYCODE_DPAD_RIGHT) }
     }
 
     @Test
@@ -56,12 +56,18 @@ class SortTest {
 
         compose.press(KEYCODE_DPAD_CENTER)
 
-        compose.onNode(hasText("39 films. Sort: Newest added")).assertIsDisplayed()
-        FILMS_NEWEST.forEach { title ->
+        compose.onNode(hasText("39 films")).assertIsDisplayed()
+        compose.onNode(control("Sort: Newest added")).assertExists()
+        // The first row in the newest order, then the card straight below its last one.
+        FILMS_NEWEST.take(5).forEachIndexed { index, title ->
+            if (index > 0) compose.press(KEYCODE_DPAD_RIGHT)
             compose.assertFocused(title)
             compose.assertFocusedCaption()
-            compose.press(KEYCODE_DPAD_RIGHT)
         }
+        repeat(4) { compose.press(KEYCODE_DPAD_LEFT) }
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.assertFocused(FILMS_NEWEST[5])
+        compose.assertFocusedCaption()
     }
 
     @Test
@@ -70,10 +76,9 @@ class SortTest {
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
         compose.assertFocused(LAST_FILM)
-        compose.onNode(hasText("39 films. Sort: Title, Z to A")).assertIsDisplayed()
+        compose.onNode(control("Sort: Title, Z to A")).assertExists()
 
         compose.press(KEYCODE_DPAD_UP)
-        repeat(4) { compose.press(KEYCODE_DPAD_RIGHT) }
         compose.press(KEYCODE_DPAD_CENTER)
         repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
         compose.press(KEYCODE_DPAD_CENTER)
@@ -104,7 +109,8 @@ class SortTest {
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_CENTER)
 
-        compose.onNode(hasText("27 shows. Sort: Title, A to Z")).assertIsDisplayed()
+        compose.onNode(hasText("27 shows")).assertIsDisplayed()
+        compose.onNode(control("Sort: Title, A to Z")).assertExists()
         compose.assertFocused("Atlas of Small Things")
     }
 

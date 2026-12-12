@@ -16,7 +16,6 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import dev.octave.tv.grid.PLATE_SUMMARY_TAG
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -45,8 +44,8 @@ class LetterIndexTest {
     // Right from the last column enters the letters at the current one; Right there does nothing.
     @Test
     fun rightFromTheLastColumnEntersTheLettersAtTheCurrentOne() {
-        repeat(6) { compose.press(KEYCODE_DPAD_RIGHT) }
-        compose.assertFocused("Grandad’s 80th")
+        repeat(4) { compose.press(KEYCODE_DPAD_RIGHT) }
+        compose.assertFocused("The Glass Sea")
 
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.assertFocused("Jump to G")
@@ -57,7 +56,7 @@ class LetterIndexTest {
     // Even a short last row's end enters the letters, at its title's letter; Left there chooses it.
     @Test
     fun rightFromTheEndOfTheShortLastRowEntersTheLetters() {
-        repeat(5) { compose.press(KEYCODE_DPAD_DOWN) }
+        repeat(7) { compose.press(KEYCODE_DPAD_DOWN) }
         repeat(3) { compose.press(KEYCODE_DPAD_RIGHT) }
         compose.assertFocused(LAST_FILM)
 
@@ -108,8 +107,7 @@ class LetterIndexTest {
         compose.assertFocusedCaption()
     }
 
-    // A title reached from the letters is brought to the top where every focused row sits, its ring whole: the list
-    // keeps the plate's `m` gap above it rather than laying the row flush under the plate's foot.
+    // A title reached from the letters is brought to the top where every focused row sits, its ring whole.
     @Test
     fun aTitleReachedFromTheLettersKeepsEveryRowsPlace() {
         enterAtB()
@@ -118,7 +116,7 @@ class LetterIndexTest {
         compose.press(KEYCODE_DPAD_CENTER)
 
         compose.assertFocused("Midnight Laundromat")
-        assertEquals(545f, compose.focusedArea("card-picture").top, 1f)
+        assertEquals(455f, compose.focusedArea("card-picture").top, 1f)
         compose.assertFocusedCaption()
     }
 
@@ -137,13 +135,13 @@ class LetterIndexTest {
 
     @Test
     fun backReturnsToTheCardLeft() {
-        repeat(6) { compose.press(KEYCODE_DPAD_RIGHT) }
+        repeat(4) { compose.press(KEYCODE_DPAD_RIGHT) }
         compose.press(KEYCODE_DPAD_RIGHT)
         repeat(6) { compose.press(KEYCODE_DPAD_DOWN) }
 
         compose.press(KEYCODE_BACK)
 
-        compose.assertFocused("Grandad’s 80th")
+        compose.assertFocused("The Glass Sea")
         compose.assertFocusedCaption()
     }
 
@@ -157,27 +155,21 @@ class LetterIndexTest {
     // A screen reader meets the letters as a group named Letters, each a button, after the controls above the grid
     // and before the grid, which keeps loading.
     @Test
-    fun aScreenReaderReachesTheLettersBeforeTheGrid() = assertLettersReadBeforeTheGrid(plate = true)
+    fun aScreenReaderReachesTheLettersBeforeTheGrid() = assertLettersReadBeforeTheGrid()
 
-    // Above the default size the plate still heads the screen, so a screen reader meets its summary before the letters.
+    // Above the default size the sort line still heads the screen, so a screen reader meets it before the letters.
     @Test
     @Config(fontScale = 1.15f)
-    fun aboveTheDefaultSizeTheLettersStillComeAfterThePlatesSummary() =
-        assertLettersReadBeforeTheGrid(plate = true)
+    fun aboveTheDefaultSizeTheLettersStillComeAfterTheSortLine() = assertLettersReadBeforeTheGrid()
 
-    private fun assertLettersReadBeforeTheGrid(plate: Boolean) {
+    private fun assertLettersReadBeforeTheGrid() {
         compose.onNode(hasContentDescription("Letters")).assert(hasAnyDescendant(hasContentDescription("Jump to M")))
         compose.card("Jump to M").assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
 
         val order = compose.readingOrder()
 
         val letters = order.indexOf("Jump to #")
-        if (plate) {
-            assertTrue("$order", order.indexOf("39 films. Sort: Title, A to Z") in 0 until letters)
-        } else {
-            assertTrue("$order", order.indexOf("Sort: Title, A to Z") in 0 until letters)
-            assertTrue("$order", order.indexOf("Finish by: any time") in 0 until letters)
-        }
+        assertTrue("$order", order.indexOf("Sort: Title, A to Z") in 0 until letters)
         assertTrue("$order", letters < order.indexOfFirst { it.startsWith("Bumper Cars") })
     }
 
@@ -186,7 +178,7 @@ class LetterIndexTest {
     @Test
     fun inAnotherOrderChoosingALetterSwitchesToTitleOrder() {
         sortByNewest()
-        repeat(7) { compose.press(KEYCODE_DPAD_RIGHT) }
+        repeat(5) { compose.press(KEYCODE_DPAD_RIGHT) }
         compose.assertFocused("Jump to #")
         // B, C, E, G, H, I, J, K, L, M, N.
         repeat(11) { compose.press(KEYCODE_DPAD_DOWN) }
@@ -194,38 +186,31 @@ class LetterIndexTest {
         compose.press(KEYCODE_DPAD_CENTER)
 
         compose.assertFocused("Neon Allotment")
-        // The plate's summary line says so; the hidden heading says it too while the plate shows.
-        compose.onNode(hasTestTag(PLATE_SUMMARY_TAG) and hasText("Sorted by title, A to Z, to jump to N."), useUnmergedTree = true)
-            .assertIsDisplayed()
-        // Until the next change.
-        compose.press(KEYCODE_DPAD_UP)
-        compose.press(KEYCODE_DPAD_UP)
-        compose.press(KEYCODE_DPAD_UP)
-        compose.press(KEYCODE_DPAD_RIGHT)
-        compose.press(KEYCODE_DPAD_CENTER)
-        compose.onNode(hasText("Sorted by title, A to Z, to jump to N.")).assertDoesNotExist()
+        // The line above the grid says the order switched: Sort now shows Title, A to Z.
+        compose.onNode(control("Sort: Title, A to Z")).assertExists()
     }
 
     // In another order, Left leaves the letters as Back does, changing nothing.
     @Test
     fun inAnotherOrderLeftLeavesTheLettersUnchanged() {
         sortByNewest()
-        repeat(6) { compose.press(KEYCODE_DPAD_RIGHT) }
+        repeat(4) { compose.press(KEYCODE_DPAD_RIGHT) }
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.assertFocused("Jump to #")
         compose.press(KEYCODE_DPAD_DOWN)
 
         compose.press(KEYCODE_DPAD_LEFT)
 
-        compose.assertFocused("Low Tide at Marrow Bay")
-        compose.onNode(hasText("39 films. Sort: Newest added")).assertIsDisplayed()
+        compose.assertFocused("Copper Sky")
+        compose.onNode(hasText("39 films")).assertIsDisplayed()
+        compose.onNode(control("Sort: Newest added")).assertExists()
     }
 
     // In another order the grid stays as it is while focus moves through the letters.
     @Test
     fun inAnotherOrderTheGridStaysWhileTheLettersMove() {
         sortByNewest()
-        repeat(7) { compose.press(KEYCODE_DPAD_RIGHT) }
+        repeat(5) { compose.press(KEYCODE_DPAD_RIGHT) }
         val first = compose.card(FILMS_NEWEST.first()).fetchSemanticsNode().boundsInRoot
 
         repeat(10) { compose.press(KEYCODE_DPAD_DOWN) }
@@ -234,38 +219,18 @@ class LetterIndexTest {
         assertEquals(first, compose.card(FILMS_NEWEST.first()).assertIsDisplayed().fetchSemanticsNode().boundsInRoot)
     }
 
-    // The letters follow the filters in use: only letters with titles shown can take focus.
-    @Test
-    fun theLettersFollowTheFilters() {
-        compose.press(KEYCODE_DPAD_UP)
-        repeat(2) { compose.press(KEYCODE_DPAD_RIGHT) }
-        compose.press(KEYCODE_DPAD_CENTER)
-        compose.press(KEYCODE_DPAD_DOWN)
-        repeat(4) { compose.press(KEYCODE_DPAD_RIGHT) }
-        compose.assertFocused("Jump to V")
-        repeat(3) { compose.press(KEYCODE_DPAD_UP) }
-        compose.assertFocused("Jump to G")
-
-        listOf("N", "R", "V", "V").forEach { letter ->
-            compose.press(KEYCODE_DPAD_DOWN)
-            compose.assertFocused("Jump to $letter")
-        }
-        compose.press(KEYCODE_DPAD_CENTER)
-        compose.assertFocused("Velvet Static")
-    }
-
     // From Bumper Cars, the first card: along the row into the letters at G, then up to B past E and C.
     private fun enterAtB() {
-        repeat(7) { compose.press(KEYCODE_DPAD_RIGHT) }
+        repeat(4) { compose.press(KEYCODE_DPAD_RIGHT) }
+        compose.press(KEYCODE_DPAD_RIGHT)
         compose.assertFocused("Jump to G")
         repeat(3) { compose.press(KEYCODE_DPAD_UP) }
         compose.assertFocused("Jump to B")
     }
 
-    // Sort is the filter line's last stop, four along from All.
+    // Sort is the line's only stop, and the list of orders opens on the order in use.
     private fun sortByNewest() {
         compose.press(KEYCODE_DPAD_UP)
-        repeat(4) { compose.press(KEYCODE_DPAD_RIGHT) }
         compose.press(KEYCODE_DPAD_CENTER)
         repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
         compose.press(KEYCODE_DPAD_CENTER)

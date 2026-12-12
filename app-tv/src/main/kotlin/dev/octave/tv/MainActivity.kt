@@ -43,7 +43,6 @@ import dev.octave.tv.grid.Collection
 import dev.octave.tv.grid.GridScreen
 import dev.octave.tv.grid.GridSheets
 import dev.octave.tv.grid.GridState
-import dev.octave.tv.grid.Tonight
 import dev.octave.tv.home.HomeScreen
 import dev.octave.tv.home.HomeState
 import dev.octave.tv.library.Library
@@ -155,16 +154,14 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
         rememberSaveable(rows, stateSaver = HomeState.saver(rows)) { mutableStateOf(HomeState.of(rows)) }
     }
     val home = homeHolder?.value
-    // The time to finish by is one choice for Films and Shows.
-    val tonight = rememberSaveable(saver = Tonight.Saver) { Tonight() }
     val films = lists.films.readyValue()?.takeIf { it.isNotEmpty() }?.let { titles ->
-        rememberSaveable(titles, saver = GridState.saver(Collection.Films, titles, tonight)) {
-            GridState(Collection.Films, titles, tonight)
+        rememberSaveable(titles, saver = GridState.saver(Collection.Films, titles)) {
+            GridState(Collection.Films, titles)
         }
     }
     val shows = lists.shows.readyValue()?.takeIf { it.isNotEmpty() }?.let { titles ->
-        rememberSaveable(titles, saver = GridState.saver(Collection.Shows, titles, tonight)) {
-            GridState(Collection.Shows, titles, tonight)
+        rememberSaveable(titles, saver = GridState.saver(Collection.Shows, titles)) {
+            GridState(Collection.Shows, titles)
         }
     }
     // The button of whichever list's refusal shows.

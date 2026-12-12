@@ -292,13 +292,10 @@ class FilmPageTest {
     }
 
     @Test
-    fun backReturnsToTheCardWithTheFiltersKept() {
+    fun backReturnsToTheCardItWasOpenedFrom() {
         compose.openFilms()
-        compose.press(KEYCODE_DPAD_UP)
+        repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
         repeat(2) { compose.press(KEYCODE_DPAD_RIGHT) }
-        compose.press(KEYCODE_DPAD_CENTER)
-        compose.press(KEYCODE_DPAD_DOWN)
-        compose.press(KEYCODE_DPAD_RIGHT)
         compose.assertFocused("Nine Winters North")
 
         compose.press(KEYCODE_DPAD_CENTER)
@@ -306,7 +303,7 @@ class FilmPageTest {
 
         compose.assertFocused("Nine Winters North")
         compose.assertFocusedCaption()
-        compose.onNode(hasText("In progress. 4 of 39 films. Sort: Title, A to Z")).assertIsDisplayed()
+        compose.onNode(hasText("39 films")).assertIsDisplayed()
     }
 
     // Recently added opens a page; Back comes back to the same card, the row scrolled as it was. A film not started
@@ -386,9 +383,7 @@ class FilmPageTest {
     @Test
     fun aWatchedFilmShowsItsButtonOn() {
         compose.openFilms()
-        compose.press(KEYCODE_DPAD_DOWN)
-        compose.press(KEYCODE_DPAD_DOWN)
-        compose.press(KEYCODE_DPAD_RIGHT)
+        repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
         compose.assertFocused("Moth and Meridian")
         compose.press(KEYCODE_DPAD_CENTER)
 
@@ -425,11 +420,7 @@ class FilmPageTest {
     // A file with one sound track and no subtitles has nothing to choose: Select opens no menu.
     @Test
     fun aRowWithNothingToChooseOpensNoMenu() {
-        compose.openFilms()
-        repeat(4) { compose.press(KEYCODE_DPAD_DOWN) }
-        compose.press(KEYCODE_DPAD_RIGHT)
-        compose.assertFocused("Tape 7")
-        compose.press(KEYCODE_DPAD_CENTER)
+        compose.openFilmCalled("Tape 7")
 
         compose.press(KEYCODE_DPAD_DOWN)
         assertEquals("Audio, English stereo, original", compose.focusedName())
@@ -446,8 +437,9 @@ class FilmPageTest {
     @Test
     fun quickAndHeldPressesLandWhereTheyLead() {
         compose.openFilms()
-        repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
-        repeat(3) { compose.press(KEYCODE_DPAD_RIGHT) }
+        repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
+        repeat(2) { compose.press(KEYCODE_DPAD_RIGHT) }
+        compose.assertFocused("Nine Winters North")
 
         compose.pressTogether(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_RIGHT)
         assertEquals("Subtitles, Off", compose.focusedName())

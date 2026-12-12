@@ -3,26 +3,18 @@ package dev.octave.tv
 import android.view.KeyEvent
 
 // What a viewer expects to have focus on Films and Shows. Written from the intended behaviour, with its own
-// copy of the titles, what has been watched, the orders and the sizes: it
-// shares nothing with the app. The gate never chooses a time in Finish by: when a title ends depends on the clock.
-private const val COLUMNS = 7
+// copy of the titles, what has been watched, the orders and the sizes: it shares nothing with the app.
+private const val COLUMNS = 5
 
 // In dp.
-private const val POSTER_WIDTH = 104
-private const val POSTER_HEIGHT = 156
-private const val CHIP_HEIGHT = 32
+private const val POSTER_WIDTH = 140
+private const val POSTER_HEIGHT = 210
+private const val SORT_HEIGHT = 28
 private const val ROW_HEIGHT = 36
 private const val LETTER_WIDTH = 20
 
-private const val ALL = 0
-private const val NOT_WATCHED = 1
-private const val IN_PROGRESS = 2
-private const val FINISH_BY = 3
-private val CHIPS = listOf("All", "Not watched yet", "In progress", "Finish by: any time")
-
 private val ORDERS = listOf("Title, A to Z", "Title, Z to A", "Newest added", "Oldest added")
 private const val TITLE_ASCENDING = 0
-private const val TIMES_OFFERED = 5
 
 private val LETTERS = listOf('#') + ('A'..'Z')
 
@@ -90,39 +82,27 @@ private fun letterOf(title: String): Char {
 private sealed interface Spot {
     data object Card : Spot
 
-    data class Chip(val index: Int) : Spot
-
     data object SortButton : Spot
 
     data class Letter(val letter: Char) : Spot
 
     data class SortRow(val order: Int) : Spot
-
-    // 0 is Any time; then each time offered.
-    data class TimeRow(val row: Int) : Spot
 }
 
 // One grid keeps its order, filters, card and last focus while the viewer is elsewhere.
 // `onOpen` is told the title whose page Select opens.
 internal class GridOracle(private val library: Library, private val onOpen: (String) -> Unit) {
     private var sort = TITLE_ASCENDING
-    private var notWatched = false
-    private var inProgress = false
     private var place = 0
     private var spot: Spot = Spot.Card
     private var returnSpot: Spot = Spot.Card
 
     private val shown: List<String>
-        get() {
-            val ordered = when (sort) {
-                0 -> library.byTitle
-                1 -> library.byTitle.asReversed()
-                2 -> library.newest
-                else -> library.newest.asReversed()
-            }
-            return ordered.filter { title ->
-                (!notWatched || title !in library.watched) && (!inProgress || title in library.inProgress)
-            }
+        get() = when (sort) {
+            0 -> library.byTitle
+            1 -> library.byTitle.asReversed()
+            2 -> library.newest
+            else -> library.newest.asReversed()
         }
 
     private val byTitle get() = sort < 2
@@ -133,17 +113,14 @@ internal class GridOracle(private val library: Library, private val onOpen: (Str
     val expected: Expected
         get() = when (val at = spot) {
             Spot.Card -> Expected.Card(shown[place], POSTER_WIDTH, POSTER_HEIGHT)
-            is Spot.Chip -> Expected.Control(CHIPS[at.index], height = CHIP_HEIGHT)
-            Spot.SortButton -> Expected.Control("Sort: ${ORDERS[sort]}", height = CHIP_HEIGHT)
+            Spot.SortButton -> Expected.Control("Sort: ${ORDERS[sort]}", height = SORT_HEIGHT)
             is Spot.Letter -> Expected.Control("Jump to ${at.letter}", width = LETTER_WIDTH)
             is Spot.SortRow -> Expected.Control(ORDERS[at.order], height = ROW_HEIGHT)
-            is Spot.TimeRow -> if (at.row == 0) Expected.Control("Any time", height = ROW_HEIGHT) else Expected.TimeRow(at.row)
         }
 
-    // Select would choose a time, or open a page the gate holds no copy of: it does neither.
+    // Select would open a page the gate holds no copy of: it does not.
     val maySelect: Boolean
-        get() = when (val at = spot) {
-            is Spot.TimeRow -> at.row == 0
+        get() = when (spot) {
             Spot.Card -> shown[place] in PAGES
             else -> true
         }
@@ -159,16 +136,15 @@ internal class GridOracle(private val library: Library, private val onOpen: (Str
             if (maySelect) add(KeyEvent.KEYCODE_DPAD_CENTER)
         }
 
-    // Opening the grid from its tab: the card left, or All with nothing to show.
+    // Opening the grid from its tab: the card left.
     fun open() {
-        spot = if (shown.isEmpty()) Spot.Chip(ALL) else Spot.Card
+        spot = Spot.Card
         remember()
     }
 
     // Down from the top bar: what had focus last.
     fun enterFromBar() {
         spot = returnSpot
-        if (spot == Spot.Card && shown.isEmpty()) spot = Spot.Chip(ALL)
         remember()
     }
 
@@ -176,11 +152,9 @@ internal class GridOracle(private val library: Library, private val onOpen: (Str
     fun press(key: Int): Boolean {
         val leaves = when (val at = spot) {
             Spot.Card -> pressOnCard(key)
-            is Spot.Chip -> pressOnChip(at.index, key)
             Spot.SortButton -> pressOnSort(key)
             is Spot.Letter -> pressOnLetter(at.letter, key)
             is Spot.SortRow -> pressOnSortRow(at.order, key)
-            is Spot.TimeRow -> pressOnTimeRow(at.row, key)
         }
         remember()
         return leaves
@@ -188,7 +162,7 @@ internal class GridOracle(private val library: Library, private val onOpen: (Str
 
     private fun remember() {
         val at = spot
-        if (at == Spot.Card || at is Spot.Chip || at == Spot.SortButton) returnSpot = at
+        if (at == Spot.Card || at == Spot.SortButton) returnSpot = at
     }
 
     private fun pressOnCard(key: Int): Boolean {
@@ -200,65 +174,24 @@ internal class GridOracle(private val library: Library, private val onOpen: (Str
             KeyEvent.KEYCODE_DPAD_RIGHT -> if (place == rowEnd) enterLetters() else place++
             // With none straight below, the last card of the next row.
             KeyEvent.KEYCODE_DPAD_DOWN -> if (row < lastRow) place = (place + COLUMNS).coerceAtMost(shown.lastIndex)
-            KeyEvent.KEYCODE_DPAD_UP -> if (row == 0) spot = Spot.Chip(firstFilterInUse()) else place -= COLUMNS
+            KeyEvent.KEYCODE_DPAD_UP -> if (row == 0) spot = Spot.SortButton else place -= COLUMNS
             KeyEvent.KEYCODE_BACK -> return true
             KeyEvent.KEYCODE_DPAD_CENTER -> onOpen(shown[place])
         }
         return false
     }
 
-    private fun firstFilterInUse(): Int = when {
-        notWatched -> NOT_WATCHED
-        inProgress -> IN_PROGRESS
-        else -> ALL
-    }
-
-    // Sort is the line's last stop, so Right from the last filter reaches it, and Up leaves the line for the bar.
-    private fun pressOnChip(index: Int, key: Int): Boolean {
-        when (key) {
-            KeyEvent.KEYCODE_DPAD_LEFT -> if (index > 0) spot = Spot.Chip(index - 1)
-            KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                if (index < CHIPS.lastIndex) spot = Spot.Chip(index + 1) else spot = Spot.SortButton
-            }
-            KeyEvent.KEYCODE_DPAD_UP -> return true
-            KeyEvent.KEYCODE_DPAD_DOWN -> if (shown.isNotEmpty()) spot = Spot.Card
-            KeyEvent.KEYCODE_DPAD_CENTER -> choose(index)
-            KeyEvent.KEYCODE_BACK -> return backToGrid()
-        }
-        return false
-    }
-
-    // A filter applies at once and the list starts again at its first card; focus stays on the filter.
-    private fun choose(chip: Int) {
-        when (chip) {
-            ALL -> {
-                if (!notWatched && !inProgress) return
-                notWatched = false
-                inProgress = false
-            }
-            NOT_WATCHED -> notWatched = !notWatched
-            IN_PROGRESS -> inProgress = !inProgress
-            FINISH_BY -> {
-                spot = Spot.TimeRow(0)
-                return
-            }
-        }
-        place = 0
-        if (shown.isEmpty()) spot = Spot.Chip(ALL)
-    }
-
-    // From the controls, the letters and the sheets, Back returns to the card left; with no card, to the top bar.
+    // From the sort line, the letters and the sheet, Back returns to the card left.
     private fun backToGrid(): Boolean {
-        if (shown.isEmpty()) return true
         spot = Spot.Card
         return false
     }
 
-    // Sort ends the filter line: Left reaches the last filter, Right goes nowhere, and Up leaves for the bar.
+    // Sort is the line's one control: Left and Right stay on it, Down reaches the card left, Up leaves for the bar.
     private fun pressOnSort(key: Int): Boolean {
         when (key) {
-            KeyEvent.KEYCODE_DPAD_LEFT -> spot = Spot.Chip(CHIPS.lastIndex)
-            KeyEvent.KEYCODE_DPAD_DOWN -> if (shown.isNotEmpty()) spot = Spot.Card
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> Unit
+            KeyEvent.KEYCODE_DPAD_DOWN -> spot = Spot.Card
             KeyEvent.KEYCODE_DPAD_UP -> return true
             KeyEvent.KEYCODE_DPAD_CENTER -> spot = Spot.SortRow(sort)
             KeyEvent.KEYCODE_BACK -> return backToGrid()
@@ -303,19 +236,6 @@ internal class GridOracle(private val library: Library, private val onOpen: (Str
                 spot = Spot.Card
             }
             KeyEvent.KEYCODE_BACK -> spot = Spot.SortButton
-        }
-        return false
-    }
-
-    private fun pressOnTimeRow(row: Int, key: Int): Boolean {
-        when (key) {
-            KeyEvent.KEYCODE_DPAD_UP -> if (row > 0) spot = Spot.TimeRow(row - 1)
-            KeyEvent.KEYCODE_DPAD_DOWN -> if (row < TIMES_OFFERED) spot = Spot.TimeRow(row + 1)
-            KeyEvent.KEYCODE_DPAD_CENTER -> {
-                check(row == 0) { "the gate chose a time" }
-                spot = Spot.Chip(FINISH_BY)
-            }
-            KeyEvent.KEYCODE_BACK -> spot = Spot.Chip(FINISH_BY)
         }
         return false
     }

@@ -4,7 +4,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -29,7 +29,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -48,22 +47,30 @@ import androidx.compose.ui.semantics.collectionItemInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import dev.octave.tv.NoChasing
 import dev.octave.tv.home.captionLines
+import dev.octave.tv.home.pictureHeight
 import dev.octave.tv.moveToItem
 import dev.octave.tv.sample.SampleTitle
 import dev.octave.tv.sharedWords
 import dev.octave.tv.showsWhole
 import dev.octave.tv.ui.theme.OctaveTokens
 import dev.octave.tv.ui.theme.OctaveType
-import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.PICTURE_LIFT
 import dev.octave.tv.ui.theme.isLargeText
-import dev.octave.tv.ui.theme.liftedRingReach
+import dev.octave.tv.ui.theme.capTopBelow
 import dev.octave.tv.ui.theme.isReducedMotion
+import dev.octave.tv.ui.theme.liftedRingReach
 import dev.octave.tv.ui.theme.tvDp
 import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 
@@ -71,11 +78,21 @@ private const val LARGE_TEXT_COLUMNS = 2
 private const val GRID_READ_AFTER_LETTERS = 2f
 
 // The 1920 by 1080 canvas the design measures on.
-private const val CANVAS_HEIGHT = 1080
+internal const val CANVAS_WIDTH = 1920
+
+// The sort line is its pill's height, which the plate's room is measured over.
+internal val SORT_LINE_HEIGHT = SORT_PILL_HEIGHT.tvDp
 
 // The letters sit this far from the screen's edge, and the grid's controls end this far before them.
 private val INDEX_END = 104.tvDp
 private val INDEX_GAP = 32.tvDp
+
+// The room a card's caption takes under its picture at the default text size: `l` to the title's cap line, up to two
+// lines of the title, `s` to the year's cap line, and the year's line ending on its last baseline.
+internal val CAPTION_ROOM = (Tokens.sysSpaceL +
+    (2 * Tokens.sysTypeCardTitleFontSize * Tokens.sysTypeCardTitleLineHeight).roundToInt() +
+    Tokens.sysSpaceS +
+    (Tokens.sysTypeMetaFontSize * Tokens.sysTypeMetaLineHeight).roundToInt()).tvDp
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -83,7 +100,7 @@ internal fun GridScreen(grid: GridState, onOpen: (id: String, name: String) -> U
     val large = isLargeText()
     val reducedMotion = isReducedMotion()
     val columns = if (large) LARGE_TEXT_COLUMNS else Tokens.sysLayoutColumns
-    // Read inside the list's content, so that a list laid out at once after a filter has its new titles.
+    // Read inside the list's content, so that a list laid out at once after an order change has its new titles.
     val rows by remember(grid, columns) { derivedStateOf { grid.shown.chunked(columns) } }
     // At large text the controls are the list's first item, so that they can scroll away.
     val controlItems = if (large) 1 else 0
@@ -93,13 +110,6 @@ internal fun GridScreen(grid: GridState, onOpen: (id: String, name: String) -> U
         if (row == 0) return 0
         return row + controlItems
     }
-
-    // The plate heads the grid below large text, where the filters take its place above the grid instead; where nothing
-    // fits, the plate gives way and the filters head the grid at 115% and above.
-    val plated = !large
-    val fit = if (plated) plateFit(grid, columns, rows) else null
-    // A row comes to rest `m` under the plate's foot; under the filter line, a step's `l` above the first row.
-    val firstGap = if (fit != null || large) Tokens.sysSpaceM else Tokens.sysSpaceL
 
     val list = remember(grid, columns) { LazyListState(topItem(grid.place / columns)) }
     val scope = rememberCoroutineScope()
@@ -118,17 +128,9 @@ internal fun GridScreen(grid: GridState, onOpen: (id: String, name: String) -> U
             list.moveToItem(controlItems, reducedMotion)
         }
     }
-    // The clock moves on a minute at a time; with a time to finish by chosen, titles that no longer fit go.
-    LaunchedEffect(grid) {
-        while (true) {
-            val before = grid.shown
-            grid.tonight.tick()
-            if (grid.shown != before) grid.keepPlace(before)
-            delay(MINUTE_MILLIS - TonightClock.now() % MINUTE_MILLIS)
-        }
-    }
 
-    // The plate follows focus once it has rested: a held key passes titles without changing it.
+    // The plate follows focus once it has rested: a held key passes titles without changing it, and the screen takes
+    // the colour of the title it shows.
     val focused = grid.shown.getOrNull(grid.place)
     val tokens = OctaveTokens
     LaunchedEffect(focused) {
@@ -137,120 +139,161 @@ internal fun GridScreen(grid: GridState, onOpen: (id: String, name: String) -> U
         delay(tokens.sysMotionDurationDwell.toLong())
         grid.restOn(showing)
     }
-    val plateShown = plated && grid.shown.isNotEmpty() && !grid.atControls
 
     val label = stringResource(grid.collection.heading)
-    Row(Modifier.fillMaxSize()) {
-        Column(Modifier.weight(1f).padding(end = INDEX_GAP)) {
-            if (fit != null) {
-                GridHeader(grid, fit, plateShown)
-            } else if (!large) {
-                FilterLine(grid, Modifier.padding(start = Tokens.sysSpaceInsetX.tvDp))
-            }
-            CompositionLocalProvider(LocalBringIntoViewSpec provides NoChasing) {
-                LazyColumn(
-                    state = list,
-                    modifier = Modifier
-                        .weight(1f)
-                        .onPreviewKeyEvent {
-                            if (it.isVerticalPress()) scroller.catchUp()
-                            false
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val fit = rowFit(grid, rows, maxHeight, large)
+        // The room every row keeps above its pictures, so a lifted poster at the list's top draws its whole ring.
+        val ringRoom = fit.ringRoom
+        // At large text there is no plate: the sort line heads the grid, and scrolls away with the first row.
+        val plateRoom = if (large) {
+            0.dp
+        } else {
+            (maxHeight - Tokens.sysSpaceInsetY.tvDp - fit.ringRoom - fit.rowHeight).coerceAtLeast(0.dp)
+        }
+        Row(Modifier.fillMaxSize()) {
+            Column(Modifier.weight(1f).padding(end = INDEX_GAP)) {
+                if (!large) GridHeader(grid, plateRoom)
+                CompositionLocalProvider(LocalBringIntoViewSpec provides NoChasing) {
+                    LazyColumn(
+                        state = list,
+                        modifier = Modifier
+                            .weight(1f)
+                            .onPreviewKeyEvent {
+                                if (it.isVerticalPress()) scroller.catchUp()
+                                false
+                            }
+                            .semantics {
+                                contentDescription = label
+                                collectionInfo = CollectionInfo(rows.size, columns)
+                                // Read after the letters: a grid that keeps loading would leave them out of reach.
+                                traversalIndex = GRID_READ_AFTER_LETTERS
+                            },
+                        // Each row sits `l` under the one above; above the row at the list's top is the room a
+                        // lifted picture and its ring take, which the padding keeps at every scroll.
+                        contentPadding = PaddingValues(top = ringRoom, bottom = Tokens.sysSpaceInsetY.tvDp),
+                        verticalArrangement = Arrangement.spacedBy(Tokens.sysSpaceL.tvDp),
+                    ) {
+                        if (large) {
+                            item { FilterLine(grid, Modifier.padding(start = Tokens.sysSpaceInsetX.tvDp)) }
                         }
-                        .semantics {
-                            contentDescription = label
-                            collectionInfo = CollectionInfo(rows.size, columns)
-                            // Read after the letters: a grid that keeps loading would leave them out of reach.
-                            traversalIndex = GRID_READ_AFTER_LETTERS
-                        },
-                    // The gap above the first row, `m` under the plate; each row then sits `l` under the one above,
-                    // and a row brought to the list's top keeps that same gap through the scroll.
-                    contentPadding = PaddingValues(top = firstGap.tvDp, bottom = Tokens.sysSpaceInsetY.tvDp),
-                    verticalArrangement = Arrangement.spacedBy(Tokens.sysSpaceL.tvDp),
-                ) {
-                    if (large) {
-                        item { LargeTextControls(grid) }
+                                        gridRows(grid, { rows }, columns, list, controlItems, scroller, fit.posterWidth, onOpen)
+                        // Room for the last row to scroll up to where every focused row sits.
+                        item { Spacer(Modifier.fillParentMaxHeight()) }
                     }
-                    gridRows(grid, { rows }, columns, list, controlItems, scroller, fit?.posterWidth, onOpen)
-                    // Room for the last row to scroll up to where every focused row sits.
-                    item { Spacer(Modifier.fillParentMaxHeight()) }
                 }
             }
+            LetterIndex(grid, Modifier.indexPlacement(large))
         }
-        LetterIndex(grid, Modifier.indexPlacement(large))
     }
 }
 
-// What the plate and the grid take above the default text size, measured from the plate's words and the focused
-// row's captions. At the default size the plate is its picture's height and the posters keep their width. Nothing when
-// the row's captions pass the safe area even at three-quarter posters and three note lines: the plate gives way.
+// How one row of the grid is drawn: the poster width it takes and the room its pictures and captions take.
+private data class RowFit(val posterWidth: Int, val rowHeight: Dp, val ringRoom: Dp)
+
+// A card's caption as the row draws it.
+private data class RowCaption(val title: String, val meta: String)
+
+// The poster width and row height above the default text size: the largest of the even widths from the design's down to
+// three quarters that keeps the focused row's pictures and captions inside the safe foot under the plate. At the
+// default size the posters keep the design's width, and the row keeps room for a second line of its title.
 @Composable
-private fun plateFit(grid: GridState, columns: Int, rows: List<List<SampleTitle>>): GridFit? {
+private fun rowFit(grid: GridState, rows: List<List<SampleTitle>>, height: Dp, large: Boolean): RowFit {
     val density = LocalDensity.current
-    val measurer = rememberTextMeasurer(cacheSize = 128)
-    val resting = grid.resting
-    val captions = rows.getOrNull(grid.place / columns).orEmpty().map { title ->
-        Caption(
-            title = title.title,
-            meta = metaLine(title, grid.tonight),
-            metaStyle = metaStyle(title, grid.tonight),
-            metaLines = metaLines(grid.tonight),
-            hasPlace = title.place != null,
-        )
+    val full = if (large) Tokens.sysLargeTextCardPosterWidth else Tokens.sysSizePosterWidth
+    val measurer = rememberTextMeasurer(cacheSize = 64)
+    val lines = captionLines()
+    val captions = if (large) {
+        emptyList()
+    } else {
+        rows.getOrNull(grid.place / Tokens.sysLayoutColumns).orEmpty().map { RowCaption(it.title, metaLine(it)) }
     }
-    val words = PlateWords(
-        summary = summaryLine(grid),
-        title = resting?.title.orEmpty(),
-        facts = resting?.let { plateFacts(it, grid.tonight) }.orEmpty(),
-        note = resting?.note,
-    )
-    val cardCaptionLines = captionLines()
-    val plateMinHeight = with(density) { PLATE_HEIGHT.roundToPx() }
-    val safeFoot = with(density) { (CANVAS_HEIGHT - Tokens.sysSpaceInsetY).tvDp.roundToPx() }
-    return remember(captions, words, density.fontScale, density.density) {
+    val safeFoot = with(density) { (height - Tokens.sysSpaceInsetY.tvDp).roundToPx() }
+    val plateNeeds = with(density) {
+        SORT_LINE_HEIGHT.roundToPx() + plateWordsHeight(grid.resting, measurer, density)
+    }
+    val narrowest = full * 3 / 4
+    val poster = remember(captions, lines, safeFoot, plateNeeds, density.fontScale, full) {
+        if (large || density.fontScale <= 1f) return@remember full
+        (full downTo narrowest step 2).firstOrNull { candidate ->
+            plateNeeds + with(density) { ringRoomCanvas(candidate) } +
+                rowHeight(candidate, captions, lines, measurer, density) <= safeFoot
+        } ?: narrowest
+    }
+    val ring = with(density) { ringRoomCanvas(poster) }
+    val row = remember(poster, captions, lines, density.fontScale) {
+        if (large) return@remember 0
         if (density.fontScale <= 1f) {
-            GridFit(plateMinHeight, Tokens.sysSizePosterWidth, PLATE_NOTE_LINES)
+            // Room for the title's second line is kept whether or not this row needs it, so a row never moves.
+            with(density) { (pictureHeight(poster.tvDp, wide = false) + CAPTION_ROOM).roundToPx() }
         } else {
-            fitPlateAndGrid(
-                measurer = measurer,
-                density = density,
-                words = words,
-                captions = captions,
-                captionLines = cardCaptionLines,
-                plateMinHeight = plateMinHeight,
-                gapAboveGrid = Tokens.sysSpaceM,
-                safeFoot = safeFoot,
-            )
+            rowHeight(poster, captions, lines, measurer, density)
         }
     }
+    return RowFit(
+        posterWidth = poster,
+        rowHeight = with(density) { row.toDp() },
+        ringRoom = ring.tvDp,
+    )
 }
 
-// The plate above the grid, or the filter line while one of its controls has focus. The line stays composed and
-// readable while it is unseen, so that Up from the grid reaches it in the same step and a screen reader can reach the
-// filters whenever it can reach them with the plate away.
+// How far a lifted poster `posterWidth` wide and its ring reach above the row's pictures, in canvas pixels.
+private fun Density.ringRoomCanvas(posterWidth: Int): Int =
+    liftedRingReach(pictureHeight(posterWidth.tvDp, wide = false), PICTURE_LIFT)
+
+// A row's pictures and the tallest caption under them, in pixels.
+private fun rowHeight(
+    posterWidth: Int,
+    captions: List<RowCaption>,
+    lines: Int,
+    measurer: TextMeasurer,
+    density: Density,
+): Int {
+    val picture = with(density) { pictureHeight(posterWidth.tvDp, wide = false).roundToPx() }
+    val caption = captions.maxOfOrNull { captionHeight(it, posterWidth, lines, measurer, density) } ?: 0
+    return picture + caption
+}
+
+// A caption as a card draws it: `l` to the title's cap line, up to its lines of title, `s` to the year's, ending on the
+// year's last baseline.
+private fun captionHeight(caption: RowCaption, width: Int, lines: Int, measurer: TextMeasurer, density: Density): Int {
+    val bounds = Constraints(maxWidth = width)
+    val title = measurer.measure(caption.title, OctaveType.cardTitle, maxLines = lines, constraints = bounds)
+    val meta = measurer.measure(caption.meta, OctaveType.meta, constraints = bounds)
+    return boxHeight(density, Tokens.sysSpaceL.tvDp, OctaveType.cardTitle, title) +
+        boxHeight(density, Tokens.sysSpaceS.tvDp, OctaveType.meta, meta)
+}
+
+// The height of the plate's words, as the plate draws them: `xl` under the sort line's foot to the title's cap line,
+// with the facts ending on the title's baseline.
+private fun plateWordsHeight(resting: SampleTitle?, measurer: TextMeasurer, density: Density): Int {
+    if (resting == null) return 0
+    val titleStyle = OctaveType.hero
+    val measured = measurer.measure(resting.title, titleStyle, maxLines = 1)
+    val top = density.capTopBelow(PLATE_WORDS_GAP, titleStyle, measured.firstBaseline.roundToInt())
+    return top + measured.lastBaseline.roundToInt()
+}
+
+// A text's box as `capLineBelow` lays it out: `gap` over its cap line, ending on its last baseline.
+private fun boxHeight(density: Density, gap: Dp, style: TextStyle, text: androidx.compose.ui.text.TextLayoutResult): Int {
+    val top = density.capTopBelow(gap, style, text.firstBaseline.roundToInt())
+    return top + text.lastBaseline.roundToInt()
+}
+
+// The sort line, then the plate of the focused title under it.
 @Composable
-private fun GridHeader(grid: GridState, fit: GridFit, plateShown: Boolean) {
-    Box(Modifier.heightIn(min = fit.plateHeight.tvDp)) {
-        if (plateShown) grid.resting?.let { GridPlate(grid, it, fit.noteLines) }
-        val hidden = if (plateShown) {
-            Modifier.graphicsLayer { alpha = 0f }
-        } else {
-            Modifier
-        }
-        FilterLine(grid, hidden.padding(start = Tokens.sysSpaceInsetX.tvDp))
+private fun GridHeader(grid: GridState, height: Dp) {
+    Column(Modifier.height(height).fillMaxWidth()) {
+        FilterLine(grid)
+        grid.resting?.let { GridPlate(it) }
     }
 }
 
-// The letters run down the trailing edge from the filter line's top, beside the plate's picture, to the safe area's
-// foot; at large text they sit beside the grid from its top.
+// The letters run down the trailing edge from the sort line's top to the safe area's foot; at large text they sit
+// beside the grid from its top.
 private fun Modifier.indexPlacement(large: Boolean): Modifier {
     if (large) return padding(end = Tokens.sysSpaceInsetX.tvDp)
     return padding(end = INDEX_END, bottom = Tokens.sysSpaceInsetY.tvDp)
-}
-
-// At large text: the filter line, which scrolls away above the first title.
-@Composable
-private fun LargeTextControls(grid: GridState) {
-    FilterLine(grid, Modifier.padding(start = Tokens.sysSpaceInsetX.tvDp))
 }
 
 private fun LazyListScope.gridRows(
@@ -260,16 +303,13 @@ private fun LazyListScope.gridRows(
     list: LazyListState,
     controlItems: Int,
     scroller: RowScroller,
-    posterWidth: Int?,
+    posterWidth: Int,
     onOpen: (id: String, name: String) -> Unit,
 ) {
     val shown = rows()
-    if (shown.isEmpty()) {
-        item { NothingMatches(grid) }
-        return
-    }
-    // Each row is known by its titles, so that a row changed by a filter or an order is a new item, composed with its
-    // titles as soon as the list lays out, and its cards can take focus in the same step.
+    if (shown.isEmpty()) return
+    // Each row is known by its titles, so that a row changed by an order is a new item, composed with its titles as
+    // soon as the list lays out, and its cards can take focus in the same step.
     itemsIndexed(shown, key = { _, titles -> titles.joinToString("\n") { it.id } }) { rowIndex, titles ->
         // A row that peeks past the safe area shows its pictures only.
         // shortcut: a large-text row taller than the safe area would show no words at all. No title comes near
@@ -292,16 +332,6 @@ private fun LazyListScope.gridRows(
     }
 }
 
-// A filter that finds nothing says so; All, the way back to everything, has focus.
-@Composable
-private fun NothingMatches(grid: GridState) {
-    OctaveText(
-        sharedWords(SharedR.string.empty_filtered, "kind" to grid.collection.kind),
-        OctaveType.lead,
-        Modifier.padding(start = Tokens.sysSpaceInsetX.tvDp, top = Tokens.sysSpaceM.tvDp),
-    )
-}
-
 private fun KeyEvent.isVerticalPress(): Boolean = isPress(Key.DirectionUp) || isPress(Key.DirectionDown)
 
 private fun KeyEvent.isPress(pressed: Key): Boolean = type == KeyEventType.KeyDown && key == pressed
@@ -312,7 +342,7 @@ private fun GridRow(
     titles: List<SampleTitle>,
     rowIndex: Int,
     columns: Int,
-    posterWidth: Int?,
+    posterWidth: Int,
     showWords: () -> Boolean,
     onFocusRow: () -> Unit,
     onOpen: (id: String, name: String) -> Unit,
@@ -321,8 +351,7 @@ private fun GridRow(
     // The first poster's lifted ring reach: the row starts that far inside the safe area, so a lifted first
     // poster and its whole ring stay inside it. The reach is given back from the gaps between posters, spread
     // over them, so the row still ends at the grid's right edge.
-    val posterCanvas = if (large) Tokens.sysLargeTextCardPosterWidth else (posterWidth ?: Tokens.sysSizePosterWidth)
-    val reach = liftedRingReach(posterCanvas, PICTURE_LIFT)
+    val reach = liftedRingReach(posterWidth, PICTURE_LIFT)
     val gutter = Tokens.sysSpaceGutter - (reach + columns - 2) / (columns - 1)
     Row(
         Modifier
@@ -356,7 +385,7 @@ private fun RowScope.GridCard(
     column: Int,
     lastColumn: Int,
     columns: Int,
-    posterWidth: Int?,
+    posterWidth: Int,
     showWords: () -> Boolean,
     onFocusRow: () -> Unit,
     onSelect: () -> Unit,
@@ -365,9 +394,9 @@ private fun RowScope.GridCard(
     val modifier = Modifier
         .focusRequester(grid.cards.getValue(title.id))
         .onPreviewKeyEvent {
-            // Up from the first row reaches the quick filters, brought into view first.
+            // Up from the first row reaches the sort line, brought into view first.
             if (rowIndex != 0 || !it.isPress(Key.DirectionUp)) return@onPreviewKeyEvent false
-            grid.focusFilters()
+            grid.focusLine()
             true
         }
         .focusProperties {
@@ -382,9 +411,9 @@ private fun RowScope.GridCard(
         }
         .semantics { collectionItemInfo = CollectionItemInfo(rowIndex, 1, column, 1) }
     if (columns == LARGE_TEXT_COLUMNS) {
-        LargePosterCard(title, grid.tonight, showWords, onSelect, modifier.weight(1f))
+        LargePosterCard(title, showWords, onSelect, modifier.weight(1f))
     } else {
-        PosterCard(title, grid.tonight, posterWidth, showWords, onSelect, modifier)
+        PosterCard(title, posterWidth, showWords, onSelect, modifier)
     }
 }
 

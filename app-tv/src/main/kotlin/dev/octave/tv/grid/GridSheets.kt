@@ -39,12 +39,11 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import dev.octave.tv.R
-import dev.octave.tv.home.clockTime
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveTokens
+import androidx.compose.ui.text.font.FontWeight
 import dev.octave.tv.ui.theme.OctaveType
 import dev.octave.tv.ui.theme.endsOnBaseline
 import dev.octave.tv.ui.theme.focusRing
@@ -60,14 +59,11 @@ private val CHECK_SIZE = 30.tvDp
 // The subtle line along the sheet's open edge.
 private val EDGE = 2.tvDp
 
-// Times read as numbers that do not shift.
-private val timeLabel = OctaveType.label.copy(fontFeatureSettings = "ss05, tnum")
-
-// The grid's two side sheets, drawn over the whole screen. Both are always there, unseen and unfocusable while closed,
-// so that focus can move into one in the same step as it opens.
+// The grid's sheet of orders, drawn over the whole screen. It is always there, unseen and unfocusable while closed,
+// so that focus can move into it in the same step as it opens.
 @Composable
 internal fun GridSheets(grid: GridState) {
-    SideSheet(Sheet.Sort, stringResource(SharedR.string.action_sort_by), grid) { open ->
+    SideSheet(stringResource(SharedR.string.action_sort_by), grid) { open ->
         Sort.entries.forEach { order ->
             SheetRow(
                 label = stringResource(order.words),
@@ -78,37 +74,16 @@ internal fun GridSheets(grid: GridState) {
             ) { grid.chooseSort(order) }
         }
     }
-    SideSheet(Sheet.FinishBy, stringResource(R.string.finish_by_heading), grid) { open ->
-        val tonight = grid.tonight
-        SheetRow(
-            label = stringResource(R.string.finish_by_any_time),
-            chosen = tonight.finishBy == null,
-            requester = grid.finishRows.first(),
-            open = open,
-            grid = grid,
-        ) { grid.chooseFinishBy(null) }
-        tonight.times.forEachIndexed { index, time ->
-            SheetRow(
-                label = clockTime(time),
-                chosen = time == tonight.finishBy,
-                requester = grid.finishRows[index + 1],
-                open = open,
-                grid = grid,
-                style = timeLabel,
-            ) { grid.chooseFinishBy(time) }
-        }
-    }
 }
 
 // A sheet from the right over a scrim, fading in and out. Focus stays inside it while it is open.
 @Composable
 private fun SideSheet(
-    which: Sheet,
     heading: String,
     grid: GridState,
     rows: @Composable (open: () -> Boolean) -> Unit,
 ) {
-    val open = grid.sheet == which
+    val open = grid.sortOpen
     val tokens = OctaveTokens
     val duration = if (open) tokens.sysMotionDurationEnter else tokens.sysMotionDurationExit
     val easing = if (open) tokens.sysMotionEasingEnter else tokens.sysMotionEasingExit
@@ -139,7 +114,7 @@ private fun SideSheet(
                     val line = EDGE.toPx()
                     drawLine(colors.lineSubtle, Offset(line / 2, 0f), Offset(line / 2, size.height), line)
                 }
-                .focusProperties { onExit = { if (grid.sheet == which) cancelFocusChange() } }
+                .focusProperties { onExit = { if (grid.sortOpen) cancelFocusChange() } }
                 .focusGroup()
                 .verticalScroll(rememberScrollState())
                 .padding(
@@ -160,12 +135,13 @@ private fun SideSheet(
                     .semantics { heading() },
             )
             // Read as focus moves, not as last drawn, so a row can take focus as the sheet opens.
-            rows { grid.sheet == which }
+            rows { grid.sortOpen }
         }
     }
 }
 
-// A choice in a sheet: its words, and a rose check on the one in use. Focus is the ring round the whole row.
+// A choice in a sheet: its words, and on the one in use a check in the text tone, its words in SemiBold. Focus is the
+// ring round the whole row.
 @Composable
 private fun SheetRow(
     label: String,
@@ -173,7 +149,6 @@ private fun SheetRow(
     requester: FocusRequester,
     open: () -> Boolean,
     grid: GridState,
-    style: TextStyle = OctaveType.label,
     onClick: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -194,8 +169,9 @@ private fun SheetRow(
             .padding(horizontal = ROW_PADDING_X),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val style = if (chosen) OctaveType.label.copy(fontWeight = FontWeight.SemiBold) else OctaveType.label
         OctaveText(label, style, Modifier.weight(1f))
         // The check grows with the words beside it.
-        if (chosen) Icon(SharedR.drawable.ic_check, CHECK_SIZE * LocalDensity.current.fontScale, OctaveColors.textAccent)
+        if (chosen) Icon(SharedR.drawable.ic_check, CHECK_SIZE * LocalDensity.current.fontScale, OctaveColors.textPrimary)
     }
 }

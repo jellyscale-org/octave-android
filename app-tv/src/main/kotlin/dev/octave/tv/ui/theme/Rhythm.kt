@@ -32,6 +32,10 @@ fun Modifier.capLineBelow(gap: Dp, style: TextStyle): Modifier = layout { measur
 fun Density.capTopBelow(gap: Dp, style: TextStyle, firstBaseline: Int): Int =
     gap.roundToPx() + (style.fontSize.toPx() * CAP_HEIGHT).roundToInt() - firstBaseline
 
+// How far a line of words in this role sits from its cap line to its baseline, in pixels: two roles on one baseline
+// differ by the difference of these.
+fun Density.capHeight(style: TextStyle): Int = (style.fontSize.toPx() * CAP_HEIGHT).roundToInt()
+
 // Keeps words where their line box puts them, their box ending on their last baseline, so the gap under them is
 // measured as seen.
 fun Modifier.endsOnBaseline(): Modifier = layout { measurable, constraints ->
