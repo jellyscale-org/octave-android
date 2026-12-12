@@ -93,7 +93,9 @@ internal fun SettingRow(
     val shown = Modifier
         .fillMaxWidth()
         .drawnOnlyWhole()
-        .heightIn(min = Tokens.sysSizeControl.tvDp)
+        // At least Android's 48 dp touch target as drawn, so the bounds reported for the row are the bounds
+        // its ring is drawn round, never a taller target centred on a shorter row.
+        .heightIn(min = maxOf(Tokens.sysSizeControl.tvDp, 48.dp))
         .focusRequester(state.requester(key))
         .focusProperties { canFocus = focusable }
         .onFocusChanged { focused = it.isFocused }

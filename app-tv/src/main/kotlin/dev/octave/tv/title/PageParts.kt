@@ -172,9 +172,11 @@ internal fun PageSheet(
                 }
                 .focusProperties { onExit = { if (isOpen()) cancelFocusChange() } }
                 .focusGroup()
+                // The end takes the ring's reach past the safe edge, so a row filling the sheet keeps its whole
+                // ring inside the safe area.
                 .padding(
                     start = SHEET_START_PADDING,
-                    end = Tokens.sysSpaceInsetX.tvDp,
+                    end = Tokens.sysSpaceInsetX.tvDp + SHEET_RING_ROOM,
                     top = Tokens.sysSpaceInsetY.tvDp,
                     bottom = Tokens.sysSpaceInsetY.tvDp,
                 ),
