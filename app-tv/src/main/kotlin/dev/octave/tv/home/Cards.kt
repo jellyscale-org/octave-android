@@ -86,7 +86,8 @@ internal fun HomeCard(card: SampleCard, wide: Boolean, shrinkSteps: Int, focused
         CardPicture(card, wide, shown, focused) { captioned() && shrinkSteps == 0 }
         card.progress?.let { PlaceLine(it.watched, shown, Modifier.padding(top = Tokens.sysSpaceS.tvDp)) }
         val meta = if (card.progress != null) OctaveType.time else OctaveType.meta
-        CardCaption(card.title, metaLine(card), captioned, meta)
+        // A place's line names the episode and the time left; at the card's width that takes two lines whole.
+        CardCaption(card.title, metaLine(card), captioned, meta, metaLines = if (card.progress != null) 2 else 1)
     }
 }
 

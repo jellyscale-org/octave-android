@@ -81,6 +81,19 @@ internal fun Bitmap.assertNoWords(area: Rect) {
     assertEquals("words drawn in $area", 0, found)
 }
 
+// How many separate lines of words are drawn in an area, read row by row from the pixels.
+internal fun Bitmap.wordLines(area: Rect): Int {
+    val columns = area.left.roundToInt().coerceAtLeast(0) until area.right.roundToInt().coerceAtMost(width)
+    var lines = 0
+    var inLine = false
+    for (y in area.top.roundToInt().coerceAtLeast(0) until area.bottom.roundToInt().coerceAtMost(height)) {
+        val drawn = inkColors.any { color -> columns.any { x -> getPixel(x, y) == color.toArgb() } }
+        if (drawn && !inLine) lines++
+        inLine = drawn
+    }
+    return lines
+}
+
 // The ring is drawn outside the focused card's picture, which starts at the card's top left corner:
 // 6 px out is the middle of the ring on the top and both sides. A large card is wider than its picture, which is
 // as wide as `pictureWidth`, or else as the picture the card draws.
