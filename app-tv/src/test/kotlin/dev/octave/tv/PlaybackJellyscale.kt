@@ -57,6 +57,9 @@ internal class PlaybackJellyscale : Dispatcher() {
     // While set, Play waits for it before answering.
     @Volatile var playWaitsFor: CountDownLatch? = null
 
+    // The delivery each started playback names.
+    @Volatile var delivery = "file"
+
     // What Continue watching holds. Empty, so Home opens on Recently added where the tests start.
     @Volatile var continues = """{"entries":[],"next":null}"""
 
@@ -99,7 +102,7 @@ internal class PlaybackJellyscale : Dispatcher() {
         val number = playbacks.incrementAndGet()
         val startMs = asked.json.optLong("startMs", SERVER_PLACE_MS)
         val titleId = asked.json.getString("titleId")
-        return """{"audio":[],"chosen":null,"delivery":"file","endsAfterSilenceMs":120000,"fileStartMs":0,""" +
+        return """{"audio":[],"chosen":null,"delivery":"$delivery","endsAfterSilenceMs":120000,"fileStartMs":0,""" +
             """"how":{"as":"as-it-is","container":{"sent":"as-it-is"},"picture":{"codec":"h264","hdr":"sdr",""" +
             """"height":1080,"sent":"as-it-is","shown":"sdr","width":1920},"sound":{"sent":"as-it-is"},"why":[]},""" +
             """"id":"${playbackId(number)}","lengthMs":5712000,"link":"${linkPath(number)}",""" +

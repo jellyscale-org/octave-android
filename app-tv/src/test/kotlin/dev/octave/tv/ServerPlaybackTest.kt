@@ -308,6 +308,25 @@ class ServerPlaybackTest {
         compose.waitForFocus("Play")
     }
 
+    // A delivery this release does not know: the general words with Back, no claim about this device, and the
+    // playback ended on the server.
+    @Test
+    fun anUnknownDeliveryShowsTheGeneralWordsWithBackAndEndsThePlayback() {
+        jellyscale.delivery = "dash"
+        openTheFilm()
+        compose.press(KEYCODE_DPAD_CENTER)
+
+        compose.waitForFocus("Back")
+        compose.onNode(hasText(SERVER_COULDNT)).assertIsDisplayed()
+        assertFalse(compose.hasWords("This device couldn’t play this film."))
+        assertTrue(players.isEmpty())
+        compose.waitUntil(TIMEOUT) { jellyscale.ends.size == 1 }
+        assertEquals("$PLAYBACKS/${jellyscale.playbackId(1)}", jellyscale.ends.single().path)
+
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitForFocus("Play")
+    }
+
     @Test
     fun tryAgainAfterARefusalToRetryAsksAgain() {
         jellyscale.play = { answer(409, """{"action":"retry","reason":"not-ready","service":"jellyscale"}""") }
