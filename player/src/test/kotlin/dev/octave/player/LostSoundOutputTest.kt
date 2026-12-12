@@ -1,0 +1,106 @@
+package dev.octave.player
+
+import android.media.AudioTrack
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
+import okhttp3.OkHttpClient
+import okio.Buffer
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import java.nio.ByteBuffer
+
+/**
+ * A TV that changes its picture mode, as for Dolby Vision or the film's frame rate, can drop and restore its HDMI
+ * sound several times within a second. Each drop kills the sound output the player writes to.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], shadows = [DyingAudioTrack::class])
+class LostSoundOutputTest {
+    private val server = MockWebServer()
+    private val seen = mutableListOf<PlayerState>()
+    private lateinit var player: VideoPlayer
+
+    @Before
+    fun start() {
+        DyingAudioTrack.reset()
+        server.dispatcher = object : Dispatcher() {
+            private val film = wav(seconds = 4)
+
+            override fun dispatch(request: RecordedRequest) = MockResponse.Builder().body(Buffer().write(film)).build()
+        }
+        server.start()
+        player = VideoPlayer(RuntimeEnvironment.getApplication(), OkHttpClient())
+        player.setListener { seen += it }
+    }
+
+    @After
+    fun stop() {
+        player.release()
+        server.close()
+        DyingAudioTrack.reset()
+    }
+
+    @Test
+    fun keepsPlayingWhenTheSoundOutputDropsSeveralTimesInARow() {
+        DyingAudioTrack.deaths = 3
+        play()
+        waitUntil(player) { player.state.phase == PlayerPhase.ENDED || player.state.phase == PlayerPhase.FAILED }
+
+        assertNull(player.state.failure)
+        assertEquals(PlayerPhase.ENDED, player.state.phase)
+        assertTrue(seen.none { it.phase == PlayerPhase.FAILED })
+        assertEquals(0, DyingAudioTrack.deaths)
+    }
+
+    @Test
+    fun failsWithTheSoundOutputWhenItNeverComesBack() {
+        DyingAudioTrack.deaths = Int.MAX_VALUE
+        play()
+        waitUntil(player) { player.state.phase == PlayerPhase.FAILED }
+
+        assertEquals(PlayerFailure.AUDIO_OUTPUT_FAILED, player.state.failure)
+    }
+
+    private fun play() = player.load(Media(server.url("/media/film.wav").toString()))
+}
+
+/** A sound output that takes the first write, then dies, as on an HDMI drop, on the next [deaths] writes. */
+@Implements(AudioTrack::class)
+class DyingAudioTrack : PacedAudioTrack() {
+    @Implementation
+    override fun native_write_native_bytes(buffer: ByteBuffer, position: Int, sizeInBytes: Int, format: Int, blocking: Boolean): Int {
+        val dies = healthyWrites == 0 && deaths > 0
+        if (!dies) {
+            healthyWrites = (healthyWrites - 1).coerceAtLeast(0)
+            return super.native_write_native_bytes(buffer, position, sizeInBytes, format, blocking)
+        }
+        deaths--
+        return AudioTrack.ERROR_DEAD_OBJECT
+    }
+
+    companion object {
+        // Written to only from the player's playback thread.
+        @Volatile
+        var deaths = 0
+
+        @Volatile
+        private var healthyWrites = 1
+
+        fun reset() {
+            deaths = 0
+            healthyWrites = 1
+        }
+    }
+}

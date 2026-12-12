@@ -64,6 +64,11 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
     private val renderers = SurroundRenderers(context, decoders, ::onSoundOutputChanged)
     private val facts = PlayingFacts(decoders, screen, ::publish, ::onSoundStarts, ::onSoundPlays)
     private val frameRate = FrameRate()
+    private val soundRestarts = SoundRestarts()
+
+    // The film's frame rate, kept while Media3 turns the picture off for a moment to recover or prepare again: a TV
+    // changing mode can drop its HDMI sound, which would kill the sound output once more.
+    private var filmFps: Float? = null
 
     // The sound is off for a moment so that it starts again with a fresh choice of output.
     private var reopeningSound = false
@@ -147,8 +152,10 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
     override fun load(media: Media) {
         failure = null
         firstFrameShown = false
+        soundRestarts.refill()
         facts.reset()
         frameRate.clear()
+        filmFps = null
         reopeningSound = false
         endSwitch()
         switchFailed = false
@@ -233,7 +240,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
 
     override fun onPlayerError(error: PlaybackException) {
         val fallback = beforeSwitch
-        if (!switchPending || fallback == null) return fail(failureFor(error.errorCode))
+        if (!switchPending || fallback == null) return failOrRestart(error.errorCode)
         // The change broke playback: put back what played before it, where it was, and nothing asked for meanwhile.
         audioId = fallback.audioId
         subtitleChoice = fallback.subtitles
@@ -250,6 +257,13 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
     }
 
     override fun onEvents(player: Player, events: Player.Events) = publish()
+
+    // A sound output that died, as when the TV drops its HDMI sound, is opened again where playback stands.
+    private fun failOrRestart(errorCode: Int) {
+        if (!soundRestarts.take(errorCode)) return fail(failureFor(errorCode))
+        player.prepare()
+        publish()
+    }
 
     private fun applyChoices() {
         player.trackSelectionParameters = player.trackSelectionParameters.choosing(player.currentTracks, audioId, subtitleChoice, reopeningSound)
@@ -373,13 +387,15 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
     }
 
     private fun onSoundPlays() {
+        soundRestarts.refill()
         if (switchApplied) finishSwitch()
         publish()
     }
 
     private fun syncFrameRate() {
+        player.videoFormat?.frameRate?.takeIf { it > 0f }?.let { filmFps = it }
         val onScreen = failure == null && player.playbackState in setOf(Player.STATE_BUFFERING, Player.STATE_READY)
-        frameRate.request(frameRateToAsk(player.videoFormat?.frameRate, onScreen))
+        frameRate.request(frameRateToAsk(filmFps, onScreen))
     }
 
     // Playing into a chapter changes nothing else, so the player has to be asked to say when it gets there.

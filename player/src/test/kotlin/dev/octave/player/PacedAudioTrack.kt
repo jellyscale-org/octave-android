@@ -13,7 +13,7 @@ import org.robolectric.shadows.ShadowAudioTrack
  * never ends. This one plays sound only as fast as the test moves the clock, and only while playing.
  */
 @Implements(AudioTrack::class)
-class PacedAudioTrack : ShadowAudioTrack() {
+open class PacedAudioTrack : ShadowAudioTrack() {
     @RealObject
     private lateinit var track: AudioTrack
 

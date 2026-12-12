@@ -8,9 +8,11 @@ import android.net.Uri
 import android.view.Display
 import android.view.Surface
 import android.view.SurfaceView
+import android.view.WindowManager
 import androidx.media3.common.MimeTypes
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -38,7 +40,8 @@ private const val TV_4K_23_976 = 4
 
 /**
  * A 1080p TV on Android 11, where the window's display mode is the only way to a switch that is not seamless.
- * `film-23.976.mp4` is two seconds of red H.264 at 24000/1001 frames a second, made with ffmpeg.
+ * `film-23.976.mp4` is two seconds of red H.264 at 24000/1001 frames a second, made with ffmpeg;
+ * `film-sound-23.976.mkv` is the same picture with two seconds of silent 8 kHz PCM sound.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [30], qualifiers = "w1920dp-h1080dp-land-mdpi")
@@ -46,7 +49,7 @@ class FrameRateTest {
     @get:Rule
     val folder = TemporaryFolder()
 
-    private lateinit var activity: Activity
+    private lateinit var activity: ModeWatching
     private lateinit var view: SurfaceView
     private val frameRate = FrameRate()
 
@@ -60,7 +63,7 @@ class FrameRateTest {
             mode(TV_23_976, 1920, 1080, FILM_RATE),
             mode(TV_4K_23_976, 3840, 2160, FILM_RATE),
         )
-        activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        activity = Robolectric.buildActivity(ModeWatching::class.java).setup().get()
         view = SurfaceView(activity)
         activity.setContentView(view)
     }
@@ -152,6 +155,25 @@ class FrameRateTest {
         player.release()
     }
 
+    // Each change of mode blanks the TV, and can drop its HDMI sound, which kills the player's sound output.
+    @Test
+    @Config(shadows = [DyingAudioTrack::class])
+    fun aFilmKeepsItsRateWhileItsDeadSoundOutputIsOpenedAgain() {
+        DyingAudioTrack.reset()
+        DyingAudioTrack.deaths = 3
+        addVideoDecoder()
+        val player = VideoPlayer(activity, okhttp3.OkHttpClient())
+        player.show(view)
+        player.load(Media(film("film-sound-23.976.mkv")))
+
+        waitUntil(player) { player.state.phase == PlayerPhase.ENDED || player.state.phase == PlayerPhase.FAILED }
+        player.release()
+        DyingAudioTrack.reset()
+
+        assertNull(player.state.failure)
+        assertEquals("once to the film's rate, and back at the end", listOf(TV_23_976, NO_MODE), activity.modes.dropWhile { it == NO_MODE })
+    }
+
     private fun chosenMode() = activity.window.attributes.preferredDisplayModeId
 
     private fun mode(id: Int, width: Int, height: Int, rate: Float): Display.Mode =
@@ -173,6 +195,16 @@ class FrameRateTest {
             .build()
         ShadowMediaCodecList.addCodec(MediaCodecInfoBuilder.newBuilder().setName(VIDEO_DECODER).setCapabilities(capabilities).build())
         ShadowMediaCodec.addDecoder(VIDEO_DECODER, ShadowMediaCodec.CodecConfig(64 * 1024, 64 * 64 * 3 / 2, BlankPicture))
+    }
+}
+
+/** Remembers every display mode its window asked for, in order. */
+class ModeWatching : Activity() {
+    val modes = mutableListOf<Int>()
+
+    override fun onWindowAttributesChanged(params: WindowManager.LayoutParams) {
+        super.onWindowAttributesChanged(params)
+        if (modes.lastOrNull() != params.preferredDisplayModeId) modes += params.preferredDisplayModeId
     }
 }
 
