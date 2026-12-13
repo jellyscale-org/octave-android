@@ -1,6 +1,28 @@
 package dev.octave.tv.title
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
+import dev.octave.tv.sharedWords
+import dev.octave.tv.ui.theme.BUTTON_LIFT
+import dev.octave.tv.ui.theme.OctaveColors
+import dev.octave.tv.ui.theme.focusLift
+import dev.octave.tv.ui.theme.focusRing
+import dev.octave.design.R as SharedR
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -29,13 +51,42 @@ private val pageInsets = Modifier
         bottom = Tokens.sysSpaceInsetY.tvDp,
     )
 
-// Loading: the title from the card at once, then the picture's place in the placeholder tone.
+// Play's place while a page loads, in canvas pixels, as the loading board draws it.
+private const val PLAY_PLACE_WIDTH = 430
+private const val PLAY_PLACE_HEIGHT = 88
+
+// Loading: the title from the card and Play's place at once, then the picture's place in the placeholder tone.
 @Composable
 internal fun LoadingTitle(state: LoadingPage) {
     Column(pageInsets, verticalArrangement = Arrangement.spacedBy(Tokens.sysSpaceL.tvDp)) {
         PageTitle(state.name, width = null)
+        PlayPlace(state.play)
         Placeholders(rows = 1, width = PICTURE_WIDTH.tvDp, height = (PICTURE_WIDTH * 9 / 16).tvDp)
     }
+}
+
+// Focused with the ring and the lift, as Play will be, and doing nothing until the page is ready.
+@Composable
+private fun PlayPlace(requester: FocusRequester) {
+    var focused by remember { mutableStateOf(false) }
+    val name = "${stringResource(SharedR.string.action_play)}, ${sharedWords(SharedR.string.state_loading)}"
+    val corner = (PLAY_PLACE_HEIGHT / 2).tvDp
+    Box(
+        Modifier
+            // Play's own room for its lifted ring, so it stands where Play will.
+            .liftRoom()
+            .size(PLAY_PLACE_WIDTH.tvDp, PLAY_PLACE_HEIGHT.tvDp)
+            .focusRequester(requester)
+            .onFocusChanged { focused = it.isFocused }
+            .semantics {
+                contentDescription = name
+                disabled()
+            }
+            .focusable()
+            .focusLift(focused, BUTTON_LIFT)
+            .focusRing(focused, OctaveColors.focusRing, corner = corner)
+            .background(OctaveColors.placeholder, CircleShape),
+    )
 }
 
 // A refusal as a screen, its button following the refusal's action: Try again asks again; OK and

@@ -27,6 +27,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.ComposeView
@@ -74,6 +75,7 @@ import dev.octave.tv.ui.theme.tvDp
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 
@@ -163,6 +165,7 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
     val messageButton = remember { FocusRequester() }
     val rail = remember { RailState() }
     val gate = LocalKeyGate.current
+    val openGate = rememberOpenGate()
     // The playback settings, kept on this device; the defaults until they are read.
     val context = LocalContext.current
     val playback = remember(context) { PlaybackSettings.of(context) }
@@ -315,29 +318,36 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
     var railHolds by remember { mutableStateOf(false) }
     var rightWaiting by remember { mutableStateOf(false) }
 
-    // Right from the rail, to what the screen or the page had focused last. It waits for the chosen screen: moving
-    // before then would enter the one before, and change its place.
-    fun goRight() {
+    // The screen's or the page's last focus. While titles load, or where there are none, focus stays on the rail.
+    fun focusScreen() {
         val shownPage = page
         if (shownPage != null) {
             if (composed.get() === shownPage) shownPage.focusLast()
-            return
-        }
-        if (!isComposed(tab)) {
-            rightWaiting = true
             return
         }
         if (tab == Tab.Home && home != null) {
             home.focusTopRow()
             return
         }
-        gridOn(tab)?.let {
-            it.focusLast()
+        gridOn(tab)?.focusLast()
+    }
+
+    // Right from the rail, to what the screen or the page had focused last. It waits for the chosen screen: moving
+    // before then would enter the one before, and change its place.
+    fun goRight() {
+        if (page == null && !isComposed(tab)) {
+            rightWaiting = true
             return
         }
-        // Right reaches a refusal's button; while titles load, or where there are none, focus stays on the rail.
-        if (listOn(tab) is Loaded.Problem) messageButton.requestFocus()
+        focusScreen()
+        // The next presses wait a frame, so a Back right after Right is judged where focus landed.
+        gate.close()
+        scope.launch {
+            withFrameNanos {}
+            openGate()
+        }
     }
+
 
     // Choosing a tab closes a page over it and opens the screen, with focus kept on the tab's button, now current.
     fun choose(selected: Tab) {
@@ -353,9 +363,13 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
         rightWaiting = false
         railHolds = true
         tab = Tab.Home
-        rail.focus(Tab.Home)
+        // From a screen that hides the rail, Home's button takes focus once the rail is drawn again.
+        if (rail.hasFocus) rail.focus(Tab.Home)
         return true
     }
+
+    // A screen whose titles couldn't load at all is a whole-screen error: the rail is hidden.
+    fun showsWholeScreenError(): Boolean = screenOn(tab) is Loaded.Problem
 
     // Whether a screen takes focus as it is drawn: from a page or the player, where Right was pressed before it was
     // drawn, or where its titles arrive while the viewer waits on its button; never otherwise after it was chosen,
@@ -387,9 +401,12 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
         stays = { playerBack() || settingsBack() || pageBack() || gridOn(tab)?.back() == true },
         leavesRail = { closeSettings() || closeShownPage() || backToHome() },
     ) {
+        // A whole-screen error has no Back of its own: Back opens Home, and from Home's leaves Octave.
+        if (showsWholeScreenError()) return@BackToRail backToHome()
         // A ring kept on a card while the page glides is let go, so the rail's is the only one.
         if (tab == Tab.Home) home?.releaseRing()
         rail.focus(tab)
+        true
     }
 
     val shownGrid = gridOn(tab)
@@ -412,7 +429,9 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
             }
             // The rail on every screen but the player's, the current tab marked.
             val shownRail: @Composable () -> Unit = {
-                Rail(rail, current = tab, onSelect = ::choose, onAccount = ::openSettings, onRight = ::goRight)
+                // Settings, opened from the account button, has no current button.
+                val current = tab.takeIf { !settingsOpen }
+                Rail(rail, current = current, onSelect = ::choose, onAccount = ::openSettings, onRight = ::goRight)
             }
             if (shownPage != null) {
                 val pageRail = PageRail(hasFocus = { rail.hasFocus }, enter = { rail.focus(tab) }, draw = shownRail)
@@ -440,7 +459,7 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
                             )
                         }
                     }
-                    shownRail()
+                    if (!showsWholeScreenError()) shownRail()
                 }
                 // The grid's sort menu lies over the whole screen, the rail included; nothing drawn for one grid is
                 // carried over to the other.

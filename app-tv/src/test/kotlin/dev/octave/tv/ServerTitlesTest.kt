@@ -220,3 +220,8 @@ internal fun AndroidComposeTestRule<*, *>.focusedNameOrNull(): String? = runCatc
 
 internal fun AndroidComposeTestRule<*, *>.waitForFocus(name: String, timeout: Long = TIMEOUT) =
     waitUntil(timeout) { focusedNameOrNull()?.startsWith(name) == true }
+
+// A title's page ready, its Play focused: not the place Play keeps while the page loads.
+internal fun AndroidComposeTestRule<*, *>.waitForPagePlay(timeout: Long = TIMEOUT) = waitUntil(timeout) {
+    focusedNameOrNull()?.let { it.startsWith("Play") && !it.startsWith("Play, Loading") } == true
+}

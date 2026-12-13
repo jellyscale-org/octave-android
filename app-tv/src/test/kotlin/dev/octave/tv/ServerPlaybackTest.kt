@@ -235,7 +235,7 @@ class ServerPlaybackTest {
         assertTrue(last.json.getBoolean("paused"))
         assertEquals(SERVER_PLACE_MS + 3_000, last.json.getLong("positionMs"))
         assertEquals("$PLAYBACKS/${jellyscale.playbackId(1)}", end.path)
-        compose.waitForFocus("Play")
+        compose.waitForPagePlay()
     }
 
     // The end of the film is reported, so the server marks it played, before the playback ends.
@@ -252,7 +252,7 @@ class ServerPlaybackTest {
         val (last, end) = jellyscale.requests.takeLast(2)
         assertEquals(FILM_LENGTH_MS, last.json.getLong("positionMs"))
         assertEquals("DELETE", end.method)
-        compose.waitForFocus("Play")
+        compose.waitForPagePlay()
     }
 
     // Home or the screen going off pauses and reports; back in front the film waits paused, and the server hears
@@ -350,7 +350,7 @@ class ServerPlaybackTest {
         // The first Back hides the bar that says where the film resumed; the second leaves.
         compose.press(KEYCODE_BACK)
         compose.press(KEYCODE_BACK)
-        compose.waitForFocus("Play")
+        compose.waitForPagePlay()
         release.countDown()
         reportsSent()
 
@@ -541,7 +541,7 @@ class ServerPlaybackTest {
         assertTrue(players.isEmpty())
 
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitForFocus("Play")
+        compose.waitForPagePlay()
     }
 
     // A delivery this release does not know: the general words with Back, no claim about this device, and the
@@ -560,7 +560,7 @@ class ServerPlaybackTest {
         assertEquals("$PLAYBACKS/${jellyscale.playbackId(1)}", jellyscale.ends.single().path)
 
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitForFocus("Play")
+        compose.waitForPagePlay()
     }
 
     @Test
@@ -614,7 +614,7 @@ class ServerPlaybackTest {
         compose.openShows()
         compose.waitForCard("The Harbour")
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitForFocus("Play")
+        compose.waitForPagePlay()
         compose.press(KEYCODE_DPAD_CENTER)
 
         compose.waitUntil(TIMEOUT) { players.isNotEmpty() }
@@ -623,7 +623,7 @@ class ServerPlaybackTest {
 
     private fun openTheFilm() {
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitForFocus("Play")
+        compose.waitForPagePlay()
     }
 
     private fun playTheFilm() {

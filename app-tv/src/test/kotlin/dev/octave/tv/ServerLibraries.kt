@@ -58,6 +58,14 @@ internal class SlowListsApp : Application(), LibraryOwner {
     }
 }
 
+// The server refuses Shows' whole list, and answers everything else, Recently added's few newest shows included.
+internal class RefusesShowsApp : Application(), LibraryOwner {
+    override val library = libraryOf { path, query ->
+        val wholeList = path.startsWith("/api/v1/shows") && "limit" !in query
+        if (wholeList) ServerAnswer.Answer(503, UNAVAILABLE) else examples.get(path, query)
+    }
+}
+
 // A library with no films and no shows yet.
 internal class EmptyApp : Application(), LibraryOwner {
     override val library = libraryOf { path, _ ->

@@ -86,10 +86,8 @@ internal fun TitlePage(state: TitlePageState, onRetry: () -> Unit, onBack: () ->
                 LoadingTitle(state)
                 rail.draw()
             }
-            is MessagePage -> {
-                MessageTitle(state, onRetry, onBack)
-                rail.draw()
-            }
+            // A page that couldn't load is a whole-screen error: the rail is hidden, and Back does what OK does.
+            is MessagePage -> MessageTitle(state, onRetry, onBack)
         }
     }
 }
