@@ -346,7 +346,7 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
     val shownPage = page
     val ended = signInEnded != null && (playbackSignedOut || hasSignInEnded(lists, shownPage))
     if (ended) LaunchedEffect(Unit) { signInEnded?.invoke() }
-    OpenGateOnReturn(shownPage)
+    OpenGateOnReturn(playing ?: shownPage)
     BackOnTheAccountButton(settingsClosed, topBar) { settingsClosed = false }
     val shownFilm = playing
     Box(Modifier.fillMaxSize().background(OctaveColors.ground)) {
