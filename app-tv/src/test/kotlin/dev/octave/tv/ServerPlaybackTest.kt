@@ -111,6 +111,8 @@ class ServerPlaybackTest {
         compose.runOnUiThread { player.showFirstFrame() }
         compose.waitForIdle()
         assertTrue(player.state.isPlaying)
+        // The ticks taken while the film was held are sent before the test's clock jumps, as a real one never does.
+        reportsSent()
         moveOn(10_000)
         compose.waitUntil(TIMEOUT) { jellyscale.reports.size == 2 }
         assertFalse(jellyscale.reports.last().json.getBoolean("paused"))
