@@ -11,8 +11,10 @@
         tools:node="remove" />
 
     <application
+        android:banner="@drawable/banner"
+        android:icon="@drawable/banner"
         android:label="Octave lab"
-        tools:replace="android:label">
+        tools:replace="android:banner,android:icon,android:label">
         <activity
             android:name="dev.octave.tv.MainActivity"
             tools:node="remove" />
