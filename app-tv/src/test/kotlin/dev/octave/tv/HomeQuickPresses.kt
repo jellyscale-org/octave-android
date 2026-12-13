@@ -69,12 +69,8 @@ internal class ExpectedHome {
             KEYCODE_DPAD_RIGHT -> sideways(1)
             KEYCODE_DPAD_UP -> up()
             KEYCODE_DPAD_DOWN -> down()
-            // Back goes to the rail, on Home's button, from which Right returns to Resume.
-            KEYCODE_BACK -> {
-                railButton = 0
-                row = LEAD
-                onDetails = false
-            }
+            // Back goes to the rail, on Home's button, the page where it was; Right returns there.
+            KEYCODE_BACK -> railButton = 0
         }
     }
 

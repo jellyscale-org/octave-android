@@ -184,13 +184,13 @@ internal class HomeOracle {
         if (maySelectInRows()) add(KeyEvent.KEYCODE_DPAD_CENTER)
     }
 
-    // Back on the rail leaves Octave, which ends the run, unless it closes a page.
+    // Back on the rail on Home leaves Octave, which ends the run, unless it closes a page.
     private fun railKeys(button: Int) = buildList {
         if (button > 0) add(KeyEvent.KEYCODE_DPAD_UP)
         if (button < ACCOUNT) add(KeyEvent.KEYCODE_DPAD_DOWN)
         add(KeyEvent.KEYCODE_DPAD_RIGHT)
         add(KeyEvent.KEYCODE_DPAD_CENTER)
-        if (page != null) add(KeyEvent.KEYCODE_BACK)
+        if (page != null || currentTab != HOME) add(KeyEvent.KEYCODE_BACK)
     }
 
     val expected: Expected
@@ -310,23 +310,20 @@ internal class HomeOracle {
         row -= 1
     }
 
-    // Back from Home's lead or rows: Home shows its top again, with Resume where Right returns.
+    // Back from Home's lead or rows: the page stays where it is, and Right returns there.
     private fun backToRail() {
-        onLead = true
-        onDetails = false
-        row = 0
         railButton = HOME
     }
 
     // Up and Down along the rail, stopping at its ends; Right back to where the screen or page had focus; Back
-    // closes a page, back to what opened it.
+    // closes a page, back to what opened it, or on Films or Shows opens Home on its button.
     private fun pressOnRail(button: Int, key: Int) {
         when (key) {
             KeyEvent.KEYCODE_DPAD_UP -> railButton = (button - 1).coerceAtLeast(0)
             KeyEvent.KEYCODE_DPAD_DOWN -> railButton = (button + 1).coerceAtMost(ACCOUNT)
             KeyEvent.KEYCODE_DPAD_RIGHT -> backToScreen()
             KeyEvent.KEYCODE_DPAD_CENTER -> select(button)
-            KeyEvent.KEYCODE_BACK -> closePageFromRail()
+            KeyEvent.KEYCODE_BACK -> backFromRail()
         }
     }
 
@@ -335,11 +332,17 @@ internal class HomeOracle {
         if (page == null) grid?.enterFromRail()
     }
 
-    // Back on the rail leaves Octave, which ends the run: the gate never sends it without a page to close.
-    private fun closePageFromRail() {
-        checkNotNull(page) { "the gate pressed Back on the rail" }
-        page = null
-        railButton = null
+    // Back on the rail on Home leaves Octave, which ends the run: the gate never sends it there without a page to
+    // close.
+    private fun backFromRail() {
+        if (page != null) {
+            page = null
+            railButton = null
+            return
+        }
+        check(currentTab != HOME) { "the gate pressed Back on Home's rail" }
+        currentTab = HOME
+        railButton = HOME
     }
 
     // Back from Settings' groups closes the panel, on the account button.
@@ -349,7 +352,7 @@ internal class HomeOracle {
     }
 
     // The account button opens Settings on its first group. A screen's button closes any page and opens the screen,
-    // which takes focus: a grid on the card the viewer left, and Home afresh, on its lead.
+    // which takes focus where the viewer left it: a grid on its card, Home on its button or card.
     private fun select(button: Int) {
         if (button == ACCOUNT) {
             settings = SettingsOracle()
@@ -358,14 +361,7 @@ internal class HomeOracle {
         railButton = null
         page = null
         currentTab = button
-        grid?.let {
-            it.open()
-            return
-        }
-        columns.fill(0)
-        row = 0
-        onLead = true
-        onDetails = false
+        grid?.open()
     }
 
     companion object {

@@ -73,6 +73,9 @@ private const val RING_REACH = 4
 // Pixels in a line's exact colour: fewer than even a year draws.
 private const val LINE_LEAST = 30
 
+// How many steps a failure reports, enough to find the screen they started on.
+private const val HISTORY = 30
+
 // The rail's round buttons: 64 canvas pixels, 32 dp, across.
 private const val RAIL_BUTTON = 32
 
@@ -122,7 +125,7 @@ class FocusTest {
             val scripted = taps < TOUR_TAPS && tour.isNotEmpty()
             val step = if (scripted) tour.removeFirst() else randomStep(random, oracle)
             history.addLast(describe(step))
-            if (history.size > 12) history.removeFirst()
+            if (history.size > HISTORY) history.removeFirst()
 
             val context = { "seed $seed, tap $taps of $PRESSES\nlast steps: ${history.joinToString()}" }
             perform(step, context)
@@ -194,8 +197,10 @@ class FocusTest {
             add(Step.Tap(KEYCODE_DPAD_LEFT))
             add(Step.Tap(KEYCODE_DPAD_DOWN))
         }
+        // Back to the rail with the page where it is, and Right back to the card.
         addAll(taps(KEYCODE_DPAD_UP, KEYCODE_DPAD_DOWN, KEYCODE_BACK, KEYCODE_DPAD_RIGHT))
-        // Left from Resume to the rail, along it past both ends, the account button, Settings, and Right back to Home.
+        // Left from the row's first card to the rail, along it past both ends, the account button, Settings, and
+        // Right back to Home.
         add(Step.Tap(KEYCODE_DPAD_LEFT))
         add(Step.Hold(KEYCODE_DPAD_DOWN, HomeOracle.RAIL_SIZE + 1))
         add(Step.Hold(KEYCODE_DPAD_UP, HomeOracle.RAIL_SIZE + 1))
@@ -204,14 +209,15 @@ class FocusTest {
         addAll(settingsWalk())
         add(Step.Tap(KEYCODE_DPAD_RIGHT))
         // Films, then Shows, each walked through its letters to its short last row, then through its filters, Sort
-        // and both sheets; then Home again, which opens it afresh. Each walk ends on the rail.
+        // and both sheets; then Home again, where the viewer left it. Each walk ends on the rail.
         addAll(taps(KEYCODE_DPAD_LEFT, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER))
         addAll(filmFromFilms())
         // Four films in Films' short last row, four shows in Shows'. The chosen letter's first film is fourth in
         // Films' first row, its first show fifth in Shows'.
         addAll(gridWalk(along = 4, toFirst = 3))
         addAll(controlsWalk())
-        addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER))
+        // Back on Films' button opens Home on its own button; down to Shows from there.
+        addAll(taps(KEYCODE_BACK, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER))
         addAll(showsFromShows())
         addAll(gridWalk(along = 4, toFirst = 4))
         addAll(controlsWalk())
@@ -228,10 +234,10 @@ class FocusTest {
         add(Step.Burst(List(5) { KEYCODE_DPAD_DOWN }))
         add(Step.Burst(listOf(KEYCODE_BACK, KEYCODE_DPAD_RIGHT)))
         add(Step.Burst(listOf(KEYCODE_DPAD_DOWN, KEYCODE_BACK)))
-        // From the rail: the lead plays and pauses, Back twice returns to it, then pairs on its buttons, and Up from it
-        // going nowhere.
+        // From the rail: up to the lead, which plays and pauses, Back twice returns to it, then pairs on its buttons,
+        // and Up from it going nowhere.
         add(Step.Burst(listOf(KEYCODE_DPAD_RIGHT, KEYCODE_BACK)))
-        addAll(taps(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_CENTER))
+        addAll(taps(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_UP, KEYCODE_DPAD_UP, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_CENTER))
         addAll(taps(KEYCODE_BACK, KEYCODE_BACK))
         add(Step.Burst(listOf(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_LEFT)))
         add(Step.Burst(listOf(KEYCODE_BACK, KEYCODE_DPAD_RIGHT)))

@@ -101,7 +101,7 @@ class RailState {
     val account = FocusRequester()
     private val buttons = Tab.entries.map(tabs::getValue) + account
 
-    // The button with focus, by its place down the rail; -1 while the rail has none.
+    // The button with focus, by its place down the rail, tabs first; -1 while the rail has none.
     private var focused = -1
 
     // Whether focus is being put on a chosen button, which entering the rail must not move to the current one.
@@ -112,6 +112,9 @@ class RailState {
     fun focus(tab: Tab?) {
         aimAt(if (tab == null) account else tabs.getValue(tab))
     }
+
+    // Whether focus is on this tab's button.
+    fun isOn(tab: Tab): Boolean = focused == tab.ordinal
 
     internal fun focused(button: Int, isFocused: Boolean) {
         if (isFocused) focused = button

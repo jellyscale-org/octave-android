@@ -93,13 +93,17 @@ internal fun HomeScreen(
     onOpen: (id: String, name: String) -> Unit,
     onPlay: (PlayAsk) -> Unit,
     onRetry: () -> Unit = {},
+    // Whether Home takes focus as it is drawn.
+    takesFocus: () -> Boolean = { true },
 ) {
     val lead = home.lead
     if (lead == null) {
-        HomePage(home, onOpen, onPlay, onRetry)
+        HomePage(home, onOpen, onPlay, onRetry, takesFocus)
         return
     }
-    key(lead.id) { TitleColored(TitleSubject(lead.title, lead.art)) { HomePage(home, onOpen, onPlay, onRetry) } }
+    key(lead.id) {
+        TitleColored(TitleSubject(lead.title, lead.art)) { HomePage(home, onOpen, onPlay, onRetry, takesFocus) }
+    }
 }
 
 @Composable
@@ -108,6 +112,7 @@ private fun HomePage(
     onOpen: (id: String, name: String) -> Unit,
     onPlay: (PlayAsk) -> Unit,
     onRetry: () -> Unit,
+    takesFocus: () -> Boolean,
 ) {
     val large = isLargeText()
     val reducedMotion by rememberUpdatedState(isReducedMotion())
@@ -121,8 +126,8 @@ private fun HomePage(
         )
     }
 
-    // Opening focus: Resume, or with nothing to continue the first row's first card.
-    LaunchedEffect(home) { home.focusTopRow() }
+    // Opening focus: Resume, or with nothing to continue the first row's first card; coming back, the place left.
+    LaunchedEffect(home) { if (takesFocus()) home.focusTopRow() }
     // After a move between rows the page glides to its place, following it there if what is drawn changes height on
     // the way; with reduced motion it jumps. Otherwise, where what is drawn changes height, it is put back there at
     // once.

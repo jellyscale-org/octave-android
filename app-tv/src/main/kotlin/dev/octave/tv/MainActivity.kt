@@ -146,11 +146,9 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
     val scope = rememberCoroutineScope()
     val lists = remember(library) { LibraryLists(library, scope) }
     // Home and each grid exist once their titles have come, and there are some.
-    val homeRows = lists.home.readyValue()?.takeIf { it.isNotEmpty() }
-    val homeHolder = homeRows?.let { rows ->
-        rememberSaveable(rows, stateSaver = HomeState.saver(rows)) { mutableStateOf(HomeState.of(rows)) }
+    val home = lists.home.readyValue()?.takeIf { it.isNotEmpty() }?.let { rows ->
+        rememberSaveable(rows, saver = HomeState.saver(rows)) { HomeState.of(rows) }
     }
-    val home = homeHolder?.value
     val films = lists.films.readyValue()?.takeIf { it.isNotEmpty() }?.let { titles ->
         rememberSaveable(titles, saver = GridState.saver(Collection.Films, titles)) {
             GridState(Collection.Films, titles)
@@ -333,25 +331,60 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
         if (listOn(tab) is Loaded.Problem) messageButton.requestFocus()
     }
 
-    // Choosing a tab closes a page over it. Home opens afresh, on its opening focus.
+    // A chosen screen takes focus as it is drawn, even after presses made meanwhile; one still loading gives that up.
+    var handedOver by remember { mutableStateOf(false) }
+
+    // Back on the rail from Films or Shows opens Home, with focus kept on Home's button.
+    var railKept by remember { mutableStateOf(false) }
+
+    // Choosing a tab closes a page over it, and returns to the screen's last focus.
     fun choose(selected: Tab) {
         settingsOpen = false
+        railKept = false
         if (page != null) closePage()
         tab = selected
-        if (selected == Tab.Home) homeRows?.let { homeHolder?.value = HomeState.of(it) }
-        // A grid still composed does not open again, so its card is asked for here.
-        if (isComposed(selected)) gridOn(selected)?.focusPlace()
+        handedOver = !isComposed(selected)
+        if (handedOver) return
+        // A screen still composed does not open again, so its place is asked for here.
+        if (selected == Tab.Home) home?.focusTopRow()
+        gridOn(selected)?.focusPlace()
     }
 
-    // Settings, then a page's sheets and parts, then a grid's sheet, controls and letters take Back first. Then Home
-    // scrolls back to its top; a grid stays on the card the viewer left. From the rail, Back closes a page.
+    fun backToHome(): Boolean {
+        if (tab == Tab.Home) return false
+        tab = Tab.Home
+        handedOver = false
+        railKept = true
+        rail.focus(Tab.Home)
+        return true
+    }
+
+    // Whether a screen takes focus as it is drawn: when chosen, or from a page or the player; from the rail only
+    // where its titles arrive while the viewer waits on its button, and not after Back to Home.
+    fun takesFocus(shown: Tab): Boolean {
+        if (handedOver) {
+            handedOver = false
+            return true
+        }
+        return !rail.hasFocus || (!railKept && rail.isOn(shown))
+    }
+
+    // While nothing on the screen can take focus, it rests on the rail's current button.
+    fun restOnRail() {
+        handedOver = false
+        rail.focus(tab)
+    }
+
+    // Settings, then a page's sheets and parts, then a grid's sheet, controls and letters take Back first; then Back
+    // goes to the rail, the page where it is. From the rail, Back closes a page, or on Films or Shows opens Home.
     BackToRail(
         gate,
         rail,
         stays = { playerBack() || settingsBack() || pageBack() || gridOn(tab)?.back() == true },
-        leavesRail = { closeSettings() || closeShownPage() },
+        leavesRail = { closeSettings() || closeShownPage() || backToHome() },
     ) {
-        if (tab == Tab.Home) home?.showTop()
+        // A ring kept on a card while the page glides is let go, so the rail's is the only one.
+        if (tab == Tab.Home) home?.releaseRing()
         rail.focus(tab)
     }
 
@@ -388,12 +421,19 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
                 val shownHome = home?.takeIf { tab == Tab.Home }
                 TitleColored(subject) {
                     if (shownHome != null) {
-                        HomeScreen(shownHome, ::openPage, ::play, lists::loadHome)
+                        HomeScreen(shownHome, ::openPage, ::play, lists::loadHome) { takesFocus(Tab.Home) }
                     } else {
                         Box(Modifier.fillMaxSize().padding(top = Tokens.sysSpaceInsetY.tvDp)) {
-                            TabScreen(tab, shownGrid, listOn(tab), messageButton, ::openPage, { retry(tab) }) {
-                                rail.focus(tab)
-                            }
+                            TabScreen(
+                                tab,
+                                shownGrid,
+                                listOn(tab),
+                                messageButton,
+                                ::openPage,
+                                onRetry = { retry(tab) },
+                                takesFocus = { takesFocus(tab) },
+                                onRest = ::restOnRail,
+                            )
                         }
                     }
                     shownRail()
@@ -408,7 +448,7 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
 }
 
 // A grid, or where a tab has none, its titles loading, a problem, or none. `onRest` puts focus on the rail while
-// nothing on the screen can take it.
+// nothing on the screen can take it; `takesFocus` says whether the grid takes focus as it is drawn.
 @Composable
 private fun TabScreen(
     tab: Tab,
@@ -417,11 +457,12 @@ private fun TabScreen(
     messageButton: FocusRequester,
     onOpen: (id: String, name: String) -> Unit,
     onRetry: () -> Unit,
+    takesFocus: () -> Boolean,
     onRest: () -> Unit,
 ) {
     if (grid == null) {
         ListState(tab, list, messageButton, onRetry, onRest)
         return
     }
-    key(grid) { GridScreen(grid, onOpen) }
+    key(grid) { GridScreen(grid, onOpen, takesFocus) }
 }

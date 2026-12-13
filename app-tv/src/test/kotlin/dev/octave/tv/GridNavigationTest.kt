@@ -12,6 +12,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -331,12 +332,16 @@ class GridNavigationTest {
     }
 
     @Test
-    fun aSecondBackLeaves() {
+    fun aSecondBackOpensHomeOnItsButtonAndAThirdLeaves() {
         compose.openFilms()
         compose.press(KEYCODE_BACK)
 
         compose.press(KEYCODE_BACK)
+        compose.assertFocused("Home")
+        compose.card("Home").assertIsSelected()
+        assertFalse(compose.activity.isFinishing)
 
+        compose.press(KEYCODE_BACK)
         assertTrue(compose.activity.isFinishing)
     }
 
