@@ -179,6 +179,33 @@ class RailTest {
         compose.assertFocused("Atlas of Small Things")
     }
 
+    // Settings, opened from the account button, leaves no screen's button current; closed, Home is current again.
+    @Test
+    fun settingsLeavesNoButtonCurrent() {
+        compose.openSettings()
+
+        listOf("Home", "Films", "Shows").forEach { compose.card(it).assertIsNotSelected() }
+        compose.press(KEYCODE_BACK)
+        compose.assertFocused("Account")
+        compose.card("Home").assertIsSelected()
+    }
+
+    // Right and Back pressed together on the rail: Right enters the grid, and Back, judged where focus landed, returns
+    // to the rail on the same screen rather than opening Home.
+    @Test
+    fun quickRightThenBackReturnsToTheSameButton() {
+        compose.openShows()
+        compose.press(KEYCODE_BACK)
+        compose.assertFocused("Shows")
+
+        compose.pressTogether(KEYCODE_DPAD_RIGHT, KEYCODE_BACK)
+
+        compose.assertFocused("Shows")
+        compose.card("Shows").assertIsSelected()
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.assertFocused("Atlas of Small Things")
+    }
+
     // Only the focused button shows its name, in a pill to its right, level with it; nothing on the screen moves
     // for it, and it goes once focus leaves the rail.
     @Test

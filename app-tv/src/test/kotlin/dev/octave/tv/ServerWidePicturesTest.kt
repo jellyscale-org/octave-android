@@ -106,7 +106,7 @@ class ServerWidePicturesTest {
         compose.waitForFocus("The Quiet Coast")
         compose.openFilms()
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitForFocus("Play")
+        compose.waitForPagePlay()
         compose.waitForColor(STAGE_AREA, WIDE_COLOR)
         assertEquals(0, compose.screen().count(STAGE_AREA, POSTER_COLOR))
     }
@@ -128,7 +128,7 @@ class FailedWidePictureTest {
         compose.waitForFocus("The Quiet Coast")
         compose.openFilms()
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitForFocus("Play")
+        compose.waitForPagePlay()
         compose.waitForPicture(CARD_PICTURE_TAG, Rect(1255f, 54f, 1824f, 908f))
         compose.waitForColor(Rect(1255f, 54f, 1824f, 908f), POSTER_COLOR)
     }

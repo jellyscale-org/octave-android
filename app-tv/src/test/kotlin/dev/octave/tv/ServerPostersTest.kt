@@ -140,7 +140,7 @@ class ServerPostersTest {
         compose.assertFocusedPictureShows(QUIET_COAST_COLOUR)
 
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitForFocus("Play")
+        compose.waitForPagePlay()
         compose.waitForIdle()
         val page = compose.onAllNodes(hasTestTag(PICTURE), useUnmergedTree = true).fetchSemanticsNodes().single()
         assertDrawn(compose.screen().count(page.boundsInRoot, QUIET_COAST_COLOUR), page.boundsInRoot)

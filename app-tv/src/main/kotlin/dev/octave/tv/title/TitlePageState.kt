@@ -33,11 +33,16 @@ internal sealed interface TitlePageState {
     fun key(event: KeyEvent): Boolean = false
 }
 
-// While the server is asked: the title, from the card, and nothing to focus. Only Back acts.
+// While the server is asked: the title, from the card, and Play's place, focused and doing nothing, so focus doesn't
+// jump when the page fills in. Left reaches the rail and Back closes the page.
 internal class LoadingPage(override val id: String, override val name: String) : TitlePageState {
-    override fun focusOpening() = Unit
+    val play = FocusRequester()
 
-    override fun press(key: Key) = true
+    override fun focusOpening() {
+        play.requestFocus()
+    }
+
+    override fun press(key: Key) = key != Key.DirectionLeft
 
     override fun back() = false
 }
@@ -54,7 +59,7 @@ internal class MessagePage(
         button.requestFocus()
     }
 
-    override fun press(key: Key) = key != Key.DirectionLeft
+    override fun press(key: Key) = true
 
     override fun back() = false
 }

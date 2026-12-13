@@ -40,9 +40,9 @@ internal fun BackOnTheAccountButton(closed: Boolean, rail: RailState, done: () -
     }
 }
 
-// Back goes to the rail; with focus already there it is the system's, and leaves Octave, unless `leavesRail` takes
-// it. Where focus is gets read when Back is pressed: a handler switched on and off by recomposition is a frame late
-// for a quick key pair. `stays` answers whether the screen kept Back for itself. Back waits behind presses the gate
+// Back goes to the rail, unless `goToRail` answers that it didn't; with focus already there it is the system's, and
+// leaves Octave, unless `leavesRail` takes it. Where focus is gets read when Back is pressed: a handler switched on
+// and off by recomposition is a frame late for a quick key pair. `stays` answers whether the screen kept Back for itself. Back waits behind presses the gate
 // holds.
 @Composable
 internal fun BackToRail(
@@ -50,7 +50,7 @@ internal fun BackToRail(
     rail: RailState,
     stays: () -> Boolean,
     leavesRail: () -> Boolean,
-    goToRail: () -> Unit,
+    goToRail: () -> Boolean,
 ) {
     val dispatcher = checkNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
     val latestStays by rememberUpdatedState(stays)
@@ -60,11 +60,8 @@ internal fun BackToRail(
         val callback = object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (gate.holdsBack(::handleOnBackPressed)) return
-                if (!rail.hasFocus) {
-                    if (!latestStays()) latestGoToRail()
-                    return
-                }
-                if (latestLeavesRail()) return
+                val kept = if (rail.hasFocus) latestLeavesRail() else latestStays() || latestGoToRail()
+                if (kept) return
                 // Stand aside and let the same Back through.
                 isEnabled = false
                 dispatcher.onBackPressed()

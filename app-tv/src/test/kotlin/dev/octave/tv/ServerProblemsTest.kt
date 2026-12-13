@@ -91,7 +91,7 @@ class PageTryAgainTest {
 
         ApplicationProvider.getApplicationContext<RefusesTitlesApp>().answering = true
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitForFocus("Play")
+        compose.waitForPagePlay()
         // The year, the running time and when it ends from now.
         compose.onNode(hasText("1961, 1 h 35 min")).assertExists()
     }
@@ -123,7 +123,7 @@ class PageLoadingBackTest {
         app.answerTitle.countDown()
         assertTrue("the server answered", app.titleAnswered.await(TIMEOUT, TimeUnit.MILLISECONDS))
         // Given time to reach the screen, the answer opens no page.
-        val opened = runCatching { compose.waitForFocus("Play", LATE_ANSWER_WAIT) }.isSuccess
+        val opened = runCatching { compose.waitForPagePlay(LATE_ANSWER_WAIT) }.isSuccess
         assertFalse("the late answer opened the page", opened)
         compose.waitForFocus("The Quiet Coast")
     }
