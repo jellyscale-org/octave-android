@@ -24,8 +24,19 @@ internal sealed interface AddressProblem {
     class NotOctave(val shown: String) : AddressProblem
 }
 
-// A line above the steps that keeps the code in place.
-internal enum class CodeNote { Restarted, AccountOff, UpdateApp, CantApprove }
+// A line above the sentence that keeps the code in place.
+internal sealed interface CodeNote {
+    data object Restarted : CodeNote
+
+    data object AccountOff : CodeNote
+
+    data object UpdateApp : CodeNote
+
+    data object CantApprove : CodeNote
+
+    // A refusal Octave has no words of its own for, said by its reason and action.
+    data class Other(val reason: String, val action: String) : CodeNote
+}
 
 // What the code screen may say of the server's approval page.
 internal sealed interface Approval {

@@ -26,6 +26,7 @@ import kotlinx.coroutines.delay
 import dev.octave.design.R as SharedR
 
 private const val INVALID_REQUEST = "invalid-request"
+private const val UPDATE_APP = "update-app"
 
 // Too busy before a code: the server's wait, counted down; Octave asks again by itself, so the only button, and the
 // primary, is Use another server. The count is read when the screen appears, never every second.
@@ -51,17 +52,21 @@ private fun busyWords(waitGiven: Boolean, secondsLeft: Int): String {
     return sharedWords(SharedR.string.sign_in_busy_body, "wait" to wait)
 }
 
+// A refusal as the reason words read it: an action Octave doesn't know is retry.
+internal fun problemOf(reason: String, action: String) =
+    Loaded.Problem(reason, Action.entries.firstOrNull { it.wire == action } ?: Action.RETRY)
+
 private fun secondsUntil(atMillis: Long): Int {
     val millis = atMillis - System.currentTimeMillis()
     return max(0, ((millis + 999) / 1_000).toInt())
 }
 
-// A refusal before a code: Octave's own fault says that updating may fix it; anything else, known or not, has the
-// reason's words, or the general ones. Try again has focus.
+// A refusal before a code: Octave's own fault, or any refusal whose action is to update Octave, says that updating may
+// fix it; anything else, known or not, has the reason's words, or the general ones. Try again has focus.
 @Composable
 internal fun RefusedStep(model: SignInModel, step: Step.Refused, opening: FocusRequester) {
-    val problem = Loaded.Problem(step.reason, Action.entries.firstOrNull { it.wire == step.action } ?: Action.RETRY)
-    val updateApp = step.reason == INVALID_REQUEST
+    val problem = problemOf(step.reason, step.action)
+    val updateApp = step.reason == INVALID_REQUEST || step.action == UPDATE_APP
     val heading = if (updateApp) sharedWords(SharedR.string.sign_in_update_title) else reasonHeading(problem)
     val body = if (updateApp) sharedWords(SharedR.string.reason_action_update_app_sentence) else reasonBody(problem)
     TryAgainStep(model, heading, body, opening)
