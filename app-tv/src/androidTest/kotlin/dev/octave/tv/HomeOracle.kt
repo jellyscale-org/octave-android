@@ -142,8 +142,9 @@ internal class HomeOracle {
             if (player != null) return false
             if (railButton != null) return true
             page?.let { return it.maySelect }
+            grid?.let { return it.maySelect }
             if (onLead) return false
-            return grid?.maySelect ?: maySelectInRows()
+            return maySelectInRows()
         }
 
     // Whether Home's Select has opened the player.
@@ -158,8 +159,9 @@ internal class HomeOracle {
             if (settings != null) return SETTINGS_KEYS
             railButton?.let { return railKeys(it) }
             page?.let { return it.movingKeys }
+            grid?.let { return it.movingKeys }
             if (onLead) return leadKeys()
-            return grid?.movingKeys ?: rowKeys()
+            return rowKeys()
         }
 
     // Right from Resume reaches Details and Left from Details Resume, Left from Resume the rail; Down leaves for the
@@ -197,12 +199,13 @@ internal class HomeOracle {
             settings?.let { return it.expected }
             railButton?.let { return Expected.RailButton(RAIL[it]) }
             page?.let { return it.expected }
+            // Home keeps its place while a grid is shown.
+            grid?.let { return it.expected }
             if (onLead) {
                 if (onDetails) return Expected.Control("Details", height = DETAILS_HEIGHT, lift = LIFT_BUTTON)
                 // Resume's name adds the place's words, which hold a clock time.
                 return Expected.Control("Resume, ", height = PLAY_BUTTON_HEIGHT, named = Naming.Start, lift = LIFT_BUTTON)
             }
-            grid?.let { return it.expected }
             return Expected.Card(ROWS[row].titles[columns[row]], ROWS[row].width, ROWS[row].pictureHeight)
         }
 
