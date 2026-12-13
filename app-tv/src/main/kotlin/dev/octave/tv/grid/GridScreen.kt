@@ -311,7 +311,8 @@ private fun LazyListScope.gridRows(
     // Each row is known by its titles, so that a row changed by an order is a new item, composed with its titles as
     // soon as the list lays out, and its cards can take focus in the same step.
     itemsIndexed(shown, key = { _, titles -> titles.joinToString("\n") { it.id } }) { rowIndex, titles ->
-        // A row that peeks past the safe area shows its pictures only.
+        // A row that peeks past the safe area shows its pictures only, but the row with focus keeps its captions:
+        // focus rests only on a card in view, and its words are never hidden while the grid comes to rest.
         // shortcut: a large-text row taller than the safe area would show no words at all. No title comes near
         // that; scroll such a row by lines when real titles can.
         val whole by remember(list) { derivedStateOf { list.showsWhole(rowIndex + controlItems) } }
@@ -321,7 +322,7 @@ private fun LazyListScope.gridRows(
             rowIndex = rowIndex,
             columns = columns,
             posterWidth = posterWidth,
-            showWords = { whole },
+            showWords = { whole || rowIndex == grid.place / columns },
             // Told before the grid's place moves to this row.
             onFocusRow = {
                 val rowAtTop = (list.firstVisibleItemIndex - controlItems).coerceAtLeast(0)
