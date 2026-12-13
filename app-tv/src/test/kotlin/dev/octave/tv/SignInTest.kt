@@ -256,8 +256,7 @@ class SignInTest {
 
         compose.onNode(hasText("This server can’t sign in TVs yet")).assertIsDisplayed()
         assertEquals("Try again", compose.focusedName())
-        compose.press(KEYCODE_DPAD_DOWN)
-        assertEquals(OTHER_SERVER, compose.focusedName())
+        assertSideBySide("Try again", OTHER_SERVER)
         compose.press(KEYCODE_BACK)
         assertEquals(CONTINUE, compose.focusedName())
     }
@@ -272,8 +271,10 @@ class SignInTest {
         compose.onNode(hasText("Octave can’t sign in right now")).assertIsDisplayed()
         compose.onNode(hasText("The server is busy. Octave tries again by itself in 58 seconds.")).assertIsDisplayed()
         assertEquals(OTHER_SERVER, compose.focusedName())
-        compose.press(KEYCODE_DPAD_DOWN)
-        assertEquals(OTHER_SERVER, compose.focusedName())
+        listOf(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_LEFT).forEach { key ->
+            compose.press(key)
+            assertEquals(OTHER_SERVER, compose.focusedName())
+        }
 
         server.send(waiting())
         compose.waitForIdle()
@@ -366,8 +367,7 @@ class SignInTest {
         compose.onNode(hasText("Octave can’t sign in to this server")).assertIsDisplayed()
         compose.onNode(hasText("Updating Octave may fix it.")).assertIsDisplayed()
         assertEquals("Try again", compose.focusedName())
-        compose.press(KEYCODE_DPAD_DOWN)
-        assertEquals(OTHER_SERVER, compose.focusedName())
+        assertSideBySide("Try again", OTHER_SERVER)
     }
 
     @Test
@@ -400,26 +400,38 @@ class SignInTest {
         assertEquals("Try again", compose.focusedName())
     }
 
+    // Home arriving is the confirmation: no screen says the TV is signed in on the way.
     @Test
-    fun approvedOpensHome() {
+    fun approvedOpensHomeStraightAway() {
         showCode()
 
         compose.mainClock.autoAdvance = false
         server.send(SignInState.SignedIn)
-        // Short of the time "You're signed in" shows, while the address is kept off the main thread.
+        // Short of the second after which the code screen would say so, while the address is kept off the main
+        // thread.
+        var saidSignedIn = false
         compose.waitUntil(5_000) {
             compose.mainClock.advanceTimeByFrame()
-            compose.onAllNodes(hasText("You’re signed in")).fetchSemanticsNodes().isNotEmpty()
+            val said = compose.onAllNodes(hasText("signed in", substring = true, ignoreCase = true)).fetchSemanticsNodes()
+            saidSignedIn = saidSignedIn || said.isNotEmpty()
+            compose.onAllNodes(hasText("Continue watching")).fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNode(hasText("You’re signed in")).assertIsDisplayed()
-        compose.onNode(hasText("Opening Home…")).assertIsDisplayed()
-        compose.press(KEYCODE_BACK)
-        assertFalse(compose.activity.isFinishing)
-
         compose.mainClock.autoAdvance = true
-        compose.mainClock.advanceTimeBy(2_000)
-        compose.waitForIdle()
+
+        assertFalse("a screen said the TV is signed in", saidSignedIn)
         compose.onNode(hasText("Continue watching")).assertIsDisplayed()
+    }
+
+    // Two buttons side by side: Right and Left move between them, and Up and Down go nowhere.
+    private fun assertSideBySide(first: String, second: String) {
+        listOf(KEYCODE_DPAD_UP, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_LEFT).forEach { key ->
+            compose.press(key)
+            assertEquals(first, compose.focusedName())
+        }
+        compose.press(KEYCODE_DPAD_RIGHT)
+        assertEquals(second, compose.focusedName())
+        compose.press(KEYCODE_DPAD_LEFT)
+        assertEquals(first, compose.focusedName())
     }
 
     private fun continueTo(address: String) {

@@ -123,7 +123,7 @@ internal fun AndroidComposeTestRule<*, MainActivity>.addAPerson() {
     press(KEYCODE_DPAD_CENTER)
 }
 
-// Shows `code`, checks the code screen, then approves it and waits out "You're signed in".
+// Shows `code`, checks the code screen, then approves it; Home follows.
 internal fun AndroidComposeTestRule<*, MainActivity>.approve(
     signIn: ScriptedSignIn,
     code: String,
@@ -133,7 +133,5 @@ internal fun AndroidComposeTestRule<*, MainActivity>.approve(
     waitForFocus("New code")
     onCode()
     signIn.send(SignInState.SignedIn)
-    waitUntil(TIMEOUT) { hasWords("You’re signed in") }
-    mainClock.advanceTimeBy(2_000)
     waitForIdle()
 }

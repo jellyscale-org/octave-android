@@ -38,7 +38,13 @@ internal class RememberedServer(private val store: DataStore<Preferences>) {
         // One store per file: DataStore refuses two open on the same file.
         private val stores = mutableMapOf<String, RememberedServer>()
 
-        fun of(context: Context): RememberedServer = synchronized(stores) {
+        // How the store is opened; the tests may open one of their own.
+        @Volatile
+        var opening: (Context) -> RememberedServer = ::fromFile
+
+        fun of(context: Context): RememberedServer = opening(context)
+
+        private fun fromFile(context: Context): RememberedServer = synchronized(stores) {
             val file = context.applicationContext.preferencesDataStoreFile("sign-in")
             stores.getOrPut(file.absolutePath) {
                 val corrupt = ReplaceFileCorruptionHandler { emptyPreferences() }

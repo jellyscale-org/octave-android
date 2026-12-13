@@ -24,8 +24,8 @@ import kotlinx.coroutines.launch
 private const val SHORT_BUSY_MILLIS = 5_000L
 private const val SHORT_BUSIES_SHOWN = 3
 
-// How long "You're signed in" shows before Home.
-private const val SIGNED_IN_MILLIS = 1_500L
+// How long the move to Home may take before the code screen says the TV is signed in.
+private const val SAY_SIGNED_IN_MILLIS = 1_000L
 
 private const val ACCOUNT_OFF = "account-off"
 private const val INVALID_REQUEST = "invalid-request"
@@ -132,7 +132,7 @@ internal class SignInModel(
     fun back(): Boolean {
         val shown = step
         if (shown == Step.Opening || shown is Step.Address) return false
-        if (shown == Step.SignedIn) return true
+        if (shown is Step.Code && shown.signedIn) return true
         if (shown is Step.Code && isFirstScreen) return false
         useAnotherServer()
         return true
@@ -274,10 +274,21 @@ internal class SignInModel(
         else -> null
     }
 
+    // Home, or the screen it opens on, is the confirmation. Only a move that takes a while says the TV is signed in,
+    // on the code screen, whose buttons go; presses wait for Home.
     private suspend fun finish(server: Server) {
-        remembered.keep(server.address)
-        show(Step.SignedIn)
-        delay(SIGNED_IN_MILLIS)
+        val code = step as? Step.Code
+        val saying = scope.launch {
+            delay(SAY_SIGNED_IN_MILLIS)
+            code ?: return@launch
+            show(Step.Code(server, code.waiting, code.approval, note = null, signedIn = true))
+            holdPresses()
+        }
+        try {
+            remembered.keep(server.address)
+        } finally {
+            saying.cancel()
+        }
         signedIn()
     }
 

@@ -33,7 +33,6 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.style.TextAlign
 import dev.octave.tv.grid.Icon
 import dev.octave.tv.sharedWords
 import dev.octave.tv.ui.theme.OctaveColors
@@ -81,6 +80,7 @@ internal fun LargeCodeStep(model: SignInModel, step: Step.Code, words: CodeWords
         ) {
             Code(words)
             words.modules?.let { QrCode(it, qrSpoken(words), QR_SIZE_LARGE, Modifier.padding(top = 28.tvDp)) }
+            if (words.signedIn) return@Column
             Column(
                 Modifier
                     .padding(top = 32.tvDp)
@@ -92,12 +92,6 @@ internal fun LargeCodeStep(model: SignInModel, step: Step.Code, words: CodeWords
                     .focusProperties { left = focus.steps }
                 CodeButtons(model, focus, toSteps)
             }
-            OctaveText(
-                sharedWords(SharedR.string.sign_in_read_steps_hint_tv),
-                OctaveType.meta.copy(textAlign = TextAlign.Center),
-                Modifier.padding(top = Tokens.sysSpaceS.tvDp),
-                color = OctaveColors.textSecondary,
-            )
         }
     }
 }
