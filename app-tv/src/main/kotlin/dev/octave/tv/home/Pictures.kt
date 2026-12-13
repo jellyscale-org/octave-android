@@ -36,7 +36,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
-import java.text.BreakIterator
+import android.icu.text.BreakIterator
 import dev.octave.tv.pictures.DrawnPicture
 import dev.octave.tv.pictures.KeptColours
 import dev.octave.tv.pictures.LocalPictureSource
@@ -80,38 +80,16 @@ internal fun titleRoom(width: Dp, height: Dp, density: Density): IntSize = with(
     IntSize((width - Tokens.sysSpaceS.tvDp * 2).roundToPx(), (height - WORDS_FOOT.tvDp).roundToPx())
 }
 
-// The scripts that run their words together: a line may break between any two of their characters.
-private val WRITTEN_WITHOUT_SPACES = setOf(
-    Character.UnicodeScript.HAN,
-    Character.UnicodeScript.HIRAGANA,
-    Character.UnicodeScript.KATAKANA,
-    Character.UnicodeScript.THAI,
-    Character.UnicodeScript.LAO,
-    Character.UnicodeScript.KHMER,
-    Character.UnicodeScript.MYANMAR,
-)
-
 // Whether the title fits its card whole: the whole name in three lines at most, as the text lays them out, broken
-// only where the text can be broken and with nothing cut. A name that needs a fourth line, or a word the card cannot
-// hold, leaves the card its first letter alone.
+// only where the world's rules let a line break and with nothing cut. A name that needs a fourth line, or a word the
+// card cannot hold, leaves the card its first letter alone.
 internal fun titleFits(title: String, room: IntSize, measurer: TextMeasurer): Boolean {
     val constraints = Constraints(maxWidth = room.width, maxHeight = room.height)
     val layout = measurer.measure(title, typeCardTitle, maxLines = TYPE_CARD_TITLE_LINES, constraints = constraints)
     if (layout.hasVisualOverflow) return false
-    // The layout splits a word the card is too narrow for across two lines, wherever the script separates its words.
+    // A word the card is too narrow for is split across two lines, where the line's own rules forbid a break.
     val breaks = BreakIterator.getLineInstance().apply { setText(title) }
-    return (0 until layout.lineCount - 1).all { line -> canBreakAt(title, layout.getLineEnd(line), breaks) }
-}
-
-// Whether a line may end at `offset`: at a line break the world's rules give, or between the characters of a script
-// written without spaces.
-private fun canBreakAt(title: String, offset: Int, breaks: BreakIterator): Boolean {
-    if (offset <= 0 || offset >= title.length) return true
-    if (breaks.isBoundary(offset)) return true
-    val before = Character.codePointBefore(title, offset)
-    val after = Character.codePointAt(title, offset)
-    return Character.UnicodeScript.of(before) in WRITTEN_WITHOUT_SPACES &&
-        Character.UnicodeScript.of(after) in WRITTEN_WITHOUT_SPACES
+    return (0 until layout.lineCount - 1).all { line -> breaks.isBoundary(layout.getLineEnd(line)) }
 }
 
 // What a slot of this size draws for a title: its own picture, a poster whole in a 16:9 slot, or nothing, for a
@@ -195,13 +173,40 @@ internal fun TypeCard(
     ) {
         if (wordless) return@Box
         if (!named || !fits) {
-            // The letter keeps its share of the card at every text size, so it is drawn at the card's density.
-            val letter = with(LocalDensity.current) { (width * INITIAL_SHARE).toSp() }
-            Words(title.take(1), LETTER_TAG, typeCardTitle.copy(fontSize = letter))
+            val letter = firstLetter(title)
+            Words(letter, LETTER_TAG, letterStyle(letter, width, room, measurer))
             return@Box
         }
         Words(title, NAME_TAG, typeCardTitle, TYPE_CARD_TITLE_LINES)
     }
+}
+
+// The title cut short: its first whole character, so an emoji, an accented letter or a joined emoji stays whole.
+private fun firstLetter(title: String): String {
+    val characters = BreakIterator.getCharacterInstance().apply { setText(title) }
+    val end = characters.next()
+    if (end == BreakIterator.DONE) return title.take(1)
+    return title.substring(0, end)
+}
+
+// How a type card sets its first letter: 48% of the card's width, at the card's own density so it keeps its share of
+// the card at every text size, and no larger than the card's room holds, so nothing of its glyphs is cut by the card.
+@Composable
+private fun letterStyle(letter: String, width: Dp, room: IntSize, measurer: TextMeasurer): TextStyle = with(LocalDensity.current) {
+    val constraints = Constraints(maxWidth = room.width, maxHeight = room.height)
+    var style = typeCardTitle.copy(fontSize = (width * INITIAL_SHARE).toSp())
+    repeat(3) {
+        val held = measurer.measure(letter, style, maxLines = 1, constraints = constraints)
+        if (!held.hasVisualOverflow) return@with style
+        // Only a measure free of the card's room says how much of the glyphs it cannot hold.
+        val free = measurer.measure(letter, style, maxLines = 1)
+        val holds = minOf(
+            (room.width - 1).toFloat() / free.size.width,
+            (room.height - 1).toFloat() / free.size.height,
+        )
+        style = style.copy(fontSize = style.fontSize * holds.coerceAtMost(0.99f))
+    }
+    style
 }
 
 // A type card's words, the name or the letter it falls back to: in Geist Serif at the card's bottom left, as the name
