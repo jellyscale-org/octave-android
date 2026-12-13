@@ -10,7 +10,6 @@ private const val GROUND = 0xFF101010.toInt()
 private const val STROKE = 4
 private const val WIDTH = 1000
 private const val HEIGHT = 1000
-private const val LEAST = 48
 private val SAFE = PixelBox(0, 0, WIDTH - 1, HEIGHT - 1)
 
 // The focus gate judges each capture once focus has settled in the tree: a ring caught partway through its lift is
@@ -21,7 +20,6 @@ class SettledTest {
     private val unlifted = PixelBox(300, 200, 599, 649).grown(8)
     private val partway = lift(unlifted, 1.04f)
     private val lifted = lift(unlifted, 1.08f)
-    private val area = lifted.grown(STROKE)
 
     // Each capture and its pause take this long on the emulator.
     private val step = 150
@@ -67,6 +65,25 @@ class SettledTest {
         assertTrue("$settled", settled is Settled.Failed)
     }
 
+    // A small control's ring seen once three pixels up, past the safe area's top, then where its lift puts it.
+    @Test
+    fun aRingSeenOnceOutOfPlaceFailsThoughALaterCaptureIsRight() {
+        val expected = PixelBox(97, 54, 205, 162)
+        val unliftedThere = PixelBox(99, 56, 203, 160)
+        val safe = PixelBox(0, 54, WIDTH - 1, HEIGHT - 1)
+        val captures = ArrayDeque(listOf(ring(PixelBox(97, 51, 205, 159)), ring(expected)))
+
+        val settled = settledCapture(
+            capture = { captures.removeFirst() },
+            judge = { judge(it, expected, unliftedThere, safe) },
+            release = {},
+            elapsed = { clock },
+            pause = { clock += step },
+        )
+
+        assertTrue("$settled", (settled as Settled.Failed).why.startsWith("RING NOT ROUND FOCUS"))
+    }
+
     @Test
     fun aFailedCaptureIsTakenAgain() {
         val settled = settle(listOf(null, ring(lifted)))
@@ -87,7 +104,7 @@ class SettledTest {
         val slow = ArrayDeque(listOf(ring(unlifted), ring(lifted)))
         val settled = settledCapture(
             capture = { slow.removeFirst().also { clock += 800 } },
-            judge = ::judge,
+            judge = { judge(it) },
             release = {},
             elapsed = { clock },
             pause = { clock += step },
@@ -100,17 +117,22 @@ class SettledTest {
         val untaken = ArrayDeque(captures)
         return settledCapture(
             capture = { untaken.removeFirst() },
-            judge = ::judge,
+            judge = { judge(it) },
             release = {},
             elapsed = { clock },
             pause = { clock += step },
         )
     }
 
-    // As the gate judges a capture: a closed ring round focus, not yet where the lift ends, is still lifting.
-    private fun judge(capture: Pixels): Judged {
-        val problem = capture.ringProblem(lifted, STROKE, SAFE, ::isRose, unlifted = unlifted) ?: return Judged.Passed
-        if (capture.anyRing(LEAST, STROKE * 2, ::isRose, area) != null) return Judged.Lifting(problem)
+    // As the gate judges a capture: only a ring on its way to where its lift puts it is still lifting.
+    private fun judge(
+        capture: Pixels,
+        expected: PixelBox = lifted,
+        before: PixelBox = unlifted,
+        safe: PixelBox = SAFE,
+    ): Judged {
+        val problem = capture.ringProblem(expected, STROKE, safe, ::isRose, unlifted = before) ?: return Judged.Passed
+        if (problem.startsWith(NOT_YET_LIFTED)) return Judged.Lifting(problem)
         return Judged.Failed(problem)
     }
 

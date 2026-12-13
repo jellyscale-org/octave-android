@@ -65,6 +65,15 @@ class AfterKeyTest {
         assertTrue("$result", (result as AfterKey.Gap).why.startsWith("no focus in the tree 2"))
     }
 
+    @Test
+    fun focusFoundOnlyPastTheLimitIsAGap() {
+        clock = 2_100
+
+        val result = readAfterKey(reads = listOf("Films"), rings = listOf(true))
+
+        assertEquals(AfterKey.Gap("no focus in the tree 2100 ms after the key"), result)
+    }
+
     private fun readAfterKey(reads: List<String?>, rings: List<Boolean>): AfterKey<String> {
         val unread = ArrayDeque(reads)
         val screens = ArrayDeque(rings)
