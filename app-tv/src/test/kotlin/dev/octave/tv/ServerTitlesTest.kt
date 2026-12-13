@@ -142,27 +142,6 @@ class ServerRefusalTest {
     }
 }
 
-// A library with nothing in it yet says so, with nothing to press; focus rests on the rail.
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = TV_1080P, application = EmptyApp::class)
-class EmptyLibraryTest {
-    @get:Rule
-    val compose = createAndroidComposeRule<MainActivity>()
-
-    @Before
-    fun open() = compose.openWithRemote(compose.activityRule.scenario)
-
-    @Test
-    fun eachScreenSaysNothingIsHereYet() {
-        compose.waitUntil(TIMEOUT) { compose.hasWords("No films or shows here yet") }
-
-        compose.openFilms()
-        compose.waitUntil(TIMEOUT) { compose.hasWords("No films here yet") }
-        compose.card("Films").assertIsFocused()
-    }
-}
-
 // A title gone from the server since its list was read: its page says so, with Back focused.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

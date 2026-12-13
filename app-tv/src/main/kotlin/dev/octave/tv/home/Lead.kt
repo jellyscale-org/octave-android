@@ -109,6 +109,14 @@ private val HAIRLINE = 2.tvDp
 private val CAPSULE = RoundedCornerShape(percent = 50)
 private val DETAILS_WORDS = OctaveType.label.copy(fontWeight = FontWeight.SemiBold)
 
+// How tall the lead's stage stands by design at this text size: from 130% it is 32 px shorter, so the first row's
+// heading still peeks, and at 200% it gives up nothing.
+@Composable
+internal fun leadStageLeast(): Int {
+    val scale = LocalDensity.current.fontScale
+    return if (isLargeText() && scale < LARGEST_TEXT) LEAD_HEIGHT - LARGER_TEXT_SHORTER else LEAD_HEIGHT
+}
+
 // The band's height in canvas pixels at this text size.
 @Composable
 internal fun bandHeight(): Int {
@@ -123,10 +131,10 @@ internal fun sectionGap(): Dp = if (isLargeText()) Tokens.sysSpace2xl.tvDp else 
 
 // The gaps inside the lead's words, on the title page's rhythm: one step up from 130% text, and at 200% the lines of a group
 // take `l`, so they stay wider than the lines' own leading.
-private class LeadGaps(val title: Dp, val lines: Dp, val actions: Dp)
+internal class LeadGaps(val title: Dp, val lines: Dp, val actions: Dp)
 
 @Composable
-private fun leadGaps(): LeadGaps {
+internal fun leadGaps(): LeadGaps {
     val large = isLargeText()
     val largest = LocalDensity.current.fontScale >= LARGEST_TEXT
     val lines = when {
@@ -171,8 +179,7 @@ private fun LeadStage(
     val large = isLargeText()
     val largest = LocalDensity.current.fontScale >= LARGEST_TEXT
     val foot = Tokens.sysSpaceL
-    // At 200% the words start under the band and may need the whole stage, so it gives up nothing.
-    val least = if (large && !largest) LEAD_HEIGHT - LARGER_TEXT_SHORTER else LEAD_HEIGHT
+    val least = leadStageLeast()
     val height = maxOf(least, wordsHeight + 2 * foot)
     val wanted = if (largest) LARGEST_WORDS_WIDTH else STAGE_WORDS_WIDTH
     val place = leadPlace(least, wanted)
@@ -205,12 +212,12 @@ private fun LeadStage(
 
 // Where the words and a poster's place meet, in canvas pixels: the column the words may take and the 2:3 place left
 // for a poster.
-private class LeadPlace(val words: Int, val posterWidth: Int, val posterHeight: Int)
+internal class LeadPlace(val words: Int, val posterWidth: Int, val posterHeight: Int)
 
 // A poster's place is 2:3, from the stage's top to its foot, and keeps 48 px between it and the words' column, never
 // under half the height the stage has by design. Where the words' column wants more room than that leaves, the place
 // keeps its half and the column narrows.
-private fun leadPlace(full: Int, wanted: Int): LeadPlace {
+internal fun leadPlace(full: Int, wanted: Int): LeadPlace {
     val across = STAGE_WIDTH - CONTENT_START - Tokens.sysSpaceInsetX
     val room = (across - wanted - POSTER_GAP) * 3 / 2
     val tall = maxOf(minOf(full, room), full / 2)

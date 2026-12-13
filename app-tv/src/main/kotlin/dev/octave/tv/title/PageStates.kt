@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import dev.octave.tv.Message
 import dev.octave.tv.MessageButton
+import dev.octave.tv.PictureBlock
 import dev.octave.tv.Placeholders
 import dev.octave.tv.ProblemButton
 import dev.octave.tv.buttonFor
@@ -61,7 +62,7 @@ internal fun LoadingTitle(state: LoadingPage) {
     Column(pageInsets, verticalArrangement = Arrangement.spacedBy(Tokens.sysSpaceL.tvDp)) {
         PageTitle(state.name, width = null)
         PlayPlace(state.play)
-        Placeholders(rows = 1, width = PICTURE_WIDTH.tvDp, height = (PICTURE_WIDTH * 9 / 16).tvDp)
+        Placeholders(loading = true) { PictureBlock(PICTURE_WIDTH.tvDp, (PICTURE_WIDTH * 9 / 16).tvDp) }
     }
 }
 

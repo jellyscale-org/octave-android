@@ -31,3 +31,5 @@ keystore.properties
 *.key
 .emu-tmp/
 .tmp/
+.build-tmp/
+.captures/

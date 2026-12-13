@@ -19,6 +19,8 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import dev.octave.tv.CONTENT_START
 import dev.octave.tv.sample.SampleCard
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveCorners
@@ -41,6 +43,45 @@ private const val ROW_POSTER_WIDTH = 198
 internal fun pictureWidth(wide: Boolean): Dp = if (wide) Tokens.sysSizeWideCardWidth.tvDp else ROW_POSTER_WIDTH.tvDp
 
 internal fun pictureHeight(width: Dp, wide: Boolean): Dp = if (wide) width * 9 / 16 else width * 3 / 2
+
+// How a row's cards are laid out: at the default text size; as large cards, one to a view; or, at large text in a row
+// below the focused one, as smaller pictures alone.
+internal enum class CardLayout { Card, Large, Peeking }
+
+// Where a row's pictures stand and how big they are: the first picture's reach in from the content's start and from
+// the safe area's end, so its lifted ring stays inside, the room the heading keeps above them for that ring, the gap
+// between them, and whether the row shows its captions. A row's placeholders stand where its cards will.
+internal class RowPlace(
+    val picture: Dp,
+    val start: Dp,
+    val end: Dp,
+    val above: Dp,
+    val gutter: Dp,
+    val captioned: Boolean,
+)
+
+@Composable
+internal fun rowPlace(wide: Boolean, layout: CardLayout, shrinkSteps: Int = 0): RowPlace {
+    val picture = when (layout) {
+        CardLayout.Card -> shownPictureWidth(wide, shrinkSteps)
+        CardLayout.Large -> largePictureWidth()
+        CardLayout.Peeking -> peekPictureWidth(wide)
+    }
+    // A row's ends take the picture's lifted ring reach, so a lifted card and its whole ring stay inside the safe area
+    // wherever the row rests. A large card fills the safe area, so its picture takes the room inside the card instead.
+    val reach = if (layout == CardLayout.Card) liftedRingReach(picture, PICTURE_LIFT).tvDp else 0.dp
+    // The row's top takes that reach under the heading's gap too, so a lifted card's ring never reaches the heading's
+    // words. A peeking card never has focus.
+    val ringRoom = if (layout == CardLayout.Peeking) 0.dp else liftedRingReach(pictureHeight(picture, wide), PICTURE_LIFT).tvDp
+    return RowPlace(
+        picture = picture,
+        start = CONTENT_START.tvDp + reach,
+        end = Tokens.sysSpaceInsetX.tvDp + reach,
+        above = Tokens.sysSpaceS.tvDp + ringRoom,
+        gutter = Tokens.sysSpaceGutter.tvDp,
+        captioned = layout != CardLayout.Peeking,
+    )
+}
 
 // The picture a row's card shows at its start: narrower each step the row's pictures give way to their words, by an
 // eighth of its width, to half.

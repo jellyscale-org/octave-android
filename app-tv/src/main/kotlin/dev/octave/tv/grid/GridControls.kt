@@ -88,14 +88,10 @@ private fun SortPill(grid: GridState) {
     val railEntry = LocalRailEntry.current
     val order = stringResource(grid.sort.words)
     val name = sharedWords(SharedR.string.sort_current, "order" to order)
-    val colors = OctaveColors
-    val height = SORT_PILL_HEIGHT.tvDp
     val open = grid.sortOpen
-    val fill = if (open) colors.textPrimary else colors.surfaceControl
-    val words = if (open) colors.ground else colors.textPrimary
     Row(
         Modifier
-            .height(height)
+            .height(SORT_PILL_HEIGHT.tvDp)
             // The menu hangs 16 px under this pill, from the pill's own place on the screen.
             .onGloballyPositioned { grid.pillAt(it.boundsInRoot()) }
             .focusRequester(grid.sortButton)
@@ -114,15 +110,27 @@ private fun SortPill(grid: GridState) {
                 }
             }
             .clickable(interactionSource = null, indication = null, role = Role.DropdownList) { grid.openSheet() }
-            .focusRing(focused, colors.focusRing, corner = height / 2)
-            .background(fill, CircleShape)
-            .padding(horizontal = PILL_PADDING.tvDp),
-        verticalAlignment = Alignment.CenterVertically,
+            .focusRing(focused, OctaveColors.focusRing, corner = SORT_PILL_HEIGHT.tvDp / 2)
+            .then(Modifier.SortPillLook(open = open)),
     ) {
-        OctaveText(order, OctaveType.label, Modifier.clearAndSetSemantics {}, words)
-        Spacer(Modifier.width(Tokens.sysSpaceXs.tvDp))
-        Icon(SharedR.drawable.ic_down, CHEVRON_SIZE.tvDp, words)
+        SortPillWords(order, open = open)
     }
+}
+
+// The pill's own look, for the line above a grid that has no titles yet: its fill, its words and its chevron. While the
+// menu is open, and so only where there is a menu, the pill is filled in the text tone.
+@Composable
+internal fun Modifier.SortPillLook(open: Boolean = false): Modifier {
+    val fill = if (open) OctaveColors.textPrimary else OctaveColors.surfaceControl
+    return background(fill, CircleShape).padding(horizontal = PILL_PADDING.tvDp)
+}
+
+@Composable
+internal fun SortPillWords(order: String, open: Boolean = false) {
+    val words = if (open) OctaveColors.ground else OctaveColors.textPrimary
+    OctaveText(order, OctaveType.label, Modifier.clearAndSetSemantics {}, words)
+    Spacer(Modifier.width(Tokens.sysSpaceXs.tvDp))
+    Icon(SharedR.drawable.ic_down, CHEVRON_SIZE.tvDp, words)
 }
 
 // Sort is the line's only stop: Right and Up stay on it, Down returns to the card left, and Left leaves the line for
