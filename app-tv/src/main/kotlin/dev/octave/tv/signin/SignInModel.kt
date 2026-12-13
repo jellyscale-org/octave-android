@@ -275,14 +275,13 @@ internal class SignInModel(
     }
 
     // Home, or the screen it opens on, is the confirmation. Only a move that takes a while says the TV is signed in,
-    // on the code screen, whose buttons go; presses wait for Home.
+    // on the code screen, whose buttons go: there is nothing left to press, and Back stays.
     private suspend fun finish(server: Server) {
         val code = step as? Step.Code
         val saying = scope.launch {
             delay(SAY_SIGNED_IN_MILLIS)
             code ?: return@launch
             show(Step.Code(server, code.waiting, code.approval, note = null, signedIn = true))
-            holdPresses()
         }
         try {
             remembered.keep(server.address)

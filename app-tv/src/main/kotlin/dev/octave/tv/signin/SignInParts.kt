@@ -145,14 +145,11 @@ internal fun Panes(left: @Composable ColumnScope.() -> Unit, right: @Composable 
 // is the heading role's own, which Android would otherwise set taller than the frames draw it, so the screen's
 // rhythm follows the role. Read first and as a heading.
 @Composable
-internal fun Question(text: String, modifier: Modifier = Modifier, live: Boolean = false) {
+internal fun Question(text: String, modifier: Modifier = Modifier) {
     TightText(
         text,
         OctaveType.heading.copy(fontWeight = FontWeight.SemiBold),
-        modifier.semantics {
-            heading()
-            if (live) liveRegion = LiveRegionMode.Polite
-        },
+        modifier.semantics { heading() },
         color = OctaveColors.textDisplay,
     )
 }
