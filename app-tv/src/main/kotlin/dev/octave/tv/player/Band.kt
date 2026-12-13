@@ -218,7 +218,7 @@ private fun Density.buttonLefts(widths: List<Int>, start: Int): List<Int> {
 }
 
 // A name centered on `center`, moved inward only as far as it must to stay between the safe edges, 0 and `rightEdge`.
-internal fun nameLeft(center: Int, width: Int, rightEdge: Int): Int =
+private fun nameLeft(center: Int, width: Int, rightEdge: Int): Int =
     (center - width / 2).coerceAtMost(rightEdge - width).coerceAtLeast(0)
 
 // The skip icons carry no number; the step is in each button's name.
