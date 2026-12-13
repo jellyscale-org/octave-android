@@ -22,7 +22,6 @@ import dev.octave.tv.home.LETTER_TAG
 import dev.octave.tv.home.NAME_TAG
 import dev.octave.tv.home.TypeCard
 import dev.octave.tv.home.WORDS_FOOT
-import dev.octave.tv.home.WORDS_FOOT_ABOVE_LINE
 import dev.octave.tv.home.pictureHeight
 import dev.octave.tv.home.pictureWidth
 import dev.octave.tv.home.titleFits
@@ -52,7 +51,6 @@ class TypeCardTitleTest {
     private var shown by mutableStateOf("")
     private var titled by mutableStateOf(true)
     private var wordless by mutableStateOf(false)
-    private var placeLine by mutableStateOf(false)
     private lateinit var measurer: TextMeasurer
     private var room = IntSize.Zero
     private var slot = IntSize.Zero
@@ -64,10 +62,10 @@ class TypeCardTitleTest {
         compose.setContent {
             OctaveTheme(higherContrast = false, reducedMotion = false) {
                 measurer = rememberTextMeasurer()
-                room = with(LocalDensity.current) { titleRoom(width, height, foot(), this) }
+                room = with(LocalDensity.current) { titleRoom(width, height, this) }
                 slot = with(LocalDensity.current) { IntSize(width.roundToPx(), height.roundToPx()) }
                 Box(Modifier.testTag(SLOT_TAG)) {
-                    TypeCard(shown, width, height, showTitle = { titled }, wordless = wordless, placeLine = placeLine)
+                    TypeCard(shown, width, height, showTitle = { titled }, wordless = wordless)
                 }
             }
         }
@@ -124,23 +122,7 @@ class TypeCardTitleTest {
     @Test
     fun theNameSitsSixteenPxAboveTheFoot() {
         show(FITS)
-        assertWordsInsets(WORDS_FOOT)
-    }
-
-    // On a card that carries a place line, the name's last line sits 16 px above the line, which takes 14 px from the
-    // foot and is 4 tall.
-    @Test
-    fun aboveAPlaceLineTheNameSitsThirtyFourPxAboveTheFoot() {
-        compose.runOnIdle { placeLine = true }
-        show(FITS)
-        assertWordsInsets(WORDS_FOOT_ABOVE_LINE)
-    }
-
-    @Test
-    fun aboveAPlaceLineTheLetterSitsThirtyFourPxAboveTheFoot() {
-        compose.runOnIdle { placeLine = true }
-        show(NEEDS_A_FOURTH_LINE)
-        assertWordsInsets(WORDS_FOOT_ABOVE_LINE)
+        assertWordsInsets()
     }
 
     private fun assertNameShown(title: String) {
@@ -164,13 +146,13 @@ class TypeCardTitleTest {
         nameNode(title).assertDoesNotExist()
     }
 
-    // The card's words: 16 px in from either side, and `foot` canvas px above the card's foot.
-    private fun assertWordsInsets(foot: Int) {
+    // The card's words: 16 px in from either side, and 16 px above the card's own foot.
+    private fun assertWordsInsets() {
         val card = compose.onNode(hasTestTag(SLOT_TAG)).fetchSemanticsNode().boundsInRoot
         val words = drawnWords().fetchSemanticsNode().boundsInRoot
         val side = Tokens.sysSpaceS / 2f * compose.density.density
         assertEquals("the side inset", side, words.left - card.left, 1f)
-        assertEquals("the foot inset", foot / 2f * compose.density.density, card.bottom - words.bottom, 1f)
+        assertEquals("the foot inset", WORDS_FOOT / 2f * compose.density.density, card.bottom - words.bottom, 1f)
     }
 
     private fun drawnWords(): SemanticsNodeInteraction =
@@ -196,8 +178,6 @@ class TypeCardTitleTest {
     // As the card sets it: at the card's width, in the room the card leaves its words.
     private fun lines(title: String) =
         measurer.measure(title, typeCardTitle, constraints = Constraints(maxWidth = room.width)).lineCount
-
-    private fun foot() = if (placeLine) WORDS_FOOT_ABOVE_LINE else WORDS_FOOT
 
     private companion object {
         const val SLOT_TAG = "type-card"

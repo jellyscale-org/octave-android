@@ -63,10 +63,8 @@ private const val INITIAL_SHARE = 0.48f
 internal const val NAME_TAG = "type-card-name"
 internal const val LETTER_TAG = "type-card-letter"
 
-// A type card's words sit this far above its foot, in canvas pixels, and, on a card that carries a place line, above
-// the line's own room: the line rides 14 px from the foot, 4 tall.
+// A type card's words sit this far above its foot, in canvas pixels.
 internal const val WORDS_FOOT = 16
-internal const val WORDS_FOOT_ABOVE_LINE = 34
 
 // A type card's title in Geist Serif, never below the serif's 36 px minimum on the TV, at most three lines.
 private const val TYPE_CARD_TITLE_SIZE = 36
@@ -76,10 +74,10 @@ private const val TYPE_CARD_TITLE_LINES = 3
 internal val typeCardTitle =
     OctaveType.title.atTitleSize(TYPE_CARD_TITLE_SIZE, Tokens.sysTypeHeadingLineHeight.toFloat())
 
-// The room a type card's words have inside the card's inset, in pixels: `sides` in from either side, `foot` up from
-// the card's bottom edge.
-internal fun titleRoom(width: Dp, height: Dp, foot: Int, density: Density): IntSize = with(density) {
-    IntSize((width - Tokens.sysSpaceS.tvDp * 2).roundToPx(), (height - foot.tvDp).roundToPx())
+// The room a type card's words have inside the card's inset, in pixels: 16 px in from either side, and up from the
+// card's own foot.
+internal fun titleRoom(width: Dp, height: Dp, density: Density): IntSize = with(density) {
+    IntSize((width - Tokens.sysSpaceS.tvDp * 2).roundToPx(), (height - WORDS_FOOT.tvDp).roundToPx())
 }
 
 // The scripts that run their words together: a line may break between any two of their characters.
@@ -140,11 +138,10 @@ internal fun Artwork(
     modifier: Modifier = Modifier,
     corner: Dp = OctaveCorners.poster,
     showTitle: () -> Boolean = { false },
-    placeLine: Boolean = false,
 ) {
     val drawn = drawnPicture(art, wide, width, height)
     if (drawn == null) {
-        TypeCard(title, width, height, modifier, corner, showTitle, placeLine = placeLine)
+        TypeCard(title, width, height, modifier, corner, showTitle)
         return
     }
     val picture = rememberPicture(drawn)
@@ -182,11 +179,9 @@ internal fun TypeCard(
     corner: Dp = OctaveCorners.poster,
     showTitle: () -> Boolean = { false },
     wordless: Boolean = false,
-    placeLine: Boolean = false,
 ) {
-    val foot = if (placeLine) WORDS_FOOT_ABOVE_LINE else WORDS_FOOT
     val measurer = rememberTextMeasurer()
-    val room = with(LocalDensity.current) { titleRoom(width, height, foot, this) }
+    val room = with(LocalDensity.current) { titleRoom(width, height, this) }
     // A card that cannot show its name, now or at all, is not measured for it.
     val named = showTitle() && !wordless
     val fits = remember(title, room, measurer, named) { named && titleFits(title, room, measurer) }
@@ -202,23 +197,23 @@ internal fun TypeCard(
         if (!named || !fits) {
             // The letter keeps its share of the card at every text size, so it is drawn at the card's density.
             val letter = with(LocalDensity.current) { (width * INITIAL_SHARE).toSp() }
-            Words(title.take(1), LETTER_TAG, typeCardTitle.copy(fontSize = letter), foot)
+            Words(title.take(1), LETTER_TAG, typeCardTitle.copy(fontSize = letter))
             return@Box
         }
-        Words(title, NAME_TAG, typeCardTitle, foot, TYPE_CARD_TITLE_LINES)
+        Words(title, NAME_TAG, typeCardTitle, TYPE_CARD_TITLE_LINES)
     }
 }
 
 // A type card's words, the name or the letter it falls back to: in Geist Serif at the card's bottom left, as the name
 // is set, and silent to a screen reader, which is given the whole name by the card.
 @Composable
-private fun BoxScope.Words(words: String, tag: String, style: TextStyle, foot: Int, lines: Int = 1) {
+private fun BoxScope.Words(words: String, tag: String, style: TextStyle, lines: Int = 1) {
     OctaveText(
         words,
         style,
         Modifier
             .align(Alignment.BottomStart)
-            .padding(start = Tokens.sysSpaceS.tvDp, end = Tokens.sysSpaceS.tvDp, bottom = foot.tvDp)
+            .padding(start = Tokens.sysSpaceS.tvDp, end = Tokens.sysSpaceS.tvDp, bottom = WORDS_FOOT.tvDp)
             .semantics {
                 testTag = tag
                 invisibleToUser()

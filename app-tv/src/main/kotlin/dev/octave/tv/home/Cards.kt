@@ -86,7 +86,7 @@ private fun CardPicture(
 ) {
     Box(modifier) {
         val ring = Modifier.focusLift(focused, PICTURE_LIFT).focusRing(focused, OctaveColors.focusRing, corner = OctaveCorners.poster)
-        Artwork(card.title, card.art, wide, width, pictureHeight(width, wide), ring, showTitle = showTitle, placeLine = card.progress != null)
+        Artwork(card.title, card.art, wide, width, pictureHeight(width, wide), ring, showTitle = showTitle)
     }
 }
 

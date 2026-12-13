@@ -47,7 +47,6 @@ private fun Poster(title: SampleTitle, width: Dp, focused: Boolean, showTitle: (
         height = pictureHeight(width, wide = false),
         modifier = Modifier.focusLift(focused, PICTURE_LIFT).focusRing(focused, OctaveColors.focusRing, corner = OctaveCorners.poster),
         showTitle = showTitle,
-        placeLine = title.place != null,
     )
 }
 
