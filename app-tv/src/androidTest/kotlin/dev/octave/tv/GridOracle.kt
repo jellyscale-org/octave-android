@@ -233,9 +233,10 @@ internal class GridOracle(private val library: Library, private val onOpen: (Str
             KeyEvent.KEYCODE_DPAD_UP -> if (order > 0) spot = Spot.SortRow(order - 1)
             KeyEvent.KEYCODE_DPAD_DOWN -> if (order < ORDERS.lastIndex) spot = Spot.SortRow(order + 1)
             KeyEvent.KEYCODE_DPAD_CENTER -> {
+                // The order applies at once and the menu closes with focus back on the pill.
                 sort = order
                 place = 0
-                spot = Spot.Card
+                spot = Spot.SortButton
             }
             KeyEvent.KEYCODE_BACK -> spot = Spot.SortButton
         }
