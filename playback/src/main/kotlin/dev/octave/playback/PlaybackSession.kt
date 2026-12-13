@@ -14,6 +14,10 @@ import kotlinx.serialization.json.Json
 private const val shortestEveryMs = 1_000L
 private const val longestEveryMs = 40_000L
 
+// How often the caller ticks: a report is given up this long before the next one is due, so the next tick sends it on
+// time however slowly the server answers. Reports never overlap, so the server hears them in the order they were sent.
+private const val tickMs = 1_000L
+
 // Play again silently at most this many times before a playback is steady, then say why it ended.
 private const val quickRestartLimit = 2
 
@@ -191,7 +195,7 @@ class PlaybackSession(
         lastReportAtMs = clock.nowMs()
         val report = PlaybackReport(paused = paused, positionMs = contractMs(positionMs ?: 0L))
         val body = Json.encodeToString(PlaybackReport.serializer(), report)
-        return reportAnswerOf(calls.report(reportPath(playback.id), body))
+        return reportAnswerOf(calls.report(reportPath(playback.id), body, reportLimit(playback)))
     }
 
     private fun refused(refusal: ReportAnswer.Refused, paused: Boolean) {
@@ -245,6 +249,12 @@ private fun reportEvery(playback: Playback): Long = maxOf(
     shortestEveryMs,
     minOf(playback.reportEveryMs.toLong(), longestEveryMs, playback.endsAfterSilenceMs / 3L),
 )
+
+// A tick before the next report is due, and never under half the cadence.
+private fun reportLimit(playback: Playback): Long {
+    val every = reportEvery(playback)
+    return maxOf(every - tickMs, every / 2)
+}
 
 // The contract counts milliseconds from 0 in a 32-bit number.
 private fun contractMs(value: Long): Int = value.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()

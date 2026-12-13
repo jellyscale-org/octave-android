@@ -139,6 +139,33 @@ class ServerPlaybackTest {
         assertEquals("Play", compose.focusedName())
     }
 
+    // A report the server is slow to answer is given up before the next one is due, so paused in front the next report
+    // still arrives on time, after it and never alongside it.
+    @Test
+    fun aSlowAnswerDoesNotStretchTheReportCadence() {
+        jellyscale.reportEveryMs = 2_000
+        val arrivedAt = CopyOnWriteArrayList<Instant>()
+        jellyscale.report = {
+            arrivedAt.add(Instant.now())
+            if (arrivedAt.size == 1) slow() else empty(204)
+        }
+        playTheFilm()
+        // Pausing reports at once, and the server holds that answer far longer than the cadence.
+        compose.press(KEYCODE_DPAD_CENTER)
+
+        val giveUpAt = Instant.now().plusSeconds(20)
+        while (arrivedAt.size < 2 && Instant.now().isBefore(giveUpAt)) {
+            now.addAndGet(1_000)
+            compose.mainClock.advanceTimeBy(1_100)
+            compose.waitForIdle()
+        }
+
+        assertEquals(2, arrivedAt.size)
+        val gapMs = Duration.between(arrivedAt[0], arrivedAt[1]).toMillis()
+        assertTrue("the next report arrived $gapMs ms after the slow one", gapMs < SLOW_ANSWER_MS / 2)
+        assertTrue(jellyscale.reports.all { it.json.getBoolean("paused") })
+    }
+
     @Test
     fun pausingReportsAtOnceAndLeavingReportsThenEndsThePlayback() {
         playTheFilm()

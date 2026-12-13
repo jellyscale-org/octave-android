@@ -146,13 +146,13 @@ class SignedInServer internal constructor(
         .build()
 
     /**
-     * A playback's report: given up at [REPORT_LIMIT_SECONDS], so a report the server hardly answers holds the next
-     * one for no longer. Every other call keeps the whole [CALL_LIMIT_SECONDS].
+     * A playback's report: given up at [limitMillis], and never later than [REPORT_LIMIT_SECONDS], so a report the
+     * server hardly answers holds the next one for no longer. Every other call keeps the whole [CALL_LIMIT_SECONDS].
      */
-    fun postReport(path: String, json: String): ServerReply = postReport(path, json, REPORT_LIMIT_SECONDS)
-
-    internal fun postReport(path: String, json: String, limitSeconds: Long): ServerReply =
-        send(http.newBuilder().callTimeout(limitSeconds, TimeUnit.SECONDS).build(), postRequest(server.at(path), json))
+    fun postReport(path: String, json: String, limitMillis: Long): ServerReply {
+        val limit = limitMillis.coerceAtMost(TimeUnit.SECONDS.toMillis(REPORT_LIMIT_SECONDS))
+        return send(http.newBuilder().callTimeout(limit, TimeUnit.MILLISECONDS).build(), postRequest(server.at(path), json))
+    }
 
     /** [query]'s values are not encoded yet. */
     fun get(path: String, query: Map<String, String> = emptyMap()): ServerReply {

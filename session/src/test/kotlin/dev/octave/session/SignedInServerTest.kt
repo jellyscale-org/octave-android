@@ -83,7 +83,7 @@ class SignedInServerTest {
         server.enqueue(json(200, "{}").newBuilder().onResponseBody(SocketEffect.Stall).build())
 
         val startedAt = System.nanoTime()
-        val answer = signedIn().postReport("/api/v1/playbacks/p1/reports", "{}", limitSeconds = 2)
+        val answer = signedIn().postReport("/api/v1/playbacks/p1/reports", "{}", limitMillis = 2_000)
 
         val tookMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
         assertEquals(ServerReply.NoAnswer, answer)
