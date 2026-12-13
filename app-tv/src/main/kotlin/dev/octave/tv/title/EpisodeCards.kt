@@ -68,6 +68,7 @@ import dev.octave.tv.ui.theme.liftedRingReach
 import dev.octave.tv.ui.theme.tvDp
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
+import dev.octave.tv.CONTENT_START
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 import kotlin.math.roundToInt
@@ -121,7 +122,7 @@ private fun FocusEnteredSeason(state: ShowPageState) {
 
 @Composable
 private fun EmptySeason() {
-    Column(Modifier.padding(start = Tokens.sysSpaceInsetX.tvDp)) {
+    Column(Modifier.padding(start = CONTENT_START.tvDp)) {
         OctaveText(sharedWords(SharedR.string.empty_season_title), OctaveType.subheading)
         OctaveText(
             sharedWords(SharedR.string.empty_season_body),
@@ -151,7 +152,7 @@ private fun CardRow(state: ShowPageState, season: Int, episodes: List<SampleEpis
         Box(
             Modifier
                 .fillMaxWidth()
-                .padding(start = Tokens.sysSpaceInsetX.tvDp - reach)
+                .padding(start = CONTENT_START.tvDp - reach)
                 .then(if (whole) Modifier.horizontallyClipped() else Modifier),
         ) {
             Row(
@@ -181,7 +182,7 @@ private fun FollowFocusedCard(state: ShowPageState, season: Int, scroll: ScrollS
             CardRowGeometry(
                 width = width.tvDp.roundToPx(),
                 stride = (width + cardGap(width)).tvDp.roundToPx(),
-                inset = (Tokens.sysSpaceInsetX + liftedRingReach(width, PICTURE_LIFT)).tvDp.roundToPx(),
+                insets = (CONTENT_START + Tokens.sysSpaceInsetX + 2 * liftedRingReach(width, PICTURE_LIFT)).tvDp.roundToPx(),
                 screen = STAGE_WIDTH.tvDp.roundToPx(),
                 wholeCards = wholeCards,
             )
@@ -209,7 +210,8 @@ private fun Modifier.horizontallyClipped(): Modifier = drawWithContent {
 private class CardRowGeometry(
     val width: Int,
     val stride: Int,
-    val inset: Int,
+    // The room the row keeps at its two ends together: from the content's start, and to the safe area's end.
+    val insets: Int,
     val screen: Int,
     val wholeCards: Boolean,
 ) {
@@ -217,7 +219,7 @@ private class CardRowGeometry(
     // the default text size on a whole card, the least offset that does.
     fun restFor(card: Int, from: Int): Int {
         val start = card * stride
-        val least = from.coerceAtLeast(start + width + 2 * inset - screen).coerceIn(0, start)
+        val least = from.coerceAtLeast(start + width + insets - screen).coerceIn(0, start)
         if (!wholeCards) return least
         return (least + stride - 1) / stride * stride
     }

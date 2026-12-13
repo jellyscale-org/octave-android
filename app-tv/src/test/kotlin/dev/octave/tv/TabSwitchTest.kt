@@ -3,8 +3,8 @@ package dev.octave.tv
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
-import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import org.junit.Assert.assertTrue
@@ -17,13 +17,12 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
 
-// The tabs from left to right: where choosing each puts focus (the screen's opening place, or the card the
-// viewer left there; Search has nothing to press), and for a grid the card below that one.
+// The rail's tabs from the top: where choosing each puts focus (the screen's opening place, or the card the viewer
+// left there), and for a grid the card below that one.
 enum class Destination(val lands: String, val below: String = lands) {
     Home("Resume"),
     Films("The Cartographer’s Daughter", "Grandad’s 80th"),
     Shows("Fieldwork", "Low Orbit Café"),
-    Search("Search"),
 }
 
 // Choosing a tab and pressing on before the new screen is drawn, between every pair of tabs.
@@ -93,7 +92,7 @@ class TabSwitchTest(private val from: Destination, private val to: Destination) 
         compose.press(KEYCODE_BACK)
     }
 
-    // From the top bar on any tab: along to the screen's tab, and open it.
+    // From the rail on any tab: along to the screen's tab, and open it.
     private fun show(screen: Destination) {
         moveAlongTabs(Destination.Home, screen)
         compose.press(KEYCODE_DPAD_CENTER)
@@ -120,7 +119,7 @@ class TabSwitchTest(private val from: Destination, private val to: Destination) 
 
     private fun keysAlongTabs(start: Destination, end: Destination): IntArray {
         val steps = end.ordinal - start.ordinal
-        val key = if (steps < 0) KEYCODE_DPAD_LEFT else KEYCODE_DPAD_RIGHT
+        val key = if (steps < 0) KEYCODE_DPAD_UP else KEYCODE_DPAD_DOWN
         return IntArray(abs(steps)) { key }
     }
 

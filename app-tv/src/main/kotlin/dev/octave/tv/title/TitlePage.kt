@@ -55,10 +55,14 @@ private val OUTLINE = 2.tvDp
 private val ICON_GAP = 14.tvDp
 private const val ICON_SIZE = 32
 
+// The rail as a title page shows it: drawn over the page and under what opens on it, keeping its own presses, and
+// entered by Left from the page's leftmost item.
+internal class PageRail(val hasFocus: () -> Boolean, val enter: () -> Unit, val draw: @Composable () -> Unit)
+
 // A film's or show's page, over the whole screen. Directions move focus only as the page's rules say, never to
 // whatever lies nearest. Presses wait until the opening focus is taken. `onRetry` and `onBack` serve a page's message.
 @Composable
-internal fun TitlePage(state: TitlePageState, onRetry: () -> Unit, onBack: () -> Unit) {
+internal fun TitlePage(state: TitlePageState, onRetry: () -> Unit, onBack: () -> Unit, rail: PageRail) {
     val openGate = rememberOpenGate()
     LaunchedEffect(state) {
         state.focusOpening()
@@ -68,16 +72,33 @@ internal fun TitlePage(state: TitlePageState, onRetry: () -> Unit, onBack: () ->
     Box(
         Modifier
             .fillMaxSize()
-            .onPreviewKeyEvent { state.key(it) || (it.isDirectionPress() && state.press(it.key)) },
+            .onPreviewKeyEvent { !rail.hasFocus() && (state.key(it) || pageDirection(state, it, rail)) },
     ) {
         when (state) {
-            is FilmPageState -> TitleColored(TitleSubject(state.page.film.title, state.page.art)) { FilmPage(state) }
+            is FilmPageState -> TitleColored(TitleSubject(state.page.film.title, state.page.art)) {
+                FilmPage(state, rail.draw)
+            }
             // An episode's page opens inside its show's, in its show's color.
-            is ShowPageState -> TitleColored(TitleSubject(state.page.show.title, state.page.art)) { ShowPage(state) }
-            is LoadingPage -> LoadingTitle(state)
-            is MessagePage -> MessageTitle(state, onRetry, onBack)
+            is ShowPageState -> TitleColored(TitleSubject(state.page.show.title, state.page.art)) {
+                ShowPage(state, rail.draw)
+            }
+            is LoadingPage -> {
+                LoadingTitle(state)
+                rail.draw()
+            }
+            is MessagePage -> {
+                MessageTitle(state, onRetry, onBack)
+                rail.draw()
+            }
         }
     }
+}
+
+// A direction stays on the page, but Left from its leftmost item, which goes to the rail.
+private fun pageDirection(state: TitlePageState, event: KeyEvent, rail: PageRail): Boolean {
+    if (!event.isDirectionPress()) return false
+    if (!state.press(event.key)) rail.enter()
+    return true
 }
 
 private fun KeyEvent.isDirectionPress(): Boolean = type == KeyEventType.KeyDown && key in DIRECTIONS

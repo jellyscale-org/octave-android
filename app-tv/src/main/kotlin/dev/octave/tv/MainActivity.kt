@@ -12,9 +12,7 @@ import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -29,11 +27,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.zIndex
-import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
@@ -64,6 +58,7 @@ import dev.octave.tv.settings.SettingsPanel
 import dev.octave.tv.settings.SettingsState
 import dev.octave.tv.title.LoadingPage
 import dev.octave.tv.title.MessagePage
+import dev.octave.tv.title.PageRail
 import dev.octave.tv.title.TitleColored
 import dev.octave.tv.title.TitlePage
 import dev.octave.tv.title.TitlePageState
@@ -168,7 +163,7 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
     }
     // The button of whichever list's refusal shows.
     val messageButton = remember { FocusRequester() }
-    val topBar = remember { TopBarState() }
+    val rail = remember { RailState() }
     val gate = LocalKeyGate.current
     // The playback settings, kept on this device; the defaults until they are read.
     val context = LocalContext.current
@@ -242,6 +237,12 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
         gate.close()
     }
 
+    fun closeShownPage(): Boolean {
+        if (page == null) return false
+        closePage()
+        return true
+    }
+
     // Back on a page steps out a part at a time, then closes it.
     fun pageBack(): Boolean {
         val shown = page ?: return false
@@ -282,28 +283,26 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
     fun gridOn(shown: Tab): GridState? = when (shown) {
         Tab.Films -> films
         Tab.Shows -> shows
-        Tab.Home, Tab.Search -> null
+        Tab.Home -> null
     }
 
     // What a tab's titles are while it has no screen of them: loading, a problem, or none.
-    fun listOn(shown: Tab): Loaded<*>? = when (shown) {
+    fun listOn(shown: Tab): Loaded<*> = when (shown) {
         Tab.Home -> lists.home
         Tab.Films -> lists.films
         Tab.Shows -> lists.shows
-        Tab.Search -> null
     }
 
     fun retry(shown: Tab) = when (shown) {
         Tab.Home -> lists.loadHome()
         Tab.Films -> lists.loadFilms()
         Tab.Shows -> lists.loadShows()
-        Tab.Search -> Unit
     }
 
     // What tells one tab's screen from another's, and a Home opened afresh from the one before.
     fun screenOn(shown: Tab): Any {
         if (shown == Tab.Home) return home ?: lists.home
-        return gridOn(shown) ?: listOn(shown) ?: shown
+        return gridOn(shown) ?: listOn(shown)
     }
 
     // The screen last composed. Presses can arrive after a tab is chosen and before its screen replaces this.
@@ -313,32 +312,47 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
 
     fun isComposed(shown: Tab) = composed.get() === screenOn(shown)
 
-    // Down from the top bar, to what the screen had focused last. It waits for the chosen screen: moving before
-    // then would enter the one before, and change its place.
-    fun goDown() {
+    // Right from the rail, to what the screen or the page had focused last. It waits for the chosen screen: moving
+    // before then would enter the one before, and change its place.
+    fun goRight() {
+        val shownPage = page
+        if (shownPage != null) {
+            if (composed.get() === shownPage) shownPage.focusLast()
+            return
+        }
         if (!isComposed(tab)) return
         if (tab == Tab.Home && home != null) {
-            home.focusBelowTopBar()
+            home.focusTopRow()
             return
         }
         gridOn(tab)?.let {
             it.focusLast()
             return
         }
-        // Down reaches a refusal's button; while titles load, or where there are none, focus stays on the tab.
+        // Right reaches a refusal's button; while titles load, or where there are none, focus stays on the rail.
         if (listOn(tab) is Loaded.Problem) messageButton.requestFocus()
     }
 
-    // A grid's sheet, controls and letters take Back first. Then Home scrolls back to its top; a grid stays on the
-    // card the viewer left.
-    BackToTopBar(
+    // Choosing a tab closes a page over it. Home opens afresh, on its opening focus.
+    fun choose(selected: Tab) {
+        settingsOpen = false
+        if (page != null) closePage()
+        tab = selected
+        if (selected == Tab.Home) homeRows?.let { homeHolder?.value = HomeState.of(it) }
+        // A grid still composed does not open again, so its card is asked for here.
+        if (isComposed(selected)) gridOn(selected)?.focusPlace()
+    }
+
+    // Settings, then a page's sheets and parts, then a grid's sheet, controls and letters take Back first. Then Home
+    // scrolls back to its top; a grid stays on the card the viewer left. From the rail, Back closes a page.
+    BackToRail(
         gate,
-        topBar,
-        stays = { playerBack() || pageBack() || settingsBack() || gridOn(tab)?.back() == true },
-        leavesTopBar = ::closeSettings,
+        rail,
+        stays = { playerBack() || settingsBack() || pageBack() || gridOn(tab)?.back() == true },
+        leavesRail = { closeSettings() || closeShownPage() },
     ) {
         if (tab == Tab.Home) home?.showTop()
-        topBar.focus(tab)
+        rail.focus(tab)
     }
 
     val shownGrid = gridOn(tab)
@@ -346,84 +360,68 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
     val ended = signInEnded != null && (playbackSignedOut || hasSignInEnded(lists, shownPage))
     if (ended) LaunchedEffect(Unit) { signInEnded?.invoke() }
     OpenGateOnReturn(playing ?: shownPage)
-    BackOnTheAccountButton(settingsClosed, topBar) { settingsClosed = false }
+    BackOnTheAccountButton(settingsClosed, rail) { settingsClosed = false }
     val shownFilm = playing
-    Box(Modifier.fillMaxSize().background(OctaveColors.ground)) {
-        // Nothing more shows from a server that has signed this TV out.
-        if (ended) return@Box
-        if (shownFilm != null && player != null) {
-            key(shownFilm) {
-                PlayerScreen(shownFilm, player, ::stopPlaying, onSignInEnded = { playbackSignedOut = true })
-            }
-            return@Box
-        }
-        if (shownPage != null) {
-            key(shownPage) { TitlePage(shownPage, onRetry = ::retryPage, onBack = ::closePage) }
-            return@Box
-        }
-        // A grid's screen takes the color of the title its plate shows; the top bar lies on it too.
-        val subject = shownGrid?.resting?.let { TitleSubject(it.title, SampleArt(poster = it.poster, wide = it.wide)) }
-        // Home lies under the top bar, which moves up with its page; the other screens start under it.
-        val shownHome = home?.takeIf { tab == Tab.Home }
-        // The wrapper stays whether or not a title colors the screen, so that choosing a tab never rebuilds the bar.
-        TitleColored(subject) {
-            shownHome?.let { HomeScreen(it, ::openPage, ::play, lists::loadHome) }
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .padding(top = Tokens.sysSpaceInsetY.tvDp),
-                // The bar's rooms are a control tall, so the screens below it start a step closer than before.
-                // The bar's top room for the account's lifted ring is given back from this gap, so the screens
-                // below stay where they were.
-                verticalArrangement = Arrangement.spacedBy(Tokens.sysSpaceS.tvDp - accountTopRoom()),
-            ) {
-                TopBar(
-                    // The bar lies over the screen under it, as it lies over Home's lead: its rings stay whole
-                    // where a grid's plate picture reaches the bar's corner.
-                    modifier = Modifier.offset { IntOffset(0, -(shownHome?.barShift() ?: 0)) }.zIndex(1f),
-                    state = topBar,
-                    current = tab,
-                    accountInitial = library.accountInitial,
-                    onSelect = { selected ->
-                        settingsOpen = false
-                        tab = selected
-                        // Choosing Home opens it afresh, on its opening focus.
-                        if (selected == Tab.Home) homeRows?.let { homeHolder?.value = HomeState.of(it) }
-                        // A grid still composed does not open again, so its card is asked for here.
-                        if (isComposed(selected)) gridOn(selected)?.focusPlace()
-                    },
-                    onAccount = ::openSettings,
-                    onDown = ::goDown,
-                )
-                if (shownHome != null) return@Column
-                val list = listOn(tab)
-                if (home == null && shownGrid == null && list != null) {
-                    ListState(tab, list, messageButton, onRetry = { retry(tab) }, onEmpty = { topBar.focus(tab) })
-                    return@Column
+    // Left from a screen's leftmost item reaches the rail on the current tab's button.
+    CompositionLocalProvider(LocalRailEntry provides rail.tabs.getValue(tab)) {
+        Box(Modifier.fillMaxSize().background(OctaveColors.ground)) {
+            // Nothing more shows from a server that has signed this TV out.
+            if (ended) return@Box
+            if (shownFilm != null && player != null) {
+                key(shownFilm) {
+                    PlayerScreen(shownFilm, player, ::stopPlaying, onSignInEnded = { playbackSignedOut = true })
                 }
-                Screen(tab, shownGrid, ::openPage)
+                return@Box
             }
+            // The rail on every screen but the player's, the current tab marked.
+            val shownRail: @Composable () -> Unit = {
+                Rail(rail, current = tab, onSelect = ::choose, onAccount = ::openSettings, onRight = ::goRight)
+            }
+            if (shownPage != null) {
+                val pageRail = PageRail(hasFocus = { rail.hasFocus }, enter = { rail.focus(tab) }, draw = shownRail)
+                key(shownPage) { TitlePage(shownPage, onRetry = ::retryPage, onBack = ::closePage, rail = pageRail) }
+            } else {
+                // A grid's screen takes the color of the title its plate shows; the rail lies on it too.
+                val subject = shownGrid?.resting?.let {
+                    TitleSubject(it.title, SampleArt(poster = it.poster, wide = it.wide))
+                }
+                val shownHome = home?.takeIf { tab == Tab.Home }
+                TitleColored(subject) {
+                    if (shownHome != null) {
+                        HomeScreen(shownHome, ::openPage, ::play, lists::loadHome)
+                    } else {
+                        Box(Modifier.fillMaxSize().padding(top = Tokens.sysSpaceInsetY.tvDp)) {
+                            TabScreen(tab, shownGrid, listOn(tab), messageButton, ::openPage, { retry(tab) }) {
+                                rail.focus(tab)
+                            }
+                        }
+                    }
+                    shownRail()
+                }
+                // The grid's sort menu lies over the whole screen, the rail included; nothing drawn for one grid is
+                // carried over to the other.
+                if (shownGrid != null) key(shownGrid) { SortMenu(shownGrid) }
+            }
+            settings?.let { SettingsPanel(it, choices) }
         }
-        // The grid's sort menu lies over the whole screen, the top bar included; nothing drawn for one grid is carried
-        // over to the other.
-        if (shownGrid != null) key(shownGrid) { SortMenu(shownGrid) }
-        settings?.let { SettingsPanel(it, choices) }
     }
 }
 
+// A grid, or where a tab has none, its titles loading, a problem, or none. `onRest` puts focus on the rail while
+// nothing on the screen can take it.
 @Composable
-private fun Screen(tab: Tab, grid: GridState?, onOpen: (id: String, name: String) -> Unit) {
+private fun TabScreen(
+    tab: Tab,
+    grid: GridState?,
+    list: Loaded<*>,
+    messageButton: FocusRequester,
+    onOpen: (id: String, name: String) -> Unit,
+    onRetry: () -> Unit,
+    onRest: () -> Unit,
+) {
     if (grid == null) {
-        PlaceholderScreen(stringResource(tab.label))
+        ListState(tab, list, messageButton, onRetry, onRest)
         return
     }
     key(grid) { GridScreen(grid, onOpen) }
-}
-
-// shortcut: only the tab's name until the screen is built. Nothing to press, so focus stays on the tab.
-@Composable
-private fun PlaceholderScreen(title: String) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        OctaveText(title, OctaveType.heading)
-    }
 }

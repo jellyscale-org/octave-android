@@ -35,10 +35,11 @@ class HomeLeadPosterLargeTextTest {
     @Config(fontScale = 1.3f)
     fun at130ThePosterStandsClearOfTheWords() = assertThePosterGivesWay(1.3f, 498, 748)
 
-    // The words want 1,416 px at 200%, so the place gives way to 264 by 396; on the default layout it is 520 by 780.
+    // The words want 1,416 px at 200%, so the place gives way to its least, half the stage's height: 260 by 390; on the
+    // default layout it is 520 by 780.
     @Test
     @Config(fontScale = 2f)
-    fun at200ThePosterGivesWayToTheWords() = assertThePosterGivesWay(2f, 264, 396)
+    fun at200ThePosterGivesWayToTheWords() = assertThePosterGivesWay(2f, 260, 390)
 
     private fun assertThePosterGivesWay(scale: Float, width: Int, height: Int) {
         compose.showToRemote(compose.activityRule.scenario, posterLead())

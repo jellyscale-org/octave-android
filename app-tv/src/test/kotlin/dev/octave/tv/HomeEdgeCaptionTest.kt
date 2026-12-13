@@ -75,7 +75,7 @@ class HomeEdgeCaptionTest {
 
     // A screen a little wider than 1080p's leaves a poster at rest wholly on screen, in the right margin.
     @Test
-    @Config(qualifiers = "w1080dp-h608dp-land-television-xhdpi-notouch-dpad")
+    @Config(qualifiers = "w1100dp-h608dp-land-television-xhdpi-notouch-dpad")
     fun aCardAtRestInTheRightMarginShowsItsCaption() {
         compose.showToRemote(compose.activityRule.scenario, longRowHome(CARDS))
         compose.mainClock.advanceTimeByFrame()

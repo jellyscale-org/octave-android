@@ -63,7 +63,6 @@ private object EmptyShowLongTitle : Library by EmptyShowLibrary(LONG_TITLE)
 private class EmptyShowLibrary(title: String) : Library {
     override val atHand = true
     override val plays = Plays.Nothing
-    override val accountInitial: String? = null
 
     private val show = SampleTitle.Show(title, seasons = 0, episodeMinutes = null, year = 2012)
     private val card = SampleCard(

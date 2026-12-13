@@ -41,7 +41,7 @@ class GridQuickPressTest {
         assertBurstReturnsToItsRow(KEYCODE_DPAD_UP, KEYCODE_DPAD_UP, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN)
 
         compose.press(KEYCODE_BACK)
-        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_RIGHT)
 
         compose.assertFocused(ROW_FIVE_FIRST)
     }
@@ -66,35 +66,37 @@ class GridQuickPressTest {
 
     // Back and Down come before the card just reached is drawn: it must be the one returned to, and kept.
     @Test
-    fun quickRightBackDownReturnsToTheNewCard() =
+    fun quickRightBackRightReturnsToTheNewCard() =
         assertBackReturnsToTheNewCard(KEYCODE_DPAD_RIGHT, "The Cartographer’s Daughter")
 
     @Test
-    fun quickDownBackDownReturnsToTheNewCard() =
+    fun quickDownBackRightReturnsToTheNewCard() =
         assertBackReturnsToTheNewCard(KEYCODE_DPAD_DOWN, "Glasshouse")
 
+    // One title a line, Right reaches the letters and Back returns from them to the card left, so Down then moves on
+    // to the next title.
     @Test
     @Config(fontScale = 2f)
-    fun atLargeTextQuickRightBackDownReturnsToTheNewCard() =
-        assertBackReturnsToTheNewCard(KEYCODE_DPAD_RIGHT, "The Cartographer’s Daughter")
+    fun atLargeTextQuickRightBackDownReachesTheNextCard() =
+        assertBackReturnsToTheNewCard(KEYCODE_DPAD_RIGHT, "The Cartographer’s Daughter", then = KEYCODE_DPAD_DOWN)
 
     @Test
     @Config(fontScale = 2f)
-    fun atLargeTextQuickDownBackDownReturnsToTheNewCard() =
+    fun atLargeTextQuickDownBackRightReturnsToTheNewCard() =
         assertBackReturnsToTheNewCard(KEYCODE_DPAD_DOWN, "The Cartographer’s Daughter")
 
-    private fun assertBackReturnsToTheNewCard(move: Int, card: String) {
+    private fun assertBackReturnsToTheNewCard(move: Int, card: String, then: Int = KEYCODE_DPAD_RIGHT) {
         compose.openFilms()
 
-        compose.pressTogether(move, KEYCODE_BACK, KEYCODE_DPAD_DOWN)
+        compose.pressTogether(move, KEYCODE_BACK, then)
 
         compose.assertFocused(card)
         // And it is the card kept while away.
         compose.press(KEYCODE_BACK)
-        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
         compose.press(KEYCODE_BACK)
-        compose.press(KEYCODE_DPAD_LEFT)
+        compose.press(KEYCODE_DPAD_UP)
         compose.press(KEYCODE_DPAD_CENTER)
         compose.assertFocused(card)
     }
@@ -104,7 +106,7 @@ class GridQuickPressTest {
     fun randomBurstsAlwaysEndWithTheFocusedCardInPlace() {
         compose.openFilms()
         val top = compose.focusedBounds().top
-        // Away from the first row, so that no burst of four reaches the top bar.
+        // Away from the first row, so that no burst of four reaches the sort line.
         repeat(4) { compose.press(KEYCODE_DPAD_DOWN) }
         val random = Random(1)
         val keys = listOf(KEYCODE_DPAD_UP, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_RIGHT)
@@ -112,7 +114,7 @@ class GridQuickPressTest {
         repeat(40) { burst ->
             val pressed = IntArray(random.nextInt(2, 5)) { keys.random(random) }
             compose.pressTogether(*pressed)
-            compose.leaveTheLetters()
+            compose.backToTheGrid()
             val bounds = compose.focusedBounds()
             assertEquals("burst $burst ${pressed.toList()}", top, bounds.top, 1f)
             assertTrue("burst $burst ends at ${bounds.bottom}", bounds.bottom <= 1080 - 54)

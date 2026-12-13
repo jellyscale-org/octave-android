@@ -182,9 +182,14 @@ internal fun AndroidComposeTestRule<*, MainActivity>.assertNothingMovesAsFocusMo
     }
 }
 
-// A burst that ends in the letter index leaves it with Left, which returns to a card.
-internal fun AndroidComposeTestRule<*, MainActivity>.leaveTheLetters() {
+// A burst that ends in the letter index leaves it with Left, and one that ends on the rail leaves it with Right: each
+// returns to a card.
+internal fun AndroidComposeTestRule<*, MainActivity>.backToTheGrid() {
     val focused = onNode(isFocused()).fetchSemanticsNode()
     val name = focused.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().firstOrNull().orEmpty()
     if (name.startsWith("Jump to ")) press(android.view.KeyEvent.KEYCODE_DPAD_LEFT)
+    if (name in RAIL_BUTTONS) press(android.view.KeyEvent.KEYCODE_DPAD_RIGHT)
 }
+
+// The rail's buttons from the top, by their names.
+internal val RAIL_BUTTONS = listOf("Home", "Films", "Shows", "Account")

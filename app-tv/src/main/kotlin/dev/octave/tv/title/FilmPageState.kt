@@ -164,15 +164,25 @@ internal class FilmPageState(
         gate.close()
     }
 
-    // Every direction stays on the page: answers true.
+    // Every direction stays on the page, but Left from its leftmost item, which answers false.
     override fun press(key: Key): Boolean {
         when {
             menus.open != null -> menus.press(key)
             more.open -> more.press(key)
             aboutOpen -> scrollAbout(key)
+            key == Key.DirectionLeft && isLeftmost(spot) -> return false
             else -> pressOn(spot, key)
         }
         return true
+    }
+
+    override fun focusLast() = focusSpot(spot)
+
+    // Whether nothing lies left of a spot: Resume, the first button on its line, the first choice, and the words.
+    private fun isLeftmost(at: FilmSpot): Boolean = when (at) {
+        is FilmSpot.Button -> at.button == FilmButton.Primary || (actionsSplit && at.button == underPlay.first())
+        is FilmSpot.Row -> at.kind == rows.first()
+        FilmSpot.DescriptionMore, FilmSpot.Description, FilmSpot.Cast -> true
     }
 
     private fun pressOn(at: FilmSpot, key: Key) {

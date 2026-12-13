@@ -72,6 +72,7 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
+import dev.octave.tv.CONTENT_START
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 
@@ -99,12 +100,12 @@ private const val POSTER_GAP = 48
 internal class WordsPlace(val words: Int, val posterWidth: Int, val posterHeight: Int)
 
 internal fun pagePlace(wanted: Int): WordsPlace {
-    val inset = Tokens.sysSpaceInsetX
+    val across = STAGE_WIDTH - CONTENT_START - Tokens.sysSpaceInsetX
     val full = STAGE_HEIGHT - Tokens.sysSpaceInsetY
-    val room = (STAGE_WIDTH - 2 * inset - wanted - POSTER_GAP) * 3 / 2
+    val room = (across - wanted - POSTER_GAP) * 3 / 2
     val tall = max(minOf(full, room), full / 2)
     val posterWidth = tall * 2 / 3
-    val words = minOf(wanted, STAGE_WIDTH - 2 * inset - POSTER_GAP - posterWidth)
+    val words = minOf(wanted, across - POSTER_GAP - posterWidth)
     return WordsPlace(words, posterWidth, tall)
 }
 
@@ -132,7 +133,7 @@ internal fun FilmStage(state: FilmPageState) {
                 stageGaps(),
                 Modifier
                     .endingAt(STAGE_WORDS_END)
-                    .padding(start = Tokens.sysSpaceInsetX.tvDp)
+                    .padding(start = CONTENT_START.tvDp)
                     .placedOnCanvas { words = it }
                     .widthIn(max = STAGE_WORDS_WIDTH.tvDp),
             )
@@ -442,7 +443,9 @@ internal fun CastAndCrew(
     onFoot: (Int) -> Unit,
 ) {
     if (!state.hasCast) return
-    val people = state.page.extras?.people.orEmpty().take(PEOPLE_SHOWN)
+    // As many of the first five as fit beside the rail: at the largest text, the last gives way to the safe area.
+    val room = (STAGE_WIDTH - CONTENT_START - Tokens.sysSpaceInsetX).tvDp
+    val people = state.page.extras?.people.orEmpty().take(minOf(PEOPLE_SHOWN, peopleAcross(room)))
     val heading = stringResource(SharedR.string.heading_cast_and_crew)
     val spoken = (listOf(heading) + people.map { spokenPerson(it) }).joinToString(". ")
     var focused by remember { mutableStateOf(false) }
@@ -451,7 +454,7 @@ internal fun CastAndCrew(
     Column(
         modifier
             .wrapContentHeight(Alignment.Top, unbounded = true)
-            .padding(start = Tokens.sysSpaceInsetX.tvDp),
+            .padding(start = CONTENT_START.tvDp),
     ) {
         OctaveText(
             heading,

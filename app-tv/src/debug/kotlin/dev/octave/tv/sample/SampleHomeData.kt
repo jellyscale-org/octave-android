@@ -155,8 +155,6 @@ private val recentlyAdded = listOf(
 )
 
 object SampleHomeData {
-    const val ACCOUNT_INITIAL = "R"
-
     val rows: List<SampleRow> = listOf(
         SampleRow(SharedR.string.heading_continue_watching, wide = true, cards = continueWatching),
         SampleRow(

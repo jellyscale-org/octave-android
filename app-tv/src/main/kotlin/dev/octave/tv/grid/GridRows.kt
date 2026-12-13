@@ -33,6 +33,8 @@ import dev.octave.tv.showsWhole
 import dev.octave.tv.ui.theme.PICTURE_LIFT
 import dev.octave.tv.ui.theme.liftedRingReach
 import dev.octave.tv.ui.theme.tvDp
+import dev.octave.tv.CONTENT_START
+import dev.octave.tv.LocalRailEntry
 import dev.octave.design.OctaveTokensTvDark as Tokens
 
 // The grid's rows: a row of posters with their captions, or at the largest text one title a line with its words beside
@@ -86,10 +88,10 @@ private fun GridRow(
     onFocusRow: () -> Unit,
     onOpen: (id: String, name: String) -> Unit,
 ) {
-    // The first poster's lifted ring reach: the row starts that far inside the safe area, so a lifted first
-    // poster and its whole ring stay inside it.
+    // The first poster's lifted ring reach: the row starts that far past the content's start, so a lifted first
+    // poster and its whole ring stay clear of the rail.
     val reach = liftedRingReach(posterWidth, PICTURE_LIFT)
-    val start = Tokens.sysSpaceInsetX + reach
+    val start = CONTENT_START + reach
     if (layout == GridLayout.Lines) {
         Row(
             Modifier
@@ -141,6 +143,7 @@ private fun RowScope.GridCard(
     onSelect: () -> Unit,
 ) {
     val index = rowIndex * columns + column
+    val railEntry = LocalRailEntry.current
     val modifier = Modifier
         .focusRequester(grid.cards.getValue(title.id))
         .onPreviewKeyEvent {
@@ -150,8 +153,9 @@ private fun RowScope.GridCard(
             true
         }
         .focusProperties {
-            // Right from the last card of a row, even a short last row's, reaches the letters.
-            if (column == 0) left = FocusRequester.Cancel
+            // Right from the last card of a row, even a short last row's, reaches the letters. Left from the first
+            // card reaches the rail.
+            if (column == 0) left = railEntry ?: FocusRequester.Cancel
             if (column == lastColumn) right = grid.indexEntry() ?: FocusRequester.Cancel
         }
         .onFocusChanged {

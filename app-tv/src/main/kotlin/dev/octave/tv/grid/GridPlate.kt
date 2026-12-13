@@ -23,6 +23,7 @@ import dev.octave.tv.ui.theme.atTitleSize
 import dev.octave.tv.ui.theme.capHeightCanvas
 import dev.octave.tv.ui.theme.capLineBelow
 import dev.octave.tv.ui.theme.tvDp
+import dev.octave.tv.CONTENT_START
 import dev.octave.design.OctaveTokensTvDark as Tokens
 
 // The plate's parts, for a test to measure.
@@ -47,7 +48,7 @@ internal fun GridPlate(resting: SampleTitle) {
     val facts = plateFacts(resting)
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
-    val room = with(density) { (CANVAS_WIDTH - 2 * Tokens.sysSpaceInsetX).tvDp.roundToPx() }
+    val room = with(density) { (CANVAS_WIDTH - CONTENT_START - Tokens.sysSpaceInsetX).tvDp.roundToPx() }
     val factsWidth = remember(facts, room) { factsWidth(facts, room, measurer) }
     val titleRoom = (room - factsWidth - Tokens.sysSpaceL * 2).coerceAtLeast(room / 2)
     val titleStyle = remember(resting.title, titleRoom, measurer) {
@@ -58,7 +59,7 @@ internal fun GridPlate(resting: SampleTitle) {
         with(density) { capHeightCanvas(titleStyle) - capHeightCanvas(OctaveType.body) }.tvDp
     Row(
         Modifier
-            .padding(start = Tokens.sysSpaceInsetX.tvDp)
+            .padding(start = CONTENT_START.tvDp)
             .semantics { testTag = PLATE_WORDS_TAG },
     ) {
         OctaveText(

@@ -81,16 +81,16 @@ class HeldKeyTest(private val smooth: Smoothness) {
         private const val RING_PIXELS = 64
         private const val POSTER_STRIDE = 230
 
-        // One large card and its gutter.
-        private const val LARGE_STRIDE = 1760
+        // One large card, filling the content's room beside the rail, and its gutter.
+        private const val LARGE_STRIDE = 1736
 
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
         fun measured(): List<Smoothness> = listOf(1f, 1.29f).flatMap { scale ->
             listOf(
-                // Measured at 198 px posters: a row starting to move catches up once by up to 108 px either way, then
-                // steps 80 to 84 px a frame.
-                Smoothness(50, scale, POSTER_STRIDE, largestAhead = 108, largestBehind = 108),
+                // Measured at 198 px posters from beside the rail: a row starting to move catches up once by up to
+                // 111 px ahead and 108 px behind, then steps 80 to 84 px a frame.
+                Smoothness(50, scale, POSTER_STRIDE, largestAhead = 111, largestBehind = 108),
                 Smoothness(83, scale, POSTER_STRIDE, largestAhead = 68, largestBehind = 68),
                 Smoothness(100, scale, POSTER_STRIDE, largestAhead = 63, largestBehind = 63),
             )

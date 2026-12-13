@@ -65,7 +65,7 @@ class GridPlateTest {
         val facts = area(PLATE_FACTS_TAG)
         val sortLine = compose.onNode(hasContentDescription("Sort: Title, A to Z"), useUnmergedTree = true)
             .fetchSemanticsNode().boundsInRoot
-        assertTrue("the words start at ${words.left}", abs(words.left - 96f) <= 1f)
+        assertTrue("the words start at ${words.left}", abs(words.left - 120f) <= 1f)
         assertTrue("the title starts at ${title.top}, the sort line ends at ${sortLine.bottom}", title.top > sortLine.bottom)
         assertTrue("the title ends at ${title.bottom}, the grid starts at 455", title.bottom < 455f)
         // The facts sit beside the title, on its baseline: their box ends inside the title's, near its foot.
@@ -119,13 +119,13 @@ class GridPlateTest {
         assertEquals(onTheGrid, checkNotNull(shownColor()).color)
     }
 
-    // Five posters of 280 by 420 across, from the safe edge to the grid's edge, one row showing with its captions
+    // Five posters of 280 by 420 across, from the content's start to the grid's edge, one row showing with its captions
     // inside the safe area.
     @Test
     fun theGridShowsFivePostersWithTheirCaptionsInsideTheSafeArea() {
         compose.openFilms()
 
-        assertBounds(compose.focusedArea("card-picture"), left = 116, top = 455, right = 116 + 280, bottom = 455 + 420)
+        assertBounds(compose.focusedArea("card-picture"), left = 140, top = 455, right = 140 + 280, bottom = 455 + 420)
         val caption = compose.focusedArea("card-caption")
         assertTrue("the caption ends at ${caption.bottom}", caption.bottom <= SAFE_FOOT)
         repeat(3) { compose.press(KEYCODE_DPAD_RIGHT) }
@@ -133,9 +133,9 @@ class GridPlateTest {
         // The gaps give back the first poster's ring reach spread over them, so the row ends at the grid's edge.
         assertBounds(
             compose.focusedArea("card-picture"),
-            left = 116 + 3 * (280 + 27),
+            left = 140 + 3 * (280 + 27),
             top = 455,
-            right = 116 + 3 * 307 + 280,
+            right = 140 + 3 * 307 + 280,
             bottom = 875,
         )
     }
@@ -195,8 +195,8 @@ class GridPlateTest {
     }
 
     // Decision 85: the room above the grid, and above every row, is the lifted ring's reach plus 16 px of the canvas,
-    // and nothing above moves for focus. At 115% and 129% text the posters give way to keep that room under the plate's
-    // words.
+    // and nothing above moves for focus. At 115% and 129% text the posters keep their 280 px with that room under the
+    // plate's words, as the boards draw them.
     @Test
     fun theRoomAboveTheFirstRowHoldsTheLiftedRingAnd16() {
         compose.openFilms()
@@ -222,7 +222,7 @@ class GridPlateTest {
         compose.mainClock.advanceTimeBy(SETTLED)
 
         assertRoomAboveTheFirstRow("at 115% text")
-        assertTrue("the posters kept ${posterWidth()}", posterWidth() < 280)
+        assertEquals(280, posterWidth())
     }
 
     @Test
@@ -232,7 +232,7 @@ class GridPlateTest {
         compose.mainClock.advanceTimeBy(SETTLED)
 
         assertRoomAboveTheFirstRow("at 129% text")
-        assertTrue("the posters kept ${posterWidth()}", posterWidth() < 280)
+        assertEquals(280, posterWidth())
     }
 
     // At large text the sort line heads the grid, and the first row follows it by decision 85's room.

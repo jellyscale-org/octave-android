@@ -68,7 +68,7 @@ class GridReducedMotionTest {
         repeat(30) { burst ->
             val pressed = IntArray(random.nextInt(2, 5)) { keys.random(random) }
             compose.pressTogether(*pressed)
-            compose.leaveTheLetters()
+            compose.backToTheGrid()
             val bounds = compose.focusedBounds()
             assertEquals("burst $burst ${pressed.toList()}", top, bounds.top, 1f)
             assertTrue("burst $burst ends at ${bounds.bottom}", bounds.bottom <= 1080 - 54)

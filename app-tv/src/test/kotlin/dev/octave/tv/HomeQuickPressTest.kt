@@ -2,6 +2,7 @@ package dev.octave.tv
 
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
+import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import org.junit.Test
@@ -10,7 +11,7 @@ import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-// Quick moves between Home's lead, its rows and the top bar, at default and at the largest text: a row is entered at
+// Quick moves between Home's lead, its rows and the rail, at default and at the largest text: a row is entered at
 // the card just reached, and the lead at Resume.
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -20,7 +21,10 @@ class HomeQuickPressTest(textScale: Float) : HomeQuickPresses(textScale) {
     fun quickRightDownUpReturnsToTheNewCard() = quick(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_UP)
 
     @Test
-    fun quickRightBackDownReachesResume() = quick(KEYCODE_DPAD_RIGHT, KEYCODE_BACK, KEYCODE_DPAD_DOWN)
+    fun quickRightBackRightReachesResume() = quick(KEYCODE_DPAD_RIGHT, KEYCODE_BACK, KEYCODE_DPAD_RIGHT)
+
+    @Test
+    fun quickLeftDownRightReturnsToTheFirstCard() = quick(KEYCODE_DPAD_LEFT, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_RIGHT)
 
     @Test
     fun quickUpDownReturnsToTheFirstRowsCard() = quick(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_UP, KEYCODE_DPAD_DOWN)

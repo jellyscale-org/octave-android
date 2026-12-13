@@ -45,6 +45,7 @@ import dev.octave.tv.ui.theme.focusRing
 import dev.octave.tv.ui.theme.tvDp
 import kotlin.math.max
 import kotlin.math.roundToInt
+import dev.octave.tv.CONTENT_START
 import dev.octave.design.OctaveTokensTvDark as Tokens
 
 // From 130% text a title's page is the stage still: the words end `l` above its foot and grow upward, and once they
@@ -88,7 +89,7 @@ internal fun FilmLargePage(state: FilmPageState) {
                 OnStage(marks) {
                     val wordsPlace = Modifier
                         .offset(y = wordsTop.tvDp)
-                        .padding(start = Tokens.sysSpaceInsetX.tvDp)
+                        .padding(start = CONTENT_START.tvDp)
                         .placedOnCanvas { words = it }
                         .widthIn(max = place.words.tvDp)
                         .onSizeChanged { wordsHeight = (it.height / unit).roundToInt() }
@@ -158,7 +159,7 @@ private fun FactsBelowStage(state: FilmPageState) {
     val spoken = facts.joinToString(". ") { "${it.name}, ${it.value}" }
     Column(
         Modifier
-            .padding(start = Tokens.sysSpaceInsetX.tvDp)
+            .padding(start = CONTENT_START.tvDp)
             .drawnOnlyWhole()
             .focusRequester(state.cast)
             .onFocusChanged {

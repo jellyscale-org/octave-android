@@ -19,7 +19,11 @@ internal sealed interface TitlePageState {
     // The page's opening focus: its primary action.
     fun focusOpening()
 
-    // A direction pressed on the page. Answers whether the page took it; every direction stays on the page.
+    // Where focus was on the page when it left for the rail: the page's opening focus unless the page keeps its place.
+    fun focusLast() = focusOpening()
+
+    // A direction pressed on the page. Answers whether the page took it: every direction stays on the page but Left
+    // from its leftmost item, which the rail takes.
     fun press(key: Key): Boolean
 
     // Back: answers whether the page kept it, stepping out a part at a time, or whether the page should close.
@@ -50,7 +54,7 @@ internal class MessagePage(
         button.requestFocus()
     }
 
-    override fun press(key: Key) = true
+    override fun press(key: Key) = key != Key.DirectionLeft
 
     override fun back() = false
 }

@@ -38,24 +38,25 @@ class HomeRowFailsTest {
         compose.press(KEYCODE_DPAD_LEFT)
         compose.waitForFocus("The Quiet Coast, 1961")
 
-        // Up reaches the failed row's one button, under its heading; Left and Right go nowhere, Down goes back.
+        // Up reaches the failed row's one button, under its heading; Right goes nowhere, Left reaches the rail and
+        // Right comes back, Down goes back to the row.
         compose.press(KEYCODE_DPAD_UP)
         compose.waitForFocus("Try again")
         compose.onNode(hasText("Continue watching")).assertExists()
         compose.press(KEYCODE_DPAD_RIGHT)
         assertEquals("Try again", compose.focusedName())
         compose.press(KEYCODE_DPAD_LEFT)
-        assertEquals("Try again", compose.focusedName())
+        compose.waitForFocus("Home")
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.waitForFocus("Try again")
         compose.press(KEYCODE_DPAD_DOWN)
         compose.waitForFocus("The Quiet Coast, 1961")
 
-        // With no lead, Up from the failed row reaches the top bar.
+        // With no lead, the failed row is the first line: Up from it does nothing.
         compose.press(KEYCODE_DPAD_UP)
         compose.waitForFocus("Try again")
         compose.press(KEYCODE_DPAD_UP)
-        compose.waitForFocus("Home")
-        compose.press(KEYCODE_DPAD_DOWN)
-        compose.waitForFocus("Try again")
+        assertEquals("Try again", compose.focusedName())
 
         // Once the server answers, Try again brings Continue watching back: its first title leads Home, which opens
         // on Resume.

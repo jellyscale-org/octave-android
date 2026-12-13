@@ -27,6 +27,7 @@ import dev.octave.tv.pictures.rememberPicture
 import dev.octave.tv.sample.SamplePerson
 import dev.octave.tv.sharedWords
 import dev.octave.tv.ui.theme.OctaveColors
+import androidx.compose.ui.unit.Dp
 import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
 import dev.octave.tv.ui.theme.isLargeText
@@ -50,16 +51,18 @@ internal fun People(
     perRow: Int = Int.MAX_VALUE,
     onRowPlaced: (Int, LayoutCoordinates) -> Unit = { _, _ -> },
 ) {
-    val cell = scaled(CELL)
     Column(verticalArrangement = Arrangement.spacedBy(HEADING_GAP)) {
         val castAndCrew = stringResource(SharedR.string.heading_cast_and_crew)
         OctaveText(castAndCrew, OctaveType.label, Modifier.drawnOnlyWhole().semantics { heading() })
         BoxWithConstraints {
-            val fit = ((maxWidth + PEOPLE_GAP) / (cell + PEOPLE_GAP)).toInt().coerceIn(1, perRow)
-            PeopleRows(people.chunked(fit), onRowPlaced)
+            PeopleRows(people.chunked(peopleAcross(maxWidth).coerceAtMost(perRow)), onRowPlaced)
         }
     }
 }
+
+// How many people's cells fit across `room`: at least one.
+@Composable
+internal fun peopleAcross(room: Dp): Int = ((room + PEOPLE_GAP) / (scaled(CELL) + PEOPLE_GAP)).toInt().coerceAtLeast(1)
 
 @Composable
 private fun PeopleRows(rows: List<List<SamplePerson>>, onRowPlaced: (Int, LayoutCoordinates) -> Unit) {

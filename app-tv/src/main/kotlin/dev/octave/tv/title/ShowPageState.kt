@@ -219,10 +219,25 @@ internal class ShowPageState(
             menus.open != null -> menus.press(key)
             episodeMenu.open -> episodeMenu.press(key)
             noteOpen -> scrollNote(key)
+            noEpisodes && key == Key.DirectionLeft -> return false
             noEpisodes -> pressOnNoEpisodes(key)
-            else -> stageKeys.press(spot, key)
+            else -> return stageKeys.press(spot, key)
         }
         return true
+    }
+
+    override fun focusLast() {
+        episodePage?.let { return it.focusLast() }
+        when (val at = spot) {
+            ShowSpot.NoteMore -> noteMore.requestFocus()
+            ShowSpot.Note -> noteBlock.requestFocus()
+            ShowSpot.NoEpisodes -> noEpisodesWords.requestFocus()
+            ShowSpot.Action -> action.requestFocus()
+            ShowSpot.Watched -> watched.requestFocus()
+            is ShowSpot.Row -> focusRow(at.kind)
+            is ShowSpot.Season -> focusSeason(at.season)
+            is ShowSpot.Episode -> focusEpisode(at.at)
+        }
     }
 
     // The note's More and the words under it: Down from More reads them, Up returns, and nothing else moves.

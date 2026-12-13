@@ -47,6 +47,9 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
+import dev.octave.tv.CONTENT_START
+import dev.octave.tv.LocalRailEntry
+import dev.octave.tv.leaveForRail
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 import dev.octave.tv.NoChasing
@@ -92,7 +95,9 @@ internal fun LazyItemScope.HomeRow(
     val heading = stringResource(state.row.heading)
     val cards = state.row.cards
     val wide = state.row.wide
-    val inset = Tokens.sysSpaceInsetX.tvDp
+    val start = CONTENT_START.tvDp
+    val end = Tokens.sysSpaceInsetX.tvDp
+    val railEntry = LocalRailEntry.current
     val scope = rememberCoroutineScope()
     // Read as the screen is composed at large text, where a row changes how it is laid out when it gains or loses
     // focus; below it only drawing reads it, so captions change without composing anything again.
@@ -142,11 +147,11 @@ internal fun LazyItemScope.HomeRow(
                     .focusProperties {
                         // A row is entered at the card it last had, drawn since then or not.
                         onEnter = { state.focusPlace() }
-                        // Left and Right stop at the row's ends, never jumping to another row.
+                        // Right stops at the row's end, never jumping to another row; Left from its first card
+                        // reaches the rail.
                         onExit = {
-                            val sideways = requestedFocusDirection == FocusDirection.Left ||
-                                requestedFocusDirection == FocusDirection.Right
-                            if (sideways) cancelFocusChange()
+                            if (requestedFocusDirection == FocusDirection.Right) cancelFocusChange()
+                            if (requestedFocusDirection == FocusDirection.Left) leaveForRail(railEntry)
                         }
                     }
                     .focusGroup()
@@ -159,7 +164,7 @@ internal fun LazyItemScope.HomeRow(
                         // In place of the row's own: a screen reader scrolls the row, and shows a card, through it.
                         scrollBy { x, _ -> follower.scrollFromOutside(state.place, x) }
                     },
-                contentPadding = PaddingValues(start = inset + pictureReach, end = inset + pictureReach, top = topRoom),
+                contentPadding = PaddingValues(start = start + pictureReach, end = end + pictureReach, top = topRoom),
                 horizontalArrangement = Arrangement.spacedBy(Tokens.sysSpaceGutter.tvDp),
             ) {
                 itemsIndexed(cards) { index, card ->
@@ -247,7 +252,7 @@ private fun RowHeading(state: RowState, heading: String, layout: CardLayout, cou
         CardLayout.Peeking -> null
     }
     Row(
-        place.padding(horizontal = Tokens.sysSpaceInsetX.tvDp),
+        place.padding(start = CONTENT_START.tvDp, end = Tokens.sysSpaceInsetX.tvDp),
         horizontalArrangement = Arrangement.spacedBy(Tokens.sysSpaceM.tvDp),
     ) {
         val secondary = OctaveColors.textSecondary

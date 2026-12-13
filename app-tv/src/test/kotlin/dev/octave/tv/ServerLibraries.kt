@@ -48,6 +48,16 @@ internal class RefusesListsApp : Application(), LibraryOwner {
     }
 }
 
+// The server holds every list until the test lets it answer, so each screen shows its titles loading.
+internal class SlowListsApp : Application(), LibraryOwner {
+    val answer = CountDownLatch(1)
+
+    override val library = libraryOf { path, query ->
+        if (!isTitle(path)) answer.await(TITLE_WAIT_SECONDS, TimeUnit.SECONDS)
+        examples.get(path, query)
+    }
+}
+
 // A library with no films and no shows yet.
 internal class EmptyApp : Application(), LibraryOwner {
     override val library = libraryOf { path, _ ->

@@ -86,7 +86,10 @@ class ShowPageTest {
         assertEquals("More", compose.focusedName())
         compose.press(KEYCODE_DPAD_DOWN)
         assertEquals(RESUME, compose.focusedName())
+        // Left from the action reaches the rail, on the screen the page was opened from; Right returns.
         compose.press(KEYCODE_DPAD_LEFT)
+        assertEquals("Shows", compose.focusedName())
+        compose.press(KEYCODE_DPAD_RIGHT)
         assertEquals(RESUME, compose.focusedName())
         compose.press(KEYCODE_DPAD_RIGHT)
         assertEquals("Watched", compose.focusedName())
@@ -114,8 +117,8 @@ class ShowPageTest {
 
     // Down from the choices reaches the open season's tab and moves the page up; Down again its card at the
     // viewer's place. Left and Right run along the cards, the row scrolling to keep the focused one whole
-    // inside the safe area, and stop at its ends; Up returns to the tab, and Up again to the first choice, the page
-    // moving back.
+    // inside the safe area; Right stops at the row's end, and Left from its first card reaches the rail, from which
+    // Right returns. Up returns to the tab, and Up again to the first choice, the page moving back.
     @Test
     fun downFromTheChoicesMovesThePageUpToTheTabsAndCards() {
         compose.openSaltmarshRadio()
@@ -140,10 +143,14 @@ class ShowPageTest {
         compose.mainClock.advanceTimeBy(SETTLE)
         compose.assertFocused("7, Low Pressure")
         compose.assertFocusedInsideTheSafeArea("the last card")
-        repeat(7) { compose.press(KEYCODE_DPAD_LEFT) }
+        repeat(6) { compose.press(KEYCODE_DPAD_LEFT) }
         compose.mainClock.advanceTimeBy(SETTLE)
         compose.assertFocused("1, Back on Air")
         compose.assertFocusedInsideTheSafeArea("the first card")
+        compose.press(KEYCODE_DPAD_LEFT)
+        compose.assertFocused("Shows")
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.assertFocused("1, Back on Air")
 
         compose.press(KEYCODE_DPAD_UP)
         compose.assertFocused("Season 2")
@@ -153,7 +160,7 @@ class ShowPageTest {
         assertEquals("the page moved back", title, titleTop())
     }
 
-    // Left and Right along the tabs move focus at once and stop at the ends; the cards follow once focus rests
+    // Left and Right along the tabs move focus at once, Right stopping at the end; the cards follow once focus rests
     //. The action keeps naming its episode whichever season is open. Down enters the season shown at
     // its first episode; Up returns to its tab.
     @Test
@@ -175,7 +182,12 @@ class ShowPageTest {
         compose.assertFocused("1, New Frequency")
         compose.press(KEYCODE_DPAD_UP)
         compose.assertFocused("Season 3")
-        repeat(3) { compose.press(KEYCODE_DPAD_LEFT) }
+        repeat(2) { compose.press(KEYCODE_DPAD_LEFT) }
+        compose.assertFocused("Season 1")
+        // Left from the first tab reaches the rail, and Right returns to the tab.
+        compose.press(KEYCODE_DPAD_LEFT)
+        compose.assertFocused("Shows")
+        compose.press(KEYCODE_DPAD_RIGHT)
         compose.assertFocused("Season 1")
     }
 

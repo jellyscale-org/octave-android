@@ -8,7 +8,9 @@ import dev.octave.tv.sample.EpisodeAt
 internal class ShowStageKeys(private val state: ShowPageState) {
     private val oneSeason: Boolean get() = state.page.seasons.size == 1
 
-    fun press(at: ShowSpot, key: Key) {
+    // Answers false for Left from the page's leftmost item, which the rail takes.
+    fun press(at: ShowSpot, key: Key): Boolean {
+        if (key == Key.DirectionLeft && isLeftmost(at)) return false
         when (at) {
             ShowSpot.NoteMore -> if (key == Key.DirectionDown) state.action.requestFocus()
             ShowSpot.Note -> state.pressOnNoteBlock(key)
@@ -19,6 +21,16 @@ internal class ShowStageKeys(private val state: ShowPageState) {
             is ShowSpot.Season -> pressOnTab(at.season, key)
             is ShowSpot.Episode -> pressOnCard(at.at, key)
         }
+        return true
+    }
+
+    // Whether nothing lies left of a spot: the words, the action, and the first choice, tab or card.
+    private fun isLeftmost(at: ShowSpot): Boolean = when (at) {
+        ShowSpot.NoteMore, ShowSpot.Note, ShowSpot.NoEpisodes, ShowSpot.Action -> true
+        ShowSpot.Watched -> false
+        is ShowSpot.Row -> at.kind == state.rows.first()
+        is ShowSpot.Season -> at.season == 0
+        is ShowSpot.Episode -> at.at.episode == 0
     }
 
     // From the tabs or the cards, Back returns to the action, and the page moves back. Answers whether it stayed.

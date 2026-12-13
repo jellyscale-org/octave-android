@@ -86,7 +86,7 @@ internal class GridState(
         shown.getOrNull(this.place)?.let { letterOf(it.title) }
     }
 
-    // Where focus is now, and where Down from the top bar returns to.
+    // Where focus is now, and where Right from the rail returns to.
     var spot by mutableStateOf<Spot>(Spot.Card)
         private set
     private var returnSpot: Spot = Spot.Card
@@ -135,7 +135,7 @@ internal class GridState(
         focusCard(place)
     }
 
-    // Down from the top bar: what had focus last.
+    // Right from the rail: what had focus last.
     fun focusLast() {
         when (val last = returnSpot) {
             Spot.Card -> focusPlace()
