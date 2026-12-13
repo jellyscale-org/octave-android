@@ -42,6 +42,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.octave.tv.grid.Collection
 import dev.octave.tv.grid.GridScreen
 import dev.octave.tv.grid.GridState
+import dev.octave.tv.grid.SortMenu
 import dev.octave.tv.home.HomeScreen
 import dev.octave.tv.home.HomeState
 import dev.octave.tv.library.Library
@@ -401,6 +402,9 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
                 Screen(tab, shownGrid, ::openPage)
             }
         }
+        // The grid's sort menu lies over the whole screen, the top bar included; nothing drawn for one grid is carried
+        // over to the other.
+        if (shownGrid != null) key(shownGrid) { SortMenu(shownGrid) }
         settings?.let { SettingsPanel(it, choices) }
     }
 }
