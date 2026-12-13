@@ -72,7 +72,13 @@ class FakeServer(private val clock: FakeClock) : PlaybackCalls {
         return startAnswer(starts++, Json.parseToJsonElement(body).jsonObject)
     }
 
-    override fun report(path: String, body: String): ServerAnswer = post(path, body)
+    // The limit each report was given, in order.
+    val reportLimits = mutableListOf<Long>()
+
+    override fun report(path: String, body: String, limitMs: Long): ServerAnswer {
+        reportLimits.add(limitMs)
+        return post(path, body)
+    }
 
     override fun delete(path: String): ServerAnswer {
         calls.add(Call("DELETE", path, null, clock.now))

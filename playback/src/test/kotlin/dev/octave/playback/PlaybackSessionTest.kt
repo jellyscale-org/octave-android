@@ -197,26 +197,47 @@ class PlaybackSessionTest {
         assertTrue(resumeCalls[1] - resumeCalls[0] <= 41_000L)
     }
 
-    // A report the server hardly answers is given up at the app's own limit there, and the next one goes out on the
-    // tick after it: the widest gap between report sends stays inside the binding gate's 45 s.
+    // A report the server hardly answers is given up a tick before the next one is due, and the next one goes out on
+    // time: a slow answer never stretches the cadence, paused included, and the reports never overlap.
     @Test
-    fun aReportThatNeverAnswersKeepsTheNextSendInsideTheGate() {
-        val reportLimitMs = 30_000L
-        // The app's report call spends its own limit before failing, as a call the server hardly answers does.
+    fun aReportThatNeverAnswersLeavesTheNextOneOnTime() {
+        // The app's report call spends the whole limit it was given before failing, as one the server hardly answers.
         fun hardlyAnswered(count: Int): ServerAnswer {
             if (count > 0) return ServerAnswer.Answer(204, "")
-            clock.now += reportLimitMs
+            clock.now += server.reportLimits.last()
             return ServerAnswer.NoAnswer
         }
         server.reportAnswer = ::hardlyAnswered
         val session = session()
         session.start()
         passSeconds(session, 11) { PlayerPoint(1_000, paused = false) }
-        passSeconds(session, 2) { PlayerPoint(1_000, paused = true) }
+        passSeconds(session, 10) { PlayerPoint(1_000, paused = true) }
 
-        val sent = server.reportCalls.map { it.atMs }
-        assertEquals(listOf(10_000L, reportLimitMs + 11_000), sent)
-        assertTrue(sent[1] - sent[0] <= 45_000L)
+        assertEquals(listOf(10_000L, 20_000L, 30_000L), server.reportCalls.map { it.atMs })
+        assertTrue(server.reportBodies.last().getValue("paused").jsonPrimitive.content.toBoolean())
+    }
+
+    // Each report is given up before the next is due, however long the Play answer's cadence: a tick early, never under
+    // half the cadence.
+    @Test
+    fun eachReportIsGivenUpBeforeTheNextIsDue() {
+        listOf(10_000 to 9_000L, 1_000 to 500L, 40_000 to 39_000L).forEach { (askedEveryMs, limitMs) ->
+            server.calls.clear()
+            server.reportLimits.clear()
+            clock.now = 0
+            val asked = JsonObject(
+                Published.playback + mapOf(
+                    "reportEveryMs" to JsonPrimitive(askedEveryMs),
+                    "endsAfterSilenceMs" to JsonPrimitive(150_000),
+                ),
+            )
+            server.startAnswer = { _, _ -> ServerAnswer.Answer(201, asked.toString()) }
+            val session = session()
+            session.start()
+            passSeconds(session, askedEveryMs / 1_000) { PlayerPoint(1_000, paused = false) }
+
+            assertEquals("$askedEveryMs", listOf(limitMs), server.reportLimits)
+        }
     }
 
     @Test

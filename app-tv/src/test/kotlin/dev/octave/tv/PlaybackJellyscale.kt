@@ -142,6 +142,11 @@ internal fun answer(status: Int, body: String): MockResponse =
 
 internal fun empty(status: Int): MockResponse = MockResponse.Builder().code(status).build()
 
+// An answer that comes only after `SLOW_ANSWER_MS`, far longer than a report's cadence.
+internal const val SLOW_ANSWER_MS = 10_000L
+
+internal fun slow(): MockResponse = MockResponse.Builder().code(204).headersDelay(SLOW_ANSWER_MS, TimeUnit.MILLISECONDS).build()
+
 // An answer that begins and then trickles a byte at a time: no single read waits long enough to time out, so only the
 // report's own call limit can end it.
 internal fun trickling(): MockResponse =

@@ -22,10 +22,10 @@ interface PlaybackCalls {
     fun post(path: String, body: String): ServerAnswer
 
     /**
-     * Sends a playback's report. The app gives a report up sooner than any other call, so a report the server hardly
-     * answers still leaves room for the next one.
+     * Sends a playback's report, given up after [limitMs] at most, so a report the server hardly answers never holds
+     * back the next one. The app may give it up sooner still.
      */
-    fun report(path: String, body: String): ServerAnswer
+    fun report(path: String, body: String, limitMs: Long): ServerAnswer
 
     fun delete(path: String): ServerAnswer
 }
