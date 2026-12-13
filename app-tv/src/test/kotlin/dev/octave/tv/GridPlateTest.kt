@@ -6,6 +6,7 @@ import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -190,17 +191,87 @@ class GridPlateTest {
         assertLiftClearance("at 129% text")
     }
 
+    // Decision 85: the room above the grid, and above every row, is the lifted ring's reach plus 16 px of the canvas,
+    // and nothing above moves for focus. At 115% and 129% text the posters give way to keep that room under the plate's
+    // words.
+    @Test
+    fun theRoomAboveTheFirstRowHoldsTheLiftedRingAnd16() {
+        compose.openFilms()
+        compose.mainClock.advanceTimeBy(SETTLED)
+
+        assertRoomAboveTheFirstRow("at the default size")
+        assertNothingAboveMoves()
+    }
+
+    @Test
+    @Config(qualifiers = TV_4K)
+    fun at4kTheRoomAboveTheFirstRowHoldsTheLiftedRingAnd16() {
+        compose.openFilms()
+        compose.mainClock.advanceTimeBy(SETTLED)
+
+        assertRoomAboveTheFirstRow("at 4K")
+    }
+
+    @Test
+    @Config(fontScale = 1.15f)
+    fun at115TextTheRoomAboveTheFirstRowHoldsTheLiftedRingAnd16() {
+        compose.openFilms()
+        compose.mainClock.advanceTimeBy(SETTLED)
+
+        assertRoomAboveTheFirstRow("at 115% text")
+        assertTrue("the posters kept ${posterWidth()}", posterWidth() < 280)
+    }
+
+    @Test
+    @Config(fontScale = 1.29f)
+    fun at129TextTheRoomAboveTheFirstRowHoldsTheLiftedRingAnd16() {
+        compose.openFilms()
+        compose.mainClock.advanceTimeBy(SETTLED)
+
+        assertRoomAboveTheFirstRow("at 129% text")
+        assertTrue("the posters kept ${posterWidth()}", posterWidth() < 280)
+    }
+
+    // At large text the sort line heads the grid, and the first row follows it by decision 85's room.
+    @Test
+    @Config(fontScale = 2f)
+    fun atLargeTextTheRoomAboveTheFirstRowHoldsTheLiftedRingAnd16() {
+        compose.openFilms()
+        compose.mainClock.advanceTimeBy(SETTLED)
+
+        // The controls' item ends on the lowest of the pill and the count beside it.
+        val controls = compose.onNode(control("Sort: Title, A to Z")).fetchSemanticsNode().boundsInRoot
+        val count = compose.onNode(hasText("39 films"), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val room = canvas(compose.focusedArea("card-picture").top) - canvas(maxOf(controls.bottom, count.bottom))
+        assertEquals("the room above the first row is $room", (ringReach() + 16).toFloat(), room, 1f)
+    }
+
+    // Decision 85's room, from the top of the grid to the focused row's pictures: the ring's reach and 16 px more.
+    private fun assertRoomAboveTheFirstRow(where: String) {
+        val gridTop = gridTop()
+        val picture = compose.focusedArea("card-picture")
+        val room = canvas(picture.top) - canvas(gridTop)
+        val wanted = ringReach() + 16
+        assertEquals("$where the room above the first row is $room", wanted.toFloat(), room, 1f)
+    }
+
+    private fun canvas(px: Float): Float = px / (compose.density.density / 2f)
+
+    private fun posterWidth(): Int = canvas(compose.focusedArea("card-picture").width).roundToInt()
+
+    private fun ringReach(): Int = liftedRingReach(pictureHeight(posterWidth().tvDp, wide = false), PICTURE_LIFT)
+
+    // The grid's own node: the list, whose top is the foot of the plate above it.
+    private fun gridTop(): Float = compose
+        .onNode(hasContentDescription("Films") and SemanticsMatcher.keyIsDefined(SemanticsProperties.CollectionInfo))
+        .fetchSemanticsNode().boundsInRoot.top
+
     // The ring's top and the plate's lowest words, both in the canvas's own pixels, with the card's picture at the
     // size it is drawn.
     private fun assertLiftClearance(where: String) {
-        val scale = compose.density.density / 2f
-        fun canvas(px: Float): Float = px / scale
         val words = maxOf(area(PLATE_TITLE_TAG).bottom, area(PLATE_FACTS_TAG).bottom)
-        val picture = compose.focusedArea("card-picture")
-        val poster = canvas(picture.width).roundToInt()
-        val reach = liftedRingReach(pictureHeight(poster.tvDp, wide = false), PICTURE_LIFT)
-        val gap = canvas(picture.top) - reach - canvas(words)
-        assertTrue("$where the ring's top is ${gap}px above the plate's words", gap >= 16f)
+        val gap = canvas(compose.focusedArea("card-picture").top) - ringReach() - canvas(words)
+        assertTrue("$where the ring's top is $gap px above the plate's words", gap >= 16f)
     }
 
     // The plate and the row stay where they are as focus moves along the row.

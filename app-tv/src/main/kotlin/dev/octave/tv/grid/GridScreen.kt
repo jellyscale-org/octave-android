@@ -88,9 +88,9 @@ internal val SORT_LINE_HEIGHT = SORT_PILL_HEIGHT.tvDp
 private val INDEX_END = 104.tvDp
 private val INDEX_GAP = 32.tvDp
 
-// The ground a focused picture's lifted ring keeps from anything above it, the plate's words included: the design's
-// 16 px of the 1920 by 1080 canvas, reserved so that nothing above moves.
-internal const val LIFT_CLEARANCE = 16
+// Decision 85: focus never moves anything, and the room above every row and above the grid holds the lifted ring plus
+// this ground, in the canvas's own pixels.
+internal const val LIFT_GROUND = 16
 
 // The room a card's caption takes under its picture at the default text size: `l` to the title's cap line, up to two
 // lines of the title, `s` to the year's cap line, and the year's line ending on its last baseline.
@@ -148,14 +148,11 @@ internal fun GridScreen(grid: GridState, onOpen: (id: String, name: String) -> U
     val label = stringResource(grid.collection.heading)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val fit = rowFit(grid, rows, maxHeight, large)
-        // The room every row keeps above its pictures, so a lifted poster at the list's top draws its whole ring.
-        val ringRoom = fit.ringRoom
+        // The room above every row, and above the grid: a lifted picture's ring and its ground of 16 px, so focus
+        // moving never brings the ring against what is above it.
+        val roomAbove = fit.ringRoom + LIFT_GROUND.tvDp
         // At large text there is no plate: the sort line heads the grid, and scrolls away with the first row.
-        val plateRoom = if (large) {
-            0.dp
-        } else {
-            (maxHeight - Tokens.sysSpaceInsetY.tvDp - fit.ringRoom - fit.rowHeight).coerceAtLeast(0.dp)
-        }
+        val plateRoom = if (large) 0.dp else (maxHeight - Tokens.sysSpaceInsetY.tvDp - roomAbove - fit.rowHeight).coerceAtLeast(0.dp)
         Row(Modifier.fillMaxSize()) {
             Column(Modifier.weight(1f).padding(end = INDEX_GAP)) {
                 if (!large) GridHeader(grid, plateRoom)
@@ -174,10 +171,10 @@ internal fun GridScreen(grid: GridState, onOpen: (id: String, name: String) -> U
                                 // Read after the letters: a grid that keeps loading would leave them out of reach.
                                 traversalIndex = GRID_READ_AFTER_LETTERS
                             },
-                        // Each row sits `l` under the one above; above the row at the list's top is the room a
-                        // lifted picture and its ring take, which the padding keeps at every scroll.
-                        contentPadding = PaddingValues(top = ringRoom, bottom = Tokens.sysSpaceInsetY.tvDp),
-                        verticalArrangement = Arrangement.spacedBy(Tokens.sysSpaceL.tvDp),
+                        // The room above each row, and above the grid, is the lifted ring plus its ground; the
+                        // padding keeps it above the row at the list's top through every scroll.
+                        contentPadding = PaddingValues(top = roomAbove, bottom = Tokens.sysSpaceInsetY.tvDp),
+                        verticalArrangement = Arrangement.spacedBy(roomAbove),
                     ) {
                         if (large) {
                             item { FilterLine(grid, Modifier.padding(start = Tokens.sysSpaceInsetX.tvDp)) }
@@ -216,7 +213,7 @@ private fun rowFit(grid: GridState, rows: List<List<SampleTitle>>, height: Dp, l
     val safeFoot = with(density) { (height - Tokens.sysSpaceInsetY.tvDp).roundToPx() }
     val plateNeeds = with(density) { SORT_LINE_HEIGHT.roundToPx() } +
         plateWordsBottom(grid.resting, measurer, density)
-    val clearance = with(density) { LIFT_CLEARANCE.tvDp.roundToPx() }
+    val clearance = with(density) { LIFT_GROUND.tvDp.roundToPx() }
     val narrowest = full * 3 / 4
     val poster = remember(captions, lines, safeFoot, plateNeeds, density.fontScale, full) {
         if (large || density.fontScale <= 1f) return@remember full
