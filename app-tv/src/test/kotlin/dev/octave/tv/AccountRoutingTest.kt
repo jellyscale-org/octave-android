@@ -99,6 +99,8 @@ class AccountRoutingTest {
         viewing.start()
         awaitUntil("Play") { olderServer.plays.isNotEmpty() }
         assertEquals("Bearer older-credential", olderServer.plays.single().authorization)
+        // Play answered, so the stop reports where the viewer was; a stop before the answer only ends the playback.
+        awaitReportsFinish()
 
         signIns.choose(newerSignIn)
         viewing.stop(2_000)
