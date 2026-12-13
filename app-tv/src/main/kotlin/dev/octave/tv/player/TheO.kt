@@ -2,6 +2,8 @@ package dev.octave.tv.player
 
 import android.graphics.BlurMaskFilter
 import android.graphics.Matrix
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
 import android.graphics.SweepGradient
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -45,8 +47,6 @@ internal val ROSE = Color(0xFFF29AC0)
 internal val MAGENTA = Color(0xFFE05AA0)
 private const val TRACK_ALPHA = 0.16f
 
-// How much of the O the two lights cover, on average: each fades in over 153 degrees of the turn.
-private const val LIGHTS_MEAN = 0.43f
 
 // What sits behind the O: a soft glow on black while a film starts, or a hairline shadow over the picture.
 internal enum class Behind { Glow, Hairline }
@@ -68,18 +68,16 @@ internal fun DrawScope.inTheO(growth: Float = 1f, draw: DrawScope.(unit: Float) 
 internal fun DrawScope.drawTheO(turn: Float, lights: Float, solid: Float, behind: Behind, shown: Float = 1f) {
     if (shown <= 0f) return
     val shader = lightsShader(turn)
-    // The glow and shadow follow the whole O at the lights' mean strength, not each light: a blur lit by the turning
-    // lights drew radial lines out of the O.
-    val strength = max(solid, max(TRACK_ALPHA, LIGHTS_MEAN * lights))
+    val lit = Lit(shader, lights, solid)
     inTheO { unit ->
         when (behind) {
             Behind.Glow -> {
-                shadow(unit, ROSE.copy(alpha = 0.4f * shown), blur = 9, down = 0, strength)
-                shadow(unit, MAGENTA.copy(alpha = 0.3f * shown), blur = 9, down = 0, strength)
+                shadow(unit, ROSE.copy(alpha = 0.4f * shown), blur = 9, down = 0, lit)
+                shadow(unit, MAGENTA.copy(alpha = 0.3f * shown), blur = 9, down = 0, lit)
             }
             Behind.Hairline -> {
-                shadow(unit, Color.Black.copy(alpha = 0.6f * shown), blur = 1, down = 0, strength)
-                shadow(unit, Color.Black.copy(alpha = 0.35f * shown), blur = 3, down = 1, strength)
+                shadow(unit, Color.Black.copy(alpha = 0.6f * shown), blur = 1, down = 0, lit)
+                shadow(unit, Color.Black.copy(alpha = 0.35f * shown), blur = 3, down = 1, lit)
             }
         }
         drawPath(O_PATH, TEXT_TONE, alpha = TRACK_ALPHA * shown)
@@ -108,18 +106,27 @@ private fun sweep(turn: Float, colors: List<Pair<Color, Float>>, stops: FloatArr
     }
 }
 
-// A blurred copy of the O in `color`, at `strength`, `down` px lower.
-private fun DrawScope.shadow(unit: Float, color: Color, blur: Int, down: Int, strength: Float) {
+// What the O draws, as its glow and shadow see it: its track and turning lights, or all of it once filled.
+private class Lit(val lights: SweepGradient, val strength: Float, val solid: Float)
+
+// A blurred copy of what the O draws, in `color`, `down` px lower.
+private fun DrawScope.shadow(unit: Float, color: Color, blur: Int, down: Int, lit: Lit) {
     val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
         maskFilter = BlurMaskFilter(blurRadius(blur) / unit, BlurMaskFilter.Blur.NORMAL)
-        this.color = color.copy(alpha = color.alpha * strength).toArgb()
+        colorFilter = PorterDuffColorFilter(color.toArgb(), PorterDuff.Mode.SRC_IN)
     }
     val path = O_PATH.asAndroidPath()
     drawIntoCanvas { canvas ->
         val native = canvas.nativeCanvas
         native.save()
         native.translate(0f, down.tvDp.toPx() / unit)
+        paint.alpha = (255 * max(TRACK_ALPHA, lit.solid)).toInt()
         native.drawPath(path, paint)
+        if (lit.strength > 0f) {
+            paint.shader = lit.lights
+            paint.alpha = (255 * lit.strength).toInt()
+            native.drawPath(path, paint)
+        }
         native.restore()
     }
 }
