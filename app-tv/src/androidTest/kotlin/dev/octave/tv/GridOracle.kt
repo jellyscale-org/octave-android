@@ -118,11 +118,13 @@ internal class GridOracle(private val library: Library, private val onOpen: (Str
             is Spot.SortRow -> Expected.Control(ORDERS[at.order], height = ROW_HEIGHT)
         }
 
-    // Select would open a page the gate holds no copy of: it does not.
+    // Select would open a page the gate holds no copy of: it does not. Select on a letter or on a sort row moves focus
+    // to a card, so Select twice there opens that card's page, which the gate has a copy of for a few titles only.
     val maySelect: Boolean
         get() = when (spot) {
             Spot.Card -> shown[place] in PAGES
-            else -> true
+            Spot.SortButton -> true
+            is Spot.Letter, is Spot.SortRow -> false
         }
 
     // Keys that move focus or change the screen, so checked taps mostly do something.
