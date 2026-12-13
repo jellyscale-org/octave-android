@@ -286,7 +286,8 @@ class SignInTest {
     fun aBusyServerWithoutAWaitSaysOctaveWillTryAgainShortly() {
         continueTo("media.example.com")
 
-        server.send(SignInState.Busy(System.currentTimeMillis() + 58_000, waitGiven = false))
+        // The library's own five seconds when the server names none, a moment of which has passed by the time it shows.
+        server.send(SignInState.Busy(System.currentTimeMillis() + 4_990, waitGiven = false))
         compose.waitForIdle()
 
         compose.onNode(hasText("The server is busy. Octave will try again shortly.")).assertIsDisplayed()
@@ -310,14 +311,78 @@ class SignInTest {
     }
 
     @Test
-    fun aBusyServerWhileACodeShowsKeepsTheCode() {
+    fun aBusyServerForANewCodeTakesTheOldOneAway() {
+        // The server is asked for a new code once the old one has run out, or when the viewer asks for one.
+        listOf(busyFor(30), busyFor(1)).forEach { busy ->
+            showCode()
+
+            server.send(busy)
+            compose.waitForIdle()
+
+            compose.onNode(hasText("Octave can’t sign in right now")).assertIsDisplayed()
+            assertEquals(0, compose.onAllNodes(hasContentDescription(CODE_SPOKEN)).fetchSemanticsNodes().size)
+            assertEquals(0, compose.onAllNodes(hasContentDescription("QR code", substring = true)).fetchSemanticsNodes().size)
+            assertEquals(OTHER_SERVER, compose.focusedName())
+
+            server.send(waiting(SECOND_CODE))
+            compose.waitForIdle()
+            compose.onNode(hasContentDescription("Code M P R T V W X Z")).assertIsDisplayed()
+            assertEquals(NEW_CODE, compose.focusedName())
+            compose.press(KEYCODE_BACK)
+            compose.waitForTheAddress()
+        }
+    }
+
+    // The contract keeps a code asked about through every refusal but sign-in-ended: a reason Octave doesn't know says
+    // the general words for its action above the code, and an approval still opens Home.
+    @Test
+    fun anUnfamiliarRefusalWhileWaitingKeepsAskingAboutTheCode() {
         showCode()
 
-        server.send(busyFor(30))
+        server.send(SignInState.Refused("later-reason", "ask-operator"))
         compose.waitForIdle()
 
+        compose.onNode(hasText("The server couldn’t do that.")).assertIsDisplayed()
+        compose.onNode(hasText("Ask whoever runs the server.")).assertIsDisplayed()
         compose.onNode(hasContentDescription(CODE_SPOKEN)).assertIsDisplayed()
         assertEquals(NEW_CODE, compose.focusedName())
+        server.send(SignInState.SignedIn)
+        compose.waitForText("Continue watching")
+    }
+
+    // A new code the server refuses ends the sign-in: the old code goes, and the refusal shows.
+    @Test
+    fun aRefusedNewCodeTakesTheOldOneAway() {
+        showCode()
+        compose.press(KEYCODE_DPAD_CENTER)
+
+        server.send(SignInState.Refused("invalid-request", "update-app"))
+        server.end()
+        compose.waitForIdle()
+
+        compose.onNode(hasText("Octave can’t sign in to this server")).assertIsDisplayed()
+        assertEquals(0, compose.onAllNodes(hasContentDescription(CODE_SPOKEN)).fetchSemanticsNodes().size)
+        assertEquals("Try again", compose.focusedName())
+    }
+
+    // A version the server doesn't serve because Octave is too old: updating Octave may fix it, before a code and
+    // above one.
+    @Test
+    fun aVersionRefusalToUpdateOctaveSaysSo() {
+        continueTo("media.example.com")
+        server.send(SignInState.Refused("version-not-served", "update-app"))
+        compose.waitForIdle()
+        compose.onNode(hasText("Octave can’t sign in to this server")).assertIsDisplayed()
+        compose.onNode(hasText("Updating Octave may fix it.")).assertIsDisplayed()
+        assertEquals(0, compose.onAllNodes(hasText("can’t sign in TVs", substring = true)).fetchSemanticsNodes().size)
+
+        compose.press(KEYCODE_DPAD_CENTER)
+        server.send(waiting())
+        compose.waitForIdle()
+        server.send(SignInState.Refused("version-not-served", "update-app"))
+        compose.waitForIdle()
+        compose.onNode(hasText("Octave can’t sign in to this server")).assertIsDisplayed()
+        compose.onNode(hasContentDescription(CODE_SPOKEN)).assertIsDisplayed()
     }
 
     // Each keeps the code, with its note above the steps; focus stays on New code.
@@ -394,7 +459,7 @@ class SignInTest {
         assertEquals("Try again", compose.focusedName())
     }
 
-    // An answer that wasn't jellyscale's has no reason: the general words, before a code and while one waits.
+    // An answer that wasn't jellyscale's has no reason: the general words, before a code and above one, which stays.
     @Test
     fun anEmptyReasonShowsTheGeneralWords() {
         continueTo("media.example.com")
@@ -410,7 +475,8 @@ class SignInTest {
         server.send(SignInState.Refused("", ""))
         compose.waitForIdle()
         compose.onNode(hasText("The server couldn’t do that.")).assertIsDisplayed()
-        assertEquals("Try again", compose.focusedName())
+        compose.onNode(hasContentDescription(CODE_SPOKEN)).assertIsDisplayed()
+        assertEquals(NEW_CODE, compose.focusedName())
     }
 
     // Two buttons side by side: Right and Left move between them, and Up and Down go nowhere.

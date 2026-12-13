@@ -16,6 +16,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
 import dev.octave.tv.KeyGate
 import dev.octave.tv.LocalKeyGate
@@ -52,7 +53,7 @@ private fun SignInScreen(model: SignInModel, gate: KeyGate, onBack: (() -> Unit)
     val opening = remember(screen) { FocusRequester() }
     val codeFocus = remember(screen) { CodeFocus() }
     val openGate = rememberOpenGate()
-    BackInSignIn(gate) { codeFocus.back() || model.back() || backOutOfSignIn(onBack) }
+    BackInSignIn(gate) { model.approved || codeFocus.back() || model.back() || backOutOfSignIn(onBack) }
     // Each new screen takes its opening focus before the presses that waited for it.
     LaunchedEffect(screen) {
         when (model.step) {
@@ -66,7 +67,9 @@ private fun SignInScreen(model: SignInModel, gate: KeyGate, onBack: (() -> Unit)
     Box(
         Modifier
             .fillMaxSize()
-            .background(OctaveColors.ground),
+            .background(OctaveColors.ground)
+            // Once the server has approved the code, the remote's keys go nowhere until Home opens.
+            .onPreviewKeyEvent { model.approved },
     ) {
         GroundWordmark()
         when (val step = model.step) {

@@ -30,6 +30,7 @@ private const val SAY_SIGNED_IN_MILLIS = 1_000L
 private const val ACCOUNT_OFF = "account-off"
 private const val INVALID_REQUEST = "invalid-request"
 private const val VERSION_NOT_SERVED = "version-not-served"
+private const val UPDATE_APP = "update-app"
 
 // Not a server reason: what the screen says when the sign-in itself failed, with the general words.
 private const val OCTAVE_FAILED = "octave.unknown-reason"
@@ -57,6 +58,10 @@ internal class SignInModel(
 
     // The code screen opened straight after a restart is the first screen: Back there leaves Octave.
     var isFirstScreen = false
+        private set
+
+    // Set once the server has approved the code: nothing the viewer presses may then cancel or restart the sign-in.
+    var approved = false
         private set
 
     // The note every code screen carries, after a restart in a build that can't keep a sign-in.
@@ -115,6 +120,7 @@ internal class SignInModel(
 
     // A new code at once, in place: the old one shows, without a refusal's note, until it comes.
     fun newCode() {
+        if (approved) return
         val shown = step as? Step.Code ?: return
         show(Step.Code(shown.server, shown.waiting, shown.approval, lastingNote))
         restart(shown.server) { follow(shown.server) }
@@ -122,6 +128,7 @@ internal class SignInModel(
 
     // The address step, the address kept.
     fun useAnotherServer() {
+        if (approved) return
         work?.cancel()
         isFirstScreen = false
         lastingNote = null
@@ -131,8 +138,8 @@ internal class SignInModel(
     // Answers whether Back stayed in sign-in; otherwise it leaves Octave.
     fun back(): Boolean {
         val shown = step
+        if (approved) return true
         if (shown == Step.Opening || shown is Step.Address) return false
-        if (shown is Step.Code && shown.signedIn) return true
         if (shown is Step.Code && isFirstScreen) return false
         useAnotherServer()
         return true
@@ -213,6 +220,7 @@ internal class SignInModel(
     // Follows one sign-in until it signs in or a refusal ends it.
     private suspend fun follow(server: Server) {
         var shortBusies = 0
+        var lastRefusal: SignInState.Refused? = null
         signIn.signIn(server.address).takeWhile { state ->
             when (state) {
                 is SignInState.Waiting -> {
@@ -225,13 +233,20 @@ internal class SignInModel(
                     busy(server, state, shortBusies)
                     true
                 }
-                is SignInState.Refused -> refused(server, state)
+                is SignInState.Refused -> {
+                    lastRefusal = state
+                    refused(server, state)
+                }
                 SignInState.SignedIn -> {
                     finish(server)
                     false
                 }
             }
         }.collect()
+        // A sign-in that ended without approval while a code shows was refused a new code: nothing asks about the
+        // code on screen any more.
+        val ended = lastRefusal ?: return
+        if (!approved && step is Step.Code) showRefusal(server, ended)
     }
 
     // A new code replaces the old in place, its note kept until the viewer asks for another.
@@ -243,40 +258,49 @@ internal class SignInModel(
 
     private fun isShort(busy: SignInState.Busy) = busy.retryAtMillis - now() < SHORT_BUSY_MILLIS
 
-    // While a code shows it stays, and the library waits. Before one, a short wait shows nothing.
+    // The server is busy only while it is asked for a code, so a code on screen has run out or been given up: the
+    // busy screen replaces it. Before a code, a short wait the server named shows nothing, until it happens again.
     private fun busy(server: Server, busy: SignInState.Busy, shortBusies: Int) {
-        if (step is Step.Code) return
-        if (isShort(busy) && shortBusies < SHORT_BUSIES_SHOWN) return
+        val quiet = step !is Step.Code && busy.waitGiven && isShort(busy) && shortBusies < SHORT_BUSIES_SHOWN
+        if (quiet) return
         show(Step.Busy(server, busy.retryAtMillis, busy.waitGiven))
     }
 
-    // Answers whether the sign-in goes on: while a code shows, a refusal with a note keeps it and the library keeps
-    // asking (TvSignIn); any other refusal ends it.
+    // Answers whether the sign-in goes on. While a code shows, every refusal keeps it with a note and the library
+    // keeps asking about it, as the contract says: only sign-in-ended ends a code, and the library starts another.
+    // Before a code, a refusal ends the sign-in.
     private fun refused(server: Server, refusal: SignInState.Refused): Boolean {
         val shown = step
-        val note = noteFor(refusal.reason)
-        if (shown is Step.Code && note != null) {
-            show(Step.Code(server, shown.waiting, shown.approval, note))
+        if (shown is Step.Code) {
+            show(Step.Code(server, shown.waiting, shown.approval, noteFor(refusal)))
             return true
         }
-        if (refusal.reason == VERSION_NOT_SERVED) {
-            show(Step.CantApprove(server))
-            return false
-        }
-        show(Step.Refused(server, refusal.reason, refusal.action))
+        showRefusal(server, refusal)
         return false
     }
 
-    private fun noteFor(reason: String): CodeNote? = when (reason) {
-        ACCOUNT_OFF -> CodeNote.AccountOff
-        INVALID_REQUEST -> CodeNote.UpdateApp
-        VERSION_NOT_SERVED -> CodeNote.CantApprove
-        else -> null
+    // A version the server doesn't serve is the server's to fix, unless its action says updating Octave will.
+    private fun showRefusal(server: Server, refusal: SignInState.Refused) {
+        if (refusal.reason == VERSION_NOT_SERVED && refusal.action != UPDATE_APP) {
+            show(Step.CantApprove(server))
+            return
+        }
+        show(Step.Refused(server, refusal.reason, refusal.action))
+    }
+
+    // The note a refusal puts above a code: its own words where Octave has them, guided by its action, and otherwise
+    // the general words for its action.
+    private fun noteFor(refusal: SignInState.Refused): CodeNote = when {
+        refusal.reason == ACCOUNT_OFF -> CodeNote.AccountOff
+        refusal.reason == INVALID_REQUEST || refusal.action == UPDATE_APP -> CodeNote.UpdateApp
+        refusal.reason == VERSION_NOT_SERVED -> CodeNote.CantApprove
+        else -> CodeNote.Other(refusal.reason, refusal.action)
     }
 
     // Home, or the screen it opens on, is the confirmation. Only a move that takes a while says the TV is signed in,
     // on the code screen, whose buttons go: there is nothing left to press, and Back stays.
     private suspend fun finish(server: Server) {
+        approved = true
         val code = step as? Step.Code
         val saying = scope.launch {
             delay(SAY_SIGNED_IN_MILLIS)

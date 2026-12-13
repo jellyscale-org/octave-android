@@ -30,7 +30,8 @@ internal class ScriptedSignIn(override val keepsSignIn: Boolean = false) : TvSig
     @Volatile var hold: CompletableDeferred<Unit>? = null
     val checks = AtomicInteger()
     val starts = AtomicInteger()
-    private val states = Channel<SignInState>(Channel.UNLIMITED)
+    // Null ends the sign-in under way, as the library's does after a refusal before a code.
+    private val states = Channel<SignInState?>(Channel.UNLIMITED)
 
     override suspend fun check(address: ServerAddress): ServerCheck {
         checks.incrementAndGet()
@@ -40,11 +41,15 @@ internal class ScriptedSignIn(override val keepsSignIn: Boolean = false) : TvSig
 
     override fun signIn(address: ServerAddress): Flow<SignInState> = flow {
         starts.incrementAndGet()
-        for (state in states) emit(state)
+        for (state in states) emit(state ?: return@flow)
     }
 
     fun send(state: SignInState) {
         states.trySend(state)
+    }
+
+    fun end() {
+        states.trySend(null)
     }
 }
 

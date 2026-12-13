@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ExternalResource
@@ -31,10 +32,14 @@ import org.robolectric.annotation.GraphicsMode
 // A store whose writes wait until the test lets them through, so keeping the address takes as long as it says.
 private class HeldStore : DataStore<Preferences> {
     val release = CompletableDeferred<Unit>()
+
+    // Set once a write has begun, and waits on `release`.
+    @Volatile var writing = false
     private val kept = MutableStateFlow(emptyPreferences())
     override val data: Flow<Preferences> = kept
 
     override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
+        writing = true
         release.await()
         return transform(kept.value).also { kept.value = it }
     }
@@ -115,6 +120,44 @@ class ApprovedTest {
         val opening = compose.focusedName()
         compose.press(KEYCODE_DPAD_RIGHT)
         assertNotEquals(opening, compose.focusedName())
+    }
+
+    // From the moment the server approves the code, the remote can't cancel or restart the sign-in: Back, Select and
+    // Right go nowhere before "Signed in" shows and after it, and Home opens on its own first control.
+    @Test
+    fun keysDuringTheMoveToHomeGoNowhere() {
+        showCode()
+
+        compose.mainClock.autoAdvance = false
+        server.send(SignInState.SignedIn)
+        compose.waitUntil(5_000) {
+            compose.mainClock.advanceTimeByFrame()
+            store.writing
+        }
+        pressEach()
+        assertEquals(1, server.starts.get())
+        assertFalse(compose.activity.isFinishing)
+        assertEquals(0, compose.onAllNodes(hasText("Signed in")).fetchSemanticsNodes().size)
+
+        compose.mainClock.advanceTimeBy(1_100)
+        compose.waitForIdle()
+        compose.onNode(hasText("Signed in")).assertIsDisplayed()
+        pressEach()
+        assertEquals(1, server.starts.get())
+        compose.mainClock.autoAdvance = true
+
+        store.release.complete(Unit)
+        compose.waitForText(HOME)
+        compose.waitForIdle()
+        assertTrue(compose.focusedName().startsWith("Resume"))
+        compose.press(KEYCODE_DPAD_RIGHT)
+        assertFalse(compose.focusedName().startsWith("Resume"))
+    }
+
+    private fun pressEach() {
+        listOf(KEYCODE_BACK, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_CENTER, KEYCODE_BACK).forEach { key ->
+            compose.press(key)
+        }
     }
 
     private fun showCode() {

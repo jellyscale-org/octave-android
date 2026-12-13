@@ -63,6 +63,8 @@ import androidx.compose.foundation.text.BasicText
 import com.google.zxing.common.BitMatrix
 import dev.octave.tv.R
 import dev.octave.tv.grid.Icon
+import dev.octave.tv.reasonBody
+import dev.octave.tv.reasonHeading
 import dev.octave.tv.sharedWords
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveCorners
@@ -218,7 +220,7 @@ private fun Sentence(text: String, modifier: Modifier = Modifier) {
 @Composable
 internal fun instructionsSpoken(step: Step.Code, words: CodeWords): String {
     val parts = mutableListOf<String>()
-    step.note?.let { note -> parts += noteWords(note).toList() }
+    step.note?.let { note -> parts += noteWords(note).toList().filterNotNull() }
     parts += sharedWords(SharedR.string.sign_in_heading_unnamed)
     parts += step.server.shown
     if (words.signedIn) {
@@ -263,7 +265,7 @@ private val NOTE_MARK = 4.tvDp
 private val NOTE_TEXT = OctaveType.body.copy(fontSize = OctaveType.body.fontSize * (26f / 28f), lineHeight = 1.45.em)
 
 @Composable
-private fun noteWords(note: CodeNote): Pair<String, String> = when (note) {
+private fun noteWords(note: CodeNote): Pair<String, String?> = when (note) {
     CodeNote.Restarted -> sharedWords(SharedR.string.sign_in_restart_title) to sharedWords(SharedR.string.sign_in_restart_body)
     CodeNote.AccountOff -> sharedWords(SharedR.string.sign_in_account_off_title_tv) to
         sharedWords(SharedR.string.sign_in_account_off_body_tv)
@@ -271,6 +273,7 @@ private fun noteWords(note: CodeNote): Pair<String, String> = when (note) {
         sharedWords(SharedR.string.sign_in_update_body)
     CodeNote.CantApprove -> sharedWords(SharedR.string.sign_in_cant_approve_title_unnamed) to
         sharedWords(SharedR.string.sign_in_cant_approve_body)
+    is CodeNote.Other -> problemOf(note.reason, note.action).let { reasonHeading(it) to reasonBody(it) }
 }
 
 // On the ground at the right: the code, its QR code when the page may be linked, and how long a code lasts.
