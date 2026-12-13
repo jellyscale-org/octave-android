@@ -139,7 +139,6 @@ internal fun GridScreen(grid: GridState, onOpen: (id: String, name: String) -> U
             }
             LetterIndex(grid, Modifier.indexPlacement(large))
         }
-        SortMenu(grid)
     }
 }
 
