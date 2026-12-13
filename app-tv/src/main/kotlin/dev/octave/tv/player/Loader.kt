@@ -99,9 +99,10 @@ private fun BoxScope.MidFilm(waiting: Boolean) {
     if (shown) Opens(FilmStart.LightsOut, onHoldEnds = {}, onDone = { shown = false })
 }
 
-// The O, its lights turning, at the screen's center. Screen readers hear "Loading" as it appears.
+// The O, its lights turning, at the screen's center. Screen readers hear "Loading" as it appears. The lab shows it on
+// demand, to check it over a picture that never waits.
 @Composable
-private fun BoxScope.WaitingO(behind: Behind) {
+internal fun BoxScope.WaitingO(behind: Behind) {
     // The frame clock, not an animation: with reduced motion animations end at once, and the lights still turn.
     val frameMs by produceState(0L) {
         while (true) value = withInfiniteAnimationFrameMillis { it }

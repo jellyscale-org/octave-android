@@ -41,6 +41,8 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.octave.player.Media
 import dev.octave.player.PlayerPhase
 import dev.octave.player.VideoPlayer
+import dev.octave.tv.player.Behind
+import dev.octave.tv.player.WaitingO
 import kotlinx.coroutines.delay
 import okhttp3.OkHttpClient
 import java.io.File
@@ -48,9 +50,13 @@ import java.io.File
 private const val SEEK_STEP_MS = 10_000L
 private const val TEST_SPEED = 1.5f
 
+// What shows over the picture: the facts, nothing, or the app's mid-film loader, held up over a picture that never
+// waits so that it can be judged over any frame.
+private enum class Over { Facts, Nothing, Loader }
+
 /**
- * Select plays or pauses, Left and Right seek, Up hides or shows the facts, Down switches between normal speed and
- * 1.5x, Menu plays the next sound track.
+ * Select plays or pauses, Left and Right seek, Up shows the facts, then nothing, then the app's mid-film loader, Down
+ * switches between normal speed and 1.5x, Menu plays the next sound track.
  */
 @Composable
 internal fun PlayerScreen(file: File, onBack: () -> Unit) {
@@ -60,7 +66,7 @@ internal fun PlayerScreen(file: File, onBack: () -> Unit) {
     var state by remember { mutableStateOf(player.state) }
     var positionMs by remember { mutableLongStateOf(0) }
     var askedSpeed by remember { mutableFloatStateOf(1f) }
-    var factsShown by remember { mutableStateOf(true) }
+    var over by remember { mutableStateOf(Over.Facts) }
     val focus = remember { FocusRequester() }
 
     DisposableEffect(player) {
@@ -89,7 +95,7 @@ internal fun PlayerScreen(file: File, onBack: () -> Unit) {
                 when (event.key) {
                     Key.DirectionLeft -> player.seekBy(-SEEK_STEP_MS)
                     Key.DirectionRight -> player.seekBy(SEEK_STEP_MS)
-                    Key.DirectionUp -> if (firstPress) factsShown = !factsShown
+                    Key.DirectionUp -> if (firstPress) over = Over.entries[(over.ordinal + 1) % Over.entries.size]
                     Key.DirectionDown -> if (firstPress) askedSpeed = player.toggleSpeed(askedSpeed)
                     Key.Menu -> if (firstPress) player.nextAudioTrack()
                     Key.DirectionCenter, Key.Enter -> if (firstPress) player.playOrPause()
@@ -106,7 +112,11 @@ internal fun PlayerScreen(file: File, onBack: () -> Unit) {
             update = { it.keepScreenOn = state.playWhenReady && state.phase != PlayerPhase.ENDED },
             modifier = Modifier.align(Alignment.Center).then(shape),
         )
-        if (factsShown) Facts(file.name, factColumns(state, positionMs, askedSpeed))
+        when (over) {
+            Over.Facts -> Facts(file.name, factColumns(state, positionMs, askedSpeed))
+            Over.Nothing -> Unit
+            Over.Loader -> WaitingO(Behind.Hairline)
+        }
     }
 }
 

@@ -55,7 +55,9 @@ To sign it, set `OCTAVE_SIGNING_PROPERTIES` to the absolute path of a Java prope
 
 The launcher shows it as "Octave lab", with a LAB banner.
 
-Open the lab once, so that it creates its `test-media` folder, then copy files to `/sdcard/Android/data/cloud.jellyscale.octave.dogfood.lab/files/test-media/` and return to it. Select plays a file, then pauses and resumes it; Left and Right seek 10 s; Up hides or shows the facts; Down switches between normal speed and 1.5x; Menu plays the next sound track; Back returns to the list.
+`scripts/make-grey-card.sh <file>` makes a mid-grey test card, a minute of `#808080` with the time in a corner, to copy into `test-media` and judge the loader over.
+
+Open the lab once, so that it creates its `test-media` folder, then copy files to `/sdcard/Android/data/cloud.jellyscale.octave.dogfood.lab/files/test-media/` and return to it. Select plays a file, then pauses and resumes it; Left and Right seek 10 s; Up shows the facts, then nothing, then the app's mid-film loader over the picture, which never waits in the lab, so the loader can be judged over any frame; Down switches between normal speed and 1.5x; Menu plays the next sound track; Back returns to the list.
 
 While a file plays, the lab shows what the `:player` library reports, updated as it changes, in three columns that fit one screenshot: playback (phase, failure, position, speed played and asked, whether speed can change or decodes passed-through sound, a track or speed switch in progress or failed), picture (format, decoder and whether it is hardware, decoded size, pixel shape, aspect ratio, Dolby Vision profile, range shown, frame rate, display rate, frame-rate match) and sound (format, channels, Atmos, passed through or decoded, decoder, sound tracks with the playing one marked `>`). Anything the player does not report reads "Unknown". The lab adds nothing of its own: the player asks the display for the film's frame rate and reads its HDR itself.
 
