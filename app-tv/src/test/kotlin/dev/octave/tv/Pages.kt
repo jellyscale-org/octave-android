@@ -5,6 +5,8 @@ import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
@@ -18,49 +20,58 @@ internal const val PAGE_SAFE_LEFT = 96
 internal const val PAGE_SAFE_RIGHT = 1920 - 96
 internal const val PAGE_SAFE_TOP = 54
 
-// Nine Winters North is the fourth row's third card in five columns, the ninth row's second in two.
-internal fun AndroidComposeTestRule<*, MainActivity>.openNineWintersNorth(large: Boolean = false) {
+// Nine Winters North, from Films, wherever the grid draws it: five, four or one poster a row, by the text size.
+internal fun AndroidComposeTestRule<*, MainActivity>.openNineWintersNorth() {
     openFilms()
-    if (large) {
-        repeat(8) { press(KEYCODE_DPAD_DOWN) }
-        press(KEYCODE_DPAD_RIGHT)
-    } else {
-        repeat(3) { press(KEYCODE_DPAD_DOWN) }
-        repeat(2) { press(KEYCODE_DPAD_RIGHT) }
-    }
-    assertFocused("Nine Winters North")
+    focusInGrid("Films", FILMS_BY_TITLE, "Nine Winters North")
     press(KEYCODE_DPAD_CENTER)
 }
 
-// Opens a film from Films, walking its columns row by row until the card is focused.
+// Opens a film from Films, walking its rows and columns until the card is focused.
 internal fun AndroidComposeTestRule<*, MainActivity>.openFilmCalled(title: String) {
     openFilms()
+    val columns = gridColumns("Films")
     repeat(FILM_ROWS_SEARCHED) {
-        repeat(FILMS_ACROSS) {
+        repeat(columns) { column ->
             if (focusedName().startsWith(title)) return press(KEYCODE_DPAD_CENTER)
-            press(KEYCODE_DPAD_RIGHT)
+            if (column < columns - 1) press(KEYCODE_DPAD_RIGHT)
         }
         press(KEYCODE_DPAD_DOWN)
-        repeat(FILMS_ACROSS) { press(KEYCODE_DPAD_LEFT) }
+        repeat(columns - 1) { press(KEYCODE_DPAD_LEFT) }
     }
     throw AssertionError("$title is not in the first $FILM_ROWS_SEARCHED rows of Films")
 }
 
-private const val FILMS_ACROSS = 5
 private const val FILM_ROWS_SEARCHED = 8
 
-// Saltmarsh Radio is the fourth row's second card in five columns, the ninth row's first in two.
-internal fun AndroidComposeTestRule<*, MainActivity>.openSaltmarshRadio(large: Boolean = false) {
+// Opens a show from Shows, by the card its title is on.
+internal fun AndroidComposeTestRule<*, MainActivity>.openShowCalled(title: String) {
     openShows()
-    if (large) {
-        repeat(8) { press(KEYCODE_DPAD_DOWN) }
-    } else {
-        repeat(3) { press(KEYCODE_DPAD_DOWN) }
-        press(KEYCODE_DPAD_RIGHT)
-    }
-    assertFocused("Saltmarsh Radio")
+    focusInGrid("Shows", SHOWS_BY_TITLE, title)
     press(KEYCODE_DPAD_CENTER)
 }
+
+// Saltmarsh Radio, from Shows, wherever the grid draws it.
+internal fun AndroidComposeTestRule<*, MainActivity>.openSaltmarshRadio() {
+    openShows()
+    focusInGrid("Shows", SHOWS_BY_TITLE, "Saltmarsh Radio")
+    press(KEYCODE_DPAD_CENTER)
+}
+
+// Focus the title's card in the grid drawn on this screen: down to its row, then along to its column.
+private fun AndroidComposeTestRule<*, MainActivity>.focusInGrid(label: String, titles: List<String>, title: String) {
+    val columns = gridColumns(label)
+    val index = titles.indexOf(title)
+    require(index >= 0) { "$title is not in $label" }
+    repeat(index / columns) { press(KEYCODE_DPAD_DOWN) }
+    repeat(index % columns) { press(KEYCODE_DPAD_RIGHT) }
+    assertFocused(title)
+}
+
+// The columns the grid draws, from the collection it reports to screen readers.
+private fun AndroidComposeTestRule<*, MainActivity>.gridColumns(label: String): Int = onNode(
+    hasContentDescription(label) and SemanticsMatcher.keyIsDefined(SemanticsProperties.CollectionInfo),
+).fetchSemanticsNode().config[SemanticsProperties.CollectionInfo].columnCount
 
 // What a screen reader says for what has focus.
 internal fun AndroidComposeTestRule<*, *>.focusedName(): String {

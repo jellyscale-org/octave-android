@@ -1,0 +1,192 @@
+package dev.octave.tv.grid
+
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.semantics.CollectionItemInfo
+import androidx.compose.ui.semantics.collectionItemInfo
+import androidx.compose.ui.semantics.semantics
+import dev.octave.tv.sample.SampleTitle
+import dev.octave.tv.showsWhole
+import dev.octave.tv.ui.theme.PICTURE_LIFT
+import dev.octave.tv.ui.theme.liftedRingReach
+import dev.octave.tv.ui.theme.tvDp
+import dev.octave.design.OctaveTokensTvDark as Tokens
+
+// The grid's rows: a row of posters with their captions, or at the largest text one title a line with its words beside
+// its poster. Each row is one item of the list, keyed by its titles.
+internal fun LazyListScope.gridRows(
+    grid: GridState,
+    rows: () -> List<List<SampleTitle>>,
+    columns: Int,
+    layout: GridLayout,
+    list: LazyListState,
+    controlItems: Int,
+    scroller: RowScroller,
+    posterWidth: Int,
+    onOpen: (id: String, name: String) -> Unit,
+) {
+    val shown = rows()
+    if (shown.isEmpty()) return
+    // Each row is known by its titles, so that a row changed by an order is a new item, composed with its titles as
+    // soon as the list lays out, and its cards can take focus in the same step.
+    itemsIndexed(shown, key = { _, titles -> titles.joinToString("\n") { it.id } }) { rowIndex, titles ->
+        // A row that peeks past the safe area shows its pictures only, but the row with focus keeps its words:
+        // focus rests only on a card in view, and its words are never hidden while the grid comes to rest.
+        val whole by remember(list) { derivedStateOf { list.showsWhole(rowIndex + controlItems) } }
+        GridRow(
+            grid = grid,
+            titles = titles,
+            rowIndex = rowIndex,
+            columns = columns,
+            layout = layout,
+            posterWidth = posterWidth,
+            showWords = { whole || rowIndex == grid.place / columns },
+            // Told before the grid's place moves to this row.
+            onFocusRow = {
+                val rowAtTop = (list.firstVisibleItemIndex - controlItems).coerceAtLeast(0)
+                scroller.move(from = grid.place / columns, to = rowIndex, rowAtTop = rowAtTop)
+            },
+            onOpen = onOpen,
+        )
+    }
+}
+
+@Composable
+private fun GridRow(
+    grid: GridState,
+    titles: List<SampleTitle>,
+    rowIndex: Int,
+    columns: Int,
+    layout: GridLayout,
+    posterWidth: Int,
+    showWords: () -> Boolean,
+    onFocusRow: () -> Unit,
+    onOpen: (id: String, name: String) -> Unit,
+) {
+    // The first poster's lifted ring reach: the row starts that far inside the safe area, so a lifted first
+    // poster and its whole ring stay inside it.
+    val reach = liftedRingReach(posterWidth, PICTURE_LIFT)
+    val start = Tokens.sysSpaceInsetX + reach
+    if (layout == GridLayout.Lines) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = start.tvDp)
+                .focusGroup(),
+        ) {
+            GridCard(grid, titles.first(), rowIndex, 0, 0, columns, layout, posterWidth, showWords, onFocusRow) {
+                onOpen(titles.first().id, titles.first().title)
+            }
+        }
+        return
+    }
+    // The reach is given back from the gaps between posters, spread over them, so the row still ends at the grid's
+    // right edge.
+    val gutter = Tokens.sysSpaceGutter - (reach + columns - 2) / (columns - 1)
+    Row(
+        Modifier
+            // Every row is one full-width group. So a short last row is still the one below a card far to the
+            // right, and Left and Right stop at a row's ends: no other row lies to either side.
+            .fillMaxWidth()
+            .padding(start = start.tvDp)
+            .focusGroup(),
+        horizontalArrangement = Arrangement.spacedBy(gutter.tvDp),
+    ) {
+        titles.forEachIndexed { column, title ->
+            // A card keeps its node, and so its focus, as titles move along the row.
+            key(title.id) {
+                GridCard(grid, title, rowIndex, column, titles.lastIndex, columns, layout, posterWidth, showWords, onFocusRow) {
+                    onOpen(title.id, title.title)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RowScope.GridCard(
+    grid: GridState,
+    title: SampleTitle,
+    rowIndex: Int,
+    column: Int,
+    lastColumn: Int,
+    columns: Int,
+    layout: GridLayout,
+    posterWidth: Int,
+    showWords: () -> Boolean,
+    onFocusRow: () -> Unit,
+    onSelect: () -> Unit,
+) {
+    val index = rowIndex * columns + column
+    val modifier = Modifier
+        .focusRequester(grid.cards.getValue(title.id))
+        .onPreviewKeyEvent {
+            // Up from the first row reaches the sort line, brought into view first.
+            if (rowIndex != 0 || !it.isPress(Key.DirectionUp)) return@onPreviewKeyEvent false
+            grid.focusLine()
+            true
+        }
+        .focusProperties {
+            // Right from the last card of a row, even a short last row's, reaches the letters.
+            if (column == 0) left = FocusRequester.Cancel
+            if (column == lastColumn) right = grid.indexEntry() ?: FocusRequester.Cancel
+        }
+        .onFocusChanged {
+            if (!it.isFocused) return@onFocusChanged
+            onFocusRow()
+            grid.focusedCard(index)
+        }
+        .semantics { collectionItemInfo = CollectionItemInfo(rowIndex, 1, column, 1) }
+    if (layout == GridLayout.Lines) {
+        LineCard(title, posterWidth, showWords, onSelect, modifier.weight(1f))
+    } else {
+        PosterCard(title, posterWidth, showWords, onSelect, modifier)
+    }
+}
+
+// How the screen brings rows into view for the grid's state.
+internal class ScreenMover(
+    private val scroller: RowScroller,
+    private val columns: Int,
+    private val controlsInList: Boolean,
+    private val reducedMotion: Boolean,
+    private val topItem: (row: Int) -> Int,
+) : GridMover {
+    override fun showTitle(index: Int) {
+        val row = index / columns
+        scroller.jumpTo(topItem(row))
+        // Where the sort line heads the list, a first row too tall to fit under it takes its place.
+        if (controlsInList && row == 0 && !scroller.list.showsWhole(1)) scroller.jumpTo(1)
+    }
+
+    override fun previewTitle(index: Int) = scroller.glideTo(topItem(index / columns), reducedMotion)
+
+    override fun showControls() {
+        if (controlsInList) scroller.jumpTo(0)
+    }
+}
+
+private fun KeyEvent.isPress(pressed: Key): Boolean = type == KeyEventType.KeyDown && key == pressed

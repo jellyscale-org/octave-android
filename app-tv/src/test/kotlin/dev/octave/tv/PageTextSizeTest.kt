@@ -54,7 +54,7 @@ class PageTextSizeTest(private val textScale: Float) {
 
     @Test
     fun everyControlOnAFilmsPageIsReachedWhole() {
-        compose.openNineWintersNorth(large)
+        compose.openNineWintersNorth()
 
         val rows = listOf(
             "Audio, English 5.1, original", "Subtitles, Off", "Version, 4K HDR, original", "Quality, Automatic",
@@ -132,7 +132,7 @@ class PageTextSizeTest(private val textScale: Float) {
 
     @Test
     fun everyControlOnAShowsPageIsReachedWhole() {
-        compose.openSaltmarshRadio(large)
+        compose.openSaltmarshRadio()
 
         assertFocusedWhole("Resume episode 4, 22 minutes left, ends at 22:02", lift = BUTTON_LIFT)
         walkTheShowStage()
@@ -181,7 +181,7 @@ class PageTextSizeTest(private val textScale: Float) {
     // design gives them, and the tabs stay put as the season changes.
     @Test
     fun withFocusOnTheSeasonsOnlyTheTitleStaysAboveThem() {
-        compose.openSaltmarshRadio(large)
+        compose.openSaltmarshRadio()
 
         compose.press(KEYCODE_DPAD_DOWN)
         listOf("Subtitles", "Quality").forEach {

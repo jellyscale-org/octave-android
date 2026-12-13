@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Rect
 import dev.octave.tv.sample.SampleTitle
 import java.util.Locale
 import kotlin.math.abs
@@ -64,8 +65,10 @@ internal class GridState(
     var place by mutableIntStateOf(place)
         private set
 
-    // Whether the list of orders is open.
+    // Whether the list of orders is open, and where the pill that opens it sits, for the menu to hang under it.
     var sortOpen by mutableStateOf(false)
+        private set
+    var sortPill by mutableStateOf<Rect?>(null)
         private set
 
     // The letter focus is on in the index.
@@ -158,6 +161,10 @@ internal class GridState(
         if (spot == Spot.Card || shown.isEmpty()) return false
         focusCard(place)
         return true
+    }
+
+    fun pillAt(bounds: Rect) {
+        sortPill = bounds
     }
 
     fun openSheet() {

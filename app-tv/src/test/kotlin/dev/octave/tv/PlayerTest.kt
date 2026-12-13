@@ -269,7 +269,7 @@ class PlayerTest {
     @Test
     @Config(fontScale = 2f)
     fun aLongTrackNameIsWholeAtLargeText() {
-        compose.openNineWintersNorth(large = true)
+        compose.openNineWintersNorth()
         compose.press(KEYCODE_DPAD_CENTER)
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)

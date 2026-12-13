@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -75,7 +77,8 @@ internal fun FilterLine(grid: GridState, modifier: Modifier = Modifier) {
 }
 
 // Sort is the line's one control: a full-round pill on the control tone naming the order in use, its chevron saying
-// it opens a list. It takes the ring alone, and its name says what it does, so the order is not read twice.
+// it opens a list. It takes the ring alone, and its name says what it does, so the order is not read twice. While its
+// menu is open it is filled in the text tone, as a TV menu's button is.
 @Composable
 private fun SortPill(grid: GridState) {
     var focused by remember { mutableStateOf(false) }
@@ -83,9 +86,14 @@ private fun SortPill(grid: GridState) {
     val name = sharedWords(SharedR.string.sort_current, "order" to order)
     val colors = OctaveColors
     val height = SORT_PILL_HEIGHT.tvDp
+    val open = grid.sortOpen
+    val fill = if (open) colors.textPrimary else colors.surfaceControl
+    val words = if (open) colors.ground else colors.textPrimary
     Row(
         Modifier
             .height(height)
+            // The menu hangs 16 px under this pill, from the pill's own place on the screen.
+            .onGloballyPositioned { grid.pillAt(it.boundsInRoot()) }
             .focusRequester(grid.sortButton)
             .onFocusChanged {
                 focused = it.isFocused
@@ -103,13 +111,13 @@ private fun SortPill(grid: GridState) {
             }
             .clickable(interactionSource = null, indication = null, role = Role.DropdownList) { grid.openSheet() }
             .focusRing(focused, colors.focusRing, corner = height / 2)
-            .background(colors.surfaceControl, CircleShape)
+            .background(fill, CircleShape)
             .padding(horizontal = PILL_PADDING.tvDp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        OctaveText(order, OctaveType.label, Modifier.clearAndSetSemantics {})
+        OctaveText(order, OctaveType.label, Modifier.clearAndSetSemantics {}, words)
         Spacer(Modifier.width(Tokens.sysSpaceXs.tvDp))
-        Icon(SharedR.drawable.ic_down, CHEVRON_SIZE.tvDp, colors.textPrimary)
+        Icon(SharedR.drawable.ic_down, CHEVRON_SIZE.tvDp, words)
     }
 }
 

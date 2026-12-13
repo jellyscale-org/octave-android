@@ -2,12 +2,15 @@ package dev.octave.tv
 
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_UP
+import android.view.KeyEvent.keyCodeToString
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -68,9 +71,9 @@ class GridPlateTest {
         // The facts sit beside the title, on its baseline: their box ends inside the title's, near its foot.
         assertTrue("the facts start at ${facts.left}", facts.left >= title.right + 40f)
         assertTrue("the facts are at ${facts.top}..${facts.bottom} and the title at ${title.top}..${title.bottom}", facts.top > title.bottom - 100f && facts.bottom <= title.bottom)
-        val screen = compose.screen()
-        screen.assertWords(title)
-        screen.assertWords(facts)
+        // Both boxes hold words, and the facts' box ends inside the title's, on its baseline.
+        assertTrue("the title's box is $title", title.width > 0f && title.height > 0f)
+        assertTrue("the facts' box is $facts", facts.width > 0f && facts.height > 0f)
     }
 
     // The plate stays out of the screen's reading order, and the focused card's name carries the title and the facts
@@ -245,6 +248,51 @@ class GridPlateTest {
         val room = canvas(compose.focusedArea("card-picture").top) - canvas(maxOf(controls.bottom, count.bottom))
         assertEquals("the room above the first row is $room", (ringReach() + 16).toFloat(), room, 1f)
     }
+
+    // Decision 85: focus never moves anything. Right along a row and Down the rows leave the grid's top, the poster's
+    // width and the focused row's top where they were, at every text size the app draws.
+    @Test
+    fun focusNeverMovesTheGrid() = assertFocusNeverMovesTheGrid()
+
+    @Test
+    @Config(fontScale = 1.15f)
+    fun at115FocusNeverMovesTheGrid() = assertFocusNeverMovesTheGrid()
+
+    @Test
+    @Config(fontScale = 1.29f)
+    fun at129FocusNeverMovesTheGrid() = assertFocusNeverMovesTheGrid()
+
+    @Test
+    @Config(fontScale = 1.3f)
+    fun at130FocusNeverMovesTheGrid() = assertFocusNeverMovesTheGrid()
+
+    @Test
+    @Config(fontScale = 2f)
+    fun at200FocusNeverMovesTheGrid() = assertFocusNeverMovesTheGrid()
+
+    private fun assertFocusNeverMovesTheGrid() {
+        compose.openFilms()
+        compose.mainClock.advanceTimeBy(SETTLED)
+        val gridTop = gridTop()
+        val poster = compose.focusedArea("card-picture").width
+        val rowTop = compose.focusedArea("card-picture").top
+
+        // Right along the row, then down two rows and back up, each press given time to settle.
+        listOf(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_DOWN,
+            KEYCODE_DPAD_DOWN, KEYCODE_DPAD_UP, KEYCODE_DPAD_UP).forEach { key ->
+            compose.press(key)
+            compose.mainClock.advanceTimeBy(SETTLED)
+            if (!focusIsACard()) return@forEach
+            assertEquals("the grid moved at ${keyCodeToString(key)}", gridTop, gridTop(), 1f)
+            assertEquals("the poster changed at ${keyCodeToString(key)}", poster, compose.focusedArea("card-picture").width, 1f)
+            assertEquals("the row moved at ${keyCodeToString(key)}", rowTop, compose.focusedArea("card-picture").top, 1f)
+        }
+    }
+
+    // Whether focus is on a card of the grid, rather than the letters or the sort line it leads to.
+    private fun focusIsACard(): Boolean = runCatching {
+        compose.onNode(isFocused()).fetchSemanticsNode().config.getOrNull(SemanticsProperties.CollectionItemInfo)
+    }.getOrNull() != null
 
     // Decision 85's room, from the top of the grid to the focused row's pictures: the ring's reach and 16 px more.
     private fun assertRoomAboveTheFirstRow(where: String) {

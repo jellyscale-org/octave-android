@@ -383,7 +383,7 @@ class ShowPageTest {
     @Test
     @Config(fontScale = 2f)
     fun atTheLargestTextTheNotesBlockIsReadFromResume() {
-        compose.openSaltmarshRadio(large = true)
+        compose.openSaltmarshRadio()
 
         compose.press(KEYCODE_DPAD_UP)
         assertTrue("focused ${compose.focusedName()}", compose.focusedName().startsWith(NOTE_START))
@@ -416,7 +416,7 @@ class ShowPageTest {
     @Test
     @Config(fontScale = 2f)
     fun atTheLargestTextTheCardsTakeThePageWithOnlyTheTitleAboveThem() {
-        compose.openSaltmarshRadio(large = true)
+        compose.openSaltmarshRadio()
         compose.onNode(hasText("Saltmarsh Radio")).assertIsDisplayed()
 
         leaveTheChoices()
@@ -442,11 +442,7 @@ class ShowPageTest {
     @Test
     @Config(fontScale = 2f)
     fun atTheLargestTextAShowOfOneYearGivesThatYear() {
-        compose.openShows()
-        repeat(8) { compose.press(KEYCODE_DPAD_DOWN) }
-        compose.press(KEYCODE_DPAD_RIGHT)
-        compose.assertFocused("Signal Fires")
-        compose.press(KEYCODE_DPAD_CENTER)
+        compose.openShowCalled("Signal Fires")
 
         compose.onNode(hasText("Show · 2025 · 1 season")).assertIsDisplayed()
     }
@@ -456,7 +452,7 @@ class ShowPageTest {
     @Test
     @Config(fontScale = 2f)
     fun atTheLargestTextTheActionIsNeverCut() {
-        compose.openSaltmarshRadio(large = true)
+        compose.openSaltmarshRadio()
         leaveTheChoices()
         repeat(2) { compose.press(KEYCODE_DPAD_RIGHT) }
         compose.assertFocused("Season 3")

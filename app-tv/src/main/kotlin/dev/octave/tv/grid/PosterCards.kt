@@ -71,24 +71,27 @@ internal fun PosterCard(
             .clickable(interactionSource = null, indication = null, onClick = onSelect),
     ) {
         Poster(title, width, focused, showWords)
+        // The caption sits `l` under the picture; with a place line between, its gap gives back the line's room.
+        val place = title.place?.takeIf { WATCH_CONTROLS_OFFERED }
         val placeGap = placeGapCanvas(pictureHeight(width, wide = false))
-        title.place?.let { PlaceLine(it.watched, width, Modifier.padding(top = placeGap.tvDp)) }
-        // The caption sits `l` under the picture: with a place line between, its gap gives back the line's room.
-        val gapAbove = if (title.place != null) Tokens.sysSpaceL - placeGap - Tokens.sysSizeProgress else Tokens.sysSpaceL
+        place?.let { PlaceLine(it.watched, width, Modifier.padding(top = placeGap.tvDp)) }
+        val gapAbove = if (place != null) Tokens.sysSpaceL - placeGap - Tokens.sysSizeProgress else Tokens.sysSpaceL
         CardCaption(title.title, metaLine(title), showWords, OctaveType.meta, 1, gapAbove)
     }
 }
 
-// Large text: the words beside the poster, nothing cut. A title with no picture shows only its initial there.
+// At the largest text one title a line: its poster, and its title and facts beside it, nothing cut. A title with no
+// picture shows only its initial there.
 @Composable
-internal fun LargePosterCard(
+internal fun LineCard(
     title: SampleTitle,
+    posterWidth: Int,
     showWords: () -> Boolean,
     onSelect: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val width = Tokens.sysLargeTextCardPosterWidth.tvDp
+    val width = posterWidth.tvDp
     val name = spokenName(title)
     Row(
         modifier
@@ -97,22 +100,17 @@ internal fun LargePosterCard(
             .clickable(interactionSource = null, indication = null, onClick = onSelect),
         horizontalArrangement = Arrangement.spacedBy(Tokens.sysSpaceGutter.tvDp),
     ) {
-        Column {
-            Poster(title, width, focused) { false }
-            title.place?.let {
-                PlaceLine(it.watched, width, Modifier.padding(top = placeGapCanvas(pictureHeight(width, wide = false)).tvDp))
-            }
-        }
+        Poster(title, width, focused) { false }
         Column(
             Modifier
                 .weight(1f)
                 .graphicsLayer { alpha = if (showWords()) 1f else 0f },
             verticalArrangement = Arrangement.spacedBy(Tokens.sysSpaceS.tvDp),
         ) {
-            OctaveText(title.title, OctaveType.cardTitle, Modifier.clearAndSetSemantics { testTag = "card-title" })
+            OctaveText(title.title, OctaveType.subheading, Modifier.clearAndSetSemantics { testTag = "card-title" })
             OctaveText(
-                metaLine(title),
-                OctaveType.meta,
+                plateFacts(title),
+                OctaveType.lead,
                 Modifier.clearAndSetSemantics { testTag = "card-facts" },
                 color = OctaveColors.textSecondary,
             )

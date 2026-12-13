@@ -55,20 +55,26 @@ class GridTextSizeTest(private val textScale: Float) {
     // Down from the sort line reaches the card left.
     @Test
     fun downFromTheSortLineReachesTheGrid() {
-        compose.press(KEYCODE_DPAD_RIGHT)
+        // One title a line, Right leaves the grid for the letters, so the card left is the first one.
+        val cardLeft = if (textScale >= 2f) "Bumper Cars" else "The Cartographer’s Daughter"
+        if (textScale < 2f) compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_UP)
         compose.assertFocused("Sort: Title, A to Z")
 
         compose.press(KEYCODE_DPAD_DOWN)
 
-        compose.assertFocused("The Cartographer’s Daughter")
-        assertFocusedWhole("The Cartographer’s Daughter")
+        compose.assertFocused(cardLeft)
+        assertFocusedWhole(cardLeft)
     }
 
     // Along the first row into the letters, up to the first, and down through every one in reading order.
     @Test
     fun everyLetterWithTitlesIsReachedWhole() {
-        val columns = if (textScale >= 1.3f) 2 else 5
+        val columns = when {
+            textScale >= 2f -> 1
+            textScale >= 1.3f -> 4
+            else -> 5
+        }
         repeat(columns) { compose.press(KEYCODE_DPAD_RIGHT) }
         repeat(LETTERS_WITH_FILMS.size) { compose.press(KEYCODE_DPAD_UP) }
         LETTERS_WITH_FILMS.forEachIndexed { index, letter ->

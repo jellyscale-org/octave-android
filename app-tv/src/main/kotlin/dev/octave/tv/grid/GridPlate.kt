@@ -33,8 +33,11 @@ internal const val PLATE_WORDS_TAG = "plate-words"
 // The sizes the plate's title steps down through to stay on one line, in canvas pixels.
 private val PLATE_TITLE_STEPS = listOf(128, 96, 72)
 
-// The plate's title's cap line sits `xl` under the sort line's foot.
-internal val PLATE_WORDS_GAP = Tokens.sysSpaceXl.tvDp
+// The plate's title's cap line sits `xl` under the sort line's foot, in canvas pixels.
+internal val PLATE_WORDS_GAP = Tokens.sysSpaceXl
+
+// The 1920 by 1080 canvas the design measures on.
+internal const val CANVAS_WIDTH = 1920
 
 // The focused title above the grid: its name in Geist Serif with its facts beside it on the same baseline, on the
 // screen ground the title's colour fills. It is not in the screen's reading order: the focused card's name carries
@@ -51,7 +54,7 @@ internal fun GridPlate(resting: SampleTitle) {
         plateTitleStyle(resting.title, OctaveType.hero, measurer, titleRoom)
     }
     // The facts' cap line sits as far above their baseline as the title's does above theirs, so both baselines meet.
-    val factsGap = PLATE_WORDS_GAP +
+    val factsGap = PLATE_WORDS_GAP.tvDp +
         with(density) { capHeightCanvas(titleStyle) - capHeightCanvas(OctaveType.body) }.tvDp
     Row(
         Modifier
@@ -62,7 +65,7 @@ internal fun GridPlate(resting: SampleTitle) {
             resting.title,
             titleStyle,
             Modifier
-                .capLineBelow(PLATE_WORDS_GAP, titleStyle)
+                .capLineBelow(PLATE_WORDS_GAP.tvDp, titleStyle)
                 .clearAndSetSemantics { testTag = PLATE_TITLE_TAG },
             OctaveColors.textDisplay,
             maxLines = 1,

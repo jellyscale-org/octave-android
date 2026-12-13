@@ -40,7 +40,7 @@ class EpisodeRingTest {
     fun atLargerTextTheRingClosesRoundEveryCardAlongTheRow() = assertRingRoundEveryCard(large = true)
 
     private fun assertRingRoundEveryCard(large: Boolean) {
-        compose.openSaltmarshRadio(large)
+        compose.openSaltmarshRadio()
         enterTheCards()
         compose.assertFocused("4, The Night Ferry")
 

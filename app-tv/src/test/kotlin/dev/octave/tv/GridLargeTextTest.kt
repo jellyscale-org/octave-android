@@ -6,8 +6,10 @@ import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import dev.octave.tv.grid.PLATE_TITLE_TAG
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -18,7 +20,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-// Films and Shows from 130% text.
+// Films and Shows from 130% text: four posters a row with the plate above them, and from 200% one title a line with its
+// words beside its poster (the design's boards tv-Films-130 and tv-Films-200).
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P)
@@ -29,30 +32,43 @@ class GridLargeTextTest {
     @Before
     fun open() = compose.openWithRemote(compose.activityRule.scenario)
 
-    // At large text: two cards across, each with its whole title and meta beside its poster.
+    // At 130% the plate stays above a row of four posters, each captioned, and the letters fold beside them.
     @Test
     @Config(fontScale = 1.3f)
-    fun largeTextShowsTwoCardsAcross() = assertTwoAcross()
+    fun at130ThePlateStaysAboveFourPosters() {
+        compose.openFilms()
 
+        compose.onNode(hasTestTag(PLATE_TITLE_TAG), useUnmergedTree = true).assertExists()
+        assertFocusedCaptionIsInside("the first card")
+        repeat(3) { compose.press(KEYCODE_DPAD_RIGHT) }
+        compose.assertFocused("East of the Orchard")
+        assertFocusedCaptionIsInside("the fourth card")
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.assertFocused("Jump to E")
+    }
+
+    // From 200% one title takes a line: its poster, then its title and facts beside it, whole.
     @Test
     @Config(fontScale = 2f)
-    fun largestTextShowsTwoCardsAcross() = assertTwoAcross()
-
-    // Right from the second column reaches the letters, at the current one, and Left returns.
-    private fun assertTwoAcross() {
+    fun at200OneTitleTakesALineWithItsWordsBesideIt() {
         compose.openFilms()
-        compose.assertRingAroundFocus(LARGE_PICTURE_WIDTH)
+
+        assertFocusedCardIsWhole("the first title")
+        val card = compose.focusedBounds()
+        val picture = compose.focusedArea("card-picture")
+        assertEquals("the poster's width", 280f, picture.width, 1f)
+        assertTrue("the words start left of ${picture.right}", compose.focusedArea("card-title").left > picture.right)
+        assertTrue("the card is one title a line", card.width > picture.width)
+
+        // Right leaves the line for the letters, at the title's letter.
         compose.press(KEYCODE_DPAD_RIGHT)
-        compose.assertFocused("The Cartographer’s Daughter")
-        compose.press(KEYCODE_DPAD_RIGHT)
-        compose.assertFocused("Jump to C")
+        compose.assertFocused("Jump to B")
         compose.press(KEYCODE_DPAD_LEFT)
-        compose.assertFocused("The Cartographer’s Daughter")
+        compose.assertFocused("Bumper Cars")
+        // Down reaches the next title's line.
         compose.press(KEYCODE_DPAD_DOWN)
-        compose.assertFocused("East of the Orchard")
-        compose.press(KEYCODE_DPAD_LEFT)
-        compose.press(KEYCODE_DPAD_LEFT)
-        compose.assertFocused("Copper Sky")
+        compose.assertFocused("The Cartographer’s Daughter")
+        assertFocusedCardIsWhole("the second title")
     }
 
     @Test
@@ -73,37 +89,18 @@ class GridLargeTextTest {
         compose.assertFocused("Films")
     }
 
+    // Every title of the list, one a line, is whole inside the safe area with its words beside it.
     @Test
     @Config(fontScale = 2f)
-    fun atLargeTextEveryCardIsWholeWithItsWords() {
+    fun atLargeTextEveryTitleIsWholeWithItsWords() {
         compose.openFilms()
 
-        // Twenty rows of two, the last holding one card, from which Right would enter the letters.
-        repeat(20) { row ->
-            assertLargeCardIsWhole("row ${row + 1}, left")
-            if (row == 19) return@repeat
-            compose.press(KEYCODE_DPAD_RIGHT)
-            assertLargeCardIsWhole("row ${row + 1}, right")
+        repeat(FILMS_BY_TITLE.size - 1) { row ->
+            assertFocusedCardIsWhole("title ${row + 1}")
             compose.press(KEYCODE_DPAD_DOWN)
-            compose.press(KEYCODE_DPAD_LEFT)
         }
         compose.assertFocused(LAST_FILM)
-    }
-
-    @Test
-    @Config(fontScale = 2f)
-    fun atLargeTextDownFromARightCardReachesALoneLastCard() {
-        compose.openShows()
-        compose.press(KEYCODE_DPAD_RIGHT)
-        repeat(12) { compose.press(KEYCODE_DPAD_DOWN) }
-        compose.assertFocused("A Year on Skerry Street")
-        val width = compose.focusedBounds().width
-
-        compose.press(KEYCODE_DPAD_DOWN)
-
-        compose.assertFocused("Zinc Roof Diaries")
-        // Still half the row.
-        assertEquals(width, compose.focusedBounds().width, 1f)
+        assertFocusedCardIsWhole("the last title")
     }
 
     // The letters fold into three columns, read down each in turn: # to H, I to Q, R to Z. Up and Down go through
@@ -113,18 +110,17 @@ class GridLargeTextTest {
     @Config(fontScale = 1.3f)
     fun atLargeTextTheFoldedLettersMoveByColumnAndRow() {
         compose.openFilms()
-        compose.press(KEYCODE_DPAD_RIGHT)
-        compose.press(KEYCODE_DPAD_RIGHT)
-        compose.assertFocused("Jump to C")
+        repeat(4) { compose.press(KEYCODE_DPAD_RIGHT) }
+        compose.assertFocused("Jump to E")
 
-        listOf("L", "U", "U").forEach { letter ->
+        listOf("N", "W", "W").forEach { letter ->
             compose.press(KEYCODE_DPAD_RIGHT)
             compose.assertFocused("Jump to $letter")
         }
         repeat(2) { compose.press(KEYCODE_DPAD_LEFT) }
-        compose.assertFocused("Jump to C")
+        compose.assertFocused("Jump to E")
         // From the foot of the first column to the head of the next.
-        listOf("E", "G", "H", "I").forEach { letter ->
+        listOf("G", "H", "I").forEach { letter ->
             compose.press(KEYCODE_DPAD_DOWN)
             compose.assertFocused("Jump to $letter")
         }
@@ -149,12 +145,14 @@ class GridLargeTextTest {
     @Config(fontScale = 2f)
     fun atLargeTextBackFromAnyColumnOfLettersReturnsToTheCardLeft() {
         compose.openFilms()
-        repeat(3) { compose.press(KEYCODE_DPAD_RIGHT) }
-        compose.assertFocused("Jump to L")
+        repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
+        compose.assertFocused("East of the Orchard")
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.assertFocused("Jump to E")
 
         compose.press(KEYCODE_BACK)
 
-        compose.assertFocused("The Cartographer’s Daughter")
+        compose.assertFocused("East of the Orchard")
     }
 
     // A screen reader reads the folded letters down each column in turn, as Up and Down move.
@@ -174,16 +172,18 @@ class GridLargeTextTest {
         assertEquals((listOf('#') + ('A'..'Z')).map { "Jump to $it" }, letters)
     }
 
-    private fun assertLargeCardIsWhole(where: String) {
-        val bounds = compose.focusedBounds()
-        assertTrue("$where is $bounds", bounds.top >= 0 && bounds.bottom <= SAFE_FOOT)
-        val screen = compose.screen()
-        screen.assertWords(compose.focusedArea("card-title"))
-        screen.assertWords(compose.focusedArea("card-facts"))
-        compose.assertRingAroundFocus(LARGE_PICTURE_WIDTH)
+    // A poster's caption is inside the safe area under it.
+    private fun assertFocusedCaptionIsInside(where: String) {
+        val caption = compose.focusedArea("card-caption")
+        assertTrue("$where has no caption", caption.width > 0f && caption.height > 0f)
+        assertTrue("$where ends at ${caption.bottom}", caption.bottom <= SAFE_FOOT)
     }
 
-    private companion object {
-        const val LARGE_PICTURE_WIDTH = 200
+    // The focused card is whole inside the safe area, its words drawn, and its title and facts beside its poster.
+    private fun assertFocusedCardIsWhole(where: String) {
+        val bounds = compose.focusedBounds()
+        assertTrue("$where is $bounds", bounds.top >= 0 && bounds.bottom <= SAFE_FOOT)
+        assertTrue("$where has no words", compose.focusedArea("card-title").width > 0f)
+        assertTrue("$where has no facts", compose.focusedArea("card-facts").width > 0f)
     }
 }

@@ -17,14 +17,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -53,10 +49,8 @@ import dev.octave.design.OctaveTokensTvDark as Tokens
 private val LETTER_WIDTH = 40.tvDp
 private const val COLUMNS_AT_LARGE_TEXT = 3
 
-// The rose bar beside the current letter, as tall as a share of its slot.
-private const val BAR_SHARE = 0.6f
-
-private val letterStyle = OctaveType.meta.copy(fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+// The design's 24 px SemiBold letters, centred in their slots; the current one is rose and carries no bar.
+private val letterStyle = OctaveType.meta.copy(fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
 
 private val FOLDED = LETTERS.chunked((LETTERS.size + COLUMNS_AT_LARGE_TEXT - 1) / COLUMNS_AT_LARGE_TEXT)
 
@@ -117,7 +111,6 @@ private fun Letter(grid: GridState, letter: Char, modifier: Modifier) {
         else -> colors.textDisabled
     }
     val name = stringResource(R.string.a11y_jump_to_letter, letter.toString())
-    val bar = colors.accentMark
     Box(
         modifier
             // The ring is drawn over the letters beside it.
@@ -133,13 +126,7 @@ private fun Letter(grid: GridState, letter: Char, modifier: Modifier) {
                 if (!hasTitles) disabled()
             }
             .clickable(interactionSource = null, indication = null, role = Role.Button) { grid.chooseLetter(letter) }
-            .focusRing(focused, colors.focusRing)
-            .drawBehind {
-                if (!current) return@drawBehind
-                val width = Tokens.sysFocusRingWidth.tvDp.toPx()
-                val height = size.height * BAR_SHARE
-                drawRoundRect(bar, Offset(0f, (size.height - height) / 2), Size(width, height), CornerRadius(width / 2))
-            },
+            .focusRing(focused, colors.focusRing),
         contentAlignment = Alignment.Center,
     ) {
         OctaveText(letter.toString(), letterStyle, Modifier.clearAndSetSemantics {}, color)

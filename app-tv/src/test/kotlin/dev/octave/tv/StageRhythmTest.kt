@@ -40,7 +40,7 @@ class StageRhythmTest {
 
     @Test
     fun theFactLineAndTheDescriptionSitTheLinesGapApart() {
-        compose.openNineWintersNorth(large = true)
+        compose.openNineWintersNorth()
 
         val facts = compose.word(hasText("2021, 2 h 28 min"))
         val note = compose.word(hasText("A surveyor sent to map", substring = true))
@@ -51,7 +51,7 @@ class StageRhythmTest {
 
     @Test
     fun theActionsAndTheChoicesSitTheChoicesGapApart() {
-        compose.openNineWintersNorth(large = true)
+        compose.openNineWintersNorth()
 
         val resume = compose.bounds(control("Resume"))
         val audio = compose.word(hasText("Audio"))

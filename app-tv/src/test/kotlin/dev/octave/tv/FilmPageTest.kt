@@ -404,11 +404,7 @@ class FilmPageTest {
         compose.activityRule.scenario.recreate()
         compose.waitForIdle()
 
-        compose.openFilms()
-        repeat(7) { compose.press(KEYCODE_DPAD_DOWN) }
-        compose.press(KEYCODE_DPAD_RIGHT)
-        compose.assertFocused("Moth and Meridian")
-        compose.press(KEYCODE_DPAD_CENTER)
+        compose.openFilmCalled("Moth and Meridian")
 
         compose.onNode(hasText("蛾と子午線"), useUnmergedTree = true).assertExists()
         // Directly under the stage the page drew, not a second stage's height below it.

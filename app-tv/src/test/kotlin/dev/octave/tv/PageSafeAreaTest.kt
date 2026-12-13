@@ -44,7 +44,7 @@ class PageSafeAreaTest(private val textScale: Float) {
 
     @Test
     fun aFilmsPageShowsOnlyWholeItemsInsideTheSafeArea() {
-        compose.openNineWintersNorth(large = true)
+        compose.openNineWintersNorth()
         assertNothingPartlyShown("Resume")
         // Audio, Subtitles, Version, Quality, the people and facts.
         repeat(5) { step ->
@@ -58,7 +58,7 @@ class PageSafeAreaTest(private val textScale: Float) {
 
     @Test
     fun aShowsPageShowsOnlyWholeItemsInsideTheSafeArea() {
-        compose.openSaltmarshRadio(large = true)
+        compose.openSaltmarshRadio()
         assertNothingPartlyShown("Resume")
         // Audio, Subtitles, Quality, the season's tab, its card.
         repeat(5) { step ->

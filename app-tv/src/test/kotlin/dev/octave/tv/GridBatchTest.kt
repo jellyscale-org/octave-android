@@ -57,7 +57,8 @@ class GridBatchTest(private val textScale: Float, private val columns: Int) {
 
     @Test
     fun longBatchesFromTheSecondColumnReachBothEnds() {
-        slow(KEYCODE_DPAD_RIGHT)
+        // One title a line at the largest text: there is no second column to start from.
+        if (columns > 1) slow(KEYCODE_DPAD_RIGHT)
 
         batch(List(8) { KEYCODE_DPAD_DOWN })
         batch(List(6) { KEYCODE_DPAD_UP })
@@ -149,6 +150,6 @@ class GridBatchTest(private val textScale: Float, private val columns: Int) {
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "text at {0}")
         fun layouts(): List<Array<Any>> =
-            listOf(arrayOf<Any>(1f, 5), arrayOf<Any>(1.3f, 2), arrayOf<Any>(2f, 2))
+            listOf(arrayOf<Any>(1f, 5), arrayOf<Any>(1.3f, 4), arrayOf<Any>(2f, 1))
     }
 }
