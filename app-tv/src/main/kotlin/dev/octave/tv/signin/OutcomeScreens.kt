@@ -38,13 +38,17 @@ internal fun BusyStep(model: SignInModel, step: Step.Busy, opening: FocusRequest
             secondsLeft = secondsUntil(step.retryAtMillis)
         }
     }
-    val wait = sharedWords(SharedR.string.format_wait_seconds, "count" to secondsLeft)
-    WholeScreenError(
-        sharedWords(SharedR.string.sign_in_busy_title),
-        sharedWords(SharedR.string.sign_in_busy_body, "wait" to wait),
-    ) {
+    WholeScreenError(sharedWords(SharedR.string.sign_in_busy_title), busyWords(step.waitGiven, secondsLeft)) {
         OutcomeButton(SharedR.string.action_change_server, opening, ButtonLook.Primary, model::useAnotherServer)
     }
+}
+
+// The server's wait, counted down; with none named, or once it has run out, that Octave will try again shortly.
+@Composable
+private fun busyWords(waitGiven: Boolean, secondsLeft: Int): String {
+    if (!waitGiven || secondsLeft <= 0) return sharedWords(SharedR.string.sign_in_busy_body_shortly)
+    val wait = sharedWords(SharedR.string.format_wait_seconds, "count" to secondsLeft)
+    return sharedWords(SharedR.string.sign_in_busy_body, "wait" to wait)
 }
 
 private fun secondsUntil(atMillis: Long): Int {

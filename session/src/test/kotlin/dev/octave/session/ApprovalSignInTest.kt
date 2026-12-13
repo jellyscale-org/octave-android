@@ -184,6 +184,16 @@ class ApprovalSignInTest {
         assertEquals(listOf(startedAt + 65_000, startedAt + 85_000), fake.finishedAt)
     }
 
+    // Without a wait from the server, Octave waits its own and says the server named none.
+    @Test
+    fun aBusyServerWithoutAWaitIsSaid() = runTest(StandardTestDispatcher(scheduler)) {
+        fake.startAnswers.add(busy(seconds = 60).newBuilder().removeHeader("Retry-After").build())
+
+        val states = signIn.signIn(address()).toList()
+
+        assertEquals(SignInState.Busy(startedAt + 5_000, waitGiven = false), states.first())
+    }
+
     @Test
     fun aRefusalBeforeACodeEndsSignIn() = runTest(StandardTestDispatcher(scheduler)) {
         fake.startAnswers.add(ContractExamples.refusal("invalid-request"))
