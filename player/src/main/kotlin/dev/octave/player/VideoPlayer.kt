@@ -48,6 +48,9 @@ interface VideoPlayer {
 
     fun positionMs(): Long
 
+    /** How far the film is loaded, on the same clock as [positionMs]. */
+    fun bufferedMs(): Long
+
     /** Ends this player; it cannot be used again. */
     fun release()
 }

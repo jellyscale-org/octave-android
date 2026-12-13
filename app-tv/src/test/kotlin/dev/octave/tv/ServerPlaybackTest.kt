@@ -113,6 +113,32 @@ class ServerPlaybackTest {
         assertEquals(SERVER_PLACE_MS + 10_000, report.json.getLong("positionMs"))
     }
 
+    // Paused in front, with the bar showing, the reports keep coming as often as Play asks, from the paused place.
+    @Test
+    fun aPausedFilmKeepsReportingEveryTenSeconds() {
+        playTheFilm()
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { jellyscale.reports.size == 1 }
+        reportsSent()
+
+        fun pass(ms: Long) {
+            now.addAndGet(ms)
+            compose.mainClock.advanceTimeBy(1_100)
+            compose.waitForIdle()
+            reportsSent()
+        }
+        repeat(2) { round ->
+            pass(9_000)
+            assertEquals(1 + round, jellyscale.reports.size)
+            pass(1_000)
+            assertEquals(2 + round, jellyscale.reports.size)
+        }
+
+        assertTrue(jellyscale.reports.all { it.json.getBoolean("paused") })
+        assertEquals(setOf(SERVER_PLACE_MS), jellyscale.reports.map { it.json.getLong("positionMs") }.toSet())
+        assertEquals("Play", compose.focusedName())
+    }
+
     @Test
     fun pausingReportsAtOnceAndLeavingReportsThenEndsThePlayback() {
         playTheFilm()

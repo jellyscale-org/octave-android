@@ -14,6 +14,7 @@ import android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
 import android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS
 import android.view.KeyEvent.KEYCODE_MEDIA_REWIND
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -70,6 +71,12 @@ private fun AndroidComposeTestRule<*, *>.trackRowBounds(): List<Rect> =
     onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
         .fetchSemanticsNodes()
         .map { it.boundsInRoot }
+
+// Where a button's name is drawn. It takes no room in the row, so its laid-out bounds are read unclipped.
+private fun AndroidComposeTestRule<*, *>.nameBounds(name: String): Rect {
+    val node = onNode(hasText(name)).fetchSemanticsNode()
+    return Rect(node.positionInRoot, node.size.toSize())
+}
 
 // Whether the words shown end cut, with an ellipsis or lines that don't fit.
 private fun AndroidComposeTestRule<*, *>.isCut(words: String): Boolean {
@@ -309,24 +316,38 @@ class PlayerTest {
         assertEquals(FILM, compose.focusedName())
     }
 
-    // The outlined button ends on the right safe edge, its content 32 in from each edge as the frame draws it, the
-    // icon then its words `xs` apart.
+    // The bar's buttons are icons alone: Subtitles and audio is named, but no words show until it has focus, and then
+    // only its own name shows, under it. Moving on shows the next button's name instead.
     @Test
-    fun theWordedButtonEndsOnTheEdgeItsContentPaddedIn() {
+    fun aButtonsNameShowsUnderItOnlyWhileItHasFocus() {
         playTheFilm()
-        compose.press(KEYCODE_DPAD_DOWN)
-        val button = compose.card("Subtitles and audio").fetchSemanticsNode().boundsInRoot
-        val words = compose.onNode(
-            hasText("Subtitles and audio") and hasAnyAncestor(hasContentDescription("Subtitles and audio")),
-            useUnmergedTree = true,
-        ).fetchSemanticsNode().boundsInRoot
-        saveCapture(compose.screen(), "band-worded-button.png")
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.onNode(hasText("Play")).assertExists()
+        compose.onNode(hasText("Subtitles and audio")).assertDoesNotExist()
 
-        // The band's end takes the transport buttons' lifted ring reach (10 px) inside the safe edge.
-        assertEquals("the button ends at ${button.right}", 1814f, button.right, 1f)
-        assertEquals("the button is a control tall", 72f, button.height, 1f)
-        assertEquals("the words end 32 in from its edge", 32f, button.right - words.right, 1f)
-        assertEquals("the icon and its gap start 32 in", 80f, words.left - button.left, 1f)
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.press(KEYCODE_DPAD_RIGHT)
+        assertEquals("Subtitles and audio", compose.focusedName())
+        val button = compose.focusedBounds()
+        val name = compose.nameBounds("Subtitles and audio")
+        saveCapture(compose.screen(), "band-focused-name.png")
+
+        assertTrue("the name starts under the button", name.top >= button.bottom)
+        assertEquals("the name is centered under the button", button.center.x, name.center.x, 1f)
+        compose.onNode(hasText("Play")).assertDoesNotExist()
+        compose.onNode(hasText("Forward 10 seconds")).assertDoesNotExist()
+    }
+
+    // The first button's name starts at the button's left edge, so it stays inside the safe area.
+    @Test
+    fun theFirstButtonsNameStaysInsideTheSafeArea() {
+        playTheFilm()
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.press(KEYCODE_DPAD_LEFT)
+
+        assertEquals("Back 10 seconds", compose.focusedName())
+        val name = compose.nameBounds("Back 10 seconds")
+        assertTrue("the name starts at ${name.left}", name.left >= SAFE_SIDE)
     }
 
     // The frame draws no seek state. The ring round the timeline's room ends on the times' cap line, the room's inset
@@ -352,6 +373,8 @@ class PlayerTest {
         playTheFilm()
 
         compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_RIGHT)
+        assertEquals("Subtitles and audio", compose.focusedName())
         val leftward = listOf("Forward 10 seconds", "Pause", "Back 10 seconds", "Back 10 seconds")
         leftward.forEach { name ->
             compose.press(KEYCODE_DPAD_LEFT)
@@ -657,4 +680,7 @@ private fun saveCapture(screen: Bitmap, name: String) {
 }
 
 private const val BAND_MS = 5_000L
+
+// The safe area's left edge, in the canvas's pixels.
+private const val SAFE_SIDE = 96f
 private const val PATIENCE_MS = 500L

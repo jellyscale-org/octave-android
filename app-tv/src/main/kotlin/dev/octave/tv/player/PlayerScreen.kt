@@ -222,13 +222,15 @@ private class OpenedLink {
     var link: FilmLink? = null
 }
 
-// Where the film is, read as it plays; the band hiding after five quiet seconds; "Resumed at" for a while.
+// Where the film is and how far it is loaded, read as it plays; the band hiding after five quiet seconds; "Resumed
+// at" for a while.
 @Composable
 private fun PlayerTimers(request: PlayRequest, controls: PlayerControls) {
     LaunchedEffect(controls) {
         while (true) {
             controls.player?.let { player ->
                 controls.positionMs = player.positionMs()
+                controls.bufferedMs = player.bufferedMs()
                 request.positionMs = controls.positionMs
             }
             delay(POSITION_EVERY_MS)
