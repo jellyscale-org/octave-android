@@ -145,6 +145,7 @@ class SortTest {
         compose.press(KEYCODE_BACK)
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
+        compose.press(KEYCODE_DPAD_RIGHT)
 
         compose.onNode(hasText("27 shows")).assertIsDisplayed()
         compose.onNode(control("Sort: Title, A to Z")).assertExists()

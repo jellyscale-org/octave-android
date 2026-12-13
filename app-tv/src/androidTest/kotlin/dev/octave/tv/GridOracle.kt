@@ -138,12 +138,6 @@ internal class GridOracle(private val library: Library, private val onOpen: (Str
             if (maySelect) add(KeyEvent.KEYCODE_DPAD_CENTER)
         }
 
-    // Opening the grid from its tab: the card left.
-    fun open() {
-        spot = Spot.Card
-        remember()
-    }
-
     // Right from the rail: what had focus last.
     fun enterFromRail() {
         spot = returnSpot

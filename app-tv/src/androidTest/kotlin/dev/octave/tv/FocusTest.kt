@@ -76,8 +76,8 @@ private const val LINE_LEAST = 30
 // How many steps a failure reports, enough to find the screen they started on.
 private const val HISTORY = 30
 
-// The rail's round buttons: 64 canvas pixels, 32 dp, across.
-private const val RAIL_BUTTON = 32
+// The rail's round buttons: 72 canvas pixels, 36 dp, across.
+private const val RAIL_BUTTON = 36
 
 // Rows in a sheet are this tall, and this far apart, top to top: a row and the gap after it.
 private const val SHEET_ROW_HEIGHT = 36
@@ -210,18 +210,18 @@ class FocusTest {
         add(Step.Tap(KEYCODE_DPAD_RIGHT))
         // Films, then Shows, each walked through its letters to its short last row, then through its filters, Sort
         // and both sheets; then Home again, where the viewer left it. Each walk ends on the rail.
-        addAll(taps(KEYCODE_DPAD_LEFT, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER))
+        addAll(taps(KEYCODE_DPAD_LEFT, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_RIGHT))
         addAll(filmFromFilms())
         // Four films in Films' short last row, four shows in Shows'. The chosen letter's first film is fourth in
         // Films' first row, its first show fifth in Shows'.
         addAll(gridWalk(along = 4, toFirst = 3))
         addAll(controlsWalk())
         // Back on Films' button opens Home on its own button; down to Shows from there.
-        addAll(taps(KEYCODE_BACK, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER))
+        addAll(taps(KEYCODE_BACK, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_RIGHT))
         addAll(showsFromShows())
         addAll(gridWalk(along = 4, toFirst = 4))
         addAll(controlsWalk())
-        addAll(taps(KEYCODE_DPAD_UP, KEYCODE_DPAD_UP, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN))
+        addAll(taps(KEYCODE_DPAD_UP, KEYCODE_DPAD_UP, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_DOWN))
         // Home chosen again while its rows are scrolled; Up from the lead does nothing.
         HomeOracle.ROW_SIZES.asReversed().forEach { size ->
             add(Step.Hold(KEYCODE_DPAD_RIGHT, size))
@@ -229,7 +229,7 @@ class FocusTest {
         }
         add(Step.Tap(KEYCODE_DPAD_DOWN))
         add(Step.Hold(KEYCODE_DPAD_RIGHT, HomeOracle.ROW_SIZES.first()))
-        addAll(taps(KEYCODE_BACK, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN))
+        addAll(taps(KEYCODE_BACK, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_DOWN))
         // Pairs with nothing between their keys. Each starts where its note says.
         add(Step.Burst(List(5) { KEYCODE_DPAD_DOWN }))
         add(Step.Burst(listOf(KEYCODE_BACK, KEYCODE_DPAD_RIGHT)))
@@ -242,7 +242,7 @@ class FocusTest {
         add(Step.Burst(listOf(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_LEFT)))
         add(Step.Burst(listOf(KEYCODE_BACK, KEYCODE_DPAD_RIGHT)))
         add(Step.Burst(List(4) { KEYCODE_DPAD_UP }))
-        // From the rail: choosing Home and moving on at once.
+        // From the rail: choosing Home and moving into it at once.
         add(Step.Tap(KEYCODE_DPAD_LEFT))
         add(Step.Burst(listOf(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_RIGHT)))
     }

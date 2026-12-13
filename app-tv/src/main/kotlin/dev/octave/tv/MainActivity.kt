@@ -310,6 +310,11 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
 
     fun isComposed(shown: Tab) = composed.get() === screenOn(shown)
 
+    // Choosing a screen, or Back to Home, keeps focus on the rail: the screen drawn next leaves it there, unless
+    // Right was pressed before it was drawn.
+    var railHolds by remember { mutableStateOf(false) }
+    var rightWaiting by remember { mutableStateOf(false) }
+
     // Right from the rail, to what the screen or the page had focused last. It waits for the chosen screen: moving
     // before then would enter the one before, and change its place.
     fun goRight() {
@@ -318,7 +323,10 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
             if (composed.get() === shownPage) shownPage.focusLast()
             return
         }
-        if (!isComposed(tab)) return
+        if (!isComposed(tab)) {
+            rightWaiting = true
+            return
+        }
         if (tab == Tab.Home && home != null) {
             home.focusTopRow()
             return
@@ -331,47 +339,43 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
         if (listOn(tab) is Loaded.Problem) messageButton.requestFocus()
     }
 
-    // A chosen screen takes focus as it is drawn, even after presses made meanwhile; one still loading gives that up.
-    var handedOver by remember { mutableStateOf(false) }
-
-    // Back on the rail from Films or Shows opens Home, with focus kept on Home's button.
-    var railKept by remember { mutableStateOf(false) }
-
-    // Choosing a tab closes a page over it, and returns to the screen's last focus.
+    // Choosing a tab closes a page over it and opens the screen, with focus kept on the tab's button, now current.
     fun choose(selected: Tab) {
         settingsOpen = false
-        railKept = false
+        rightWaiting = false
+        railHolds = page != null || !isComposed(selected)
         if (page != null) closePage()
         tab = selected
-        handedOver = !isComposed(selected)
-        if (handedOver) return
-        // A screen still composed does not open again, so its place is asked for here.
-        if (selected == Tab.Home) home?.focusTopRow()
-        gridOn(selected)?.focusPlace()
     }
 
     fun backToHome(): Boolean {
         if (tab == Tab.Home) return false
+        rightWaiting = false
+        railHolds = true
         tab = Tab.Home
-        handedOver = false
-        railKept = true
         rail.focus(Tab.Home)
         return true
     }
 
-    // Whether a screen takes focus as it is drawn: when chosen, or from a page or the player; from the rail only
-    // where its titles arrive while the viewer waits on its button, and not after Back to Home.
+    // Whether a screen takes focus as it is drawn: from a page or the player, where Right was pressed before it was
+    // drawn, or where its titles arrive while the viewer waits on its button; never otherwise after it was chosen,
+    // when focus stays on the rail, taken back there if a page closing took it away.
     fun takesFocus(shown: Tab): Boolean {
-        if (handedOver) {
-            handedOver = false
+        if (rightWaiting) {
+            rightWaiting = false
+            railHolds = false
             return true
         }
-        return !rail.hasFocus || (!railKept && rail.isOn(shown))
+        if (railHolds) {
+            railHolds = false
+            if (!rail.hasFocus) rail.focus(shown)
+            return false
+        }
+        return !rail.hasFocus || rail.isOn(shown)
     }
 
     // While nothing on the screen can take focus, it rests on the rail's current button.
     fun restOnRail() {
-        handedOver = false
         rail.focus(tab)
     }
 

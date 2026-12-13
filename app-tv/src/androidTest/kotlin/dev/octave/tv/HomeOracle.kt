@@ -352,16 +352,14 @@ internal class HomeOracle {
     }
 
     // The account button opens Settings on its first group. A screen's button closes any page and opens the screen,
-    // which takes focus where the viewer left it: a grid on its card, Home on its button or card.
+    // focus staying on the button, now current; Right then enters the screen where the viewer left it.
     private fun select(button: Int) {
         if (button == ACCOUNT) {
             settings = SettingsOracle()
             return
         }
-        railButton = null
         page = null
         currentTab = button
-        grid?.open()
     }
 
     companion object {
