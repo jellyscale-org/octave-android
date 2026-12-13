@@ -91,7 +91,7 @@ class SignInTest {
 
         compose.onNode(hasContentDescription(CODE_SPOKEN)).assertIsDisplayed()
         compose.onNode(hasText("media.example.com")).assertIsDisplayed()
-        compose.onNode(hasText("No camera? On any phone or computer, open watch.example.com/tv and type the code."))
+        compose.onNode(hasText("Scan the code with your phone, or open watch.example.com/tv and type it."))
             .assertIsDisplayed()
         compose.onNode(hasContentDescription("QR code: opens watch.example.com/tv with the code B D F G H J K L"))
             .assertIsDisplayed()
@@ -350,7 +350,7 @@ class SignInTest {
 
             compose.onNode(hasText(UNUSABLE)).assertIsDisplayed()
             assertEquals(0, compose.onAllNodes(hasContentDescription("QR code", substring = true)).fetchSemanticsNodes().size)
-            assertEquals(0, compose.onAllNodes(hasText("No camera?", substring = true)).fetchSemanticsNodes().size)
+            assertEquals(0, compose.onAllNodes(hasText("Scan the code", substring = true)).fetchSemanticsNodes().size)
             assertEquals(NEW_CODE, compose.focusedName())
         }
         compose.onNode(hasContentDescription("Code B D F G", substring = true)).assertIsDisplayed()

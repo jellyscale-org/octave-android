@@ -43,7 +43,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import dev.octave.tv.grid.Icon
 import dev.octave.tv.ui.theme.OctaveColors
@@ -66,7 +65,6 @@ private val WORDMARK_WIDTH = 168.tvDp
 private val WORDMARK_HEIGHT = 40.tvDp
 private val LARGE_TOP = 150.tvDp
 private val BUTTON_PADDING_X = 44.tvDp
-private val QUIET_PADDING_X = 20.tvDp
 internal val STACK_GAP = 16.tvDp
 internal val BUTTON_STACK_WIDTH = 560.tvDp
 
@@ -193,10 +191,10 @@ internal fun Refusal(text: String, modifier: Modifier = Modifier) {
     }
 }
 
-internal enum class ButtonLook { Primary, Secondary, Busy, Quiet }
+internal enum class ButtonLook { Primary, Secondary, Busy }
 
 // A pill-shaped button as the frames draw it: the primary filled in the words' colour, the others on the control
-// tone, the quiet one underlined on the ground; a busy one can take focus but does nothing. Focus is the ring outside.
+// tone; a busy one can take focus but does nothing. Focus is the ring outside.
 // `roomForLift` is for a button standing on the safe area's edge, where its lifted ring needs room at its start; a
 // button further in takes none, so its words line up with what is above it.
 @Composable
@@ -215,17 +213,12 @@ internal fun SignInButton(
     val fill = when (look) {
         ButtonLook.Primary -> colors.textPrimary
         ButtonLook.Secondary, ButtonLook.Busy -> colors.surfaceControl
-        ButtonLook.Quiet -> colors.ground
     }
     val words = when (look) {
         ButtonLook.Primary -> colors.ground
         ButtonLook.Busy -> colors.textSecondary
-        ButtonLook.Secondary, ButtonLook.Quiet -> colors.textPrimary
+        ButtonLook.Secondary -> colors.textPrimary
     }
-    val padding = if (look == ButtonLook.Quiet) QUIET_PADDING_X else BUTTON_PADDING_X
-    val style = OctaveType.label.copy(
-        textDecoration = if (look == ButtonLook.Quiet) TextDecoration.Underline else null,
-    )
     Box(
         modifier
             .then(if (roomForLift) Modifier.liftRoom() else Modifier)
@@ -242,10 +235,10 @@ internal fun SignInButton(
             .focusLift(focused, BUTTON_LIFT)
             .focusRing(focused, colors.focusRing, corner = height.tvDp)
             .background(fill, pill)
-            .padding(horizontal = padding),
+            .padding(horizontal = BUTTON_PADDING_X),
         contentAlignment = Alignment.Center,
     ) {
-        OctaveText(label, style, color = words)
+        OctaveText(label, OctaveType.label, color = words)
     }
 }
 

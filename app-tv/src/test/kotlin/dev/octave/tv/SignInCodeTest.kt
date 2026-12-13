@@ -28,7 +28,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLog
 import kotlinx.coroutines.runBlocking
 
-private const val NO_CAMERA_START = "No camera?"
+private const val SENTENCE_START = "Scan the code"
 private const val PAGE_REFUSED =
     "This server’s approval page doesn’t use a secure connection, so Octave won’t show it. Ask whoever runs the " +
         "server to fix it."
@@ -48,16 +48,16 @@ class SignInCodeTest {
         HostLookup.lookup = systemLookup
     }
 
-    // An https page, or plain http whose name leads only to the home network, gets the QR code and the no-camera line.
+    // An https page, or plain http whose name leads only to the home network, gets the QR code and a sentence naming it.
     @Test
     fun aPlainPageAtHomeIsLinked() {
         namesResolveTo("192.168.1.30")
         openAndShowCode("http://watch.home.arpa/tv")
-        compose.waitForText("No camera? On any phone or computer, open http://watch.home.arpa/tv and type the code.")
+        compose.waitForText("Scan the code with your phone, or open http://watch.home.arpa/tv and type it.")
 
         compose.onNode(hasContentDescription("QR code: opens http://watch.home.arpa/tv with the code B D F G H J K L"))
             .assertIsDisplayed()
-        compose.onNode(hasText("No camera? On any phone or computer, open http://watch.home.arpa/tv and type the code."))
+        compose.onNode(hasText("Scan the code with your phone, or open http://watch.home.arpa/tv and type it."))
             .assertIsDisplayed()
     }
 
@@ -71,7 +71,7 @@ class SignInCodeTest {
             compose.onNode(hasContentDescription("Code B D F G H J K L")).assertIsDisplayed()
             compose.onNode(hasText(PAGE_REFUSED)).assertIsDisplayed()
             assertEquals(0, compose.onAllNodes(hasContentDescription("QR code", substring = true)).fetchSemanticsNodes().size)
-            assertEquals(0, compose.onAllNodes(hasText(NO_CAMERA_START, substring = true)).fetchSemanticsNodes().size)
+            assertEquals(0, compose.onAllNodes(hasText(SENTENCE_START, substring = true)).fetchSemanticsNodes().size)
             assertEquals("New code", compose.focusedName())
         }
     }

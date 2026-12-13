@@ -76,15 +76,25 @@ import kotlinx.coroutines.launch
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 
-// The sizes the approved frames draw, in canvas pixels, where no token holds them.
+// The sizes the approved frame draws, in canvas pixels, where no token holds them: the words from x 120, the code,
+// its QR code and how long it works centered in a section from x 1080, 170 down the canvas.
 internal val PANEL_WIDTH = 760.tvDp
-private val PANEL_CORNER = 16.tvDp
-private val QR_SIZE = 304.tvDp
+private val WORDS_WIDTH = 860.tvDp
+private val SENTENCE_WIDTH = 780.tvDp
+private val SENTENCE_GAP = 40.tvDp
+private val BUTTONS_GAP = 56.tvDp
+private val CODE_LEFT = 1080.tvDp
+private val CODE_TOP = 170.tvDp
+private val CODE_WIDTH = 744.tvDp
+private val LIFETIME_WIDTH = 600.tvDp
 
-private const val STEP_MARK_SP = 22
+// The QR code's light tile, 350 and 24 padding a side; the code keeps a camera's whole quiet zone inside it.
+private val QR_SIZE = 398.tvDp
 
-// The code's size, 104 canvas pixels, which larger text does not change: it must still fit on one line.
+// The code's size, 104 canvas pixels, which larger text does not change: it must still fit on one line. Its letters
+// stand 6 pixels apart.
 private const val CODE_DP = 52
+private const val CODE_SPACING = 6f / 104f
 
 // A code set smaller to fit keeps a little room, as text measured at one size and drawn at another may round wider;
 // it is never set below half size.
@@ -129,48 +139,48 @@ internal fun CodeStep(model: SignInModel, step: Step.Code, focus: CodeFocus) {
     Box(Modifier.fillMaxSize()) {
         Column(
             Modifier
-                .offset(x = Tokens.sysSpaceInsetX.tvDp)
-                .width(780.tvDp)
+                .offset(x = COLUMN_LEFT)
+                .width(WORDS_WIDTH)
                 .fillMaxHeight(),
             verticalArrangement = Arrangement.Center,
         ) {
             Instructions(step, words)
-            Row(Modifier.padding(top = Tokens.sysSpaceL.tvDp), horizontalArrangement = Arrangement.spacedBy(STACK_GAP)) {
-                CodeButtons(model, focus)
+            Row(Modifier.padding(top = BUTTONS_GAP), horizontalArrangement = Arrangement.spacedBy(BUTTONS_APART)) {
+                CodeButtons(model, focus, Modifier.widthIn(min = BUTTON_MIN_WIDTH), roomForLift = false)
             }
         }
-        Box(
-            Modifier
-                .fillMaxSize()
-                .padding(end = Tokens.sysSpaceInsetX.tvDp),
-            contentAlignment = Alignment.CenterEnd,
-        ) {
-            Panel(words)
-        }
+        CodeSection(words)
     }
 }
 
 @Composable
-internal fun CodeButtons(model: SignInModel, focus: CodeFocus, modifier: Modifier = Modifier) {
+internal fun CodeButtons(
+    model: SignInModel,
+    focus: CodeFocus,
+    modifier: Modifier = Modifier,
+    roomForLift: Boolean = true,
+) {
     val other = remember { FocusRequester() }
     SignInButton(
         sharedWords(SharedR.string.action_new_code),
         focus.newCode,
         ButtonLook.Primary,
         modifier,
+        roomForLift,
         onClick = model::newCode,
     )
     SignInButton(
         sharedWords(SharedR.string.action_change_server),
         other,
-        ButtonLook.Quiet,
+        ButtonLook.Secondary,
         modifier,
+        roomForLift,
         onClick = model::useAnotherServer,
     )
 }
 
-// The heading, the address, a note when there is one, then the steps, or why there are none. From 130% the note comes
-// first, where the block starts, so nothing hides it below the fold.
+// The heading, the address, a note when there is one, then the one sentence on how to approve, or why there is no
+// page to open. From 130% the note comes first, where the block starts, so nothing hides it below the fold.
 @Composable
 internal fun Instructions(step: Step.Code, words: CodeWords, noteFirst: Boolean = false) {
     if (noteFirst) step.note?.let { CodeNoteBox(it, Modifier.padding(bottom = 32.tvDp)) }
@@ -182,14 +192,13 @@ internal fun Instructions(step: Step.Code, words: CodeWords, noteFirst: Boolean 
         Refusal(sharedWords(words.noPage), Modifier.padding(top = Tokens.sysSpaceL.tvDp))
         return
     }
-    Steps(
-        listOf(
-            sharedWords(SharedR.string.sign_in_step_scan),
-            sharedWords(SharedR.string.sign_in_step_check),
-            sharedWords(SharedR.string.sign_in_step_approve),
-        ),
+    OctaveText(
+        sharedWords(SharedR.string.sign_in_scan_or_open, "approveAt" to page),
+        OctaveType.body.copy(lineHeight = 1.4.em),
+        Modifier
+            .padding(top = SENTENCE_GAP)
+            .widthIn(max = SENTENCE_WIDTH),
     )
-    Small(sharedWords(SharedR.string.sign_in_no_camera, "approveAt" to page))
 }
 
 @Composable
@@ -203,40 +212,12 @@ internal fun instructionsSpoken(step: Step.Code, words: CodeWords): String {
         parts += sharedWords(words.noPage)
         return parts.joinToString(". ")
     }
-    parts += sharedWords(SharedR.string.sign_in_step_scan)
-    parts += sharedWords(SharedR.string.sign_in_step_check)
-    parts += sharedWords(SharedR.string.sign_in_step_approve)
-    parts += sharedWords(SharedR.string.sign_in_no_camera, "approveAt" to page)
+    parts += sharedWords(SharedR.string.sign_in_scan_or_open, "approveAt" to page)
     parts += sharedWords(SharedR.string.sign_in_code_lifetime)
     return parts.joinToString(" ")
 }
 
-@Composable
-private fun Steps(steps: List<String>) {
-    // 44 canvas pixels, growing with the text so the number stays inside.
-    val stepMark = with(LocalDensity.current) { STEP_MARK_SP.sp.toDp() }
-    Column(Modifier.padding(top = Tokens.sysSpaceL.tvDp), verticalArrangement = Arrangement.spacedBy(18.tvDp)) {
-        steps.forEachIndexed { index, words ->
-            Row(horizontalArrangement = Arrangement.spacedBy(20.tvDp)) {
-                Box(
-                    Modifier
-                        .size(stepMark)
-                        .border(2.tvDp, OctaveColors.lineStrong, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    OctaveText(
-                        "${index + 1}",
-                        OctaveType.meta.copy(fontWeight = FontWeight.Bold),
-                        color = OctaveColors.textSecondary,
-                    )
-                }
-                OctaveText(words, OctaveType.body.copy(lineHeight = 1.4.em))
-            }
-        }
-    }
-}
-
-// A note above the steps, read as it appears.
+// A note above the sentence, read as it appears.
 @Composable
 private fun CodeNoteBox(note: CodeNote, modifier: Modifier) {
     val (title, body) = noteWords(note)
@@ -274,30 +255,29 @@ private fun noteWords(note: CodeNote): Pair<String, String> = when (note) {
         sharedWords(SharedR.string.sign_in_cant_approve_body)
 }
 
-// The raised panel on the right: the code, its QR code when the page may be linked, and how long a code lasts.
+// On the ground at the right: the code, its QR code when the page may be linked, and how long a code lasts.
 @Composable
-private fun Panel(words: CodeWords) {
+private fun CodeSection(words: CodeWords) {
     Column(
         Modifier
-            .width(PANEL_WIDTH)
-            .background(OctaveColors.surfaceRaised, cornerShape(PANEL_CORNER))
-            .padding(start = 48.tvDp, end = 48.tvDp, top = 56.tvDp, bottom = 48.tvDp),
+            .offset(x = CODE_LEFT, y = CODE_TOP)
+            .width(CODE_WIDTH),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Code(words)
-        words.modules?.let { QrCode(it, qrSpoken(words), QR_SIZE, Modifier.padding(top = 44.tvDp)) }
+        words.modules?.let { QrCode(it, qrSpoken(words), QR_SIZE, Modifier.padding(top = 48.tvDp)) }
         OctaveText(
             sharedWords(SharedR.string.sign_in_code_lifetime),
-            OctaveType.meta.copy(textAlign = TextAlign.Center, lineHeight = 1.45.em),
+            OctaveType.meta.copy(textAlign = TextAlign.Center, lineHeight = 1.4.em),
             Modifier
                 .padding(top = 32.tvDp)
-                .widthIn(max = 720.tvDp),
+                .widthIn(max = LIFETIME_WIDTH),
             color = OctaveColors.textSecondary,
         )
     }
 }
 
-// The code in the display weight, its dash quieter, read letter by letter and once more when a new one replaces it.
+// The code in the display tone, its dash quieter, read letter by letter and once more when a new one replaces it.
 @Composable
 internal fun Code(words: CodeWords) {
     val colors = OctaveColors
@@ -314,10 +294,10 @@ internal fun Code(words: CodeWords) {
     }
     val laidOut = remember { arrayOfNulls<TextLayoutResult>(1) }
     val style = OctaveType.label.copy(
-        color = colors.textPrimary,
+        color = colors.textDisplay,
         fontSize = size,
         fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.04.em,
+        letterSpacing = CODE_SPACING.em,
         lineHeight = 1.em,
         fontFeatureSettings = "ss09, tnum",
     )

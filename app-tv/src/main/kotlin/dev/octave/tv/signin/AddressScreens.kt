@@ -61,7 +61,7 @@ import dev.octave.design.R as SharedR
 
 // The sizes the approved TV sign-in frame draws, in canvas pixels, where no token holds them: one column from
 // x 120, its question 286 down the canvas, and a field 760 by 88.
-private val COLUMN_LEFT = (Tokens.sysSpaceInsetX + Tokens.sysSpaceM).tvDp
+internal val COLUMN_LEFT = (Tokens.sysSpaceInsetX + Tokens.sysSpaceM).tvDp
 private val COLUMN_TOP = 286.tvDp
 
 // At larger text the column starts higher, as the approved TV reflow boards do, so the ring round the last button
@@ -75,8 +75,8 @@ private val FIELD_PADDING = 28.tvDp
 private val LABEL_GAP = 56.tvDp
 private val LINE_GAP = 16.tvDp
 private val BUTTON_GAP = 48.tvDp
-private val BUTTONS_APART = 32.tvDp
-private val BUTTON_MIN_WIDTH = 300.tvDp
+internal val BUTTONS_APART = 32.tvDp
+internal val BUTTON_MIN_WIDTH = 300.tvDp
 
 // The room a lifted pill's ring needs past its edge, measured for the narrowest pill and a step up for larger text.
 private val RING_ROOM = Tokens.sysSpaceS.tvDp + liftedRingReach(BUTTON_MIN_WIDTH, BUTTON_LIFT).tvDp

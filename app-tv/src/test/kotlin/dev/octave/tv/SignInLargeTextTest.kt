@@ -130,10 +130,13 @@ class SignInLargeTextTest {
         assertEquals(0f, stepsScrolled())
     }
 
-    // Down in the steps brings up the lines below the block's foot, and Up takes them back.
+    // Down in the steps brings up the lines below the block's foot, and Up takes them back. A note makes the block
+    // run past its foot.
     @Test
     fun downAndUpScrollTheSteps() {
         showCode()
+        server.send(SignInState.Refused("account-off", "sign-in"))
+        compose.waitForIdle()
         compose.press(KEYCODE_DPAD_LEFT)
         assertEquals(0f, stepsScrolled())
 
