@@ -286,6 +286,29 @@ class GridNavigationTest {
         compose.assertFocused("Sort: Title, A to Z")
     }
 
+    // A show without a picture is a type card, and the focused card keeps its caption under it: its title and its
+    // seasons drawn below the card. The type card draws its title in the picture's place, never in the caption's.
+    @Test
+    fun theFocusedCardWithoutAPictureKeepsItsCaption() {
+        compose.openShows()
+
+        // Ink and Estuary, the first row's last card, has no picture.
+        repeat(4) { compose.press(KEYCODE_DPAD_RIGHT) }
+        compose.assertFocused("Ink and Estuary")
+        compose.assertFocusedCaption()
+
+        // Kettle Hill Dispatch, the first card of the row below, has none either.
+        repeat(4) { compose.press(KEYCODE_DPAD_LEFT) }
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.assertFocused("Kettle Hill Dispatch")
+        compose.assertFocusedCaption()
+
+        // And so does a row the grid has scrolled to.
+        repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
+        compose.assertFocused("The Tideline Choir")
+        compose.assertFocusedCaption()
+    }
+
     @Test
     fun aSecondBackLeaves() {
         compose.openFilms()
