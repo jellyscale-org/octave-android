@@ -139,12 +139,14 @@ class PlayerTest {
         compose.press(KEYCODE_DPAD_CENTER)
     }
 
+    // Once the film has opened, the bar says where it resumed.
     @Test
-    fun resumeStartsAtThePlace() {
+    fun resumeStartsAtThePlaceAndSaysSo() {
         playTheFilm()
 
         assertEquals(PLACE_MS, player.media?.startPositionMs)
         assertTrue(player.state.isPlaying)
+        compose.onNode(hasText("Resumed at 0:45")).assertIsDisplayed()
         // Nothing has focus that shows: every key acts directly.
         assertEquals(FILM, compose.focusedName())
     }

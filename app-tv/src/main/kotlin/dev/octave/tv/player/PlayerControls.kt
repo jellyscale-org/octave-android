@@ -107,7 +107,19 @@ internal class PlayerControls(
     val skipMs: () -> Long,
 ) {
     var player: VideoPlayer? = null
-    var state by mutableStateOf(PlayerState())
+
+    // What the player says, as it says it. Once it says what was last asked of it, nothing waits.
+    var state: PlayerState
+        get() = heard
+        set(value) {
+            heard = value
+            if (asked == value.playWhenReady) asked = null
+        }
+    private var heard by mutableStateOf(PlayerState())
+
+    // Play (true) or pause (false), as this screen last asked the player, until its state says so: the player acts at
+    // once, and says so a moment later.
+    private var asked by mutableStateOf<Boolean?>(null)
 
     // The link loaded by the player open now, or by the one let go last, whose place the request keeps. A sample of
     // that player, its place or its state is bound to this link, not to whatever link has come since.
@@ -149,7 +161,8 @@ internal class PlayerControls(
 
     fun rowRequester(row: TrackRow): FocusRequester = rowRequesters.getOrPut(row.key) { FocusRequester() }
 
-    val paused: Boolean get() = !state.playWhenReady
+    // Paused, as the player was last asked, or as it says: the one answer the bar and the reports both read.
+    val paused: Boolean get() = !(asked ?: state.playWhenReady)
 
     // The film waits paused on its first frame until it opens through the O, and plays then, unless the viewer has
     // played or paused it meanwhile. Until then it is paused, and says so.
@@ -180,7 +193,7 @@ internal class PlayerControls(
 
     // While the film plays or is meant to, waiting for more of it included; never paused, ended or failed.
     val keepsScreenOn: Boolean
-        get() = state.playWhenReady && (state.phase == PlayerPhase.READY || state.phase == PlayerPhase.BUFFERING)
+        get() = !paused && (state.phase == PlayerPhase.READY || state.phase == PlayerPhase.BUFFERING)
 
     fun focused(control: BandControl) {
         spot = control
@@ -226,11 +239,12 @@ internal class PlayerControls(
     fun opened(opened: VideoPlayer, link: String, returning: Boolean, holds: Boolean = false) {
         player = opened
         playerLink = link
+        asked = null
         state = opened.state
         holding = holds && !returning
-        if (holding) opened.pause()
+        if (holding) ask(play = false)
         if (returning) {
-            opened.pause()
+            ask(play = false)
             showBand(BandControl.PlayPause)
             return
         }
@@ -245,7 +259,19 @@ internal class PlayerControls(
     fun endHold() {
         if (!holding) return
         holding = false
-        player?.play()
+        ask(play = true)
+    }
+
+    // The film has opened through the O. Resumed at a place, the bar shows where, as after a skip, and hides by itself.
+    fun filmOpened() {
+        if (resumedAt != null && shown == Shown.Nothing) shown = Shown.Timeline
+    }
+
+    // Asked first, so that a player that says so at once is heard as agreeing.
+    private fun ask(play: Boolean) {
+        val open = player ?: return
+        asked = play
+        if (play) open.play() else open.pause()
     }
 
     // Try again shows only the timeline until the new player has the film.
@@ -270,8 +296,8 @@ internal class PlayerControls(
 
     private fun play() {
         holding = false
-        val open = player ?: return
-        open.play()
+        if (player == null) return
+        ask(play = true)
         onMoved(false)
     }
 
@@ -396,8 +422,8 @@ internal class PlayerControls(
     // Pausing shows the band on Play, wherever it was asked for.
     private fun pause() {
         holding = false
-        player?.let { open ->
-            open.pause()
+        if (player != null) {
+            ask(play = false)
             onMoved(true)
         }
         if (shown == Shown.Nothing || shown == Shown.Timeline) showBand(BandControl.PlayPause)
@@ -425,7 +451,7 @@ internal class PlayerControls(
             positionMs = place
         }
         seekingTo = null
-        open.play()
+        ask(play = true)
         onMoved(false)
     }
 

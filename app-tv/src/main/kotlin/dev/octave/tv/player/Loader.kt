@@ -69,7 +69,10 @@ internal fun BoxScope.Loader(controls: PlayerControls, opening: Opening, start: 
             return WaitingO(Behind.Glow)
         }
         val opensWith = if (opening.opensFilm) start else FilmStart.LightsOut
-        return Opens(opensWith, onHoldEnds = controls::endHold, onDone = { opening.done = true })
+        return Opens(opensWith, onHoldEnds = controls::endHold) {
+            opening.done = true
+            controls.filmOpened()
+        }
     }
     MidFilm(waiting)
 }
@@ -108,6 +111,7 @@ internal fun BoxScope.WaitingO(behind: Behind) {
         while (true) value = withInfiniteAnimationFrameMillis { it }
     }
     val loading = sharedWords(SharedR.string.state_loading)
+    val o = rememberTheO()
     Canvas(
         Modifier
             .align(Alignment.Center)
@@ -117,7 +121,7 @@ internal fun BoxScope.WaitingO(behind: Behind) {
                 liveRegion = LiveRegionMode.Polite
             },
     ) {
-        drawTheO(turnAt(frameMs), lights = 1f, solid = 0f, behind)
+        with(o) { drawTheO(turnAt(frameMs), lights = 1f, solid = 0f, behind) }
     }
 }
 
@@ -141,8 +145,9 @@ private fun BoxScope.Opens(start: FilmStart, onHoldEnds: () -> Unit, onDone: () 
         }
         done()
     }
+    val o = rememberTheO()
     Canvas(Modifier.matchParentSize().semantics { filmOpens = start }) {
-        drawFilmStart(start, clock.sinceMs.toFloat(), turnAt(clock.frameMs))
+        drawFilmStart(o, start, clock.sinceMs.toFloat(), turnAt(clock.frameMs))
     }
 }
 
