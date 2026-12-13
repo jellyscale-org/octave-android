@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -18,25 +17,26 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.invisibleToUser
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
+import java.text.BreakIterator
 import dev.octave.tv.pictures.DrawnPicture
 import dev.octave.tv.pictures.KeptColours
 import dev.octave.tv.pictures.LocalPictureSource
@@ -52,18 +52,21 @@ import dev.octave.tv.ui.theme.titleHue
 import dev.octave.tv.ui.theme.tvDp
 import dev.octave.tv.ui.theme.withHue
 import dev.octave.design.OctaveTokensTvDark as Tokens
-import dev.octave.design.R as SharedR
-
-// The play mark as the design draws it: a disc with the play symbol, inset from the picture's corner.
-private val PLAY_DISC = 48.tvDp
-private val PLAY_SYMBOL = 22.tvDp
-private val PLAY_INSET = 14.tvDp
 
 // Where a card draws its picture, which its ring goes round.
 internal const val PICTURE_TAG = "card-picture"
 
 // A type card's initial, as a share of its slot's width, set where and as the title is set.
 private const val INITIAL_SHARE = 0.48f
+
+// Where a type card draws its name, and the letter it falls back to, so a test can tell which is drawn and how.
+internal const val NAME_TAG = "type-card-name"
+internal const val LETTER_TAG = "type-card-letter"
+
+// A type card's words sit this far above its foot, in canvas pixels, and, on a card that carries a place line, above
+// the line's own room: the line rides 14 px from the foot, 4 tall.
+internal const val WORDS_FOOT = 16
+internal const val WORDS_FOOT_ABOVE_LINE = 34
 
 // A type card's title in Geist Serif, never below the serif's 36 px minimum on the TV, at most three lines.
 private const val TYPE_CARD_TITLE_SIZE = 36
@@ -73,21 +76,44 @@ private const val TYPE_CARD_TITLE_LINES = 3
 internal val typeCardTitle =
     OctaveType.title.atTitleSize(TYPE_CARD_TITLE_SIZE, Tokens.sysTypeHeadingLineHeight.toFloat())
 
-// The room a type card's title has inside the card's padding, in pixels.
-internal fun titleRoom(width: Dp, height: Dp, density: Density): IntSize = with(density) {
-    val inset = Tokens.sysSpaceS.tvDp * 2
-    IntSize((width - inset).roundToPx(), (height - inset).roundToPx())
+// The room a type card's words have inside the card's inset, in pixels: `sides` in from either side, `foot` up from
+// the card's bottom edge.
+internal fun titleRoom(width: Dp, height: Dp, foot: Int, density: Density): IntSize = with(density) {
+    IntSize((width - Tokens.sysSpaceS.tvDp * 2).roundToPx(), (height - foot.tvDp).roundToPx())
 }
 
-// Whether the title fits its card whole: every word narrower than the card, and the whole name in three lines at
-// most. A name that needs a fourth line, or one word the card cannot hold without splitting it, leaves the card its
-// initial alone.
+// The scripts that run their words together: a line may break between any two of their characters.
+private val WRITTEN_WITHOUT_SPACES = setOf(
+    Character.UnicodeScript.HAN,
+    Character.UnicodeScript.HIRAGANA,
+    Character.UnicodeScript.KATAKANA,
+    Character.UnicodeScript.THAI,
+    Character.UnicodeScript.LAO,
+    Character.UnicodeScript.KHMER,
+    Character.UnicodeScript.MYANMAR,
+)
+
+// Whether the title fits its card whole: the whole name in three lines at most, as the text lays them out, broken
+// only where the text can be broken and with nothing cut. A name that needs a fourth line, or a word the card cannot
+// hold, leaves the card its first letter alone.
 internal fun titleFits(title: String, room: IntSize, measurer: TextMeasurer): Boolean {
-    val widestWord = title.split(' ').maxOf { measurer.measure(it, typeCardTitle).size.width }
-    if (widestWord > room.width) return false
     val constraints = Constraints(maxWidth = room.width, maxHeight = room.height)
     val layout = measurer.measure(title, typeCardTitle, maxLines = TYPE_CARD_TITLE_LINES, constraints = constraints)
-    return !layout.hasVisualOverflow
+    if (layout.hasVisualOverflow) return false
+    // The layout splits a word the card is too narrow for across two lines, wherever the script separates its words.
+    val breaks = BreakIterator.getLineInstance().apply { setText(title) }
+    return (0 until layout.lineCount - 1).all { line -> canBreakAt(title, layout.getLineEnd(line), breaks) }
+}
+
+// Whether a line may end at `offset`: at a line break the world's rules give, or between the characters of a script
+// written without spaces.
+private fun canBreakAt(title: String, offset: Int, breaks: BreakIterator): Boolean {
+    if (offset <= 0 || offset >= title.length) return true
+    if (breaks.isBoundary(offset)) return true
+    val before = Character.codePointBefore(title, offset)
+    val after = Character.codePointAt(title, offset)
+    return Character.UnicodeScript.of(before) in WRITTEN_WITHOUT_SPACES &&
+        Character.UnicodeScript.of(after) in WRITTEN_WITHOUT_SPACES
 }
 
 // What a slot of this size draws for a title: its own picture, a poster whole in a 16:9 slot, or nothing, for a
@@ -114,10 +140,11 @@ internal fun Artwork(
     modifier: Modifier = Modifier,
     corner: Dp = OctaveCorners.poster,
     showTitle: () -> Boolean = { false },
+    placeLine: Boolean = false,
 ) {
     val drawn = drawnPicture(art, wide, width, height)
     if (drawn == null) {
-        TypeCard(title, width, height, modifier, corner, showTitle)
+        TypeCard(title, width, height, modifier, corner, showTitle, placeLine = placeLine)
         return
     }
     val picture = rememberPicture(drawn)
@@ -155,68 +182,49 @@ internal fun TypeCard(
     corner: Dp = OctaveCorners.poster,
     showTitle: () -> Boolean = { false },
     wordless: Boolean = false,
+    placeLine: Boolean = false,
 ) {
+    val foot = if (placeLine) WORDS_FOOT_ABOVE_LINE else WORDS_FOOT
     val measurer = rememberTextMeasurer()
-    val room = with(LocalDensity.current) { titleRoom(width, height, this) }
-    val fits = remember(title, room, measurer) { titleFits(title, room, measurer) }
+    val room = with(LocalDensity.current) { titleRoom(width, height, foot, this) }
+    // A card that cannot show its name, now or at all, is not measured for it.
+    val named = showTitle() && !wordless
+    val fits = remember(title, room, measurer, named) { named && titleFits(title, room, measurer) }
     val hue = titleHue(title)
     Box(
         modifier
             .size(width, height)
             .clip(cornerShape(corner))
             .background(OctaveColors.typeCardTint.withHue(hue))
-            .clearAndSetSemantics { testTag = PICTURE_TAG },
+            .semantics { testTag = PICTURE_TAG },
     ) {
         if (wordless) return@Box
-        if (!showTitle() || !fits) {
-            Initial(title, width)
+        if (!named || !fits) {
+            // The letter keeps its share of the card at every text size, so it is drawn at the card's density.
+            val letter = with(LocalDensity.current) { (width * INITIAL_SHARE).toSp() }
+            Words(title.take(1), LETTER_TAG, typeCardTitle.copy(fontSize = letter), foot)
             return@Box
         }
-        OctaveText(
-            title,
-            typeCardTitle,
-            Modifier
-                .align(Alignment.BottomStart)
-                .padding(Tokens.sysSpaceS.tvDp),
-            maxLines = TYPE_CARD_TITLE_LINES,
-        )
+        Words(title, NAME_TAG, typeCardTitle, foot, TYPE_CARD_TITLE_LINES)
     }
 }
 
-// The title cut short, where the card has no room for it: its first letter, in the name's own face, color and place,
-// half the card wide, its line's foot where the name's last line ends.
+// A type card's words, the name or the letter it falls back to: in Geist Serif at the card's bottom left, as the name
+// is set, and silent to a screen reader, which is given the whole name by the card.
 @Composable
-private fun BoxScope.Initial(title: String, width: Dp) {
-    // Drawn, not read: the initial keeps its share of the card at every text size.
-    val size = with(LocalDensity.current) { (width * INITIAL_SHARE).toSp() }
+private fun BoxScope.Words(words: String, tag: String, style: TextStyle, foot: Int, lines: Int = 1) {
     OctaveText(
-        title.take(1),
-        typeCardTitle.copy(fontSize = size),
+        words,
+        style,
         Modifier
             .align(Alignment.BottomStart)
-            .padding(Tokens.sysSpaceS.tvDp),
-        maxLines = 1,
+            .padding(start = Tokens.sysSpaceS.tvDp, end = Tokens.sysSpaceS.tvDp, bottom = foot.tvDp)
+            .semantics {
+                testTag = tag
+                invisibleToUser()
+            },
+        maxLines = lines,
     )
-}
-
-// On a Continue watching card, which alone plays when chosen.
-@Composable
-internal fun PlayMark(modifier: Modifier = Modifier) {
-    Box(
-        modifier
-            .padding(PLAY_INSET)
-            .size(PLAY_DISC)
-            .background(OctaveColors.playMarkDisc, CircleShape)
-            .clearAndSetSemantics {},
-        contentAlignment = Alignment.Center,
-    ) {
-        Image(
-            painterResource(SharedR.drawable.ic_play),
-            contentDescription = null,
-            modifier = Modifier.size(PLAY_SYMBOL),
-            colorFilter = ColorFilter.tint(OctaveColors.playMarkSymbol),
-        )
-    }
 }
 
 // The viewer's place: the rose fill, a gap of ground, then the rest of the track, with rounded ends.
