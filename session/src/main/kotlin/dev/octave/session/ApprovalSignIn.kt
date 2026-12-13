@@ -29,6 +29,10 @@ private const val FINISH_PATH = "/api/v1/tv-sign-ins/finish"
 private val TV_OPERATIONS = listOf("startTvSignIn", "finishTvSignIn")
 
 private const val TOO_BUSY_STATUS = 429
+
+// The refusals to retry the contract names for finishTvSignIn: a moment's failure, asked about again in silence. A
+// reason it doesn't name is said, though it is retried the same way.
+private val MOMENTS_FAILURES = setOf("request-timed-out", "too-busy", "failed", "unavailable")
 private const val SIGN_IN_ENDED = "sign-in-ended"
 private const val RETRY = "retry"
 private const val CHECK_ADDRESS = "check-address"
@@ -165,8 +169,9 @@ class ApprovalSignIn internal constructor(
         val refusal = refusalIn(reply) ?: return Finish.Failed
         if (refusal.reason == SIGN_IN_ENDED) return Finish.Ended
         // A refusal to try again, the action of any the app doesn't know, is a moment's failure too.
-        if (refusal.nextAction() == Action.RETRY) return Finish.Failed
-        return Finish.Refused(SignInState.Refused(refusal.reason, refusal.action))
+        val action = refusal.nextAction()
+        if (action == Action.RETRY && refusal.reason in MOMENTS_FAILURES) return Finish.Failed
+        return Finish.Refused(SignInState.Refused(refusal.reason, action.wire))
     }
 
     // The code's end on this device's clock. The server's clock says how long the code lives, so a TV whose clock is
@@ -181,6 +186,9 @@ class ApprovalSignIn internal constructor(
 
     private fun askingClient(address: ServerAddress): OkHttpClient =
         serverClient(address, resolver).newBuilder()
+            // Every request is asked again on the contract's schedule, never at once by the client: a 408 waits for
+            // pollAfter like any other failure.
+            .retryOnConnectionFailure(false)
             .readTimeout(ASKING_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .callTimeout(callLimitMillis, TimeUnit.MILLISECONDS)
             .build()

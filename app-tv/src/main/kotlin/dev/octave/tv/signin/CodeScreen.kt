@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -74,6 +75,7 @@ import dev.octave.tv.ui.theme.cornerShape
 import dev.octave.tv.ui.theme.focusRing
 import dev.octave.tv.ui.theme.isLargeText
 import dev.octave.tv.ui.theme.tvDp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
@@ -136,8 +138,9 @@ private fun codeWords(step: Step.Code): CodeWords {
 @Composable
 internal fun CodeStep(model: SignInModel, step: Step.Code, focus: CodeFocus) {
     val words = remember(step) { codeWords(step) }
+    val runOut = hasRunOut(step.waiting.expiresAtMillis)
     if (isLargeText()) {
-        LargeCodeStep(model, step, words, focus)
+        LargeCodeStep(model, step, words, focus, runOut)
         return
     }
     Box(Modifier.fillMaxSize()) {
@@ -155,7 +158,7 @@ internal fun CodeStep(model: SignInModel, step: Step.Code, focus: CodeFocus) {
                 }
             }
         }
-        CodeSection(words)
+        CodeSection(words, runOut)
     }
 }
 
@@ -276,17 +279,32 @@ private fun noteWords(note: CodeNote): Pair<String, String?> = when (note) {
     is CodeNote.Other -> problemOf(note.reason, note.action).let { reasonHeading(it) to reasonBody(it) }
 }
 
-// On the ground at the right: the code, its QR code when the page may be linked, and how long a code lasts.
+// Whether the code has run out, on this device's clock. A code that has is taken away, its QR code with it, so it is
+// never scanned while the next one is asked for; the line beneath says a new one appears by itself.
 @Composable
-private fun CodeSection(words: CodeWords) {
+internal fun hasRunOut(endsAtMillis: Long): Boolean {
+    val runOut = remember(endsAtMillis) { mutableStateOf(System.currentTimeMillis() >= endsAtMillis) }
+    LaunchedEffect(endsAtMillis) {
+        delay(endsAtMillis - System.currentTimeMillis())
+        runOut.value = true
+    }
+    return runOut.value
+}
+
+// On the ground at the right: the code, its QR code when the page may be linked, and how long a code lasts; once the
+// code has run out, only how long a code lasts.
+@Composable
+private fun CodeSection(words: CodeWords, runOut: Boolean) {
     Column(
         Modifier
             .offset(x = CODE_LEFT, y = CODE_TOP)
             .width(CODE_WIDTH),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Code(words)
-        words.modules?.let { QrCode(it, qrSpoken(words), QR_SIZE, Modifier.padding(top = 48.tvDp)) }
+        if (!runOut) {
+            Code(words)
+            words.modules?.let { QrCode(it, qrSpoken(words), QR_SIZE, Modifier.padding(top = 48.tvDp)) }
+        }
         OctaveText(
             sharedWords(SharedR.string.sign_in_code_lifetime),
             OctaveType.meta.copy(textAlign = TextAlign.Center, lineHeight = 1.4.em),

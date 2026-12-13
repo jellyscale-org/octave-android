@@ -295,19 +295,43 @@ class SignInTest {
         assertEquals(OTHER_SERVER, compose.focusedName())
     }
 
-    // A wait under 5 s shows no screen, until the third in a row.
+    // However short the server's wait, the busy screen shows it at once, and each new wait counts down afresh.
     @Test
-    fun shortBusyWaitsShowNothingUntilTheThird() {
+    fun eachShortBusyWaitShowsItsOwnCountdown() {
         continueTo("media.example.com")
 
-        repeat(2) {
-            server.send(busyFor(2))
-            compose.waitForIdle()
-            compose.onNode(hasText("Connecting to media.example.com…")).assertIsDisplayed()
-        }
-        server.send(busyFor(2))
+        server.send(busyFor(1))
         compose.waitForIdle()
-        compose.onNode(hasText("Octave can’t sign in right now")).assertIsDisplayed()
+        compose.onNode(hasText("The server is busy. Octave tries again by itself in 1 second.")).assertIsDisplayed()
+        assertEquals(OTHER_SERVER, compose.focusedName())
+
+        server.send(busyFor(4))
+        compose.waitForIdle()
+        compose.onNode(hasText("The server is busy. Octave tries again by itself in 4 seconds.")).assertIsDisplayed()
+        assertEquals(OTHER_SERVER, compose.focusedName())
+    }
+
+    // A code that has run out is taken away, its QR code with it, while the next is asked for; New code keeps focus.
+    @Test
+    fun aCodeThatRunsOutIsTakenAway() {
+        continueTo("media.example.com")
+        server.send(SignInState.Waiting(FIRST_CODE, System.currentTimeMillis() + 3_000, APPROVAL_PAGE))
+        compose.waitForIdle()
+        compose.onNode(hasContentDescription(CODE_SPOKEN)).assertIsDisplayed()
+
+        compose.mainClock.advanceTimeBy(3_100)
+        compose.waitForIdle()
+
+        assertEquals(0, compose.onAllNodes(hasContentDescription(CODE_SPOKEN)).fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodes(hasContentDescription("QR code", substring = true)).fetchSemanticsNodes().size)
+        compose.onNode(hasText("The code works for a few minutes. When it runs out, a new one appears by itself."))
+            .assertIsDisplayed()
+        assertEquals(NEW_CODE, compose.focusedName())
+
+        server.send(waiting(SECOND_CODE))
+        compose.waitForIdle()
+        compose.onNode(hasContentDescription("Code M P R T V W X Z")).assertIsDisplayed()
+        compose.onNode(hasContentDescription("QR code", substring = true)).assertIsDisplayed()
     }
 
     @Test
