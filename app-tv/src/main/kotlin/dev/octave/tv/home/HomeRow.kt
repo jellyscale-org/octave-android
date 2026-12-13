@@ -115,12 +115,16 @@ internal fun LazyItemScope.HomeRow(
         CardLayout.Large -> pictureReachCanvas
         CardLayout.Peeking -> Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth
     }
+    // The row's top takes the picture's lifted ring reach under the heading's gap, as its ends do, so a lifted card's
+    // ring never reaches the heading's words. A peeking card never has focus.
+    val ringRoom = if (layout == CardLayout.Peeking) 0.dp else liftedRingReach(pictureHeight(picture, wide), PICTURE_LIFT).tvDp
+    val topRoom = Tokens.sysSpaceS.tvDp + ringRoom
     val (leastInView, pictureWidth) = with(LocalDensity.current) { leastCanvas.tvDp.toPx() to picture.toPx() }
     val reducedMotion by rememberUpdatedState(isReducedMotion())
     val follower = remember(state, scope, leastInView, pictureWidth) {
         FocusFollower(state.scroll, scope, leastInView, pictureWidth) { reducedMotion }
     }
-    val wordsHeight = largeWordsHeight(heading, listHeight)
+    val wordsHeight = largeWordsHeight(heading, listHeight, topRoom)
     RestAtPlaceWhenRelaidOut(state, layout)
     Column(modifier.fillMaxWidth().onFocusChanged { if (it.hasFocus) onFocus() }) {
         RowHeading(state, heading, layout, countsMore, headingPlace)
@@ -151,7 +155,7 @@ internal fun LazyItemScope.HomeRow(
                         // In place of the row's own: a screen reader scrolls the row, and shows a card, through it.
                         scrollBy { x, _ -> follower.scrollFromOutside(state.place, x) }
                     },
-                contentPadding = PaddingValues(start = inset + pictureReach, end = inset + pictureReach, top = Tokens.sysSpaceS.tvDp),
+                contentPadding = PaddingValues(start = inset + pictureReach, end = inset + pictureReach, top = topRoom),
                 horizontalArrangement = Arrangement.spacedBy(Tokens.sysSpaceGutter.tvDp),
             ) {
                 itemsIndexed(cards) { index, card ->
@@ -242,15 +246,15 @@ private fun RowHeading(state: RowState, heading: String, layout: CardLayout, cou
     }
 }
 
-// The list's height less the row's heading above a large card, the room over the card for its ring and the foot of
-// the safe area.
+// The list's height less the row's heading above a large card, the room over the card for its ring (`topRoom`) and
+// the foot of the safe area.
 @Composable
-private fun largeWordsHeight(heading: String, listHeight: Dp): Dp {
+private fun largeWordsHeight(heading: String, listHeight: Dp, topRoom: Dp): Dp {
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
     val headingHeight = remember(heading, density) {
         with(density) { measurer.measure(heading, OctaveType.subheading).size.height.toDp() }
     }
-    val room = listHeight - headingHeight - Tokens.sysSpaceS.tvDp - Tokens.sysSpaceInsetY.tvDp
+    val room = listHeight - headingHeight - topRoom - Tokens.sysSpaceInsetY.tvDp
     return max(room, Tokens.sysSpaceS.tvDp)
 }
