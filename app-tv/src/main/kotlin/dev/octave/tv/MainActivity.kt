@@ -41,6 +41,7 @@ import dev.octave.tv.grid.Collection
 import dev.octave.tv.grid.GridScreen
 import dev.octave.tv.grid.GridState
 import dev.octave.tv.grid.SortMenu
+import dev.octave.tv.home.HomeLoading
 import dev.octave.tv.home.HomeScreen
 import dev.octave.tv.home.HomeState
 import dev.octave.tv.library.Library
@@ -145,10 +146,13 @@ internal interface SignInOwner {
 }
 
 // The app's screens. `signInEnded` is called once the server says the TV's sign-in has ended; null in a build that
-// can't sign in. `account` gives Settings its Account group, where the build signs in.
+// can't sign in. `account` gives Settings its Account group, where the build signs in, and `server` is the address of
+// the account in use, which the screens' empty states name; null where the library is not a server's.
 @Composable
-internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: AccountChoices? = null) {
+internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: AccountChoices? = null, server: String? = null) {
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
+    // The tab chosen now, for a screen's focus to read when an answer lands late.
+    val chosen = rememberUpdatedState(tab)
     val scope = rememberCoroutineScope()
     val lists = remember(library) { LibraryLists(library, scope) }
     // Home and each grid exist once their titles have come, and there are some.
@@ -446,20 +450,29 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
                     TitleSubject(it.title, SampleArt(poster = it.poster, wide = it.wide))
                 }
                 val shownHome = home?.takeIf { tab == Tab.Home }
+                // Home's placeholders stand in Home's own shapes, so that nothing moves as its rows arrive.
+                val homeLoading = tab == Tab.Home && home == null && lists.home == Loaded.Loading
                 TitleColored(subject) {
-                    if (shownHome != null) {
-                        HomeScreen(shownHome, ::openPage, ::play, lists::loadHome) { takesFocus(Tab.Home) }
-                    } else {
-                        Box(Modifier.fillMaxSize().padding(top = Tokens.sysSpaceInsetY.tvDp)) {
+                    when {
+                        shownHome != null ->
+                            HomeScreen(shownHome, ::openPage, ::play, lists::loadHome) { takesFocus(Tab.Home) }
+                        // Focus rests on the rail while Home's rows load, as it does while any list loads.
+                        homeLoading -> {
+                            LaunchedEffect(tab) { restOnRail() }
+                            HomeLoading(loading = true)
+                        }
+                        else -> Box(Modifier.fillMaxSize().padding(top = Tokens.sysSpaceInsetY.tvDp)) {
                             TabScreen(
                                 tab,
                                 shownGrid,
                                 listOn(tab),
                                 messageButton,
+                                server,
                                 ::openPage,
                                 onRetry = { retry(tab) },
                                 takesFocus = { takesFocus(tab) },
                                 onRest = ::restOnRail,
+                                stillChosen = { chosen.value == tab },
                             )
                         }
                     }
@@ -482,13 +495,15 @@ private fun TabScreen(
     grid: GridState?,
     list: Loaded<*>,
     messageButton: FocusRequester,
+    server: String?,
     onOpen: (id: String, name: String) -> Unit,
     onRetry: () -> Unit,
     takesFocus: () -> Boolean,
     onRest: () -> Unit,
+    stillChosen: () -> Boolean,
 ) {
     if (grid == null) {
-        ListState(tab, list, messageButton, onRetry, onRest)
+        ListState(tab, list, messageButton, server, onRetry, onRest, stillChosen)
         return
     }
     key(grid) { GridScreen(grid, onOpen, takesFocus) }

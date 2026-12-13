@@ -28,6 +28,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.CollectionItemInfo
 import androidx.compose.ui.semantics.collectionItemInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import dev.octave.tv.sample.SampleTitle
 import dev.octave.tv.showsWhole
 import dev.octave.tv.ui.theme.PICTURE_LIFT
@@ -76,6 +77,17 @@ internal fun LazyListScope.gridRows(
     }
 }
 
+// Where a row's first poster starts and the gap between posters: a poster's lifted ring takes its reach from the safe
+// area's edge and gives it back from the gaps, spread over them, so that a row still ends at the grid's right edge.
+// A row's placeholders stand where its posters will (`GridLoading`).
+internal class GridRowPlace(val start: Dp, val gutter: Dp)
+
+internal fun gridRowPlace(posterWidth: Int, columns: Int): GridRowPlace {
+    val reach = liftedRingReach(posterWidth, PICTURE_LIFT)
+    val gutter = if (columns < 2) Tokens.sysSpaceGutter else Tokens.sysSpaceGutter - (reach + columns - 2) / (columns - 1)
+    return GridRowPlace(start = (CONTENT_START + reach).tvDp, gutter = gutter.tvDp)
+}
+
 @Composable
 private fun GridRow(
     grid: GridState,
@@ -90,13 +102,13 @@ private fun GridRow(
 ) {
     // The first poster's lifted ring reach: the row starts that far past the content's start, so a lifted first
     // poster and its whole ring stay clear of the rail.
-    val reach = liftedRingReach(posterWidth, PICTURE_LIFT)
-    val start = CONTENT_START + reach
+    val place = gridRowPlace(posterWidth, columns)
+    val start = place.start
     if (layout == GridLayout.Lines) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(start = start.tvDp)
+                .padding(start = start)
                 .focusGroup(),
         ) {
             GridCard(grid, titles.first(), rowIndex, 0, 0, columns, layout, posterWidth, showWords, onFocusRow) {
@@ -107,15 +119,15 @@ private fun GridRow(
     }
     // The reach is given back from the gaps between posters, spread over them, so the row still ends at the grid's
     // right edge.
-    val gutter = Tokens.sysSpaceGutter - (reach + columns - 2) / (columns - 1)
+    val gutter = place.gutter
     Row(
         Modifier
             // Every row is one full-width group. So a short last row is still the one below a card far to the
             // right, and Left and Right stop at a row's ends: no other row lies to either side.
             .fillMaxWidth()
-            .padding(start = start.tvDp)
+            .padding(start = start)
             .focusGroup(),
-        horizontalArrangement = Arrangement.spacedBy(gutter.tvDp),
+        horizontalArrangement = Arrangement.spacedBy(gutter),
     ) {
         titles.forEachIndexed { column, title ->
             // A card keeps its node, and so its focus, as titles move along the row.

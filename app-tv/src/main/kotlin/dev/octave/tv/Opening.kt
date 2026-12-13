@@ -23,6 +23,7 @@ import dev.octave.tv.library.LibraryLists
 import dev.octave.tv.library.Loaded
 import dev.octave.tv.pictures.LocalPictureSource
 import dev.octave.tv.signin.SignInScreen
+import dev.octave.tv.signin.shownAddress
 import dev.octave.tv.title.MessagePage
 import dev.octave.tv.title.TitlePageState
 import dev.octave.tv.ui.theme.OctaveColors
@@ -74,6 +75,9 @@ internal fun Octave(opening: Opening) {
         AppShell(opening.library, signInEnded = null)
         return
     }
+    // The account in use, whose server the screens' empty states name.
+    val inUse = signIns?.active?.collectAsStateWithLifecycle()?.value
+    val server = inUse?.let { shownAddress(it.server) }
     // The sign-ins held now, so the first screen is chosen from them and not from an empty list.
     val held = signIns?.signedIn?.let { it.collectAsStateWithLifecycle() }?.value.orEmpty()
     var stage by rememberSaveable {
@@ -114,7 +118,7 @@ internal fun Octave(opening: Opening) {
             },
             onAdd = { moveTo(Stage.Adding) },
         )
-        Stage.App -> AppShell(opening.library, signInEnded = { moveTo(Stage.Choosing) }, choices)
+        Stage.App -> AppShell(opening.library, signInEnded = { moveTo(Stage.Choosing) }, choices, server)
         Stage.Starting -> SignInScreen(signIn, signedIn = ::opened)
         Stage.Adding -> SignInScreen(signIn, signedIn = ::opened, again = true, onBack = { moveTo(Stage.Choosing) })
         Stage.Changing ->

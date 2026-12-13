@@ -68,10 +68,6 @@ import dev.octave.tv.ui.theme.tvDp
 private fun KeyEvent.isSidewaysPress(): Boolean =
     type == KeyEventType.KeyDown && (key == Key.DirectionLeft || key == Key.DirectionRight)
 
-// How a row's cards are laid out: at the default text sizes; as large cards, one to a view; or, at large text in a
-// row below the focused one, as smaller pictures alone.
-private enum class CardLayout { Card, Large, Peeking }
-
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun LazyItemScope.HomeRow(
@@ -95,8 +91,6 @@ internal fun LazyItemScope.HomeRow(
     val heading = stringResource(state.row.heading)
     val cards = state.row.cards
     val wide = state.row.wide
-    val start = CONTENT_START.tvDp
-    val end = Tokens.sysSpaceInsetX.tvDp
     val railEntry = LocalRailEntry.current
     val scope = rememberCoroutineScope()
     // Read as the screen is composed at large text, where a row changes how it is laid out when it gains or loses
@@ -106,34 +100,23 @@ internal fun LazyItemScope.HomeRow(
         captioned() -> CardLayout.Large
         else -> CardLayout.Peeking
     }
-    // The picture at a card's start carries its ring.
-    val picture = when (layout) {
-        CardLayout.Card -> shownPictureWidth(wide, state.shrinkSteps)
-        CardLayout.Large -> largePictureWidth()
-        CardLayout.Peeking -> peekPictureWidth(wide)
-    }
-    // A card row's ends take the picture's lifted ring reach, so a lifted card and its whole ring stay inside
-    // the safe area wherever the row rests; the follower keeps that much of the picture in view while it glides.
-    // A large card fills the safe area, so its picture takes the room inside the card instead (LargeHomeCard).
+    // Where its cards stand, and how big the picture at a card's start is, which carries its ring.
+    val place = rowPlace(wide, layout, state.shrinkSteps)
+    val picture = place.picture
+    // While gliding, the follower keeps that much of the picture in view: a card row's lifted ring reach; a large
+    // card's picture stands that far inside its card besides, so both count there.
     val pictureReachCanvas = liftedRingReach(picture, PICTURE_LIFT)
-    val pictureReach = if (layout == CardLayout.Card) pictureReachCanvas.tvDp else 0.dp
-    // While gliding, the follower keeps that much of the picture in view: a card row's lifted ring reach; a
-    // large card's picture stands that far inside its card besides, so both count there.
     val leastCanvas = when (layout) {
         CardLayout.Card -> pictureReachCanvas
         CardLayout.Large -> pictureReachCanvas
         CardLayout.Peeking -> Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth
     }
-    // The row's top takes the picture's lifted ring reach under the heading's gap, as its ends do, so a lifted card's
-    // ring never reaches the heading's words. A peeking card never has focus.
-    val ringRoom = if (layout == CardLayout.Peeking) 0.dp else liftedRingReach(pictureHeight(picture, wide), PICTURE_LIFT).tvDp
-    val topRoom = Tokens.sysSpaceS.tvDp + ringRoom
     val (leastInView, pictureWidth) = with(LocalDensity.current) { leastCanvas.tvDp.toPx() to picture.toPx() }
     val reducedMotion by rememberUpdatedState(isReducedMotion())
     val follower = remember(state, scope, leastInView, pictureWidth) {
         FocusFollower(state.scroll, scope, leastInView, pictureWidth) { reducedMotion }
     }
-    val wordsHeight = largeWordsHeight(heading, listHeight, topRoom)
+    val wordsHeight = largeWordsHeight(heading, listHeight, place.above)
     RestAtPlaceWhenRelaidOut(state, layout)
     Column(modifier.fillMaxWidth().onFocusChanged { if (it.hasFocus) onFocus() }) {
         RowHeading(state, heading, layout, countsMore, headingPlace)
@@ -164,8 +147,8 @@ internal fun LazyItemScope.HomeRow(
                         // In place of the row's own: a screen reader scrolls the row, and shows a card, through it.
                         scrollBy { x, _ -> follower.scrollFromOutside(state.place, x) }
                     },
-                contentPadding = PaddingValues(start = start + pictureReach, end = end + pictureReach, top = topRoom),
-                horizontalArrangement = Arrangement.spacedBy(Tokens.sysSpaceGutter.tvDp),
+                contentPadding = PaddingValues(start = place.start, end = place.end, top = place.above),
+                horizontalArrangement = Arrangement.spacedBy(place.gutter),
             ) {
                 itemsIndexed(cards) { index, card ->
                     // Up or Down can come back to the row's place before the row has scrolled to it.

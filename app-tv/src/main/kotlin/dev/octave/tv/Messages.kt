@@ -1,39 +1,28 @@
 package dev.octave.tv
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Dp
 import dev.octave.contract.Action
 import dev.octave.tv.library.GENERAL_REASON
 import dev.octave.tv.library.Loaded
 import dev.octave.tv.library.TITLE_NOT_FOUND
-import dev.octave.tv.title.PageButton
+import dev.octave.tv.grid.Icon
+import dev.octave.tv.signin.ALERT_SIZE
+import dev.octave.tv.signin.ButtonLook
+import dev.octave.tv.signin.SignInButton
 import dev.octave.tv.ui.theme.OctaveColors
-import dev.octave.tv.ui.theme.OctaveCorners
 import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
-import dev.octave.tv.ui.theme.cornerShape
 import dev.octave.tv.ui.theme.tvDp
-import kotlinx.coroutines.delay
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 
@@ -43,10 +32,12 @@ private val MEASURE = Tokens.sysSizeNoteMeasure.tvDp
 // A message's one button: its words, and what Select does.
 internal class MessageButton(@StringRes val words: Int, val requester: FocusRequester, val onClick: () -> Unit)
 
-// Words in place of a screen or a list: a heading, what happens next, and at most one button.
+// Words in place of a screen or a list: the alert icon when something failed, a heading, what happens next, and at
+// most one button, the primary the whole-screen errors draw.
 @Composable
-internal fun Message(heading: String, body: String?, button: MessageButton?, modifier: Modifier = Modifier) {
+internal fun Message(heading: String, body: String?, button: MessageButton?, modifier: Modifier = Modifier, alert: Boolean = true) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(Tokens.sysSpaceM.tvDp)) {
+        if (alert) Icon(SharedR.drawable.ic_alert, ALERT_SIZE, OctaveColors.textPrimary)
         OctaveText(
             heading,
             OctaveType.heading,
@@ -58,7 +49,7 @@ internal fun Message(heading: String, body: String?, button: MessageButton?, mod
         }
         button?.let {
             Row(Modifier.padding(top = Tokens.sysSpaceL.tvDp)) {
-                PageButton(sharedWords(it.words), it.requester, primary = true, onFocused = {}, onClick = it.onClick)
+                SignInButton(sharedWords(it.words), it.requester, ButtonLook.Primary, onClick = it.onClick)
             }
         }
     }
@@ -126,28 +117,4 @@ internal fun reasonBody(problem: Loaded.Problem, kind: String = "other"): String
 private fun wordsFor(problem: Loaded.Problem): ReasonWords {
     if (problem.reason == GENERAL_REASON) return generalWords
     return serverWords[problem.reason] ?: generalWords
-}
-
-// While titles load: nothing for `duration.patience`, then rows of posters in the placeholder
-// tone, which never shimmer. A screen reader hears that it is loading.
-@Composable
-internal fun Placeholders(rows: Int, width: Dp, height: Dp, modifier: Modifier = Modifier, columns: Int = 1) {
-    var shown by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        delay(Tokens.sysMotionDurationPatience.toLong())
-        shown = true
-    }
-    if (!shown) return
-    val loading = sharedWords(SharedR.string.state_loading)
-    val shape = cornerShape(OctaveCorners.small)
-    Column(
-        modifier.clearAndSetSemantics { contentDescription = loading },
-        verticalArrangement = Arrangement.spacedBy(Tokens.sysSpaceM.tvDp),
-    ) {
-        repeat(rows) {
-            Row(horizontalArrangement = Arrangement.spacedBy(Tokens.sysSpaceGutter.tvDp)) {
-                repeat(columns) { Box(Modifier.size(width, height).background(OctaveColors.placeholder, shape)) }
-            }
-        }
-    }
 }
