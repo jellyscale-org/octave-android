@@ -159,8 +159,9 @@ internal class HomeState(
         return (inside / (bottom - top)).coerceIn(0f, 1f)
     }
 
-    // The top of Home, as it opens: with Back to the rail, where neither the rows nor the lead draw the ring.
+    // The top of Home, as it opens, on Resume: with Back to the rail, where neither the rows nor the lead draw the ring.
     fun showTop() {
+        onDetails = false
         showRow(openingRow(lead, rows))
         releaseRing()
     }

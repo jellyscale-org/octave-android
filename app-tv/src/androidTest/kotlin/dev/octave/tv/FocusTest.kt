@@ -73,13 +73,8 @@ private const val RING_REACH = 4
 // Pixels in a line's exact colour: fewer than even a year draws.
 private const val LINE_LEAST = 30
 
-// The design's minimums on the TV, not Android's 48 dp touch target: a bare control's focus room is at least
-// `sys.size.control` tall and the account button's target at least `sys.size.target-min`, both 36 dp there. The tab is
-// drawn 36 dp tall, and the account button's avatar 28 dp across.
-private const val CONTROL_MIN = 36
-private const val TARGET_MIN = 36
-private const val TAB_HEIGHT = 36
-private const val AVATAR = 28
+// The rail's round buttons: 64 canvas pixels, 32 dp, across.
+private const val RAIL_BUTTON = 32
 
 // Rows in a sheet are this tall, and this far apart, top to top: a row and the gap after it.
 private const val SHEET_ROW_HEIGHT = 36
@@ -190,8 +185,8 @@ class FocusTest {
         instrumentation.sendStringSync(words)
     }
 
-    // Every run first opens a film's page and a show's from Home, then visits each row to its end, the whole top bar,
-    // every tab, a page from each grid and the risky key pairs, then goes at random.
+    // Every run first opens a film's page and a show's from Home, then visits each row to its end, the whole rail,
+    // every screen, a page from each grid and the risky key pairs, then goes at random.
     private fun tour(): List<Step> = buildList {
         addAll(homePages())
         HomeOracle.ROW_SIZES.forEach { size ->
@@ -199,26 +194,29 @@ class FocusTest {
             add(Step.Tap(KEYCODE_DPAD_LEFT))
             add(Step.Tap(KEYCODE_DPAD_DOWN))
         }
-        addAll(taps(KEYCODE_DPAD_UP, KEYCODE_DPAD_DOWN, KEYCODE_BACK, KEYCODE_DPAD_DOWN))
-        // The top bar to its end, the account button, Settings, and back into the rows.
-        add(Step.Tap(KEYCODE_DPAD_UP))
-        add(Step.Hold(KEYCODE_DPAD_RIGHT, HomeOracle.BAR_SIZE + 1))
+        addAll(taps(KEYCODE_DPAD_UP, KEYCODE_DPAD_DOWN, KEYCODE_BACK, KEYCODE_DPAD_RIGHT))
+        // Left from Resume to the rail, along it past both ends, the account button, Settings, and Right back to Home.
+        add(Step.Tap(KEYCODE_DPAD_LEFT))
+        add(Step.Hold(KEYCODE_DPAD_DOWN, HomeOracle.RAIL_SIZE + 1))
+        add(Step.Hold(KEYCODE_DPAD_UP, HomeOracle.RAIL_SIZE + 1))
+        add(Step.Hold(KEYCODE_DPAD_DOWN, HomeOracle.RAIL_SIZE + 1))
         add(Step.Tap(KEYCODE_DPAD_CENTER))
         addAll(settingsWalk())
-        add(Step.Tap(KEYCODE_DPAD_DOWN))
+        add(Step.Tap(KEYCODE_DPAD_RIGHT))
         // Films, then Shows, each walked through its letters to its short last row, then through its filters, Sort
-        // and both sheets; then Home again, which opens it afresh. Each walk ends on the top bar.
-        addAll(taps(KEYCODE_DPAD_UP, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_CENTER))
+        // and both sheets; then Home again, which opens it afresh. Each walk ends on the rail.
+        addAll(taps(KEYCODE_DPAD_LEFT, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER))
         addAll(filmFromFilms())
-        // Four films in Films' short last row, four shows in Shows'.
-        addAll(gridWalk(along = 4))
+        // Four films in Films' short last row, four shows in Shows'. The chosen letter's first film is fourth in
+        // Films' first row, its first show fifth in Shows'.
+        addAll(gridWalk(along = 4, toFirst = 3))
         addAll(controlsWalk())
-        addAll(taps(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_CENTER))
+        addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER))
         addAll(showsFromShows())
-        addAll(gridWalk(along = 4))
+        addAll(gridWalk(along = 4, toFirst = 4))
         addAll(controlsWalk())
-        addAll(taps(KEYCODE_DPAD_LEFT, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN))
-        // Home chosen again while its rows are scrolled.
+        addAll(taps(KEYCODE_DPAD_UP, KEYCODE_DPAD_UP, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN))
+        // Home chosen again while its rows are scrolled; Up from the lead does nothing.
         HomeOracle.ROW_SIZES.asReversed().forEach { size ->
             add(Step.Hold(KEYCODE_DPAD_RIGHT, size))
             add(Step.Tap(KEYCODE_DPAD_UP))
@@ -228,23 +226,25 @@ class FocusTest {
         addAll(taps(KEYCODE_BACK, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN))
         // Pairs with nothing between their keys. Each starts where its note says.
         add(Step.Burst(List(5) { KEYCODE_DPAD_DOWN }))
-        add(Step.Burst(listOf(KEYCODE_BACK, KEYCODE_DPAD_DOWN)))
+        add(Step.Burst(listOf(KEYCODE_BACK, KEYCODE_DPAD_RIGHT)))
         add(Step.Burst(listOf(KEYCODE_DPAD_DOWN, KEYCODE_BACK)))
-        // From the top bar: the lead plays and pauses, Back twice returns to it, then pairs on its buttons.
-        add(Step.Burst(listOf(KEYCODE_DPAD_DOWN, KEYCODE_BACK)))
-        addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_CENTER))
+        // From the rail: the lead plays and pauses, Back twice returns to it, then pairs on its buttons, and Up from it
+        // going nowhere.
+        add(Step.Burst(listOf(KEYCODE_DPAD_RIGHT, KEYCODE_BACK)))
+        addAll(taps(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_CENTER))
         addAll(taps(KEYCODE_BACK, KEYCODE_BACK))
         add(Step.Burst(listOf(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_LEFT)))
-        add(Step.Burst(listOf(KEYCODE_BACK, KEYCODE_DPAD_DOWN)))
+        add(Step.Burst(listOf(KEYCODE_BACK, KEYCODE_DPAD_RIGHT)))
         add(Step.Burst(List(4) { KEYCODE_DPAD_UP }))
-        // From the top bar: choosing Home and moving on at once.
+        // From the rail: choosing Home and moving on at once.
+        add(Step.Tap(KEYCODE_DPAD_LEFT))
         add(Step.Burst(listOf(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_RIGHT)))
     }
 
     // From the grid's first card: along its first row into the letters, down them, Select to choose one, down to the
-    // short last row and along it into the letters, up them and Select again, then up to the first row, along to its
-    // first card and Back to the top bar.
-    private fun gridWalk(along: Int): List<Step> = buildList {
+    // short last row and along it into the letters, up them and Select again, then up to the first row, `toFirst`
+    // along to its first card, Left to the rail and Right back, and Back to the rail.
+    private fun gridWalk(along: Int, toFirst: Int): List<Step> = buildList {
         add(Step.Hold(KEYCODE_DPAD_RIGHT, 5))
         addAll(List(7) { Step.Tap(KEYCODE_DPAD_DOWN) })
         add(Step.Tap(KEYCODE_DPAD_CENTER))
@@ -255,14 +255,14 @@ class FocusTest {
         // Seven rows stand between the chosen letter's title and the first row, five posters to a row: the seventh Up
         // reaches the first row, and an eighth would leave the grid for the sort line.
         addAll(List(7) { Step.Tap(KEYCODE_DPAD_UP) })
-        addAll(List(4) { Step.Tap(KEYCODE_DPAD_LEFT) })
-        add(Step.Tap(KEYCODE_BACK))
+        addAll(List(toFirst) { Step.Tap(KEYCODE_DPAD_LEFT) })
+        addAll(taps(KEYCODE_DPAD_LEFT, KEYCODE_DPAD_RIGHT, KEYCODE_BACK))
     }
 
-    // From the top bar: down to the first card and up to the sort line, its sheet to Newest added, along the first row
-    // into the letters, down them and Left choosing one, and Back to the top bar.
+    // From the rail: right to the first card and up to the sort line, its sheet to Newest added, along the first row
+    // into the letters, down them and Left choosing one, and Back to the rail.
     private fun controlsWalk(): List<Step> = buildList {
-        addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_UP))
+        addAll(taps(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_UP))
         // The sheet opens on the order in use: Newest added is two rows down.
         addAll(taps(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER))
         addAll(List(4) { Step.Tap(KEYCODE_DPAD_RIGHT) })
@@ -271,7 +271,7 @@ class FocusTest {
     }
 
     private fun randomStep(random: Random, oracle: HomeOracle): Step {
-        if (oracle.inBar) return randomBarStep(random, oracle)
+        if (oracle.onRail) return randomRailStep(random, oracle)
         val roll = random.nextInt(100)
         if (roll < 66) return Step.Tap(oracle.movingKeys.random(random))
         if (roll < 76) return Step.Hold(DIRECTIONS.random(random), random.nextInt(3, 10))
@@ -284,11 +284,10 @@ class FocusTest {
         return Step.Burst(listOf(KEYCODE_BACK, KEYCODE_DPAD_DOWN))
     }
 
-    // Back on the top bar leaves Octave, so it only follows a Down that leaves the bar first.
-    private fun randomBarStep(random: Random, oracle: HomeOracle): Step {
-        if (oracle.hasContent && random.nextInt(100) < 15) {
-            return Step.Burst(listOf(KEYCODE_DPAD_DOWN, KEYCODE_BACK))
-        }
+    // Back on the rail leaves Octave unless it closes a page, so in a burst it only follows a Right that leaves the
+    // rail first.
+    private fun randomRailStep(random: Random, oracle: HomeOracle): Step {
+        if (random.nextInt(100) < 15) return Step.Burst(listOf(KEYCODE_DPAD_RIGHT, KEYCODE_BACK))
         return Step.Tap(oracle.movingKeys.random(random))
     }
 
@@ -418,8 +417,7 @@ class FocusTest {
         if (!focused.visible) return "INVISIBLE focus"
         return when (expected) {
             is Expected.Card -> problemWithCard(focused.bounds, expected, screenshot)
-            is Expected.Tab -> problemWithTab(focused, screenshot)
-            Expected.Account -> problemWithAccount(focused, screenshot)
+            is Expected.RailButton -> problemWithRailButton(focused, screenshot)
             is Expected.Control -> problemWithControl(focused, expected, screenshot)
             is Expected.Row -> problemWithRow(focused, expected, screenshot)
             is Expected.Block -> problemWithBlock(focused.bounds, screenshot)
@@ -540,28 +538,13 @@ class FocusTest {
             (area.left until area.right).count { x -> isShade(screenshot.getPixel(x, y), wanted) }
         }
 
-    // A focused tab has the ring round it, outside its full width and its drawn height, in a room at least a control
-    // tall and centred on the words, which the reported bounds need not be.
-    private fun problemWithTab(focused: Focused, screenshot: Bitmap): String? {
+    // A rail button is drawn as large as it is reported, round. Lifted to 1.04 with focus, its ring closes round it;
+    // the rail sits in the left margin by design, so its ring may reach the screen's edge there.
+    private fun problemWithRailButton(focused: Focused, screenshot: Bitmap): String? {
         val bounds = focused.bounds
-        if (bounds.height() < px(CONTROL_MIN)) return "CLIPPED focus"
-        val out = px(TAB_HEIGHT / 2 + RING_MIDDLE)
-        val sides = px(RING_MIDDLE)
-        return ringProblem(screenshot, focused.content, bounds.width() / 2 + sides, out, 1f)
-    }
-
-    // The round avatar has the ring round it: lifted to 1.04 with focus, its lifted shape and whole ring stay
-    // inside the safe area, inside its target, which is at least the design's minimum.
-    private fun problemWithAccount(focused: Focused, screenshot: Bitmap): String? {
-        val target = focused.content
-        val whole = target.width() >= px(TARGET_MIN) && target.height() >= px(TARGET_MIN)
-        if (!whole) return "CLIPPED focus"
-        val liftedOuter = (px(AVATAR / 2) + px(RING_OUTER)) * LIFT_BUTTON
-        val safe = target.centerX() - liftedOuter >= px(SAFE_SIDE) && target.centerX() + liftedOuter <= screenshot.width - px(SAFE_SIDE) &&
-            target.centerY() - liftedOuter >= px(SAFE_TOP) && target.centerY() + liftedOuter <= px(SAFE_FOOT)
-        if (!safe) return "OUTSIDE THE SAFE AREA"
-        val out = px(AVATAR / 2 + RING_MIDDLE)
-        return ringProblem(screenshot, target, out, out, LIFT_BUTTON)
+        if (!isAbout(bounds.width(), RAIL_BUTTON) || !isAbout(bounds.height(), RAIL_BUTTON)) return "CLIPPED focus"
+        val out = px(RAIL_BUTTON / 2 + RING_MIDDLE)
+        return ringProblem(screenshot, bounds, out, out, LIFT_BUTTON, hangs = SAFE_SIDE)
     }
 
     // Why no ring is drawn whole round the bounds' center, its stroke's middle `across` and `down` from it before

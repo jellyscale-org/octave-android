@@ -49,21 +49,25 @@ internal fun homePages(): List<Step> = buildList {
 }
 
 // From a film's page on Resume: the player and back; the description's More and About where it is cut; along the
-// buttons to both ends; the watched button on and off, and More's sheet; along the choices to both ends; Cast and
-// crew where there is one, About at its people and Back twice to Resume; a choice's menu moved in, chosen from,
-// opened again and closed with Back; quick pairs; and Back to the card.
+// buttons to both ends, Left from Resume to the rail and Right back; the watched button on and off, and More's sheet;
+// along the choices to both ends, Left from the first to the rail and Right back; Cast and crew where there is one,
+// About at its people and Back twice to Resume; a choice's menu moved in, chosen from, opened again and closed with
+// Back; quick pairs; and Back to the card.
 private fun filmWalk(rows: Int, hasMore: Boolean, descriptionCut: Boolean, hasCast: Boolean = false): List<Step> =
     buildList {
         val buttonsAfterPlay = if (hasMore) 2 else 1
         addAll(playerWalk())
         if (descriptionCut) addAll(taps(KEYCODE_DPAD_UP, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN, KEYCODE_BACK, KEYCODE_DPAD_DOWN))
         addAll(times(buttonsAfterPlay + 1, KEYCODE_DPAD_RIGHT))
-        addAll(times(buttonsAfterPlay + 1, KEYCODE_DPAD_LEFT))
+        addAll(times(buttonsAfterPlay, KEYCODE_DPAD_LEFT))
+        addAll(taps(KEYCODE_DPAD_LEFT, KEYCODE_DPAD_RIGHT))
         addAll(taps(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_RIGHT))
         if (hasMore) addAll(moreWalk())
-        addAll(taps(KEYCODE_DPAD_LEFT, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_DOWN))
+        addAll(times(buttonsAfterPlay, KEYCODE_DPAD_LEFT))
+        add(Step.Tap(KEYCODE_DPAD_DOWN))
         addAll(times(rows, KEYCODE_DPAD_RIGHT))
-        addAll(times(rows, KEYCODE_DPAD_LEFT))
+        addAll(times(rows - 1, KEYCODE_DPAD_LEFT))
+        addAll(taps(KEYCODE_DPAD_LEFT, KEYCODE_DPAD_RIGHT))
         if (hasCast) {
             add(Step.Hold(KEYCODE_DPAD_DOWN, rows + 1))
             addAll(taps(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN, KEYCODE_BACK, KEYCODE_BACK, KEYCODE_DPAD_DOWN))

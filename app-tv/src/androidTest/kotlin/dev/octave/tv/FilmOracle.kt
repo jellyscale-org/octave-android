@@ -99,6 +99,17 @@ internal class FilmOracle(private val film: FilmModel) : PageOracle {
         return false
     }
 
+    // Resume or Play, the first choice, the description's More and Cast and crew have nothing to their left.
+    override fun leavesForRail(key: Int): Boolean {
+        if (key != KeyEvent.KEYCODE_DPAD_LEFT) return false
+        if (player != null || menu != null || sheet != null || about) return false
+        return when (val at = spot) {
+            is FilmSpot.Button -> at.index == 0
+            is FilmSpot.Row -> at.index == 0
+            FilmSpot.DescriptionMore, FilmSpot.Cast -> true
+        }
+    }
+
     // From Cast and crew, Back returns to Resume or Play; from anywhere else the page closes.
     private fun back(): Boolean {
         if (spot != FilmSpot.Cast) return true
