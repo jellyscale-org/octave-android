@@ -22,13 +22,16 @@ class SignInStoreTest : SignInFixture() {
     }
 
     @Test
-    fun severalSignInsSurviveARestartInTheirOrder() {
-        store.save(listOf(signIn("https://first.example.com", "first-credential"), signIn("http://192.168.1.20:8096", "second-credential")))
+    fun severalSignInsSurviveARestartInTheirOrderWithTheirDays() {
+        val first = signIn("https://first.example.com", "first-credential", SIGNED_IN_ON)
+        val second = signIn("http://192.168.1.20:8096", "second-credential", SIGNED_IN_ON + 6 * 24 * 60 * 60 * 1000)
+        store.save(listOf(first, second))
 
         val restored = openStore().load()
 
         assertEquals(listOf("first.example.com", "192.168.1.20"), restored.map { it.server.url.host })
         assertEquals(listOf("first-credential", "second-credential"), restored.map { it.credential })
+        assertEquals(listOf(first.signedInOnMillis, second.signedInOnMillis), restored.map { it.signedInOnMillis })
     }
 
     @Test

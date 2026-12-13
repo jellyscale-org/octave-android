@@ -32,7 +32,7 @@ class SignInKeptTest {
         }
         compose.openWithRemote(compose.activityRule.scenario)
 
-        compose.waitForFocus("Add a person")
+        compose.waitForFocus("Add an account")
         assertEquals(0, compose.onAllNodes(hasText("Approve this TV again")).fetchSemanticsNodes().size)
         compose.press(KEYCODE_DPAD_CENTER)
         ApplicationProvider.getApplicationContext<KeptSignInApp>().signIn.send(waiting())

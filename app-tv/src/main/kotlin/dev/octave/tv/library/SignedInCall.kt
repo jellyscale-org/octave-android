@@ -17,7 +17,7 @@ internal const val UNAUTHORIZED = 401
 internal class SignedInCall(private val signIns: SignIns) : ServerCall {
     override fun get(path: String, query: Map<String, String>): ServerAnswer {
         // None is held once the sign-in has been forgotten, or when the kept one couldn't be read back.
-        val server = signIns.signedIn.value.lastOrNull()
+        val server = signIns.active.value
             ?: return ServerAnswer.Answer(UNAUTHORIZED, NOT_SIGNED_IN_ANSWER)
         val reply = server.get(path, query)
         if (reply !is ServerReply.Answer) return ServerAnswer.NoAnswer

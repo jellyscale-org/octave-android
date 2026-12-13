@@ -144,7 +144,7 @@ class ApprovalSignIn internal constructor(
             when (answer) {
                 is Finish.Approved -> {
                     // Keeping it writes the disk and asks the Keystore, which the main thread must not wait on.
-                    withContext(Dispatchers.IO) { signIns.add(address, answer.credential, resolver) }
+                    withContext(Dispatchers.IO) { signIns.add(address, answer.credential, resolver, now()) }
                     emit(SignInState.SignedIn)
                     return true
                 }

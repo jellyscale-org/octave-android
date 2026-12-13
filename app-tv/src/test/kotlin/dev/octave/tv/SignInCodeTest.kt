@@ -106,46 +106,43 @@ class SignInCodeTest {
         assertFalse("the address was logged", logged.contains("media.example.com"))
     }
 
-    // After a restart in a build that can't keep a sign-in: Who's watching? with nobody, the note above Add a person.
-    // Add a person opens a new code for the server kept, asking nothing first.
+    // After a restart with a server kept and no sign-in held: Choose an account with only Add an account, which opens
+    // a new code for the server kept, asking nothing first.
     @Test
-    fun afterARestartWhosWatchingSaysSoAndAddAPersonOpensACode() {
+    fun afterARestartAddAnAccountOpensACode() {
         keepServer()
         compose.openWithRemote(compose.activityRule.scenario)
 
-        compose.waitForFocus("Add a person")
-        compose.onNode(hasText("Approve this TV again")).assertIsDisplayed()
-        compose.onNode(hasText("media.example.com")).assertIsDisplayed()
+        compose.waitForFocus("Add an account")
         compose.press(KEYCODE_DPAD_CENTER)
         server.send(waiting())
         compose.waitForFocus("New code")
         assertEquals(0, server.checks.get())
     }
 
-    // Who's watching? is the first screen: Back leaves Octave.
+    // Choose an account is the first screen: Back leaves Octave.
     @Test
-    fun backOnWhosWatchingLeavesOctave() {
+    fun backOnChooseAnAccountLeavesOctave() {
         keepServer()
         compose.openWithRemote(compose.activityRule.scenario)
-        compose.waitForFocus("Add a person")
+        compose.waitForFocus("Add an account")
 
         compose.press(KEYCODE_BACK)
         assertTrue(compose.activity.isFinishing)
     }
 
-    // Back from the code screen returns to Who's watching?, Add a person focused, with no note.
+    // Back from the code screen returns to Choose an account, Add an account focused.
     @Test
-    fun backFromTheCodeReturnsToAddAPerson() {
+    fun backFromTheCodeReturnsToChooseAnAccount() {
         keepServer()
         compose.openWithRemote(compose.activityRule.scenario)
-        compose.addAPerson()
+        compose.addAnAccount()
         server.send(waiting())
         compose.waitForFocus("New code")
 
         compose.press(KEYCODE_BACK)
 
-        compose.waitForFocus("Add a person")
-        assertEquals(0, compose.onAllNodes(hasText("Approve this TV again")).fetchSemanticsNodes().size)
+        compose.waitForFocus("Add an account")
     }
 
     private fun keepServer() = runBlocking {

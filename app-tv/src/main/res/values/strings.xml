@@ -55,4 +55,8 @@
     <!-- Who's watching? with nobody signed in. -->
     <string name="who_nobody">Nobody is signed in here.</string>
     <string name="who_nobody_next_unnamed">Add a person to sign in.</string>
+    <!-- Choose an account: this TV's sign-ins, by address and the day each was signed in. -->
+    <string name="account_choose_title">Choose an account</string>
+    <string name="account_signed_in_on">Signed in on %1$s</string>
+    <string name="account_add">Add an account</string>
 </resources>

@@ -54,7 +54,7 @@ sealed interface Answered<out T> {
 
 /**
  * The sign-ins this app holds, oldest first. [SignIns.open] keeps them in the protected store, so they outlast the
- * app; `SignIns()` holds them in memory only.
+ * app; `SignIns()` holds them in memory only. One of them is [active]: the account whose library and history show.
  */
 class SignIns internal constructor(private val store: SignInStore?) {
     /** Sign-ins that last only while the app runs. */
@@ -64,19 +64,41 @@ class SignIns internal constructor(private val store: SignInStore?) {
 
     val signedIn: StateFlow<List<SignedInServer>> = held.asStateFlow()
 
+    // Null until an account is chosen, and again when the chosen one is given up: Choose an account is shown then.
+    private val chosen = MutableStateFlow<SignedInServer?>(null)
+
+    /** The account in use, whose library and history show; null while none is chosen. */
+    val active: StateFlow<SignedInServer?> = chosen.asStateFlow()
+
     /** Whether a sign-in outlasts the app. */
     val keepsSignIns: Boolean get() = store != null
 
-    internal fun add(server: ServerAddress, credential: String, resolver: Dns): SignedInServer {
-        val signedIn = SignedInServer(server, credential, resolver, ::forget)
+    /**
+     * Adds a sign-in the server has approved, on this device's clock [signedInOnMillis], and makes it the account in
+     * use: Home opens for it, with nothing left to choose.
+     */
+    fun add(
+        server: ServerAddress,
+        credential: String,
+        resolver: Dns,
+        signedInOnMillis: Long = System.currentTimeMillis(),
+    ): SignedInServer {
+        val signedIn = SignedInServer(server, credential, resolver, signedInOnMillis, ::forget)
         change { it + signedIn }
+        synchronized(this) { chosen.value = signedIn }
         return signedIn
+    }
+
+    /** Makes [signedIn] the account in use; one no longer held is ignored. */
+    fun choose(signedIn: SignedInServer): Unit = synchronized(this) {
+        if (signedIn in held.value) chosen.value = signedIn
     }
 
     // A sign-in gone from memory must not stay readable on disk. When the rest cannot be saved without it, every
     // kept sign-in is made unreadable; the others last until the app ends, or are kept again by the next change.
     // The lock covers the clear too, so a sign-in kept meanwhile is not wiped with the rest.
     private fun forget(gone: SignedInServer): Unit = synchronized(this) {
+        if (chosen.value === gone) chosen.value = null
         if (change { it - gone }) return
         try {
             store?.clear()
@@ -107,7 +129,7 @@ class SignIns internal constructor(private val store: SignInStore?) {
         internal fun opened(store: SignInStore): SignIns {
             val signIns = SignIns(store)
             signIns.held.value = store.load().map { kept ->
-                SignedInServer(kept.server, kept.credential, Dns.SYSTEM, signIns::forget)
+                SignedInServer(kept.server, kept.credential, Dns.SYSTEM, kept.signedInOnMillis, signIns::forget)
             }
             return signIns
         }
@@ -125,6 +147,8 @@ class SignedInServer internal constructor(
     val server: ServerAddress,
     credential: String,
     resolver: Dns,
+    /** When the server approved this sign-in, on this device's clock: Choose an account shows the day. */
+    val signedInOnMillis: Long,
     private val forget: (SignedInServer) -> Unit,
 ) {
     // Null once signed out, so nothing more is sent with it.
@@ -132,7 +156,7 @@ class SignedInServer internal constructor(
     private var credential: String? = credential
 
     // What the store keeps for this sign-in, or null once signed out.
-    internal val kept: SignIn? get() = credential?.let { SignIn(server, it) }
+    internal val kept: SignIn? get() = credential?.let { SignIn(server, it, signedInOnMillis) }
 
     // Refuses any other origin; only sign-out sets the credential itself.
     private val bare = serverClient(server, resolver).newBuilder()

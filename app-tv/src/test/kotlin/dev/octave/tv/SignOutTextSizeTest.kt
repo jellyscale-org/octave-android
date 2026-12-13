@@ -33,7 +33,7 @@ class SignOutTextSizeTest(private val textScale: Float) {
     @Before
     fun open() {
         RuntimeEnvironment.setFontScale(textScale)
-        compose.openAsThePerson()
+        compose.openAsTheAccount()
     }
 
     @After

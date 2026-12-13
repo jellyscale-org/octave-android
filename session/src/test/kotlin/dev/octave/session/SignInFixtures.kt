@@ -12,6 +12,9 @@ import javax.crypto.spec.SecretKeySpec
 
 internal const val SECRET = "made-up-credential-for-tests"
 
+/** The day these tests say a sign-in was approved: 3 December 2026, 9:00 UTC. */
+internal const val SIGNED_IN_ON = 1_796_298_000_000L
+
 /** Stands in for the Android Keystore, which does not exist off a device. */
 internal class MemoryKeys : SealingKeys {
     val held = ConcurrentHashMap<String, SecretKey>()
@@ -65,7 +68,9 @@ abstract class SignInFixture {
 
     internal fun restart(): SignIn? = openStore().load().singleOrNull()
 
-    internal fun signIn(url: String, credential: String = SECRET): SignIn = SignIn(address(url), credential)
+    // A fixed day, so a stored date is read back as it was written.
+    internal fun signIn(url: String, credential: String = SECRET, signedInOn: Long = SIGNED_IN_ON) =
+        SignIn(address(url), credential, signedInOn)
 
     protected fun address(url: String): ServerAddress = when (val parsed = ServerAddress.parse(url)) {
         is ParsedAddress.Ready -> parsed.address

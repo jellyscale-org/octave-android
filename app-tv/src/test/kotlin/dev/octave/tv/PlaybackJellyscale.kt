@@ -159,7 +159,7 @@ internal class ServerPlaybackApp : Application(), SignInOwner, LibraryOwner {
         dispatcher = jellyscale
         start(InetAddress.getByName("127.0.0.1"), 0)
     }
-    val signIns = SignIns()
+    override val signIns = SignIns()
 
     override val signIn = ScriptedSignIn()
 

@@ -7,6 +7,7 @@ import mockwebserver3.SocketEffect
 import okhttp3.Dns
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -134,6 +135,41 @@ class SignedInServerTest {
 
         assertTrue(signIns.signedIn.value.isEmpty())
         assertEquals(ServerReply.NoAnswer, signedIn.get("/api/v1/me"))
+    }
+
+    // A sign-in just approved is the one in use; choosing another switches it, and only one this app holds may be
+    // chosen.
+    @Test
+    fun theAccountInUseIsTheOneJustSignedInUntilAnotherIsChosen() {
+        val first = signedIn("first-credential")
+        val second = signedIn("second-credential")
+
+        assertEquals(second, signIns.active.value)
+        signIns.choose(first)
+        assertEquals(first, signIns.active.value)
+        signIns.choose(SignedInServer(address("https://other.example.com"), "other", Dns.SYSTEM, 0) {})
+        assertEquals(first, signIns.active.value)
+    }
+
+    // A sign-in the app gives up leaves no account in use, and the rest stay held, ready to be chosen.
+    @Test
+    fun aSignInGoneLeavesNoAccountInUseAndKeepsTheRest() {
+        val first = signedIn("first-credential")
+        val second = signedIn("second-credential")
+        server.enqueue(MockResponse.Builder().code(204).build())
+
+        second.signOut()
+
+        assertNull(signIns.active.value)
+        assertEquals(listOf(first), signIns.signedIn.value)
+        signIns.choose(first)
+        assertEquals(first, signIns.active.value)
+    }
+
+    private fun address(url: String) = when (val parsed = ServerAddress.parse(url)) {
+        is ParsedAddress.Ready -> parsed.address
+        is ParsedAddress.NeedsWarning -> parsed.address
+        else -> error("not a usable address")
     }
 
     private fun signedIn(credential: String = ContractExamples.credential): SignedInServer {

@@ -8,7 +8,6 @@ import dev.octave.session.SignIns
 import dev.octave.session.TvSignIn
 import dev.octave.tv.Account
 import dev.octave.tv.Opening
-import dev.octave.tv.endAllButLatest
 import dev.octave.tv.library.CatalogLibrary
 import dev.octave.tv.library.Plays
 import dev.octave.tv.library.ServerPictures
@@ -23,12 +22,11 @@ private var held: SignIns? = null
 // The sign-ins this TV holds, kept in the Session library's protected store, so a sign-in outlasts a restart. Opened
 // once for the app's life: the disk and the Keystore are read off the main thread.
 internal suspend fun heldSignIns(context: Context): SignIns = opening.withLock {
-    held ?: openSignIns { SignIns.open(context.applicationContext) }.also { held = it }
+    held ?: SignIns.open(context.applicationContext).also { held = it }
 }
 
-// The kept sign-ins as Octave starts. A TV holds one person, so any sign-in a newer one replaced before Octave last
-// stopped ends now.
-internal suspend fun openSignIns(kept: suspend () -> SignIns): SignIns = kept().also { it.endAllButLatest() }
+// Whether this TV keeps a server's address, so Choose an account comes before the address step.
+internal suspend fun keepsAServer(context: Context): Boolean = RememberedServer.of(context).read() != null
 
 // Sign-in by approval to the viewer's own server, then that server's titles, every request through Session's one
 // signed-in client, and their posters, through Session's client for that server that holds no credential. `guard`
@@ -44,5 +42,5 @@ internal suspend fun serverOpening(
     val library = CatalogLibrary(Catalog(SignedInCall(signIns)), plays(signIns), ServerPictures(signIns))
     val signIn = guard(ApprovalSignIn(Build.MODEL, signIns))
     val account = Account(signIns) { PlaybackSettings.of(context).forgetPersonChoices() }
-    return Opening(library, signIn, signedIn = signIns.signedIn.value.isNotEmpty(), account = account)
+    return Opening(library, signIn, signIns, account, keepsServer = keepsAServer(context))
 }

@@ -1,10 +1,14 @@
 package dev.octave.tv.signin
 
+import dev.octave.session.SignIns
 import dev.octave.session.TvSignIn
 import dev.octave.session.ServerCheck
 import dev.octave.session.SignInState
 import dev.octave.session.ServerAddress
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import okhttp3.Dns
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 
@@ -12,8 +16,9 @@ import kotlinx.coroutines.flow.flow
 // sends nothing anywhere. What it does depends on the address's first label, so each screen can be reached by hand:
 // slow (a long check), unreachable, web (not jellyscale), old (can't approve TVs), outdated (version not served), busy (58 s, then a
 // code), update (invalid-request), off (a code, account-off while waiting, then still asking: approved later), plain (an approval page on public
-// plain http), approve (a code, approved after 20 s). Any other address gets a code that is never approved.
-internal class FakeTvSignIn : TvSignIn {
+// plain http), approve (a code, approved after 20 s). Any other address gets a code that is never approved. An approval
+// adds the account to `signIns`, which lives while the app runs, so Choose an account can hold several by hand.
+internal class FakeTvSignIn(private val signIns: SignIns) : TvSignIn {
     override val keepsSignIn = false
 
     private var codes = 0
@@ -47,12 +52,12 @@ internal class FakeTvSignIn : TvSignIn {
                 delay(REFUSE_MILLIS)
                 emit(SignInState.Refused("account-off", "sign-in"))
                 delay(APPROVE_MILLIS)
-                emit(SignInState.SignedIn)
+                approved(address)
                 return@flow
             }
             "approve" -> {
                 delay(APPROVE_MILLIS)
-                emit(SignInState.SignedIn)
+                approved(address)
                 return@flow
             }
         }
@@ -61,6 +66,10 @@ internal class FakeTvSignIn : TvSignIn {
             delay(CODE_LIFETIME_MILLIS)
             emit(nextCode(address, behaviour))
         }
+    }
+
+    private suspend fun approved(address: ServerAddress) = withContext(Dispatchers.IO) {
+        signIns.add(address, APPROVED_CREDENTIAL, Dns.SYSTEM, System.currentTimeMillis())
     }
 
     private fun nextCode(address: ServerAddress, behaviour: String): SignInState.Waiting {
@@ -80,6 +89,8 @@ internal class FakeTvSignIn : TvSignIn {
         const val BUSY_WAIT_MILLIS = 58_000L
         const val CODE_LIFETIME_MILLIS = 600_000L
         const val PLAIN_PAGE = "http://watch.example.com/tv"
+        // A stand-in credential, sent nowhere: the debug build plays sample titles.
+        const val APPROVED_CREDENTIAL = "fake-approved"
         // The first is as wide as a code can be, so the screen is seen fitting it.
         val CODES = listOf("MWMW-WMWM", "BDFG-HJKL", "MPRT-VWXZ", "CDGH-KLNP", "QRST-VWXY")
     }
