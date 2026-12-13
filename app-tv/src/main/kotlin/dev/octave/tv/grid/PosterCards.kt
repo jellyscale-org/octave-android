@@ -76,7 +76,7 @@ internal fun PosterCard(
         val placeGap = placeGapCanvas(pictureHeight(width, wide = false))
         place?.let { PlaceLine(it.watched, width, Modifier.padding(top = placeGap.tvDp)) }
         val gapAbove = if (place != null) Tokens.sysSpaceL - placeGap - Tokens.sysSizeProgress else Tokens.sysSpaceL
-        CardCaption(title.title, metaLine(title), showWords, OctaveType.meta, 1, gapAbove)
+        CardCaption(title.title, metaLine(title), showWords, OctaveType.meta, 1, gapAbove, titleLines = CAPTION_LINES)
     }
 }
 

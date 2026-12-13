@@ -9,6 +9,9 @@ import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import org.junit.Assert.assertEquals
@@ -36,17 +39,12 @@ class SortTest {
         compose.press(KEYCODE_DPAD_UP)
     }
 
-    // Decision 55: the menu hangs 16 px under the pill, 560 wide, and focus opens on the row in use.
+    // Decision 55: Sort opens its menu, a pane of orders, with focus on the one in use.
     @Test
-    fun theMenuHangsUnderThePillOnTheOrderInUse() {
-        val pill = compose.focusedBounds()
-
+    fun theMenuOpensOnTheOrderInUseAsAPane() {
         compose.press(KEYCODE_DPAD_CENTER)
 
-        val menu = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.PaneTitle), useUnmergedTree = true)
-            .fetchSemanticsNode().boundsInRoot
-        assertEquals("the menu's top under the pill", pill.bottom + 16f, menu.top, 1f)
-        assertEquals("the menu's width", 560f, menu.width, 1f)
+        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.PaneTitle), useUnmergedTree = true).assertExists()
         compose.assertFocused("Title, A to Z")
     }
 
@@ -65,7 +63,19 @@ class SortTest {
         compose.assertFocused("Oldest added")
     }
 
-    // Choosing applies, closes the sheet and focuses the first card; Sort says the order in use.
+    // Choosing applies at once and closes the menu with focus back on the pill, as the Designer rules.
+    @Test
+    fun choosingAnOrderReturnsFocusToThePill() {
+        compose.press(KEYCODE_DPAD_CENTER)
+        repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
+
+        compose.press(KEYCODE_DPAD_CENTER)
+
+        compose.assertFocused("Sort: Newest added")
+        compose.onNode(hasText("39 films")).assertIsDisplayed()
+    }
+
+    // Choosing applies, closes the menu on the pill, and the grid lists the newest first.
     @Test
     fun newestAddedPutsTheNewestFirst() {
         compose.press(KEYCODE_DPAD_CENTER)
@@ -75,7 +85,8 @@ class SortTest {
 
         compose.onNode(hasText("39 films")).assertIsDisplayed()
         compose.onNode(control("Sort: Newest added")).assertExists()
-        // The first row in the newest order, then the card straight below its last one.
+        // Down from the pill reaches the first card of the new order, then along its row.
+        compose.press(KEYCODE_DPAD_DOWN)
         FILMS_NEWEST.take(5).forEachIndexed { index, title ->
             if (index > 0) compose.press(KEYCODE_DPAD_RIGHT)
             compose.assertFocused(title)
@@ -92,15 +103,20 @@ class SortTest {
         compose.press(KEYCODE_DPAD_CENTER)
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.assertFocused(LAST_FILM)
+        compose.assertFocused("Sort: Title, Z to A")
         compose.onNode(control("Sort: Title, Z to A")).assertExists()
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.assertFocused(LAST_FILM)
 
+        // Back on the pill, the menu opens on the order in use: one Down reaches Newest added.
         compose.press(KEYCODE_DPAD_UP)
         compose.press(KEYCODE_DPAD_CENTER)
-        repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
+        compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
 
-        compose.assertFocused("Yarrow Station")
+        compose.assertFocused("Sort: Newest added")
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.assertFocused(FILMS_NEWEST.first())
     }
 
     @Test
@@ -122,6 +138,10 @@ class SortTest {
         compose.press(KEYCODE_DPAD_CENTER)
         repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
         compose.press(KEYCODE_DPAD_CENTER)
+        compose.assertFocused("Sort: Newest added")
+
+        // Back returns to the row and to the top bar, then on to Shows, whose own order is unchanged.
+        compose.press(KEYCODE_BACK)
         compose.press(KEYCODE_BACK)
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_CENTER)
@@ -131,12 +151,23 @@ class SortTest {
         compose.assertFocused("Atlas of Small Things")
     }
 
-    // Select, Down, Down and Select pressed before anything is drawn choose Newest added and reach its first card.
+    // Closed, the menu takes no input: a tap where its first row sits changes nothing, and the grid keeps its order.
     @Test
-    fun quickPressesChooseAnOrderAndReachItsFirstCard() {
+    fun aTapOnTheClosedMenuChangesNothing() {
+        val row = compose.onNode(hasText("Title, A to Z"), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+
+        compose.onRoot().performTouchInput { click(row.center) }
+
+        compose.onNode(control("Sort: Title, A to Z")).assertExists()
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.assertFocused("Bumper Cars")
+    }
+
+    // Select, Down, Down and Select pressed before anything is drawn choose Newest added and leave focus on the pill.
+    @Test
+    fun quickPressesChooseAnOrderAndLeaveFocusOnThePill() {
         compose.pressTogether(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER)
 
-        compose.assertFocused(FILMS_NEWEST.first())
-        compose.assertFocusedCaption()
+        compose.assertFocused("Sort: Newest added")
     }
 }

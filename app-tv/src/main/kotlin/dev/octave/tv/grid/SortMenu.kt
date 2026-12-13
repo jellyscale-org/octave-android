@@ -55,7 +55,7 @@ private val MENU_WIDTH = 560.tvDp
 private val MENU_CORNERS = 28.tvDp
 private val MENU_PADDING = Tokens.sysSpaceL.tvDp
 private val MENU_TOP_GAP = Tokens.sysSpaceS.tvDp
-private val ROW_GAP = 2.tvDp
+private val ROW_GAP = 4.tvDp
 private val ROW_HEIGHT = Tokens.sysSizeControl.tvDp
 private val DIM = Color.Black.copy(alpha = 0.3f)
 
@@ -119,7 +119,9 @@ private fun SortMenuRow(grid: GridState, order: Sort) {
                 if (it.isFocused) grid.focused(Spot.InSheet)
             }
             .semantics { selected = chosen }
-            .clickable(interactionSource = null, indication = null) { grid.chooseSort(order) }
+            // Closed, the menu takes no input at all, touch included: a tap answers only while it is open. The row
+            // stays composed and focusable for the request that opens the menu.
+            .clickable(interactionSource = null, indication = null) { if (grid.sortOpen) grid.chooseSort(order) }
             .focusRing(focused, OctaveColors.focusRing, corner = OctaveCorners.small)
             .padding(horizontal = Tokens.sysSpaceM.tvDp),
         verticalAlignment = Alignment.CenterVertically,

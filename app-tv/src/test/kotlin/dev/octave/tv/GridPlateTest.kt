@@ -294,6 +294,74 @@ class GridPlateTest {
         compose.onNode(isFocused()).fetchSemanticsNode().config.getOrNull(SemanticsProperties.CollectionItemInfo)
     }.getOrNull() != null
 
+    // Decision 85 with the library's longest caption late in the list: walking focus to it moves nothing, at every text
+    // size the app draws, on a 1080p TV and a 4K one.
+    @Test
+    fun theLongLateCaptionMovesNothing() = assertLongLateCaptionMovesNothing()
+
+    @Test
+    @Config(fontScale = 1.15f)
+    fun at115TheLongLateCaptionMovesNothing() = assertLongLateCaptionMovesNothing()
+
+    @Test
+    @Config(fontScale = 1.29f)
+    fun at129TheLongLateCaptionMovesNothing() = assertLongLateCaptionMovesNothing()
+
+    @Test
+    @Config(fontScale = 1.3f)
+    fun at130TheLongLateCaptionMovesNothing() = assertLongLateCaptionMovesNothing()
+
+    @Test
+    @Config(fontScale = 2f)
+    fun at200TheLongLateCaptionMovesNothing() = assertLongLateCaptionMovesNothing()
+
+    @Test
+    @Config(qualifiers = TV_4K)
+    fun at4kTheLongLateCaptionMovesNothing() = assertLongLateCaptionMovesNothing()
+
+    // The grid's top, the poster's width and the focused row's top, relative to the grid, never change on the way to
+    // the longest caption's card, which sits late in the list.
+    private fun assertLongLateCaptionMovesNothing() {
+        compose.openFilms()
+        compose.mainClock.advanceTimeBy(SETTLED)
+        // One Down first: where the sort line heads the list it scrolls away above the focused row, and every row below
+        // it then rests in the same place.
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.mainClock.advanceTimeBy(SETTLED)
+        val gridTop = gridTop()
+        val poster = compose.focusedArea("card-picture").width
+        val rowTop = compose.focusedArea("card-picture").top - gridTop
+
+        walkTo(LONG_FILM, fromRow = 1) { _, _ ->
+            assertEquals("the grid moved", 0f, gridTop() - gridTop, 1f)
+            assertEquals("the poster changed", poster, compose.focusedArea("card-picture").width, 1f)
+            assertEquals("the row moved", rowTop, compose.focusedArea("card-picture").top - gridTop, 1f)
+        }
+    }
+
+    // Along from the row reached, to the title's column, checking after each press.
+    private fun walkTo(title: String, fromRow: Int = 0, check: (row: Int, column: Int) -> Unit) {
+        val columns = gridColumns()
+        val index = FILMS_BY_TITLE.indexOf(title)
+        require(index / columns >= fromRow) { "$title is not below row $fromRow" }
+        repeat(index / columns - fromRow) { step ->
+            compose.press(KEYCODE_DPAD_DOWN)
+            compose.mainClock.advanceTimeBy(SETTLED)
+            check(fromRow + step + 1, 0)
+        }
+        repeat(index % columns) { column ->
+            compose.press(KEYCODE_DPAD_RIGHT)
+            compose.mainClock.advanceTimeBy(SETTLED)
+            check(index / columns, column)
+        }
+        compose.assertFocused(title)
+    }
+
+    // The columns the grid draws, from the collection it reports.
+    private fun gridColumns(): Int = compose
+        .onNode(hasContentDescription("Films") and SemanticsMatcher.keyIsDefined(SemanticsProperties.CollectionInfo))
+        .fetchSemanticsNode().config[SemanticsProperties.CollectionInfo].columnCount
+
     // Decision 85's room, from the top of the grid to the focused row's pictures: the ring's reach and 16 px more.
     private fun assertRoomAboveTheFirstRow(where: String) {
         val gridTop = gridTop()

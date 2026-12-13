@@ -181,12 +181,15 @@ internal class GridState(
     }
 
     // Sort applies, and focus goes to the first card.
+    // The order applies at once, the menu closes, and focus returns to the pill that opened it, as the Designer rules
+    // for a TV menu.
     fun chooseSort(chosen: Sort) {
         sort = chosen
         sortOpen = false
         place = 0
         mover.showTitle(0)
-        focusPlace()
+        focused(Spot.SortButton)
+        sortButton.requestFocus()
     }
 
     // Right from the end of a row: the focused title's letter in a title order, else the first with titles.
