@@ -16,6 +16,7 @@ import dev.octave.tv.signin.HostLookup
 import java.net.InetAddress
 import java.net.UnknownHostException
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -24,12 +25,16 @@ import kotlinx.coroutines.flow.flow
 // sign-in is under way. Nothing is sent anywhere.
 internal class ScriptedSignIn(override val keepsSignIn: Boolean = false) : TvSignIn {
     @Volatile var answer: ServerCheck = ServerCheck.Ready
+
+    // While it is set, a check waits on it, so Connecting can be read before the answer comes.
+    @Volatile var hold: CompletableDeferred<Unit>? = null
     val checks = AtomicInteger()
     val starts = AtomicInteger()
     private val states = Channel<SignInState>(Channel.UNLIMITED)
 
     override suspend fun check(address: ServerAddress): ServerCheck {
         checks.incrementAndGet()
+        hold?.await()
         return answer
     }
 

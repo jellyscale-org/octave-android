@@ -10,9 +10,13 @@ import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
@@ -27,6 +31,18 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 private const val NEW_CODE = "New code"
+
+// The rows of the field's own ink within a band round it, so words drawn past its edge are read too.
+private fun AndroidComposeTestRule<*, *>.wordRowsNear(field: Rect): List<Int> {
+    val screen = screen()
+    val ink = StandardColors.textPrimary.toArgb()
+    val columns = field.left.toInt() until field.right.toInt()
+    val lines = field.top.toInt() - BAND until field.bottom.toInt() + BAND
+    return lines.filter { line -> columns.any { column -> screen.getPixel(column, line) == ink } }
+}
+
+// Far enough to catch a line drawn past the field's edge, and short of the label above it.
+private const val BAND = 24
 private const val OTHER_SERVER = "Use another server"
 
 // At 200% text: the address step is one column, and on the code screen the code, its QR code and the buttons stay
@@ -44,6 +60,20 @@ class SignInLargeTextTest {
     fun open() {
         compose.openWithRemote(compose.activityRule.scenario)
         compose.waitForTheAddress()
+    }
+
+    // At 200% text the field still holds the address: every line of ink sits inside it, and the whole field inside
+    // the safe area.
+    @Test
+    fun theFieldHoldsTheAddressAtLargerText() {
+        compose.typeAddress("media.example.com")
+
+        val field = compose.onNode(hasSetTextAction()).fetchSemanticsNode().boundsInRoot
+        val ink = compose.wordRowsNear(field)
+        assertTrue("no words drawn in the field", ink.isNotEmpty())
+        assertTrue("the words run above the field: $ink in $field", ink.first() >= field.top)
+        assertTrue("the words run below the field: $ink in $field", ink.last() < field.bottom)
+        compose.assertFocusedInsideTheSafeArea("the field")
     }
 
     @Test
