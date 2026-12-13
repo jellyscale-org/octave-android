@@ -199,9 +199,10 @@ class FilmPageTest {
         val up = titleTopsAfter(KEYCODE_DPAD_UP)
 
         // The first frames may still show the page where it was, until the frame carrying the jump is drawn; it is
-        // never anywhere between.
+        // never anywhere between, and the page comes all the way back.
         assertTrue("the page glided down: $down", setOf(title, down.last()).containsAll(down))
         assertTrue("the page did not move up", down.last() < title)
+        assertEquals("the page did not come back: $up", title, up.last())
         assertTrue("the page glided back: $up", setOf(down.last(), title).containsAll(up))
     }
 

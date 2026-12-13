@@ -26,6 +26,12 @@ private val continueButton = button("Continue")
 private val newCode = button("New code")
 private val otherServer = button("Use another server")
 private val tryAgain = button("Try again")
+private val connecting = button("Connecting…")
+private val changeAddress = button("Change the address")
+private val carryOn = button("Continue anyway")
+
+// A server the stand-in sign-in answers slowly, so Connecting holds its own screen while it is walked.
+private const val SLOW_ADDRESS = "slow.example.com"
 
 // The sign-in opens with the field focused.
 internal val SIGN_IN_OPENING: Expected = field
@@ -60,46 +66,71 @@ internal fun signInWalk(): List<WalkStep> = buildList {
     add(tap(KEYCODE_DPAD_LEFT, newCode))
     add(tap(KEYCODE_DPAD_CENTER, newCode))
     add(tap(KEYCODE_DPAD_RIGHT, otherServer))
-    add(tap(KEYCODE_DPAD_CENTER, field))
-    // Back from the code.
+    // Use another server returns to the address, its address filled in: Continue is in front, Up reaches the field.
+    add(tap(KEYCODE_DPAD_CENTER, continueButton))
+    add(tap(KEYCODE_DPAD_UP, field))
+    // Back from the code, the same.
     addAll(continueWith("media.example.com", newCode))
-    add(tap(KEYCODE_BACK, field))
-    // Plain http at home: the warning, Cancel focused, Continue anyway beside it; Back is Cancel.
-    addAll(continueWith("http://192.168.1.20", button("Cancel")))
-    add(tap(KEYCODE_DPAD_RIGHT, button("Continue anyway")))
-    add(tap(KEYCODE_DPAD_RIGHT, button("Continue anyway")))
-    add(tap(KEYCODE_DPAD_DOWN, button("Continue anyway")))
-    add(tap(KEYCODE_DPAD_UP, button("Continue anyway")))
-    add(tap(KEYCODE_DPAD_LEFT, button("Cancel")))
-    add(tap(KEYCODE_DPAD_LEFT, button("Cancel")))
-    add(tap(KEYCODE_BACK, field))
+    add(tap(KEYCODE_BACK, continueButton))
+    add(tap(KEYCODE_DPAD_UP, field))
+    // A slow server holds Connecting: its own control takes focus, the keys stay on it, and Back returns to the
+    // address, filled in.
+    addAll(continueWith(SLOW_ADDRESS, connecting))
+    add(tap(KEYCODE_DPAD_DOWN, connecting))
+    add(tap(KEYCODE_DPAD_UP, connecting))
+    add(tap(KEYCODE_DPAD_LEFT, connecting))
+    add(tap(KEYCODE_DPAD_RIGHT, connecting))
+    add(tap(KEYCODE_BACK, continueButton))
+    add(tap(KEYCODE_DPAD_UP, field))
+    // Plain http at home: the warning, Change the address focused, Continue anyway beside it.
+    addAll(continueWith("http://192.168.1.20", changeAddress))
+    add(tap(KEYCODE_DPAD_RIGHT, carryOn))
+    add(tap(KEYCODE_DPAD_RIGHT, carryOn))
+    add(tap(KEYCODE_DPAD_DOWN, carryOn))
+    add(tap(KEYCODE_DPAD_UP, carryOn))
+    add(tap(KEYCODE_DPAD_LEFT, changeAddress))
+    add(tap(KEYCODE_DPAD_LEFT, changeAddress))
+    // Back from the warning is the address, filled in.
+    add(tap(KEYCODE_BACK, continueButton))
+    add(tap(KEYCODE_DPAD_UP, field))
     add(tap(KEYCODE_DPAD_DOWN, continueButton))
-    add(tap(KEYCODE_DPAD_CENTER, button("Cancel")))
-    add(tap(KEYCODE_DPAD_CENTER, field))
+    // Continue again brings the warning back; Change the address returns to the address, and Continue anyway goes on
+    // to the code the server is waiting to approve.
+    add(tap(KEYCODE_DPAD_CENTER, changeAddress))
+    add(tap(KEYCODE_DPAD_CENTER, continueButton))
+    add(tap(KEYCODE_DPAD_CENTER, changeAddress))
+    add(tap(KEYCODE_DPAD_RIGHT, carryOn))
+    add(tap(KEYCODE_DPAD_CENTER, newCode))
+    add(tap(KEYCODE_BACK, continueButton))
+    add(tap(KEYCODE_DPAD_UP, field))
     // Plain http anywhere else: refused under the field, which keeps focus.
     addAll(continueWith("http://media.example.com", field))
     // No answer: Try again focused, then Change the address.
     addAll(continueWith("unreachable.example.com", tryAgain))
-    add(tap(KEYCODE_DPAD_DOWN, button("Change the address")))
+    add(tap(KEYCODE_DPAD_DOWN, changeAddress))
     add(tap(KEYCODE_DPAD_UP, tryAgain))
     add(tap(KEYCODE_DPAD_CENTER, tryAgain))
-    add(tap(KEYCODE_DPAD_DOWN, button("Change the address")))
-    add(tap(KEYCODE_DPAD_CENTER, field))
+    add(tap(KEYCODE_DPAD_DOWN, changeAddress))
+    add(tap(KEYCODE_DPAD_CENTER, continueButton))
+    add(tap(KEYCODE_DPAD_UP, field))
     // A server that can't sign in TVs, and one that wants an update: Try again, then Use another server.
     addAll(continueWith("old.example.com", tryAgain))
     add(tap(KEYCODE_DPAD_DOWN, otherServer))
     add(tap(KEYCODE_DPAD_UP, tryAgain))
-    add(tap(KEYCODE_BACK, field))
+    add(tap(KEYCODE_BACK, continueButton))
+    add(tap(KEYCODE_DPAD_UP, field))
     addAll(continueWith("update.example.com", tryAgain))
     add(tap(KEYCODE_DPAD_DOWN, otherServer))
-    add(tap(KEYCODE_DPAD_CENTER, field))
+    add(tap(KEYCODE_DPAD_CENTER, continueButton))
+    add(tap(KEYCODE_DPAD_UP, field))
     // Busy before a code: only Use another server.
     addAll(continueWith("busy.example.com", otherServer))
     add(tap(KEYCODE_DPAD_UP, otherServer))
     add(tap(KEYCODE_DPAD_DOWN, otherServer))
-    add(tap(KEYCODE_BACK, field))
+    add(tap(KEYCODE_BACK, continueButton))
+    add(tap(KEYCODE_DPAD_UP, field))
     // An approval page the TV won't link: the code, New code focused.
     addAll(continueWith("plain.example.com", newCode))
     add(tap(KEYCODE_DPAD_RIGHT, otherServer))
-    add(tap(KEYCODE_DPAD_CENTER, field))
+    add(tap(KEYCODE_DPAD_CENTER, continueButton))
 }

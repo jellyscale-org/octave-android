@@ -32,6 +32,8 @@ private const val FIELD = "Server address"
 private const val CODE_SPOKEN = "Code B D F G H J K L"
 private const val NEW_CODE = "New code"
 private const val OTHER_SERVER = "Use another server"
+private const val CHANGE_ADDRESS = "Change the address"
+private const val CONTINUE = "Continue"
 private const val UNUSABLE =
     "Octave can’t show where to approve this TV: the server’s approval page is too long to scan. Ask whoever runs " +
         "the server to fix it."
@@ -140,7 +142,7 @@ class SignInTest {
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_CENTER)
 
-        assertEquals(FIELD, compose.focusedName())
+        assertEquals(CONTINUE, compose.focusedName())
         compose.onNode(hasSetTextAction() and hasText("media.example.com")).assertIsDisplayed()
     }
 
@@ -151,24 +153,24 @@ class SignInTest {
         compose.press(KEYCODE_BACK)
 
         assertFalse(compose.activity.isFinishing)
-        assertEquals(FIELD, compose.focusedName())
+        assertEquals(CONTINUE, compose.focusedName())
+        compose.onNode(hasSetTextAction() and hasText("media.example.com")).assertIsDisplayed()
     }
 
     @Test
-    fun plainHttpAtHomeWarnsWithCancelFocused() {
+    fun plainHttpAtHomeWarnsWithChangeTheAddressFocused() {
         continueTo("http://media.home.arpa")
-        compose.waitForFocusedName("Cancel")
+        compose.waitForFocusedName(CHANGE_ADDRESS)
 
         compose.onNode(hasText("This server doesn’t use a secure connection")).assertIsDisplayed()
         compose.onNode(hasText("http://media.home.arpa")).assertIsDisplayed()
-        assertEquals("Cancel", compose.focusedName())
+        assertEquals(CHANGE_ADDRESS, compose.focusedName())
         assertEquals(0, server.checks.get())
         compose.press(KEYCODE_BACK)
-        assertEquals(FIELD, compose.focusedName())
+        assertEquals("Continue", compose.focusedName())
 
-        compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitForFocusedName("Cancel")
+        compose.waitForFocusedName(CHANGE_ADDRESS)
         compose.press(KEYCODE_DPAD_RIGHT)
         assertEquals("Continue anyway", compose.focusedName())
         compose.press(KEYCODE_DPAD_CENTER)
@@ -206,7 +208,7 @@ class SignInTest {
 
         namesResolveTo("192.168.1.20")
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitForFocusedName("Cancel")
+        compose.waitForFocusedName(CHANGE_ADDRESS)
         assertEquals(0, server.checks.get())
     }
 
@@ -257,7 +259,7 @@ class SignInTest {
         compose.press(KEYCODE_DPAD_DOWN)
         assertEquals(OTHER_SERVER, compose.focusedName())
         compose.press(KEYCODE_BACK)
-        assertEquals(FIELD, compose.focusedName())
+        assertEquals(CONTINUE, compose.focusedName())
     }
 
     @Test

@@ -49,6 +49,7 @@ import dev.octave.tv.grid.Icon
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
+import dev.octave.tv.ui.theme.TightText
 import dev.octave.tv.ui.theme.BUTTON_LIFT
 import dev.octave.tv.ui.theme.focusLift
 import dev.octave.tv.ui.theme.focusRing
@@ -64,7 +65,7 @@ private val RIGHT_PANE_START = 1000.tvDp
 private val WORDMARK_WIDTH = 168.tvDp
 private val WORDMARK_HEIGHT = 40.tvDp
 private val LARGE_TOP = 150.tvDp
-private val BUTTON_PADDING_X = 36.tvDp
+private val BUTTON_PADDING_X = 44.tvDp
 private val QUIET_PADDING_X = 20.tvDp
 internal val STACK_GAP = 16.tvDp
 internal val BUTTON_STACK_WIDTH = 560.tvDp
@@ -142,11 +143,12 @@ internal fun Panes(left: @Composable ColumnScope.() -> Unit, right: @Composable 
     }
 }
 
-// The question or outcome, set as a page heading: 64 px Geist SemiBold, never the serif a title takes. Read first
-// and as a heading.
+// The question or outcome, set as a page heading: 64 px Geist SemiBold, never the serif a title takes. Its line box
+// is the heading role's own, which Android would otherwise set taller than the frames draw it, so the screen's
+// rhythm follows the role. Read first and as a heading.
 @Composable
 internal fun Question(text: String, modifier: Modifier = Modifier, live: Boolean = false) {
-    OctaveText(
+    TightText(
         text,
         OctaveType.heading.copy(fontWeight = FontWeight.SemiBold),
         modifier.semantics {
@@ -178,16 +180,16 @@ internal fun Small(text: String, modifier: Modifier = Modifier) {
     )
 }
 
-// The words of a refusal under what it refuses, with the alert icon, read as they appear.
+// The words of a refusal under what it refuses, with the alert icon and in the text tone, never a colour of their own:
+// what happened stands out by weight, read as it appears.
 @Composable
 internal fun Refusal(text: String, modifier: Modifier = Modifier) {
-    val color = OctaveColors.stateDanger
     Row(
         modifier.semantics { liveRegion = LiveRegionMode.Assertive },
         horizontalArrangement = Arrangement.spacedBy(12.tvDp),
     ) {
-        Icon(SharedR.drawable.ic_alert, 28.tvDp, color, Modifier.padding(top = 2.tvDp))
-        OctaveText(text, OctaveType.meta, color = color)
+        Icon(SharedR.drawable.ic_alert, 28.tvDp, OctaveColors.textPrimary, Modifier.padding(top = 2.tvDp))
+        OctaveText(text, OctaveType.meta.copy(fontWeight = FontWeight.SemiBold), color = OctaveColors.textPrimary)
     }
 }
 
@@ -222,7 +224,6 @@ internal fun SignInButton(
     }
     val padding = if (look == ButtonLook.Quiet) QUIET_PADDING_X else BUTTON_PADDING_X
     val style = OctaveType.label.copy(
-        fontWeight = if (look == ButtonLook.Primary) FontWeight.Bold else FontWeight.SemiBold,
         textDecoration = if (look == ButtonLook.Quiet) TextDecoration.Underline else null,
     )
     Box(
