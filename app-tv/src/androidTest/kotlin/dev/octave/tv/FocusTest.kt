@@ -538,13 +538,14 @@ class FocusTest {
             (area.left until area.right).count { x -> isShade(screenshot.getPixel(x, y), wanted) }
         }
 
-    // A rail button is drawn as large as it is reported, round. Lifted to 1.04 with focus, its ring closes round it;
-    // the rail sits in the left margin by design, so its ring may reach the screen's edge there.
+    // A rail button is round and smaller than a touch target, which Android reports it as: what is drawn is its
+    // content. Lifted to 1.04 with focus, its ring closes round it; the rail sits in the left margin by design, so its
+    // ring may reach the screen's edge there.
     private fun problemWithRailButton(focused: Focused, screenshot: Bitmap): String? {
-        val bounds = focused.bounds
-        if (!isAbout(bounds.width(), RAIL_BUTTON) || !isAbout(bounds.height(), RAIL_BUTTON)) return "CLIPPED focus"
+        val drawn = focused.content
+        if (!isAbout(drawn.width(), RAIL_BUTTON) || !isAbout(drawn.height(), RAIL_BUTTON)) return "CLIPPED focus"
         val out = px(RAIL_BUTTON / 2 + RING_MIDDLE)
-        return ringProblem(screenshot, bounds, out, out, LIFT_BUTTON, hangs = SAFE_SIDE)
+        return ringProblem(screenshot, drawn, out, out, LIFT_BUTTON, hangs = SAFE_SIDE)
     }
 
     // Why no ring is drawn whole round the bounds' center, its stroke's middle `across` and `down` from it before
