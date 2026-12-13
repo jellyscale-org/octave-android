@@ -77,6 +77,19 @@ class RingsTest {
         assertNull(moved)
     }
 
+    // The player's round Play button as the emulator draws it lifted: a pixel out from its unlifted ring at every
+    // edge, where the lift's own box is two out, the outermost pixel too faint to read.
+    @Test
+    fun aSmallControlsRingLiftedAPixelOutIsLifted() {
+        val unliftedPlay = PixelBox(178, 936, 265, 1023)
+        val liftedPlay = PixelBox(176, 934, 267, 1025)
+
+        val problem = screen { outline(PixelBox(177, 935, 266, 1024)) }
+            .ringProblem(liftedPlay, STROKE, SAFE, ::isRose, unlifted = unliftedPlay)
+
+        assertNull(problem)
+    }
+
     @Test
     fun aRingCutByAClipIsNoRing() {
         // A scroller's clip ten pixels inside the ring's left edge.
