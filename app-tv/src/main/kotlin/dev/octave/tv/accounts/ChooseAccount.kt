@@ -179,7 +179,7 @@ private fun Disc(address: String, signedInOnMillis: Long) {
             .background(DISC_TONE.withHue(accountHue(address, signedInOnMillis)), RoundedCornerShape(50)),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(SharedR.drawable.ic_account, DISC_ICON, OctaveColors.textPrimary)
+        Icon(SharedR.drawable.ic_user, DISC_ICON, OctaveColors.textPrimary)
     }
 }
 

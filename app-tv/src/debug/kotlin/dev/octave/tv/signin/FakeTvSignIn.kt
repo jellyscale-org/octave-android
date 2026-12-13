@@ -53,11 +53,13 @@ internal class FakeTvSignIn(private val signIns: SignIns) : TvSignIn {
                 emit(SignInState.Refused("account-off", "sign-in"))
                 delay(APPROVE_MILLIS)
                 approved(address)
+                emit(SignInState.SignedIn)
                 return@flow
             }
             "approve" -> {
                 delay(APPROVE_MILLIS)
                 approved(address)
+                emit(SignInState.SignedIn)
                 return@flow
             }
         }
