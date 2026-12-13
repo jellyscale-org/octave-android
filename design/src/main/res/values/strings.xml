@@ -116,7 +116,6 @@
   <string name="state_signing_in">Signing in…</string>
   <string name="state_approving">Approving…</string>
   <string name="state_opening">Opening {title}…</string>
-  <string name="state_buffering">Buffering…</string>
   <string name="state_seeking">Finding {time}…</string>
   <string name="state_trying_again">Trying again…</string>
   <string name="state_switching_track">Switching to {track}…</string>

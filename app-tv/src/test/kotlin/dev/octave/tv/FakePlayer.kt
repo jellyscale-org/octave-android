@@ -22,10 +22,12 @@ private val SUBTITLES = listOf(subtitles("3", "en"), subtitles("4", "fr"), subti
 
 // A player that plays at once and moves only when told to, standing for the Player library behind its interface.
 // `settlesLater` has play and pause reach its state on the main thread's next turn, as the Player library's do.
-// `firstFrameLater` has it wait for the film after a load, until `showFirstFrame`.
+// `firstFrameLater` has it wait for the film after a load, until `showFirstFrame`. `settlesWhenTold` keeps play and
+// pause from its state until `settle`.
 internal class FakePlayer(
     private val settlesLater: Boolean = false,
     private val firstFrameLater: Boolean = false,
+    private val settlesWhenTold: Boolean = false,
 ) : VideoPlayer {
     override var state = PlayerState()
         private set
@@ -101,7 +103,19 @@ internal class FakePlayer(
 
     override fun pause() = settle { publish(state.copy(playWhenReady = false)) }
 
+    private val unsettled = mutableListOf<() -> Unit>()
+
+    // Play and pause, as asked, reach the state.
+    fun settle() {
+        unsettled.forEach { it() }
+        unsettled.clear()
+    }
+
     private fun settle(change: () -> Unit) {
+        if (settlesWhenTold) {
+            unsettled += change
+            return
+        }
         if (!settlesLater) return change()
         Handler(Looper.getMainLooper()).post(change)
     }

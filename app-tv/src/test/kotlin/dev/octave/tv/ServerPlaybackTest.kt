@@ -95,6 +95,7 @@ class ServerPlaybackTest {
         assertEquals("Bearer credential-1", play.authorization)
         assertEquals(app.origin + jellyscale.linkPath(1), player.media?.link)
         assertEquals(SERVER_PLACE_MS, player.media?.startPositionMs)
+        compose.onNode(hasText("Resumed at 45:12")).assertIsDisplayed()
     }
 
     // The film waits paused for its first frame and its opening through the O, and the reports keep their cadence
@@ -112,6 +113,30 @@ class ServerPlaybackTest {
         compose.waitForIdle()
         assertTrue(player.state.isPlaying)
         // The ticks taken while the film was held are sent before the test's clock jumps, as a real one never does.
+        reportsSent()
+        moveOn(10_000)
+        compose.waitUntil(TIMEOUT) { jellyscale.reports.size == 2 }
+        assertFalse(jellyscale.reports.last().json.getBoolean("paused"))
+    }
+
+    // A report is due before the player has said it is paused for the hold, and again after the hold ends but before
+    // it has said it plays: each says what the film was asked to do, paused, then playing.
+    @Test
+    fun aReportDueWhileThePlayerCatchesUpWithTheHoldSaysWhatWasAsked() {
+        Players.make = { _, _ -> FakePlayer(firstFrameLater = true, settlesWhenTold = true).also { players += it } }
+        playTheFilm()
+
+        assertTrue(player.state.playWhenReady)
+        moveOn(10_000)
+        compose.waitUntil(TIMEOUT) { jellyscale.reports.size == 1 }
+        assertTrue(jellyscale.reports.single().json.getBoolean("paused"))
+
+        compose.runOnUiThread {
+            player.settle()
+            player.showFirstFrame()
+        }
+        compose.waitForIdle()
+        assertFalse(player.state.playWhenReady)
         reportsSent()
         moveOn(10_000)
         compose.waitUntil(TIMEOUT) { jellyscale.reports.size == 2 }
@@ -322,7 +347,8 @@ class ServerPlaybackTest {
         compose.waitForIdle()
         compose.waitUntil(TIMEOUT) { jellyscale.reports.size == 1 }
 
-        // Nothing shows over the picture, so Back leaves at once.
+        // The first Back hides the bar that says where the film resumed; the second leaves.
+        compose.press(KEYCODE_BACK)
         compose.press(KEYCODE_BACK)
         compose.waitForFocus("Play")
         release.countDown()

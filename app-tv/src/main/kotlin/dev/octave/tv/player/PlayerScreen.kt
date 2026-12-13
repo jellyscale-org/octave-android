@@ -117,9 +117,10 @@ internal fun PlayerScreen(
     val opening = remember(request) { Opening() }
 
     PlayerLifecycle(request, controls, surface, subtitles, link) { returning -> opening.playerOpened(returning, start) }
-    PlayerTimers(request, controls)
+    PlayerTimers(request, controls, opened = opening.done)
     OpeningFocus(controls)
-    SideEffect { surface.keepScreenOn = controls.keepsScreenOn }
+    // Waiting for the film to open, however long, is waiting to watch: the screen stays on, unless it can't play.
+    SideEffect { surface.keepScreenOn = controls.keepsScreenOn || (!opening.done && !controls.failed) }
     LaunchedEffect(controls.state.phase) {
         // The end of a film returns to its page.
         if (controls.state.phase == PlayerPhase.ENDED) leave()
@@ -230,9 +231,9 @@ private class OpenedLink {
 }
 
 // Where the film is and how far it is loaded, read as it plays; the band hiding after five quiet seconds; "Resumed
-// at" for a while.
+// at" for a while once the film has `opened`.
 @Composable
-private fun PlayerTimers(request: PlayRequest, controls: PlayerControls) {
+private fun PlayerTimers(request: PlayRequest, controls: PlayerControls, opened: Boolean) {
     LaunchedEffect(controls) {
         while (true) {
             controls.player?.let { player ->
@@ -247,8 +248,8 @@ private fun PlayerTimers(request: PlayRequest, controls: PlayerControls) {
         delay(BAND_HIDES_MS)
         controls.quiet()
     }
-    LaunchedEffect(controls.resumedAt) {
-        if (controls.resumedAt == null) return@LaunchedEffect
+    LaunchedEffect(controls.resumedAt, opened) {
+        if (controls.resumedAt == null || !opened) return@LaunchedEffect
         delay(Tokens.sysMotionDurationLinger.toLong())
         controls.resumedAt = null
     }
