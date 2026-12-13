@@ -1,6 +1,8 @@
 package dev.octave.tv
 
+import dev.octave.session.SignIns
 import dev.octave.session.TvSignIn
+import dev.octave.tv.signin.keepsAServer
 import android.content.Context
 import android.os.Bundle
 import android.util.AttributeSet
@@ -103,8 +105,8 @@ class MainActivity : ComponentActivity() {
     private suspend fun open(): Opening {
         val built = buildOpening(applicationContext, intent)
         val library = (application as? LibraryOwner)?.library ?: built.library
-        val owner = application as? SignInOwner ?: return Opening(library, built.signIn, built.signedIn, built.account)
-        return Opening(library, owner.signIn, owner.startsSignedIn, owner.account)
+        val owner = application as? SignInOwner ?: return built.copy(library = library)
+        return Opening(library, owner.signIn, owner.signIns, owner.account, keepsServer = keepsAServer(this))
     }
 }
 
@@ -135,8 +137,8 @@ internal interface LibraryOwner {
 internal interface SignInOwner {
     val signIn: TvSignIn
 
-    // Whether a sign-in is held as Octave opens, so Home opens at once.
-    val startsSignedIn: Boolean get() = false
+    // The sign-ins this application holds, for Choose an account; none when it holds nothing.
+    val signIns: SignIns? get() = null
 
     // The account Settings can sign out; none where the tests' sign-in holds nothing to end.
     val account: Account? get() = null

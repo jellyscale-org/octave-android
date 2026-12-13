@@ -5,8 +5,8 @@ import java.io.File
 import java.io.IOException
 import java.util.UUID
 
-/** A credential and the one server it is for. */
-internal class SignIn(val server: ServerAddress, val credential: String) {
+/** A credential, the one server it is for, and when it was signed in. */
+internal class SignIn(val server: ServerAddress, val credential: String, val signedInOnMillis: Long) {
     override fun toString(): String = "SignIn([redacted])"
 }
 
@@ -62,7 +62,7 @@ internal class SignInStore(
     fun save(signIns: List<SignIn>): Unit = synchronized(lock) {
         if (signIns.isEmpty()) return clear()
         val name = UUID.randomUUID().toString()
-        val plain = signIns.joinToString("\n") { "${it.server.url}\n${it.credential}" }.toByteArray()
+        val plain = signIns.joinToString("\n") { "${it.server.url}\n${it.credential}\n${it.signedInOnMillis}" }.toByteArray()
         replaceFile(file, unfinished, name.toByteArray() + seal(keys.create(name), plain))
         sync(directory)
         // Only now is no other key needed.
@@ -123,8 +123,13 @@ internal class SignInStore(
         val key = keys.find(kept.copyOf(NAME_BYTES).decodeToString()) ?: return emptyList()
         val plain = unseal(key, kept.copyOfRange(NAME_BYTES, kept.size))?.decodeToString() ?: return emptyList()
         val lines = plain.split('\n')
-        if (lines.size % 2 != 0) return emptyList()
-        return lines.chunked(2).mapNotNull { (url, credential) -> savedServer(url)?.let { SignIn(it, credential) } }
+        if (lines.size % 3 != 0) return emptyList()
+        // shortcut: a store written before its dates were kept reads as signed out, so the viewer approves once more;
+        // read its two-line entries once a store outlives a release.
+        return lines.chunked(3).mapNotNull { (url, credential, signedInOn) ->
+            val whenSignedIn = signedInOn.toLongOrNull() ?: return@mapNotNull null
+            savedServer(url)?.let { SignIn(it, credential, whenSignedIn) }
+        }
     }
 
     // The address rules are applied again, so a stored address the app would now refuse is not used.

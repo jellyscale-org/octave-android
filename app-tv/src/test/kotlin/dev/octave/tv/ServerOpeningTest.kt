@@ -60,7 +60,7 @@ class ServerOpeningTest {
     fun signingInShowsTheServersTitlesAndOctaveOpenedAgainIsSignedIn() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val first = serverOpening(context)
-        assertFalse(first.signedIn)
+        assertTrue(checkNotNull(first.signIns).signedIn.value.isEmpty())
 
         val address = listeningAddress()
         val signIn = checkNotNull(first.signIn)
@@ -71,7 +71,8 @@ class ServerOpeningTest {
         val films = first.library.films() as Loaded.Ready
         assertEquals(listOf("The Quiet Coast"), films.value.map { it.title })
         assertEquals(listOf("Bearer the-credential"), jellyscale.listsAskedWith.distinct())
-        assertTrue(serverOpening(context).signedIn)
+        // A start after it opens on Choose an account, the sign-in still held.
+        assertEquals(1, checkNotNull(serverOpening(context).signIns).signedIn.value.size)
     }
 
     // Every build but debug shows the signed-in server's posters, and never sends the credential with one.

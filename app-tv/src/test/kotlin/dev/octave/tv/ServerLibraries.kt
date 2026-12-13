@@ -8,10 +8,13 @@ import dev.octave.tv.library.CatalogLibrary
 import dev.octave.tv.library.ContractExamples
 import dev.octave.tv.library.Library
 import dev.octave.tv.library.SignedInCall
+import dev.octave.session.ParsedAddress
+import dev.octave.session.ServerAddress
 import dev.octave.session.SignIns
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import okhttp3.Dns
 
 // Octave as a server would fill it: the Catalog library, asking a server made of the pinned contract's example
 // answers, changed where a test needs another answer. Nothing is sent anywhere.
@@ -158,10 +161,17 @@ internal class NoSignInHeldApp : Application(), SignInOwner, LibraryOwner {
 internal class HeldSignInApp : Application(), SignInOwner, LibraryOwner {
     override val signIn = ScriptedSignIn(keepsSignIn = true)
 
-    override val startsSignedIn = true
+    override val signIns = SignIns().apply { add(HELD_ACCOUNT, "held-credential", Dns.SYSTEM, HELD_SIGNED_IN_ON) }
 
     override val library = libraryOf(examples)
 }
+
+// The account a test TV holds as it opens, on a server this computer may reach.
+internal val HELD_ACCOUNT: ServerAddress =
+    (ServerAddress.parse("https://media.example.com") as ParsedAddress.Ready).address
+
+// 3 December 2026, 9:00 UTC: the day the held sign-in was approved.
+internal const val HELD_SIGNED_IN_ON = 1_796_298_000_000L
 
 // The server's titles, with nothing to continue.
 internal class NothingToContinueApp : Application(), LibraryOwner {

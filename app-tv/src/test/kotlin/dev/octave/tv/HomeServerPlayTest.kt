@@ -67,7 +67,7 @@ class HomeServerPlayTest {
 
     private fun openHome(continues: String) {
         jellyscale.continues = continues
-        compose.openSignedIn(app.signIn, FIRST_CODE)
+        compose.openAsTheAccount()
         compose.waitForFocus("Resume")
     }
 }

@@ -26,9 +26,7 @@ import org.robolectric.annotation.GraphicsMode
 
 // The server ends the TV's sign-in while Octave is open.
 
-private const val SIGNED_OUT = "You’ve been signed out."
-private const val SIGN_IN_AGAIN = "Sign in again to keep watching. Your place in every film and show is kept."
-private const val RESTARTED = "Approve this TV again"
+private const val ADD_AN_ACCOUNT = "Add an account"
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -45,28 +43,26 @@ class SignedOutTest {
         compose.waitForCard("The Quiet Coast")
     }
 
+    // The account's sign-in ended, so Choose an account comes back with nothing left to choose, Add an account
+    // focused: the viewer is never left on a screen showing a library that is gone.
     @Test
-    fun anEndedSignInShowsItsWordsWithSignInFocused() {
+    fun anEndedSignInComesBackToChooseAnAccount() {
         app.signedIn = false
         compose.press(KEYCODE_DPAD_CENTER)
 
-        compose.waitForFocus("Sign in")
-        compose.onNode(hasText(SIGNED_OUT)).assertIsDisplayed()
-        compose.onNode(hasText(SIGN_IN_AGAIN)).assertIsDisplayed()
+        compose.waitForFocus(ADD_AN_ACCOUNT)
         assertFalse(compose.hasWords("The Quiet Coast"))
     }
 
     @Test
-    fun signInOpensTheCodeWithNewCodeFocusedThenTheServersTitles() {
+    fun addingAnAccountOpensTheCodeThenTheServersTitles() {
         app.signedIn = false
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitForFocus("Sign in")
+        compose.waitForFocus(ADD_AN_ACCOUNT)
 
         compose.press(KEYCODE_DPAD_CENTER)
         compose.approve(app.signIn, SECOND_CODE) {
             compose.onNode(hasContentDescription("Code M P R T V W X Z")).assertIsDisplayed()
-            // Octave didn't restart, so the code screen doesn't say it did.
-            assertFalse(compose.hasWords(RESTARTED))
             app.signedIn = true
         }
 
@@ -75,10 +71,10 @@ class SignedOutTest {
     }
 
     @Test
-    fun backOnSignedOutLeavesOctave() {
+    fun backOnChooseAnAccountLeavesOctave() {
         app.signedIn = false
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitForFocus("Sign in")
+        compose.waitForFocus(ADD_AN_ACCOUNT)
 
         compose.press(KEYCODE_BACK)
         assertTrue(compose.activity.isFinishing)
@@ -94,15 +90,15 @@ class NoSignInHeldTest {
     val compose = createAndroidComposeRule<MainActivity>()
 
     @Test
-    fun homeGivesWayToSignedOut() {
+    fun homeGivesWayToChooseAnAccount() {
         compose.openSignedIn(ApplicationProvider.getApplicationContext<NoSignInHeldApp>().signIn, FIRST_CODE)
 
-        compose.waitForFocus("Sign in")
-        compose.onNode(hasText(SIGNED_OUT)).assertIsDisplayed()
+        compose.waitForFocus(ADD_AN_ACCOUNT)
+        assertFalse(compose.hasWords("The Quiet Coast"))
     }
 }
 
-// Opens Octave for a server it signed in to before, adds a person, and has the server approve the code.
+// Opens Octave for a server it signed in to before, adds an account, and has the server approve the code.
 internal fun AndroidComposeTestRule<ActivityScenarioRule<MainActivity>, MainActivity>.openSignedIn(
     signIn: ScriptedSignIn,
     code: String,
@@ -112,14 +108,14 @@ internal fun AndroidComposeTestRule<ActivityScenarioRule<MainActivity>, MainActi
         RememberedServer.of(ApplicationProvider.getApplicationContext()).keep(address)
     }
     openWithRemote(activityRule.scenario)
-    addAPerson()
+    addAnAccount()
     approve(signIn, code)
 }
 
-// With a server kept and nobody signed in, Octave opens on Who's watching? with Add a person focused;
-// Select opens the code screen.
-internal fun AndroidComposeTestRule<*, MainActivity>.addAPerson() {
-    waitForFocus("Add a person")
+// With a server kept and no sign-in held, Octave opens on Choose an account with Add an account focused;
+// Select opens the code screen, asking nothing first.
+internal fun AndroidComposeTestRule<*, MainActivity>.addAnAccount() {
+    waitForFocus("Add an account")
     press(KEYCODE_DPAD_CENTER)
 }
 

@@ -38,7 +38,7 @@ internal object ServerPlaying {
 // library's session, every call sent on the reporting thread. Its states arrive in `states`, none once the viewing has
 // stopped. A TV holding no sign-in hears at once that it must sign in.
 internal class ServerViewing(source: PlaySource.Server, startMs: Long?, device: () -> DeviceStatement) {
-    val server: ServerAddress? = source.signIns.signedIn.value.lastOrNull()?.server
+    val server: ServerAddress? = source.signIns.active.value?.server
     private val heardStates = Channel<PlaybackState>(Channel.UNLIMITED)
     val states: ReceiveChannel<PlaybackState> get() = heardStates
 

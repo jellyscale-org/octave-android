@@ -21,7 +21,7 @@ internal class SignedInPlayback(private val signIns: SignIns) : PlaybackCalls {
 
     private fun sent(request: (SignedInServer) -> ServerReply): ServerAnswer {
         // None is held after Android ended Octave and brought its screen back: the sign-in lived in memory only.
-        val server = signIns.signedIn.value.lastOrNull() ?: return ServerAnswer.Answer(UNAUTHORIZED, NOT_SIGNED_IN_ANSWER)
+        val server = signIns.active.value ?: return ServerAnswer.Answer(UNAUTHORIZED, NOT_SIGNED_IN_ANSWER)
         val reply = request(server)
         if (reply !is ServerReply.Answer) return ServerAnswer.NoAnswer
         // The server says this TV must sign in again: forget this sign-in, and only this one, so nothing more is sent

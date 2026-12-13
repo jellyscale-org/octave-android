@@ -71,7 +71,7 @@ class ServerPlaybackTest {
         ServerPlaying.clock = Clock { now.get() }
         ServerPlaying.device = { DeviceStatement(delivery = listOf("file")) }
         app.signInToServer()
-        compose.openSignedIn(app.signIn, FIRST_CODE)
+        compose.openAsTheAccount()
         compose.waitForCard("The Quiet Coast")
     }
 
@@ -556,8 +556,8 @@ class ServerPlaybackTest {
 
         moveOn(10_000)
 
-        compose.waitForFocus("Sign in")
-        compose.onNode(hasText("You’ve been signed out.")).assertIsDisplayed()
+        // The account's sign-in ended, so Choose an account comes back with nothing left to choose.
+        compose.waitForFocus("Add an account")
         assertTrue(player.released)
         assertTrue(app.signIns.signedIn.value.isEmpty())
         assertTrue(jellyscale.ends.isEmpty())

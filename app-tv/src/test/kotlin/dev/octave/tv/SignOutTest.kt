@@ -42,8 +42,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-private const val SIGNED_OUT = "You’re signed out"
-private const val ADD_A_PERSON = "Add a person"
+private const val ADD_AN_ACCOUNT = "Add an account"
 private const val SIGN_OUT_QUESTION = "Sign out?"
 
 // Signing out and Use another server from Settings' Account group, with the remote. The TV is signed in to a jellyscale on this computer through Session's
@@ -59,7 +58,7 @@ class SignOutTest {
 
     @Before
     fun open() {
-        compose.openAsThePerson()
+        compose.openAsTheAccount()
     }
 
     @After
@@ -110,15 +109,14 @@ class SignOutTest {
         assertEquals(1, app.signIns.signedIn.value.size)
     }
 
-    // Down, Select signs out: the credential is gone from this TV, the server is told with it, and Who's watching?
-    // with nobody opens, saying so, Add a person focused.
+    // Down, Select signs out: the credential is gone from this TV, the server is told with it, and Choose an account
+    // comes back holding nothing, Add an account focused.
     @Test
     fun signingOutForgetsTheCredentialAndEndsItOnTheServer() {
         app.jellyscale.signOut = { noBody(204) }
         signOut()
 
-        compose.waitForFocus(ADD_A_PERSON)
-        compose.onNode(hasText(SIGNED_OUT)).assertIsDisplayed()
+        compose.waitForFocus(ADD_AN_ACCOUNT)
         assertFalse(compose.hasWords("The Quiet Coast"))
         compose.waitUntil(TIMEOUT) { app.signIns.signedIn.value.isEmpty() }
         compose.waitUntil(TIMEOUT) { app.jellyscale.signOuts.isNotEmpty() }
@@ -135,7 +133,7 @@ class SignOutTest {
         }
         signOut()
 
-        compose.waitForFocus(ADD_A_PERSON)
+        compose.waitForFocus(ADD_AN_ACCOUNT)
         compose.waitUntil(TIMEOUT) { runBlocking { settings.choices.first().autoplay } }
         assertEquals(30, runBlocking { settings.choices.first().skipStep })
     }
@@ -146,8 +144,7 @@ class SignOutTest {
         app.jellyscale.signOut = { noBody(503) }
         signOut()
 
-        compose.waitForFocus(ADD_A_PERSON)
-        compose.onNode(hasText(SIGNED_OUT)).assertIsDisplayed()
+        compose.waitForFocus(ADD_AN_ACCOUNT)
         compose.waitUntil(TIMEOUT) { app.signIns.signedIn.value.isEmpty() }
     }
 
@@ -156,17 +153,17 @@ class SignOutTest {
         app.server.close()
         signOut()
 
-        compose.waitForFocus(ADD_A_PERSON)
+        compose.waitForFocus(ADD_AN_ACCOUNT)
         compose.waitUntil(TIMEOUT) { app.signIns.signedIn.value.isEmpty() }
     }
 
-    // The address is kept: Add a person opens the code screen for the same server, and Back returns to Add a person,
-    // the notice gone.
+    // The address is kept: Add an account opens the code screen for the same server, and Back returns to Choose an
+    // account.
     @Test
     fun theAddressIsKeptThroughSigningOut() {
         app.jellyscale.signOut = { noBody(204) }
         signOut()
-        compose.waitForFocus(ADD_A_PERSON)
+        compose.waitForFocus(ADD_AN_ACCOUNT)
         assertEquals(app.address.url.toString(), runBlocking { RememberedServer.of(app).read() })
 
         compose.press(KEYCODE_DPAD_CENTER)
@@ -175,15 +172,13 @@ class SignOutTest {
         assertTrue(app.signIn.starts.get() > 0)
 
         compose.press(KEYCODE_BACK)
-        compose.waitForFocus(ADD_A_PERSON)
-        assertFalse(compose.hasWords(SIGNED_OUT))
-        compose.onNode(hasText(app.shownAddress)).assertIsDisplayed()
+        compose.waitForFocus(ADD_AN_ACCOUNT)
     }
 
     @Test
-    fun backOnWhosWatchingAfterSigningOutLeavesOctave() {
+    fun backOnChooseAnAccountAfterSigningOutLeavesOctave() {
         signOut()
-        compose.waitForFocus(ADD_A_PERSON)
+        compose.waitForFocus(ADD_AN_ACCOUNT)
 
         compose.press(KEYCODE_BACK)
 
@@ -211,10 +206,10 @@ class SignOutTest {
         assertEquals(1, app.signIns.signedIn.value.size)
     }
 
-    // Once a sign-in to the new server succeeds, the one before it ends.
+    // A sign-in to another server adds a second account: the one before stays signed in and sending, and Choose an
+    // account lists both.
     @Test
-    fun aNewServersSignInEndsTheOneBefore() {
-        app.jellyscale.signOut = { noBody(204) }
+    fun aNewServersSignInKeepsTheOneBefore() {
         val before = app.signIns.signedIn.value.single()
         openAccount()
         compose.press(KEYCODE_DPAD_DOWN)
@@ -225,15 +220,15 @@ class SignOutTest {
         compose.press(KEYCODE_DPAD_CENTER)
         app.signIn.send(waiting())
         compose.waitForFocus("New code")
-        assertEquals(1, app.signIns.signedIn.value.size)
 
-        // The new server approves: Session holds its sign-in after the one before.
+        // The new server approves, so Session holds two sign-ins, the new one in use.
         app.signInToServer()
         app.signIn.send(SignInState.SignedIn)
 
-        compose.waitUntil(TIMEOUT) { app.signIns.signedIn.value.size == 1 && app.signIns.signedIn.value.single() !== before }
-        compose.waitUntil(TIMEOUT) { app.jellyscale.signOuts.isNotEmpty() }
-        assertEquals("Bearer credential-1", app.jellyscale.signOuts.single().authorization)
+        compose.waitForCard("The Quiet Coast")
+        assertEquals(2, app.signIns.signedIn.value.size)
+        assertTrue(before in app.signIns.signedIn.value)
+        assertTrue(app.jellyscale.signOuts.isEmpty())
     }
 
     // From Home: Up to the tabs, Right to the account button, Select, then Down to Account and Select.
@@ -269,12 +264,11 @@ internal class SignOutApp : Application(), SignInOwner, LibraryOwner {
         dispatcher = jellyscale
         start(InetAddress.getByName("127.0.0.1"), 0)
     }
-    val signIns = SignIns()
+    override val signIns = SignIns()
     val address = (ServerAddress.parse("http://127.0.0.1:${server.port}/") as ParsedAddress.NeedsWarning).address
     val shownAddress get() = shownAddress(address)
 
     override val signIn = ScriptedSignIn()
-    override val startsSignedIn = true
     override val account = Account(signIns) { PlaybackSettings.of(this).forgetPersonChoices() }
     override val library = CatalogLibrary(Catalog(SignedInCall(signIns)), Plays.Nothing)
 

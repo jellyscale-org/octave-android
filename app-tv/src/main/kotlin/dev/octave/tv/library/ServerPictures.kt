@@ -47,7 +47,7 @@ internal class ServerPictures(private val signIns: SignIns) : PictureSource {
     private var held: HeldClient? = null
 
     override val server: String
-        get() = signIns.signedIn.value.lastOrNull()?.server?.url?.toString().orEmpty()
+        get() = signIns.active.value?.server?.url?.toString().orEmpty()
 
     // A picture's name is its path, as the server gave it.
     override suspend fun fetch(name: String): Fetched = suspendCancellableCoroutine { waiting ->
@@ -56,7 +56,7 @@ internal class ServerPictures(private val signIns: SignIns) : PictureSource {
 
     // Started under the lock a former client is released under, so no picture is asked of a server once it is left.
     private fun started(name: String, waiting: CancellableContinuation<Fetched>): Boolean = synchronized(this) {
-        val current = clientFor(signIns.signedIn.value.lastOrNull()) ?: return false
+        val current = clientFor(signIns.active.value) ?: return false
         val address = pictureAddress(name, current.signedIn.server.url)?.toHttpUrlOrNull() ?: return false
         current.client.newCall(Request.Builder().url(address).build()).answerTo(waiting)
         return true
