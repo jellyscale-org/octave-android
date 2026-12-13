@@ -604,10 +604,10 @@
       "where": "The play button's disc and the ring's place"
     },
     {
-      "kind": "non-text",
+      "kind": "info",
       "foreground": "sys.color.place.track",
       "background": "sys.color.surface.control",
-      "where": "The play button's ring, the rest of the title"
+      "where": "The play button's ring, the rest of the title: it shows the length only, and the rose place carries the meaning"
     },
     {
       "kind": "info",

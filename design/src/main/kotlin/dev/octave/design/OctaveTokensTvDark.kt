@@ -26,7 +26,7 @@ object OctaveTokensTvDark : TvDarkTokens {
   override val compFieldRule = "#77726b"
   override val compFieldRuleError = "#fe8c80"
   override val compProgressFill = "#f29ac0"
-  override val compProgressTrack = "#837e76"
+  override val compProgressTrack = "#74706a"
   override val compRowFillCurrent = "#242424"
   override val compRowFillFocus = "#f29ac0"
   override val compRowTextFocus = "#2b0e1b"
@@ -591,7 +591,7 @@ object OctaveTokensTvDark : TvDarkTokens {
   override val sysColorLineStrong = "#77726b"
   override val sysColorLineSubtle = "#34322f"
   override val sysColorPlaceFill = "#f29ac0"
-  override val sysColorPlaceTrack = "#837e76"
+  override val sysColorPlaceTrack = "#74706a"
   override val sysColorPlayMarkDisc = "#000000"
   override val sysColorPlayMarkDiscAlpha = 0.72
   override val sysColorPlayMarkSymbol = "#ffffff"
