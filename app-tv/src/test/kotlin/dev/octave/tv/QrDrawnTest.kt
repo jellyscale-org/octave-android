@@ -33,7 +33,7 @@ class QrDrawnTest {
     @Test
     fun theDrawnCodeReadsAsTheLink() {
         val modules = qrModules(LINK) ?: error("the link encodes")
-        compose.setContent { QrCode(modules, "QR code", 152.dp) }
+        compose.setContent { QrCode(modules, "QR code", 199.dp) }
 
         val drawn = compose.onNode(hasContentDescription("QR code")).captureToImage().asAndroidBitmap()
         val pixels = IntArray(drawn.width * drawn.height)

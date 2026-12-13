@@ -400,28 +400,6 @@ class SignInTest {
         assertEquals("Try again", compose.focusedName())
     }
 
-    // Home arriving is the confirmation: no screen says the TV is signed in on the way.
-    @Test
-    fun approvedOpensHomeStraightAway() {
-        showCode()
-
-        compose.mainClock.autoAdvance = false
-        server.send(SignInState.SignedIn)
-        // Short of the second after which the code screen would say so, while the address is kept off the main
-        // thread.
-        var saidSignedIn = false
-        compose.waitUntil(5_000) {
-            compose.mainClock.advanceTimeByFrame()
-            val said = compose.onAllNodes(hasText("signed in", substring = true, ignoreCase = true)).fetchSemanticsNodes()
-            saidSignedIn = saidSignedIn || said.isNotEmpty()
-            compose.onAllNodes(hasText("Continue watching")).fetchSemanticsNodes().isNotEmpty()
-        }
-        compose.mainClock.autoAdvance = true
-
-        assertFalse("a screen said the TV is signed in", saidSignedIn)
-        compose.onNode(hasText("Continue watching")).assertIsDisplayed()
-    }
-
     // Two buttons side by side: Right and Left move between them, and Up and Down go nowhere.
     private fun assertSideBySide(first: String, second: String) {
         listOf(KEYCODE_DPAD_UP, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_LEFT).forEach { key ->

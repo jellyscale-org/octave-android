@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
+import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -18,6 +19,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ExternalResource
@@ -25,8 +27,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-
-private val systemStore = RememberedServer.opening
 
 // A store whose writes wait until the test lets them through, so keeping the address takes as long as it says.
 private class HeldStore : DataStore<Preferences> {
@@ -40,23 +40,26 @@ private class HeldStore : DataStore<Preferences> {
     }
 }
 
-// When keeping the server's address holds up the move to Home for over a second, the code screen says the TV is
-// signed in, in its sentence's place, with nothing to press; Home follows once the address is kept.
+// An approved code opens Home straight away; only a move held up for over a second says so on the code screen, in its
+// sentence's place, with nothing to press. Keeping the server's address is what the tests hold up.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P, application = SignInApp::class)
-class SlowSignedInTest {
+class ApprovedTest {
     private val store = HeldStore()
 
     // Opened before Octave is, so the sign-in keeps its address in this store.
     @get:Rule(order = 0)
     val heldStore = object : ExternalResource() {
+        private var opening = RememberedServer.opening
+
         override fun before() {
+            opening = RememberedServer.opening
             RememberedServer.opening = { RememberedServer(store) }
         }
 
         override fun after() {
-            RememberedServer.opening = systemStore
+            RememberedServer.opening = opening
         }
     }
 
@@ -65,14 +68,31 @@ class SlowSignedInTest {
 
     private val server get() = ApplicationProvider.getApplicationContext<SignInApp>().signIn
 
+    // Home arriving is the confirmation: no screen says the TV is signed in on the way.
+    @Test
+    fun approvedOpensHomeStraightAway() {
+        store.release.complete(Unit)
+        showCode()
+
+        compose.mainClock.autoAdvance = false
+        server.send(SignInState.SignedIn)
+        var saidSignedIn = false
+        compose.waitUntil(5_000) {
+            compose.mainClock.advanceTimeByFrame()
+            val said = compose.onAllNodes(hasText("signed in", substring = true, ignoreCase = true)).fetchSemanticsNodes()
+            saidSignedIn = saidSignedIn || said.isNotEmpty()
+            compose.onAllNodes(hasText(HOME)).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.mainClock.autoAdvance = true
+
+        assertFalse("a screen said the TV is signed in", saidSignedIn)
+        compose.onNode(hasText(HOME)).assertIsDisplayed()
+    }
+
+    // Presses while it says so go nowhere: Back stays, and Select doesn't reach Home once it opens.
     @Test
     fun aSlowMoveToHomeSaysSignedIn() {
-        compose.openWithRemote(compose.activityRule.scenario)
-        compose.typeAddress("media.example.com")
-        compose.press(KEYCODE_DPAD_DOWN)
-        compose.press(KEYCODE_DPAD_CENTER)
-        server.send(waiting())
-        compose.waitForIdle()
+        showCode()
 
         server.send(SignInState.SignedIn)
         compose.mainClock.advanceTimeBy(1_100)
@@ -85,8 +105,26 @@ class SlowSignedInTest {
         }
         compose.press(KEYCODE_BACK)
         assertFalse(compose.activity.isFinishing)
+        compose.onNode(hasText("Signed in")).assertIsDisplayed()
+        compose.press(KEYCODE_DPAD_CENTER)
 
         store.release.complete(Unit)
-        compose.waitForText("Continue watching")
+        compose.waitForText(HOME)
+        compose.waitForIdle()
+        compose.onNode(hasText(HOME)).assertIsDisplayed()
+        val opening = compose.focusedName()
+        compose.press(KEYCODE_DPAD_RIGHT)
+        assertNotEquals(opening, compose.focusedName())
+    }
+
+    private fun showCode() {
+        compose.openWithRemote(compose.activityRule.scenario)
+        compose.typeAddress("media.example.com")
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        server.send(waiting())
+        compose.waitForIdle()
     }
 }
+
+private const val HOME = "Continue watching"
