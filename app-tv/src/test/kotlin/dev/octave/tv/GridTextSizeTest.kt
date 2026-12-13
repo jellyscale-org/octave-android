@@ -43,12 +43,12 @@ class GridTextSizeTest(private val textScale: Float) {
     fun everyControlAboveTheGridIsReachedWhole() {
         compose.press(KEYCODE_DPAD_UP)
         assertFocusedWhole("Sort: Title, A to Z")
-        // Sort is the line's one stop: Right and Left stay on it.
+        // Sort is the line's one stop: Right and Up stay on it, and Left reaches the rail.
         compose.press(KEYCODE_DPAD_RIGHT)
         assertFocusedWhole("Sort: Title, A to Z")
-        compose.press(KEYCODE_DPAD_LEFT)
-        assertFocusedWhole("Sort: Title, A to Z")
         compose.press(KEYCODE_DPAD_UP)
+        assertFocusedWhole("Sort: Title, A to Z")
+        compose.press(KEYCODE_DPAD_LEFT)
         compose.assertFocused("Films")
     }
 

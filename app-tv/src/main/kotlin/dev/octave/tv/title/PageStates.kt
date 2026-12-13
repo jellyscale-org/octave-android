@@ -14,6 +14,7 @@ import dev.octave.tv.buttonFor
 import dev.octave.tv.reasonBody
 import dev.octave.tv.reasonHeading
 import dev.octave.tv.ui.theme.tvDp
+import dev.octave.tv.CONTENT_START
 import dev.octave.design.OctaveTokensTvDark as Tokens
 
 // The picture's place while a page loads, as wide as a film page's picture.
@@ -21,7 +22,12 @@ private const val PICTURE_WIDTH = 1024
 
 private val pageInsets = Modifier
     .fillMaxSize()
-    .padding(horizontal = Tokens.sysSpaceInsetX.tvDp, vertical = Tokens.sysSpaceInsetY.tvDp)
+    .padding(
+        start = CONTENT_START.tvDp,
+        end = Tokens.sysSpaceInsetX.tvDp,
+        top = Tokens.sysSpaceInsetY.tvDp,
+        bottom = Tokens.sysSpaceInsetY.tvDp,
+    )
 
 // Loading: the title from the card at once, then the picture's place in the placeholder tone.
 @Composable

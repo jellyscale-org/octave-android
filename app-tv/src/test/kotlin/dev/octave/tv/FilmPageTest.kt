@@ -100,7 +100,10 @@ class FilmPageTest {
         assertEquals("More", compose.focusedName())
         compose.press(KEYCODE_DPAD_DOWN)
         assertEquals(RESUME, compose.focusedName())
+        // Left from Resume reaches the rail, on the screen the page was opened from; Right returns.
         compose.press(KEYCODE_DPAD_LEFT)
+        assertEquals("Films", compose.focusedName())
+        compose.press(KEYCODE_DPAD_RIGHT)
         assertEquals(RESUME, compose.focusedName())
         compose.press(KEYCODE_DPAD_RIGHT)
         assertEquals("Watched", compose.focusedName())
@@ -130,7 +133,12 @@ class FilmPageTest {
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_DOWN)
         assertEquals(ROWS.last(), compose.focusedName())
-        repeat(ROWS.size) { compose.press(KEYCODE_DPAD_LEFT) }
+        repeat(ROWS.size - 1) { compose.press(KEYCODE_DPAD_LEFT) }
+        assertEquals(ROWS.first(), compose.focusedName())
+        // Left from the first choice reaches the rail, and Right returns to it.
+        compose.press(KEYCODE_DPAD_LEFT)
+        assertEquals("Films", compose.focusedName())
+        compose.press(KEYCODE_DPAD_RIGHT)
         assertEquals(ROWS.first(), compose.focusedName())
         compose.press(KEYCODE_DPAD_UP)
         assertEquals(RESUME, compose.focusedName())

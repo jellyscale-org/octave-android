@@ -65,9 +65,7 @@ class ReducedMotionQuickPressTest(textScale: Float) : HomeQuickPresses(textScale
         repeat(40) { burst ->
             val pressed = mutableListOf<Int>()
             repeat(random.nextInt(2, 6)) {
-                var key = keys.random(random)
-                // Up from the lead would leave Home for the top bar.
-                if (key == KEYCODE_DPAD_UP && expected.onLead) key = KEYCODE_DPAD_DOWN
+                val key = keys.random(random)
                 pressed += key
                 expected.press(key)
             }

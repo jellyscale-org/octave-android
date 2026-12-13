@@ -129,7 +129,7 @@ internal fun GridScreen(grid: GridState, onOpen: (id: String, name: String) -> U
                         verticalArrangement = Arrangement.spacedBy(fit.roomAbove),
                     ) {
                         if (controlsInList) {
-                            item { FilterLine(grid, Modifier.padding(start = Tokens.sysSpaceInsetX.tvDp)) }
+                            item { FilterLine(grid) }
                         }
                         gridRows(grid, { rows }, columns, fit.layout, list, controlItems, scroller, fit.posterWidth, onOpen)
                         // Room for the last row to scroll up to where every focused row sits.

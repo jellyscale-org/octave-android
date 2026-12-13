@@ -85,8 +85,8 @@ class HomeShowOnScreenTest(textScale: Float) : HomeQuickPresses(textScale) {
         // Long enough for any glide to have finished.
         private const val FRAMES = 30
 
-        // The safe area's width: a page is at least that.
-        private const val PAGE = 1920f - 2 * 96
+        // The content's width, from beside the rail to the safe area's end: a page is at least that.
+        private const val PAGE = 1920f - CONTENT_START - 96
 
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "text at {0}")

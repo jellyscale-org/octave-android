@@ -16,8 +16,6 @@ internal object SampleLibrary : Library {
 
     override val plays = Plays.TestFilm
 
-    override val accountInitial = SampleHomeData.ACCOUNT_INITIAL
-
     override fun home(): Loaded<List<SampleRow>> = Loaded.Ready(SampleHomeData.rows)
 
     override fun films(): Loaded<List<SampleTitle>> = Loaded.Ready(SampleGridData.films)

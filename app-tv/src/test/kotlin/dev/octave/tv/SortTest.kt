@@ -140,10 +140,10 @@ class SortTest {
         compose.press(KEYCODE_DPAD_CENTER)
         compose.assertFocused("Sort: Newest added")
 
-        // Back returns to the row and to the top bar, then on to Shows, whose own order is unchanged.
+        // Back returns to the row and to the rail, then on to Shows, whose own order is unchanged.
         compose.press(KEYCODE_BACK)
         compose.press(KEYCODE_BACK)
-        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
 
         compose.onNode(hasText("27 shows")).assertIsDisplayed()

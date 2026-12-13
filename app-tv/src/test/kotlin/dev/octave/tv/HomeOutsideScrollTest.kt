@@ -40,8 +40,11 @@ class HomeOutsideScrollTest(textScale: Float) : HomeQuickPresses(textScale) {
     fun leftOnTheFirstCardAfterTheRowIsScrolledAway() {
         slow(KEYCODE_DPAD_DOWN)
         scrollFocusedRowBy(FAR)
-        slow(KEYCODE_DPAD_LEFT)
+        // The first Left brings the card back in sight; the next reaches the rail.
+        compose.press(KEYCODE_DPAD_LEFT)
         assertSettled("Left on the first card after the row was scrolled away")
+        slow(KEYCODE_DPAD_LEFT)
+        assertSettled("Left again")
     }
 
     // As a screen reader's scroll action does.

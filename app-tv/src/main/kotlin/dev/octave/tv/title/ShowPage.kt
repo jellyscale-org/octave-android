@@ -15,16 +15,17 @@ private const val MENU_WIDTH = 616
 // A show's page: the stage, the seasons and their episodes. An episode's page opens
 // over it.
 @Composable
-internal fun ShowPage(state: ShowPageState) {
+internal fun ShowPage(state: ShowPageState, rail: @Composable () -> Unit) {
     EpisodePageFocus(state)
     val episodePage = state.episodePage
     if (episodePage != null) {
-        FilmPage(episodePage)
+        FilmPage(episodePage, rail)
         return
     }
     val largest = LocalDensity.current.fontScale >= LARGEST_TEXT
     SideEffect { state.noteBlockShown = largest }
     ShowStage(state)
+    rail()
     ChoiceMenuLayer(state.menus, MENU_WIDTH) { choiceValues(state.source, it.kind) }
     NoteSheet(state)
     EpisodeMenuSheet(state)

@@ -25,6 +25,7 @@ import dev.octave.tv.ui.theme.cornerShape
 import dev.octave.tv.ui.theme.isLargeText
 import dev.octave.tv.ui.theme.tvDp
 import kotlinx.coroutines.delay
+import dev.octave.tv.CONTENT_START
 import dev.octave.design.OctaveTokensTvDark as Tokens
 
 private val TOAST_PADDING_X = 24.tvDp
@@ -63,7 +64,12 @@ internal fun ToastLayer(toast: PageToast, aboveRow: Boolean = false) {
     Box(
         Modifier
             .fillMaxSize()
-            .padding(horizontal = Tokens.sysSpaceInsetX.tvDp, vertical = Tokens.sysSpaceInsetY.tvDp),
+            .padding(
+                start = CONTENT_START.tvDp,
+                end = Tokens.sysSpaceInsetX.tvDp,
+                top = Tokens.sysSpaceInsetY.tvDp,
+                bottom = Tokens.sysSpaceInsetY.tvDp,
+            ),
         contentAlignment = toastPlace(aboveRow, isLargeText()),
     ) {
         OctaveText(

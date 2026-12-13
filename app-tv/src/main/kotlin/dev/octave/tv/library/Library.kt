@@ -55,9 +55,6 @@ internal interface Library {
 
     val plays: Plays
 
-    // The initial on the account button; none where the account has no name, as a server's has none yet.
-    val accountInitial: String?
-
     fun home(): Loaded<List<SampleRow>>
 
     // Newest added first, as the grids expect.

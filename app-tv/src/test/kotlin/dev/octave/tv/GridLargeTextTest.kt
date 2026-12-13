@@ -86,6 +86,8 @@ class GridLargeTextTest {
         compose.press(KEYCODE_DPAD_UP)
         compose.assertFocused("Sort: Title, A to Z")
         compose.press(KEYCODE_DPAD_UP)
+        compose.assertFocused("Sort: Title, A to Z")
+        compose.press(KEYCODE_DPAD_LEFT)
         compose.assertFocused("Films")
     }
 

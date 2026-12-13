@@ -142,7 +142,7 @@ class ServerRefusalTest {
     }
 }
 
-// A library with nothing in it yet says so, with nothing to press; focus rests on the tab.
+// A library with nothing in it yet says so, with nothing to press; focus rests on the rail.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P, application = EmptyApp::class)

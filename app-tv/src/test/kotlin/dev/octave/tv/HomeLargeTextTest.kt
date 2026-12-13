@@ -58,7 +58,7 @@ class HomeLargeTextTest {
         compose.onNode(hasText("1 of 5")).assertIsDisplayed()
     }
 
-    // The lead's words grow upward, then start under the top bar with the stage growing to hold them, the whole note
+    // The lead's words grow upward, then start under the band with the stage growing to hold them, the whole note
     // with them: Resume and the title stay whole on the first screen. A note as long as the sample's grows the lead
     // past the safe area's room, so its controls are held to the screen.
     @Test
@@ -69,8 +69,8 @@ class HomeLargeTextTest {
         assertTrue("Resume is at $resume", resume.bottom <= SCREEN_FOOT && resume.top >= 0f)
         compose.onNode(hasText("Saltmarsh Radio") and isHeading()).assertIsDisplayed()
         val title = compose.onNode(hasText("Saltmarsh Radio") and isHeading()).fetchSemanticsNode().boundsInRoot
-        val tab = compose.card("Home").fetchSemanticsNode().boundsInRoot
-        assertTrue("the title at $title runs under the top bar at $tab", title.top >= tab.bottom)
+        val rail = compose.card("Home").fetchSemanticsNode().boundsInRoot
+        assertTrue("the title at $title runs into the rail at $rail", title.left > rail.right && title.top >= PAGE_SAFE_TOP)
     }
 
     @Test

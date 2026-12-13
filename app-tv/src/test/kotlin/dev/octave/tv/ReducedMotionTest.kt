@@ -16,7 +16,7 @@ import kotlin.math.abs
 
 private const val CARDS = 40
 private const val POSTER_STRIDE = 230
-private const val LARGE_STRIDE = 1760
+private const val LARGE_STRIDE = 1736
 private const val GUTTER = 32
 
 // The ring's top and bottom, each as wide as the ring reaches past the picture: 2 x 4 px x 8 px.

@@ -39,38 +39,60 @@ private val ROWS = listOf(
 // The lead's Resume and Details, above the rows.
 private const val LEAD = -1
 
-// Where a viewer expects focus on Home: the lead's buttons, then the rows, each keeping its own place.
+// The rail's buttons from the top; Home is current.
+private val RAIL = listOf("Home", "Films", "Shows", "Account")
+
+// Where a viewer expects focus on Home: the lead's buttons, then the rows, each keeping its own place; or the rail,
+// reached by Left from the lead's Resume or a row's first card, and left by Right for where focus was.
 internal class ExpectedHome {
     var row = LEAD
     private var onDetails = false
-    private var onTopBar = false
+    private var railButton: Int? = null
     private val places = IntArray(ROWS.size)
 
-    val onLead get() = row == LEAD
+    val onLead get() = row == LEAD && railButton == null
+    val onRail get() = railButton != null
 
-    // The focused card's title, or the lead's button's name.
+    // The focused card's title, the lead's button's name, or the rail's button's name.
     val card: String
         get() {
+            railButton?.let { return RAIL[it] }
             if (row != LEAD) return ROWS[row][places[row]]
             return if (onDetails) "Details" else "Resume"
         }
 
     fun press(key: Int) {
+        val onRail = railButton
+        if (onRail != null) return pressOnRail(onRail, key)
         when (key) {
             KEYCODE_DPAD_LEFT -> sideways(-1)
             KEYCODE_DPAD_RIGHT -> sideways(1)
             KEYCODE_DPAD_UP -> up()
             KEYCODE_DPAD_DOWN -> down()
-            // Back goes to the top bar, from which Down returns to Resume.
+            // Back goes to the rail, on Home's button, from which Right returns to Resume.
             KEYCODE_BACK -> {
-                onTopBar = true
+                railButton = 0
                 row = LEAD
                 onDetails = false
             }
         }
     }
 
+    // Up and Down along the rail, stopping at its ends; Right back to where focus was.
+    private fun pressOnRail(button: Int, key: Int) {
+        when (key) {
+            KEYCODE_DPAD_UP -> railButton = (button - 1).coerceAtLeast(0)
+            KEYCODE_DPAD_DOWN -> railButton = (button + 1).coerceAtMost(RAIL.lastIndex)
+            KEYCODE_DPAD_RIGHT -> railButton = null
+        }
+    }
+
     private fun sideways(step: Int) {
+        val first = if (row == LEAD) !onDetails else places[row] == 0
+        if (step < 0 && first) {
+            railButton = 0
+            return
+        }
         if (row == LEAD) {
             onDetails = step > 0
             return
@@ -78,19 +100,14 @@ internal class ExpectedHome {
         places[row] = (places[row] + step).coerceIn(0, ROWS[row].lastIndex)
     }
 
-    // Up from the first row lands on Resume. Up from the lead would leave for the top bar, which no test presses.
+    // Up from the first row lands on Resume; Up from the lead does nothing.
     private fun up() {
+        if (row == LEAD) return
         onDetails = false
-        row = (row - 1).coerceAtLeast(LEAD)
+        row -= 1
     }
 
     private fun down() {
-        if (onTopBar) {
-            onTopBar = false
-            row = LEAD
-            onDetails = false
-            return
-        }
         row = (row + 1).coerceAtMost(ROWS.lastIndex)
     }
 }
@@ -143,6 +160,7 @@ abstract class HomeQuickPresses(private val textScale: Float) {
     protected fun assertSettled(where: String) {
         compose.waitForIdle()
         compose.assertFocused(expected.card)
+        if (expected.onRail) return
         val bounds = compose.focusedBounds()
         if (expected.onLead) {
             // At 200% the lead's whole note makes it taller than the safe area's room; its controls are held to the
@@ -159,9 +177,9 @@ abstract class HomeQuickPresses(private val textScale: Float) {
 
     private fun isLarge() = textScale >= 1.3f
 
-    // A card's whole width: one large card fills the safe area.
+    // A card's whole width: one large card fills the content's room, from beside the rail to the safe area's end.
     private fun fullWidth(): Int {
-        if (isLarge()) return SAFE_RIGHT - SAFE_SIDE
+        if (isLarge()) return SAFE_RIGHT - CONTENT_START
         if (expected.row == 0) return WIDE_CARD
         return POSTER_CARD
     }

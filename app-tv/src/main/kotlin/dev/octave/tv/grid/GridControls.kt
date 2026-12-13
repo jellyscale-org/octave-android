@@ -41,6 +41,8 @@ import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import dev.octave.tv.LocalRailEntry
+import androidx.compose.ui.focus.FocusRequester
 import dev.octave.tv.sharedWords
 import dev.octave.tv.title.stage.wordsMark
 import dev.octave.tv.ui.theme.OctaveColors
@@ -48,6 +50,7 @@ import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
 import dev.octave.tv.ui.theme.focusRing
 import dev.octave.tv.ui.theme.tvDp
+import dev.octave.tv.CONTENT_START
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 
@@ -62,7 +65,7 @@ internal fun FilterLine(grid: GridState, modifier: Modifier = Modifier) {
     Row(
         modifier
             .fillMaxWidth()
-            .padding(start = Tokens.sysSpaceInsetX.tvDp),
+            .padding(start = CONTENT_START.tvDp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         SortPill(grid)
@@ -82,6 +85,7 @@ internal fun FilterLine(grid: GridState, modifier: Modifier = Modifier) {
 @Composable
 private fun SortPill(grid: GridState) {
     var focused by remember { mutableStateOf(false) }
+    val railEntry = LocalRailEntry.current
     val order = stringResource(grid.sort.words)
     val name = sharedWords(SharedR.string.sort_current, "order" to order)
     val colors = OctaveColors
@@ -99,7 +103,7 @@ private fun SortPill(grid: GridState) {
                 focused = it.isFocused
                 if (it.isFocused) grid.focused(Spot.SortButton)
             }
-            .onPreviewKeyEvent { sortKey(it, grid) }
+            .onPreviewKeyEvent { sortKey(it, grid, railEntry) }
             .semantics {
                 contentDescription = name
                 // A menu button: it says it opens a list, and whether that list is open.
@@ -121,13 +125,14 @@ private fun SortPill(grid: GridState) {
     }
 }
 
-// Sort is the line's only stop: Right and Left stay on it, Down returns to the card left, and Up leaves the line for
-// the top bar.
-private fun sortKey(event: KeyEvent, grid: GridState): Boolean {
+// Sort is the line's only stop: Right and Up stay on it, Down returns to the card left, and Left leaves the line for
+// the rail.
+private fun sortKey(event: KeyEvent, grid: GridState, railEntry: FocusRequester?): Boolean {
     if (event.type != KeyEventType.KeyDown) return false
     when (event.key) {
-        Key.DirectionLeft, Key.DirectionRight -> Unit
+        Key.DirectionUp, Key.DirectionRight -> Unit
         Key.DirectionDown -> grid.focusCard(grid.place)
+        Key.DirectionLeft -> railEntry?.requestFocus()
         else -> return false
     }
     return true

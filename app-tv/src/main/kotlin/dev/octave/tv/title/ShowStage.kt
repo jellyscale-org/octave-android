@@ -61,6 +61,7 @@ import dev.octave.tv.ui.theme.tvDp
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
+import dev.octave.tv.CONTENT_START
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 
@@ -104,7 +105,7 @@ internal fun ShowStage(state: ShowPageState) {
                     state,
                     Modifier
                         .endingWithinTheScreen(STAGE_WORDS_END)
-                        .padding(start = Tokens.sysSpaceInsetX.tvDp)
+                        .padding(start = CONTENT_START.tvDp)
                         .placedOnCanvas { words = it }
                         .widthIn(max = place.words.tvDp),
                 )
@@ -114,7 +115,7 @@ internal fun ShowStage(state: ShowPageState) {
                 state,
                 Modifier
                     .endingAt(height - Tokens.sysSpaceL)
-                    .padding(start = Tokens.sysSpaceInsetX.tvDp)
+                    .padding(start = CONTENT_START.tvDp)
                     .placedOnCanvas { words = it }
                     .widthIn(max = place.words.tvDp)
                     .onSizeChanged { wordsHeight = (it.height / unit).roundToInt() },
@@ -141,11 +142,11 @@ private fun ShowPickedUp(state: ShowPageState) {
             ) {
                 StageTitle(
                     state.page.show.title,
-                    Modifier.padding(start = Tokens.sysSpaceInsetX.tvDp).endsOnBaseline(),
+                    Modifier.padding(start = CONTENT_START.tvDp).endsOnBaseline(),
                 )
                 SeasonTabs(
                     state,
-                    Modifier.padding(start = Tokens.sysSpaceInsetX.tvDp).capLineBelow(step, OctaveType.label),
+                    Modifier.padding(start = CONTENT_START.tvDp).capLineBelow(step, OctaveType.label),
                 )
                 EpisodeCards(state, Modifier.padding(top = step))
             }
@@ -351,7 +352,7 @@ private fun Episodes(state: ShowPageState, stageHeight: Int, onFoot: (Int) -> Un
         SeasonTabs(
             state,
             Modifier
-                .padding(start = Tokens.sysSpaceInsetX.tvDp)
+                .padding(start = CONTENT_START.tvDp)
                 .capLineBelow((UNDER_STAGE_CAP_LINE - STAGE_HEIGHT).tvDp, OctaveType.label),
         )
         if (LocalDensity.current.fontScale > 1f) {
@@ -376,7 +377,7 @@ private fun EpisodePeek(state: ShowPageState, modifier: Modifier) {
     Row(
         modifier
             .fillMaxWidth()
-            .padding(start = Tokens.sysSpaceInsetX.tvDp)
+            .padding(start = CONTENT_START.tvDp)
             .clearAndSetSemantics {},
         horizontalArrangement = Arrangement.spacedBy(Tokens.sysSpaceGutter.tvDp),
     ) {

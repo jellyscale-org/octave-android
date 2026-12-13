@@ -28,43 +28,43 @@ internal fun OpenGateOnReturn(cover: Any?) {
 // Once Settings has closed, the screen it was opened from takes its opening focus as it is drawn again; the account
 // button takes it back, by the frame after, and the presses that waited go on to it.
 @Composable
-internal fun BackOnTheAccountButton(closed: Boolean, topBar: TopBarState, done: () -> Unit) {
+internal fun BackOnTheAccountButton(closed: Boolean, rail: RailState, done: () -> Unit) {
     val openGate = rememberOpenGate()
     LaunchedEffect(closed) {
         if (!closed) return@LaunchedEffect
         withFrameNanos {}
         withFrameNanos {}
-        topBar.focus(null)
+        rail.focus(null)
         done()
         openGate()
     }
 }
 
-// Back goes to the top bar; with focus already there it is the system's, and leaves Octave, unless `leavesTopBar`
-// takes it. Where focus is gets read when Back is pressed: a handler switched on and off by recomposition is a frame
-// late for a quick key pair. `stays` answers whether the screen kept Back for itself. Back waits behind presses the
-// gate holds.
+// Back goes to the rail; with focus already there it is the system's, and leaves Octave, unless `leavesRail` takes
+// it. Where focus is gets read when Back is pressed: a handler switched on and off by recomposition is a frame late
+// for a quick key pair. `stays` answers whether the screen kept Back for itself. Back waits behind presses the gate
+// holds.
 @Composable
-internal fun BackToTopBar(
+internal fun BackToRail(
     gate: KeyGate,
-    topBar: TopBarState,
+    rail: RailState,
     stays: () -> Boolean,
-    leavesTopBar: () -> Boolean,
-    goToTopBar: () -> Unit,
+    leavesRail: () -> Boolean,
+    goToRail: () -> Unit,
 ) {
     val dispatcher = checkNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
     val latestStays by rememberUpdatedState(stays)
-    val latestLeavesTopBar by rememberUpdatedState(leavesTopBar)
-    val latestGoToTopBar by rememberUpdatedState(goToTopBar)
-    DisposableEffect(dispatcher, topBar) {
+    val latestLeavesRail by rememberUpdatedState(leavesRail)
+    val latestGoToRail by rememberUpdatedState(goToRail)
+    DisposableEffect(dispatcher, rail) {
         val callback = object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (gate.holdsBack(::handleOnBackPressed)) return
-                if (!topBar.hasFocus) {
-                    if (!latestStays()) latestGoToTopBar()
+                if (!rail.hasFocus) {
+                    if (!latestStays()) latestGoToRail()
                     return
                 }
-                if (latestLeavesTopBar()) return
+                if (latestLeavesRail()) return
                 // Stand aside and let the same Back through.
                 isEnabled = false
                 dispatcher.onBackPressed()

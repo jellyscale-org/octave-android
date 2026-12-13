@@ -86,7 +86,7 @@ private fun ShrinkPicturesToFit(list: LazyListState, row: RowState, isFocusedRow
     }
 }
 
-// Home: the top bar on its band and the lead under it, then the rows. The screen takes the lead's color.
+// Home: the lead under its band, then the rows. The screen takes the lead's color.
 @Composable
 internal fun HomeScreen(
     home: HomeState,
@@ -171,7 +171,7 @@ private fun HomeList(
     CompositionLocalProvider(LocalBringIntoViewSpec provides NoChasing) {
         LazyColumn(state = home.list, modifier = Modifier.fillMaxSize()) {
             item {
-                // Down from the top bar reaches Resume, drawn or not.
+                // Right from the rail reaches Resume, drawn or not.
                 KeepComposed()
                 HomeHead(home, onOpen, onPlay)
             }

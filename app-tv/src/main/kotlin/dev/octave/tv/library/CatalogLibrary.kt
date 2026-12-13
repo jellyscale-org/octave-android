@@ -56,10 +56,6 @@ internal class CatalogLibrary(
 ) : Library {
     override val atHand = false
 
-    // shortcut: jellyscale names no account yet, so the account button shows the account icon; an initial follows once
-    // the server gives a name.
-    override val accountInitial: String? = null
-
     // Continue watching, then Recently added: the newest films, then the newest shows.
     // shortcut: the lists don't say when each title was added, so films and shows can't share one order, and the row
     // says no order; merge them once the server gives one.

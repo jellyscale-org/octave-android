@@ -24,11 +24,14 @@ import dev.octave.tv.sample.RowProblem
 import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
 import dev.octave.tv.ui.theme.tvDp
+import dev.octave.tv.CONTENT_START
+import dev.octave.tv.LocalRailEntry
+import dev.octave.tv.leaveForRail
 import dev.octave.design.OctaveTokensTvDark as Tokens
 
 // A row the server couldn't give: its heading, then in its place the reason's words and one
 // button, as a list's message has: Try again asks once more; OK leaves the words to be read. Up and Down leave it for
-// the rows around it, and Left and Right go nowhere.
+// the rows around it, Right goes nowhere, and Left reaches the rail.
 @Composable
 internal fun FailedRow(
     state: RowState,
@@ -40,17 +43,18 @@ internal fun FailedRow(
     headingPlace: Modifier = Modifier,
 ) {
     val shown = Loaded.Problem(problem.reason, problem.action)
+    val railEntry = LocalRailEntry.current
     val button = buttonFor(shown)
     Column(
         modifier
             .fillMaxWidth()
-            .padding(horizontal = Tokens.sysSpaceInsetX.tvDp)
+            .padding(start = CONTENT_START.tvDp, end = Tokens.sysSpaceInsetX.tvDp)
             .onFocusChanged { if (it.hasFocus) onFocus() }
+            // Right goes nowhere; Left reaches the rail.
             .focusProperties {
                 onExit = {
-                    val sideways = requestedFocusDirection == FocusDirection.Left ||
-                        requestedFocusDirection == FocusDirection.Right
-                    if (sideways) cancelFocusChange()
+                    if (requestedFocusDirection == FocusDirection.Right) cancelFocusChange()
+                    if (requestedFocusDirection == FocusDirection.Left) leaveForRail(railEntry)
                 }
             }
             .focusGroup(),

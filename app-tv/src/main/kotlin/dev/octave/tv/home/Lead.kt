@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -77,10 +78,13 @@ import dev.octave.tv.ui.theme.isLargeText
 import dev.octave.tv.ui.theme.tokenColor
 import dev.octave.tv.ui.theme.tvDp
 import kotlin.math.roundToInt
+import dev.octave.tv.CONTENT_START
+import dev.octave.tv.LocalRailEntry
+import dev.octave.tv.leaveForRail
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 
-// The top bar's band, on the screen's wash, from the screen's top; it grows with the text.
+// The band above the lead, from the screen's top; it grows with the text.
 private const val BAND_HEIGHT = 144
 private const val BAND_GROWTH = 64
 
@@ -137,15 +141,14 @@ private fun leadGaps(): LeadGaps {
     )
 }
 
-// What sits above the rows: the top bar's band, which the top bar lies on and moves with, then the lead, or with
-// nothing to continue its message.
+// What sits above the rows: the band, then the lead, or with nothing to continue its message.
 @Composable
 internal fun HomeHead(home: HomeState, onOpen: (id: String, name: String) -> Unit, onPlay: (PlayAsk) -> Unit) {
     val lead = home.lead
     Box(Modifier.fillMaxWidth().onSizeChanged { home.headHeight = it.height }) {
         if (lead != null) LeadStage(home, lead, onOpen, onPlay)
         Column {
-            Box(Modifier.fillMaxWidth().height(bandHeight().tvDp).background(OctaveColors.wash))
+            Spacer(Modifier.height(bandHeight().tvDp))
             if (home.nothingToContinue) NothingToContinue()
         }
     }
@@ -191,7 +194,7 @@ private fun LeadStage(
                 largest = largest,
                 modifier = Modifier
                     .endingAt(height - foot)
-                    .padding(start = Tokens.sysSpaceInsetX.tvDp)
+                    .padding(start = CONTENT_START.tvDp)
                     .placedOnCanvas { words = it }
                     .onSizeChanged { wordsHeight = (it.height / unit).roundToInt() }
                     .widthIn(max = place.words.tvDp),
@@ -208,11 +211,11 @@ private class LeadPlace(val words: Int, val posterWidth: Int, val posterHeight: 
 // under half the height the stage has by design. Where the words' column wants more room than that leaves, the place
 // keeps its half and the column narrows.
 private fun leadPlace(full: Int, wanted: Int): LeadPlace {
-    val inset = Tokens.sysSpaceInsetX
-    val room = (STAGE_WIDTH - 2 * inset - wanted - POSTER_GAP) * 3 / 2
+    val across = STAGE_WIDTH - CONTENT_START - Tokens.sysSpaceInsetX
+    val room = (across - wanted - POSTER_GAP) * 3 / 2
     val tall = maxOf(minOf(full, room), full / 2)
     val posterWidth = tall * 2 / 3
-    val words = minOf(wanted, STAGE_WIDTH - 2 * inset - POSTER_GAP - posterWidth)
+    val words = minOf(wanted, across - POSTER_GAP - posterWidth)
     return LeadPlace(words, posterWidth, tall)
 }
 
@@ -279,6 +282,7 @@ private fun LeadActions(
     onPlay: (PlayAsk) -> Unit,
     modifier: Modifier,
 ) {
+    val railEntry = LocalRailEntry.current
     val progress = lead.progress
     val minutes = (lead.kind as? SampleKind.Film)?.minutes
     val now = currentMinute()
@@ -288,11 +292,10 @@ private fun LeadActions(
             .focusProperties {
                 // Up from the rows lands on Resume, whichever button is nearer.
                 onEnter = { if (requestedFocusDirection == FocusDirection.Up) home.resume.requestFocus() }
-                // Left and Right stop at the buttons' ends.
+                // Right stops at the buttons' end; Left from Resume reaches the rail.
                 onExit = {
-                    val sideways = requestedFocusDirection == FocusDirection.Left ||
-                        requestedFocusDirection == FocusDirection.Right
-                    if (sideways) cancelFocusChange()
+                    if (requestedFocusDirection == FocusDirection.Right) cancelFocusChange()
+                    if (requestedFocusDirection == FocusDirection.Left) leaveForRail(railEntry)
                 }
             }
             .focusGroup()
@@ -371,7 +374,7 @@ private fun leadRingPlaced(home: HomeState, isPlace: () -> Boolean) = Modifier.o
 @Composable
 private fun NothingToContinue() {
     val measure = Tokens.sysSizeNoteMeasure.tvDp
-    Column(Modifier.padding(start = Tokens.sysSpaceInsetX.tvDp)) {
+    Column(Modifier.padding(start = CONTENT_START.tvDp)) {
         OctaveText(
             stringResource(SharedR.string.empty_continue_title),
             OctaveType.heading,

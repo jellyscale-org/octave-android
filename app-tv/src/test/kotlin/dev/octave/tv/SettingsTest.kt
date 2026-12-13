@@ -178,7 +178,7 @@ class SettingsTest {
         compose.press(KEYCODE_DPAD_CENTER)
         assertEquals("$SKIP_STEP, 5 seconds", compose.focusedName())
         repeat(2) { compose.press(KEYCODE_BACK) }
-        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_RIGHT)
 
         // Films, Nine Winters North, Resume.
         compose.openNineWintersNorth()
@@ -191,7 +191,7 @@ class SettingsTest {
         compose.onNode(hasContentDescription("Back 5 seconds")).assertIsDisplayed()
     }
 
-    // Back steps out a level at a time; from the groups it closes the panel, on the account button, and Down goes
+    // Back steps out a level at a time; from the groups it closes the panel, on the account button, and Right goes
     // into Home again.
     @Test
     fun backStepsOutALevelAtATimeThenClosesOnTheAccountButton() {
@@ -208,7 +208,7 @@ class SettingsTest {
         assertEquals("Account", compose.focusedName())
         compose.onNode(hasText("Settings")).assertDoesNotExist()
 
-        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_RIGHT)
         assertTrue(compose.focusedName(), compose.focusedName().startsWith("Resume"))
     }
 
@@ -302,10 +302,10 @@ class SettingsTest {
 private fun AndroidComposeTestRule<*, *>.focusedScroll(): Float =
     onNode(isFocused()).fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
 
-// From Home's opening focus: Up, Right past Films, Shows and Search to the account button, Select.
+// From Home's opening focus: Left to the rail, down past Films and Shows to the account button, Select.
 internal fun AndroidComposeTestRule<*, MainActivity>.openSettings() {
-    press(KEYCODE_DPAD_UP)
-    repeat(4) { press(KEYCODE_DPAD_RIGHT) }
+    press(KEYCODE_DPAD_LEFT)
+    repeat(3) { press(KEYCODE_DPAD_DOWN) }
     assertEquals("Account", focusedName())
     press(KEYCODE_DPAD_CENTER)
 }

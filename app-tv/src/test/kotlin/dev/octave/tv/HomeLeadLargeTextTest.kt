@@ -54,8 +54,8 @@ class HomeLeadLargeTextTest(private val textScale: Float) {
             bounds.left >= PAGE_SAFE_LEFT && bounds.right <= PAGE_SAFE_RIGHT && bounds.bottom <= SAFE_FOOT,
         )
         val title = compose.onNode(hasText("Saltmarsh Radio") and isHeading()).fetchSemanticsNode().boundsInRoot
-        val tab = compose.card("Home").fetchSemanticsNode().boundsInRoot
-        assertTrue("the title at $title runs under the top bar at $tab", title.top >= tab.bottom)
+        val rail = compose.card("Home").fetchSemanticsNode().boundsInRoot
+        assertTrue("the title at $title runs into the rail at $rail", title.left > rail.right && title.top >= PAGE_SAFE_TOP)
     }
 
     // Resume, Details and the first row are reached in turn, each whole, and Up comes back. From 130% to under 200%
@@ -76,8 +76,10 @@ class HomeLeadLargeTextTest(private val textScale: Float) {
         compose.press(KEYCODE_DPAD_UP)
         compose.assertFocused(RESUME)
 
-        // Up again reaches the top bar's current tab, above the lead.
+        // Up again does nothing; Left reaches the rail's current button.
         compose.press(KEYCODE_DPAD_UP)
+        compose.assertFocused(RESUME)
+        compose.press(KEYCODE_DPAD_LEFT)
         compose.assertFocused("Home")
     }
 

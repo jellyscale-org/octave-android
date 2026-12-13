@@ -112,7 +112,10 @@ class GridNavigationTest {
     fun fiveToARowAndFocusNeverWraps() {
         compose.openFilms()
 
+        // Left from the first column reaches the rail, and Right returns.
         compose.press(KEYCODE_DPAD_LEFT)
+        compose.assertFocused("Films")
+        compose.press(KEYCODE_DPAD_RIGHT)
         compose.assertFocused("Bumper Cars")
         repeat(4) { compose.press(KEYCODE_DPAD_RIGHT) }
         compose.assertFocused("The Glass Sea")
@@ -226,20 +229,23 @@ class GridNavigationTest {
         compose.card(ROW_THREE_START).assertIsDisplayed()
     }
 
-    // Up from the grid reaches the filter line, then the screen's own tab. Down from the tab returns to what had
-    // focus last, and Right along the line reaches Sort, whose Down is the card left.
+    // Up from the grid reaches the filter line, where Up does nothing more. Left reaches the screen's own button on the
+    // rail; Right from the rail returns to what had focus last, and Sort's Down is the card left.
     @Test
-    fun upFromTheFirstRowReachesTheSortLineTheTabAndDownComesBack() {
+    fun upFromTheFirstRowReachesTheSortLineAndRightFromTheRailComesBack() {
         compose.openFilms()
         repeat(4) { compose.press(KEYCODE_DPAD_RIGHT) }
 
         compose.press(KEYCODE_DPAD_UP)
         compose.assertFocused("Sort: Title, A to Z")
         compose.press(KEYCODE_DPAD_UP)
-        compose.assertFocused("Films")
-        // Moving along the tabs changes nothing.
+        compose.assertFocused("Sort: Title, A to Z")
         compose.press(KEYCODE_DPAD_LEFT)
+        compose.assertFocused("Films")
+        // Moving along the rail changes nothing.
+        compose.press(KEYCODE_DPAD_UP)
         compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_RIGHT)
         compose.assertFocused("Sort: Title, A to Z")
 
         compose.press(KEYCODE_DPAD_DOWN)
@@ -247,7 +253,7 @@ class GridNavigationTest {
     }
 
     @Test
-    fun backGoesToTheTopBarThenDownReturnsToTheSameCard() {
+    fun backGoesToTheRailThenRightReturnsToTheSameCard() {
         compose.openShows()
         repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
         compose.press(KEYCODE_DPAD_RIGHT)
@@ -255,13 +261,13 @@ class GridNavigationTest {
         compose.press(KEYCODE_BACK)
         compose.assertFocused("Shows")
         assertFalse(compose.activity.isFinishing)
-        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_RIGHT)
 
         compose.assertFocused("Saltmarsh Radio")
         compose.assertFocusedCaption()
     }
 
-    // From Sort, Back returns to the card left, not to the top bar.
+    // From Sort, Back returns to the card left, not to the rail.
     @Test
     fun backFromTheSortLineReturnsToTheGrid() {
         compose.openFilms()
@@ -276,16 +282,18 @@ class GridNavigationTest {
         assertFalse(compose.activity.isFinishing)
     }
 
-    // Sort is the line's one stop: Right and Left stay on it, and it never jumps to the letters.
+    // Sort is the line's one stop: Up and Right stay on it, it never jumps to the letters, and Left reaches the rail.
     @Test
     fun theSortLineStopsAtItsEnds() {
         compose.openFilms()
         compose.press(KEYCODE_DPAD_UP)
 
-        compose.press(KEYCODE_DPAD_LEFT)
+        compose.press(KEYCODE_DPAD_UP)
         compose.assertFocused("Sort: Title, A to Z")
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.assertFocused("Sort: Title, A to Z")
+        compose.press(KEYCODE_DPAD_LEFT)
+        compose.assertFocused("Films")
     }
 
     // A show without a picture is a type card, and the focused card keeps its caption under it, inside the safe
@@ -338,19 +346,19 @@ class GridNavigationTest {
         repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_BACK)
-        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
         compose.assertFocused("Atlas of Small Things")
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_BACK)
 
-        compose.press(KEYCODE_DPAD_LEFT)
+        compose.press(KEYCODE_DPAD_UP)
         compose.press(KEYCODE_DPAD_CENTER)
         compose.assertFocused(ROW_THREE_SECOND)
         compose.assertFocusedCaption()
 
         compose.press(KEYCODE_BACK)
-        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
         compose.assertFocused("Crumb")
     }
@@ -360,12 +368,12 @@ class GridNavigationTest {
         compose.openFilms()
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_BACK)
-        compose.press(KEYCODE_DPAD_LEFT)
+        compose.press(KEYCODE_DPAD_UP)
         compose.press(KEYCODE_DPAD_CENTER)
         compose.assertFocused("Resume")
 
-        compose.press(KEYCODE_DPAD_UP)
-        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.press(KEYCODE_DPAD_LEFT)
+        compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
 
         compose.assertFocused(ROW_TWO_START)
@@ -396,8 +404,8 @@ class GridNavigationTest {
 
     @Test
     fun quickPressesNeverLeaveFocusOffScreenOrLeaveOctave() {
-        compose.press(KEYCODE_DPAD_UP)
-        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.press(KEYCODE_DPAD_LEFT)
+        compose.press(KEYCODE_DPAD_DOWN)
         compose.pressTogether(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN)
         compose.assertFocused("Bumper Cars")
 
@@ -443,8 +451,9 @@ internal fun AndroidComposeTestRule<*, MainActivity>.openFilms() = openTab(1)
 
 internal fun AndroidComposeTestRule<*, MainActivity>.openShows() = openTab(2)
 
-private fun AndroidComposeTestRule<*, MainActivity>.openTab(right: Int) {
-    press(KEYCODE_DPAD_UP)
-    repeat(right) { press(KEYCODE_DPAD_RIGHT) }
+// From Home's opening focus: Left to the rail, down to the tab, Select.
+private fun AndroidComposeTestRule<*, MainActivity>.openTab(down: Int) {
+    press(KEYCODE_DPAD_LEFT)
+    repeat(down) { press(KEYCODE_DPAD_DOWN) }
     press(KEYCODE_DPAD_CENTER)
 }

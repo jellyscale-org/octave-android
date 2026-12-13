@@ -75,14 +75,16 @@ class HomeNavigationTest {
     }
 
     @Test
-    fun leftAndRightStopAtTheLeadsButtons() {
+    fun rightStopsAtDetailsAndLeftFromResumeReachesTheRail() {
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.assertFocused("Details")
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.assertFocused("Details")
         compose.press(KEYCODE_DPAD_LEFT)
         compose.assertFocused("Resume")
-        compose.press(KEYCODE_DPAD_RIGHT)
-        compose.assertFocused("Details")
-        compose.press(KEYCODE_DPAD_RIGHT)
-        compose.assertFocused("Details")
         compose.press(KEYCODE_DPAD_LEFT)
+        compose.assertFocused("Home")
+        compose.press(KEYCODE_DPAD_RIGHT)
         compose.assertFocused("Resume")
     }
 
@@ -95,11 +97,13 @@ class HomeNavigationTest {
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.assertFocused("Signal Fires")
 
-        // A row is entered at its first card, not the nearest one.
+        // A row is entered at its first card, not the nearest one. Left from it reaches the rail, and Right returns.
         compose.press(KEYCODE_DPAD_DOWN)
         compose.assertFocused("The Long Quiet")
         compose.assertRingAroundFocus()
         compose.press(KEYCODE_DPAD_LEFT)
+        compose.assertFocused("Home")
+        compose.press(KEYCODE_DPAD_RIGHT)
         compose.assertFocused("The Long Quiet")
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_RIGHT)
@@ -150,36 +154,33 @@ class HomeNavigationTest {
         compose.onNode(hasText("The Long Quiet") and isHeading()).assertIsDisplayed()
     }
 
-    // Films is three presses from Home's opening: Up to the top bar, Right, Select.
+    // Films is three presses from Home's opening: Left to the rail, Down, Select.
     @Test
     fun filmsOpensInThreePresses() {
-        compose.press(KEYCODE_DPAD_UP)
-        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.press(KEYCODE_DPAD_LEFT)
+        compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
         compose.assertFocused("Bumper Cars")
     }
 
+    // Up from the first line does nothing; Left reaches the rail's current button, and Right returns to Resume.
     @Test
-    fun upReachesTheCurrentTabAndDownReturnsToResume() {
+    fun upFromResumeDoesNothingAndLeftReachesTheCurrentButton() {
         compose.press(KEYCODE_DPAD_UP)
+        compose.assertFocused("Resume")
+        compose.press(KEYCODE_DPAD_LEFT)
         compose.assertFocused("Home")
-        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_RIGHT)
         compose.assertFocused("Resume")
     }
 
     @Test
-    fun choosingATabKeepsFocusThereAndChoosingHomeOpensItAfresh() {
+    fun choosingHomeOpensItAfresh() {
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_RIGHT)
-        compose.press(KEYCODE_DPAD_UP)
-        compose.press(KEYCODE_DPAD_UP)
-        repeat(3) { compose.press(KEYCODE_DPAD_RIGHT) }
-        compose.press(KEYCODE_DPAD_CENTER)
-        compose.assertFocused("Search")
-        compose.press(KEYCODE_DPAD_DOWN)
-        compose.assertFocused("Search")
+        compose.press(KEYCODE_BACK)
+        compose.assertFocused("Home")
 
-        repeat(3) { compose.press(KEYCODE_DPAD_LEFT) }
         compose.press(KEYCODE_DPAD_CENTER)
         compose.assertFocused("Resume")
         compose.press(KEYCODE_DPAD_DOWN)
@@ -187,13 +188,13 @@ class HomeNavigationTest {
     }
 
     @Test
-    fun backGoesToTheTopBarAndASecondBackLeaves() {
+    fun backGoesToTheRailAndASecondBackLeaves() {
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_BACK)
         compose.assertFocused("Home")
-        // Scrolled back to the top: the lead under the top bar again.
+        // Scrolled back to the top: the lead again.
         compose.onNode(hasText("Saltmarsh Radio") and isHeading()).assertIsDisplayed()
         compose.card("Resume").assertIsDisplayed()
         assertFalse(compose.activity.isFinishing)
@@ -211,35 +212,35 @@ class HomeNavigationTest {
     }
 
     @Test
-    fun quickBackAfterDownFromTheTopBarReturnsThere() {
-        compose.press(KEYCODE_DPAD_UP)
+    fun quickBackAfterRightFromTheRailReturnsThere() {
+        compose.press(KEYCODE_DPAD_LEFT)
 
-        compose.pressTogether(KEYCODE_DPAD_DOWN, KEYCODE_BACK)
+        compose.pressTogether(KEYCODE_DPAD_RIGHT, KEYCODE_BACK)
 
         compose.assertFocused("Home")
         assertFalse(compose.activity.isFinishing)
     }
 
     @Test
-    fun quickBackAfterUpToTheTopBarLeaves() {
-        compose.pressTogether(KEYCODE_DPAD_UP, KEYCODE_BACK)
+    fun quickBackAfterLeftToTheRailLeaves() {
+        compose.pressTogether(KEYCODE_DPAD_LEFT, KEYCODE_BACK)
 
         assertTrue(compose.activity.isFinishing)
     }
 
     @Test
-    fun downAfterBackFromALowerRowReachesResume() {
+    fun rightAfterBackFromALowerRowReachesResume() {
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_BACK)
-        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_RIGHT)
         compose.assertFocused("Resume")
 
         // And with nothing drawn between the two presses.
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_DOWN)
-        compose.pressTogether(KEYCODE_BACK, KEYCODE_DPAD_DOWN)
+        compose.pressTogether(KEYCODE_BACK, KEYCODE_DPAD_RIGHT)
         compose.assertFocused("Resume")
         compose.card("Resume").assertIsDisplayed()
     }
@@ -269,21 +270,22 @@ class HomeNavigationTest {
         compose.card("Nine Winters North").assertIsDisplayed()
     }
 
-    // Down from the lead moves the page up, the top bar with it, so the first row's captions end inside the safe
-    // area; Up moves it back.
+    // Down from the lead moves the page up, so the first row's captions end inside the safe area; Up moves it back.
+    // The rail never moves.
     @Test
-    fun downFromTheLeadMovesThePageAndTheTopBarUp() {
-        val tab = compose.card("Home").fetchSemanticsNode().boundsInRoot.top
+    fun downFromTheLeadMovesThePageButNotTheRail() {
+        val rail = compose.card("Home").fetchSemanticsNode().boundsInRoot
+        val lead = compose.card("Resume").fetchSemanticsNode().boundsInRoot.top
         compose.press(KEYCODE_DPAD_DOWN)
         compose.mainClock.advanceTimeBy(1_000)
 
-        val moved = tab - compose.card("Home").fetchSemanticsNode().boundsInRoot.top
-        assertTrue("the top bar moved $moved px", moved > 0)
+        assertEquals(rail, compose.card("Home").fetchSemanticsNode().boundsInRoot)
         assertTrue("the row ends at ${compose.focusedArea("card-caption").bottom}", compose.focusedArea("card-caption").bottom <= SAFE_FOOT)
 
         compose.press(KEYCODE_DPAD_UP)
         compose.mainClock.advanceTimeBy(1_000)
-        assertEquals(tab, compose.card("Home").fetchSemanticsNode().boundsInRoot.top, 1f)
+        assertEquals(lead, compose.card("Resume").fetchSemanticsNode().boundsInRoot.top, 1f)
+        assertEquals(rail, compose.card("Home").fetchSemanticsNode().boundsInRoot)
     }
 
     @Test

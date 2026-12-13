@@ -87,7 +87,7 @@ internal class HomeState(
     // Whether Details was the lead's button last focused, so that Back from the lead's page returns to it.
     var onDetails = false
 
-    // The drawn height of what sits above the rows: the top bar's band, and the lead or the empty message.
+    // The drawn height of what sits above the rows: the band, and the lead or the empty message.
     var headHeight by mutableIntStateOf(0)
 
     // Set as the screen is drawn.
@@ -159,17 +159,10 @@ internal class HomeState(
         return (inside / (bottom - top)).coerceIn(0f, 1f)
     }
 
-    // The top of Home, as it opens: with Back to the top bar, where neither the rows nor the lead draw the ring.
+    // The top of Home, as it opens: with Back to the rail, where neither the rows nor the lead draw the ring.
     fun showTop() {
         showRow(openingRow(lead, rows))
         releaseRing()
-    }
-
-    // How far the top bar has moved up with the page, in pixels: once the band is out of view, by all of what sits
-    // above the rows.
-    fun barShift(): Int {
-        if (list.firstVisibleItemIndex > 0) return headHeight
-        return list.firstVisibleItemScrollOffset
     }
 
     // The list's item and offset for the place of focus. The lead's buttons show the page from its top. The first row
@@ -221,16 +214,6 @@ internal class HomeState(
         if (row.focusPlace() || row.failed) return
         row.scroll.jumpToRest(row.place)
         row.focusPlace()
-    }
-
-    // Down from the top bar, or from the lead: Resume from the bar where there is a lead, else the first row at the
-    // card it last had.
-    fun focusBelowTopBar() {
-        if (lead != null) {
-            resume.requestFocus()
-            return
-        }
-        focusFirstRow()
     }
 
     fun focusFirstRow() {
