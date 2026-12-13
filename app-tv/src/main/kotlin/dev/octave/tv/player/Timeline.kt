@@ -25,6 +25,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsPropertyKey
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
@@ -67,6 +69,7 @@ internal fun Timeline(controls: PlayerControls) {
     var focused by remember { mutableStateOf(false) }
     val colors = OctaveColors
     val spoken = spokenTimeOf(shownAt, duration)
+    val loaded = share(controls.bufferedMs, duration)
     val name = sharedWords(SharedR.string.player_timeline)
     // The part loaded ahead is the secondary text tone, which reads as the primary at 45% over the track.
     val trackColors = TrackColors(colors.progressTrack, colors.playerTextSecondary, colors.playerFill, colors.scrubberThumb)
@@ -83,6 +86,7 @@ internal fun Timeline(controls: PlayerControls) {
                 }
                 .semantics {
                     contentDescription = name
+                    loadedShare = loaded
                     stateDescription = spoken
                     progressBarRangeInfo = ProgressBarRangeInfo(
                         current = shownAt.toFloat(),
@@ -95,7 +99,7 @@ internal fun Timeline(controls: PlayerControls) {
                 .focusRing(focused, colors.focusRing),
         ) {
             val oldPlace = controls.seekingTo?.let { share(position, duration) }
-            drawTrack(trackColors, Places(share(shownAt, duration), share(controls.bufferedMs, duration), oldPlace))
+            drawTrack(trackColors, Places(share(shownAt, duration), loaded, oldPlace))
         }
         Times(shownAt, duration)
     }
@@ -105,6 +109,10 @@ private fun share(at: Long, duration: Long?): Float {
     if (duration == null || duration <= 0) return 0f
     return (at.toFloat() / duration).coerceIn(0f, 1f)
 }
+
+// How much of the film the timeline shows loaded, for tests: nothing is said aloud of it.
+internal val LoadedShare = SemanticsPropertyKey<Float>("LoadedShare")
+private var SemanticsPropertyReceiver.loadedShare by LoadedShare
 
 private class TrackColors(val track: Color, val loaded: Color, val fill: Color, val thumb: Color)
 

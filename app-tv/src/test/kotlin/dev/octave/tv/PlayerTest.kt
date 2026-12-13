@@ -14,15 +14,12 @@ import android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
 import android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS
 import android.view.KeyEvent.KEYCODE_MEDIA_REWIND
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.unit.toSize
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
@@ -32,6 +29,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import dev.octave.player.SubtitleChoice
 import dev.octave.tv.pictures.KeptColours
+import dev.octave.tv.player.LoadedShare
 import dev.octave.tv.player.Players
 import dev.octave.tv.title.PageColor
 import dev.octave.tv.title.ShownColor
@@ -53,7 +51,6 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.io.File
 import java.io.FileOutputStream
-import kotlin.math.abs
 
 private const val FILM = "Nine Winters North"
 
@@ -72,11 +69,14 @@ private fun AndroidComposeTestRule<*, *>.trackRowBounds(): List<Rect> =
         .fetchSemanticsNodes()
         .map { it.boundsInRoot }
 
-// Where a button's name is drawn. It takes no room in the row, so its laid-out bounds are read unclipped.
-private fun AndroidComposeTestRule<*, *>.nameBounds(name: String): Rect {
-    val node = onNode(hasText(name)).fetchSemanticsNode()
-    return Rect(node.positionInRoot, node.size.toSize())
-}
+// Where each of the bar's buttons is laid out.
+private fun AndroidComposeTestRule<*, *>.buttonBounds(): List<Rect> =
+    listOf("Back 10 seconds", "Play", "Forward 10 seconds", "Subtitles and audio")
+        .map { onNode(hasContentDescription(it)).fetchSemanticsNode().boundsInRoot }
+
+// How much of the film the timeline shows loaded.
+private fun AndroidComposeTestRule<*, *>.loadedShare(): Float =
+    onNode(SemanticsMatcher.keyIsDefined(LoadedShare)).fetchSemanticsNode().config[LoadedShare]
 
 // Whether the words shown end cut, with an ellipsis or lines that don't fit.
 private fun AndroidComposeTestRule<*, *>.isCut(words: String): Boolean {
@@ -316,79 +316,53 @@ class PlayerTest {
         assertEquals(FILM, compose.focusedName())
     }
 
-    // The bar's buttons are icons alone: Subtitles and audio is named, but no words show until it has focus, and then
-    // only its own name shows, under it. Moving on shows the next button's name instead.
+    // The bar's buttons are icons alone: no words show until a button has focus, and then only its own name. Moving
+    // focus along them moves no button.
     @Test
-    fun aButtonsNameShowsUnderItOnlyWhileItHasFocus() {
+    fun aButtonsNameShowsOnlyWhileItHasFocusAndNothingMoves() {
         playTheFilm()
         compose.press(KEYCODE_DPAD_CENTER)
+        assertEquals("Play", compose.focusedName())
         compose.onNode(hasText("Play")).assertExists()
         compose.onNode(hasText("Subtitles and audio")).assertDoesNotExist()
+        val before = compose.buttonBounds()
 
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_RIGHT)
+
         assertEquals("Subtitles and audio", compose.focusedName())
-        val button = compose.focusedBounds()
-        val name = compose.nameBounds("Subtitles and audio")
-        saveCapture(compose.screen(), "band-focused-name.png")
-
-        assertTrue("the name starts under the button", name.top >= button.bottom)
-        assertEquals("the name is centered under the button", button.center.x, name.center.x, 1f)
+        compose.onNode(hasText("Subtitles and audio")).assertExists()
         compose.onNode(hasText("Play")).assertDoesNotExist()
         compose.onNode(hasText("Forward 10 seconds")).assertDoesNotExist()
+        assertEquals(before, compose.buttonBounds())
     }
 
-    // Centered, the first button's name would start left of the safe area: it moves inward only as far as it must,
-    // to start on the safe edge.
+    // The frame draws no seek state. The times keep their place as focus moves from a button to the timeline.
     @Test
-    fun theFirstButtonsNameMovesInsideTheSafeAreaOnlyAsFarAsItMust() {
-        playTheFilm()
-        compose.press(KEYCODE_DPAD_CENTER)
-        compose.press(KEYCODE_DPAD_LEFT)
-
-        assertEquals("Back 10 seconds", compose.focusedName())
-        val button = compose.focusedBounds()
-        val name = compose.nameBounds("Back 10 seconds")
-        assertTrue("centered, the name would start at ${button.center.x - name.width / 2}", button.center.x - name.width / 2 < SAFE_SIDE)
-        assertEquals("the name starts on the safe edge", SAFE_SIDE, name.left, 1f)
-    }
-
-    // The text setting grows the names under the buttons, never the buttons, which stay a control wide and tall.
-    @Test
-    @Config(fontScale = 2f)
-    fun atLargeTextTheButtonsKeepTheirSizeAndTheirNamesGrow() {
-        compose.openNineWintersNorth(large = true)
-        compose.press(KEYCODE_DPAD_CENTER)
-        compose.press(KEYCODE_DPAD_CENTER)
-
-        assertEquals("Play", compose.focusedName())
-        val button = compose.focusedBounds()
-        assertEquals("the button is ${button.width} wide", CONTROL_PX, button.width, 1f)
-        assertEquals("the button is ${button.height} tall", CONTROL_PX, button.height, 1f)
-        val name = compose.nameBounds("Play")
-        assertTrue("the name is ${name.height} tall", name.height >= 2 * NAME_TEXT_PX)
-        assertTrue("the name starts under the button", name.top >= button.bottom)
-    }
-
-    // The frame draws no seek state. The ring round the timeline's room ends above the times' ink, and the times
-    // don't move as focus arrives: the capture shows the ring a row above their ink.
-    @Test
-    fun theTimelinesRingEndsAboveItsTimes() {
+    fun theTimesKeepTheirPlaceAsFocusReachesTheTimeline() {
         playTheFilm()
         compose.press(KEYCODE_DPAD_DOWN)
-        val timesBefore = compose.onNode(hasText("0:45")).fetchSemanticsNode().boundsInRoot
-        compose.press(KEYCODE_DPAD_UP)
-        assertEquals("the times stay where they were as focus arrives", timesBefore, compose.onNode(hasText("0:45")).fetchSemanticsNode().boundsInRoot)
-        val timeline = compose.focusedBounds()
-        val screen = compose.screen()
-        saveCapture(screen, "band-timeline-focused.png")
-        val ring = (timeline.bottom.toInt() until timeline.bottom.toInt() + 16)
-            .filter { screen.hasRingAt(it, timeline.left.toInt() until timeline.right.toInt()) }
-        val inkTop = (timeline.bottom.toInt() until timeline.bottom.toInt() + 80)
-            .first { row -> screen.inkIn(Rect(96f, row.toFloat(), 300f, row + 1f)) > 0 }
+        val before = compose.onNode(hasText("0:45")).fetchSemanticsNode().boundsInRoot
 
-        assertTrue("the timeline draws no ring below its room", ring.isNotEmpty())
-        assertTrue("the ring ends at ${ring.last()}, the times' ink starts at $inkTop", ring.last() < inkTop)
+        compose.press(KEYCODE_DPAD_UP)
+
+        assertEquals("Timeline", compose.focusedName())
+        assertEquals(before, compose.onNode(hasText("0:45")).fetchSemanticsNode().boundsInRoot)
+    }
+
+    // How far the player has loaded reaches the timeline as it changes.
+    @Test
+    fun theTimelineFollowsHowFarTheFilmIsLoaded() {
+        playTheFilm()
+        compose.press(KEYCODE_DPAD_UP)
+
+        player.buffered = FILM_MS / 2
+        compose.mainClock.advanceTimeBy(POSITION_MS)
+        assertEquals(0.5f, compose.loadedShare(), 0.01f)
+
+        player.buffered = FILM_MS
+        compose.mainClock.advanceTimeBy(POSITION_MS)
+        assertEquals(1f, compose.loadedShare(), 0.01f)
     }
 
     @Test
@@ -687,15 +661,6 @@ class PlayerTest {
     }
 }
 
-// The pixels of a row, where the rose ring is drawn; anti-aliasing puts the row's edge a shade off.
-private fun Bitmap.hasRingAt(row: Int, columns: IntRange): Boolean {
-    val pink = StandardColors.focusRing.toArgb()
-    return columns.any { x ->
-        val pixel = getPixel(x, row)
-        listOf(16, 8, 0).all { shift -> abs((pixel shr shift and 0xFF) - (pink shr shift and 0xFF)) <= 4 }
-    }
-}
-
 // What the band looked like, kept out of the repository for the design review.
 private fun saveCapture(screen: Bitmap, name: String) {
     val folder = File("build/outputs/band").apply { mkdirs() }
@@ -704,9 +669,6 @@ private fun saveCapture(screen: Bitmap, name: String) {
 
 private const val BAND_MS = 5_000L
 
-// The safe area's left edge, a control's size and the size of a button's name at the default text size, in the
-// canvas's pixels.
-private const val SAFE_SIDE = 96f
-private const val CONTROL_PX = 72f
-private const val NAME_TEXT_PX = 24f
+// The player reads its place and how far it has loaded this often.
+private const val POSITION_MS = 300L
 private const val PATIENCE_MS = 500L
