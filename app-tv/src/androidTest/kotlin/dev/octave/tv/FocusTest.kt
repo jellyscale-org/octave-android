@@ -252,7 +252,9 @@ class FocusTest {
         addAll(List(along) { Step.Tap(KEYCODE_DPAD_RIGHT) })
         addAll(List(8) { Step.Tap(KEYCODE_DPAD_UP) })
         add(Step.Tap(KEYCODE_DPAD_CENTER))
-        addAll(List(8) { Step.Tap(KEYCODE_DPAD_UP) })
+        // Seven rows stand between the chosen letter's title and the first row, five posters to a row: the seventh Up
+        // reaches the first row, and an eighth would leave the grid for the sort line.
+        addAll(List(7) { Step.Tap(KEYCODE_DPAD_UP) })
         addAll(List(4) { Step.Tap(KEYCODE_DPAD_LEFT) })
         add(Step.Tap(KEYCODE_BACK))
     }
