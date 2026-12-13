@@ -22,9 +22,6 @@ import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-// A 4K Android TV: the same 960x540 dp as 1080p, at four pixels to the dp.
-private const val TV_4K = "w960dp-h540dp-land-television-xxxhdpi-notouch-dpad"
-
 // How far a drawn pixel may be from its color: the edges of a lifted ring fall between pixels.
 private const val SHADE = 24
 
