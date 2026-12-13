@@ -3,11 +3,13 @@ package dev.octave.player
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.hardware.display.DisplayManager
 import android.os.Build
 import android.view.Display
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import androidx.annotation.RequiresApi
 
 private const val NO_RATE = 0f
 private const val NO_MODE = 0
@@ -58,6 +60,26 @@ internal class FrameRate : SurfaceHolder.Callback {
     }
 
     fun clear() = request(null)
+
+    /**
+     * Whether the display is changing its mode for the rate asked in a way that is not seamless, which can blank the
+     * TV and drop its HDMI sound for a moment. From Android 12 that happens only where the viewer allows it.
+     */
+    fun switching(): Boolean {
+        val display = view?.display ?: return false
+        val current = display.mode
+        if (rate == NO_RATE || matchesFrameRate(rate, current.refreshRate) == true) return false
+        if (modeFor(rate, current, display.supportedModes.toList()) == null) return false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+        return switchesWithBlank(display)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.S)
+    private fun switchesWithBlank(display: Display): Boolean {
+        if (display.mode.alternativeRefreshRates.any { matchesFrameRate(rate, it) == true }) return false
+        val preference = view?.context?.getSystemService(DisplayManager::class.java)?.matchContentFrameRateUserPreference
+        return preference == DisplayManager.MATCH_CONTENT_FRAMERATE_ALWAYS
+    }
 
     // A new surface holds no request.
     override fun surfaceCreated(holder: SurfaceHolder) = apply()

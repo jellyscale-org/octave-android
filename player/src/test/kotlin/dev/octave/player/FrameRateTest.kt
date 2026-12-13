@@ -5,6 +5,9 @@ import android.media.MediaCodecInfo
 import android.media.MediaCrypto
 import android.media.MediaFormat
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.view.Display
 import android.view.Surface
 import android.view.SurfaceView
@@ -12,7 +15,9 @@ import android.view.WindowManager
 import androidx.media3.common.MimeTypes
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -21,11 +26,17 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.MediaCodecInfoBuilder
 import org.robolectric.shadows.ShadowDisplayManager
 import org.robolectric.shadows.ShadowMediaCodec
+import org.robolectric.shadows.ShadowLog
 import org.robolectric.shadows.ShadowMediaCodecList
+import org.robolectric.util.ReflectionHelpers
+import org.robolectric.util.ReflectionHelpers.ClassParameter
 import java.nio.ByteBuffer
+import java.time.Duration
 
 private const val FILM_RATE = 24_000f / 1_001f
 private const val NO_MODE = 0
@@ -174,6 +185,96 @@ class FrameRateTest {
         assertEquals("once to the film's rate, and back at the end", listOf(TV_23_976, NO_MODE), activity.modes.dropWhile { it == NO_MODE })
     }
 
+    // Android's order for a switch that can blank the TV: ask for the rate, wait for the display to change, wait two
+    // seconds, then begin playback. The TV can drop its HDMI sound meanwhile, so the film's sound opens only then.
+    @Test
+    fun aFilmOpensItsSoundAndPlaysOnlyTwoSecondsAfterTheTvTakesItsRate() {
+        addVideoDecoder()
+        val player = VideoPlayer(activity, okhttp3.OkHttpClient())
+        player.show(view)
+        player.load(Media(film("film-sound-23.976.mkv")))
+
+        waitUntil(player) { activity.modes.contains(TV_23_976) }
+        waitUntil(player) { soundClosed(player) }
+        assertEquals("the TV has taken the film's rate", TV_23_976, view.display?.mode?.modeId)
+        idleUntil(activity.tookAt + 1_900)
+        assertStillOpening(player)
+
+        idle(ms = 200)
+        waitUntil(player) { opened(player) }
+        waitUntil(player) { player.state.phase == PlayerPhase.ENDED }
+        player.release()
+    }
+
+    @Test
+    fun aPauseWhileTheTvSwitchesHoldsOnceTheFilmOpens() {
+        addVideoDecoder()
+        val player = VideoPlayer(activity, okhttp3.OkHttpClient())
+        player.show(view)
+        player.load(Media(film("film-sound-23.976.mkv")))
+        waitUntil(player) { activity.modes.contains(TV_23_976) }
+
+        player.pause()
+        assertFalse("says paused at once", player.state.playWhenReady)
+        idle(ms = 2_500)
+        waitUntil(player) { opened(player) }
+        val at = player.positionMs()
+        idle(ms = 1_000)
+        assertEquals("still paused", at, player.positionMs())
+
+        player.play()
+        waitUntil(player) { player.state.phase == PlayerPhase.ENDED }
+        player.release()
+    }
+
+    @Test
+    fun aFilmOpensAnywayWhenTheTvNeverTakesItsRate() {
+        activity.tvSwitches = false
+        addVideoDecoder()
+        val player = VideoPlayer(activity, okhttp3.OkHttpClient())
+        player.show(view)
+        player.load(Media(film("film-sound-23.976.mkv")))
+        waitUntil(player) { activity.modes.contains(TV_23_976) }
+        val askedAt = SystemClock.uptimeMillis()
+        waitUntil(player) { soundClosed(player) }
+        idleUntil(askedAt + 2_900)
+        assertStillOpening(player)
+
+        waitUntil(player) { player.state.phase == PlayerPhase.ENDED }
+        assertTrue(ShadowLog.getLogsForTag("OctavePlayer").any { "did not change" in it.msg })
+        player.release()
+    }
+
+    @Test
+    fun aFilmAtTheTvsRateAlreadyOpensWithoutWaiting() {
+        activity.tvSwitches = false
+        displayTakes(TV_23_976)
+        addVideoDecoder()
+        val player = VideoPlayer(activity, okhttp3.OkHttpClient())
+        player.show(view)
+        player.load(Media(film("film-sound-23.976.mkv")))
+
+        waitUntil(player) { opened(player) }
+        assertTrue(ShadowLog.getLogsForTag("OctavePlayer").isEmpty())
+        player.release()
+    }
+
+    private fun assertStillOpening(player: VideoPlayer) {
+        assertEquals("still loading", PlayerPhase.BUFFERING, player.state.phase)
+        assertTrue("its sound not open", soundClosed(player))
+        assertEquals("not moving", 0L, player.positionMs())
+    }
+
+    // Ready with its sound open. Robolectric's decoder never says a picture was shown, so that is not asked.
+    private fun opened(player: VideoPlayer): Boolean =
+        player.state.phase == PlayerPhase.READY && player.state.audioTracks.any { it.selected }
+
+    private fun soundClosed(player: VideoPlayer) = player.state.audioTracks.isNotEmpty() && player.state.audioTracks.none { it.selected }
+
+    private fun idle(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+
+    private fun idleUntil(uptimeMs: Long) = idle((uptimeMs - SystemClock.uptimeMillis()).coerceAtLeast(0))
+
     private fun chosenMode() = activity.window.attributes.preferredDisplayModeId
 
     private fun mode(id: Int, width: Int, height: Int, rate: Float): Display.Mode =
@@ -198,14 +299,41 @@ class FrameRateTest {
     }
 }
 
-/** Remembers every display mode its window asked for, in order. */
+/**
+ * Remembers every display mode its window asked for, in order. Like a TV, the display takes the mode asked for a
+ * moment later, unless [tvSwitches] is false; no mode asked for is the TV's own, [TV_60].
+ */
 class ModeWatching : Activity() {
     val modes = mutableListOf<Int>()
+    var tvSwitches = true
+
+    // When the display last took a mode.
+    var tookAt = 0L
 
     override fun onWindowAttributesChanged(params: WindowManager.LayoutParams) {
         super.onWindowAttributesChanged(params)
-        if (modes.lastOrNull() != params.preferredDisplayModeId) modes += params.preferredDisplayModeId
+        val asked = params.preferredDisplayModeId
+        if (modes.lastOrNull() == asked) return
+        modes += asked
+        if (!tvSwitches) return
+        Handler(Looper.getMainLooper()).post {
+            displayTakes(asked)
+            tookAt = SystemClock.uptimeMillis()
+        }
     }
+}
+
+// Robolectric's display keeps its mode, so the test sets it as a TV would, and tells the display's listeners.
+private fun displayTakes(modeId: Int) {
+    val global = ReflectionHelpers.callStaticMethod<Any>(Class.forName("android.hardware.display.DisplayManagerGlobal"), "getInstance")
+    val info = ReflectionHelpers.callInstanceMethod<Any>(global, "getDisplayInfo", ClassParameter.from(Int::class.javaPrimitiveType, Display.DEFAULT_DISPLAY))
+    ReflectionHelpers.setField(info, "modeId", modeId)
+    ReflectionHelpers.callInstanceMethod<Any>(
+        Shadow.extract(global),
+        "changeDisplay",
+        ClassParameter.from(Int::class.javaPrimitiveType, Display.DEFAULT_DISPLAY),
+        ClassParameter.from(info.javaClass, info),
+    )
 }
 
 private object BlankPicture : ShadowMediaCodec.CodecConfig.Codec {
