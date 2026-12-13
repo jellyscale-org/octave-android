@@ -8,17 +8,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
-import dev.octave.tv.title.TitlePageState
 
 // The app shell's effects on focus and Back as screens replace one another.
 
-// Once a page has closed, the presses that waited go on to the screen it was opened from, once that has its place
-// back: its own effects ask for it as it is drawn again, by the frame after.
+// Once the player or a page has closed onto a tab's screen, the presses that waited go on to that screen, once it has
+// its place back: its own effects ask for it as it is drawn again, by the frame after. A page the player closes onto
+// opens the gate itself.
 @Composable
-internal fun OpenGateOnReturn(page: TitlePageState?) {
+internal fun OpenGateOnReturn(cover: Any?) {
     val openGate = rememberOpenGate()
-    LaunchedEffect(page) {
-        if (page != null) return@LaunchedEffect
+    LaunchedEffect(cover) {
+        if (cover != null) return@LaunchedEffect
         withFrameNanos {}
         withFrameNanos {}
         openGate()
