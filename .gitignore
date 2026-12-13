@@ -29,3 +29,5 @@ keystore.properties
 *.pem
 *.pepk
 *.key
+.emu-tmp/
+.tmp/

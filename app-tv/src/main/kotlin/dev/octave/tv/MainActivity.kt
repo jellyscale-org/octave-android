@@ -11,6 +11,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.viewModels
+import androidx.core.view.WindowCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -82,6 +83,9 @@ import dev.octave.design.R as SharedR
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The system keyboard's height reaches the page as an inset, which the sign-in address step lifts clear of;
+        // the window must not shrink under the keyboard instead.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         val keyGate = KeyGate()
         val kept: KeptOpening by viewModels()
         val content = ComposeView(this).apply {

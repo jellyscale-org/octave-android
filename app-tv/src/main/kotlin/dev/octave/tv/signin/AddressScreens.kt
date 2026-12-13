@@ -1,5 +1,8 @@
 package dev.octave.tv.signin
 
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -7,8 +10,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -18,7 +25,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -34,7 +43,14 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.text.input.PlatformImeOptions
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.hintText
@@ -50,6 +66,7 @@ import dev.octave.tv.ui.theme.BUTTON_LIFT
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveCorners
 import dev.octave.tv.ui.theme.OctaveText
+import dev.octave.tv.ui.theme.OctaveTokens
 import dev.octave.tv.ui.theme.OctaveType
 import dev.octave.tv.ui.theme.cornerShape
 import dev.octave.tv.ui.theme.focusRing
@@ -58,6 +75,7 @@ import dev.octave.tv.ui.theme.liftedRingReach
 import dev.octave.tv.ui.theme.tvDp
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
+import kotlin.math.roundToInt
 
 // The sizes the approved TV sign-in frame draws, in canvas pixels, where no token holds them: one column from
 // x 120, its question 286 down the canvas, and a field 760 by 88.
@@ -88,23 +106,47 @@ internal val ALERT_SIZE = 64.tvDp
 // sentence round the screen and push what can be pressed out of the safe area.
 private const val ADDRESS_WORDS = 40
 
+// While the system keyboard is open, the page rises so the hint under the field sits this many canvas pixels above
+// the keyboard's top edge, as the frames draw it.
+private const val HINT_ABOVE_KEYBOARD = 24
+
+// The height at 1080p of the panel Gboard for Android TV floats on the screen. That keyboard covers the whole window
+// with a transparent one and draws its panel inside it, so Android reports no keyboard height at all; measured at
+// 482 px on the emulator run of Android 16 with Gboard for Android TV 175783352.
+// shortcut: a floating keyboard of another size leaves the hint behind it, upgrade when a keyboard that reports no
+// height stops drawing this panel.
+private const val FLOATING_KEYBOARD_HEIGHT = 482
+
+// The system keyboard asks to sit at the start, under the column, rather than in the middle of the screen.
+private const val KEYBOARD_AT_START = "horizontalAlignment=left"
+
 // The field's words: 32 canvas pixels, between the body and the lead.
 private val FIELD_TEXT = OctaveType.body.copy(fontSize = 16.sp)
 private val SELECT_KEYS = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
 
 // "Where is your server?": one column on the neutral ground with the field focused, for an address not yet written;
 // an address already there puts Continue in front, to go on from. Select on the field opens the system keyboard,
-// whose own action key continues; Down reaches Continue. A refused address is said under the field, which keeps
-// focus so the viewer can change it.
+// whose own action key continues; Down reaches Continue, and Back closes the keyboard and stays. A refused address is
+// said under the field, which keeps focus so the viewer can change it. While the keyboard is open the page rises so
+// the hint under the field sits just above it, and drops back when it closes.
 @Composable
 internal fun AddressStep(model: SignInModel, step: Step.Address, opening: FocusRequester) {
     val field = remember { FocusRequester() }
     val continueButton = remember { FocusRequester() }
     val goOn = remember(step) { step.problem == null && model.typed.text.isNotEmpty() }
-    Ground {
+    // Where the hint comes to rest while the keyboard is closed. The page reads it back only there, so the rise it
+    // gives the page can never chase itself.
+    var hintFoot by remember { mutableIntStateOf(0) }
+    val rise = riseAboveKeyboard(hintFoot)
+    Ground(Modifier.offset { IntOffset(0, -rise.value) }) {
         Question(sharedWords(SharedR.string.sign_in_where_is_server))
         Line(sharedWords(SharedR.string.sign_in_where_is_server_body))
-        AddressField(model, problemWords(step.problem), if (goOn) field else opening, continueButton)
+        AddressField(
+            model,
+            problemWords(step.problem),
+            if (goOn) field else opening,
+            continueButton,
+        ) { coordinates -> if (rise.value == 0) hintFoot = coordinates.foot() }
         Box(Modifier.padding(top = BUTTON_GAP)) {
             SignInButton(
                 sharedWords(SharedR.string.action_continue),
@@ -239,10 +281,10 @@ internal fun Warning(text: String) {
 // Larger text and longer refusals may run past the foot, so the column scrolls to whatever takes focus; it stops a
 // ring's width above the safe foot, so a focused control and the whole of its rose ring stay inside it.
 @Composable
-internal fun Ground(content: @Composable ColumnScope.() -> Unit) {
+internal fun Ground(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val top = if (isLargeText()) LARGE_TEXT_TOP else COLUMN_TOP
     Column(
-        Modifier
+        modifier
             .fillMaxSize()
             .padding(bottom = Tokens.sysSpaceInsetY.tvDp + RING_ROOM)
             .verticalScroll(rememberScrollState())
@@ -289,8 +331,10 @@ private fun AddressField(
     refusal: String?,
     requester: FocusRequester,
     continueButton: FocusRequester,
+    onHintPlaced: (LayoutCoordinates) -> Unit,
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
+    val keyboardOpen = keyboardHeight() > 0
     var focused by remember { mutableStateOf(false) }
     var typing by remember { mutableStateOf(false) }
     val label = sharedWords(SharedR.string.sign_in_address_label)
@@ -298,7 +342,13 @@ private fun AddressField(
     // Focus alone doesn't open the keyboard; the first Select does. Compose connects a field to the keyboard only on
     // focus or a touch, so Select lets it connect on focus, which opens the keyboard and gives the phone remote's
     // keyboard a field to type into. Once connected, Compose's own Select reopens a closed keyboard and Enter continues.
+    // Back closes the keyboard, as it does on the phones, and leaves focus where the viewer was typing; Down reaches
+    // Continue.
     fun onKey(event: KeyEvent): Boolean {
+        if (keyboardOpen && event.key == Key.Back) {
+            if (event.type == KeyEventType.KeyDown) keyboard?.hide()
+            return true
+        }
         if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) return continueButton.requestFocus()
         if (event.key !in SELECT_KEYS || typing) return false
         if (event.type == KeyEventType.KeyUp) typing = true
@@ -327,6 +377,7 @@ private fun AddressField(
                 autoCorrectEnabled = false,
                 keyboardType = KeyboardType.Uri,
                 imeAction = ImeAction.Go,
+                platformImeOptions = PlatformImeOptions(privateImeOptions = KEYBOARD_AT_START),
                 showKeyboardOnFocus = typing,
             ),
             onKeyboardAction = {
@@ -340,7 +391,7 @@ private fun AddressField(
             },
         )
         if (refusal == null) {
-            FieldHint()
+            FieldHint(onHintPlaced)
             return@Column
         }
         Refusal(refusal, Modifier.padding(top = LINE_GAP).width(FIELD_WIDTH))
@@ -355,12 +406,16 @@ private fun AddressShown(shown: String) {
     }
 }
 
+// The hint under the field. `onPlaced` tells the caller where it came to rest, which the page lifts by.
 @Composable
-private fun FieldHint() {
+private fun FieldHint(onHintPlaced: (LayoutCoordinates) -> Unit = {}) {
     OctaveText(
         sharedWords(SharedR.string.sign_in_address_hint),
         OctaveType.meta,
-        Modifier.padding(top = LINE_GAP).width(FIELD_WIDTH),
+        Modifier
+            .padding(top = LINE_GAP)
+            .width(FIELD_WIDTH)
+            .onGloballyPositioned { onHintPlaced(it) },
         color = OctaveColors.textSecondary,
     )
 }
@@ -373,6 +428,41 @@ private fun FieldLabel() {
         Modifier.padding(bottom = LINE_GAP),
     )
 }
+
+// How far up the screen the system keyboard reaches, in pixels: the height Android reports, and where it reports none,
+// the panel Gboard for Android TV floats over the window while it is up.
+@Composable
+private fun keyboardHeight(): Int {
+    val density = LocalDensity.current
+    val reported = WindowInsets.ime.getBottom(density)
+    if (reported > 0) return reported
+    if (!WindowInsets.isImeVisible) return 0
+    return with(density) { FLOATING_KEYBOARD_HEIGHT.tvDp.roundToPx() }
+}
+
+// How far the page must rise, in pixels, to keep the hint that sits `hintFoot` down the canvas above the system
+// keyboard while it is open: just enough, and nothing while it is closed. The rise follows the keyboard over the
+// enter motion, whose tokens are already nothing where the device asks for stillness.
+@Composable
+private fun riseAboveKeyboard(hintFoot: Int): State<Int> {
+    val height = keyboardHeight()
+    val windowHeight = LocalWindowInfo.current.containerSize.height
+    val clearance = with(LocalDensity.current) { HINT_ABOVE_KEYBOARD.tvDp.roundToPx() }
+    val rise = if (height == 0 || windowHeight == 0 || hintFoot == 0) {
+        0
+    } else {
+        hintFoot - (windowHeight - height) + clearance
+    }
+    val tokens = OctaveTokens
+    val easing = remember(tokens) {
+        tokens.sysMotionEasingEnter.let { CubicBezierEasing(it[0], it[1], it[2], it[3]) }
+    }
+    val motion = tween<Int>(tokens.sysMotionDurationEnter, easing = easing)
+    return animateIntAsState(rise.coerceAtLeast(0), motion, label = "riseAboveKeyboard")
+}
+
+// The foot of a part of the page, in the pixels of the screen.
+private fun LayoutCoordinates.foot(): Int = (positionInRoot().y + size.height).roundToInt()
 
 // The control tone, edged in the text tone at 28%: the text tone itself would read as words. An error is said in
 // words under the field, never in a colour of its own.
