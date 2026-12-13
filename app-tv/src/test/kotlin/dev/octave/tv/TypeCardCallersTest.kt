@@ -7,8 +7,13 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import dev.octave.tv.home.HomeCard
 import dev.octave.tv.home.LETTER_TAG
 import dev.octave.tv.home.NAME_TAG
+import dev.octave.tv.sample.SampleCard
+import dev.octave.tv.sample.SampleKind
+import dev.octave.tv.ui.theme.OctaveTheme
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -28,6 +33,17 @@ class HomeTypeCardTest {
 
     @Before
     fun open() = compose.openWithRemote(compose.activityRule.scenario)
+
+    // A Continue watching card keeps its ring and its words when focused; the mark it once carried over its picture is
+    // gone for good, and only the ring and the lift show its focus.
+    @Test
+    fun aFocusedContinueWatchingCardKeepsItsRingAndItsWords() {
+        compose.waitForFocus("Resume")
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.waitForFocus("The Quiet Coast, 1961")
+
+        compose.assertFocusedCaption()
+    }
 
     // Home's Recently added row holds a show with no picture, which draws a type card.
     @Test
@@ -61,6 +77,27 @@ class LargeTextGridTypeCardTest {
         compose.press(KEYCODE_DPAD_DOWN)
 
         compose.onNode(hasTestTag(NAME_TAG) and hasText("Ink and Estuary"), useUnmergedTree = true).assertExists()
+    }
+}
+
+// A card too narrow for its words, as a row shrinks its pictures to make room, still shows the name it has room for.
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = TV_1080P)
+class ShrunkHomeCardTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    fun aShrunkCardShowsTheNameItHasRoomFor() {
+        compose.setContent {
+            OctaveTheme(higherContrast = false, reducedMotion = false) {
+                HomeCard(SampleCard("It", SampleKind.Film(2019), note = null), wide = false, shrinkSteps = 2, focused = true, captioned = { true })
+            }
+        }
+
+        compose.onNode(hasTestTag(NAME_TAG) and hasText("It"), useUnmergedTree = true).assertExists()
+        compose.onNode(hasTestTag(LETTER_TAG), useUnmergedTree = true).assertDoesNotExist()
     }
 }
 

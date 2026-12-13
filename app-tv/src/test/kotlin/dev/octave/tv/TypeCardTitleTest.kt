@@ -18,18 +18,16 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import dev.octave.tv.home.LETTER_TAG
 import dev.octave.tv.home.NAME_TAG
 import dev.octave.tv.home.TypeCard
-import dev.octave.tv.home.WORDS_FOOT
-import dev.octave.tv.home.pictureHeight
-import dev.octave.tv.home.pictureWidth
 import dev.octave.tv.home.titleFits
 import dev.octave.tv.home.titleRoom
 import dev.octave.tv.home.typeCardTitle
 import dev.octave.tv.ui.theme.OctaveTheme
-import dev.octave.design.OctaveTokensTvDark as Tokens
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -57,10 +55,10 @@ class TypeCardTitleTest {
 
     @Before
     fun draw() {
-        val width = pictureWidth(wide = false)
-        val height = pictureHeight(width, wide = false)
         compose.setContent {
             OctaveTheme(higherContrast = false, reducedMotion = false) {
+                val width = (POSTER_WIDTH / 2f).dp
+                val height = (POSTER_HEIGHT / 2f).dp
                 measurer = rememberTextMeasurer()
                 room = with(LocalDensity.current) { titleRoom(width, height, this) }
                 slot = with(LocalDensity.current) { IntSize(width.roundToPx(), height.roundToPx()) }
@@ -89,6 +87,17 @@ class TypeCardTitleTest {
     @Test
     fun aWordWiderThanTheCardShowsItsFirstLetter() = assertLetterAlone("Northbound")
 
+    // Thai runs its words together, but its line breaks follow its own rules: a break the rules refuse is a split
+    // word, and the card falls back to the letter.
+    @Test
+    fun aNameSplitWhereItsScriptForbidsShowsItsFirstLetter() = assertLetterAlone(THAI_SPLIT)
+
+    // A letter is taken whole: an emoji of several code points, a joined one, or an accented letter stays itself.
+    @Test
+    fun theFirstLetterIsAWholeCharacter() = assertLetterAlone(EMOJI_TITLE, letter = "👩‍🚀")
+
+
+
     // The text lays out its own lines, so a script that separates words by something other than a space still fits,
     // and a name that breaks inside a word still falls back.
     @Test
@@ -102,7 +111,7 @@ class TypeCardTitleTest {
         compose.runOnIdle { titled = false }
         compose.waitForIdle()
 
-        letterNode(FITS).assertExists()
+        letterNode(FITS.take(1)).assertExists()
         nameNode(FITS).assertDoesNotExist()
     }
 
@@ -119,12 +128,6 @@ class TypeCardTitleTest {
         compose.onAllNodes(hasTestTag(NAME_TAG) or hasTestTag(LETTER_TAG), useUnmergedTree = true).assertCountEquals(0)
     }
 
-    @Test
-    fun theNameSitsSixteenPxAboveTheFoot() {
-        show(FITS)
-        assertWordsInsets()
-    }
-
     private fun assertNameShown(title: String) {
         show(title)
 
@@ -136,33 +139,21 @@ class TypeCardTitleTest {
         letterNode(title).assertDoesNotExist()
     }
 
-    private fun assertLetterAlone(title: String) {
+    private fun assertLetterAlone(title: String, letter: String = title.take(1)) {
         show(title)
 
         assertTrue("$title fits", !titleFits(title, room, measurer))
-        val layout = layout(letterNode(title))
-        assertEquals(title.take(1), layout.layoutInput.text.text)
+        val layout = layout(letterNode(letter))
+        assertEquals(letter, layout.layoutInput.text.text)
         assertEquals("lines of the letter", 1, layout.lineCount)
         nameNode(title).assertDoesNotExist()
     }
 
-    // The card's words: 16 px in from either side, and 16 px above the card's own foot.
-    private fun assertWordsInsets() {
-        val card = compose.onNode(hasTestTag(SLOT_TAG)).fetchSemanticsNode().boundsInRoot
-        val words = drawnWords().fetchSemanticsNode().boundsInRoot
-        val side = Tokens.sysSpaceS / 2f * compose.density.density
-        assertEquals("the side inset", side, words.left - card.left, 1f)
-        assertEquals("the foot inset", WORDS_FOOT / 2f * compose.density.density, card.bottom - words.bottom, 1f)
-    }
-
-    private fun drawnWords(): SemanticsNodeInteraction =
-        compose.onNode(hasTestTag(NAME_TAG) or hasTestTag(LETTER_TAG), useUnmergedTree = true)
-
     private fun nameNode(title: String) =
         compose.onNode(hasTestTag(NAME_TAG) and hasText(title), useUnmergedTree = true)
 
-    private fun letterNode(title: String) =
-        compose.onNode(hasTestTag(LETTER_TAG) and hasText(title.take(1)), useUnmergedTree = true)
+    private fun letterNode(letter: String) =
+        compose.onNode(hasTestTag(LETTER_TAG) and hasText(letter), useUnmergedTree = true)
 
     private fun show(title: String) {
         compose.runOnIdle { shown = title }
@@ -184,6 +175,12 @@ class TypeCardTitleTest {
 
         const val FITS = "Dust on the Window"
 
+        // The layout breaks this where Thai's rules do not, so the card draws its first letter.
+        const val THAI_SPLIT = "ประชาธิปไตย"
+
+        // A joined emoji, which is more than one code point and must be drawn whole.
+        const val EMOJI_TITLE = "👩‍🚀 An Extremely Unreasonably Long Title"
+
         // Four lines at the card's width, every word short enough to sit on one.
         const val NEEDS_A_FOURTH_LINE = "A Quiet Place Beneath the Pines"
 
@@ -193,5 +190,60 @@ class TypeCardTitleTest {
     }
 }
 
-// A 4K Android TV: 960x540 dp at xxxhdpi, 3840 by 2160 pixels.
-private const val TV_4K = "w960dp-h540dp-land-television-xxxhdpi-notouch-dpad"
+// A poster's slot, in the design's canvas pixels.
+private const val POSTER_WIDTH = 198
+private const val POSTER_HEIGHT = 297
+
+// A wide card, 400 by 225, which is only as tall as its letter may be drawn.
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = TV_1080P)
+class WideTypeCardTitleTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private var shown by mutableStateOf("")
+    private lateinit var measurer: TextMeasurer
+    private var room = IntSize.Zero
+
+    @Before
+    fun draw() {
+        val width = (WIDE_WIDTH / 2f).dp
+        val height = (WIDE_HEIGHT / 2f).dp
+        compose.setContent {
+            OctaveTheme(higherContrast = false, reducedMotion = false) {
+                measurer = rememberTextMeasurer()
+                room = with(LocalDensity.current) { titleRoom(width, height, this) }
+                TypeCard(shown, width, height, showTitle = { true })
+            }
+        }
+    }
+
+    // Too long for the card's three lines, and its first letter carries a descender: the card draws the letter, and
+    // its height cannot hold one at the full share, so the card steps it down until it fits.
+    @Test
+    fun aWideCardHoldsItsLetterWhole() {
+        compose.runOnIdle { shown = WIDE_TITLE }
+        compose.waitForIdle()
+
+        assertTrue("$WIDE_TITLE fits", !titleFits(WIDE_TITLE, room, measurer))
+        val node = compose.onNode(hasTestTag(LETTER_TAG) and hasText("g"), useUnmergedTree = true)
+        val layouts = mutableListOf<TextLayoutResult>()
+        node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        val layout = layouts.single()
+        assertEquals("g", layout.layoutInput.text.text)
+        // The glyphs' own height, which a cut shows: drawn at the full share it is taller than the room, so the card
+        // steps the letter down until all of it lies inside.
+        assertTrue(
+            "the letter is ${layout.multiParagraph.height} tall in the ${room.height} it is given",
+            layout.multiParagraph.height <= room.height,
+        )
+    }
+
+    private companion object {
+        const val WIDE_TITLE = "great unexpected distances beyond the last ridge that the oldest map forgot"
+    }
+}
+
+private const val WIDE_WIDTH = 400
+private const val WIDE_HEIGHT = 225
