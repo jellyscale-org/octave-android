@@ -22,7 +22,11 @@ private val SUBTITLES = listOf(subtitles("3", "en"), subtitles("4", "fr"), subti
 
 // A player that plays at once and moves only when told to, standing for the Player library behind its interface.
 // `settlesLater` has play and pause reach its state on the main thread's next turn, as the Player library's do.
-internal class FakePlayer(private val settlesLater: Boolean = false) : VideoPlayer {
+// `firstFrameLater` has it wait for the film after a load, until `showFirstFrame`.
+internal class FakePlayer(
+    private val settlesLater: Boolean = false,
+    private val firstFrameLater: Boolean = false,
+) : VideoPlayer {
     override var state = PlayerState()
         private set
 
@@ -46,6 +50,11 @@ internal class FakePlayer(private val settlesLater: Boolean = false) : VideoPlay
 
     // Waiting for more of the film, still meant to play.
     fun buffer() = publish(state.copy(phase = PlayerPhase.BUFFERING))
+
+    // The wait is over.
+    fun ready() = publish(state.copy(phase = PlayerPhase.READY))
+
+    fun showFirstFrame() = publish(state.copy(phase = PlayerPhase.READY, firstFrameShown = true))
 
     override fun setListener(listener: ((PlayerState) -> Unit)?) {
         this.listener = listener
@@ -77,9 +86,9 @@ internal class FakePlayer(private val settlesLater: Boolean = false) : VideoPlay
         position = media.startPositionMs
         publish(
             PlayerState(
-                phase = PlayerPhase.READY,
+                phase = if (firstFrameLater) PlayerPhase.BUFFERING else PlayerPhase.READY,
                 playWhenReady = true,
-                firstFrameShown = true,
+                firstFrameShown = !firstFrameLater,
                 durationMs = FILM_MS,
                 pictureAspectRatio = 16f / 9,
                 audioTracks = AUDIO,

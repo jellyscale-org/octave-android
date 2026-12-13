@@ -4,8 +4,6 @@ import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import dev.octave.tv.player.Players
 import kotlinx.coroutines.Dispatchers
@@ -58,7 +56,6 @@ class HomePlayTest {
 
         assertEquals(1, players.size)
         assertEquals(LEAD_PLACE_MS, player.media?.startPositionMs)
-        compose.onNode(hasText("Resumed at 0:54")).assertIsDisplayed()
     }
 
     // Continue watching's first card after the lead is Nine Winters North, 51% of the way through.
@@ -71,18 +68,16 @@ class HomePlayTest {
 
         assertEquals(1, players.size)
         assertEquals(CARD_PLACE_MS, player.media?.startPositionMs)
-        compose.onNode(hasText("Resumed at 0:45")).assertIsDisplayed()
     }
 
-    // Back from a film played on Home returns to Home, and the remote still moves focus there. The first Back hides
-    // the band the film resumes with; the second leaves the film.
+    // Back from a film played on Home returns to Home, and the remote still moves focus there. The film opens with
+    // nothing over it, so one Back leaves it.
     @Test
     fun backFromAFilmPlayedOnHomeLeavesTheRemoteWorking() {
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitForIdle()
 
-        compose.press(KEYCODE_BACK)
         compose.press(KEYCODE_BACK)
         assertTrue(player.released)
         val returnedTo = compose.focusedName()

@@ -95,7 +95,25 @@ class ServerPlaybackTest {
         assertEquals("Bearer credential-1", play.authorization)
         assertEquals(app.origin + jellyscale.linkPath(1), player.media?.link)
         assertEquals(SERVER_PLACE_MS, player.media?.startPositionMs)
-        compose.onNode(hasText("Resumed at 45:12")).assertIsDisplayed()
+    }
+
+    // The film waits paused for its first frame and its opening through the O, and the reports keep their cadence
+    // and say so: the first goes ten seconds after Play, paused, and the next says playing once the picture moves.
+    @Test
+    fun aFilmHeldForItsOpeningReportsOnTimeAndTruly() {
+        Players.make = { _, _ -> FakePlayer(settlesLater = true, firstFrameLater = true).also { players += it } }
+        playTheFilm()
+
+        moveOn(10_000)
+        compose.waitUntil(TIMEOUT) { jellyscale.reports.size == 1 }
+        assertTrue(jellyscale.reports.single().json.getBoolean("paused"))
+
+        compose.runOnUiThread { player.showFirstFrame() }
+        compose.waitForIdle()
+        assertTrue(player.state.isPlaying)
+        moveOn(10_000)
+        compose.waitUntil(TIMEOUT) { jellyscale.reports.size == 2 }
+        assertFalse(jellyscale.reports.last().json.getBoolean("paused"))
     }
 
     @Test
@@ -302,7 +320,7 @@ class ServerPlaybackTest {
         compose.waitForIdle()
         compose.waitUntil(TIMEOUT) { jellyscale.reports.size == 1 }
 
-        compose.press(KEYCODE_BACK)
+        // Nothing shows over the picture, so Back leaves at once.
         compose.press(KEYCODE_BACK)
         compose.waitForFocus("Play")
         release.countDown()

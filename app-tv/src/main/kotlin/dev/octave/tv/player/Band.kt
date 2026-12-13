@@ -78,11 +78,11 @@ private val TITLE_STYLE = OctaveType.subheading.copy(fontSize = 24.sp, fontWeigh
 // The bar along the foot of the screen, on a scrim of the title's ground that is solid under the words and fades to
 // clear above them: the title, a line saying what is happening, the timeline, then the icon buttons. It is always
 // composed, so that a key can focus a control in the same step as the bar appears; hidden, it draws nothing and
-// nothing in it can take focus. With only the timeline asked for, the buttons take no room.
+// nothing in it can take focus. With only the timeline asked for, the buttons take no room. A wait never shows it: the
+// O does.
 @Composable
-internal fun BoxScope.Band(title: String, controls: PlayerControls, waiting: Boolean) {
-    val shown = controls.shown
-    val visible = (shown != Shown.Nothing || waiting) && !controls.failed
+internal fun BoxScope.Band(title: String, controls: PlayerControls) {
+    val visible = controls.shown != Shown.Nothing && !controls.failed
     val colors = OctaveColors
     // The right edge takes the lifted ring's reach, so the timeline's ring stays inside the safe area there. At the
     // foot, the focused button's name and its gap reach further than any ring.
@@ -101,7 +101,7 @@ internal fun BoxScope.Band(title: String, controls: PlayerControls, waiting: Boo
                 bottom = Tokens.sysSpaceInsetY.tvDp,
             ),
     ) {
-        TitleLines(title, statusLine(controls, waiting))
+        TitleLines(title, statusLine(controls))
         Timeline(controls)
         BandButtons(
             controls,
@@ -121,7 +121,7 @@ private fun Modifier.fadeAbove(ground: Color): Modifier = drawBehind {
     )
 }
 
-// The title, and under it what is happening, if anything: a wait, or where the film resumed. Its cap line is `l`
+// The title, and under it where the film resumed, for a while. Its cap line is `l`
 // under the scrim's solid top, and the line under it `s` under the title's baseline.
 @Composable
 private fun TitleLines(title: String, status: String?) {
@@ -145,8 +145,7 @@ private fun TitleLines(title: String, status: String?) {
 }
 
 @Composable
-private fun statusLine(controls: PlayerControls, waiting: Boolean): String? {
-    if (waiting) return sharedWords(SharedR.string.state_buffering)
+private fun statusLine(controls: PlayerControls): String? {
     val resumed = controls.resumedAt ?: return null
     return sharedWords(SharedR.string.player_resumed_at, "time" to clockOf(resumed))
 }
