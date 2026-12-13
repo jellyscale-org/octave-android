@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -12,6 +13,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -23,7 +25,6 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -32,7 +33,12 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import dev.octave.tv.pictures.DrawnPicture
 import dev.octave.tv.pictures.KeptColours
@@ -43,6 +49,7 @@ import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveCorners
 import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
+import dev.octave.tv.ui.theme.atTitleSize
 import dev.octave.tv.ui.theme.cornerShape
 import dev.octave.tv.ui.theme.titleHue
 import dev.octave.tv.ui.theme.tvDp
@@ -61,6 +68,31 @@ internal const val PICTURE_TAG = "card-picture"
 // A type card's initial, as a share of its slot's width: a poster's, and a wide slot's.
 private const val POSTER_INITIAL = 0.9f
 private const val WIDE_INITIAL = 0.6f
+
+// A type card's title in Geist Serif, never below the serif's 36 px minimum on the TV, at most three lines.
+private const val TYPE_CARD_TITLE_SIZE = 36
+private const val TYPE_CARD_TITLE_LINES = 3
+
+// The title as a type card sets it.
+internal val typeCardTitle =
+    OctaveType.title.atTitleSize(TYPE_CARD_TITLE_SIZE, Tokens.sysTypeHeadingLineHeight.toFloat())
+
+// The room a type card's title has inside the card's padding, in pixels.
+internal fun titleRoom(width: Dp, height: Dp, density: Density): IntSize = with(density) {
+    val inset = Tokens.sysSpaceS.tvDp * 2
+    IntSize((width - inset).roundToPx(), (height - inset).roundToPx())
+}
+
+// Whether the title fits its card whole: every word narrower than the card, and the whole name in three lines at
+// most. A name that needs a fourth line, or one word the card cannot hold without splitting it, leaves the card its
+// initial alone.
+internal fun titleFits(title: String, room: IntSize, measurer: TextMeasurer): Boolean {
+    val widestWord = title.split(' ').maxOf { measurer.measure(it, typeCardTitle).size.width }
+    if (widestWord > room.width) return false
+    val constraints = Constraints(maxWidth = room.width, maxHeight = room.height)
+    val layout = measurer.measure(title, typeCardTitle, maxLines = TYPE_CARD_TITLE_LINES, constraints = constraints)
+    return !layout.hasVisualOverflow
+}
 
 // What a slot of this size draws for a title: its own picture, a poster whole in a 16:9 slot, or nothing, for a
 // type card. Sizes are in pixels.
@@ -115,8 +147,9 @@ private fun KeepColor(poster: String, picture: ImageBitmap) {
     LaunchedEffect(source, poster, picture) { KeptColours.keepFrom(source.server, poster, picture.asAndroidBitmap()) }
 }
 
-// The designed state for a title with no picture: the title in the display weight on a dark tint of its own, its
-// initial large behind it in a lighter tint. Screen readers get the words beside it.
+// The designed state for a title with no picture: the title's hue, and the title in Geist Serif at its bottom left,
+// up to three lines; its initial alone where the title doesn't fit there. Never both. Screen readers get the words
+// beside it.
 @Composable
 internal fun TypeCard(
     title: String,
@@ -128,11 +161,9 @@ internal fun TypeCard(
     showTitle: () -> Boolean = { false },
 ) {
     val hue = titleHue(title)
-    val share = if (wide) WIDE_INITIAL else POSTER_INITIAL
-    // Drawn, not read: both keep their share of the picture at every text size.
-    val (initialSize, titleSize) = with(LocalDensity.current) {
-        (width * share).toSp() to Tokens.sysTypeCardTitleFontSize.tvDp.toSp()
-    }
+    val measurer = rememberTextMeasurer()
+    val room = with(LocalDensity.current) { titleRoom(width, height, this) }
+    val fits = remember(title, room, measurer) { titleFits(title, room, measurer) }
     Box(
         modifier
             .size(width, height)
@@ -140,28 +171,39 @@ internal fun TypeCard(
             .background(OctaveColors.typeCardTint.withHue(hue))
             .clearAndSetSemantics { testTag = PICTURE_TAG },
     ) {
-        BasicText(
-            text = title.take(1),
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .wrapContentSize(unbounded = true)
-                .offset(y = -(height * 0.04f)),
-            style = OctaveType.numeral.copy(
-                color = OctaveColors.typeCardInitial.withHue(hue),
-                fontSize = initialSize,
-                lineHeight = initialSize,
-            ),
-        )
+        if (!showTitle() || !fits) {
+            Initial(title, wide, width, height, hue)
+            return@Box
+        }
         OctaveText(
             title,
-            OctaveType.cardTitle.copy(fontSize = titleSize),
+            typeCardTitle,
             Modifier
                 .align(Alignment.BottomStart)
-                .padding(Tokens.sysSpaceS.tvDp)
-                .graphicsLayer { alpha = if (showTitle()) 1f else 0f },
-            maxLines = 3,
+                .padding(Tokens.sysSpaceS.tvDp),
+            maxLines = TYPE_CARD_TITLE_LINES,
         )
     }
+}
+
+// A type card's initial, large in a lighter tint of the title's hue, for a title the card has no room for.
+@Composable
+private fun BoxScope.Initial(title: String, wide: Boolean, width: Dp, height: Dp, hue: Int) {
+    val share = if (wide) WIDE_INITIAL else POSTER_INITIAL
+    // Drawn, not read: the initial keeps its share of the picture at every text size.
+    val size = with(LocalDensity.current) { (width * share).toSp() }
+    BasicText(
+        text = title.take(1),
+        modifier = Modifier
+            .align(Alignment.TopEnd)
+            .wrapContentSize(unbounded = true)
+            .offset(y = -(height * 0.04f)),
+        style = OctaveType.numeral.copy(
+            color = OctaveColors.typeCardInitial.withHue(hue),
+            fontSize = size,
+            lineHeight = size,
+        ),
+    )
 }
 
 // On a Continue watching card, which alone plays when chosen.
