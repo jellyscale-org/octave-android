@@ -38,9 +38,8 @@ internal data class PixelBox(val left: Int, val top: Int, val right: Int, val bo
         Triple(bottom, one.bottom, other.bottom),
     ).all { (edge, first, second) -> edge in minOf(first, second)..maxOf(first, second) }
 
-    // How far apart two boxes' edges are, all four together.
-    fun distanceTo(other: PixelBox) =
-        abs(left - other.left) + abs(top - other.top) + abs(right - other.right) + abs(bottom - other.bottom)
+    // Whether every edge is out past the same edge of `other`.
+    fun isOutside(other: PixelBox) = left < other.left && top < other.top && right > other.right && bottom > other.bottom
 
     fun isNear(other: PixelBox, slack: Int) = abs(left - other.left) <= slack && abs(top - other.top) <= slack &&
         abs(right - other.right) <= slack && abs(bottom - other.bottom) <= slack
@@ -58,10 +57,11 @@ internal const val NOT_YET_LIFTED = "RING NOT YET LIFTED"
 // ring's room, so the rose closes round it; the rose round that ground is the ring, and must be where it was
 // expected and inside the safe area.
 //
-// Where the ring lifts, `unlifted` is where it would be without its lift. A ring is lifted only where it is strictly
-// nearer where the lift puts it than there: a small control's lift moves its ring less than the slack. A ring inside
-// the safe area with every edge on or between its two places is `NOT_YET_LIFTED`, a lift not yet drawn; anywhere
-// else it is not round focus.
+// Where the ring lifts, `unlifted` is where it would be without its lift. A ring is lifted only where every edge has
+// moved out past its unlifted place: a small control's lift moves its ring less than the slack, and the screen draws
+// its outermost pixel too faint to read, so a lifted ring can read as near its unlifted place as its lifted one. A
+// ring inside the safe area with every edge on or between its two places is `NOT_YET_LIFTED`, a lift not yet drawn;
+// anywhere else it is not round focus.
 internal fun Pixels.ringProblem(
     expected: PixelBox,
     stroke: Int,
@@ -72,7 +72,7 @@ internal fun Pixels.ringProblem(
 ): String? {
     val ring = ringAt(expected, unlifted ?: expected, stroke, slack, isRose) ?: return "NO VISIBLE FOCUS RING"
     val drawn = ring.outer
-    val lifted = unlifted == null || drawn.distanceTo(expected) < drawn.distanceTo(unlifted)
+    val lifted = unlifted == null || drawn.isOutside(unlifted)
     if (lifted && drawn.isNear(expected, slack)) {
         if (!drawn.isInside(safe)) return "OUTSIDE THE SAFE AREA: ring drawn at $drawn"
         return null
