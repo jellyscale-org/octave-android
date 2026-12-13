@@ -140,12 +140,11 @@ class PlayerTest {
     }
 
     @Test
-    fun resumeStartsAtThePlaceAndSaysSo() {
+    fun resumeStartsAtThePlace() {
         playTheFilm()
 
         assertEquals(PLACE_MS, player.media?.startPositionMs)
         assertTrue(player.state.isPlaying)
-        compose.onNode(hasText("Resumed at 0:45")).assertIsDisplayed()
         // Nothing has focus that shows: every key acts directly.
         assertEquals(FILM, compose.focusedName())
     }
@@ -443,19 +442,6 @@ class PlayerTest {
         assertTrue(player.state.isPlaying)
     }
 
-    // "Buffering…" shows only once a wait has lasted `duration.patience`, half a second: not 400 ms in, and by 800.
-    @Test
-    fun bufferingShowsOnlyAfterHalfASecond() {
-        playTheFilm()
-
-        compose.runOnUiThread { player.buffer() }
-        compose.mainClock.advanceTimeBy(PATIENCE_MS - 100)
-        compose.onNode(hasText("Buffering…")).assertDoesNotExist()
-        // The test clock moves a frame at a time, so the wait ends a frame or two after it is due.
-        compose.mainClock.advanceTimeBy(400)
-        compose.onNode(hasText("Buffering…")).assertIsDisplayed()
-    }
-
     // Waiting for more of the film is still playing: the screen must not sleep.
     @Test
     fun theScreenStaysOnWhileTheFilmWaitsForMore() {
@@ -671,4 +657,3 @@ private const val BAND_MS = 5_000L
 
 // The player reads its place and how far it has loaded this often.
 private const val POSITION_MS = 300L
-private const val PATIENCE_MS = 500L

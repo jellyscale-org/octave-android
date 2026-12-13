@@ -22,7 +22,7 @@ internal enum class Shown {
     // The picture alone, with nothing focused: every key acts directly.
     Nothing,
 
-    // The band without its buttons, nothing focused: while a skip, the start or a wait shows where the film is.
+    // The band without its buttons, nothing focused: while a skip or a try again shows where the film is.
     Timeline,
 
     // The whole band, a control focused.
@@ -119,7 +119,8 @@ internal class PlayerControls(
     // How far the film is loaded, read with the place.
     var bufferedMs by mutableLongStateOf(0L)
 
-    var shown by mutableStateOf(Shown.Timeline)
+    // A film opens with nothing over it: the O's opening is its start.
+    var shown by mutableStateOf(Shown.Nothing)
         private set
 
     // The control focused in the band.
@@ -149,6 +150,10 @@ internal class PlayerControls(
     fun rowRequester(row: TrackRow): FocusRequester = rowRequesters.getOrPut(row.key) { FocusRequester() }
 
     val paused: Boolean get() = !state.playWhenReady
+
+    // The film waits paused on its first frame until it opens through the O, and plays then, unless the viewer has
+    // played or paused it meanwhile. Until then it is paused, and says so.
+    private var holding = false
 
     // Why the film can't play, set by where it comes from: the test film couldn't be read out of the app, or the
     // server refused or said the player can't go on.
@@ -217,10 +222,13 @@ internal class PlayerControls(
 
     // A new player has opened. Back from being put away, it waits paused on the band;
     // otherwise focus goes where what shows says, as the message it replaces held it.
-    fun opened(opened: VideoPlayer, link: String, returning: Boolean) {
+    // `holds`: the film waits on its first frame until `endHold`.
+    fun opened(opened: VideoPlayer, link: String, returning: Boolean, holds: Boolean = false) {
         player = opened
         playerLink = link
         state = opened.state
+        holding = holds && !returning
+        if (holding) opened.pause()
         if (returning) {
             opened.pause()
             showBand(BandControl.PlayPause)
@@ -231,6 +239,13 @@ internal class PlayerControls(
             Shown.Tracks -> showBand(BandControl.Tracks)
             Shown.Nothing, Shown.Timeline -> picture.requestFocus()
         }
+    }
+
+    // The film has opened: it plays from its first frame. The next report says so, at the usual cadence.
+    fun endHold() {
+        if (!holding) return
+        holding = false
+        player?.play()
     }
 
     // Try again shows only the timeline until the new player has the film.
@@ -254,6 +269,7 @@ internal class PlayerControls(
     }
 
     private fun play() {
+        holding = false
         val open = player ?: return
         open.play()
         onMoved(false)
@@ -368,8 +384,9 @@ internal class PlayerControls(
         showBand(BandControl.Tracks)
     }
 
+    // A film held on its first frame is meant to play: Select pauses it.
     private fun togglePlay() {
-        if (paused) {
+        if (paused && !holding) {
             play()
             return
         }
@@ -378,6 +395,7 @@ internal class PlayerControls(
 
     // Pausing shows the band on Play, wherever it was asked for.
     private fun pause() {
+        holding = false
         player?.let { open ->
             open.pause()
             onMoved(true)

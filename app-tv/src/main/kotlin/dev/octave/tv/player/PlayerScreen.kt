@@ -44,6 +44,7 @@ import dev.octave.tv.rememberOpenGate
 import dev.octave.tv.title.TitleSubject
 import dev.octave.tv.title.pageColor
 import dev.octave.tv.title.screenRow
+import dev.octave.tv.ui.theme.isReducedMotion
 import dev.octave.tv.ui.theme.TitleRowTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -112,8 +113,10 @@ internal fun PlayerScreen(
         is PlaySource.Server -> serverFeed(request, source, controls, onSignInEnded)
     }
     val link = feed.link
+    val start = filmStart(isReducedMotion())
+    val opening = remember(request) { Opening() }
 
-    PlayerLifecycle(request, controls, surface, subtitles, link)
+    PlayerLifecycle(request, controls, surface, subtitles, link) { returning -> opening.playerOpened(returning, start) }
     PlayerTimers(request, controls)
     OpeningFocus(controls)
     SideEffect { surface.keepScreenOn = controls.keepsScreenOn }
@@ -136,7 +139,8 @@ internal fun PlayerScreen(
                 .semantics { pageColor = screen.shown },
         ) {
             Picture(request.title, controls, surface, subtitles)
-            Band(request.title, controls, waiting = waiting(link, controls))
+            Loader(controls, opening, start, waiting = waiting(link, controls))
+            Band(request.title, controls)
             TracksOverlay(controls)
             controls.why?.let { why ->
                 CantPlay(
@@ -186,7 +190,8 @@ private fun PlayerControls.handle(event: KeyEvent): Boolean {
 }
 
 // The player, made each time Octave comes to the front and released each time it goes, keeping the place between.
-// A new link gets a new player.
+// A new link gets a new player. `holds` hears whether a player brings the film back, and answers whether it holds its
+// first frame for the film's opening.
 @Composable
 private fun PlayerLifecycle(
     request: PlayRequest,
@@ -194,6 +199,7 @@ private fun PlayerLifecycle(
     surface: SurfaceView,
     subtitles: FrameLayout,
     link: FilmLink?,
+    holds: (returning: Boolean) -> Boolean,
 ) {
     val opened = remember { OpenedLink() }
     LifecycleStartEffect(link) {
@@ -206,7 +212,8 @@ private fun PlayerLifecycle(
         player.showSubtitles(subtitles)
         val startMs = if (first) link.startMs else request.positionMs ?: link.startMs
         player.load(Media(link.url, startPositionMs = startMs))
-        controls.opened(player, link.url, returning = request.returning || (first && link.startPaused))
+        val returning = request.returning || (first && link.startPaused)
+        controls.opened(player, link.url, returning, holds(returning))
         onStopOrDispose {
             request.positionMs = player.positionMs()
             controls.player = null
@@ -258,7 +265,7 @@ private fun OpeningFocus(controls: PlayerControls) {
     }
 }
 
-// "Buffering…" shows only once a wait has lasted `duration.patience`, the server's judging of a player's error too.
+// Mid-film the O shows only once a wait has lasted `duration.patience`, the server's judging of a player's error too.
 @Composable
 private fun waiting(link: FilmLink?, controls: PlayerControls): Boolean {
     val phase = controls.state.phase
