@@ -90,13 +90,21 @@ internal fun Octave(opening: Opening) {
     // The sign-in succeeded, and the account it added is the one in use.
     fun opened() = moveTo(Stage.App)
 
-    // The screen changes at once; the account's own work signs out, and outlives this screen.
+    // The screen changes at once; the account's own work signs out, and outlives this screen. Only the account in use
+    // ends, so the others stay to choose from.
     fun signOut() {
         opening.account?.signOut()
         moveTo(Stage.Choosing)
     }
 
-    val choices = opening.account?.let { AccountChoices(it, ::signOut) { moveTo(Stage.Changing) } }
+    // Use another server ends the account in use first, as its confirmation says, and then opens the address step with
+    // no account signed in; Back returns to Choose an account, holding whatever is left.
+    fun useAnotherServer() {
+        opening.account?.signOut()
+        moveTo(Stage.Changing)
+    }
+
+    val choices = opening.account?.let { AccountChoices(it, ::signOut, ::useAnotherServer) }
     when (stage) {
         Stage.Choosing -> ChooseAccount(
             accounts = held,
@@ -110,7 +118,7 @@ internal fun Octave(opening: Opening) {
         Stage.Starting -> SignInScreen(signIn, signedIn = ::opened)
         Stage.Adding -> SignInScreen(signIn, signedIn = ::opened, again = true, onBack = { moveTo(Stage.Choosing) })
         Stage.Changing ->
-            SignInScreen(signIn, signedIn = ::opened, again = true, atAddress = true, onBack = { moveTo(Stage.App) })
+            SignInScreen(signIn, signedIn = ::opened, again = true, atAddress = true, onBack = { moveTo(Stage.Choosing) })
     }
 }
 

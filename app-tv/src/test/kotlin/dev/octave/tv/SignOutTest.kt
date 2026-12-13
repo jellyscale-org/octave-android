@@ -32,6 +32,8 @@ import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -185,10 +187,10 @@ class SignOutTest {
         assertTrue(compose.activity.isFinishing)
     }
 
-    // Use another server asks for an address, the kept one in the field, and forgets nothing: Back returns to
-    // Octave, still signed in.
+    // Use another server ends the account in use, then asks for an address with the kept one in the field; Back
+    // returns to Choose an account, signed out.
     @Test
-    fun useAnotherServerAsksForAnAddressAndForgetsNothing() {
+    fun useAnotherServerEndsTheAccountInUseThenAsksForAnAddress() {
         openAccount()
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_DOWN)
@@ -197,19 +199,18 @@ class SignOutTest {
         compose.waitForTheAddress()
         compose.onNode(hasSetTextAction()).assertIsDisplayed()
         compose.onNode(hasText(app.shownAddress, substring = true)).assertIsDisplayed()
-        assertEquals(1, app.signIns.signedIn.value.size)
-        assertTrue(app.jellyscale.signOuts.isEmpty())
+        compose.waitUntil(TIMEOUT) { app.signIns.signedIn.value.isEmpty() }
+        compose.waitUntil(TIMEOUT) { app.jellyscale.signOuts.isNotEmpty() }
 
         compose.press(KEYCODE_BACK)
 
-        compose.waitForCard("The Quiet Coast")
-        assertEquals(1, app.signIns.signedIn.value.size)
+        compose.waitForFocus(ADD_AN_ACCOUNT)
+        assertFalse(compose.hasWords("The Quiet Coast"))
     }
 
-    // A sign-in to another server adds a second account: the one before stays signed in and sending, and Choose an
-    // account lists both.
+    // The sign-in that follows is the only account this TV adds.
     @Test
-    fun aNewServersSignInKeepsTheOneBefore() {
+    fun useAnotherServersSignInIsTheOnlyAccountHeld() {
         val before = app.signIns.signedIn.value.single()
         openAccount()
         compose.press(KEYCODE_DPAD_DOWN)
@@ -220,15 +221,38 @@ class SignOutTest {
         compose.press(KEYCODE_DPAD_CENTER)
         app.signIn.send(waiting())
         compose.waitForFocus("New code")
+        assertEquals(0, app.signIns.signedIn.value.size)
 
-        // The new server approves, so Session holds two sign-ins, the new one in use.
         app.signInToServer()
         app.signIn.send(SignInState.SignedIn)
 
         compose.waitForCard("The Quiet Coast")
+        assertEquals(1, app.signIns.signedIn.value.size)
+        assertNotSame(before, app.signIns.signedIn.value.single())
+        assertTrue(app.jellyscale.signOuts.isNotEmpty())
+    }
+
+    // Sign out ends only the account in use; the one left is still signed in, is listed, and opens Home with its own
+    // credential.
+    @Test
+    fun signOutEndsOnlyTheAccountInUseAndKeepsTheRest() {
+        app.signInToServer()
         assertEquals(2, app.signIns.signedIn.value.size)
-        assertTrue(before in app.signIns.signedIn.value)
-        assertTrue(app.jellyscale.signOuts.isEmpty())
+        val inUse = app.signIns.active.value
+        val left = app.signIns.signedIn.value.first { it !== inUse }
+
+        signOut()
+
+        compose.waitForAnAccountRow()
+        compose.waitUntil(TIMEOUT) { app.signIns.signedIn.value == listOf(left) }
+        compose.waitUntil(TIMEOUT) { app.jellyscale.signOuts.isNotEmpty() }
+        assertEquals("Bearer credential-2", app.jellyscale.signOuts.single().authorization)
+
+        compose.press(KEYCODE_DPAD_CENTER)
+
+        compose.waitForCard("The Quiet Coast")
+        assertSame(left, app.signIns.active.value)
+        compose.waitUntil(TIMEOUT) { app.jellyscale.requests.any { it.authorization == "Bearer credential-1" } }
     }
 
     // From Home: Up to the tabs, Right to the account button, Select, then Down to Account and Select.

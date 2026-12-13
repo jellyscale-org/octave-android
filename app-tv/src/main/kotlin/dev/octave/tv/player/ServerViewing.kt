@@ -36,9 +36,11 @@ internal object ServerPlaying {
 
 // One viewing of a title's film from the signed-in server, from Play until the viewer leaves the player: the Playback
 // library's session, every call sent on the reporting thread. Its states arrive in `states`, none once the viewing has
-// stopped. A TV holding no sign-in hears at once that it must sign in.
+// stopped. The account it starts under is the one every call goes with, so a stop queued after the player leaves cannot
+// reach another account's server. A TV holding no sign-in hears at once that it must sign in.
 internal class ServerViewing(source: PlaySource.Server, startMs: Long?, device: () -> DeviceStatement) {
-    val server: ServerAddress? = source.signIns.active.value?.server
+    private val signedIn = source.signIns.active.value
+    val server: ServerAddress? = signedIn?.server
     private val heardStates = Channel<PlaybackState>(Channel.UNLIMITED)
     val states: ReceiveChannel<PlaybackState> get() = heardStates
 
@@ -47,7 +49,7 @@ internal class ServerViewing(source: PlaySource.Server, startMs: Long?, device: 
 
     private val session = server?.let { address ->
         PlaybackSession(
-            calls = SignedInPlayback(source.signIns),
+            calls = SignedInPlayback(signedIn),
             server = address,
             clock = ServerPlaying.clock,
             target = PlaybackTarget(source.titleId, startMs = startMs),
