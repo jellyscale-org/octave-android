@@ -41,6 +41,10 @@ internal sealed interface PageOracle {
     // Answers whether the press closed the page.
     fun press(key: Int): Boolean
 
+    // Whether the key leaves the page for the rail: Left from its leftmost item, with nothing open over it. Asked
+    // before the key is pressed.
+    fun leavesForRail(key: Int): Boolean
+
     // Select held past the long-press time.
     fun holdSelect() = Unit
 

@@ -144,13 +144,13 @@ internal class GridOracle(private val library: Library, private val onOpen: (Str
         remember()
     }
 
-    // Down from the top bar: what had focus last.
-    fun enterFromBar() {
+    // Right from the rail: what had focus last.
+    fun enterFromRail() {
         spot = returnSpot
         remember()
     }
 
-    // Answers whether the press left the screen for the top bar.
+    // Answers whether the press left the screen for the rail.
     fun press(key: Int): Boolean {
         val leaves = when (val at = spot) {
             Spot.Card -> pressOnCard(key)
@@ -171,7 +171,8 @@ internal class GridOracle(private val library: Library, private val onOpen: (Str
         val row = place / COLUMNS
         val rowEnd = minOf((row + 1) * COLUMNS, shown.size) - 1
         when (key) {
-            KeyEvent.KEYCODE_DPAD_LEFT -> if (column > 0) place--
+            // Left from the first column reaches the rail.
+            KeyEvent.KEYCODE_DPAD_LEFT -> if (column > 0) place-- else return true
             // Right from the end of a row, a short last row's too, reaches the letters.
             KeyEvent.KEYCODE_DPAD_RIGHT -> if (place == rowEnd) enterLetters() else place++
             // With none straight below, the last card of the next row.
@@ -189,12 +190,12 @@ internal class GridOracle(private val library: Library, private val onOpen: (Str
         return false
     }
 
-    // Sort is the line's one control: Left and Right stay on it, Down reaches the card left, Up leaves for the bar.
+    // Sort is the line's one control: Up and Right stay on it, Down reaches the card left, Left leaves for the rail.
     private fun pressOnSort(key: Int): Boolean {
         when (key) {
-            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> Unit
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_RIGHT -> Unit
             KeyEvent.KEYCODE_DPAD_DOWN -> spot = Spot.Card
-            KeyEvent.KEYCODE_DPAD_UP -> return true
+            KeyEvent.KEYCODE_DPAD_LEFT -> return true
             KeyEvent.KEYCODE_DPAD_CENTER -> spot = Spot.SortRow(sort)
             KeyEvent.KEYCODE_BACK -> return backToGrid()
         }

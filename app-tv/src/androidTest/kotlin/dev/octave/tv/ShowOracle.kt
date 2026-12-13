@@ -7,7 +7,7 @@ import android.view.KeyEvent
 
 private const val ROUND_SIZE = 36
 
-// A season's tab: its words in a room the top bar's tabs' height, hanging `s` past them.
+// A season's tab: its words in a room a control tall, hanging `s` past them.
 private const val TAB_ROOM_HEIGHT = 28
 private const val TAB_HANG = 8
 
@@ -130,6 +130,20 @@ internal class ShowOracle(private val show: ShowModel) : PageOracle {
             ShowSpot.Note -> Unit
         }
         return false
+    }
+
+    // The note's More, the action, and the first choice, tab and card have nothing to their left; an episode's page
+    // answers for itself.
+    override fun leavesForRail(key: Int): Boolean {
+        episodePage?.let { return it.leavesForRail(key) }
+        if (key != KeyEvent.KEYCODE_DPAD_LEFT || menu != null || episodeMenu != null) return false
+        return when (val at = spot) {
+            ShowSpot.NoteMore, ShowSpot.Action -> true
+            ShowSpot.Watched, ShowSpot.Note -> false
+            is ShowSpot.Choice -> at.index == 0
+            is ShowSpot.Tab -> at.season == 0
+            is ShowSpot.Card -> at.episode == 0
+        }
     }
 
     private fun anythingOpen() = menu != null || episodeMenu != null || spot == ShowSpot.Note

@@ -2,7 +2,7 @@ package dev.octave.tv
 
 import android.view.KeyEvent
 
-// What a viewer expects to have focus, on Home and through the top bar. Written from the intended behaviour, with its own
+// What a viewer expects to have focus, on Home and through the rail. Written from the intended behaviour, with its own
 // copy of the names and sizes: it shares nothing with the app.
 // A standalone button lifts to 1.04 with focus.
 internal const val LIFT_BUTTON = 1.04f
@@ -19,7 +19,8 @@ internal sealed interface Expected {
         val captioned: Boolean = true,
     ) : Expected
 
-    data class Tab(override val name: String) : Expected
+    // A round icon button on the rail, read as its name.
+    data class RailButton(override val name: String) : Expected
 
     // An episode row, read as its number and title and then its facts, which hold a clock time. It is as tall as its
     // words, and never shorter than `leastHeight` dp.
@@ -53,9 +54,6 @@ internal sealed interface Expected {
     // directly. Read as the film's title.
     data class Picture(override val name: String) : Expected
 
-    data object Account : Expected {
-        override val name = "Account"
-    }
 }
 
 internal enum class Naming { Whole, Start }
@@ -99,21 +97,22 @@ private val ROWS = listOf(
     ),
 )
 
-// The top bar from left to right. The account button follows the tabs.
-private val TABS = listOf("Home", "Films", "Shows", "Search")
+// The rail from the top: the screens, then the account button.
+private val RAIL = listOf("Home", "Films", "Shows", "Account")
 private const val HOME = 0
 private const val FILMS = 1
 private const val SHOWS = 2
-private val ACCOUNT = TABS.size
+private val ACCOUNT = RAIL.lastIndex
 
 internal class HomeOracle {
     // The lead's two buttons, above the rows.
     private var onLead = true
     private var onDetails = false
-    private var inRows = false
     private var row = 0
-    private var barStop = HOME
     private var currentTab = HOME
+
+    // The rail's button with focus; none while the screen or a page has it, which keeps its place meanwhile.
+    private var railButton: Int? = null
 
     // Every row keeps its own place.
     private val columns = IntArray(ROWS.size)
@@ -124,7 +123,7 @@ internal class HomeOracle {
     // The player, open over Home from the lead's Resume or a Continue watching card.
     private var player: PlayerOracle? = null
 
-    // Settings, a panel over the tab's screen and the top bar: while it is open, focus stays in it.
+    // Settings, a panel over the screen and the rail: while it is open, focus stays in it.
     private var settings: SettingsOracle? = null
 
     private val grids = mapOf(
@@ -133,10 +132,7 @@ internal class HomeOracle {
     )
     private val grid get() = grids[currentTab]
 
-    val inBar get() = !inRows && !onLead && settings == null
-
-    // Whether Down from the top bar has somewhere to go.
-    val hasContent get() = currentTab == HOME || grid != null
+    val onRail get() = railButton != null && settings == null
 
     // Select would choose a time in Finish by, or open a page the gate holds no copy of: it does neither. The
     // player is opened only by the gate's scripted walks, whose band would hide by itself after five seconds while
@@ -144,9 +140,9 @@ internal class HomeOracle {
     val maySelect: Boolean
         get() {
             if (player != null) return false
+            if (railButton != null) return true
             page?.let { return it.maySelect }
             if (onLead) return false
-            if (!inRows) return true
             return grid?.maySelect ?: maySelectInRows()
         }
 
@@ -159,24 +155,26 @@ internal class HomeOracle {
     // Keys that move focus or change the screen, so checked taps mostly do something.
     val movingKeys: List<Int>
         get() {
-            page?.let { return it.movingKeys }
             if (settings != null) return SETTINGS_KEYS
+            railButton?.let { return railKeys(it) }
+            page?.let { return it.movingKeys }
             if (onLead) return leadKeys()
-            if (!inRows) return barKeys()
             return grid?.movingKeys ?: rowKeys()
         }
 
-    // Right from Resume reaches Details; Down leaves for the first row, Up for the top bar.
+    // Right from Resume reaches Details and Left from Details Resume, Left from Resume the rail; Down leaves for the
+    // first row. Up from the lead, Home's first line, does nothing.
     private fun leadKeys() = buildList {
-        add(KeyEvent.KEYCODE_DPAD_UP)
         add(KeyEvent.KEYCODE_DPAD_DOWN)
-        add(if (onDetails) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT)
+        add(KeyEvent.KEYCODE_DPAD_LEFT)
+        if (!onDetails) add(KeyEvent.KEYCODE_DPAD_RIGHT)
         add(KeyEvent.KEYCODE_BACK)
         if (maySelect) add(KeyEvent.KEYCODE_DPAD_CENTER)
     }
 
+    // Left from a row's first card reaches the rail.
     private fun rowKeys() = buildList {
-        if (columns[row] > 0) add(KeyEvent.KEYCODE_DPAD_LEFT)
+        add(KeyEvent.KEYCODE_DPAD_LEFT)
         if (columns[row] < ROWS[row].titles.lastIndex) add(KeyEvent.KEYCODE_DPAD_RIGHT)
         if (row < ROWS.lastIndex) add(KeyEvent.KEYCODE_DPAD_DOWN)
         add(KeyEvent.KEYCODE_DPAD_UP)
@@ -184,29 +182,28 @@ internal class HomeOracle {
         if (maySelectInRows()) add(KeyEvent.KEYCODE_DPAD_CENTER)
     }
 
-    private fun barKeys() = buildList {
-        if (barStop > 0) add(KeyEvent.KEYCODE_DPAD_LEFT)
-        if (barStop < ACCOUNT) add(KeyEvent.KEYCODE_DPAD_RIGHT)
-        if (hasContent) add(KeyEvent.KEYCODE_DPAD_DOWN)
+    // Back on the rail leaves Octave, which ends the run, unless it closes a page.
+    private fun railKeys(button: Int) = buildList {
+        if (button > 0) add(KeyEvent.KEYCODE_DPAD_UP)
+        if (button < ACCOUNT) add(KeyEvent.KEYCODE_DPAD_DOWN)
+        add(KeyEvent.KEYCODE_DPAD_RIGHT)
         add(KeyEvent.KEYCODE_DPAD_CENTER)
+        if (page != null) add(KeyEvent.KEYCODE_BACK)
     }
 
     val expected: Expected
         get() {
             player?.let { return it.expected }
-            page?.let { return it.expected }
             settings?.let { return it.expected }
+            railButton?.let { return Expected.RailButton(RAIL[it]) }
+            page?.let { return it.expected }
             if (onLead) {
                 if (onDetails) return Expected.Control("Details", height = DETAILS_HEIGHT, lift = LIFT_BUTTON)
                 // Resume's name adds the place's words, which hold a clock time.
                 return Expected.Control("Resume, ", height = PLAY_BUTTON_HEIGHT, named = Naming.Start, lift = LIFT_BUTTON)
             }
-            if (inRows) {
-                grid?.let { return it.expected }
-                return Expected.Card(ROWS[row].titles[columns[row]], ROWS[row].width, ROWS[row].pictureHeight)
-            }
-            if (barStop == ACCOUNT) return Expected.Account
-            return Expected.Tab(TABS[barStop])
+            grid?.let { return it.expected }
+            return Expected.Card(ROWS[row].titles[columns[row]], ROWS[row].width, ROWS[row].pictureHeight)
         }
 
     fun press(key: Int) {
@@ -216,32 +213,35 @@ internal class HomeOracle {
             if (shownPlayer.press(key)) player = null
             return
         }
-        val shownPage = page
-        if (shownPage != null) {
-            // Back from a page returns to the button or card that opened it.
-            if (shownPage.press(key)) page = null
-            return
-        }
         val shownSettings = settings
         if (shownSettings != null) {
             if (shownSettings.press(key)) closeSettings()
             return
         }
+        railButton?.let { return pressOnRail(it, key) }
+        val shownPage = page
+        if (shownPage != null) {
+            if (shownPage.leavesForRail(key)) {
+                railButton = currentTab
+                return
+            }
+            // Back from a page returns to the button or card that opened it.
+            if (shownPage.press(key)) page = null
+            return
+        }
         val shownGrid = grid
-        if (inRows && shownGrid != null) return pressInGrid(shownGrid, key)
+        if (shownGrid != null) return pressInGrid(shownGrid, key)
         if (onLead) return pressOnLead(key)
-        if (inRows) return pressInRows(key)
-        pressInBar(key)
+        pressInRows(key)
     }
 
-    // Resume plays the lead, Details opens its page: Down to the first row, Up to the bar.
+    // Resume plays the lead, Details opens its page: Down to the first row, Left from Resume to the rail.
     private fun pressOnLead(key: Int) {
         when (key) {
-            KeyEvent.KEYCODE_DPAD_LEFT -> onDetails = false
+            KeyEvent.KEYCODE_DPAD_LEFT -> if (onDetails) onDetails = false else railButton = HOME
             KeyEvent.KEYCODE_DPAD_RIGHT -> onDetails = true
             KeyEvent.KEYCODE_DPAD_DOWN -> enterRows()
-            KeyEvent.KEYCODE_DPAD_UP -> enterBar()
-            KeyEvent.KEYCODE_BACK -> enterBar()
+            KeyEvent.KEYCODE_BACK -> backToRail()
             KeyEvent.KEYCODE_DPAD_CENTER -> if (onDetails) openPage("Saltmarsh Radio") else playLead()
         }
     }
@@ -254,22 +254,22 @@ internal class HomeOracle {
     private fun enterRows() {
         onLead = false
         onDetails = false
-        inRows = true
         row = 0
     }
 
+    // Back and Left from the grid's first column leave it for the rail.
     private fun pressInGrid(shownGrid: GridOracle, key: Int) {
-        if (shownGrid.press(key)) enterBar()
+        if (shownGrid.press(key)) railButton = currentTab
     }
 
     private fun pressInRows(key: Int) {
         when (key) {
-            KeyEvent.KEYCODE_DPAD_LEFT -> columns[row] = (columns[row] - 1).coerceAtLeast(0)
+            KeyEvent.KEYCODE_DPAD_LEFT -> if (columns[row] > 0) columns[row]-- else railButton = HOME
             KeyEvent.KEYCODE_DPAD_RIGHT ->
                 columns[row] = (columns[row] + 1).coerceAtMost(ROWS[row].titles.lastIndex)
             KeyEvent.KEYCODE_DPAD_DOWN -> row = (row + 1).coerceAtMost(ROWS.lastIndex)
             KeyEvent.KEYCODE_DPAD_UP -> up()
-            KeyEvent.KEYCODE_BACK -> enterBar()
+            KeyEvent.KEYCODE_BACK -> backToRail()
             KeyEvent.KEYCODE_DPAD_CENTER -> selectCard(ROWS[row].titles[columns[row]])
         }
     }
@@ -295,82 +295,80 @@ internal class HomeOracle {
 
     // Select held past the long-press time: only an episode row on a show's page takes it.
     fun holdSelect() {
+        if (railButton != null) return
         page?.holdSelect()
     }
 
     private fun up() {
         if (row == 0) {
             onLead = true
-            inRows = false
             return
         }
         row -= 1
     }
 
-    private fun enterBar() {
-        onLead = false
-        inRows = false
-        barStop = currentTab
+    // Back from Home's lead or rows: Home shows its top again, with Resume where Right returns.
+    private fun backToRail() {
+        onLead = true
+        onDetails = false
+        row = 0
+        railButton = HOME
     }
 
-    private fun pressInBar(key: Int) {
+    // Up and Down along the rail, stopping at its ends; Right back to where the screen or page had focus; Back
+    // closes a page, back to what opened it.
+    private fun pressOnRail(button: Int, key: Int) {
         when (key) {
-            KeyEvent.KEYCODE_DPAD_LEFT -> barStop = (barStop - 1).coerceAtLeast(0)
-            KeyEvent.KEYCODE_DPAD_RIGHT -> barStop = (barStop + 1).coerceAtMost(ACCOUNT)
-            KeyEvent.KEYCODE_DPAD_DOWN -> down()
-            KeyEvent.KEYCODE_DPAD_CENTER -> select()
-            // Back on the top bar leaves Octave, which ends the run: the gate never sends it.
-            KeyEvent.KEYCODE_BACK -> error("the gate pressed Back on the top bar")
+            KeyEvent.KEYCODE_DPAD_UP -> railButton = (button - 1).coerceAtLeast(0)
+            KeyEvent.KEYCODE_DPAD_DOWN -> railButton = (button + 1).coerceAtMost(ACCOUNT)
+            KeyEvent.KEYCODE_DPAD_RIGHT -> backToScreen()
+            KeyEvent.KEYCODE_DPAD_CENTER -> select(button)
+            KeyEvent.KEYCODE_BACK -> closePageFromRail()
         }
+    }
+
+    private fun backToScreen() {
+        railButton = null
+        if (page == null) grid?.enterFromRail()
+    }
+
+    // Back on the rail leaves Octave, which ends the run: the gate never sends it without a page to close.
+    private fun closePageFromRail() {
+        checkNotNull(page) { "the gate pressed Back on the rail" }
+        page = null
+        railButton = null
     }
 
     // Back from Settings' groups closes the panel, on the account button.
     private fun closeSettings() {
         settings = null
-        inRows = false
-        barStop = ACCOUNT
+        railButton = ACCOUNT
     }
 
-    // Down from the top bar enters Home's lead, or a grid at what it had focused last. Search has nothing to press.
-    private fun down() {
-        if (!hasContent) return
-        if (currentTab == HOME) {
-            onLead = true
-            onDetails = false
-            inRows = false
-            return
-        }
-        inRows = true
-        row = 0
-        grid?.enterFromBar()
-    }
-
-    // The account button opens Settings on its first group.
-    private fun select() {
-        if (barStop == ACCOUNT) {
+    // The account button opens Settings on its first group. A screen's button closes any page and opens the screen,
+    // which takes focus: a grid on the card the viewer left, and Home afresh, on its lead.
+    private fun select(button: Int) {
+        if (button == ACCOUNT) {
             settings = SettingsOracle()
             return
         }
-        currentTab = barStop
-        // A grid opens on the card the viewer left.
+        railButton = null
+        page = null
+        currentTab = button
         grid?.let {
             it.open()
-            inRows = true
             return
         }
-        if (currentTab != HOME) return
-        // Choosing Home opens it afresh, on its lead.
         columns.fill(0)
         row = 0
-        inRows = false
         onLead = true
         onDetails = false
     }
 
     companion object {
-        // Presses that reach past the end of any row or of the top bar.
+        // Presses that reach past the end of any row or of the rail.
         val ROW_SIZES = ROWS.map { it.titles.size }
-        val BAR_SIZE = TABS.size + 1
+        val RAIL_SIZE = RAIL.size
 
         // Every key does something, or nothing harmless, in Settings; Back from its groups closes it.
         private val SETTINGS_KEYS = listOf(
