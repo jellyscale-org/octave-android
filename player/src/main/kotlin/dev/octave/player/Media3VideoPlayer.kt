@@ -87,6 +87,10 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
 
     private var released = false
 
+    // The film opens once the TV has taken its frame rate. Until then it says what the viewer asked, play or pause.
+    private val screenSwitch = ScreenSwitch(::openFilm)
+    private var wantsToPlay = false
+
     override var state = PlayerState()
         private set
 
@@ -113,7 +117,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         player.videoChangeFrameRateStrategy = C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
         player.addListener(this)
         player.addAnalyticsListener(facts)
-        screen.listen(::publish)
+        screen.listen(::onScreenChanged)
     }
 
     override fun setListener(listener: ((PlayerState) -> Unit)?) {
@@ -151,6 +155,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
 
     override fun load(media: Media) {
         failure = null
+        screenSwitch.begin()
         firstFrameShown = false
         soundRestarts.refill()
         facts.reset()
@@ -190,18 +195,25 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         player.setMediaSource(source, media.startPositionMs)
         applyChoices()
         reportChapterStarts()
-        player.playWhenReady = true
+        wantsToPlay = true
+        player.playWhenReady = false
         player.prepare()
         // Media3 reports later; the previous media's end or failure must not linger until then.
         publish()
     }
 
-    override fun play() {
-        player.playWhenReady = true
-    }
+    override fun play() = setPlaying(true)
 
-    override fun pause() {
-        player.playWhenReady = false
+    override fun pause() = setPlaying(false)
+
+    private fun setPlaying(play: Boolean) {
+        wantsToPlay = play
+        if (!screenSwitch.waiting) {
+            player.playWhenReady = play
+            return
+        }
+        // Media3 is held back meanwhile, so it says nothing of this.
+        publish()
     }
 
     override fun seekTo(positionMs: Long) = player.seekTo(positionMs)
@@ -218,6 +230,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         if (released) return
         released = true
         listener = null
+        screenSwitch.stop()
         subtitles.show(null)
         frameRate.show(null)
         screen.stopListening()
@@ -262,7 +275,16 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         publish()
     }
 
-    override fun onEvents(player: Player, events: Player.Events) = publish()
+    override fun onEvents(player: Player, events: Player.Events) {
+        // Ask for the film's rate as soon as its tracks are known: the TV changes its mode while the film still loads.
+        // A film loaded again may bring the same tracks, which Media3 does not report as a change.
+        if (!player.currentTracks.isEmpty) {
+            syncFrameRate()
+            screenSwitch.rateKnown(filmFps, frameRate.switching())
+            if (screenSwitch.holdsSound) applyChoices()
+        }
+        publish()
+    }
 
     // A sound output that died, as when the TV drops its HDMI sound, is opened again where playback stands.
     private fun failOrRestart(errorCode: Int) {
@@ -272,7 +294,21 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
     }
 
     private fun applyChoices() {
-        player.trackSelectionParameters = player.trackSelectionParameters.choosing(player.currentTracks, audioId, subtitleChoice, reopeningSound)
+        val soundOff = reopeningSound || screenSwitch.holdsSound
+        player.trackSelectionParameters = player.trackSelectionParameters.choosing(player.currentTracks, audioId, subtitleChoice, soundOff)
+    }
+
+    // The TV has taken the film's rate and settled: its sound opens on the output the TV ends with, and it plays if asked.
+    private fun openFilm() {
+        applyChoices()
+        applySpeed()
+        player.playWhenReady = wantsToPlay
+        publish()
+    }
+
+    private fun onScreenChanged() {
+        screenSwitch.displayChanged(screen.refreshRate())
+        publish()
     }
 
     private fun subtitleSwitches(choice: SubtitleChoice): Boolean = when (choice) {
@@ -399,7 +435,10 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
     }
 
     private fun syncFrameRate() {
-        player.videoFormat?.frameRate?.takeIf { it > 0f }?.let { filmFps = it }
+        // The track's rate, stated by the file, is known before the picture's own.
+        listOf(player.videoFormat, player.currentTracks.selectedFormat(C.TRACK_TYPE_VIDEO))
+            .firstNotNullOfOrNull { format -> format?.frameRate?.takeIf { it > 0f } }
+            ?.let { filmFps = it }
         val onScreen = failure == null && player.playbackState in setOf(Player.STATE_BUFFERING, Player.STATE_READY)
         frameRate.request(frameRateToAsk(filmFps, onScreen))
     }
@@ -420,6 +459,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
 
     private fun fail(reason: PlayerFailure) {
         failure = reason
+        screenSwitch.stop()
         endSwitch()
         forgetHeld()
         player.playWhenReady = false
@@ -433,10 +473,11 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         if (switchApplied && settled) finishSwitch()
         val sound = playingSound()
         val size = player.videoSize
+        val opening = screenSwitch.waiting
         val next = PlayerState(
-            phase = phase(),
-            playWhenReady = player.playWhenReady,
-            firstFrameShown = firstFrameShown,
+            phase = if (opening) PlayerPhase.BUFFERING else phase(),
+            playWhenReady = if (opening) wantsToPlay else player.playWhenReady,
+            firstFrameShown = firstFrameShown && !opening,
             durationMs = player.duration.takeIf { it != C.TIME_UNSET },
             pictureAspectRatio = (size.width * size.pixelWidthHeightRatio / size.height).takeIf { size.width > 0 && size.height > 0 },
             failure = failure,
