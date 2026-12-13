@@ -178,7 +178,7 @@ class FilmPageSheetsTest {
     @Test
     @Config(fontScale = 2f)
     fun atTheLargestTextThePageIsStillTheStage() {
-        compose.openNineWintersNorth(large = true)
+        compose.openNineWintersNorth()
 
         compose.press(KEYCODE_DPAD_UP)
         assertTrue(compose.focusedName().startsWith("A surveyor sent to map"))

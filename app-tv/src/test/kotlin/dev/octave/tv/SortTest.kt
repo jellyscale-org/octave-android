@@ -6,9 +6,12 @@ import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -33,8 +36,22 @@ class SortTest {
         compose.press(KEYCODE_DPAD_UP)
     }
 
+    // Decision 55: the menu hangs 16 px under the pill, 560 wide, and focus opens on the row in use.
     @Test
-    fun theSheetOpensOnTheOrderInUse() {
+    fun theMenuHangsUnderThePillOnTheOrderInUse() {
+        val pill = compose.focusedBounds()
+
+        compose.press(KEYCODE_DPAD_CENTER)
+
+        val menu = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.PaneTitle), useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        assertEquals("the menu's top under the pill", pill.bottom + 16f, menu.top, 1f)
+        assertEquals("the menu's width", 560f, menu.width, 1f)
+        compose.assertFocused("Title, A to Z")
+    }
+
+    @Test
+    fun theMenuOpensOnTheOrderInUse() {
         compose.assertFocused("Sort: Title, A to Z")
 
         compose.press(KEYCODE_DPAD_CENTER)
@@ -87,7 +104,7 @@ class SortTest {
     }
 
     @Test
-    fun backClosesTheSheetUnchanged() {
+    fun backClosesTheMenuUnchanged() {
         compose.press(KEYCODE_DPAD_CENTER)
         compose.press(KEYCODE_DPAD_DOWN)
 

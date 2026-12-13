@@ -49,11 +49,11 @@ class NoteMoreTest(private val textScale: Float, private val page: String) {
     fun aCutNoteKeepsItsEllipsisClearOfMoresRing() {
         val note = when (page) {
             "a film's" -> {
-                compose.openNineWintersNorth(textScale > 1f)
+                compose.openNineWintersNorth()
                 "A surveyor sent to map"
             }
             "a show's" -> {
-                compose.openSaltmarshRadio(textScale > 1f)
+                compose.openSaltmarshRadio()
                 "A late-night presenter"
             }
             else -> {
@@ -70,7 +70,7 @@ class NoteMoreTest(private val textScale: Float, private val page: String) {
 
     // The episode page from its card on the show's page, as a viewer opens it: through the card's menu.
     private fun openLastRequest() {
-        compose.openSaltmarshRadio(textScale > 1f)
+        compose.openSaltmarshRadio()
         repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
         repeat(2) { compose.press(KEYCODE_DPAD_RIGHT) }
         assertTrue(compose.focusedName(), compose.focusedName().startsWith("6, Last Request"))

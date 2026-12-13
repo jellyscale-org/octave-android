@@ -41,7 +41,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.octave.tv.grid.Collection
 import dev.octave.tv.grid.GridScreen
-import dev.octave.tv.grid.GridSheets
 import dev.octave.tv.grid.GridState
 import dev.octave.tv.home.HomeScreen
 import dev.octave.tv.home.HomeState
@@ -402,8 +401,6 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
                 Screen(tab, shownGrid, ::openPage)
             }
         }
-        // Nothing drawn for one grid is carried over to the other.
-        if (shownGrid != null) key(shownGrid) { GridSheets(shownGrid) }
         settings?.let { SettingsPanel(it, choices) }
     }
 }

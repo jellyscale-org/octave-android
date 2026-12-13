@@ -79,12 +79,13 @@ class GridNavigationTest {
             .assertContentDescriptionEquals("Kettle Hill Dispatch, no picture, 1 season · New episode")
     }
 
-    // A card's name joins the title, the facts the plate adds and the time left.
+    // A card's name joins the title and the facts the plate adds. The first release shows no watched state, so no
+    // time left is spoken either.
     @Test
-    fun aStartedFilmSaysItsFactsAndTheTimeLeft() {
+    fun aStartedFilmSaysItsFactsAndNoTimeLeft() {
         compose.openFilms()
 
-        compose.card("Glasshouse").assertContentDescriptionEquals("Glasshouse, 2024 · 1 h 43 min, 51 minutes left")
+        compose.card("Glasshouse").assertContentDescriptionEquals("Glasshouse, 2024 · 1 h 43 min")
     }
 
     @Test
@@ -287,8 +288,9 @@ class GridNavigationTest {
         compose.assertFocused("Sort: Title, A to Z")
     }
 
-    // A show without a picture is a type card, and the focused card keeps its caption under it: its title and its
-    // seasons drawn below the card. The type card draws its title in the picture's place, never in the caption's.
+    // A show without a picture is a type card, and the focused card keeps its caption under it, inside the safe
+    // area, with its title and facts in its name. The type card draws its title in the picture's place, never in the
+    // caption's.
     @Test
     fun theFocusedCardWithoutAPictureKeepsItsCaption() {
         compose.openShows()
@@ -296,18 +298,28 @@ class GridNavigationTest {
         // Ink and Estuary, the first row's last card, has no picture.
         repeat(4) { compose.press(KEYCODE_DPAD_RIGHT) }
         compose.assertFocused("Ink and Estuary")
-        compose.assertFocusedCaption()
+        assertFocusedCaptionIsWhole("Ink and Estuary")
 
         // Kettle Hill Dispatch, the first card of the row below, has none either.
         repeat(4) { compose.press(KEYCODE_DPAD_LEFT) }
         compose.press(KEYCODE_DPAD_DOWN)
         compose.assertFocused("Kettle Hill Dispatch")
-        compose.assertFocusedCaption()
+        assertFocusedCaptionIsWhole("Kettle Hill Dispatch")
 
         // And so does a row the grid has scrolled to.
         repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
         compose.assertFocused("The Tideline Choir")
-        compose.assertFocusedCaption()
+        assertFocusedCaptionIsWhole("The Tideline Choir")
+    }
+
+    // The focused card's caption lies under its picture, inside the safe area, and its name carries the title and facts.
+    private fun assertFocusedCaptionIsWhole(title: String) {
+        val picture = compose.focusedArea("card-picture")
+        val caption = compose.focusedArea("card-caption")
+        assertTrue("$title's caption starts at ${caption.top}, its picture ends at ${picture.bottom}", caption.top >= picture.bottom)
+        assertTrue("$title's caption ends at ${caption.bottom}", caption.bottom <= SAFE_FOOT)
+        assertTrue("$title's caption is empty", caption.width > 0f && caption.height > 0f)
+        assertTrue("$title's name", compose.focusedName().startsWith("$title, "))
     }
 
     @Test

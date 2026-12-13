@@ -81,7 +81,7 @@ class GridQuickPressTest {
     @Test
     @Config(fontScale = 2f)
     fun atLargeTextQuickDownBackDownReturnsToTheNewCard() =
-        assertBackReturnsToTheNewCard(KEYCODE_DPAD_DOWN, "Copper Sky")
+        assertBackReturnsToTheNewCard(KEYCODE_DPAD_DOWN, "The Cartographer’s Daughter")
 
     private fun assertBackReturnsToTheNewCard(move: Int, card: String) {
         compose.openFilms()
@@ -141,6 +141,6 @@ class GridQuickPressTest {
 
     private companion object {
         const val ROW_FIVE_FIRST = "Pebble Arithmetic"
-        const val LARGE_ROW_FIVE_FIRST = "Ironwood"
+        const val LARGE_ROW_FIVE_FIRST = "The Glass Sea"
     }
 }

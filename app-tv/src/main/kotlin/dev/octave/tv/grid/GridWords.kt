@@ -22,9 +22,9 @@ private fun showLine(show: SampleTitle.Show): String {
     return sharedWords(SharedR.string.format_season_count, "count" to seasons)
 }
 
-// What a screen reader says for a card: the whole title however the caption is cut, the plate's facts, which the card
-// is the only place to read, and the time left where the card shows the viewer's place. The plate's own words are not
-// in the screen's reading order.
+// What a screen reader says for a card: the whole title however the caption is cut, and the plate's facts, which the
+// card is the only place to read; with watched state shown, the time left too. The plate's own words are not in the
+// screen's reading order.
 @Composable
 internal fun spokenName(title: SampleTitle): String {
     val name = if (title.poster == null) {
@@ -32,7 +32,7 @@ internal fun spokenName(title: SampleTitle): String {
     } else {
         title.title
     }
-    val left = title.place?.minutesLeft?.let { spokenTimeLeft(it) }
+    val left = title.place?.takeIf { WATCH_CONTROLS_OFFERED }?.minutesLeft?.let { spokenTimeLeft(it) }
     return listOfNotNull(name, plateFacts(title).ifEmpty { null }, left).joinToString(", ")
 }
 
