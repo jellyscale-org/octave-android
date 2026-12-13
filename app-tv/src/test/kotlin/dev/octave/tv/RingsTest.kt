@@ -68,9 +68,12 @@ class RingsTest {
         fun problem(drawn: PixelBox) =
             screen { outline(drawn) }.ringProblem(avatarLifted, STROKE, SAFE, ::isRose, unlifted = avatarUnlifted)
         val still = problem(avatarUnlifted)
+        // A pixel in at the left and top from where the lift puts it: as near the unlifted ring as the lifted one.
+        val halfway = problem(PixelBox(105, 105, 176, 176))
         val moved = problem(avatarLifted)
 
-        assertTrue("an unlifted ring passed: $still", still?.startsWith("RING NOT LIFTED") == true)
+        assertTrue("an unlifted ring passed: $still", still?.startsWith(NOT_YET_LIFTED) == true)
+        assertTrue("a ring as near unlifted passed: $halfway", halfway?.startsWith("RING NOT LIFTED") == true)
         assertNull(moved)
     }
 

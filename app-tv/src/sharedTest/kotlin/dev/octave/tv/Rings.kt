@@ -30,6 +30,14 @@ internal data class PixelBox(val left: Int, val top: Int, val right: Int, val bo
     fun isInside(other: PixelBox) =
         left >= other.left && top >= other.top && right <= other.right && bottom <= other.bottom
 
+    // Whether every edge is on or between the same edge of `one` and of `other`.
+    fun isBetween(one: PixelBox, other: PixelBox) = listOf(
+        Triple(left, one.left, other.left),
+        Triple(top, one.top, other.top),
+        Triple(right, one.right, other.right),
+        Triple(bottom, one.bottom, other.bottom),
+    ).all { (edge, first, second) -> edge in minOf(first, second)..maxOf(first, second) }
+
     // How far apart two boxes' edges are, all four together.
     fun distanceTo(other: PixelBox) =
         abs(left - other.left) + abs(top - other.top) + abs(right - other.right) + abs(bottom - other.bottom)
@@ -41,12 +49,19 @@ internal data class PixelBox(val left: Int, val top: Int, val right: Int, val bo
 // A closed ring: the box its rose takes, and the box of the ground it closes round.
 internal class Ring(val outer: PixelBox, val inner: PixelBox)
 
+// What `ringProblem` answers for a ring still on its way from its unlifted place to its lifted one.
+internal const val NOT_YET_LIFTED = "RING NOT YET LIFTED"
+
 // Why the ring expected at `expected`, the outer edge of its stroke `stroke` pixels wide, is not drawn there whole,
 // inside `safe`; null where it is. `slack` is the pixels of rounding allowed at each edge. The ring is found from
 // the middle of its left edge: past its rose, the ground inside it is filled outward, and must not reach past the
 // ring's room, so the rose closes round it; the rose round that ground is the ring, and must be where it was
-// expected and inside the safe area. Where the ring lifts, `unlifted` is where it would be without its lift: a small
-// control's lift moves its ring less than the slack, so a ring nearer there than where the lift puts it is not lifted.
+// expected and inside the safe area.
+//
+// Where the ring lifts, `unlifted` is where it would be without its lift. A ring is lifted only where it is strictly
+// nearer where the lift puts it than there: a small control's lift moves its ring less than the slack. A ring inside
+// the safe area with every edge on or between its two places is `NOT_YET_LIFTED`, a lift not yet drawn; anywhere
+// else it is not round focus.
 internal fun Pixels.ringProblem(
     expected: PixelBox,
     stroke: Int,
@@ -55,21 +70,28 @@ internal fun Pixels.ringProblem(
     slack: Int = 2,
     unlifted: PixelBox? = null,
 ): String? {
-    val ring = ringAt(expected, stroke, slack, isRose) ?: return "NO VISIBLE FOCUS RING"
-    if (!ring.outer.isNear(expected, slack)) return "RING NOT ROUND FOCUS: drawn at ${ring.outer}, expected at $expected"
-    if (unlifted != null && ring.outer.distanceTo(unlifted) < ring.outer.distanceTo(expected)) {
-        return "RING NOT LIFTED: drawn at ${ring.outer}, expected at $expected"
+    val ring = ringAt(expected, unlifted ?: expected, stroke, slack, isRose) ?: return "NO VISIBLE FOCUS RING"
+    val drawn = ring.outer
+    val lifted = unlifted == null || drawn.distanceTo(expected) < drawn.distanceTo(unlifted)
+    if (lifted && drawn.isNear(expected, slack)) {
+        if (!drawn.isInside(safe)) return "OUTSIDE THE SAFE AREA: ring drawn at $drawn"
+        return null
     }
-    if (!ring.outer.isInside(safe)) return "OUTSIDE THE SAFE AREA: ring drawn at ${ring.outer}"
-    return null
+    if (unlifted != null && drawn.isBetween(unlifted, expected) && drawn.isInside(safe)) {
+        return "$NOT_YET_LIFTED: drawn at $drawn, from $unlifted to $expected"
+    }
+    if (unlifted != null && drawn.isNear(expected, slack)) return "RING NOT LIFTED: drawn at $drawn, expected at $expected"
+    return "RING NOT ROUND FOCUS: drawn at $drawn, expected at $expected"
 }
 
-private fun Pixels.ringAt(expected: PixelBox, stroke: Int, slack: Int, isRose: (Int) -> Boolean): Ring? {
+// The ring is looked for from the left edge of where it is expected, or of where it would be unlifted, whichever is
+// further left, to past the other: a ring partway through its lift is between the two.
+private fun Pixels.ringAt(expected: PixelBox, unlifted: PixelBox, stroke: Int, slack: Int, isRose: (Int) -> Boolean): Ring? {
     val line = expected.centerY
     if (line !in 0 until height) return null
-    val reach = expected.left + stroke + 2 * slack
-    val roseAt = (maxOf(expected.left - slack, 0)..minOf(reach, width - 1)).firstOrNull { isRose(this[it, line]) }
-        ?: return null
+    val from = minOf(expected.left, unlifted.left) - slack
+    val reach = maxOf(expected.left, unlifted.left) + stroke + 2 * slack
+    val roseAt = (maxOf(from, 0)..minOf(reach, width - 1)).firstOrNull { isRose(this[it, line]) } ?: return null
     val insideAt = (roseAt until minOf(expected.right, width)).firstOrNull { !isRose(this[it, line]) } ?: return null
     return closedRingFrom(insideAt, line, expected.grown(slack + stroke), stroke, isRose)
 }
@@ -89,7 +111,7 @@ internal fun Pixels.anyRing(
             if (seen[line * width + column] || !isRose(this[column, line])) continue
             val box = roseBox(column, line, seen, isRose)
             if (box.width < least || box.height < least) continue
-            val ring = ringAt(box, band, 0, isRose) ?: continue
+            val ring = ringAt(box, box, band, 0, isRose) ?: continue
             val thin = ring.inner.left - ring.outer.left <= band && ring.outer.right - ring.inner.right <= band &&
                 ring.inner.top - ring.outer.top <= band && ring.outer.bottom - ring.inner.bottom <= band
             if (thin && ring.inner.width >= least && ring.outer.isInside(area)) return ring

@@ -23,8 +23,9 @@ internal fun <T> focusAfterKey(
 ): AfterKey<T> {
     while (true) {
         val at = elapsed()
-        read()?.let { return AfterKey.Found(it, at) }
+        // Focus the tree reports only past the limit is not found in time.
         if (at >= limitMillis) return AfterKey.Gap("no focus in the tree $at ms after the key")
+        read()?.let { return AfterKey.Found(it, at) }
         if (!ringDrawn()) {
             return AfterKey.Gap("no focus in the tree and no ring on the screen $at ms after the key")
         }

@@ -398,13 +398,11 @@ class FocusTest {
         failShowing(failed.last ?: throw AssertionError(message), message)
     }
 
-    // Focus as the tree reports it with this capture. A ring that closes round focus but is not yet where its lift
-    // puts it is still lifting; anything else wrong fails.
+    // Focus as the tree reports it with this capture. Only a ring on its way to where its lift puts it, inside the
+    // safe area, is still lifting; anything else wrong fails.
     private fun judge(focused: Focused?, expected: Expected, shot: Bitmap): Judged {
         val problem = problemWith(focused, expected, shot) ?: return Judged.Passed
-        val misplaced = problem.startsWith("RING NOT") || problem.startsWith("NO VISIBLE FOCUS RING")
-        val closed = focused != null && shot.pixels().anyRing(px(RING_LEAST), px(RING_BAND), ::isPink, roseArea(focused)) != null
-        if (misplaced && closed) return Judged.Lifting(problem)
+        if (problem.startsWith(NOT_YET_LIFTED)) return Judged.Lifting(problem)
         return Judged.Failed(problem)
     }
 
@@ -413,14 +411,6 @@ class FocusTest {
         File(instrumentation.targetContext.filesDir, failureShot).outputStream()
             .use { screenshot.compress(Bitmap.CompressFormat.PNG, 100, it) }
         throw AssertionError(message)
-    }
-
-    // Where focus draws its ring: what it reports, grown by the most a lift moves its edge and by the ring's reach.
-    private fun roseArea(focused: Focused): PixelBox {
-        val shape = Rect(focused.bounds).apply { union(focused.content) }
-        val lifted = (maxOf(shape.width(), shape.height()) * LIFT_GROWTH / 2).roundToInt()
-        val reach = lifted + px(RING_OUTER) + px(2)
-        return PixelBox(shape.left - reach, shape.top - reach, shape.right + reach, shape.bottom + reach)
     }
 
     // The emulator can time out a capture once; a failed capture must never read as a passing ring.
