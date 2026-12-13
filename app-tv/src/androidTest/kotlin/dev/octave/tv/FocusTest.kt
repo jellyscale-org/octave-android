@@ -265,6 +265,8 @@ class FocusTest {
         addAll(taps(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_UP))
         // The sheet opens on the order in use: Newest added is two rows down.
         addAll(taps(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER))
+        // Choosing leaves focus on Sort: down to the first card, along its row and on into the letters.
+        add(Step.Tap(KEYCODE_DPAD_DOWN))
         addAll(List(4) { Step.Tap(KEYCODE_DPAD_RIGHT) })
         add(Step.Tap(KEYCODE_DPAD_RIGHT))
         addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_LEFT, KEYCODE_BACK))
