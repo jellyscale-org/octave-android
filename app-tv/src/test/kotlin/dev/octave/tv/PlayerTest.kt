@@ -338,24 +338,47 @@ class PlayerTest {
         compose.onNode(hasText("Forward 10 seconds")).assertDoesNotExist()
     }
 
-    // The first button's name starts at the button's left edge, so it stays inside the safe area.
+    // Centered, the first button's name would start left of the safe area: it moves inward only as far as it must,
+    // to start on the safe edge.
     @Test
-    fun theFirstButtonsNameStaysInsideTheSafeArea() {
+    fun theFirstButtonsNameMovesInsideTheSafeAreaOnlyAsFarAsItMust() {
         playTheFilm()
         compose.press(KEYCODE_DPAD_CENTER)
         compose.press(KEYCODE_DPAD_LEFT)
 
         assertEquals("Back 10 seconds", compose.focusedName())
+        val button = compose.focusedBounds()
         val name = compose.nameBounds("Back 10 seconds")
-        assertTrue("the name starts at ${name.left}", name.left >= SAFE_SIDE)
+        assertTrue("centered, the name would start at ${button.center.x - name.width / 2}", button.center.x - name.width / 2 < SAFE_SIDE)
+        assertEquals("the name starts on the safe edge", SAFE_SIDE, name.left, 1f)
     }
 
-    // The frame draws no seek state. The ring round the timeline's room ends on the times' cap line, the room's inset
-    // below the track, and never covers the digits: the capture shows it a row above their ink.
+    // The text setting grows the names under the buttons, never the buttons, which stay a control wide and tall.
+    @Test
+    @Config(fontScale = 2f)
+    fun atLargeTextTheButtonsKeepTheirSizeAndTheirNamesGrow() {
+        compose.openNineWintersNorth(large = true)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.press(KEYCODE_DPAD_CENTER)
+
+        assertEquals("Play", compose.focusedName())
+        val button = compose.focusedBounds()
+        assertEquals("the button is ${button.width} wide", CONTROL_PX, button.width, 1f)
+        assertEquals("the button is ${button.height} tall", CONTROL_PX, button.height, 1f)
+        val name = compose.nameBounds("Play")
+        assertTrue("the name is ${name.height} tall", name.height >= 2 * NAME_TEXT_PX)
+        assertTrue("the name starts under the button", name.top >= button.bottom)
+    }
+
+    // The frame draws no seek state. The ring round the timeline's room ends above the times' ink, and the times
+    // don't move as focus arrives: the capture shows the ring a row above their ink.
     @Test
     fun theTimelinesRingEndsAboveItsTimes() {
         playTheFilm()
+        compose.press(KEYCODE_DPAD_DOWN)
+        val timesBefore = compose.onNode(hasText("0:45")).fetchSemanticsNode().boundsInRoot
         compose.press(KEYCODE_DPAD_UP)
+        assertEquals("the times stay where they were as focus arrives", timesBefore, compose.onNode(hasText("0:45")).fetchSemanticsNode().boundsInRoot)
         val timeline = compose.focusedBounds()
         val screen = compose.screen()
         saveCapture(screen, "band-timeline-focused.png")
@@ -681,6 +704,9 @@ private fun saveCapture(screen: Bitmap, name: String) {
 
 private const val BAND_MS = 5_000L
 
-// The safe area's left edge, in the canvas's pixels.
+// The safe area's left edge, a control's size and the size of a button's name at the default text size, in the
+// canvas's pixels.
 private const val SAFE_SIDE = 96f
+private const val CONTROL_PX = 72f
+private const val NAME_TEXT_PX = 24f
 private const val PATIENCE_MS = 500L
