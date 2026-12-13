@@ -56,7 +56,7 @@ private fun SignInScreen(model: SignInModel, gate: KeyGate, onBack: (() -> Unit)
     // Each new screen takes its opening focus before the presses that waited for it.
     LaunchedEffect(screen) {
         when (model.step) {
-            Step.Opening, Step.SignedIn -> Unit
+            Step.Opening -> Unit
             is Step.Code -> codeFocus.newCode.requestFocus()
             else -> opening.requestFocus()
         }
@@ -79,7 +79,6 @@ private fun SignInScreen(model: SignInModel, gate: KeyGate, onBack: (() -> Unit)
             is Step.Busy -> BusyStep(model, step, opening)
             is Step.Refused -> RefusedStep(model, step, opening)
             is Step.Code -> CodeStep(model, step, codeFocus)
-            Step.SignedIn -> SignedInStep()
         }
     }
 }

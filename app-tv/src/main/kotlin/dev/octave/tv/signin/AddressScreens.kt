@@ -74,7 +74,7 @@ private val FIELD_CORNER = OctaveCorners.poster
 private val FIELD_PADDING = 28.tvDp
 private val LABEL_GAP = 56.tvDp
 private val LINE_GAP = 16.tvDp
-private val BUTTON_GAP = 48.tvDp
+internal val BUTTON_GAP = 48.tvDp
 internal val BUTTONS_APART = 32.tvDp
 internal val BUTTON_MIN_WIDTH = 300.tvDp
 
@@ -82,7 +82,7 @@ internal val BUTTON_MIN_WIDTH = 300.tvDp
 private val RING_ROOM = Tokens.sysSpaceS.tvDp + liftedRingReach(BUTTON_MIN_WIDTH, BUTTON_LIFT).tvDp
 
 // The alert icon above a warning: 64 canvas pixels, as the error frames draw it.
-private val ALERT_SIZE = 32.tvDp
+internal val ALERT_SIZE = 32.tvDp
 
 // An untrusted address as words: at most this many characters, then an ellipsis, so a long one can never run a
 // sentence round the screen and push what can be pressed out of the safe area.
@@ -226,7 +226,7 @@ internal fun PlainWarningStep(model: SignInModel, step: Step.PlainWarning, openi
 
 // The warning's heading, `m` under the alert icon above it.
 @Composable
-private fun Warning(text: String) {
+internal fun Warning(text: String) {
     OctaveText(
         text,
         OctaveType.heading.copy(fontWeight = FontWeight.SemiBold),
@@ -239,7 +239,7 @@ private fun Warning(text: String) {
 // Larger text and longer refusals may run past the foot, so the column scrolls to whatever takes focus; it stops a
 // ring's width above the safe foot, so a focused control and the whole of its rose ring stay inside it.
 @Composable
-private fun Ground(content: @Composable ColumnScope.() -> Unit) {
+internal fun Ground(content: @Composable ColumnScope.() -> Unit) {
     val top = if (isLargeText()) LARGE_TEXT_TOP else COLUMN_TOP
     Column(
         Modifier
@@ -258,7 +258,7 @@ private fun Ground(content: @Composable ColumnScope.() -> Unit) {
 
 // The line under the question, set as body text.
 @Composable
-private fun Line(text: String, modifier: Modifier = Modifier) {
+internal fun Line(text: String, modifier: Modifier = Modifier) {
     OctaveText(
         text,
         OctaveType.body,

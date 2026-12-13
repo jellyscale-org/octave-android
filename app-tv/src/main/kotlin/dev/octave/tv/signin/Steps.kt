@@ -60,10 +60,15 @@ internal sealed interface Step {
 
     class Refused(val server: Server, val reason: String, val action: String) : Step
 
-    // Never saved: the code and its link live only here, while the screen shows.
-    class Code(val server: Server, val waiting: SignInState.Waiting, val approval: Approval, val note: CodeNote?) : Step
-
-    data object SignedIn : Step
+    // Never saved: the code and its link live only here, while the screen shows. `signedIn` once the server has
+    // approved it, while Home takes a while to open.
+    class Code(
+        val server: Server,
+        val waiting: SignInState.Waiting,
+        val approval: Approval,
+        val note: CodeNote?,
+        val signedIn: Boolean = false,
+    ) : Step
 }
 
 // The approval page is linked only where the server's own address could be: https, or plain http

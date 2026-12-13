@@ -1,17 +1,17 @@
 package dev.octave.tv.signin
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import dev.octave.contract.Action
@@ -21,17 +21,14 @@ import dev.octave.tv.reasonBody
 import dev.octave.tv.reasonHeading
 import dev.octave.tv.sharedWords
 import dev.octave.tv.ui.theme.OctaveColors
-import dev.octave.tv.ui.theme.tvDp
 import kotlin.math.max
 import kotlinx.coroutines.delay
 import dev.octave.design.R as SharedR
 
 private const val INVALID_REQUEST = "invalid-request"
-private val CHECK_SIZE = 112.tvDp
-private val CHECK_ICON = 64.tvDp
 
-// Too busy before a code: the server's wait, counted down; Octave asks again by itself, so the only button is Use
-// another server. The count is read when the screen appears, never every second.
+// Too busy before a code: the server's wait, counted down; Octave asks again by itself, so the only button, and the
+// primary, is Use another server. The count is read when the screen appears, never every second.
 @Composable
 internal fun BusyStep(model: SignInModel, step: Step.Busy, opening: FocusRequester) {
     var secondsLeft by remember(step) { mutableIntStateOf(secondsUntil(step.retryAtMillis)) }
@@ -42,23 +39,12 @@ internal fun BusyStep(model: SignInModel, step: Step.Busy, opening: FocusRequest
         }
     }
     val wait = sharedWords(SharedR.string.format_wait_seconds, "count" to secondsLeft)
-    Panes(
-        left = {
-            Question(sharedWords(SharedR.string.sign_in_busy_title))
-            Body(sharedWords(SharedR.string.sign_in_busy_body, "wait" to wait))
-        },
-        right = {
-            ButtonStack {
-                SignInButton(
-                    sharedWords(SharedR.string.action_change_server),
-                    opening,
-                    ButtonLook.Secondary,
-                    Stacked,
-                    onClick = model::useAnotherServer,
-                )
-            }
-        },
-    )
+    WholeScreenError(
+        sharedWords(SharedR.string.sign_in_busy_title),
+        sharedWords(SharedR.string.sign_in_busy_body, "wait" to wait),
+    ) {
+        OutcomeButton(SharedR.string.action_change_server, opening, ButtonLook.Primary, model::useAnotherServer)
+    }
 }
 
 private fun secondsUntil(atMillis: Long): Int {
@@ -91,48 +77,36 @@ internal fun CantApproveStep(model: SignInModel, opening: FocusRequester) {
 @Composable
 private fun TryAgainStep(model: SignInModel, heading: String, body: String?, opening: FocusRequester) {
     val other = remember { FocusRequester() }
-    Panes(
-        left = {
-            Question(heading)
-            body?.let { Body(it) }
-        },
-        right = {
-            ButtonStack {
-                SignInButton(
-                    sharedWords(SharedR.string.action_try_again),
-                    opening,
-                    ButtonLook.Primary,
-                    Stacked,
-                    onClick = model::tryAgain,
-                )
-                SignInButton(
-                    sharedWords(SharedR.string.action_change_server),
-                    other,
-                    ButtonLook.Secondary,
-                    Stacked,
-                    onClick = model::useAnotherServer,
-                )
-            }
-        },
-    )
+    WholeScreenError(heading, body) {
+        OutcomeButton(SharedR.string.action_try_again, opening, ButtonLook.Primary, model::tryAgain)
+        OutcomeButton(SharedR.string.action_change_server, other, ButtonLook.Secondary, model::useAnotherServer)
+    }
 }
 
-// Approved: read as it appears; nothing to press, and Home opens by itself.
+// The sign-in error's layout, as every whole-screen error takes it: the alert icon, what happened, what may be wrong
+// and what Octave does next, then the buttons side by side.
 @Composable
-internal fun SignedInStep() {
-    Panes(
-        left = {
-            Box(
-                Modifier
-                    .size(CHECK_SIZE)
-                    .background(OctaveColors.accentFill, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(SharedR.drawable.ic_check, CHECK_ICON, OctaveColors.textOnAccent)
-            }
-            Question(sharedWords(SharedR.string.sign_in_approved_title), Modifier.padding(top = 40.tvDp), live = true)
-            Body(sharedWords(SharedR.string.sign_in_approved_body_unnamed))
-        },
-        right = {},
+private fun WholeScreenError(heading: String, body: String?, buttons: @Composable RowScope.() -> Unit) {
+    Ground {
+        Icon(SharedR.drawable.ic_alert, ALERT_SIZE, OctaveColors.textPrimary)
+        Warning(heading)
+        body?.let { Line(it) }
+        Row(
+            Modifier.padding(top = BUTTON_GAP),
+            horizontalArrangement = Arrangement.spacedBy(BUTTONS_APART),
+            content = buttons,
+        )
+    }
+}
+
+@Composable
+private fun OutcomeButton(@StringRes words: Int, requester: FocusRequester, look: ButtonLook, onClick: () -> Unit) {
+    SignInButton(
+        sharedWords(words),
+        requester,
+        look,
+        Modifier.widthIn(min = BUTTON_MIN_WIDTH),
+        roomForLift = false,
+        onClick = onClick,
     )
 }

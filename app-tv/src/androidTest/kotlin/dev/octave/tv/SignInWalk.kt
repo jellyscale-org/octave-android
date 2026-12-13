@@ -113,14 +113,16 @@ internal fun signInWalk(): List<WalkStep> = buildList {
     add(tap(KEYCODE_DPAD_DOWN, changeAddress))
     add(tap(KEYCODE_DPAD_CENTER, continueButton))
     add(tap(KEYCODE_DPAD_UP, field))
-    // A server that can't sign in TVs, and one that wants an update: Try again, then Use another server.
+    // A server that can't sign in TVs, and one that wants an update: Try again, then Use another server beside it.
     addAll(continueWith("old.example.com", tryAgain))
-    add(tap(KEYCODE_DPAD_DOWN, otherServer))
-    add(tap(KEYCODE_DPAD_UP, tryAgain))
+    add(tap(KEYCODE_DPAD_DOWN, tryAgain))
+    add(tap(KEYCODE_DPAD_RIGHT, otherServer))
+    add(tap(KEYCODE_DPAD_UP, otherServer))
+    add(tap(KEYCODE_DPAD_LEFT, tryAgain))
     add(tap(KEYCODE_BACK, continueButton))
     add(tap(KEYCODE_DPAD_UP, field))
     addAll(continueWith("update.example.com", tryAgain))
-    add(tap(KEYCODE_DPAD_DOWN, otherServer))
+    add(tap(KEYCODE_DPAD_RIGHT, otherServer))
     add(tap(KEYCODE_DPAD_CENTER, continueButton))
     add(tap(KEYCODE_DPAD_UP, field))
     // Busy before a code: only Use another server.

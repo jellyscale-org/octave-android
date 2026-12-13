@@ -90,7 +90,6 @@ class SignInLargeTextTest {
         showCode()
 
         compose.onNode(hasContentDescription("Code B D F G H J K L")).assertIsDisplayed()
-        compose.onNode(hasText("Left reads all the steps.")).assertIsDisplayed()
         assertEquals(NEW_CODE, compose.focusedName())
         compose.assertFocusedInsideTheSafeArea(NEW_CODE)
         compose.press(KEYCODE_DPAD_DOWN)

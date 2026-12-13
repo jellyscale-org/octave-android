@@ -109,6 +109,7 @@ internal class CodeWords(
     val modules: BitMatrix?,
     // Why there is no page to open, where there is none.
     @StringRes val noPage: Int,
+    val signedIn: Boolean,
 )
 
 private fun codeWords(step: Step.Code): CodeWords {
@@ -124,6 +125,7 @@ private fun codeWords(step: Step.Code): CodeWords {
         page = linked?.page,
         modules = linked?.modules,
         noPage = noPage,
+        signedIn = step.signedIn,
     )
 }
 
@@ -145,8 +147,10 @@ internal fun CodeStep(model: SignInModel, step: Step.Code, focus: CodeFocus) {
             verticalArrangement = Arrangement.Center,
         ) {
             Instructions(step, words)
-            Row(Modifier.padding(top = BUTTONS_GAP), horizontalArrangement = Arrangement.spacedBy(BUTTONS_APART)) {
-                CodeButtons(model, focus, Modifier.widthIn(min = BUTTON_MIN_WIDTH), roomForLift = false)
+            if (!words.signedIn) {
+                Row(Modifier.padding(top = BUTTONS_GAP), horizontalArrangement = Arrangement.spacedBy(BUTTONS_APART)) {
+                    CodeButtons(model, focus, Modifier.widthIn(min = BUTTON_MIN_WIDTH), roomForLift = false)
+                }
             }
         }
         CodeSection(words)
@@ -180,22 +184,32 @@ internal fun CodeButtons(
 }
 
 // The heading, the address, a note when there is one, then the one sentence on how to approve, or why there is no
-// page to open. From 130% the note comes first, where the block starts, so nothing hides it below the fold.
+// page to open; once approved, "Signed in" in the sentence's place. From 130% the note comes first, where the block
+// starts, so nothing hides it below the fold.
 @Composable
 internal fun Instructions(step: Step.Code, words: CodeWords, noteFirst: Boolean = false) {
     if (noteFirst) step.note?.let { CodeNoteBox(it, Modifier.padding(bottom = 32.tvDp)) }
     Question(sharedWords(SharedR.string.sign_in_heading_unnamed))
     AddressLine(step.server.shown)
     if (!noteFirst) step.note?.let { CodeNoteBox(it, Modifier.padding(top = 32.tvDp)) }
+    if (words.signedIn) {
+        Sentence(sharedWords(SharedR.string.sign_in_signed_in), Modifier.announced())
+        return
+    }
     val page = words.page
     if (page == null) {
         Refusal(sharedWords(words.noPage), Modifier.padding(top = Tokens.sysSpaceL.tvDp))
         return
     }
+    Sentence(sharedWords(SharedR.string.sign_in_scan_or_open, "approveAt" to page))
+}
+
+@Composable
+private fun Sentence(text: String, modifier: Modifier = Modifier) {
     OctaveText(
-        sharedWords(SharedR.string.sign_in_scan_or_open, "approveAt" to page),
+        text,
         OctaveType.body.copy(lineHeight = 1.4.em),
-        Modifier
+        modifier
             .padding(top = SENTENCE_GAP)
             .widthIn(max = SENTENCE_WIDTH),
     )
@@ -207,6 +221,10 @@ internal fun instructionsSpoken(step: Step.Code, words: CodeWords): String {
     step.note?.let { note -> parts += noteWords(note).toList() }
     parts += sharedWords(SharedR.string.sign_in_heading_unnamed)
     parts += step.server.shown
+    if (words.signedIn) {
+        parts += sharedWords(SharedR.string.sign_in_signed_in)
+        return parts.joinToString(". ")
+    }
     val page = words.page
     if (page == null) {
         parts += sharedWords(words.noPage)
