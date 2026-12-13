@@ -13,6 +13,10 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import dev.octave.tv.grid.PLATE_FACTS_TAG
 import dev.octave.tv.grid.PLATE_TITLE_TAG
 import dev.octave.tv.grid.PLATE_WORDS_TAG
+import dev.octave.tv.home.pictureHeight
+import dev.octave.tv.ui.theme.PICTURE_LIFT
+import dev.octave.tv.ui.theme.liftedRingReach
+import dev.octave.tv.ui.theme.tvDp
 import dev.octave.tv.title.PageColor
 import dev.octave.tv.title.ShownColor
 import org.junit.Assert.assertEquals
@@ -26,6 +30,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 // The plate above Films and Shows: the focused title in Geist Serif at the safe edge with its facts beside it on the
 // same baseline, the five posters across under it with their captions inside the safe area, and the screen taking the
@@ -141,6 +146,70 @@ class GridPlateTest {
 
         compose.assertFocused("Sort: Title, A to Z")
         compose.onNode(hasTestTag(PLATE_TITLE_TAG), useUnmergedTree = true).assertExists()
+    }
+
+    // The rule from the Shield: a focused card's lifted ring keeps at least 16 px of the canvas from anything above
+    // it, the plate's words included, and the room is reserved so nothing above moves.
+    @Test
+    fun theFocusedRingsLiftKeepsClearOfThePlate() {
+        compose.openFilms()
+        compose.mainClock.advanceTimeBy(SETTLED)
+
+        assertLiftClearance("at the default size")
+        assertNothingAboveMoves()
+    }
+
+    // A 4K TV shows the same 1920 by 1080 canvas twice as large, so the same ground is 32 of its pixels.
+    @Test
+    @Config(qualifiers = TV_4K)
+    fun at4kTheFocusedRingsLiftKeepsClearOfThePlate() {
+        compose.openFilms()
+        compose.mainClock.advanceTimeBy(SETTLED)
+
+        assertLiftClearance("at 4K")
+        assertNothingAboveMoves()
+    }
+
+    // The tightest room the plate leaves is above the default text size, where its words grow as the grid's posters
+    // give way.
+    @Test
+    @Config(fontScale = 1.15f)
+    fun at115TextTheFocusedRingsLiftKeepsClearOfThePlate() {
+        compose.openFilms()
+        compose.mainClock.advanceTimeBy(SETTLED)
+
+        assertLiftClearance("at 115% text")
+    }
+
+    @Test
+    @Config(fontScale = 1.29f)
+    fun at129TextTheFocusedRingsLiftKeepsClearOfThePlate() {
+        compose.openFilms()
+        compose.mainClock.advanceTimeBy(SETTLED)
+
+        assertLiftClearance("at 129% text")
+    }
+
+    // The ring's top and the plate's lowest words, both in the canvas's own pixels, with the card's picture at the
+    // size it is drawn.
+    private fun assertLiftClearance(where: String) {
+        val scale = compose.density.density / 2f
+        fun canvas(px: Float): Float = px / scale
+        val words = maxOf(area(PLATE_TITLE_TAG).bottom, area(PLATE_FACTS_TAG).bottom)
+        val picture = compose.focusedArea("card-picture")
+        val poster = canvas(picture.width).roundToInt()
+        val reach = liftedRingReach(pictureHeight(poster.tvDp, wide = false), PICTURE_LIFT)
+        val gap = canvas(picture.top) - reach - canvas(words)
+        assertTrue("$where the ring's top is ${gap}px above the plate's words", gap >= 16f)
+    }
+
+    // The plate and the row stay where they are as focus moves along the row.
+    private fun assertNothingAboveMoves() {
+        val plate = area(PLATE_WORDS_TAG)
+        val row = compose.focusedArea("card-picture").top
+        repeat(3) { compose.press(KEYCODE_DPAD_RIGHT) }
+        assertEquals("the plate moved", plate, area(PLATE_WORDS_TAG))
+        assertEquals("the row moved", row, compose.focusedArea("card-picture").top, 1f)
     }
 
     private fun area(tag: String): Rect =

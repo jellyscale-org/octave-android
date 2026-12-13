@@ -20,7 +20,7 @@ import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
 import dev.octave.tv.ui.theme.atTitleSize
-import dev.octave.tv.ui.theme.capHeight
+import dev.octave.tv.ui.theme.capHeightCanvas
 import dev.octave.tv.ui.theme.capLineBelow
 import dev.octave.tv.ui.theme.tvDp
 import dev.octave.design.OctaveTokensTvDark as Tokens
@@ -51,7 +51,8 @@ internal fun GridPlate(resting: SampleTitle) {
         plateTitleStyle(resting.title, OctaveType.hero, measurer, titleRoom)
     }
     // The facts' cap line sits as far above their baseline as the title's does above theirs, so both baselines meet.
-    val factsGap = PLATE_WORDS_GAP + with(density) { capHeight(titleStyle) - capHeight(OctaveType.body) }.tvDp
+    val factsGap = PLATE_WORDS_GAP +
+        with(density) { capHeightCanvas(titleStyle) - capHeightCanvas(OctaveType.body) }.tvDp
     Row(
         Modifier
             .padding(start = Tokens.sysSpaceInsetX.tvDp)

@@ -65,6 +65,7 @@ import dev.octave.tv.ui.theme.OctaveTokens
 import dev.octave.tv.ui.theme.OctaveType
 import dev.octave.tv.ui.theme.PICTURE_LIFT
 import dev.octave.tv.ui.theme.isLargeText
+import dev.octave.tv.ui.theme.capHeightCanvas
 import dev.octave.tv.ui.theme.capTopBelow
 import dev.octave.tv.ui.theme.isReducedMotion
 import dev.octave.tv.ui.theme.liftedRingReach
@@ -86,6 +87,10 @@ internal val SORT_LINE_HEIGHT = SORT_PILL_HEIGHT.tvDp
 // The letters sit this far from the screen's edge, and the grid's controls end this far before them.
 private val INDEX_END = 104.tvDp
 private val INDEX_GAP = 32.tvDp
+
+// The ground a focused picture's lifted ring keeps from anything above it, the plate's words included: the design's
+// 16 px of the 1920 by 1080 canvas, reserved so that nothing above moves.
+internal const val LIFT_CLEARANCE = 16
 
 // The room a card's caption takes under its picture at the default text size: `l` to the title's cap line, up to two
 // lines of the title, `s` to the year's cap line, and the year's line ending on its last baseline.
@@ -209,15 +214,16 @@ private fun rowFit(grid: GridState, rows: List<List<SampleTitle>>, height: Dp, l
         rows.getOrNull(grid.place / Tokens.sysLayoutColumns).orEmpty().map { RowCaption(it.title, metaLine(it)) }
     }
     val safeFoot = with(density) { (height - Tokens.sysSpaceInsetY.tvDp).roundToPx() }
-    val plateNeeds = with(density) {
-        SORT_LINE_HEIGHT.roundToPx() + plateWordsHeight(grid.resting, measurer, density)
-    }
+    val plateNeeds = with(density) { SORT_LINE_HEIGHT.roundToPx() } +
+        plateWordsBottom(grid.resting, measurer, density)
+    val clearance = with(density) { LIFT_CLEARANCE.tvDp.roundToPx() }
     val narrowest = full * 3 / 4
     val poster = remember(captions, lines, safeFoot, plateNeeds, density.fontScale, full) {
         if (large || density.fontScale <= 1f) return@remember full
         (full downTo narrowest step 2).firstOrNull { candidate ->
-            plateNeeds + with(density) { ringRoomCanvas(candidate) } +
-                rowHeight(candidate, captions, lines, measurer, density) <= safeFoot
+            val ring = with(density) { ringRoomCanvas(candidate).tvDp.roundToPx() }
+            // One canvas pixel more than the rule asks keeps it whole through the rounding of the laid-out heights.
+            plateNeeds + clearance + ring + rowHeight(candidate, captions, lines, measurer, density) <= safeFoot - 1
         } ?: narrowest
     }
     val ring = with(density) { ringRoomCanvas(poster) }
@@ -264,14 +270,23 @@ private fun captionHeight(caption: RowCaption, width: Int, lines: Int, measurer:
         boxHeight(density, Tokens.sysSpaceS.tvDp, OctaveType.meta, meta)
 }
 
-// The height of the plate's words, as the plate draws them: `xl` under the sort line's foot to the title's cap line,
-// with the facts ending on the title's baseline.
-private fun plateWordsHeight(resting: SampleTitle?, measurer: TextMeasurer, density: Density): Int {
+// How far the plate's words reach under the sort line, as the plate draws them: `xl` to the title's cap line, the
+// title at the step it takes, the facts beside it on its baseline, in pixels.
+@Composable
+private fun plateWordsBottom(resting: SampleTitle?, measurer: TextMeasurer, density: Density): Int {
     if (resting == null) return 0
-    val titleStyle = OctaveType.hero
-    val measured = measurer.measure(resting.title, titleStyle, maxLines = 1)
-    val top = density.capTopBelow(PLATE_WORDS_GAP, titleStyle, measured.firstBaseline.roundToInt())
-    return top + measured.lastBaseline.roundToInt()
+    val room = with(density) { (CANVAS_WIDTH - 2 * Tokens.sysSpaceInsetX).tvDp.roundToPx() }
+    val facts = measurer.measure(plateFacts(resting), OctaveType.body, maxLines = 1, constraints = Constraints(maxWidth = room))
+    val gap = with(density) { (Tokens.sysSpaceL + Tokens.sysSpaceL).tvDp.roundToPx() }
+    val titleRoom = (room - facts.size.width - gap).coerceAtLeast(room / 2)
+    val style = plateTitleStyle(resting.title, OctaveType.hero, measurer, titleRoom)
+    val title = measurer.measure(resting.title, style, maxLines = 1, constraints = Constraints(maxWidth = titleRoom))
+    // The facts' cap line sits as far above their baseline as the title's does above theirs, so both baselines meet;
+    // their line's leading reaches lower than the title's, so either box may be the lower one.
+    val factsGap = PLATE_WORDS_GAP + with(density) { capHeightCanvas(style) - capHeightCanvas(OctaveType.body) }.tvDp
+    val titleBottom = density.capTopBelow(PLATE_WORDS_GAP, style, title.firstBaseline.roundToInt()) + title.size.height
+    val factsBottom = density.capTopBelow(factsGap, OctaveType.body, facts.firstBaseline.roundToInt()) + facts.size.height
+    return maxOf(titleBottom, factsBottom)
 }
 
 // A text's box as `capLineBelow` lays it out: `gap` over its cap line, ending on its last baseline.
