@@ -78,11 +78,11 @@ internal fun FocusEnterExitScope.leaveForRail(entry: FocusRequester?) {
     if (entry == null) cancelFocusChange() else entry.requestFocus()
 }
 
-// The rail's place and its buttons, in canvas pixels: buttons sit at x 24 to x 88, inside the left safe margin.
-private const val RAIL_X = 24
-private const val BUTTON = 64
+// The rail's place and its buttons, in canvas pixels: buttons sit at x 20 to x 92, inside the left safe margin.
+private const val RAIL_X = 20
+private const val BUTTON = 72
 private const val ICON = 32
-private const val BUTTONS_APART = 20
+private const val BUTTONS_APART = 16
 
 // The focused button's name: a pill this far past the lifted ring's outer edge, padded inside like a label.
 private const val NAME_GAP = 16

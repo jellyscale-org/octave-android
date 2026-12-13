@@ -7,6 +7,7 @@ import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.semantics.SemanticsActions
 import android.text.format.DateFormat
 import androidx.test.core.app.ApplicationProvider
@@ -154,12 +155,17 @@ class HomeNavigationTest {
         compose.onNode(hasText("The Long Quiet") and isHeading()).assertIsDisplayed()
     }
 
-    // Films is three presses from Home's opening: Left to the rail, Down, Select.
+    // Films is three presses from Home's opening: Left to the rail, Down, Select, which keeps focus on Films' button,
+    // now current. Right then enters the grid at its first poster.
     @Test
     fun filmsOpensInThreePresses() {
         compose.press(KEYCODE_DPAD_LEFT)
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
+        compose.assertFocused("Films")
+        compose.card("Films").assertIsSelected()
+        compose.onNode(hasText("39 films")).assertIsDisplayed()
+        compose.press(KEYCODE_DPAD_RIGHT)
         compose.assertFocused("Bumper Cars")
     }
 
@@ -183,15 +189,19 @@ class HomeNavigationTest {
         compose.assertFocused("Home")
 
         compose.press(KEYCODE_DPAD_CENTER)
+        compose.assertFocused("Home")
+        compose.press(KEYCODE_DPAD_RIGHT)
         compose.assertFocused("Glasshouse")
 
         compose.press(KEYCODE_BACK)
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
+        compose.press(KEYCODE_DPAD_RIGHT)
         compose.assertFocused("Bumper Cars")
         compose.press(KEYCODE_DPAD_LEFT)
         compose.press(KEYCODE_DPAD_UP)
         compose.press(KEYCODE_DPAD_CENTER)
+        compose.press(KEYCODE_DPAD_RIGHT)
         compose.assertFocused("Glasshouse")
         compose.assertFocusedCaption()
     }
@@ -309,6 +319,7 @@ class HomeNavigationTest {
         repeat(7) { compose.press(KEYCODE_DPAD_RIGHT) }
         compose.press(KEYCODE_BACK)
         compose.press(KEYCODE_DPAD_CENTER)
+        compose.press(KEYCODE_DPAD_RIGHT)
 
         compose.assertFocused("The Cartographer’s Daughter")
         compose.assertFocusedCaption()

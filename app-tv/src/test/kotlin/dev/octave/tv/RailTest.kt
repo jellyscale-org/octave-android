@@ -44,8 +44,8 @@ class RailTest {
     @Before
     fun open() = compose.openWithRemote(compose.activityRule.scenario)
 
-    // Up and Down run along the rail and stop at its ends; Select on each button opens its screen, and Left from that
-    // screen comes back to its button, now marked current.
+    // Up and Down run along the rail, stop at its ends and only move focus; Select on each button opens its screen with
+    // focus staying on the button, now marked current, and Right enters the screen.
     @Test
     fun everyButtonIsReachedAndChosenWithTheRemote() {
         compose.press(KEYCODE_DPAD_LEFT)
@@ -54,20 +54,25 @@ class RailTest {
         compose.press(KEYCODE_DPAD_UP)
         compose.assertFocused("Home")
 
+        // Moving along the rail only moves focus: Home stays current until Select.
         compose.press(KEYCODE_DPAD_DOWN)
+        compose.card("Home").assertIsSelected()
+        compose.onNode(hasText("Saltmarsh Radio") and isHeading()).assertExists()
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.assertFocused("Bumper Cars")
-        compose.press(KEYCODE_DPAD_LEFT)
         compose.assertFocused("Films")
         compose.card("Films").assertIsSelected()
         compose.card("Home").assertIsNotSelected()
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.assertFocused("Bumper Cars")
+        compose.press(KEYCODE_DPAD_LEFT)
 
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.assertFocused("Atlas of Small Things")
-        compose.press(KEYCODE_DPAD_LEFT)
         compose.assertFocused("Shows")
         compose.card("Shows").assertIsSelected()
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.assertFocused("Atlas of Small Things")
+        compose.press(KEYCODE_DPAD_LEFT)
 
         compose.press(KEYCODE_DPAD_DOWN)
         compose.assertFocused("Account")
@@ -156,7 +161,8 @@ class RailTest {
         assertFalse(compose.activity.isFinishing)
     }
 
-    // Choosing a screen on the rail from a title's page closes the page and opens that screen.
+    // Choosing a screen on the rail from a title's page closes the page and opens that screen, focus staying on its
+    // button.
     @Test
     fun choosingAScreenFromATitlesPageOpensIt() {
         compose.openNineWintersNorth()
@@ -166,10 +172,11 @@ class RailTest {
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
 
-        compose.assertFocused("Atlas of Small Things")
-        compose.onNode(hasText("Nine Winters North") and isHeading()).assertDoesNotExist()
-        compose.press(KEYCODE_DPAD_LEFT)
+        compose.assertFocused("Shows")
         compose.card("Shows").assertIsSelected()
+        compose.onNode(hasText("Nine Winters North") and isHeading()).assertDoesNotExist()
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.assertFocused("Atlas of Small Things")
     }
 
     // Only the focused button shows its name, in a pill to its right, level with it; nothing on the screen moves

@@ -353,18 +353,21 @@ class GridNavigationTest {
         compose.press(KEYCODE_BACK)
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
+        compose.press(KEYCODE_DPAD_RIGHT)
         compose.assertFocused("Atlas of Small Things")
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_BACK)
 
         compose.press(KEYCODE_DPAD_UP)
         compose.press(KEYCODE_DPAD_CENTER)
+        compose.press(KEYCODE_DPAD_RIGHT)
         compose.assertFocused(ROW_THREE_SECOND)
         compose.assertFocusedCaption()
 
         compose.press(KEYCODE_BACK)
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
+        compose.press(KEYCODE_DPAD_RIGHT)
         compose.assertFocused("Crumb")
     }
 
@@ -375,11 +378,13 @@ class GridNavigationTest {
         compose.press(KEYCODE_BACK)
         compose.press(KEYCODE_DPAD_UP)
         compose.press(KEYCODE_DPAD_CENTER)
+        compose.press(KEYCODE_DPAD_RIGHT)
         compose.assertFocused("Resume")
 
         compose.press(KEYCODE_DPAD_LEFT)
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
+        compose.press(KEYCODE_DPAD_RIGHT)
 
         compose.assertFocused(ROW_TWO_START)
     }
@@ -391,6 +396,7 @@ class GridNavigationTest {
         compose.press(KEYCODE_BACK)
 
         compose.press(KEYCODE_DPAD_CENTER)
+        compose.press(KEYCODE_DPAD_RIGHT)
 
         compose.assertFocused("The Cartographer’s Daughter")
     }
@@ -411,7 +417,7 @@ class GridNavigationTest {
     fun quickPressesNeverLeaveFocusOffScreenOrLeaveOctave() {
         compose.press(KEYCODE_DPAD_LEFT)
         compose.press(KEYCODE_DPAD_DOWN)
-        compose.pressTogether(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN)
+        compose.pressTogether(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_RIGHT)
         compose.assertFocused("Bumper Cars")
 
         compose.pressTogether(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN)
@@ -456,9 +462,10 @@ internal fun AndroidComposeTestRule<*, MainActivity>.openFilms() = openTab(1)
 
 internal fun AndroidComposeTestRule<*, MainActivity>.openShows() = openTab(2)
 
-// From Home's opening focus: Left to the rail, down to the tab, Select.
+// From Home's opening focus: Left to the rail, down to the tab, Select, and Right into the screen.
 private fun AndroidComposeTestRule<*, MainActivity>.openTab(down: Int) {
     press(KEYCODE_DPAD_LEFT)
     repeat(down) { press(KEYCODE_DPAD_DOWN) }
     press(KEYCODE_DPAD_CENTER)
+    press(KEYCODE_DPAD_RIGHT)
 }
