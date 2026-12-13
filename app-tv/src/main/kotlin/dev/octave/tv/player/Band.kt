@@ -2,17 +2,12 @@ package dev.octave.tv.player
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,6 +25,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -38,6 +34,7 @@ import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import dev.octave.tv.grid.Icon
@@ -70,6 +67,11 @@ private val TRANSPORT_APART = Tokens.sysSpaceL.tvDp
 // The focused button's name sits this far under it, as the frames draw it.
 private val NAME_GAP = 20.tvDp
 
+// The bar's buttons and icons keep their size at every text size, as the large-text boards draw them; only the names
+// under them grow.
+private val BUTTON = Tokens.sysSizeControl.tvDp
+private val ICON = Tokens.sysSizeIcon.tvDp
+
 // The title is Geist SemiBold at 48 on the TV; the tokens carry no role that size.
 private val TITLE_STYLE = OctaveType.subheading.copy(fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
 
@@ -84,7 +86,7 @@ internal fun BoxScope.Band(title: String, controls: PlayerControls, waiting: Boo
     val colors = OctaveColors
     // The right edge takes the lifted ring's reach, so the timeline's ring stays inside the safe area there. At the
     // foot, the focused button's name and its gap reach further than any ring.
-    val ringRoom = liftedRingReach(if (isLargeText()) Tokens.sysLargeTextControl else Tokens.sysSizeControl, BUTTON_LIFT).tvDp
+    val ringRoom = liftedRingReach(Tokens.sysSizeControl, BUTTON_LIFT).tvDp
     Column(
         Modifier
             .align(Alignment.BottomStart)
@@ -101,7 +103,11 @@ internal fun BoxScope.Band(title: String, controls: PlayerControls, waiting: Boo
     ) {
         TitleLines(title, statusLine(controls, waiting))
         Timeline(controls)
-        BandButtons(controls, Modifier.collapsed { controls.shown != Shown.Band && controls.shown != Shown.Tracks })
+        BandButtons(
+            controls,
+            endRoom = ringRoom,
+            Modifier.collapsed { controls.shown != Shown.Band && controls.shown != Shown.Tracks },
+        )
     }
 }
 
@@ -146,107 +152,112 @@ private fun statusLine(controls: PlayerControls, waiting: Boolean): String? {
 }
 
 // Back and Forward by the skip step, and Pause or Play; then, set apart, Subtitles and audio. Icons only: each
-// button's name is its accessible name, and shows under it while it has focus.
+// button's name is its accessible name, and shows under it while it has focus. `endRoom` is how far the right safe
+// edge sits past the bar's own end.
 @Composable
-private fun BandButtons(controls: PlayerControls, modifier: Modifier) {
+private fun BandButtons(controls: PlayerControls, endRoom: Dp, modifier: Modifier) {
     val step = (controls.skipMs() / 1000).toInt()
     val playing = !controls.paused
-    // The rooms start their lifted ring's reach inside the left safe edge, so the first room's lifted shape and whole
-    // ring stay inside it: each room a control wide, `xs` apart.
-    Row(
-        modifier
-            .padding(top = BUTTONS_GAP)
-            .offset(x = liftedRingReach(controlSize(), BUTTON_LIFT).tvDp),
-        horizontalArrangement = Arrangement.spacedBy(Tokens.sysSpaceXs.tvDp),
-    ) {
-        IconButton(
-            controls,
-            BandControl.SkipBack,
-            SharedR.drawable.ic_skip_back,
-            sharedWords(SharedR.string.action_skip_back, "count" to step),
-            nameFromStart = true,
-        )
-        IconButton(
-            controls,
+    // shortcut: Next episode, Quality and How it plays join the row once Octave can do them; speed and the sleep
+    // timer are left out by design, so the player's normal-speed guard for passed-through DTS and TrueHD is never
+    // asked to act.
+    val buttons = listOf(
+        BarButton(BandControl.SkipBack, SharedR.drawable.ic_skip_back, sharedWords(SharedR.string.action_skip_back, "count" to step)),
+        BarButton(
             BandControl.PlayPause,
             if (playing) SharedR.drawable.ic_pause else SharedR.drawable.ic_play,
             sharedWords(if (playing) SharedR.string.action_pause else SharedR.string.action_play),
-        )
-        IconButton(
-            controls,
+        ),
+        BarButton(
             BandControl.SkipForward,
             SharedR.drawable.ic_skip_forward,
             sharedWords(SharedR.string.action_skip_forward, "count" to step),
-        )
-        // shortcut: Next episode, Quality and How it plays join the row once Octave can do them; speed and the
-        // sleep timer are left out by design, so the player's normal-speed guard for passed-through DTS and TrueHD
-        // is never asked to act.
-        Spacer(Modifier.width(TRANSPORT_APART - Tokens.sysSpaceXs.tvDp))
-        IconButton(
-            controls,
-            BandControl.Tracks,
-            SharedR.drawable.ic_subtitles_and_audio,
-            sharedWords(SharedR.string.action_subtitles_and_audio),
-        )
+        ),
+        BarButton(BandControl.Tracks, SharedR.drawable.ic_subtitles_and_audio, sharedWords(SharedR.string.action_subtitles_and_audio)),
+    )
+    var focused by remember { mutableStateOf<BandControl?>(null) }
+    val named = buttons.firstOrNull { it.control == focused }?.name
+    Layout(
+        content = {
+            buttons.forEach { button ->
+                IconButton(controls, button) { isFocused ->
+                    if (isFocused) focused = button.control
+                    if (!isFocused && focused == button.control) focused = null
+                }
+            }
+            // With no button focused the first name is measured, though never placed, so the room holds.
+            ButtonName(named ?: buttons.first().name, shown = named != null)
+        },
+        modifier = modifier.padding(top = BUTTONS_GAP),
+    ) { measurables, constraints ->
+        val placeables = measurables.dropLast(1).map { it.measure(Constraints()) }
+        val name = measurables.last().measure(Constraints())
+        val lefts = buttonLefts(placeables.map { it.width }, liftedRingReach(BUTTON, BUTTON_LIFT).tvDp.roundToPx())
+        val gap = NAME_GAP.roundToPx()
+        val height = BUTTON.roundToPx() + gap + name.height
+        layout(constraints.maxWidth, height) {
+            placeables.zip(lefts).forEach { (placeable, left) -> placeable.place(left, 0) }
+            val at = buttons.indexOfFirst { it.control == focused }.takeIf { it >= 0 } ?: return@layout
+            val center = lefts[at] + placeables[at].width / 2
+            val rightEdge = constraints.maxWidth + endRoom.roundToPx()
+            name.place(nameLeft(center, name.width, rightEdge), BUTTON.roundToPx() + gap)
+        }
     }
 }
+
+private class BarButton(val control: BandControl, val icon: Int, val name: String)
+
+// Each button's left edge: the first its lifted ring's reach inside the left safe edge, so its lifted shape and
+// whole ring stay inside it; then `xs` apart, with Subtitles and audio `l` from the transport.
+private fun Density.buttonLefts(widths: List<Int>, start: Int): List<Int> {
+    val apart = Tokens.sysSpaceXs.tvDp.roundToPx()
+    val setApart = TRANSPORT_APART.roundToPx()
+    return widths.runningFold(start) { left, width -> left + width + apart }
+        .dropLast(1)
+        .mapIndexed { index, left -> if (index == widths.lastIndex) left + setApart - apart else left }
+}
+
+// A name centered on `center`, moved inward only as far as it must to stay between the safe edges, 0 and `rightEdge`.
+internal fun nameLeft(center: Int, width: Int, rightEdge: Int): Int =
+    (center - width / 2).coerceAtMost(rightEdge - width).coerceAtLeast(0)
 
 // The skip icons carry no number; the step is in each button's name.
 
-// A round button with a bare glyph, and its name under it while it has focus. Focus brings a disc of the control
-// tone, the ring and the lift; nothing else moves. `nameFromStart` starts the name at the button's left edge rather
-// than centering it, so the first button's name stays inside the safe area.
+// A round button with a bare glyph. Focus brings a disc of the control tone, the ring and the lift; nothing else
+// moves.
 @Composable
-private fun IconButton(
-    controls: PlayerControls,
-    control: BandControl,
-    icon: Int,
-    name: String,
-    nameFromStart: Boolean = false,
-) {
+private fun IconButton(controls: PlayerControls, button: BarButton, onFocus: (Boolean) -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val colors = OctaveColors
-    val size = controlSize()
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(
-            Modifier
-                .size(size)
-                .focusRequester(controls.requesters.getValue(control))
-                .focusProperties { canFocus = controls.shown == Shown.Band && !controls.failed }
-                .onFocusChanged {
-                    focused = it.isFocused
-                    if (it.isFocused) controls.focused(control)
-                }
-                .semantics { contentDescription = name }
-                .clickable(interactionSource = null, indication = null, role = Role.Button) { controls.activate(control) }
-                .focusLift(focused, BUTTON_LIFT)
-                .focusRing(focused, colors.focusRing, size / 2)
-                .then(if (focused) Modifier.background(colors.surfaceControl, CircleShape) else Modifier),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(icon, iconSize(), colors.playerTextPrimary)
-        }
-        ButtonName(name, focused, if (nameFromStart) size / 2 else null)
+    Box(
+        Modifier
+            .size(BUTTON)
+            .focusRequester(controls.requesters.getValue(button.control))
+            .focusProperties { canFocus = controls.shown == Shown.Band && !controls.failed }
+            .onFocusChanged {
+                focused = it.isFocused
+                onFocus(it.isFocused)
+                if (it.isFocused) controls.focused(button.control)
+            }
+            .semantics { contentDescription = button.name }
+            .clickable(interactionSource = null, indication = null, role = Role.Button) { controls.activate(button.control) }
+            .focusLift(focused, BUTTON_LIFT)
+            .focusRing(focused, colors.focusRing, BUTTON / 2)
+            .then(if (focused) Modifier.background(colors.surfaceControl, CircleShape) else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(button.icon, ICON, colors.playerTextPrimary)
     }
 }
 
-// A button's name under it, in a room every button keeps so nothing moves as focus moves; drawn only with focus.
-// It takes no width, so a long name never pushes the buttons apart. Centered under the button, or starting
-// `fromCenter` left of the button's center. The button already carries the name, so a screen reader skips this.
+// The focused button's name, in a room the row always keeps, so nothing moves as focus arrives. The button already
+// carries the name, so a screen reader skips this.
 @Composable
-private fun ButtonName(name: String, focused: Boolean, fromCenter: Dp?) {
+private fun ButtonName(name: String, shown: Boolean) {
     OctaveText(
         name,
         OctaveType.label,
-        Modifier
-            .layout { measurable, _ ->
-                val placeable = measurable.measure(Constraints())
-                val gap = NAME_GAP.roundToPx()
-                val left = fromCenter?.roundToPx() ?: (placeable.width / 2)
-                layout(0, gap + placeable.height) { placeable.place(-left, gap) }
-            }
-            .then(if (focused) Modifier.semantics { hideFromAccessibility() } else Modifier.clearAndSetSemantics {})
-            .drawWithContent { if (focused) drawContent() },
+        if (shown) Modifier.semantics { hideFromAccessibility() } else Modifier.clearAndSetSemantics {},
         color = OctaveColors.playerTextPrimary,
         maxLines = 1,
     )
@@ -255,8 +266,6 @@ private fun ButtonName(name: String, focused: Boolean, fromCenter: Dp?) {
 @Composable
 internal fun controlSize(): Dp = (if (isLargeText()) Tokens.sysLargeTextControl else Tokens.sysSizeControl).tvDp
 
-@Composable
-private fun iconSize(): Dp = (if (isLargeText()) Tokens.sysLargeTextIcon else Tokens.sysSizeIcon).tvDp
 
 // Laid out and placed, so it can take focus at once, but with no room and nothing drawn while `hidden`.
 private fun Modifier.collapsed(hidden: () -> Boolean): Modifier = this

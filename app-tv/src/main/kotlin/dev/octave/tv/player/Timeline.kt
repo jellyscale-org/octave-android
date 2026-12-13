@@ -41,16 +41,16 @@ import dev.octave.tv.ui.theme.tvDp
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 
-private val TRACK_HEIGHT = 12.tvDp
+private val TRACK_HEIGHT = 8.tvDp
 private val THUMB = 28.tvDp
 // The room the thumb needs, the track centered in it, and how far the track's edges sit inside that room.
 private val TRACK_AREA = THUMB
 private val TRACK_INSET = (TRACK_AREA - TRACK_HEIGHT) / 2
-// From the line above the timeline to the track's top edge, and from the track's foot to the times' cap line. The
-// times' cap line is `s` under the track, which is where the focus ring round the thumb's room ends: the ring fills
-// the room's inset below the track and stops on the cap line, above the digits' ink.
+// From the line above the timeline to the track's top edge, and from the thumb's room to the times' cap line. The
+// times' cap line sits the focus ring's whole reach under the room, so the ring round it always ends above the
+// digits' ink, and the times keep their place whether the timeline has focus or not.
 private val TIMELINE_GAP = Tokens.sysSpaceL.tvDp - TRACK_INSET
-private val TIMES_CAP_GAP = Tokens.sysSpaceS.tvDp - TRACK_INSET
+private val TIMES_CAP_GAP = (Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth).tvDp
 private val TIMES_APART = Tokens.sysSpaceM.tvDp
 private val MARK_WIDTH = 4.tvDp
 // The old place's mark is the thumb's height, the room the timeline draws in, so the band's steps above and below
