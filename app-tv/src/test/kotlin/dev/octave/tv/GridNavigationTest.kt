@@ -180,10 +180,10 @@ class GridNavigationTest {
         compose.assertFocused("Bumper Cars")
     }
 
-    // The row below starts a step's `l` under the lowest last baseline among the row's captions, not under a line
-    // box's foot, so the gap the grid shows while it moves a row is the rhythm's step.
+    // Decision 85: the room above each row is the lifted ring's reach plus 16 px of the canvas, measured from the
+    // lowest caption under the row above, so focus moving into a row never brings its ring against that row's words.
     @Test
-    fun theNextRowsPicturesStartAStepUnderTheLowestCaptionBaseline() {
+    fun theNextRowsPicturesHoldTheLiftedRingAnd16OverTheLowestCaption() {
         compose.openFilms()
         val below = compose.card(ROW_TWO_START).fetchSemanticsNode().boundsInRoot.top
         val lowest = compose.onAllNodes(hasTestTag(CAPTION_TAG), useUnmergedTree = true)
@@ -192,9 +192,10 @@ class GridNavigationTest {
             .filter { it < below }
             .max()
 
+        // Watched from 280 by 420 posters at the default size: the ring reaches 26 px, and 16 more is the room.
         assertEquals(
             "the next row starts at $below, the lowest caption at $lowest",
-            Tokens.sysSpaceL.toFloat(),
+            42f,
             below - lowest,
             1f,
         )
