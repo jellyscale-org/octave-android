@@ -28,6 +28,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -290,10 +291,13 @@ internal fun placeShown(facts: SampleEpisodeFacts, watched: Boolean): Float? {
 }
 
 // The still, or the placeholder tone where there is none, with the place bar on its foot and the ring round it.
+// The bar keeps to the still's rounded corners: square ends would touch the ring's corners, the same rose.
 @Composable
 internal fun CardStill(still: String?, place: Float?, focused: Boolean, width: Int, height: Int) {
     val size = Modifier.size(width.tvDp, height.tvDp).testTag(EPISODE_PICTURE)
-    Box(size.focusLift(focused, PICTURE_LIFT).focusRing(focused, OctaveColors.focusRing, corner = OctaveCorners.poster)) {
+    val ringed = size.focusLift(focused, PICTURE_LIFT).focusRing(focused, OctaveColors.focusRing, corner = OctaveCorners.poster)
+    // Clipped after the ring, so the ring drawn outside the still stays whole.
+    Box(ringed.clip(cornerShape(OctaveCorners.poster))) {
         if (still == null) {
             Box(size.background(OctaveColors.placeholder, cornerShape(OctaveCorners.poster)))
         } else {
