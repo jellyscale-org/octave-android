@@ -287,6 +287,32 @@ class ServerPlaybackTest {
         assertTrue("the next report arrived $gapMs ms after the one before it", gapMs <= 45_000)
     }
 
+    // The viewer leaves while a report holds the wire, and its answer says the server ended the playback: Octave plays
+    // nothing again, and reports nothing more, so the server keeps the last place it took.
+    @Test
+    fun leavingWhileAReportIsOnItsWayPlaysNothingAgain() {
+        playTheFilm()
+        val release = CountDownLatch(1)
+        jellyscale.report = {
+            release.await(TIMEOUT, TimeUnit.MILLISECONDS)
+            answer(410, PLAYBACK_ENDED)
+        }
+        now.addAndGet(10_000)
+        compose.mainClock.advanceTimeBy(1_100)
+        compose.waitForIdle()
+        compose.waitUntil(TIMEOUT) { jellyscale.reports.size == 1 }
+
+        compose.press(KEYCODE_BACK)
+        compose.press(KEYCODE_BACK)
+        compose.waitForFocus("Play")
+        release.countDown()
+        reportsSent()
+
+        assertEquals(1, jellyscale.plays.size)
+        assertEquals(1, jellyscale.reports.size)
+        assertEquals(1, jellyscale.ends.size)
+    }
+
     // A report the viewer's own action started holds the wire, and the viewer acts again: the ticks meanwhile add
     // nothing behind it, so the newer action's report does not wait behind a tick's sample from before it.
     @Test

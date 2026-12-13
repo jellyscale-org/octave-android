@@ -88,6 +88,8 @@ internal class ServerViewing(source: PlaySource.Server, startMs: Long?, device: 
     // The sample is bound to its playback by its link: the session drops it if a replacement beat this stop.
     fun stop(positionMs: Long?, link: String? = null) {
         stopped = true
+        // Heard at once, ahead of a report still on the wire, whose answer could otherwise start the film again.
+        session?.leave()
         send { it.stop(positionMs, link) }
     }
 

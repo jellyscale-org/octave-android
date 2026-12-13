@@ -292,6 +292,26 @@ class PlaybackSessionTest {
         assertEquals("/api/v1/playbacks/p2/reports", server.reportCalls.last().path)
     }
 
+    // The viewer leaves while a report is on its way, and its answer says the server ended the playback: nothing plays
+    // again, and nothing more is reported, so the server keeps the last place it took.
+    @Test
+    fun aPlaybackTheServerEndedAsTheViewerLeftDoesNotPlayAgain() {
+        lateinit var session: PlaybackSession
+        server.reportAnswer = { count ->
+            if (count == 0) session.leave()
+            FakeServer.refusal(reportsContract, "post", "410", "playback-ended")
+        }
+        session = session()
+        session.start()
+        passSeconds(session, 10) { PlayerPoint(42_500, paused = false) }
+        session.stop(43_000)
+
+        assertEquals(1, server.startRequests.size)
+        assertEquals(1, server.reportCalls.size)
+        assertEquals(listOf("p1"), server.ended)
+        assertEquals(1, states.size)
+    }
+
     @Test
     fun aPlaybackTheServerKeepsEndingBeforeItIsSteadyPlaysAgainTwiceThenSaysWhy() {
         server.reportAnswer = { FakeServer.refusal(reportsContract, "post", "410", "playback-ended") }
