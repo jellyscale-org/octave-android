@@ -24,12 +24,18 @@ import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import dev.octave.player.PlayerPhase
+import dev.octave.player.PlayerState
 import dev.octave.tv.sharedWords
 import dev.octave.tv.ui.theme.tvDp
+import kotlinx.coroutines.delay
 import dev.octave.design.R as SharedR
 
 // One turn of the lights.
 private const val TURN_MS = 1_600L
+
+// How long a ready film waits for a first frame before it opens without one.
+private const val NO_PICTURE_MS = 1_000L
 
 // The start a film is opening with, while it does.
 internal val FilmOpens = SemanticsPropertyKey<FilmStart>("FilmOpens")
@@ -57,7 +63,7 @@ internal class Opening {
 internal fun BoxScope.Loader(controls: PlayerControls, opening: Opening, start: FilmStart, waiting: Boolean) {
     if (controls.failed) return
     if (!opening.done) {
-        if (!controls.state.firstFrameShown) {
+        if (!readyToOpen(controls.state)) {
             // The picture stays hidden until the film opens, though the player may show it a moment before it says so.
             Spacer(Modifier.matchParentSize().background(Color.Black))
             return WaitingO(Behind.Glow)
@@ -66,6 +72,20 @@ internal fun BoxScope.Loader(controls: PlayerControls, opening: Opening, start: 
         return Opens(opensWith, onHoldEnds = controls::endHold, onDone = { opening.done = true })
     }
     MidFilm(waiting)
+}
+
+// Whether the film can open: its first frame has shown, or it has been ready a while without one, as a film with no
+// picture is.
+@Composable
+private fun readyToOpen(state: PlayerState): Boolean {
+    val readyWithoutFrame = state.phase == PlayerPhase.READY && !state.firstFrameShown
+    val noPicture by produceState(false, readyWithoutFrame) {
+        value = false
+        if (!readyWithoutFrame) return@produceState
+        delay(NO_PICTURE_MS)
+        value = true
+    }
+    return state.firstFrameShown || noPicture
 }
 
 // The O over the picture while the film waits for more; its lights fade out when it no longer does.

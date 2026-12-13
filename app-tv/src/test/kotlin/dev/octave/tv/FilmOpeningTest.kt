@@ -159,6 +159,21 @@ class FilmOpeningTest {
         assertFalse(isOpening())
     }
 
+    // A film with no picture never shows a first frame: ready, it opens all the same, after a second.
+    @Test
+    fun aFilmWithNoPictureStillOpensOnceReady() {
+        playTheFilm()
+
+        compose.runOnUiThread { player.ready() }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(500)
+        assertFalse(player.state.playWhenReady)
+        compose.mainClock.advanceTimeBy(1_500)
+
+        assertTrue(player.state.isPlaying)
+        assertFalse(isLoading())
+    }
+
     // The viewer's own pause while the film is held is kept once it opens.
     @Test
     fun aPauseWhileTheFilmIsHeldIsKept() {
