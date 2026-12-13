@@ -110,7 +110,7 @@ internal fun Stage(title: String, art: SampleArt, words: Rect, marks: StageMarks
             StageForm.Wide -> picture?.let { WidePicture(it, shape) }
             StageForm.Poster -> PosterPlace(title, art, shape)
             StageForm.TypeCard -> Box(Modifier.fades(shape)) {
-                TypeCard(title, wide = true, STAGE_WIDTH.tvDp, shape.height.tvDp, corner = 0.dp)
+                TypeCard(title, STAGE_WIDTH.tvDp, shape.height.tvDp, corner = 0.dp, wordless = true)
             }
         }
         strength?.let { Scrim(words, it, shape.height) }

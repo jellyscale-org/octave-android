@@ -5,12 +5,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -65,9 +62,8 @@ private val PLAY_INSET = 14.tvDp
 // Where a card draws its picture, which its ring goes round.
 internal const val PICTURE_TAG = "card-picture"
 
-// A type card's initial, as a share of its slot's width: a poster's, and a wide slot's.
-private const val POSTER_INITIAL = 0.9f
-private const val WIDE_INITIAL = 0.6f
+// A type card's initial, as a share of its slot's width, set where and as the title is set.
+private const val INITIAL_SHARE = 0.48f
 
 // A type card's title in Geist Serif, never below the serif's 36 px minimum on the TV, at most three lines.
 private const val TYPE_CARD_TITLE_SIZE = 36
@@ -121,7 +117,7 @@ internal fun Artwork(
 ) {
     val drawn = drawnPicture(art, wide, width, height)
     if (drawn == null) {
-        TypeCard(title, wide, width, height, modifier, corner, showTitle)
+        TypeCard(title, width, height, modifier, corner, showTitle)
         return
     }
     val picture = rememberPicture(drawn)
@@ -148,22 +144,22 @@ private fun KeepColor(poster: String, picture: ImageBitmap) {
 }
 
 // The designed state for a title with no picture: the title's hue, and the title in Geist Serif at its bottom left,
-// up to three lines; its initial alone where the title doesn't fit there. Never both. Screen readers get the words
-// beside it.
+// up to three lines; its initial alone where the title doesn't fit there. Never both. A `wordless` card, as on a
+// stage or beside a plate that names the title, is the hue alone. Screen readers get the words beside it.
 @Composable
 internal fun TypeCard(
     title: String,
-    wide: Boolean,
     width: Dp,
     height: Dp,
     modifier: Modifier = Modifier,
     corner: Dp = OctaveCorners.poster,
     showTitle: () -> Boolean = { false },
+    wordless: Boolean = false,
 ) {
-    val hue = titleHue(title)
     val measurer = rememberTextMeasurer()
     val room = with(LocalDensity.current) { titleRoom(width, height, this) }
     val fits = remember(title, room, measurer) { titleFits(title, room, measurer) }
+    val hue = titleHue(title)
     Box(
         modifier
             .size(width, height)
@@ -171,8 +167,9 @@ internal fun TypeCard(
             .background(OctaveColors.typeCardTint.withHue(hue))
             .clearAndSetSemantics { testTag = PICTURE_TAG },
     ) {
+        if (wordless) return@Box
         if (!showTitle() || !fits) {
-            Initial(title, wide, width, height, hue)
+            Initial(title, width)
             return@Box
         }
         OctaveText(
@@ -186,23 +183,19 @@ internal fun TypeCard(
     }
 }
 
-// A type card's initial, large in a lighter tint of the title's hue, for a title the card has no room for.
+// The title cut short, where the card has no room for it: its first letter, in the name's own face, color and place,
+// half the card wide, its line's foot where the name's last line ends.
 @Composable
-private fun BoxScope.Initial(title: String, wide: Boolean, width: Dp, height: Dp, hue: Int) {
-    val share = if (wide) WIDE_INITIAL else POSTER_INITIAL
-    // Drawn, not read: the initial keeps its share of the picture at every text size.
-    val size = with(LocalDensity.current) { (width * share).toSp() }
-    BasicText(
-        text = title.take(1),
-        modifier = Modifier
-            .align(Alignment.TopEnd)
-            .wrapContentSize(unbounded = true)
-            .offset(y = -(height * 0.04f)),
-        style = OctaveType.numeral.copy(
-            color = OctaveColors.typeCardInitial.withHue(hue),
-            fontSize = size,
-            lineHeight = size,
-        ),
+private fun BoxScope.Initial(title: String, width: Dp) {
+    // Drawn, not read: the initial keeps its share of the card at every text size.
+    val size = with(LocalDensity.current) { (width * INITIAL_SHARE).toSp() }
+    OctaveText(
+        title.take(1),
+        typeCardTitle.copy(fontSize = size),
+        Modifier
+            .align(Alignment.BottomStart)
+            .padding(Tokens.sysSpaceS.tvDp),
+        maxLines = 1,
     )
 }
 

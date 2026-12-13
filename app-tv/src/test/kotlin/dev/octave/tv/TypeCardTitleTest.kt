@@ -23,8 +23,6 @@ import dev.octave.tv.home.titleFits
 import dev.octave.tv.home.titleRoom
 import dev.octave.tv.home.typeCardTitle
 import dev.octave.tv.ui.theme.OctaveTheme
-import dev.octave.tv.ui.theme.titleHue
-import dev.octave.tv.ui.theme.withHue
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -35,8 +33,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-// A type card shows its title in Geist Serif at its bottom left where three lines hold it whole, and its initial
-// alone where they don't: never both, and never an initial behind the name.
+// A type card shows its title in Geist Serif at its bottom left where three lines hold it whole, its first letter
+// where they don't, and its hue alone where it is never meant to carry the name: never a name and an initial both.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P)
@@ -45,8 +43,11 @@ class TypeCardTitleTest {
     val compose = createComposeRule()
 
     private var shown by mutableStateOf("")
+    private var titled by mutableStateOf(true)
+    private var wordless by mutableStateOf(false)
     private lateinit var measurer: TextMeasurer
     private var room = IntSize.Zero
+    private var slot = IntSize.Zero
 
     @Before
     fun draw() {
@@ -56,28 +57,58 @@ class TypeCardTitleTest {
             OctaveTheme(higherContrast = false, reducedMotion = false) {
                 measurer = rememberTextMeasurer()
                 room = with(LocalDensity.current) { titleRoom(width, height, this) }
-                Box(Modifier.testTag(CARD_TAG)) { TypeCard(shown, wide = false, width, height) { true } }
+                slot = with(LocalDensity.current) { IntSize(width.roundToPx(), height.roundToPx()) }
+                Box(Modifier.testTag(CARD_TAG)) {
+                    TypeCard(shown, width, height, showTitle = { titled }, wordless = wordless)
+                }
             }
         }
     }
 
     @Test
-    fun aNameThatFitsShowsItsNameAndNoInitial() = assertNameShown(FITS)
+    fun aNameThatFitsShowsItsNameInItsThreeLines() = assertNameShown(FITS)
 
     @Test
     @Config(qualifiers = TV_4K)
-    fun aNameThatFitsShowsItsNameAndNoInitialAt4K() = assertNameShown(FITS)
+    fun aNameThatFitsShowsItsNameInItsThreeLinesAt4K() = assertNameShown(FITS)
 
     @Test
-    fun aNameNeedingAFourthLineShowsOnlyItsInitial() = assertFourthLineFallsBack()
+    fun aNameNeedingAFourthLineShowsItsFirstLetterAlone() = assertInitialAlone(NEEDS_A_FOURTH_LINE)
 
     @Test
     @Config(qualifiers = TV_4K)
-    fun aNameNeedingAFourthLineShowsOnlyItsInitialAt4K() = assertFourthLineFallsBack()
+    fun aNameNeedingAFourthLineShowsItsFirstLetterAloneAt4K() = assertInitialAlone(NEEDS_A_FOURTH_LINE)
 
     // The design's own example: a single word wider than a 198 px card's room is no title at all.
     @Test
-    fun aWordWiderThanTheCardShowsOnlyItsInitial() = assertInitialAlone("Northbound")
+    fun aWordWiderThanTheCardShowsItsFirstLetterAlone() = assertInitialAlone("Northbound")
+
+    // A card that carries its name but shows its pictures alone for now, as in a row that peeks in, shows the letter
+    // rather than the name.
+    @Test
+    fun aNameHiddenForNowShowsItsFirstLetterAlone() {
+        show(FITS)
+        compose.runOnIdle { titled = false }
+        compose.waitForIdle()
+
+        val card = card()
+        val screen = compose.onRoot().captureToImage().asAndroidBitmap()
+        assertTrue("no letter drawn in $card", screen.inkIn(card) > WORD_PIXELS)
+        assertEquals("lines of words drawn in $card", 1, screen.wordLines(card))
+    }
+
+    // A card that is never meant to carry its name, as on a stage or beside a plate that names it, is its hue alone,
+    // in the picture's own place and size.
+    @Test
+    fun aCardThatIsNeverNamedDrawsNothingOnItsHue() {
+        compose.runOnIdle { wordless = true }
+        show(FITS)
+
+        val card = card()
+        assertEquals("the card's width", slot.width.toFloat(), card.width, 0f)
+        assertEquals("the card's height", slot.height.toFloat(), card.height, 0f)
+        assertEquals("drawn on the hue", 0, compose.onRoot().captureToImage().asAndroidBitmap().inkIn(card))
+    }
 
     private fun assertNameShown(title: String) {
         show(title)
@@ -87,17 +118,18 @@ class TypeCardTitleTest {
         val card = card()
         val screen = compose.onRoot().captureToImage().asAndroidBitmap()
         assertTrue("no words drawn in $card", screen.inkIn(card) > WORD_PIXELS)
-        assertEquals("the initial drawn in $card", 0, screen.count(card, initialColour(title)))
+        assertEquals("lines of words drawn in $card", lines(title), screen.wordLines(card))
     }
 
+    // The card's fallback is one letter on one line, whatever the name needs.
     private fun assertInitialAlone(title: String) {
         show(title)
 
         assertTrue("$title fits", !titleFits(title, room, measurer))
         val card = card()
         val screen = compose.onRoot().captureToImage().asAndroidBitmap()
-        assertEquals("words drawn in $card", 0, screen.inkIn(card))
-        assertTrue("no initial drawn in $card", screen.count(card, initialColour(title)) > 0)
+        assertTrue("no letter drawn in $card", screen.inkIn(card) > WORD_PIXELS)
+        assertEquals("lines of words drawn in $card", 1, screen.wordLines(card))
     }
 
     // The name takes four lines at the card's width, where the card holds three.
@@ -111,14 +143,12 @@ class TypeCardTitleTest {
         compose.waitForIdle()
     }
 
-    // The whole card, which the box around the type card marks: the initial and the words are both read inside it.
+    // The whole card, which the box around the type card marks: the letter and the words are both read inside it.
     private fun card() = compose.onNode(hasTestTag(CARD_TAG)).fetchSemanticsNode().boundsInRoot
 
     // As the card measures it: wrapped by words at the card's width, which is what decides between the two.
     private fun lines(title: String) =
         measurer.measure(title, typeCardTitle, constraints = Constraints(maxWidth = room.width)).lineCount
-
-    private fun initialColour(title: String) = StandardColors.typeCardInitial.withHue(titleHue(title))
 
     private companion object {
         const val CARD_TAG = "type-card"
