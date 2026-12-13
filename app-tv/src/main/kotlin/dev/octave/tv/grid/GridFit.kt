@@ -92,16 +92,17 @@ internal fun gridFit(height: Dp): GridFit {
 }
 
 // The room a card's caption takes under its picture at this text size, in canvas pixels: `l` to the title's cap line,
-// its lines, `s` to the year's, ending on the year's last baseline. The design allows two lines at the default size and
-// three above it, and the room is the worst case, so no title's caption moves a row.
+// its lines, `s` to the year's, ending on the year's last baseline. A caption is one line, two at most, at every size
+// (components.md, Posters, cards and captions), and the room is the worst case, so no title's caption moves a row.
 internal fun captionRoom(scale: Float): Int = (
     Tokens.sysSpaceL +
-        (captionLines(scale) * Tokens.sysTypeCardTitleFontSize * Tokens.sysTypeCardTitleLineHeight * scale).roundToInt() +
+        (CAPTION_LINES * Tokens.sysTypeCardTitleFontSize * Tokens.sysTypeCardTitleLineHeight * scale).roundToInt() +
         Tokens.sysSpaceS +
         (Tokens.sysTypeMetaFontSize * Tokens.sysTypeMetaLineHeight * scale).roundToInt()
     )
 
-internal fun captionLines(scale: Float): Int = if (scale > 1f) 3 else 2
+// A card's caption is one line, two at most, at every text size (components.md), and its rows keep that room.
+internal const val CAPTION_LINES = 2
 
 // The plate's words at their tallest, in canvas pixels: the title at the largest step, with the facts on its baseline.
 internal fun worstPlateWords(measurer: TextMeasurer, density: Density): Int {

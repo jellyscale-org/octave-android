@@ -130,6 +130,8 @@ internal fun CardCaption(
     metaStyle: TextStyle = OctaveType.meta,
     metaLines: Int = 1,
     gapAboveCanvas: Int = Tokens.sysSpaceL,
+    // The title's lines; the grid allows two at every size, the rows keep the same room (components.md).
+    titleLines: Int = captionLines(),
 ) {
     Column(
         Modifier
@@ -142,7 +144,7 @@ internal fun CardCaption(
             title,
             titleStyle,
             Modifier.capLineBelow(gapAboveCanvas.tvDp, titleStyle),
-            maxLines = captionLines(),
+            maxLines = titleLines,
         )
         OctaveText(
             meta,

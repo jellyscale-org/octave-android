@@ -234,6 +234,9 @@ class LetterIndexTest {
         compose.press(KEYCODE_DPAD_CENTER)
         repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
         compose.press(KEYCODE_DPAD_CENTER)
+        // Choosing leaves focus on the pill; Down reaches the first card of the new order.
+        compose.assertFocused("Sort: Newest added")
+        compose.press(KEYCODE_DPAD_DOWN)
         compose.assertFocused(FILMS_NEWEST.first())
     }
 }
