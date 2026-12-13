@@ -69,7 +69,7 @@ internal class CodeFocus {
 // From 130% the code, its QR code and the buttons, one above the other, stay on the right; the steps are a block on
 // the left that Left from the buttons reaches and Up and Down scroll by whole lines.
 @Composable
-internal fun LargeCodeStep(model: SignInModel, step: Step.Code, words: CodeWords, focus: CodeFocus) {
+internal fun LargeCodeStep(model: SignInModel, step: Step.Code, words: CodeWords, focus: CodeFocus, runOut: Boolean) {
     Box(Modifier.fillMaxSize()) {
         StepsBlock(step, words, focus)
         Column(
@@ -78,8 +78,10 @@ internal fun LargeCodeStep(model: SignInModel, step: Step.Code, words: CodeWords
                 .padding(start = LARGE_RIGHT_START, end = Tokens.sysSpaceInsetX.tvDp, top = LARGE_RIGHT_TOP),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Code(words)
-            words.modules?.let { QrCode(it, qrSpoken(words), QR_SIZE_LARGE, Modifier.padding(top = 28.tvDp)) }
+            if (!runOut) {
+                Code(words)
+                words.modules?.let { QrCode(it, qrSpoken(words), QR_SIZE_LARGE, Modifier.padding(top = 28.tvDp)) }
+            }
             if (words.signedIn) return@Column
             Column(
                 Modifier

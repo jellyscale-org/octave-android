@@ -194,6 +194,35 @@ class ApprovalSignInTest {
         assertEquals(SignInState.Busy(startedAt + 5_000, waitGiven = false), states.first())
     }
 
+    // A reason the contract doesn't name is said, by the action it carries or retry, and the same code is asked about
+    // on the same schedule.
+    @Test
+    fun anUnknownRefusalToRetryIsSaidAndAskedAgainInTime() = runTest(StandardTestDispatcher(scheduler)) {
+        fake.finishAnswers.addAll(
+            listOf(
+                json(400, """{"service":"jellyscale","reason":"later-reason","action":"retry"}"""),
+                json(400, """{"service":"jellyscale","reason":"other-reason","action":"later-action"}"""),
+            ),
+        )
+
+        val states = signIn.signIn(address()).toList()
+
+        val expected = listOf(SignInState.Refused("later-reason", "retry"), SignInState.Refused("other-reason", "retry"), SignInState.SignedIn)
+        assertEquals(expected, states.drop(1))
+        assertEquals(listOf(1, 2, 3).map { startedAt + it * POLL_AFTER_MILLIS }, fake.finishedAt)
+    }
+
+    // A 408 is asked again after pollAfter, as every other failure is, never sent again at once.
+    @Test
+    fun aTimedOutFinishIsAskedAgainAfterPollAfter() = runTest(StandardTestDispatcher(scheduler)) {
+        fake.finishAnswers.add(ContractExamples.refusal("request-timed-out"))
+
+        val states = signIn.signIn(address()).toList()
+
+        assertEquals(SignInState.SignedIn, states.last())
+        assertEquals(listOf(1, 2).map { startedAt + it * POLL_AFTER_MILLIS }, fake.finishedAt)
+    }
+
     @Test
     fun aRefusalBeforeACodeEndsSignIn() = runTest(StandardTestDispatcher(scheduler)) {
         fake.startAnswers.add(ContractExamples.refusal("invalid-request"))
@@ -238,3 +267,6 @@ class ApprovalSignInTest {
         const val LARGEST_BODY_BYTES = 4L * 1024 * 1024
     }
 }
+
+// The pollAfter of the contract's example code, in milliseconds.
+private val POLL_AFTER_MILLIS = JSONObject(ContractExamples.answer("startTvSignIn", 201)).getLong("pollAfter") * 1_000

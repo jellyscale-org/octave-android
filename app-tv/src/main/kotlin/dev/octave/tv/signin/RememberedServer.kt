@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
 import dev.octave.session.ServerAddress
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 
 private val ADDRESS = stringPreferencesKey("address")
@@ -25,11 +26,14 @@ internal class RememberedServer(private val store: DataStore<Preferences>) {
         null
     }
 
-    // A sign-in that can't keep its address still signed in; only the next start forgets the server.
+    // A sign-in that can't keep its address still signed in, whatever the store throws; only the next start forgets
+    // the server.
     suspend fun keep(address: ServerAddress) {
         try {
             store.edit { it[ADDRESS] = address.url.toString() }
-        } catch (_: IOException) {
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
             return
         }
     }

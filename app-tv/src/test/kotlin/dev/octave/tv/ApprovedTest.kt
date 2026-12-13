@@ -35,12 +35,16 @@ private class HeldStore : DataStore<Preferences> {
 
     // Set once a write has begun, and waits on `release`.
     @Volatile var writing = false
+
+    // What a write throws once released, where set.
+    @Volatile var failure: Exception? = null
     private val kept = MutableStateFlow(emptyPreferences())
     override val data: Flow<Preferences> = kept
 
     override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
         writing = true
         release.await()
+        failure?.let { throw it }
         return transform(kept.value).also { kept.value = it }
     }
 }
@@ -92,6 +96,22 @@ class ApprovedTest {
 
         assertFalse("a screen said the TV is signed in", saidSignedIn)
         compose.onNode(hasText(HOME)).assertIsDisplayed()
+    }
+
+    // A store that can't keep the address, whatever it throws, still lets the approved TV open Home: the sign-in is kept
+    // already, and only the next start forgets the server.
+    @Test
+    fun aStoreThatFailsStillOpensHome() {
+        store.failure = IllegalStateException("the store broke")
+        store.release.complete(Unit)
+        showCode()
+
+        server.send(SignInState.SignedIn)
+
+        compose.waitForText(HOME)
+        assertTrue(compose.focusedName().startsWith("Resume"))
+        compose.press(KEYCODE_DPAD_RIGHT)
+        assertFalse(compose.focusedName().startsWith("Resume"))
     }
 
     // Presses while it says so go nowhere: Back stays, and Select doesn't reach Home once it opens.

@@ -20,10 +20,6 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
 
-// A busy server's wait shorter than this shows no screen, until it happens this many times in a row.
-private const val SHORT_BUSY_MILLIS = 5_000L
-private const val SHORT_BUSIES_SHOWN = 3
-
 // How long the move to Home may take before the code screen says the TV is signed in.
 private const val SAY_SIGNED_IN_MILLIS = 1_000L
 
@@ -45,7 +41,6 @@ internal class SignInModel(
     private val holdPresses: () -> Unit,
     private val signedIn: () -> Unit,
     private val again: Boolean = false,
-    private val now: () -> Long = System::currentTimeMillis,
 ) {
     val typed = TextFieldState()
 
@@ -219,18 +214,17 @@ internal class SignInModel(
 
     // Follows one sign-in until it signs in or a refusal ends it.
     private suspend fun follow(server: Server) {
-        var shortBusies = 0
         var lastRefusal: SignInState.Refused? = null
         signIn.signIn(server.address).takeWhile { state ->
             when (state) {
                 is SignInState.Waiting -> {
-                    shortBusies = 0
                     showCode(server, state)
                     true
                 }
+                // The server is busy only while it is asked for a code, so a code on screen has run out or been given
+                // up: each busy answer shows its own wait, at once.
                 is SignInState.Busy -> {
-                    if (isShort(state)) shortBusies++
-                    busy(server, state, shortBusies)
+                    show(Step.Busy(server, state.retryAtMillis, state.waitGiven))
                     true
                 }
                 is SignInState.Refused -> {
@@ -254,16 +248,6 @@ internal class SignInModel(
         val approval = approvalFor(waiting)
         val note = (step as? Step.Code)?.note ?: lastingNote
         show(Step.Code(server, waiting, approval, note))
-    }
-
-    private fun isShort(busy: SignInState.Busy) = busy.retryAtMillis - now() < SHORT_BUSY_MILLIS
-
-    // The server is busy only while it is asked for a code, so a code on screen has run out or been given up: the
-    // busy screen replaces it. Before a code, a short wait the server named shows nothing, until it happens again.
-    private fun busy(server: Server, busy: SignInState.Busy, shortBusies: Int) {
-        val quiet = step !is Step.Code && busy.waitGiven && isShort(busy) && shortBusies < SHORT_BUSIES_SHOWN
-        if (quiet) return
-        show(Step.Busy(server, busy.retryAtMillis, busy.waitGiven))
     }
 
     // Answers whether the sign-in goes on. While a code shows, every refusal keeps it with a note and the library
@@ -327,6 +311,8 @@ internal class SignInModel(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
+            // Whatever failed, the screen that says so takes the remote's keys again.
+            approved = false
             show(Step.Refused(server, OCTAVE_FAILED, "retry"))
         }
     }
