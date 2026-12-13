@@ -267,6 +267,21 @@ class PlaybackTest {
         waitUntil { player.positionMs() > 4_000 }
     }
 
+    // How far the film is loaded is read as it plays; once released the player is not asked, and says 0.
+    @Test
+    fun readsHowFarALocalFileIsLoadedUntilReleased() {
+        val local = folder.newFile("film.wav")
+        local.writeBytes(wav(seconds = 3))
+
+        player.load(Media(Uri.fromFile(local).toString()))
+        player.pause()
+        waitUntil { player.state.phase == PlayerPhase.READY }
+        waitUntil { player.bufferedMs() > 0 }
+
+        player.release()
+        assertEquals(0L, player.bufferedMs())
+    }
+
     @Test
     fun followsNoRedirectAndDoesNotAskAgain() {
         elsewhere.enqueue(file(wav(seconds = 1)))

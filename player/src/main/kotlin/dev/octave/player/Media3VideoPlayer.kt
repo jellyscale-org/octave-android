@@ -208,7 +208,11 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
 
     override fun positionMs(): Long = player.currentPosition
 
-    override fun bufferedMs(): Long = player.bufferedPosition
+    // Media3 promises nothing of a released player, so a late read gets the start.
+    override fun bufferedMs(): Long {
+        if (released) return 0
+        return player.bufferedPosition
+    }
 
     override fun release() {
         if (released) return
