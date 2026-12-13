@@ -60,6 +60,8 @@ class SignInKeyboardTest {
         assertNotNull(connection)
         assertEquals(InputType.TYPE_TEXT_VARIATION_URI, editor.inputType and InputType.TYPE_MASK_VARIATION)
         assertEquals(EditorInfo.IME_ACTION_GO, editor.imeOptions and EditorInfo.IME_MASK_ACTION)
+        // The keyboard is asked to sit under the column at the start of the screen, not in its middle.
+        assertEquals("horizontalAlignment=left", editor.privateImeOptions)
         compose.runOnUiThread { connection?.commitText("media.example.com", 1) }
         compose.waitForIdle()
         compose.onNode(hasSetTextAction() and hasText("media.example.com")).assertIsDisplayed()
