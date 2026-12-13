@@ -119,6 +119,15 @@ class PlaybackSession(
     }
 
     /**
+     * The viewer is leaving: from now on nothing plays again, so an answer to a report already on its way can't start
+     * a playback no one will watch, and the server keeps the last place it took. It takes no lock, so it is heard at
+     * once from any thread; [stop] then says where the viewer was and ends the playback.
+     */
+    fun leave() {
+        stopped = true
+    }
+
+    /**
      * The viewer left: the last report says where they were, then the playback ends. Nothing is said after.
      * [fromLink] binds the sample to its playback: a sample from a replaced playback is not used, and the
      * last report says where this session knows the viewer is.
