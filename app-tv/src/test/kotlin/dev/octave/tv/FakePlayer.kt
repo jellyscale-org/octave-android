@@ -31,6 +31,7 @@ internal class FakePlayer(private val settlesLater: Boolean = false) : VideoPlay
     var released = false
     var shownOn: SurfaceView? = null
     var position = 0L
+    var buffered = 0L
     val subtitleChoices = mutableListOf<SubtitleChoice>()
     val audioChoices = mutableListOf<String>()
 
@@ -101,6 +102,8 @@ internal class FakePlayer(private val settlesLater: Boolean = false) : VideoPlay
     }
 
     override fun positionMs(): Long = position
+
+    override fun bufferedMs(): Long = buffered
 
     override fun release() {
         released = true

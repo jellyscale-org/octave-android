@@ -23,7 +23,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -43,7 +42,6 @@ import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 
 private val TRACK_HEIGHT = 12.tvDp
-private val TRACK_LINE = 2.tvDp
 private val THUMB = 28.tvDp
 // The room the thumb needs, the track centered in it, and how far the track's edges sit inside that room.
 private val TRACK_AREA = THUMB
@@ -59,8 +57,8 @@ private val MARK_WIDTH = 4.tvDp
 // hold as the track's do.
 private val MARK_HEIGHT = THUMB
 
-// The timeline: a hollow track, the rose fill to the place and the thumb, with the times either side. On it Left and
-// Right choose a place, marked by the thumb, the old place marked until Select.
+// The timeline: the place line's track, the part loaded ahead, the rose fill to the place and a round thumb, with the
+// times either side. On it Left and Right choose a place, marked by the thumb, the old place marked until Select.
 @Composable
 internal fun Timeline(controls: PlayerControls) {
     val duration = controls.state.durationMs
@@ -70,7 +68,8 @@ internal fun Timeline(controls: PlayerControls) {
     val colors = OctaveColors
     val spoken = spokenTimeOf(shownAt, duration)
     val name = sharedWords(SharedR.string.player_timeline)
-    val trackColors = TrackColors(colors.playerTextSecondary, colors.playerFill, colors.scrubberThumb)
+    // The part loaded ahead is the secondary text tone, which reads as the primary at 45% over the track.
+    val trackColors = TrackColors(colors.progressTrack, colors.playerTextSecondary, colors.playerFill, colors.scrubberThumb)
     Column(Modifier.fillMaxWidth().padding(top = TIMELINE_GAP)) {
         Canvas(
             Modifier
@@ -95,7 +94,8 @@ internal fun Timeline(controls: PlayerControls) {
                 }
                 .focusRing(focused, colors.focusRing),
         ) {
-            drawTrack(trackColors, share(shownAt, duration), controls.seekingTo?.let { share(position, duration) })
+            val oldPlace = controls.seekingTo?.let { share(position, duration) }
+            drawTrack(trackColors, Places(share(shownAt, duration), share(controls.bufferedMs, duration), oldPlace))
         }
         Times(shownAt, duration)
     }
@@ -106,33 +106,27 @@ private fun share(at: Long, duration: Long?): Float {
     return (at.toFloat() / duration).coerceIn(0f, 1f)
 }
 
-private class TrackColors(val track: Color, val fill: Color, val thumb: Color)
+private class TrackColors(val track: Color, val loaded: Color, val fill: Color, val thumb: Color)
 
-private fun DrawScope.drawTrack(colors: TrackColors, place: Float, oldPlace: Float?) {
+// Shares of the film: the place shown, how far it is loaded, and the old place while a new one waits for Select.
+private class Places(val place: Float, val loaded: Float, val oldPlace: Float?)
+
+private fun DrawScope.drawTrack(colors: TrackColors, places: Places) {
     val trackHeight = TRACK_HEIGHT.toPx()
     val top = (size.height - trackHeight) / 2
     val corner = CornerRadius(trackHeight / 2)
-    val line = TRACK_LINE.toPx()
-    drawRoundRect(
-        colors.track,
-        topLeft = Offset(line / 2, top + line / 2),
-        size = Size(size.width - line, trackHeight - line),
-        cornerRadius = corner,
-        style = Stroke(line),
-    )
-    drawRoundRect(colors.fill, topLeft = Offset(0f, top), size = Size(size.width * place, trackHeight), cornerRadius = corner)
-    oldPlace?.let { old ->
+    fun bar(color: Color, share: Float) =
+        drawRoundRect(color, topLeft = Offset(0f, top), size = Size(size.width * share, trackHeight), cornerRadius = corner)
+    bar(colors.track, 1f)
+    bar(colors.loaded, places.loaded)
+    bar(colors.fill, places.place)
+    places.oldPlace?.let { old ->
         val mark = MARK_WIDTH.toPx()
-        drawRect(colors.track, topLeft = Offset(size.width * old - mark / 2, 0f), size = Size(mark, MARK_HEIGHT.toPx()))
+        drawRect(colors.loaded, topLeft = Offset(size.width * old - mark / 2, 0f), size = Size(mark, MARK_HEIGHT.toPx()))
     }
     val thumb = THUMB.toPx()
-    val thumbX = (size.width * place - thumb / 2).coerceIn(0f, size.width - thumb)
-    drawRoundRect(
-        colors.thumb,
-        topLeft = Offset(thumbX, (size.height - thumb) / 2),
-        size = Size(thumb, thumb),
-        cornerRadius = CornerRadius(thumb / 4),
-    )
+    val thumbX = (size.width * places.place - thumb / 2).coerceIn(0f, size.width - thumb)
+    drawCircle(colors.thumb, radius = thumb / 2, center = Offset(thumbX + thumb / 2, size.height / 2))
 }
 
 // The time played at the left; at the right when the film ends and the time left, with a minus. Each starts on its

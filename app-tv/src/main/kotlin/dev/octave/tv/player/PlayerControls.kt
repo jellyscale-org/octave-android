@@ -116,6 +116,9 @@ internal class PlayerControls(
     // Where the film is, read from the player as it plays.
     var positionMs by mutableLongStateOf(startedAtMs)
 
+    // How far the film is loaded, read with the place.
+    var bufferedMs by mutableLongStateOf(0L)
+
     var shown by mutableStateOf(Shown.Timeline)
         private set
 
