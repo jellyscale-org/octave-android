@@ -57,11 +57,12 @@ internal class PlayerOracle(private val title: String) {
 
     private fun bandExpected(): Expected {
         if (spot == TIMELINE) return Expected.Control("Timeline", height = TIMELINE_HEIGHT)
-        if (spot == TRACKS_BUTTON) return Expected.Control("Subtitles and audio", height = CONTROL)
-        // The first room starts on the safe edge; the other two sit further right.
+        // Every button is a round icon a control wide. The first room starts on the safe edge; the rest sit further
+        // right, Subtitles and audio set apart from the transport.
         val atLeftEdge = spot == 0
+        val name = if (spot == TRACKS_BUTTON) "Subtitles and audio" else buttons[spot]
         return Expected.Control(
-            buttons[spot],
+            name,
             width = CONTROL,
             height = CONTROL,
             lift = LIFT_BUTTON,
