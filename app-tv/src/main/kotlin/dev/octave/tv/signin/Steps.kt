@@ -56,7 +56,8 @@ internal sealed interface Step {
 
     class CantApprove(val server: Server) : Step
 
-    class Busy(val server: Server, val retryAtMillis: Long) : Step
+    // `waitGiven` is false when the server named no wait.
+    class Busy(val server: Server, val retryAtMillis: Long, val waitGiven: Boolean) : Step
 
     class Refused(val server: Server, val reason: String, val action: String) : Step
 

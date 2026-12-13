@@ -291,6 +291,7 @@
   <string name="sign_in_declined_body">Someone chose Decline on their phone, so nothing was signed in.</string>
   <string name="sign_in_busy_title">Octave can’t sign in right now</string>
   <string name="sign_in_busy_body">The server is busy. Octave tries again by itself in {wait}.</string>
+  <string name="sign_in_busy_body_shortly">The server is busy. Octave will try again shortly.</string>
   <string name="sign_in_account_off_title_tv">That account can’t sign in right now</string>
   <string name="sign_in_account_off_body_tv">Ask whoever runs the server, or get a new code and approve it with another account.</string>
   <string name="sign_in_update_title">Octave can’t sign in to this server</string>

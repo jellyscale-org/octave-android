@@ -247,7 +247,7 @@ internal class SignInModel(
     private fun busy(server: Server, busy: SignInState.Busy, shortBusies: Int) {
         if (step is Step.Code) return
         if (isShort(busy) && shortBusies < SHORT_BUSIES_SHOWN) return
-        show(Step.Busy(server, busy.retryAtMillis))
+        show(Step.Busy(server, busy.retryAtMillis, busy.waitGiven))
     }
 
     // Answers whether the sign-in goes on: while a code shows, a refusal with a note keeps it and the library keeps

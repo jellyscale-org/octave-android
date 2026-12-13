@@ -281,6 +281,19 @@ class SignInTest {
         assertEquals(NEW_CODE, compose.focusedName())
     }
 
+    // A server that names no wait shows no time: Octave will try again shortly.
+    @Test
+    fun aBusyServerWithoutAWaitSaysOctaveWillTryAgainShortly() {
+        continueTo("media.example.com")
+
+        server.send(SignInState.Busy(System.currentTimeMillis() + 58_000, waitGiven = false))
+        compose.waitForIdle()
+
+        compose.onNode(hasText("The server is busy. Octave will try again shortly.")).assertIsDisplayed()
+        assertEquals(0, compose.onAllNodes(hasText("seconds", substring = true)).fetchSemanticsNodes().size)
+        assertEquals(OTHER_SERVER, compose.focusedName())
+    }
+
     // A wait under 5 s shows no screen, until the third in a row.
     @Test
     fun shortBusyWaitsShowNothingUntilTheThird() {

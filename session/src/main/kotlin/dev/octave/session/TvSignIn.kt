@@ -31,8 +31,11 @@ sealed interface SignInState {
         override fun toString(): String = "Waiting([redacted])"
     }
 
-    /** The server is too busy to give a code; it is asked again at [retryAtMillis], on this device's clock. */
-    data class Busy(val retryAtMillis: Long) : SignInState
+    /**
+     * The server is too busy to give a code; it is asked again at [retryAtMillis], on this device's clock.
+     * [waitGiven] is false when the server named no wait and Octave chose its own.
+     */
+    data class Busy(val retryAtMillis: Long, val waitGiven: Boolean = true) : SignInState
 
     /**
      * The contract's reason and action, as the server sent them, known to Octave or not. [reason] is empty when the

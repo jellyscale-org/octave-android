@@ -121,7 +121,7 @@ class ApprovalSignIn internal constructor(
                 return null
             }
             val wait = retryMillis(reply)
-            emit(SignInState.Busy(now() + wait))
+            emit(SignInState.Busy(now() + wait, waitGiven = retryAfterSeconds(reply) != null))
             delay(wait)
         }
     }
@@ -221,6 +221,9 @@ private fun isRetryStatus(status: Int): Boolean = status >= 500 || status == 408
 private fun pollAfterMillis(seconds: Int): Long = seconds.toLong().coerceAtLeast(1) * SECOND_MILLIS
 
 private fun retryMillis(reply: Reply): Long {
-    val seconds = reply.headers["Retry-After"]?.trim()?.toLongOrNull() ?: BUSY_DEFAULT_SECONDS
+    val seconds = retryAfterSeconds(reply) ?: BUSY_DEFAULT_SECONDS
     return seconds.coerceIn(1, BUSY_LONGEST_SECONDS) * SECOND_MILLIS
 }
+
+// The wait the server named, or null where it named none Octave can read.
+private fun retryAfterSeconds(reply: Reply): Long? = reply.headers["Retry-After"]?.trim()?.toLongOrNull()
