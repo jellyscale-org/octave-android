@@ -56,7 +56,11 @@ private val INDEX_GAP = 32.tvDp
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun GridScreen(grid: GridState, onOpen: (id: String, name: String) -> Unit) {
+internal fun GridScreen(
+    grid: GridState,
+    onOpen: (id: String, name: String) -> Unit,
+    takesFocus: () -> Boolean = { true },
+) {
     val large = isLargeText()
     val reducedMotion = isReducedMotion()
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -83,7 +87,7 @@ internal fun GridScreen(grid: GridState, onOpen: (id: String, name: String) -> U
         }
         SideEffect { grid.mover = mover }
 
-        LaunchedEffect(grid) { grid.focusPlace() }
+        LaunchedEffect(grid) { if (takesFocus()) grid.focusPlace() }
         LaunchedEffect(scroller, scroller.moves) {
             val focusedRow = grid.place / columns
             scroller.follow(focusedRow, reducedMotion, this)

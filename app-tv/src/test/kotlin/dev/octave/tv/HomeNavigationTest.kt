@@ -174,29 +174,41 @@ class HomeNavigationTest {
         compose.assertFocused("Resume")
     }
 
+    // Returning to Home, from its own button or from another screen's, finds it where the viewer left it.
     @Test
-    fun choosingHomeOpensItAfresh() {
+    fun choosingHomeReturnsToItsLastPlace() {
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_BACK)
         compose.assertFocused("Home")
 
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.assertFocused("Resume")
+        compose.assertFocused("Glasshouse")
+
+        compose.press(KEYCODE_BACK)
         compose.press(KEYCODE_DPAD_DOWN)
-        compose.assertFocused("Nine Winters North")
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.assertFocused("Bumper Cars")
+        compose.press(KEYCODE_DPAD_LEFT)
+        compose.press(KEYCODE_DPAD_UP)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.assertFocused("Glasshouse")
+        compose.assertFocusedCaption()
     }
 
+    // Back from the content goes to the rail with the page where it is; Back on Home's button leaves Octave.
     @Test
-    fun backGoesToTheRailAndASecondBackLeaves() {
+    fun backGoesToTheRailWithThePageInPlaceAndASecondBackLeaves() {
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_RIGHT)
+        compose.mainClock.advanceTimeBy(1_000)
+        val place = compose.focusedBounds()
+
         compose.press(KEYCODE_BACK)
+        compose.mainClock.advanceTimeBy(1_000)
         compose.assertFocused("Home")
-        // Scrolled back to the top: the lead again.
-        compose.onNode(hasText("Saltmarsh Radio") and isHeading()).assertIsDisplayed()
-        compose.card("Resume").assertIsDisplayed()
+        assertEquals(place, compose.card("East of the Orchard").fetchSemanticsNode().boundsInRoot)
         assertFalse(compose.activity.isFinishing)
 
         compose.press(KEYCODE_BACK)
@@ -229,20 +241,20 @@ class HomeNavigationTest {
     }
 
     @Test
-    fun rightAfterBackFromALowerRowReachesResume() {
+    fun rightAfterBackFromALowerRowReturnsToItsCard() {
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_DOWN)
+        compose.assertFocused("The Long Quiet")
         compose.press(KEYCODE_BACK)
         compose.press(KEYCODE_DPAD_RIGHT)
-        compose.assertFocused("Resume")
+        compose.assertFocused("The Long Quiet")
 
         // And with nothing drawn between the two presses.
-        compose.press(KEYCODE_DPAD_DOWN)
-        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_RIGHT)
         compose.pressTogether(KEYCODE_BACK, KEYCODE_DPAD_RIGHT)
-        compose.assertFocused("Resume")
-        compose.card("Resume").assertIsDisplayed()
+        compose.assertFocused("East of the Orchard")
+        compose.assertFocusedCaption()
     }
 
     @Test
@@ -298,12 +310,10 @@ class HomeNavigationTest {
         compose.press(KEYCODE_BACK)
         compose.press(KEYCODE_DPAD_CENTER)
 
-        compose.assertFocused("Resume")
-        compose.press(KEYCODE_DPAD_DOWN)
-        compose.assertFocused("Nine Winters North")
+        compose.assertFocused("The Cartographer’s Daughter")
         compose.assertFocusedCaption()
-        compose.press(KEYCODE_DPAD_DOWN)
-        compose.assertFocused("The Long Quiet")
+        compose.press(KEYCODE_DPAD_UP)
+        compose.assertFocused("Signal Fires")
         compose.assertFocusedCaption()
     }
 

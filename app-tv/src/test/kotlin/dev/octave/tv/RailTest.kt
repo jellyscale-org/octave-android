@@ -94,27 +94,45 @@ class RailTest {
         compose.assertFocused("Glasshouse")
     }
 
-    // From Films' or Shows' top level, Back goes to the rail, and Back again leaves Octave, as from Home.
+    // From Films' or Shows' content, Back goes to the rail with the grid where it was; Back again opens Home with
+    // focus on Home's button; and once more leaves Octave. Right from Home's button returns to Home's own place.
     @Test
-    fun backFromFilmsGoesToTheRailThenLeaves() {
-        compose.openFilms()
-        compose.press(KEYCODE_DPAD_RIGHT)
+    fun backFromFilmsGoesToTheRailThenHomeThenLeaves() = assertBackChain(::openFilmsOnASecondRow, "Films")
 
-        compose.press(KEYCODE_BACK)
-        compose.assertFocused("Films")
-        assertFalse(compose.activity.isFinishing)
-        compose.press(KEYCODE_BACK)
-        assertTrue(compose.activity.isFinishing)
+    @Test
+    fun backFromShowsGoesToTheRailThenHomeThenLeaves() = assertBackChain(::openShowsOnASecondRow, "Shows")
+
+    private fun openFilmsOnASecondRow() {
+        compose.openFilms()
+        compose.press(KEYCODE_DPAD_DOWN)
     }
 
-    @Test
-    fun backFromShowsGoesToTheRailThenLeaves() {
+    private fun openShowsOnASecondRow() {
         compose.openShows()
         compose.press(KEYCODE_DPAD_DOWN)
+    }
+
+    private fun assertBackChain(open: () -> Unit, screen: String) {
+        open()
+        val card = compose.focusedName()
+        val place = compose.focusedBounds()
 
         compose.press(KEYCODE_BACK)
-        compose.assertFocused("Shows")
+        compose.assertFocused(screen)
+        compose.press(KEYCODE_DPAD_RIGHT)
+        assertEquals(card, compose.focusedName())
+        assertEquals(place, compose.focusedBounds())
+
+        compose.press(KEYCODE_BACK)
+        compose.press(KEYCODE_BACK)
+        compose.assertFocused("Home")
+        compose.card("Home").assertIsSelected()
+        compose.onNode(hasText("Saltmarsh Radio") and isHeading()).assertExists()
         assertFalse(compose.activity.isFinishing)
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.assertFocused("Resume")
+
+        compose.press(KEYCODE_BACK)
         compose.press(KEYCODE_BACK)
         assertTrue(compose.activity.isFinishing)
     }
@@ -242,6 +260,27 @@ class RailWhileLoadingTest {
 
     @After
     fun answer() = ApplicationProvider.getApplicationContext<SlowListsApp>().answer.countDown()
+
+    // Once Home's titles arrive, focus moves into Home only if the viewer is still on Home's button.
+    @Test
+    fun homeTakesFocusOnceLoadedWhereTheViewerWaited() {
+        compose.waitForFocus("Home")
+
+        ApplicationProvider.getApplicationContext<SlowListsApp>().answer.countDown()
+
+        compose.waitForFocus("The Quiet Coast")
+    }
+
+    @Test
+    fun homeLeavesFocusWhereTheViewerMovedItWhileLoading() {
+        compose.waitForFocus("Home")
+        compose.press(KEYCODE_DPAD_DOWN)
+
+        ApplicationProvider.getApplicationContext<SlowListsApp>().answer.countDown()
+
+        compose.waitForCard("The Quiet Coast")
+        compose.assertFocused("Films")
+    }
 
     @Test
     fun focusRestsOnTheCurrentButtonWhileTitlesLoad() {

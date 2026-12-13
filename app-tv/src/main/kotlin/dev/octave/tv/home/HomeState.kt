@@ -159,13 +159,6 @@ internal class HomeState(
         return (inside / (bottom - top)).coerceIn(0f, 1f)
     }
 
-    // The top of Home, as it opens, on Resume: with Back to the rail, where neither the rows nor the lead draw the ring.
-    fun showTop() {
-        onDetails = false
-        showRow(openingRow(lead, rows))
-        releaseRing()
-    }
-
     // The list's item and offset for the place of focus. The lead's buttons show the page from its top. The first row
     // moves the page up just far enough that its captions, with a ring, end inside the safe area; any other row, and
     // at large text the first too, sits at the top of the safe area, the rows below peeking.

@@ -17,10 +17,10 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
 
-// The rail's tabs from the top: where choosing each puts focus (the screen's opening place, or the card the viewer
-// left there), and for a grid the card below that one.
+// The rail's tabs from the top: where choosing each puts focus (the place the viewer left there), and the card below
+// that one.
 enum class Destination(val lands: String, val below: String = lands) {
-    Home("Resume"),
+    Home("Resume", "Nine Winters North"),
     Films("The Cartographer’s Daughter", "Grandad’s 80th"),
     Shows("Fieldwork", "Low Orbit Café"),
 }
@@ -47,7 +47,7 @@ class TabSwitchTest(private val from: Destination, private val to: Destination) 
 
         // A screen already drawn takes focus as it is chosen, so Down then moves within it. One not drawn yet
         // has nothing for Down to reach.
-        val alreadyDrawn = from == to && to != Destination.Home
+        val alreadyDrawn = from == to
         val landed = if (alreadyDrawn) to.below else to.lands
         compose.assertFocused(landed)
         listOf(Destination.Films, Destination.Shows).forEach { grid ->
@@ -72,6 +72,12 @@ class TabSwitchTest(private val from: Destination, private val to: Destination) 
         if (from == to && from in listOf(Destination.Films, Destination.Shows)) {
             assertTrue(compose.focusedName().startsWith("Play"))
             compose.press(KEYCODE_BACK)
+        }
+        // Home already drawn puts focus on Resume as it is chosen, so the second Select plays the lead over Home, and
+        // Back leaves the player.
+        if (from == to && from == Destination.Home) {
+            compose.card(from.lands).assertDoesNotExist()
+            repeat(2) { if (compose.onAllNodes(control(from.lands)).fetchSemanticsNodes().isEmpty()) compose.press(KEYCODE_BACK) }
         }
         compose.assertFocused(from.lands)
     }
