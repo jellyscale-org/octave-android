@@ -82,7 +82,7 @@ internal val BUTTON_MIN_WIDTH = 300.tvDp
 private val RING_ROOM = Tokens.sysSpaceS.tvDp + liftedRingReach(BUTTON_MIN_WIDTH, BUTTON_LIFT).tvDp
 
 // The alert icon above a warning: 64 canvas pixels, as the error frames draw it.
-internal val ALERT_SIZE = 32.tvDp
+internal val ALERT_SIZE = 64.tvDp
 
 // An untrusted address as words: at most this many characters, then an ellipsis, so a long one can never run a
 // sentence round the screen and push what can be pressed out of the safe area.
