@@ -19,6 +19,10 @@ private const val NAME_BYTES = 36
 // A key made only to be listed, so a listing that comes back empty is not taken for "no keys".
 private const val MARKER = "signing-out"
 
+// The first line of what is kept, so a later format can be told from this one. A store from before it began with a
+// server's address and kept two lines an entry.
+private const val FORMAT = "sign-ins-1"
+
 /**
  * Keeps the sign-ins, sealed by an Android Keystore key, where neither backup nor device transfer reads them.
  * Each server's address is sealed with its credential, so neither can be swapped for another.
@@ -62,7 +66,8 @@ internal class SignInStore(
     fun save(signIns: List<SignIn>): Unit = synchronized(lock) {
         if (signIns.isEmpty()) return clear()
         val name = UUID.randomUUID().toString()
-        val plain = signIns.joinToString("\n") { "${it.server.url}\n${it.credential}\n${it.signedInOnMillis}" }.toByteArray()
+        val entries = signIns.map { "${it.server.url}\n${it.credential}\n${it.signedInOnMillis}" }
+        val plain = (listOf(FORMAT) + entries).joinToString("\n").toByteArray()
         replaceFile(file, unfinished, name.toByteArray() + seal(keys.create(name), plain))
         sync(directory)
         // Only now is no other key needed.
@@ -123,10 +128,12 @@ internal class SignInStore(
         val key = keys.find(kept.copyOf(NAME_BYTES).decodeToString()) ?: return emptyList()
         val plain = unseal(key, kept.copyOfRange(NAME_BYTES, kept.size))?.decodeToString() ?: return emptyList()
         val lines = plain.split('\n')
-        if (lines.size % 3 != 0) return emptyList()
-        // shortcut: a store written before its dates were kept reads as signed out, so the viewer approves once more;
-        // read its two-line entries once a store outlives a release.
-        return lines.chunked(3).mapNotNull { (url, credential, signedInOn) ->
+        // Another format, an older one's two-line entries included, is not guessed at: it reads as signed out, so the
+        // viewer approves once more, and nothing kept is deleted meanwhile.
+        if (lines.firstOrNull() != FORMAT) return emptyList()
+        val entries = lines.drop(1)
+        if (entries.size % 3 != 0) return emptyList()
+        return entries.chunked(3).mapNotNull { (url, credential, signedInOn) ->
             val whenSignedIn = signedInOn.toLongOrNull() ?: return@mapNotNull null
             savedServer(url)?.let { SignIn(it, credential, whenSignedIn) }
         }

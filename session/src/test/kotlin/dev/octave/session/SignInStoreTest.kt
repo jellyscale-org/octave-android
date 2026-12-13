@@ -10,11 +10,23 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.UUID
 import java.util.concurrent.Executors
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class SignInStoreTest : SignInFixture() {
+    private val NAME_BYTES = 36
+
+    // What an older build kept: two lines an entry, sealed with the key its name starts with.
+    private fun writeLegacyStore(entries: List<Pair<String, String>>) =
+        writeKept(entries.joinToString("\n") { (url, credential) -> "$url\n$credential" })
+
+    private fun writeKept(plain: String) {
+        val name = UUID.randomUUID().toString()
+        file.writeBytes(name.toByteArray() + seal(keys.create(name), plain.toByteArray()))
+    }
+
     @Test
     fun nothingKeptIsSignedOut() {
         assertTrue(store.load().isEmpty())
@@ -32,6 +44,43 @@ class SignInStoreTest : SignInFixture() {
         assertEquals(listOf("first.example.com", "192.168.1.20"), restored.map { it.server.url.host })
         assertEquals(listOf("first-credential", "second-credential"), restored.map { it.credential })
         assertEquals(listOf(first.signedInOnMillis, second.signedInOnMillis), restored.map { it.signedInOnMillis })
+    }
+
+    @Test
+    fun theStoreNamesItsFormatFirst() {
+        store.save(signIn("https://first.example.com"))
+
+        val kept = file.readBytes()
+        val key = checkNotNull(keys.find(kept.copyOf(NAME_BYTES).decodeToString()))
+        val plain = checkNotNull(unseal(key, kept.copyOfRange(NAME_BYTES, kept.size))).decodeToString()
+
+        assertEquals("sign-ins-1", plain.lineSequence().first())
+    }
+
+    // An older build kept two lines an entry, the address then the credential, with no format line: one entry and
+    // three both read as signed out, so the viewer approves once more, and nothing kept is deleted.
+    @Test
+    fun aStoreFromBeforeTheFormatReadsAsSignedOutAndIsKept() {
+        writeLegacyStore(listOf("https://first.example.com" to "first-credential"))
+        val kept = file.readBytes()
+
+        assertTrue(openStore().load().isEmpty())
+        assertArrayEquals(kept, file.readBytes())
+    }
+
+    @Test
+    fun anOlderFormatStoreOfThreeEntriesAlsoReadsAsSignedOut() {
+        writeLegacyStore(List(3) { "https://server$it.example.com" to "credential-$it" })
+
+        assertTrue(openStore().load().isEmpty())
+    }
+
+    // A format this build does not know is not guessed at either.
+    @Test
+    fun aLaterFormatReadsAsSignedOut() {
+        writeKept("sign-ins-2\nhttps://first.example.com\nfirst-credential\n$SIGNED_IN_ON")
+
+        assertTrue(openStore().load().isEmpty())
     }
 
     @Test

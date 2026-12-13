@@ -17,12 +17,13 @@ internal class Account(private val signIns: SignIns, private val forgetChoices: 
     // The address of the server signed in to, as the sign-in screens show it; null while no account is in use.
     val address: String? get() = signIns.active.value?.let { shownAddress(it.server) }
 
-    // Ends every sign-in this TV holds, which Choose an account then shows none of. Each is forgotten here, in memory
-    // and in the protected store, before the server is asked, so a sign-out the server didn't hear still signs this TV
-    // out. The account's choices go first, as asking the server can take a minute.
+    // Ends the account in use, and only it: the others stay signed in and ready to choose. It is forgotten here, in
+    // memory and in the protected store, before the server is asked, so a sign-out the server didn't hear still signs
+    // this account out. Its choices go first, as asking the server can take a minute.
     fun signOut(): Job = accountWork.launch {
         forgetChoices()
-        signIns.signedIn.value.forEach { it.signOut() }
+        val inUse = signIns.active.value ?: return@launch
+        inUse.signOut()
     }
 }
 

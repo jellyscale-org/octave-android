@@ -3,15 +3,16 @@ package dev.octave.tv.player
 import dev.octave.playback.PlaybackCalls
 import dev.octave.playback.ServerAnswer
 import dev.octave.session.ServerReply
-import dev.octave.session.SignIns
 import dev.octave.session.SignedInServer
 import dev.octave.tv.library.NOT_SIGNED_IN_ANSWER
 import dev.octave.tv.library.UNAUTHORIZED
 import dev.octave.tv.library.asksToSignIn
 
-// The Playback library's requests, sent through the one signed-in client Session gives: the TV's latest sign-in, as
-// the titles' requests are (SignedInCall). The calls block.
-internal class SignedInPlayback(private val signIns: SignIns) : PlaybackCalls {
+// The Playback library's requests, sent through one sign-in: the account the viewing started under, as `ServerViewing`
+// took it then. A report waiting on the reporting thread, or the stop after the player leaves, still reaches that
+// account's server with its credential, whatever account is in use by the time it runs, and nothing once that sign-in
+// has been given up. The calls block.
+internal class SignedInPlayback(private val signedIn: SignedInServer?) : PlaybackCalls {
     override fun post(path: String, body: String): ServerAnswer = sent { it.post(path, body) }
 
     override fun report(path: String, body: String, limitMs: Long): ServerAnswer =
@@ -21,7 +22,7 @@ internal class SignedInPlayback(private val signIns: SignIns) : PlaybackCalls {
 
     private fun sent(request: (SignedInServer) -> ServerReply): ServerAnswer {
         // None is held after Android ended Octave and brought its screen back: the sign-in lived in memory only.
-        val server = signIns.active.value ?: return ServerAnswer.Answer(UNAUTHORIZED, NOT_SIGNED_IN_ANSWER)
+        val server = signedIn ?: return ServerAnswer.Answer(UNAUTHORIZED, NOT_SIGNED_IN_ANSWER)
         val reply = request(server)
         if (reply !is ServerReply.Answer) return ServerAnswer.NoAnswer
         // The server says this TV must sign in again: forget this sign-in, and only this one, so nothing more is sent
