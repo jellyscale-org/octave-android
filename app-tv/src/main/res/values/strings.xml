@@ -68,4 +68,8 @@
     <string name="fact_running_time">Running time</string>
     <string name="heading_cast">Cast</string>
     <string name="heading_version">Version</string>
+    <!-- The account menu: the question before the address step, and a sign-out the server didn't hear. -->
+    <string name="account_use_another_server_title">Use another server?</string>
+    <string name="account_sign_out_failed">Couldn’t sign out. Try again.</string>
+    <string name="account_signing_out">Signing out…</string>
 </resources>

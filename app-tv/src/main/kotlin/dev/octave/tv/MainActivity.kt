@@ -38,6 +38,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.octave.tv.accounts.AccountMenuLayer
+import dev.octave.tv.accounts.AccountMenuState
 import dev.octave.tv.grid.Collection
 import dev.octave.tv.grid.GridScreen
 import dev.octave.tv.grid.GridState
@@ -260,16 +262,25 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
         return true
     }
 
-    // Settings, a panel over the tab's screen, opened from the account button. Each opening starts on the first group.
+    // Settings, a panel over the tab's screen, opened from the account menu. Each opening starts on the first group.
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
-    var settingsClosed by remember { mutableStateOf(false) }
     val settings = remember(settingsOpen) {
         if (!settingsOpen) return@remember null
-        SettingsState(playback, scope, { latestChoices }, holdPresses = gate::close, account = account)
+        SettingsState(playback, scope, { latestChoices }, holdPresses = gate::close)
     }
 
+    // The account menu beside the rail's account button: the account, Settings, Use another server and Sign out.
+    var accountMenuOpen by rememberSaveable { mutableStateOf(false) }
+
+    // Settings, or the menu that closed onto it, returns focus to the account button; `swallowBackOnReturn` keeps the
+    // Back that arrived meanwhile from leaving the screen a second time.
+    var returnedToAccount by remember { mutableStateOf(false) }
+    var swallowBackOnReturn by remember { mutableStateOf(false) }
+
+    // The account button opens Settings straight away in a build with no account to name, as the sample's is.
     fun openSettings() {
         if (settingsOpen) return
+        accountMenuOpen = false
         settingsOpen = true
         gate.close()
     }
@@ -278,7 +289,7 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
     fun closeSettings(): Boolean {
         if (!settingsOpen) return false
         settingsOpen = false
-        settingsClosed = true
+        returnedToAccount = true
         gate.close()
         return true
     }
@@ -287,6 +298,37 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
     fun settingsBack(): Boolean {
         val shown = settings ?: return false
         if (!shown.back()) closeSettings()
+        return true
+    }
+
+    // Back from the menu's choices closes it, with focus on the account button.
+    fun closeAccountMenu(): Boolean {
+        if (!accountMenuOpen) return false
+        accountMenuOpen = false
+        returnedToAccount = true
+        swallowBackOnReturn = true
+        gate.close()
+        return true
+    }
+
+    val accountMenu = remember(accountMenuOpen) {
+        if (!accountMenuOpen || account == null) return@remember null
+        AccountMenuState(account, holdPresses = gate::close, onSettings = ::openSettings, onClose = ::closeAccountMenu)
+    }
+
+    fun openAccountMenu() {
+        if (accountMenuOpen) return
+        account?.account?.clearEndFailure()
+        accountMenuOpen = true
+        gate.close()
+    }
+
+    fun accountMenuBack(): Boolean = accountMenu?.back() == true
+
+    // A Back that arrived while the menu was closing, held until focus reached the account button, stops there.
+    fun swallowReturnedBack(): Boolean {
+        if (!swallowBackOnReturn) return false
+        swallowBackOnReturn = false
         return true
     }
 
@@ -357,6 +399,7 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
     // Choosing a tab closes a page over it and opens the screen, with focus kept on the tab's button, now current.
     fun choose(selected: Tab) {
         settingsOpen = false
+        accountMenuOpen = false
         rightWaiting = false
         railHolds = page != null || !isComposed(selected)
         if (page != null) closePage()
@@ -400,8 +443,13 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
     BackToRail(
         gate,
         rail,
-        stays = { playerBack() || settingsBack() || pageBack() || gridOn(tab)?.back() == true },
-        leavesRail = { closeSettings() || closeShownPage() || backToHome() },
+        stays = {
+            swallowReturnedBack() || playerBack() || accountMenuBack() || settingsBack() || pageBack() ||
+                gridOn(tab)?.back() == true
+        },
+        leavesRail = {
+            swallowReturnedBack() || closeAccountMenu() || closeSettings() || closeShownPage() || backToHome()
+        },
     ) {
         // A ring kept on a card while the page glides is let go, so the rail's is the only one.
         if (tab == Tab.Home) home?.releaseRing()
@@ -414,7 +462,7 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
     val ended = signInEnded != null && (playbackSignedOut || hasSignInEnded(lists, shownPage))
     if (ended) LaunchedEffect(Unit) { signInEnded?.invoke() }
     OpenGateOnReturn(playing ?: shownPage)
-    BackOnTheAccountButton(settingsClosed, rail) { settingsClosed = false }
+    BackOnTheAccountButton(returnedToAccount, rail) { returnedToAccount = false; swallowBackOnReturn = false }
     val shownFilm = playing
     // Left from a screen's leftmost item reaches the rail on the current tab's button.
     CompositionLocalProvider(LocalRailEntry provides rail.tabs.getValue(tab)) {
@@ -431,7 +479,14 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
             val shownRail: @Composable () -> Unit = {
                 // Settings, opened from the account button, has no current button.
                 val current = tab.takeIf { !settingsOpen }
-                Rail(rail, current = current, onSelect = ::choose, onAccount = ::openSettings, onRight = ::goRight)
+                Rail(
+                    rail,
+                    current = current,
+                    accountOpen = accountMenuOpen,
+                    onSelect = ::choose,
+                    onAccount = { if (account == null) openSettings() else openAccountMenu() },
+                    onRight = ::goRight,
+                )
             }
             if (shownPage != null) {
                 val pageRail = PageRail(hasFocus = { rail.hasFocus }, enter = { rail.focus(tab) }, draw = shownRail)
@@ -483,6 +538,9 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
                 if (shownGrid != null) key(shownGrid) { SortMenu(shownGrid) }
             }
             settings?.let { SettingsPanel(it, choices) }
+            val shownMenu = accountMenu
+            val shownAccount = account
+            if (shownMenu != null && shownAccount != null) AccountMenuLayer(shownMenu, shownAccount)
         }
     }
 }

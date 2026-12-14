@@ -64,8 +64,8 @@ internal fun SettingsPanel(state: SettingsState, choices: PlaybackChoices) {
         openGate()
     }
     val (kicker, heading) = headings(state)
-    // Focus stays in the panel, except into Sign out's question over it.
-    PageSheet(true, heading, { !state.confirmingSignOut }, kicker, OctaveType.subheading, measured = true) {
+    // Focus stays inside the panel.
+    PageSheet(true, heading, { true }, kicker, OctaveType.subheading, measured = true) {
         // The rows' words, the licence's and the chevron's sit on the heading's edge, their rings hanging out.
         Column(
             Modifier
@@ -80,7 +80,6 @@ internal fun SettingsPanel(state: SettingsState, choices: PlaybackChoices) {
             Level(state, choices)
         }
     }
-    if (state.confirmingSignOut) SignOutQuestion(state)
 }
 
 private val KEYS = setOf(
@@ -182,7 +181,7 @@ private fun GroupRow(state: SettingsState, group: Group) {
 @Composable
 private fun GroupSettings(state: SettingsState, choices: PlaybackChoices) {
     state.group.settings.forEach { setting ->
-        val name = rowName(state, setting)
+        val name = settingName(setting)
         val trailing = trailingOf(setting, choices)
         val under = if (setting == Setting.MatchFrameRate) stringResource(R.string.settings_match_frame_rate_help) else null
         val spoken = listOfNotNull(spoken(name, trailing), under).joinToString(", ")
@@ -220,23 +219,11 @@ private fun LicenceRows(state: SettingsState) {
     }
 }
 
-// The account's row is the server's address.
-// shortcut: jellyscale gives neither the server's nor the account's name, so "Signed in to {serverName} as
-// {accountName}" waits for them; until then the row is the address alone.
-@Composable
-private fun rowName(state: SettingsState, setting: Setting): String {
-    if (setting != Setting.Server) return settingName(setting)
-    return state.account?.account?.address.orEmpty()
-}
-
 @Composable
 internal fun settingName(setting: Setting): String = stringResource(
     when (setting) {
         Setting.SkipStep -> SharedR.string.settings_skip_step
         Setting.MatchFrameRate -> R.string.settings_match_frame_rate
-        Setting.Server -> SharedR.string.heading_account
-        Setting.SignOut -> SharedR.string.action_sign_out
-        Setting.ChangeServer -> SharedR.string.action_change_server
         Setting.Version -> SharedR.string.settings_version
         Setting.Licences -> SharedR.string.settings_licences
     },
@@ -246,7 +233,6 @@ internal fun settingName(setting: Setting): String = stringResource(
 private fun trailingOf(setting: Setting, choices: PlaybackChoices): Trailing = when (setting) {
     Setting.MatchFrameRate -> Trailing.Switch(choices.matchFrameRate)
     Setting.SkipStep -> Trailing.Value(sharedWords(SharedR.string.format_wait_seconds, "count" to choices.skipStep), true)
-    Setting.Server, Setting.SignOut, Setting.ChangeServer -> Trailing.None
     Setting.Version -> Trailing.Value(versionName(), false)
     Setting.Licences -> Trailing.Opens
 }

@@ -389,7 +389,7 @@
   <string name="settings_always_asks">More than one person is signed in here, so Octave always asks.</string>
   <string name="action_keep_going">Keep going</string>
   <string name="action_close">Close</string>
-  <string name="account_other_server_tv_body">Signing in to another server signs out everyone on this TV.</string>
+  <string name="account_other_server_tv_body">Signing in to another server signs out every account on this TV.</string>
   <string name="devices_this_device">This device</string>
   <string name="devices_web_name">{browser} on {system}</string>
   <string name="devices_last_used">Last used {when}</string>

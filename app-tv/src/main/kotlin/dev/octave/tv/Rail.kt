@@ -141,6 +141,7 @@ class RailState {
 fun Rail(
     state: RailState,
     current: Tab?,
+    accountOpen: Boolean,
     onSelect: (Tab) -> Unit,
     onAccount: () -> Unit,
     onRight: () -> Unit,
@@ -179,6 +180,7 @@ fun Rail(
             name = stringResource(SharedR.string.nav_account),
             icon = SharedR.drawable.ic_account,
             current = false,
+            open = accountOpen,
             requester = state.account,
             onFocus = { state.focused(Tab.entries.size, it) },
             onClick = onAccount,
@@ -213,11 +215,16 @@ private fun RailButton(
     requester: FocusRequester,
     onFocus: (Boolean) -> Unit,
     onClick: () -> Unit,
+    open: Boolean = false,
 ) {
     var focused by remember { mutableStateOf(false) }
     val colors = OctaveColors
     val size = BUTTON.tvDp
-    val disc = if (current) colors.textPrimary.copy(alpha = CURRENT_DISC) else Color.Transparent
+    val disc = when {
+        open -> colors.textPrimary
+        current -> colors.textPrimary.copy(alpha = CURRENT_DISC)
+        else -> Color.Transparent
+    }
     Box(Modifier.size(size), contentAlignment = Alignment.CenterStart) {
         Box(
             Modifier
@@ -237,9 +244,15 @@ private fun RailButton(
                 .background(disc, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, ICON.tvDp, if (current) colors.textPrimary else colors.textSecondary)
+            val iconColor = when {
+                open -> colors.ground
+                current -> colors.textPrimary
+                else -> colors.textSecondary
+            }
+            Icon(icon, ICON.tvDp, iconColor)
         }
-        NamePill(name, focused)
+        // The account menu opens beside its button, which takes no name while the menu is open.
+        NamePill(name, focused && !open)
     }
 }
 

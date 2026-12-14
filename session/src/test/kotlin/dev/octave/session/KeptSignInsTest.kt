@@ -71,6 +71,17 @@ class KeptSignInsTest : SignInFixture() {
     }
 
     @Test
+    fun aViewersSignOutTheServerDidNotHearKeepsTheSignIn() {
+        val signIns = SignIns.opened(store)
+        signIns.add(serverAddress(), SECRET, Dns.SYSTEM)
+        server.close()
+
+        assertEquals(Answered.Failed, signIns.signedIn.value.single().signOutOnceTheServerSaysSo())
+
+        assertEquals(listOf(SECRET), openStore().load().map { it.credential })
+    }
+
+    @Test
     fun aSignOutWhoseRestCannotBeKeptLeavesNoSignInReadable() {
         val signIns = SignIns.opened(store)
         val first = signIns.add(serverAddress(), "first-credential", Dns.SYSTEM)

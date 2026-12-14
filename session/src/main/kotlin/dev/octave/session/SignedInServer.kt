@@ -215,6 +215,26 @@ class SignedInServer internal constructor(
         return failure
     }
 
+    /**
+     * Ends this sign-in on the server, and forgets it here only once the server says it has ended: a sign-out the
+     * viewer asked for, so a TV that can't reach the server keeps the account and can ask again. [signOut] stays for
+     * a server that has refused the credential, which nothing can be played with again.
+     */
+    fun signOutOnceTheServerSaysSo(): Answered<Unit> {
+        val taken = synchronized(this) { credential } ?: return Answered.Failed
+        val request = postRequest(server.at(SIGN_OUT_PATH), "{}").newBuilder().header("Authorization", "Bearer $taken").build()
+        val reply = bare.exchangeNow(request)
+        val ended = reply?.status == 204 || (failureOf(reply) as? Answered.Refused)?.reason == NOT_SIGNED_IN
+        if (!ended) return failureOf(reply)
+        val endedNow = synchronized(this) {
+            if (credential != taken) return@synchronized false
+            credential = null
+            true
+        }
+        if (endedNow) forget(this)
+        return Answered.Ok(Unit)
+    }
+
     override fun toString(): String = "SignedInServer([redacted])"
 
     private fun send(request: Request): ServerReply = send(http, request)

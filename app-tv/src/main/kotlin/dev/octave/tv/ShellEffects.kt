@@ -25,8 +25,10 @@ internal fun OpenGateOnReturn(cover: Any?) {
     }
 }
 
-// Once Settings has closed, the screen it was opened from takes its opening focus as it is drawn again; the account
-// button takes it back, by the frame after, and the presses that waited go on to it.
+// Once Settings or the account menu has closed, the screen it was opened from takes its opening focus as it is drawn
+// again; the account button takes it back, by the frame after, and the presses that waited go on to it. The presses go
+// before `done`, so a Back held while the menu closed is judged with the button focused and the menu's own flag still
+// set.
 @Composable
 internal fun BackOnTheAccountButton(closed: Boolean, rail: RailState, done: () -> Unit) {
     val openGate = rememberOpenGate()
@@ -35,8 +37,8 @@ internal fun BackOnTheAccountButton(closed: Boolean, rail: RailState, done: () -
         withFrameNanos {}
         withFrameNanos {}
         rail.focus(null)
-        done()
         openGate()
+        done()
     }
 }
 
