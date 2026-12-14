@@ -97,16 +97,17 @@ class AccountRoutingTest {
         signIns.choose(olderSignIn)
         val viewing = viewing()
         viewing.start()
-        awaitUntil("Play") { olderServer.plays.isNotEmpty() }
-        assertEquals("Bearer older-credential", olderServer.plays.single().authorization)
-        // Play answered, so the stop reports where the viewer was; a stop before the answer only ends the playback.
+        // Play has been answered and taken up once the reporting thread has nothing of it left to do.
         awaitReportsFinish()
+        assertEquals("Bearer older-credential", olderServer.plays.single().authorization)
 
         signIns.choose(newerSignIn)
         viewing.stop(2_000)
+        awaitReportsFinish()
 
-        awaitUntil("the end") { olderServer.ends.isNotEmpty() }
+        // Play answered, so the stop reported where the viewer was before it ended the playback.
         assertTrue(olderServer.reports.isNotEmpty())
+        assertTrue(olderServer.ends.isNotEmpty())
         assertEquals(setOf("Bearer older-credential"), olderServer.requests.map { it.authorization }.toSet())
         assertTrue(newerServer.requests.isEmpty())
     }
