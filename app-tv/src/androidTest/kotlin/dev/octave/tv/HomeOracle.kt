@@ -99,6 +99,9 @@ private val ROWS = listOf(
 
 // The rail from the top: the screens, then the account button.
 private val RAIL = listOf("Home", "Films", "Shows", "Account")
+
+// A menu row is drawn 72 canvas pixels (36 dp) tall; a question's button the same, and it lifts with focus.
+private const val MENU_ROW_HEIGHT = 36
 private const val HOME = 0
 private const val FILMS = 1
 private const val SHOWS = 2
@@ -126,13 +129,16 @@ internal class HomeOracle {
     // Settings, a panel over the screen and the rail: while it is open, focus stays in it.
     private var settings: SettingsOracle? = null
 
+    // The account menu, beside the rail's account button: while it is open, focus stays in it.
+    private var menu: AccountMenuOracle? = null
+
     private val grids = mapOf(
         FILMS to GridOracle(FILM_LIBRARY, ::openPage),
         SHOWS to GridOracle(SHOW_LIBRARY, ::openPage),
     )
     private val grid get() = grids[currentTab]
 
-    val onRail get() = railButton != null && settings == null
+    val onRail get() = railButton != null && settings == null && menu == null
 
     // Select would choose a time in Finish by, or open a page the gate holds no copy of: it does neither. The
     // player is opened only by the gate's scripted walks, whose band would hide by itself after five seconds while
@@ -140,6 +146,7 @@ internal class HomeOracle {
     val maySelect: Boolean
         get() {
             if (player != null) return false
+            if (menu != null) return true
             if (railButton != null) return true
             page?.let { return it.maySelect }
             grid?.let { return it.maySelect }
@@ -157,6 +164,7 @@ internal class HomeOracle {
     val movingKeys: List<Int>
         get() {
             if (settings != null) return SETTINGS_KEYS
+            if (menu != null) return MENU_KEYS
             railButton?.let { return railKeys(it) }
             page?.let { return it.movingKeys }
             grid?.let { return it.movingKeys }
@@ -197,6 +205,7 @@ internal class HomeOracle {
         get() {
             player?.let { return it.expected }
             settings?.let { return it.expected }
+            menu?.let { return it.expected }
             railButton?.let { return Expected.RailButton(RAIL[it]) }
             page?.let { return it.expected }
             // Home keeps its place while a grid is shown.
@@ -219,6 +228,11 @@ internal class HomeOracle {
         val shownSettings = settings
         if (shownSettings != null) {
             if (shownSettings.press(key)) closeSettings()
+            return
+        }
+        val shownMenu = menu
+        if (shownMenu != null) {
+            shownMenu.press(key)
             return
         }
         railButton?.let { return pressOnRail(it, key) }
@@ -294,6 +308,7 @@ internal class HomeOracle {
     // Focus has rested after a step.
     fun settle() {
         page?.settle()
+        menu?.settle()
     }
 
     // Select held past the long-press time: only an episode row on a show's page takes it.
@@ -351,11 +366,21 @@ internal class HomeOracle {
         railButton = ACCOUNT
     }
 
-    // The account button opens Settings on its first group. A screen's button closes any page and opens the screen,
+    // The account button opens the account menu, on Settings. A screen's button closes any page and opens the screen,
     // focus staying on the button, now current; Right then enters the screen where the viewer left it.
     private fun select(button: Int) {
         if (button == ACCOUNT) {
-            settings = SettingsOracle()
+            railButton = null
+            menu = AccountMenuOracle(
+                openSettings = {
+                    menu = null
+                    settings = SettingsOracle()
+                },
+                closeToRail = {
+                    menu = null
+                    railButton = ACCOUNT
+                },
+            )
             return
         }
         page = null
@@ -367,6 +392,16 @@ internal class HomeOracle {
         val ROW_SIZES = ROWS.map { it.titles.size }
         val RAIL_SIZE = RAIL.size
 
+        // Every key does something, or nothing harmless, in the account menu; Back steps out or closes it.
+        private val MENU_KEYS = listOf(
+            KeyEvent.KEYCODE_DPAD_UP,
+            KeyEvent.KEYCODE_DPAD_DOWN,
+            KeyEvent.KEYCODE_DPAD_LEFT,
+            KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_DPAD_CENTER,
+            KeyEvent.KEYCODE_BACK,
+        )
+
         // Every key does something, or nothing harmless, in Settings; Back from its groups closes it.
         private val SETTINGS_KEYS = listOf(
             KeyEvent.KEYCODE_DPAD_UP,
@@ -376,5 +411,79 @@ internal class HomeOracle {
             KeyEvent.KEYCODE_DPAD_CENTER,
             KeyEvent.KEYCODE_BACK,
         )
+    }
+}
+
+// The account menu beside the rail: Settings, then Use another server and Sign out, each opening a question on Cancel.
+// A sign-out the gate's sample server never answers fails at once and leaves the account signed in, on the question,
+// as the app does; Back then returns to the row that asked.
+private class AccountMenuOracle(private val openSettings: () -> Unit, private val closeToRail: () -> Unit) {
+    private enum class Step { Main, UseAnotherServer, SignOut }
+    private enum class QuestionFocus { Cancel, Action }
+
+    private var step = Step.Main
+    private var row = 0
+    private var focus = QuestionFocus.Cancel
+    private var ending = false
+
+    private val rows = listOf("Settings", "Use another server", "Sign out")
+
+    val expected: Expected
+        get() {
+            if (step == Step.Main) return menuRow(rows[row])
+            return menuButton(if (focus == QuestionFocus.Cancel) "Cancel" else rows[step.ordinal])
+        }
+
+    private fun menuRow(name: String) = Expected.Control(name, height = MENU_ROW_HEIGHT)
+
+    private fun menuButton(name: String) = Expected.Control(name, height = MENU_ROW_HEIGHT, lift = LIFT_BUTTON)
+
+    fun press(key: Int) {
+        // While the server answers the sign-out, the app keeps every key: so does this.
+        if (ending) return
+        if (step == Step.Main) pressInMenu(key) else pressInQuestion(key)
+    }
+
+    private fun pressInMenu(key: Int) {
+        when (key) {
+            KeyEvent.KEYCODE_DPAD_UP -> row = (row - 1).coerceAtLeast(0)
+            KeyEvent.KEYCODE_DPAD_DOWN -> row = (row + 1).coerceAtMost(rows.lastIndex)
+            KeyEvent.KEYCODE_DPAD_CENTER -> chooseRow()
+            KeyEvent.KEYCODE_BACK -> closeToRail()
+            else -> Unit
+        }
+    }
+
+    private fun chooseRow() {
+        when (rows[row]) {
+            "Settings" -> openSettings()
+            "Use another server" -> openQuestion(Step.UseAnotherServer)
+            "Sign out" -> openQuestion(Step.SignOut)
+        }
+    }
+
+    private fun openQuestion(next: Step) {
+        step = next
+        focus = QuestionFocus.Cancel
+    }
+
+    private fun pressInQuestion(key: Int) {
+        when (key) {
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN ->
+                focus = if (focus == QuestionFocus.Cancel) QuestionFocus.Action else QuestionFocus.Cancel
+            KeyEvent.KEYCODE_DPAD_CENTER -> if (focus == QuestionFocus.Cancel) cancel() else ending = true
+            KeyEvent.KEYCODE_BACK -> cancel()
+            else -> Unit
+        }
+    }
+
+    private fun cancel() {
+        if (ending) return
+        step = Step.Main
+    }
+
+    // The sample account's server never answers, so the sign-out fails and the question stays on its action.
+    fun settle() {
+        ending = false
     }
 }
