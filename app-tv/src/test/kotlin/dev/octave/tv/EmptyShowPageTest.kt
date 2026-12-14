@@ -122,7 +122,6 @@ class ShowWithoutEpisodesTest {
 
         compose.assertRingAroundControl()
         compose.press(KEYCODE_DPAD_UP)
-        compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
         assertEquals(NO_EPISODES, compose.focusedName())
 
@@ -131,8 +130,8 @@ class ShowWithoutEpisodesTest {
     }
 }
 
-// With a note, the stage opens on its More; Select reads the whole note, Back returns to More, Down reaches the words
-// that say there are no episodes, and Up returns. Back from either leaves the page.
+// With a note, the page shows it in three lines at most and opens on the words that say there are no episodes; Down
+// shows the whole note under them, and Up returns. Back from either leaves the page.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P, application = EmptyShowWithNoteApp::class)
@@ -144,34 +143,26 @@ class EmptyShowWithNoteTest {
     fun open() = compose.openWithRemote(compose.activityRule.scenario)
 
     @Test
-    fun everyControlOnTheStageIsReachedWithTheRemote() {
+    fun everyControlOnThePageIsReachedWithTheRemote() {
         compose.waitForCard("The Harbour")
         compose.openShows()
         compose.waitForCard("The Harbour")
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitForFocus("More")
+        compose.waitForFocus("No episodes yet")
 
         compose.onNode(hasText("Show · 2012")).assertExists()
         compose.card("Play episode 1").assertDoesNotExist()
         compose.card("Season 1").assertDoesNotExist()
-
-        // Select on the note's More reads the whole note; Back returns to More.
-        compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitForFocus(NOTE)
-        compose.press(KEYCODE_BACK)
-        compose.waitForFocus("More")
-
-        // Down reaches the words that say there are no episodes; they are read as one block, and Up returns.
-        compose.press(KEYCODE_DPAD_DOWN)
-        compose.waitForFocus("No episodes yet")
         compose.assertRingAroundControl()
-        compose.press(KEYCODE_DPAD_DOWN)
-        compose.press(KEYCODE_DPAD_CENTER)
-        assertEquals(NO_EPISODES, compose.focusedName())
-        compose.press(KEYCODE_DPAD_UP)
-        compose.waitForFocus("More")
 
-        // Back from More leaves the page.
+        // Down shows the whole note, which takes focus; Up returns.
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.waitForFocus("The Harbour: description")
+        compose.onNode(hasText(NOTE)).assertIsDisplayed()
+        compose.press(KEYCODE_DPAD_UP)
+        compose.waitForFocus("No episodes yet")
+
+        // Back leaves the page.
         compose.press(KEYCODE_BACK)
         compose.waitForFocus("The Harbour")
     }
@@ -183,8 +174,6 @@ class EmptyShowWithNoteTest {
         compose.openShows()
         compose.waitForCard("The Harbour")
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitForFocus("More")
-        compose.press(KEYCODE_DPAD_DOWN)
         compose.waitForFocus("No episodes yet")
 
         val width = compose.focusedBounds().width
@@ -192,7 +181,7 @@ class EmptyShowWithNoteTest {
     }
 }
 
-// At the largest text the stage keeps its words whole, down to the message and the note's More above it.
+// At the largest text the page keeps its words whole, down to the message, and the note under it.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P, fontScale = 2f, application = EmptyShowWithNoteApp::class)
@@ -209,18 +198,20 @@ class EmptyShowLargeTextTest {
         compose.openShows()
         compose.waitForCard("The Harbour")
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitForFocus("More")
-
-        compose.press(KEYCODE_DPAD_DOWN)
         compose.waitForFocus("No episodes yet")
+
         compose.onNode(hasContentDescription(NO_EPISODES)).assertIsDisplayed()
+        compose.assertFocusedInsideTheSafeArea("the message at 200%")
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.waitForFocus("The Harbour: description")
         compose.press(KEYCODE_DPAD_UP)
-        compose.waitForFocus("More")
+        compose.waitForFocus("No episodes yet")
     }
 }
 
-// At the largest text a title that wraps beyond the words' foot starts at the top safe edge instead, so no line of it
-// leaves the screen.
+// At the largest text a long title and the note leave too little room for the message under them: the page scrolls
+// as far as it must for the message to be reached whole inside the safe area. A line scrolled past the safe area is
+// not drawn rather than cut.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P, fontScale = 2f, application = EmptyShowLongTitleApp::class)
@@ -232,23 +223,14 @@ class EmptyShowLongTitleTest {
     fun open() = compose.openWithRemote(compose.activityRule.scenario)
 
     @Test
-    fun theWholeTitleStaysOnScreen() {
+    fun theMessageUnderALongTitleIsReachedWhole() {
         compose.waitForCard(LONG_TITLE)
         compose.openShows()
         compose.waitForCard(LONG_TITLE)
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitForFocus("More")
+        compose.waitForFocus("No episodes yet")
 
-        val title = compose.onNode(hasText(LONG_TITLE)).fetchSemanticsNode().boundsInRoot
-        assertTrue("the title starts at ${title.top}", title.top >= SAFE_TOP)
-        assertTrue("the title ends at ${title.bottom}", title.bottom <= SCREEN_HEIGHT)
-        val message = compose.onNode(hasContentDescription(NO_EPISODES)).fetchSemanticsNode().boundsInRoot
-        assertTrue("the message ends at ${message.bottom}", message.bottom <= SCREEN_HEIGHT)
-    }
-
-    private companion object {
-        // The TV's safe area on the 1080p canvas.
-        const val SAFE_TOP = 54f
-        const val SCREEN_HEIGHT = 1080f
+        compose.assertFocusedInsideTheSafeArea("the message under a long title at 200%")
+        compose.assertRingAroundControl()
     }
 }

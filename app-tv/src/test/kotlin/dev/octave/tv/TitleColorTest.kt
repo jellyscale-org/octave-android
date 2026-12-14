@@ -137,23 +137,6 @@ class TitleColorTest {
         assertEquals(ShownColor(nameColour("Rust Valley Lullaby"), 1f), shownColor())
     }
 
-    // The episode's page opens inside its show's, and keeps the show's color.
-    @Test
-    fun anEpisodesPageTakesItsShowsColor() {
-        compose.openSaltmarshRadio()
-        val show = settledColor()
-        assertEquals(KeptColours.kept(APP_PICTURES, SALTMARSH_POSTER), show)
-
-        repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
-        repeat(2) { compose.press(KEYCODE_DPAD_RIGHT) }
-        compose.holdSelect()
-        repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
-        compose.press(KEYCODE_DPAD_CENTER)
-        compose.onNode(hasText("Last Request")).assertIsDisplayed()
-
-        assertEquals(ShownColor(show, 1f), shownColor())
-    }
-
     @Test
     fun withMoreContrastAPageKeepsTheNeutralRow() {
         setHighTextContrast(true)

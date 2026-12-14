@@ -237,7 +237,13 @@ private fun showPage(details: ShowDetails): SampleShowPage {
 private fun season(season: Season): SampleSeason {
     val number = if (season.specials) 0 else season.number
     val episodes = season.episodes.mapIndexed { index, episode ->
-        SampleEpisodeFacts(number = episode.number ?: (index + 1), title = episode.name, minutes = null, id = episode.id)
+        SampleEpisodeFacts(
+            number = episode.number ?: (index + 1),
+            title = episode.name,
+            minutes = null,
+            id = episode.id,
+            ready = episode.ready,
+        )
     }
     return SampleSeason(number, episodes)
 }

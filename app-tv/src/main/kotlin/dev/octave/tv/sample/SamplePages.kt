@@ -56,6 +56,8 @@ data class SampleEpisodeFacts(
     val isNew: Boolean = false,
     // The server's id for the episode; none for a sample episode.
     val id: String? = null,
+    // False while no version of it is ready to play.
+    val ready: Boolean = true,
 )
 
 data class SampleSeason(val number: Int, val episodes: List<SampleEpisodeFacts>)
