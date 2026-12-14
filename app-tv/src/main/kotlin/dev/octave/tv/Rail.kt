@@ -68,6 +68,11 @@ enum class Tab(@StringRes val label: Int, @DrawableRes val icon: Int, @DrawableR
 // Where every screen that shows the rail starts its content, in canvas pixels: clear of the rail and its ring.
 const val CONTENT_START = 120
 
+// How far right of the content's start a lifted shape stands, in canvas pixels, for a lifted ring reaching
+// `liftedReach` past it: none while the ring fits in the margin between the content's start and the safe area's edge,
+// else the rest, so the lifted shape and its whole ring stay inside the safe area.
+fun startRoom(liftedReach: Int): Int = (liftedReach - (CONTENT_START - Tokens.sysSpaceInsetX)).coerceAtLeast(0)
+
 // The rail's current button, which Left from a screen's leftmost item reaches; none where no rail is shown. Named
 // outright, as focus moves faster than a screen is drawn: found by position, Left from a card just brought into view
 // can land on whatever the last drawn frame put beside it.
