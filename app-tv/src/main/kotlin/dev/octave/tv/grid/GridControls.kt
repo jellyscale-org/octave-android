@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.Dp
 import dev.octave.tv.LocalRailEntry
 import androidx.compose.ui.focus.FocusRequester
@@ -49,6 +50,7 @@ import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
 import dev.octave.tv.ui.theme.focusRing
+import dev.octave.tv.ui.theme.tokenColor
 import dev.octave.tv.ui.theme.tvDp
 import dev.octave.tv.CONTENT_START
 import dev.octave.design.OctaveTokensTvDark as Tokens
@@ -56,6 +58,8 @@ import dev.octave.design.R as SharedR
 
 // The sort pill's height and its words' room either side, in canvas pixels, and its chevron.
 internal const val SORT_PILL_HEIGHT = 56
+internal const val SORT_WORDS_TAG = "sort-words"
+internal const val SORT_CARET_TAG = "sort-caret"
 private const val PILL_PADDING = 26
 private const val CHEVRON_SIZE = 24
 
@@ -112,6 +116,7 @@ private fun SortPill(grid: GridState) {
             .clickable(interactionSource = null, indication = null, role = Role.DropdownList) { grid.openSheet() }
             .focusRing(focused, OctaveColors.focusRing, corner = SORT_PILL_HEIGHT.tvDp / 2)
             .then(Modifier.SortPillLook(open = open)),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         SortPillWords(order, open = open)
     }
@@ -127,10 +132,11 @@ internal fun Modifier.SortPillLook(open: Boolean = false): Modifier {
 
 @Composable
 internal fun SortPillWords(order: String, open: Boolean = false) {
-    val words = if (open) OctaveColors.ground else OctaveColors.textPrimary
-    OctaveText(order, OctaveType.label, Modifier.clearAndSetSemantics {}, words)
+    // The open pill is filled in the text tone, so its words take the neutral ground, as More's do.
+    val words = if (open) tokenColor(Tokens.refColorAmbientNeutralGround) else OctaveColors.textPrimary
+    OctaveText(order, OctaveType.label, Modifier.clearAndSetSemantics { testTag = SORT_WORDS_TAG }, words)
     Spacer(Modifier.width(Tokens.sysSpaceXs.tvDp))
-    Icon(SharedR.drawable.ic_down, CHEVRON_SIZE.tvDp, words)
+    Icon(SharedR.drawable.ic_down, CHEVRON_SIZE.tvDp, words, Modifier.semantics { testTag = SORT_CARET_TAG })
 }
 
 // Sort is the line's only stop: Right and Up stay on it, Down returns to the card left, and Left leaves the line for
