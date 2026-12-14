@@ -516,13 +516,18 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
                             LaunchedEffect(tab) { restOnRail() }
                             HomeLoading(loading = true)
                         }
-                        // While Settings or the account menu closes, focus falling from it never lands on the grid,
-                        // which would take that for where the viewer left it; the account button takes it.
+                        // While Settings or the account menu is open or closing, focus falling from it as it changes
+                        // or closes never lands on the grid, which would take that for where the viewer left it; the
+                        // account button takes it.
                         else -> Box(
                             Modifier
                                 .fillMaxSize()
                                 .padding(top = Tokens.sysSpaceInsetY.tvDp)
-                                .focusProperties { onEnter = { if (returnedToAccount) cancelFocusChange() } }
+                                .focusProperties {
+                                    onEnter = {
+                                        if (accountMenuOpen || settingsOpen || returnedToAccount) cancelFocusChange()
+                                    }
+                                }
                                 .focusGroup(),
                         ) {
                             TabScreen(
