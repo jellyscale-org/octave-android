@@ -143,7 +143,9 @@ class TitleGoneRailTest {
     fun theRailIsHiddenAndBackReturnsToTheCard() {
         compose.waitForFocus("The Quiet Coast")
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitUntil(TIMEOUT) { compose.onAllNodes(control("The Quiet Coast")).fetchSemanticsNodes().isEmpty() }
+        // The card has gone while the page still waits for the server, whose rail is drawn; the error is the screen
+        // without a rail, with Back focused.
+        compose.waitForFocus("Back")
         assertFalse("the rail shows on a whole-screen error", compose.railShown())
 
         compose.press(KEYCODE_BACK)
