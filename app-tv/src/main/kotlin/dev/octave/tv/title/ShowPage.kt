@@ -32,9 +32,9 @@ import dev.octave.tv.ui.theme.tvDp
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 
-// Where the season tabs start on the canvas at rest, 7 px above the boards' 788, so a focused tile's lifted ring stays
-// inside the safe area and nothing moves; the tiles stand 28 under the tabs, the lifted ring plus 16.
-private const val SEASONS_AT = 781
+// Where the season tabs start on the canvas at rest, 8 px above the boards' 788, so a focused tile's lifted ring stays
+// inside the safe area and nothing moves; the tiles stand 28 under the tabs, the page's spacing elsewhere.
+private const val SEASONS_AT = 780
 private const val TABS_TO_TILES = 28
 
 // A show's page: its picture, the title, the fact line and the description, then Play; the season tabs and the open

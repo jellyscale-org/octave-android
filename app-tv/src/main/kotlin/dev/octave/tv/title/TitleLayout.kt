@@ -343,16 +343,17 @@ internal fun nextStop(stops: List<Int>, scrolled: Int, end: Int): Int =
     (stops.firstOrNull { it > scrolled } ?: end).coerceAtMost(end)
 
 // Scrolls what has focus into view by as little as it takes for it, lifted, and its ring to be whole inside the safe
-// area: the lift grows a standalone button or tile by 2% of its size each way.
+// area: the lift grows a standalone button or tile by 2% of its size each way, and its ring, drawn with it, as much.
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun rememberLiftedRingInView(): BringIntoViewSpec {
     val density = LocalDensity.current
-    val reach = with(density) { (Tokens.sysSpaceInsetY + Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth).tvDp.toPx() }
-    return remember(reach) {
+    val inset = with(density) { Tokens.sysSpaceInsetY.tvDp.toPx() }
+    val ring = with(density) { (Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth).tvDp.toPx() }
+    return remember(inset, ring) {
         object : BringIntoViewSpec {
             override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
-                val room = reach + size * (BUTTON_LIFT - 1f) / 2f
+                val room = inset + (size / 2f + ring) * BUTTON_LIFT - size / 2f
                 val above = offset - room
                 val below = offset + size + room - containerSize
                 if (above < 0f) return above
