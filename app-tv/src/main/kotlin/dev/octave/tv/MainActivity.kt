@@ -190,6 +190,7 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
                 startedAtMs = it.positionMs ?: 0L,
                 viewer = viewer,
                 unknownLanguage = unknownLanguage,
+                matchFrameRate = { latestChoices.matchFrameRate },
             ) { latestChoices.skipMs }
         }
     }

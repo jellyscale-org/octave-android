@@ -184,8 +184,10 @@ private fun GroupSettings(state: SettingsState, choices: PlaybackChoices) {
     state.group.settings.forEach { setting ->
         val name = rowName(state, setting)
         val trailing = trailingOf(setting, choices)
+        val under = if (setting == Setting.MatchFrameRate) stringResource(R.string.settings_match_frame_rate_help) else null
+        val spoken = listOfNotNull(spoken(name, trailing), under).joinToString(", ")
         // The skip step's name wraps to two lines in a third of the screen, a row of more than one line.
-        SettingRow(state, setting.name, name, trailing, spoken(name, trailing), focusable = true, wholeTarget = setting == Setting.SkipStep)
+        SettingRow(state, setting.name, name, trailing, spoken, focusable = true, under = under, wholeTarget = setting == Setting.SkipStep)
     }
     if (!state.saveFailed) return
     val reason = sharedWords(SharedR.string.reason_octave_octave_failed_title)
@@ -232,6 +234,7 @@ internal fun settingName(setting: Setting): String = stringResource(
     when (setting) {
         Setting.Autoplay -> SharedR.string.settings_autoplay
         Setting.SkipStep -> SharedR.string.settings_skip_step
+        Setting.MatchFrameRate -> R.string.settings_match_frame_rate
         Setting.Server -> SharedR.string.heading_account
         Setting.SignOut -> SharedR.string.action_sign_out
         Setting.ChangeServer -> SharedR.string.action_change_server
@@ -243,6 +246,7 @@ internal fun settingName(setting: Setting): String = stringResource(
 @Composable
 private fun trailingOf(setting: Setting, choices: PlaybackChoices): Trailing = when (setting) {
     Setting.Autoplay -> Trailing.Switch(choices.autoplay)
+    Setting.MatchFrameRate -> Trailing.Switch(choices.matchFrameRate)
     Setting.SkipStep -> Trailing.Value(sharedWords(SharedR.string.format_wait_seconds, "count" to choices.skipStep), true)
     Setting.Server, Setting.SignOut, Setting.ChangeServer -> Trailing.None
     Setting.Version -> Trailing.Value(versionName(), false)

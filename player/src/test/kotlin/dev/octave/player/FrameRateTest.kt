@@ -50,7 +50,8 @@ private const val TV_23_976 = 3
 private const val TV_4K_23_976 = 4
 
 /**
- * A 1080p TV on Android 11, where the window's display mode is the only way to a switch that is not seamless.
+ * A 1080p TV on Android 11, where the window's display mode is the only way to a switch that is not seamless, with the
+ * viewer's Match frame rate on.
  * `film-23.976.mp4` is two seconds of red H.264 at 24000/1001 frames a second, made with ffmpeg;
  * `film-sound-23.976.mkv` is the same picture with two seconds of silent 8 kHz PCM sound.
  */
@@ -77,6 +78,7 @@ class FrameRateTest {
         activity = Robolectric.buildActivity(ModeWatching::class.java).setup().get()
         view = SurfaceView(activity)
         activity.setContentView(view)
+        frameRate.forced = true
     }
 
     @After
@@ -137,7 +139,7 @@ class FrameRateTest {
         addVideoDecoder()
         val player = VideoPlayer(activity, okhttp3.OkHttpClient())
         player.show(view)
-        player.load(Media(film()))
+        player.load(Media(film(), matchFrameRate = true))
 
         waitUntil(player) { player.state.phase == PlayerPhase.READY }
         assertEquals(TV_23_976, chosenMode())
@@ -157,7 +159,7 @@ class FrameRateTest {
         addVideoDecoder()
         val player = VideoPlayer(activity, okhttp3.OkHttpClient())
         player.show(view)
-        player.load(Media(film("film-23.976.mkv")))
+        player.load(Media(film("film-23.976.mkv"), matchFrameRate = true))
 
         waitUntil(player) { player.state.phase == PlayerPhase.READY }
 
@@ -175,7 +177,7 @@ class FrameRateTest {
         addVideoDecoder()
         val player = VideoPlayer(activity, okhttp3.OkHttpClient())
         player.show(view)
-        player.load(Media(film("film-sound-23.976.mkv")))
+        player.load(Media(film("film-sound-23.976.mkv"), matchFrameRate = true))
 
         waitUntil(player) { player.state.phase == PlayerPhase.ENDED || player.state.phase == PlayerPhase.FAILED }
         player.release()
@@ -192,7 +194,7 @@ class FrameRateTest {
         addVideoDecoder()
         val player = VideoPlayer(activity, okhttp3.OkHttpClient())
         player.show(view)
-        player.load(Media(film("film-sound-23.976.mkv")))
+        player.load(Media(film("film-sound-23.976.mkv"), matchFrameRate = true))
 
         waitUntil(player) { activity.modes.contains(TV_23_976) }
         waitUntil(player) { soundClosed(player) }
@@ -211,7 +213,7 @@ class FrameRateTest {
         addVideoDecoder()
         val player = VideoPlayer(activity, okhttp3.OkHttpClient())
         player.show(view)
-        player.load(Media(film("film-sound-23.976.mkv")))
+        player.load(Media(film("film-sound-23.976.mkv"), matchFrameRate = true))
         waitUntil(player) { activity.modes.contains(TV_23_976) }
 
         player.pause()
@@ -233,7 +235,7 @@ class FrameRateTest {
         addVideoDecoder()
         val player = VideoPlayer(activity, okhttp3.OkHttpClient())
         player.show(view)
-        player.load(Media(film("film-sound-23.976.mkv")))
+        player.load(Media(film("film-sound-23.976.mkv"), matchFrameRate = true))
         waitUntil(player) { activity.modes.contains(TV_23_976) }
         val askedAt = SystemClock.uptimeMillis()
         waitUntil(player) { soundClosed(player) }
@@ -252,11 +254,28 @@ class FrameRateTest {
         addVideoDecoder()
         val player = VideoPlayer(activity, okhttp3.OkHttpClient())
         player.show(view)
-        player.load(Media(film("film-sound-23.976.mkv")))
+        player.load(Media(film("film-sound-23.976.mkv"), matchFrameRate = true))
 
         waitUntil(player) { opened(player) }
         assertTrue(ShadowLog.getLogsForTag("OctavePlayer").isEmpty())
         player.release()
+    }
+
+    // Without the viewer's Match frame rate, no mode is forced, nothing can blank the TV, and nothing waits for it.
+    @Test
+    fun withoutTheViewersChoiceTheTvKeepsItsModeAndTheFilmOpensAtOnce() {
+        addVideoDecoder()
+        val player = VideoPlayer(activity, okhttp3.OkHttpClient())
+        player.show(view)
+        val loadedAt = SystemClock.uptimeMillis()
+        player.load(Media(film("film-sound-23.976.mkv")))
+
+        waitUntil(player) { opened(player) }
+        assertTrue("opened without the two seconds' wait", SystemClock.uptimeMillis() - loadedAt < 2_000)
+        waitUntil(player) { player.state.phase == PlayerPhase.ENDED }
+        player.release()
+
+        assertTrue("no mode chosen", activity.modes.all { it == NO_MODE })
     }
 
     private fun assertStillOpening(player: VideoPlayer) {

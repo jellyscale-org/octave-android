@@ -15,8 +15,9 @@ private const val SETTLES_MS = 2_000L
 private const val TV_TAKES_MS = 3_000L
 
 /**
- * A film opens only once the TV has taken its frame rate. A TV changing its mode blanks for a moment and can drop its
- * HDMI sound, and a sound output opened before the drop may never play again. While [waiting] the film does not move;
+ * A film the TV changes its mode for, which the viewer allowed, opens only once the TV has taken its frame rate. A TV
+ * changing its mode blanks for a moment and can drop its HDMI sound, and a sound output opened before the drop may never
+ * play again. Any other film opens at once. While [waiting] the film does not move;
  * while the display changes, [holdsSound] keeps its sound closed. Then [onOpen]. Main thread only.
  */
 internal class ScreenSwitch(private val onOpen: () -> Unit) {

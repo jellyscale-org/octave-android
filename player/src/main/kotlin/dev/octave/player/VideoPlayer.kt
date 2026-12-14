@@ -60,6 +60,9 @@ interface VideoPlayer {
  * The caller decides which servers may be reached, and over plain HTTP.
  * [audioId] and [subtitles] are the viewer's choices to start with; without them the player picks.
  * [chapters] come from the caller; none are read from the file.
+ * [matchFrameRate] is the viewer's choice to let the TV change its display mode to the film's frame rate even where
+ * that blanks the screen, the film waiting for it. Only Android 11 and before heed it; from Android 12 the system's
+ * own "match content frame rate" setting decides.
  */
 class Media(
     val link: String,
@@ -67,6 +70,7 @@ class Media(
     val audioId: String? = null,
     val subtitles: SubtitleChoice = SubtitleChoice.Automatic,
     chapters: List<Chapter> = emptyList(),
+    val matchFrameRate: Boolean = false,
 ) {
     /** In order of their start. */
     val chapters = chapters.sortedBy { it.startMs }

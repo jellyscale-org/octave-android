@@ -98,12 +98,14 @@ internal fun audioRows(state: PlayerState): List<TrackRow> =
 
 // What shows over the picture, where focus is, and how the remote moves it.
 // `player` is the one open now, none while Octave is put away. `skipMs` is the skip step chosen in Settings,
-// read at each press. `viewer` is the language the track names are shown in, and `unknownLanguage` the word a track with
-// neither a language nor a name shows.
+// read at each press, and `matchFrameRate` the Match frame rate chosen there, read as each film loads. `viewer` is the
+// language the track names are shown in, and `unknownLanguage` the word a track with neither a language nor a name
+// shows.
 internal class PlayerControls(
     startedAtMs: Long,
     private val viewer: Locale,
     private val unknownLanguage: String,
+    val matchFrameRate: () -> Boolean = { false },
     val skipMs: () -> Long,
 ) {
     var player: VideoPlayer? = null
