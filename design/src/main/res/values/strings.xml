@@ -670,6 +670,7 @@
   <string name="reason_server_machines_too_slow_title">{serverNamed, select, yes {{serverName} couldn’t do that} other {The server couldn’t do that}}</string>
   <string name="reason_server_cannot_play_yet_title">{serverNamed, select, yes {{serverName} couldn’t do that} other {The server couldn’t do that}}</string>
   <string name="reason_server_device_cannot_play_title">{serverNamed, select, yes {{serverName} couldn’t do that} other {The server couldn’t do that}}</string>
+  <string name="reason_server_data_cap_not_met_title">{serverNamed, select, yes {{serverName} couldn’t do that} other {The server couldn’t do that}}</string>
   <string name="reason_server_film_changed_title">{serverNamed, select, yes {{serverName} couldn’t do that} other {The server couldn’t do that}}</string>
   <string name="reason_server_film_gone_title">{serverNamed, select, yes {{serverName} couldn’t do that} other {The server couldn’t do that}}</string>
   <string name="reason_server_film_unreadable_title">{serverNamed, select, yes {{serverName} couldn’t do that} other {The server couldn’t do that}}</string>
