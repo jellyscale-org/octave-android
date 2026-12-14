@@ -5,6 +5,7 @@ import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_MEDIA_FAST_FORWARD
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.Lifecycle
+import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import dev.octave.tv.player.Players
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +25,13 @@ import org.robolectric.shadows.ShadowLooper
 
 private const val FILM = "Nine Winters North"
 private const val PLACE_MS = 45_900L
+
+private val SEEKS = listOf(
+    Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM,
+    Player.COMMAND_SEEK_BACK,
+    Player.COMMAND_SEEK_FORWARD,
+)
+private val TRANSPORT_AND_SEEKS = SEEKS + listOf(Player.COMMAND_PLAY_PAUSE, Player.COMMAND_STOP)
 
 // The system's playback controls, as Google Assistant and the media keys the player leaves reach Octave: through its
 // media session, which acts as the remote's own keys do, names what plays and never its link, and goes with the player.
@@ -104,6 +112,8 @@ class SystemControlsTest {
         assertEquals(PLACE_MS - 30_000, player.position)
         command { seekTo(-5_000) }
         assertEquals(0L, player.position)
+        command { seekTo(FILM_MS + 60_000) }
+        assertEquals(FILM_MS, player.position)
         assertTrue(player.state.isPlaying)
     }
 
@@ -160,6 +170,7 @@ class SystemControlsTest {
     fun leavingTheFilmLetsTheSessionGo() {
         playTheFilm()
         systemController()
+        val sessionPlayer = checkNotNull(Players.session).player
 
         // The first Back hides the bar that says where the film resumed; the second leaves.
         compose.press(KEYCODE_BACK)
@@ -170,6 +181,43 @@ class SystemControlsTest {
         assertTrue(player.released)
         assertNull(Players.session)
         assertFalse(checkNotNull(controller).isConnected)
+        // Released, the session's player stands idle, though the film was playing.
+        assertEquals(Player.STATE_IDLE, sessionPlayer.playbackState)
+    }
+
+    // While the film can't play, the system is offered nothing to do, so the Assistant can't say it paused the film.
+    @Test
+    fun aFilmThatCantPlayOffersTheSystemNothingToDo() {
+        playTheFilm()
+        val controller = systemController()
+
+        compose.runOnUiThread { player.fail() }
+        settle()
+
+        TRANSPORT_AND_SEEKS.forEach { command -> assertFalse("command $command", controller.isCommandAvailable(command)) }
+        assertEquals(FILM, controller.mediaMetadata.title)
+    }
+
+    // Until the film's length is known there is no place to seek to, so no seek is offered; play and pause are.
+    @Test
+    fun noSeekIsOfferedUntilTheFilmsLengthIsKnown() {
+        playTheFilm()
+        val controller = systemController()
+
+        compose.runOnUiThread { player.publish(player.state.copy(durationMs = null)) }
+        settle()
+
+        SEEKS.forEach { command -> assertFalse("command $command", controller.isCommandAvailable(command)) }
+        command { seekTo(30_000) }
+        assertEquals(PLACE_MS, player.position)
+        command { pause() }
+        assertFalse(player.state.playWhenReady)
+    }
+
+    private fun settle() {
+        compose.waitForIdle()
+        ShadowLooper.idleMainLooper()
+        compose.waitForIdle()
     }
 
     // Put away, Octave holds no session, so no Now Playing card stays on Home; back in front, it has one again.
