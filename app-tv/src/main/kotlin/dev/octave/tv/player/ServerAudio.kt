@@ -24,6 +24,7 @@ private const val IN_STREAM = "in-stream"
 private const val IN_FILE = "in-file"
 private const val AS_IT_IS = "as-it-is"
 private const val FEWER_CHANNELS = "fewer-channels"
+private const val STEREO = 2
 
 // Each version's audio tracks, by the version's id.
 internal typealias TitleSound = Map<String, List<Track>>
@@ -54,11 +55,13 @@ private fun versionsOf(title: TitleDetails): List<Version> = when (title) {
 
 // What the column shows: the version's tracks, the playback playing, and the track last picked that the server
 // couldn't send. `restarting`: the server ended the playback and a new one is asked, so nothing is known to play.
+// `tvSound`: what this TV does with each format, for the notes before choosing; none until it is read.
 internal data class ServerAudio(
     val tracks: List<Track>,
     val playback: StartedPlayback,
     val refusedId: String? = null,
     val restarting: Boolean = false,
+    val tvSound: TvSound? = null,
 ) {
     // Whether the track is in the file playing, for the player to switch to itself.
     fun inFile(trackId: String): Boolean =
@@ -94,6 +97,15 @@ internal data class ServerAudio(
 internal sealed interface AudioNote {
     data object Unavailable : AudioNote
 
+    // The TV decodes the track itself, with the player's own decoder, losing the height an Atmos track carries.
+    data class Decoded(val track: Track) : AudioNote
+
+    // The TV has no decoder for the track's format, so the server converts the sound.
+    data class ServerConverts(val track: Track) : AudioNote
+
+    // The track leaves the TV as a bitstream, for a sound system to decode.
+    data class SentAsItIs(val track: Track) : AudioNote
+
     // The playing track's sound, as the server converts it: `from` is the film's own track.
     data class Converted(val from: Track, val sound: HowSound, val fewerChannels: Boolean) : AudioNote
 }
@@ -106,14 +118,35 @@ internal fun playingTrackId(audio: ServerAudio, playerLink: String?, playerTrack
     return audio.selectedInFile(playerTracks)
 }
 
-internal fun serverAudioRows(audio: ServerAudio, playingId: String?): List<TrackRow> = audio.tracks.map { track ->
-    TrackRow.ServerAudio(track, inUse = track.id == playingId, note = noteFor(track, audio, playingId))
+// `bitstream`: the player says it hands the sound playing to the output as it is, for a sound system to decode.
+internal fun serverAudioRows(audio: ServerAudio, playingId: String?, bitstream: Boolean): List<TrackRow> = audio.tracks.map { track ->
+    TrackRow.ServerAudio(track, inUse = track.id == playingId, note = noteFor(track, audio, playingId, bitstream))
 }
 
-private fun noteFor(track: Track, audio: ServerAudio, playingId: String?): AudioNote? {
+private fun noteFor(track: Track, audio: ServerAudio, playingId: String?, bitstream: Boolean): AudioNote? {
     if (track.id == audio.refusedId) return AudioNote.Unavailable
-    if (track.id != playingId) return null
+    val before = beforeChoosing(track, audio.tvSound)
+    if (track.id != playingId) return before
+    return playingNote(track, audio, bitstream) ?: before
+}
+
+// The playing track says how it plays: converted by the server, or, where the TV passes it to the output as it is, that
+// a sound system may not play it. A track the TV decodes itself has no such line: the sound leaves the TV decoded.
+private fun playingNote(track: Track, audio: ServerAudio, bitstream: Boolean): AudioNote? {
     val how = audio.playback.how
-    if (how.sound.sent == AS_IT_IS) return null
-    return AudioNote.Converted(track, how.sound, FEWER_CHANNELS in how.why)
+    if (how.sound.sent != AS_IT_IS) return AudioNote.Converted(track, how.sound, FEWER_CHANNELS in how.why)
+    if (!bitstream) return null
+    if (track.audioDescription) return null
+    if ((track.channels ?: 0) <= STEREO) return null
+    return AudioNote.SentAsItIs(track)
+}
+
+// Before choosing, a note says what Octave does with a track that won't go out as it is, and nothing for one that
+// does. None until this TV's sound output is read: the app then claims nothing.
+private fun beforeChoosing(track: Track, tvSound: TvSound?): AudioNote? {
+    tvSound ?: return null
+    if (tvSound.passesThrough(track)) return null
+    if (tvSound.decodesHere(track)) return AudioNote.Decoded(track)
+    if (tvSound.plays(track)) return null
+    return AudioNote.ServerConverts(track)
 }

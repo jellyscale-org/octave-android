@@ -9,6 +9,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.key.Key
 import dev.octave.player.PlayerPhase
 import dev.octave.player.PlayerState
+import dev.octave.player.SoundOutput
 import dev.octave.player.SubtitleChoice
 import dev.octave.player.VideoPlayer
 import dev.octave.tv.library.Loaded
@@ -180,7 +181,7 @@ internal class PlayerControls(
     }
 
     private fun serverAudioRows(audio: ServerAudio): List<TrackRow> =
-        serverAudioRows(audio, playingTrackId(audio, playerLink, state.audioTracks))
+        serverAudioRows(audio, playingTrackId(audio, playerLink, state.audioTracks), bitstream = state.sound?.output == SoundOutput.PASSED_THROUGH)
 
     // A key pressed with no overlay of Octave's own over the player. Answers whether the player took it.
     fun press(key: Key): Boolean {

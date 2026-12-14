@@ -27,6 +27,9 @@ internal object ServerPlaying {
     // What this TV plays, asked afresh for each Play, on the reporting thread.
     var device: (Context) -> DeviceStatement = ::deviceStatement
 
+    // What this TV does with sound, asked once for the Audio column, off the main thread.
+    var tvSound: (Context) -> TvSound = ::readTvSound
+
     // One thread for every viewing, so a viewing's end is sent after whatever it sent before, even once its screen
     // has gone, and before the next viewing's Play.
     val reports: Executor = Executors.newSingleThreadExecutor { task ->

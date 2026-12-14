@@ -91,7 +91,12 @@ class AnswersTest {
                     assertEquals(example.getValue("name").jsonPrimitive.content, details.name)
                     assertEquals(example.getValue("versions").jsonArray.size, details.versions.size)
                     assertEquals("hevc", details.versions[0].picture?.codec)
-                    assertEquals("eac3", details.versions[0].tracks?.first()?.codec)
+                    assertEquals("truehd", details.versions[0].tracks?.first()?.codec)
+                    // The profile and Atmos come from ffprobe, and an absent Atmos says nothing.
+                    assertEquals("Dolby TrueHD + Dolby Atmos", details.versions[0].tracks?.first()?.profile)
+                    assertEquals(true, details.versions[0].tracks?.first()?.atmos)
+                    assertNull(details.versions[0].tracks?.get(2)?.profile)
+                    assertNull(details.versions[0].tracks?.get(2)?.atmos)
                     assertEquals(2000, details.versions[0].chapters?.first()?.startMs)
                     assertEquals("unreadable", details.versions[1].reason)
                     assertNull(details.versions[1].picture)
@@ -124,7 +129,7 @@ class AnswersTest {
                     assertEquals(example.getValue("showName").jsonPrimitive.content, details.showName)
                     assertEquals(example.getValue("versions").jsonArray.size, details.versions.size)
                     assertEquals("hevc", details.versions[0].picture?.codec)
-                    assertEquals("eac3", details.versions[0].tracks?.first()?.codec)
+                    assertEquals("truehd", details.versions[0].tracks?.first()?.codec)
                 }
                 "#/components/schemas/ContinueWatching" -> {
                     val list = decodeContinueWatching(example.toString())

@@ -39,6 +39,7 @@ internal class ServerFeed(
     private val source: PlaySource.Server,
     private val controls: PlayerControls,
     device: () -> DeviceStatement,
+    private val readTvSound: () -> TvSound,
 ) : FilmFeed {
     override var link by mutableStateOf<FilmLink?>(null)
         private set
@@ -60,18 +61,23 @@ internal class ServerFeed(
 
     // For the Audio column: the title's audio tracks, where Play takes a pick, the playback playing, and the track last
     // picked that the server couldn't send.
-    private var sound: TitleSound? = null
+    private var titleTracks: TitleSound? = null
     private var playing: StartedPlayback? = null
     private var refusedAudio: String? = null
 
     // The server ended the playback and a new one is asked: no track is known to play until it comes.
     private var restarting = false
 
+    // How this TV handles each sound format, for the notes before choosing; none until it is read.
+    private var tvSound: TvSound? = null
+
     fun start() = viewing.start()
 
-    // The title's audio tracks are asked once, beside the first Play, never before it.
+    // The title's audio tracks are asked once, beside the first Play, never before it. What this TV does with sound is
+    // asked with them, for the notes that say how a track plays before it is chosen.
     suspend fun lookUpSound() {
-        sound = withContext(Dispatchers.IO) { titleSound(source.signIns, source.titleId) }
+        titleTracks = withContext(Dispatchers.IO) { titleSound(source.signIns, source.titleId) }
+        tvSound = withContext(Dispatchers.IO) { readTvSound() }
         showAudio()
     }
 
@@ -206,8 +212,8 @@ internal class ServerFeed(
             controls.serverAudio = null
             return
         }
-        val tracks = sound?.get(started.versionId).orEmpty()
-        controls.serverAudio = if (tracks.isEmpty()) null else ServerAudio(tracks, started, refusedAudio, restarting)
+        val tracks = titleTracks?.get(started.versionId).orEmpty()
+        controls.serverAudio = if (tracks.isEmpty()) null else ServerAudio(tracks, started, refusedAudio, restarting, tvSound)
     }
 }
 
@@ -220,7 +226,7 @@ internal fun serverFeed(
 ): FilmFeed {
     val context = LocalContext.current.applicationContext
     val feed = remember(request) {
-        ServerFeed(request, source, controls) { ServerPlaying.device(context) }
+        ServerFeed(request, source, controls, { ServerPlaying.device(context) }, { ServerPlaying.tvSound(context) })
     }
     val signInEnded by rememberUpdatedState(onSignInEnded)
     DisposableEffect(feed) {

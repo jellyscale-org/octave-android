@@ -18,6 +18,7 @@ import dev.octave.tv.player.PlayerControls
 import dev.octave.tv.player.Players
 import dev.octave.tv.player.ServerFeed
 import dev.octave.tv.player.ServerPlaying
+import dev.octave.tv.player.TvSound
 import java.time.Duration
 import java.time.Instant
 import java.util.Locale
@@ -508,7 +509,13 @@ class ServerPlaybackTest {
     fun aFailureOfThePlayerBeforeItIsReplacedLeavesTheNewPlaybackPlaying() {
         val controls = PlayerControls(0, Locale.US, "Unknown") { 10_000 }
         val request = PlayRequest("The Quiet Coast", KIND_FILM, PlaySource.Server(FILM_ID, app.signIns), startMs = null)
-        val feed = ServerFeed(request, request.source as PlaySource.Server, controls) { DeviceStatement(delivery = listOf("file")) }
+        val feed = ServerFeed(
+            request,
+            request.source as PlaySource.Server,
+            controls,
+            { DeviceStatement(delivery = listOf("file")) },
+            { TvSound(passedThrough = emptySet(), plays = emptySet()) },
+        )
         val following = CoroutineScope(Dispatchers.Default).launch { feed.follow() }
         try {
             feed.start()

@@ -14,6 +14,7 @@ import dev.octave.contract.DeviceStatement
 import dev.octave.playback.Clock
 import dev.octave.tv.player.Players
 import dev.octave.tv.player.ServerPlaying
+import dev.octave.tv.player.TvSound
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
@@ -35,7 +36,7 @@ private const val ENGLISH = "sound.0"
 private const val FRENCH = "sound.1"
 private const val DESCRIBED = "sound.2"
 
-private const val ENGLISH_ROW = "English 7.1, Dolby TrueHD"
+private const val ENGLISH_ROW = "English 7.1, Dolby TrueHD, original"
 private const val FRENCH_ROW = "French 5.1, DTS"
 private const val UNAVAILABLE = "This track isn’t available right now."
 
@@ -107,12 +108,17 @@ class ServerAudioTest {
     private val madeBefore = Players.make
     private val clockBefore = ServerPlaying.clock
     private val deviceBefore = ServerPlaying.device
+    private val soundBefore = ServerPlaying.tvSound
 
     @Before
     fun open() {
         Players.make = { _, _ -> FakePlayer(audio = SOUNDS).also { players += it } }
         ServerPlaying.clock = Clock { now.get() }
         ServerPlaying.device = { DeviceStatement(delivery = listOf("file", "hls")) }
+        // Every format goes to this TV's output as it is, so no track carries a note before it is chosen.
+        ServerPlaying.tvSound = {
+            TvSound(passedThrough = setOf("truehd", "dts", "aac"), plays = setOf("truehd", "dts", "aac"))
+        }
         jellyscale.takesAudioPick = true
         jellyscale.title = TITLE
         jellyscale.sound = { FILE }
@@ -126,6 +132,7 @@ class ServerAudioTest {
         Players.make = madeBefore
         ServerPlaying.clock = clockBefore
         ServerPlaying.device = deviceBefore
+        ServerPlaying.tvSound = soundBefore
         app.server.close()
     }
 
