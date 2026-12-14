@@ -232,7 +232,6 @@ private fun rowName(state: SettingsState, setting: Setting): String {
 @Composable
 internal fun settingName(setting: Setting): String = stringResource(
     when (setting) {
-        Setting.Autoplay -> SharedR.string.settings_autoplay
         Setting.SkipStep -> SharedR.string.settings_skip_step
         Setting.MatchFrameRate -> R.string.settings_match_frame_rate
         Setting.Server -> SharedR.string.heading_account
@@ -245,7 +244,6 @@ internal fun settingName(setting: Setting): String = stringResource(
 
 @Composable
 private fun trailingOf(setting: Setting, choices: PlaybackChoices): Trailing = when (setting) {
-    Setting.Autoplay -> Trailing.Switch(choices.autoplay)
     Setting.MatchFrameRate -> Trailing.Switch(choices.matchFrameRate)
     Setting.SkipStep -> Trailing.Value(sharedWords(SharedR.string.format_wait_seconds, "count" to choices.skipStep), true)
     Setting.Server, Setting.SignOut, Setting.ChangeServer -> Trailing.None

@@ -1,7 +1,6 @@
 package dev.octave.tv.settings
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,7 +47,6 @@ internal val ROW_PADDING_X = 20.tvDp
 private val ROW_PADDING_Y = 14.tvDp
 private val TRAILING_GAP = 16.tvDp
 private val SWITCH_GAP = 16.tvDp
-private val SWITCH_EDGE = 2.tvDp
 private const val CHEVRON = 32
 private const val CHECK = 30
 
@@ -57,6 +55,7 @@ private const val SWITCH_WIDTH = 77
 private const val SWITCH_HEIGHT = 42
 private const val THUMB = 28
 private const val THUMB_INSET = 5
+private val DARK_KNOB = Color(0xFF101010)
 
 // What a row shows after its name.
 internal sealed interface Trailing {
@@ -176,17 +175,16 @@ private fun SwitchParts(on: Boolean, gap: Dp) {
     val colors = OctaveColors
     val word = sharedWords(if (on) SharedR.string.state_on else SharedR.string.state_off)
     OctaveText(word, OctaveType.label, Modifier.padding(start = gap, end = SWITCH_GAP), colors.textPrimary)
-    val track = if (on) colors.accentMark else colors.lineStrong
-    val fill = if (on) colors.accentTint else Color.Transparent
+    val track = if (on) colors.textPrimary else colors.surfaceControl
+    val knob = if (on) DARK_KNOB else colors.textPrimary
     Box(
         Modifier
             .size(scaled(SWITCH_WIDTH), scaled(SWITCH_HEIGHT))
-            .background(fill, CircleShape)
-            .border(SWITCH_EDGE, track, CircleShape)
+            .background(track, CircleShape)
             .padding(horizontal = scaled(THUMB_INSET)),
         contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,
     ) {
-        Box(Modifier.size(scaled(THUMB)).background(if (on) colors.accentFill else colors.textSecondary, CircleShape))
+        Box(Modifier.size(scaled(THUMB)).background(knob, CircleShape))
     }
 }
 

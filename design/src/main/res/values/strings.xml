@@ -582,7 +582,6 @@
   <string name="settings_caption_look">How subtitles look</string>
   <string name="settings_caption_look_value">This device’s caption settings</string>
   <string name="settings_playback_help">How films and episodes play, everywhere you watch.</string>
-  <string name="settings_autoplay">Autoplay next episode</string>
   <string name="settings_skip_step">Skip back and forward by</string>
   <string name="settings_previews">Play trailers by themselves</string>
   <string name="settings_previews_help">On a film’s page, and on the TV’s Home, Films and Shows, a title’s trailer plays once, without sound, in place of its picture. Never with reduced motion, or on a TV with large text.</string>

@@ -125,18 +125,14 @@ class SignOutTest {
         assertEquals("Bearer credential-1", app.jellyscale.signOuts.single().authorization)
     }
 
-    // "Autoplay next episode" is the person's own, so signing out returns it to on; the skip step is the TV's and stays.
+    // The skip step belongs to the TV, so signing out leaves it as it was.
     @Test
-    fun signingOutForgetsTheirAutoplayButNotTheTvsSkipStep() {
+    fun signingOutKeepsTheTvsSkipStep() {
         val settings = PlaybackSettings.of(app)
-        runBlocking {
-            settings.toggleAutoplay()
-            settings.chooseSkipStep(30)
-        }
+        runBlocking { settings.chooseSkipStep(30) }
         signOut()
 
         compose.waitForFocus(ADD_AN_ACCOUNT)
-        compose.waitUntil(TIMEOUT) { runBlocking { settings.choices.first().autoplay } }
         assertEquals(30, runBlocking { settings.choices.first().skipStep })
     }
 
@@ -293,7 +289,7 @@ internal class SignOutApp : Application(), SignInOwner, LibraryOwner {
     val shownAddress get() = shownAddress(address)
 
     override val signIn = ScriptedSignIn()
-    override val account = Account(signIns) { PlaybackSettings.of(this).forgetPersonChoices() }
+    override val account = Account(signIns)
     override val library = CatalogLibrary(Catalog(SignedInCall(signIns)), Plays.Nothing)
 
     override fun onCreate() {
