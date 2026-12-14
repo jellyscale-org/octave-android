@@ -245,6 +245,53 @@ class AccountMenuTest {
         assertFalse(compose.hasWords("The Quiet Coast"))
     }
 
+    // Use another server waits for the server: one it can't reach leaves the account signed in and the viewer on the
+    // question, not at the address step, where the next person could have picked the account.
+    @Test
+    fun aUseAnotherServerTheServerDidNotHearKeepsTheAccountAndTheQuestion() {
+        app.server.close()
+        openUseAnotherServerQuestion()
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+
+        compose.waitForText(SIGN_OUT_FAILED)
+        compose.onNode(hasText("Use another server?")).assertIsDisplayed()
+        assertTrue(compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isEmpty())
+        assertEquals(1, app.signIns.signedIn.value.size)
+
+        compose.press(KEYCODE_BACK)
+        assertEquals(USE_ANOTHER_SERVER, compose.focusedName())
+        assertEquals(1, app.signIns.signedIn.value.size)
+    }
+
+    // The address step opens only once the server has ended the account: while it answers, the question stays, saying
+    // so, and Back changes nothing.
+    @Test
+    fun useAnotherServerOpensTheAddressStepOnlyOnceTheServerAnswers() {
+        val asked = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        app.jellyscale.signOut = {
+            asked.countDown()
+            release.await(TIMEOUT, TimeUnit.MILLISECONDS)
+            noBody(204)
+        }
+        openUseAnotherServerQuestion()
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        assertTrue("the sign-out was never sent", asked.await(TIMEOUT, TimeUnit.MILLISECONDS))
+
+        assertTrue(compose.hasWords("Signing out…"))
+        assertTrue(compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isEmpty())
+        compose.press(KEYCODE_BACK)
+        assertTrue(compose.hasWords("Signing out…"))
+        assertTrue(compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isEmpty())
+
+        release.countDown()
+
+        compose.waitForTheAddress()
+        compose.waitUntil(TIMEOUT) { app.signIns.signedIn.value.isEmpty() }
+    }
+
     // Cancel, or Back, on the question returns to the menu's row with nothing asked of the server.
     @Test
     fun cancelOnUseAnotherServerChangesNothing() {

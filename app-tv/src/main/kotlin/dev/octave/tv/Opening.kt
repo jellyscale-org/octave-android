@@ -100,11 +100,10 @@ internal fun Octave(opening: Opening) {
         opening.account?.end { moveTo(Stage.Choosing) }
     }
 
-    // Use another server opens the address step at once, and asks the server to end the account in use in the
-    // background; the confirmation says what signing in to another server does.
+    // Use another server opens the address step once the server has ended the account in use; a server that can't be
+    // reached leaves it signed in, and the question says so rather than taking the viewer to the address step.
     fun useAnotherServer() {
-        opening.account?.end { }
-        moveTo(Stage.Changing)
+        opening.account?.end { moveTo(Stage.Changing) }
     }
 
     val choices = opening.account?.let { AccountChoices(it, ::signOut, ::useAnotherServer) }

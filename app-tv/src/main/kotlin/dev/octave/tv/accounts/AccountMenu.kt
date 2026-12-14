@@ -158,6 +158,7 @@ internal class AccountMenuState(
     }
 
     fun confirmUseAnotherServer() {
+        if (ending) return
         choices.useAnotherServer()
     }
 
@@ -299,6 +300,7 @@ private fun UseAnotherServerQuestion(state: AccountMenuState) {
         body = stringResource(SharedR.string.account_other_server_tv_body),
     ) {
         QuestionButtons(state, stringResource(SharedR.string.action_change_server), state::confirmUseAnotherServer)
+        EndProgress(state)
     }
 }
 
@@ -307,21 +309,27 @@ private fun SignOutQuestion(state: AccountMenuState, address: String) {
     val title = sharedWords(SharedR.string.account_sign_out_title, "serverName" to address)
     Question(title = title, body = stringResource(SharedR.string.account_sign_out_tv_body)) {
         QuestionButtons(state, stringResource(SharedR.string.action_sign_out), state::confirmSignOut)
-        when {
-            state.ending -> OctaveText(
-                stringResource(R.string.account_signing_out),
-                OctaveType.body,
-                Modifier.announced(),
-                OctaveColors.textSecondary,
-            )
-            state.endFailed -> Row(
-                Modifier.announced(),
-                horizontalArrangement = Arrangement.spacedBy(DETAIL_GAP.tvDp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(SharedR.drawable.ic_alert, ALERT.tvDp, OctaveColors.textPrimary)
-                OctaveText(stringResource(R.string.account_sign_out_failed), OctaveType.body, color = OctaveColors.textPrimary)
-            }
+        EndProgress(state)
+    }
+}
+
+// What a sign-out question says while the server answers it, and once it has refused or not answered.
+@Composable
+private fun EndProgress(state: AccountMenuState) {
+    when {
+        state.ending -> OctaveText(
+            stringResource(R.string.account_signing_out),
+            OctaveType.body,
+            Modifier.announced(),
+            OctaveColors.textSecondary,
+        )
+        state.endFailed -> Row(
+            Modifier.announced(),
+            horizontalArrangement = Arrangement.spacedBy(DETAIL_GAP.tvDp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(SharedR.drawable.ic_alert, ALERT.tvDp, OctaveColors.textPrimary)
+            OctaveText(stringResource(R.string.account_sign_out_failed), OctaveType.body, color = OctaveColors.textPrimary)
         }
     }
 }

@@ -32,14 +32,15 @@ internal class Account(private val signIns: SignIns) {
         private set
 
     // Ends the account in use, and only it, once the server says so: a TV that can't reach the server keeps the
-    // account. `onEnded` runs when the server has ended it.
+    // account. `onEnded` runs when the server has ended it. The account is read here, before the work starts, so an
+    // account chosen meanwhile cannot redirect this sign-out.
     fun end(onEnded: () -> Unit) {
         if (ending) return
+        val inUse = signIns.active.value ?: return
         ending = true
         endFailed = false
         accountWork.launch {
-            val inUse = signIns.active.value
-            val ended = inUse != null && inUse.signOutOnceTheServerSaysSo() == Answered.Ok(Unit)
+            val ended = inUse.signOutOnceTheServerSaysSo() == Answered.Ok(Unit)
             withContext(Dispatchers.Main) {
                 ending = false
                 endFailed = !ended
