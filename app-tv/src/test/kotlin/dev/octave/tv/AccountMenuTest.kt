@@ -91,6 +91,51 @@ class AccountMenuTest {
         assertEquals(SIGN_OUT, compose.focusedName())
     }
 
+    // The menu changing under focus, a question opening and closing, never gives the screen behind it focus: Right
+    // from the account button returns to the card the viewer left.
+    @Test
+    fun aQuestionOpenedAndClosedKeepsTheGridsPlace() {
+        compose.openShows()
+        compose.waitForFocus("The Harbour")
+        compose.press(KEYCODE_BACK)
+        assertEquals("Shows", compose.focusedName())
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        assertEquals("Cancel", compose.focusedName())
+        compose.press(KEYCODE_BACK)
+        assertEquals(USE_ANOTHER_SERVER, compose.focusedName())
+        compose.press(KEYCODE_BACK)
+        compose.waitForFocus("Account")
+
+        compose.press(KEYCODE_DPAD_RIGHT)
+
+        compose.waitForFocus("The Harbour")
+    }
+
+    // The same on Home: Right from the account button returns to the card the viewer left, never the lead's Play.
+    @Test
+    fun aQuestionOpenedAndClosedKeepsHomesPlace() {
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.waitForFocus("The Harbour")
+        compose.press(KEYCODE_BACK)
+        assertEquals("Home", compose.focusedName())
+        repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        assertEquals("Cancel", compose.focusedName())
+        compose.press(KEYCODE_BACK)
+        assertEquals(USE_ANOTHER_SERVER, compose.focusedName())
+        compose.press(KEYCODE_BACK)
+        compose.waitForFocus("Account")
+
+        compose.press(KEYCODE_DPAD_RIGHT)
+
+        compose.waitForFocus("The Harbour")
+    }
+
     // Back closes the menu with focus on the account button, and the screen stays.
     @Test
     fun backClosesTheMenuOntoTheAccountButton() {
