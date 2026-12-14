@@ -65,7 +65,7 @@ class KeystoreTest {
     @Test
     fun aSignInOutlastsTheStoreAndSigningOutLeavesNoKeyOrFile() {
         val server = (ServerAddress.parse("https://films.example.com") as ParsedAddress.Ready).address
-        SignInStore(context).save(listOf(SignIn(server, credential)))
+        SignInStore(context).save(listOf(SignIn(server, credential, System.currentTimeMillis())))
 
         val restored = SignInStore(context).load().single()
         assertEquals("films.example.com", restored.server.url.host)
