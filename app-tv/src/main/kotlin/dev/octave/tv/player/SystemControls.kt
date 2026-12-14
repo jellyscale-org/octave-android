@@ -24,6 +24,20 @@ import kotlinx.coroutines.launch
 // The one film the session holds. It names no link.
 private const val FILM_ID = "film"
 
+// Release is among them, as Media3 ignores a release its player does not offer.
+private val READS = intArrayOf(
+    Player.COMMAND_RELEASE,
+    Player.COMMAND_GET_CURRENT_MEDIA_ITEM,
+    Player.COMMAND_GET_METADATA,
+    Player.COMMAND_GET_TIMELINE,
+)
+private val TRANSPORT = intArrayOf(Player.COMMAND_PLAY_PAUSE, Player.COMMAND_STOP)
+private val SEEKS = intArrayOf(
+    Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM,
+    Player.COMMAND_SEEK_BACK,
+    Player.COMMAND_SEEK_FORWARD,
+)
+
 // The system's playback controls, Google Assistant and the media keys the player screen leaves, while the player
 // screen is in front. They act through the same controls as the remote's keys, so the band and the reports follow.
 // Let go when Octave is put away or the viewer leaves, so no Now Playing card stays on Home for a film.
@@ -43,6 +57,8 @@ internal fun SystemControls(request: PlayRequest, controls: PlayerControls) {
             changes.cancel()
             Players.session = null
             session.release()
+            // Releasing the session leaves its player to the app.
+            player.release()
         }
     }
 }
@@ -61,19 +77,6 @@ private fun nowPlaying(request: PlayRequest): MediaItem {
 @OptIn(UnstableApi::class)
 private class ControlsPlayer(private val controls: PlayerControls, private val film: MediaItem) :
     SimpleBasePlayer(Looper.getMainLooper()) {
-    private val commands = Player.Commands.Builder()
-        .addAll(
-            Player.COMMAND_PLAY_PAUSE,
-            Player.COMMAND_STOP,
-            Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM,
-            Player.COMMAND_SEEK_BACK,
-            Player.COMMAND_SEEK_FORWARD,
-            Player.COMMAND_GET_CURRENT_MEDIA_ITEM,
-            Player.COMMAND_GET_METADATA,
-            Player.COMMAND_GET_TIMELINE,
-        )
-        .build()
-
     // The jumps already told: the system reckons where the film is from the last place it heard.
     private var jumpsTold = controls.jumps
 
@@ -89,7 +92,7 @@ private class ControlsPlayer(private val controls: PlayerControls, private val f
             .setIsSeekable(durationMs != null)
             .build()
         return State.Builder()
-            .setAvailableCommands(commands)
+            .setAvailableCommands(commands())
             .setPlaylist(listOf(item))
             .setPlaybackState(playbackState())
             .setPlayWhenReady(!controls.paused, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
@@ -109,11 +112,23 @@ private class ControlsPlayer(private val controls: PlayerControls, private val f
         when (seekCommand) {
             Player.COMMAND_SEEK_BACK -> controls.press(Key.MediaRewind)
             Player.COMMAND_SEEK_FORWARD -> controls.press(Key.MediaFastForward)
-            else -> controls.seekTo(positionMs.coerceIn(0, controls.state.durationMs ?: Long.MAX_VALUE))
+            else -> controls.state.durationMs?.let { end -> controls.seekTo(positionMs.coerceIn(0, end)) }
         }
     }
 
-    // As with the remote's keys, nothing acts while the film can't play.
+    // The system offers only what the film can do now: nothing while it can't play, as with the remote's keys, and no
+    // seek until its length is known.
+    private fun commands(): Player.Commands {
+        val commands = Player.Commands.Builder().addAll(*READS)
+        if (controls.failed) return commands.build()
+        commands.addAll(*TRANSPORT)
+        if (controls.state.durationMs != null) commands.addAll(*SEEKS)
+        return commands.build()
+    }
+
+    override fun handleRelease(): ListenableFuture<*> = Futures.immediateVoidFuture()
+
+    // A command sent before the system has heard the film can't play does nothing.
     private fun act(command: () -> Unit): ListenableFuture<*> {
         if (!controls.failed) command()
         return Futures.immediateVoidFuture()
