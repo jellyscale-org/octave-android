@@ -7,6 +7,9 @@ import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import org.junit.Assert.assertEquals
+import androidx.compose.ui.test.isHeading
+import androidx.compose.ui.test.hasText
 import dev.octave.tv.ui.theme.BUTTON_LIFT
 import org.junit.After
 import org.junit.Assert.assertTrue
@@ -49,7 +52,7 @@ class PageTextSizeTest(private val textScale: Float) {
         compose.press(KEYCODE_DPAD_CENTER)
         assertFocusedWhole("Version")
         compose.press(KEYCODE_DPAD_CENTER)
-        assertFocusedWhole("4K HDR, original")
+        assertFocusedWhole("4K HDR")
         compose.press(KEYCODE_DPAD_DOWN)
         assertFocusedWhole("1080p")
         compose.press(KEYCODE_BACK)
@@ -63,6 +66,23 @@ class PageTextSizeTest(private val textScale: Float) {
         assertFocusedWhole("Play", lift = BUTTON_LIFT)
         compose.press(KEYCODE_BACK)
         compose.assertFocused("Nine Winters North")
+    }
+
+    // From 130% the title is set at the large text's size, as the boards set it: at 130% "Saltmarsh Radio" on one
+    // line at 166.4 px, at 200% on two lines at 256 px. Below 130% it keeps the default page's steps.
+    @Test
+    fun theTitleTakesTheLargeTextsSize() {
+        compose.openSaltmarshRadio()
+        val expected = when (textScale) {
+            1.3f -> 166.4f * ONE_LINE
+            2f -> 2 * 256f * WRAPPED_LINES
+            else -> return
+        }
+
+        // Its own size: scrolled to show what has focus, the page may hold it partly above the screen.
+        val title = compose.onNode(hasText("Saltmarsh Radio") and isHeading()).fetchSemanticsNode().size
+
+        assertEquals("the title's height at ${textScale * 100}%", expected, title.height.toFloat(), 2f)
     }
 
     // Play, each season's tab, the episodes along a row, then the description under them.
@@ -103,6 +123,10 @@ class PageTextSizeTest(private val textScale: Float) {
 
     companion object {
         private const val SETTLE = 1_000L
+
+        // The display role's line height on one line, and wrapped lines'.
+        private const val ONE_LINE = 1.02f
+        private const val WRAPPED_LINES = 0.95f
 
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "text at {0}")

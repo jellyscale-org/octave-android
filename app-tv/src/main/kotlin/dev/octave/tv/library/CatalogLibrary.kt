@@ -33,6 +33,7 @@ import dev.octave.tv.sample.SampleSeason
 import dev.octave.tv.sample.SampleShowPage
 import dev.octave.tv.sample.SampleTitle
 import dev.octave.tv.sample.SampleTracks
+import dev.octave.tv.sample.SampleVersion
 import java.util.Locale
 import dev.octave.design.R as SharedR
 
@@ -176,15 +177,43 @@ private fun progressOf(entry: ContinueEntry): SampleProgress? {
     return SampleProgress(watched = position.toFloat() / length, minutesLeft = minutesLeft)
 }
 
-// The first version that can play gives the running time and the tracks.
-// shortcut: the Version choice waits for approved words for a version's name; the first that can play is the one shown.
+// The first version that can play gives the running time and the tracks; every version ready to play is offered.
 private fun filmPage(details: FilmDetails): SampleFilmPage {
     val version = details.versions.firstOrNull { it.state == "ready" } ?: details.versions.firstOrNull()
     val minutes = version?.lengthMs?.let { (it + MINUTE_MS / 2) / MINUTE_MS }
     val film = SampleTitle.Film(details.name, details.year, minutes, poster = details.poster, id = details.id)
     val art = SampleArt(poster = details.poster, wide = wideName(details.widePicture))
-    return SampleFilmPage(film, note = null, art = art, tracks = version?.let(::tracksOf), playable = details.ready)
+    val versions = details.versions.filter { it.state == "ready" }.mapNotNull(::versionOf)
+    return SampleFilmPage(
+        film,
+        note = null,
+        art = art,
+        tracks = version?.let(::tracksOf),
+        versions = versions,
+        playable = details.ready,
+    )
 }
+
+// A version named by its picture, "4K HDR", over what it holds, "2160p · HDR10"; none where it reports no picture.
+// shortcut: the contract gives no file size, so a server's version says no size; add it once the server reports one.
+private fun versionOf(version: Version): SampleVersion? {
+    val picture = version.picture ?: return null
+    val size = if (picture.height >= UHD_HEIGHT) "4K" else "${picture.height}p"
+    val range = RANGES[picture.hdr] ?: picture.hdr.uppercase(Locale.ROOT)
+    val name = if (picture.hdr == "sdr") size else "$size HDR"
+    return SampleVersion(name, "${picture.height}p · $range", version.id)
+}
+
+private const val UHD_HEIGHT = 2160
+
+// The picture's range as viewers know it.
+private val RANGES = mapOf(
+    "sdr" to "SDR",
+    "hdr10" to "HDR10",
+    "hdr10-plus" to "HDR10+",
+    "hlg" to "HLG",
+    "dolby-vision" to "Dolby Vision",
+)
 
 // The wide picture the TV can show: none whose file carries the title's lettering, since the TV has no rule yet for a
 // name printed beside it, and none with more pixels than the decoder holds. Either way the title keeps its poster.
@@ -215,8 +244,8 @@ private fun trackName(track: Track): String? {
 }
 
 // A show with no episode yet has no season to show.
-// shortcut: a season's own name and an episode's last number (a double episode) aren't shown yet, and an episode
-// with no number takes its place in the season.
+// shortcut: an episode's last number (a double episode) isn't shown yet, and an episode with no number takes its place
+// in the season.
 private fun showPage(details: ShowDetails): SampleShowPage {
     val seasons = details.seasons.filter { it.episodes.isNotEmpty() }.map(::season)
     val show =
@@ -245,5 +274,5 @@ private fun season(season: Season): SampleSeason {
             ready = episode.ready,
         )
     }
-    return SampleSeason(number, episodes)
+    return SampleSeason(number, episodes, name = season.name)
 }

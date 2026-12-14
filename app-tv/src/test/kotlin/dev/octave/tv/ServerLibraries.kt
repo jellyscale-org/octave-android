@@ -38,6 +38,25 @@ private fun libraryOf(server: ServerCall): Library = CatalogLibrary(Catalog { pa
 
 private fun isTitle(path: String) = path.startsWith("/api/v1/titles/")
 
+// The example show with a second season the server names, "The Last Winter", and its specials after it.
+internal class NamedSeasonsApp : Application(), LibraryOwner {
+    override val library: Library = libraryOf { path, query ->
+        val answer = examples.get(path, query)
+        if (!isTitle(path) || answer !is ServerAnswer.Answer) return@libraryOf answer
+        ServerAnswer.Answer(answer.status, withNamedSeasons(answer.body))
+    }
+}
+
+private fun withNamedSeasons(body: String): String {
+    val title = JSONObject(body)
+    if (title.getString("kind") != "show") return body
+    val seasons = title.getJSONArray("seasons")
+    val first = seasons.getJSONObject(0).toString()
+    seasons.put(JSONObject(first).put("id", "named-season").put("number", 2).put("name", "The Last Winter"))
+    seasons.put(JSONObject(first).put("id", "specials").put("number", 0).put("specials", true))
+    return title.toString()
+}
+
 // The contract's films and shows, and what the viewer can carry on with, as its examples give them.
 internal class ExamplesApp : Application(), LibraryOwner {
     override val library: Library = CatalogLibrary(Catalog(examples))

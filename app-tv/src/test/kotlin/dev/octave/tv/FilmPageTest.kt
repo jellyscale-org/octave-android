@@ -109,7 +109,7 @@ class FilmPageTest {
         assertEquals(DESCRIPTION, compose.focusedName())
         compose.assertRingAroundControl()
         compose.onAllNodes(hasText(DESCRIPTION_START, substring = true)).assertCountEquals(1)
-        listOf("Released", "Running time", "Drama, adventure").forEach { compose.onNode(hasText(it)).assertIsDisplayed() }
+        listOf("Released", "Running time", "Drama, Adventure").forEach { compose.onNode(hasText(it)).assertIsDisplayed() }
         listOf("Cast", "Ingrid Hale", "Maren Voss").forEach { compose.onNode(hasText(it)).assertExists() }
         compose.press(KEYCODE_DPAD_UP)
         assertEquals(PLAY, compose.focusedName())
@@ -137,8 +137,9 @@ class FilmPageTest {
 
     private fun top(words: String): Float = compose.onNode(hasText(words)).fetchSemanticsNode().boundsInRoot.top
 
-    // More holds Version, its value the version in use; Version lists each, the one in use chosen. Choosing one
-    // applies at once and closes the menu on More, which then names it.
+    // More holds Version, its value the version in use; Version lists each by its name over what it holds, the one
+    // in use chosen. Choosing one closes the menu on More, which then names it, and Play plays the film. (That Play
+    // asks the server for the version chosen is ServerPlaybackTest's: the sample plays one test film.)
     @Test
     fun moreHoldsVersionAndChoosingOneAppliesAtOnce() {
         compose.openNineWintersNorth()
@@ -147,17 +148,38 @@ class FilmPageTest {
         assertEquals("More", compose.focusedName())
         compose.assertRingAroundControl(lift = BUTTON_LIFT)
         compose.press(KEYCODE_DPAD_CENTER)
-        assertEquals("Version, 4K HDR, original", compose.focusedName())
+        assertEquals("Version, 4K HDR", compose.focusedName())
         compose.press(KEYCODE_DPAD_CENTER)
-        assertEquals("4K HDR, original", compose.focusedName())
-        compose.card("4K HDR, original").assertIsSelected()
+        assertEquals(FOUR_K, compose.focusedName())
+        compose.card(FOUR_K).assertIsSelected()
         compose.press(KEYCODE_DPAD_DOWN)
-        assertEquals("1080p", compose.focusedName())
+        assertEquals("1080p, 1080p · SDR · 14 GB", compose.focusedName())
         compose.press(KEYCODE_DPAD_CENTER)
 
         assertEquals("More", compose.focusedName())
         compose.press(KEYCODE_DPAD_CENTER)
         assertEquals("Version, 1080p", compose.focusedName())
+        compose.press(KEYCODE_BACK)
+        compose.press(KEYCODE_DPAD_LEFT)
+        compose.press(KEYCODE_DPAD_CENTER)
+        assertEquals(1, players.size)
+    }
+
+    // Nine Winters North's two-line title and long description put More low: its menu, which would pass the safe
+    // area's foot 16 under the button, opens 16 above it instead, its left edge the button's, at both its levels.
+    @Test
+    fun whereItWouldPassTheSafeFootMoresMenuOpensAboveTheButton() {
+        compose.openNineWintersNorth()
+        compose.press(KEYCODE_DPAD_RIGHT)
+        val more = compose.focusedBounds()
+
+        compose.press(KEYCODE_DPAD_CENTER)
+        assertTrue("the Version row is above More", compose.focusedBounds().bottom < more.top)
+        compose.assertFocusedInsideTheSafeArea("the Version row")
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertTrue("the last version is above More", compose.focusedBounds().bottom < more.top)
+        compose.assertFocusedInsideTheSafeArea("the last version")
     }
 
     // Back steps out of More a level at a time, then leaves the page for the poster that opened it.
@@ -169,7 +191,7 @@ class FilmPageTest {
         compose.press(KEYCODE_DPAD_CENTER)
 
         compose.press(KEYCODE_BACK)
-        assertEquals("Version, 4K HDR, original", compose.focusedName())
+        assertEquals("Version, 4K HDR", compose.focusedName())
         compose.press(KEYCODE_BACK)
         assertEquals("More", compose.focusedName())
         compose.press(KEYCODE_BACK)
@@ -250,6 +272,18 @@ class FilmPageTest {
         compose.assertFocusedInsideTheSafeAreaAt4k(DESCRIPTION)
     }
 
+    // A film whose server names no cast shows the description and its facts, and no Cast.
+    @Test
+    fun aFilmWithNoCastShowsNoCast() {
+        compose.openFilmCalled("Midnight Laundromat")
+
+        compose.press(KEYCODE_DPAD_DOWN)
+
+        assertEquals("Midnight Laundromat: description", compose.focusedName())
+        compose.onNode(hasText("Released")).assertIsDisplayed()
+        compose.onNode(hasText("Cast")).assertDoesNotExist()
+    }
+
     // A film with one version has no More: Right from Play stays on Play.
     @Test
     fun aFilmWithOneVersionHasNoMore() {
@@ -281,6 +315,7 @@ class FilmPageTest {
         const val PLAY = "Play, 2 hours 28 minutes, ends at 00:08"
         const val DESCRIPTION = "Nine Winters North: description"
         const val DESCRIPTION_START = "A surveyor sent to map"
+        const val FOUR_K = "4K HDR, 2160p · HDR10 · 62 GB"
         const val MINUTE = 60_000L
         val POSTER_PLACE = Rect(1255f, 54f, 1824f, 908f)
     }

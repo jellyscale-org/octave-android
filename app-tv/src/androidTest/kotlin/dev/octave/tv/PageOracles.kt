@@ -54,7 +54,7 @@ private fun numbersOnly(episodes: Int) = (1..episodes).map { "$it, Episode $it" 
 // The pages the gate opens, by the title on their card.
 internal val PAGES: Map<String, () -> PageOracle> = mapOf(
     "Nine Winters North" to {
-        FilmOracle(FilmModel("Nine Winters North", versions = listOf("4K HDR, original", "1080p")))
+        FilmOracle(FilmModel("Nine Winters North", versions = listOf("4K HDR", "1080p")))
     },
     "The Long Quiet" to { FilmOracle(FilmModel("The Long Quiet")) },
     "Saltmarsh Radio" to {
@@ -72,6 +72,7 @@ internal val PAGES: Map<String, () -> PageOracle> = mapOf(
                     ),
                     numbered("New Frequency", "The Second Caller"),
                 ),
+                versions = listOf("1080p", "720p"),
             ),
         )
     },

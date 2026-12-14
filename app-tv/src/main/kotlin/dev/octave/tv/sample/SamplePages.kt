@@ -7,7 +7,7 @@ data class SamplePerson(val name: String, val roles: List<String>, val photo: St
 
 // What jellyscale doesn't serve yet: Sample features, which only a debug build holds (`SampleFeatures`).
 data class SampleFilmExtras(
-    // In lower case, as the fact line runs them on: "drama", "adventure".
+    // In lower case, "drama", "adventure"; the page capitalizes each.
     val genres: List<String>,
     val ageRating: String?,
     val people: List<SamplePerson>,
@@ -27,14 +27,18 @@ data class SampleTracks(
     val subtitlesOn: Int? = null,
 )
 
+// A version of a title: its name ("4K HDR"), what it holds ("2160p · HDR10 · 62 GB") where that is known, and the
+// server's id, none for a sample's.
+data class SampleVersion(val name: String, val facts: String? = null, val id: String? = null)
+
 data class SampleFilmPage(
     val film: SampleTitle.Film,
     val note: String?,
     val art: SampleArt,
     // None where the server doesn't say what the file offers.
     val tracks: SampleTracks?,
-    // Each version's name, the one that plays first. A film with one version has none listed.
-    val versions: List<String> = emptyList(),
+    // Each version, the one that plays first first. A film with one version may list none.
+    val versions: List<SampleVersion> = emptyList(),
     val originalTitle: String? = null,
     val extras: SampleFilmExtras? = null,
     // False while the server says the film can't play yet.
@@ -60,7 +64,8 @@ data class SampleEpisodeFacts(
     val ready: Boolean = true,
 )
 
-data class SampleSeason(val number: Int, val episodes: List<SampleEpisodeFacts>)
+// `name` is the season's own name where the server gives one ("The Last Winter").
+data class SampleSeason(val number: Int, val episodes: List<SampleEpisodeFacts>, val name: String? = null)
 
 data class SampleShowPage(
     val show: SampleTitle.Show,
@@ -76,8 +81,9 @@ data class SampleShowPage(
     // False where the server gives only the first year, so the page can't say whether it is still running.
     val lastYearKnown: Boolean = true,
     val qualities: SampleQualities? = null,
+    // The versions of the episode Play plays; with two or more, More offers them.
+    val versions: List<SampleVersion> = emptyList(),
 )
-
 
 // Where an episode is: its season's place in the show's list and its own in the season's.
 data class EpisodeAt(val season: Int, val episode: Int)

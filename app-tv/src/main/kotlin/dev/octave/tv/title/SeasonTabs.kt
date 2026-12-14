@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import dev.octave.tv.sample.SampleSeason
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
@@ -33,8 +34,8 @@ import dev.octave.tv.ui.theme.hangsOut
 import dev.octave.tv.ui.theme.tvDp
 import dev.octave.design.OctaveTokensTvDark as Tokens
 
-// A tab's room as the top bar's: its words between padding, at least this tall, and a control's at large text.
-private val TAB_HEIGHT = 56.tvDp
+// A tab's room as the boards draw it: its words between padding, at least this tall, and a control's at large text.
+private val TAB_HEIGHT = 54.tvDp
 private val TAB_PADDING_Y = 10.tvDp
 
 // Each season's tab, Specials last, the open one in the text color and underlined in rose; with one season, its
@@ -44,7 +45,7 @@ private val TAB_PADDING_Y = 10.tvDp
 internal fun SeasonTabs(state: ShowPageState, modifier: Modifier) {
     val seasons = state.page.seasons
     if (seasons.size == 1) {
-        OctaveText(seasonName(seasons.single().number), OctaveType.label, modifier.semantics { heading() }.drawnOnlyWhole())
+        OctaveText(tabName(seasons.single()), OctaveType.label, modifier.semantics { heading() }.drawnOnlyWhole())
         return
     }
     val room = Tokens.sysSpaceS.tvDp
@@ -56,7 +57,7 @@ internal fun SeasonTabs(state: ShowPageState, modifier: Modifier) {
         horizontalArrangement = Arrangement.spacedBy(Tokens.sysSpaceL.tvDp - room * 2),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        seasons.forEachIndexed { index, season -> SeasonTab(state, index, seasonName(season.number)) }
+        seasons.forEachIndexed { index, season -> SeasonTab(state, index, tabName(season)) }
     }
 }
 
@@ -97,3 +98,7 @@ private fun SeasonTab(state: ShowPageState, index: Int, name: String) {
         OctaveText(name, OctaveType.label, color = if (open) colors.tabTextSelected else colors.tabTextRest)
     }
 }
+
+// The season's own name where the server gives one ("The Last Winter"), else "Season 2" or "Specials".
+@Composable
+private fun tabName(season: SampleSeason): String = season.name ?: seasonName(season.number)

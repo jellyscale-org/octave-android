@@ -1,6 +1,10 @@
 package dev.octave.tv
 
 import android.view.KeyEvent
+import android.view.KeyEvent.KEYCODE_DPAD_DOWN
+import android.view.KeyEvent.KEYCODE_DPAD_LEFT
+import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+import org.json.JSONObject
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import androidx.compose.ui.test.assertIsDisplayed
@@ -82,6 +86,37 @@ class ServerPlaybackTest {
         ServerPlaying.clock = clockBefore
         ServerPlaying.device = deviceBefore
         app.server.close()
+    }
+
+    // A film with two versions ready offers both in More, each named by its picture; the one chosen is the one Play
+    // asks the server for.
+    @Test
+    fun theVersionChosenInMoreIsTheOnePlayAsksFor() {
+        jellyscale.titles = ::withASecondVersionReady
+        openTheFilm()
+
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.press(KEYCODE_DPAD_CENTER)
+        assertEquals("Version, 4K HDR", compose.focusedName())
+        compose.press(KEYCODE_DPAD_CENTER)
+        assertEquals("4K HDR, 2160p · HDR10", compose.focusedName())
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertEquals("1080p, 1080p · SDR", compose.focusedName())
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.press(KEYCODE_DPAD_LEFT)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { players.isNotEmpty() }
+
+        assertEquals(SECOND_VERSION_ID, jellyscale.plays.single().json.getString("versionId"))
+    }
+
+    // Without a choice, Play names no version and the server picks.
+    @Test
+    fun playWithNoVersionChosenLetsTheServerPick() {
+        jellyscale.titles = ::withASecondVersionReady
+        playTheFilm()
+
+        assertFalse(jellyscale.plays.single().json.has("versionId"))
     }
 
     @Test
@@ -668,4 +703,22 @@ class ServerPlaybackTest {
         ServerPlaying.reports.execute { sent.countDown() }
         assertTrue(sent.await(TIMEOUT, TimeUnit.MILLISECONDS))
     }
+}
+
+// The example film's second version, which the example has failed, ready as a 1080p one.
+private const val SECOND_VERSION_ID = "c4e6a8b0-2d4f-4a6c-8e0a-2c4e6a8b0d1f"
+
+private fun withASecondVersionReady(body: String): String {
+    val title = JSONObject(body)
+    if (title.getString("kind") != "film") return body
+    val versions = title.getJSONArray("versions")
+    val first = versions.getJSONObject(0)
+    val second = versions.getJSONObject(1)
+    second.put("state", "ready")
+    second.remove("reason")
+    second.put("lengthMs", first.get("lengthMs"))
+    second.put("tracks", first.get("tracks"))
+    second.put("chapters", first.get("chapters"))
+    second.put("picture", JSONObject().put("codec", "h264").put("hdr", "sdr").put("height", 1080).put("width", 1920))
+    return title.toString()
 }

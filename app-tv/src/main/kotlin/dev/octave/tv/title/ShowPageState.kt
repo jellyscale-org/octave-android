@@ -20,6 +20,9 @@ import dev.octave.tv.sample.nextEpisode
 internal sealed interface ShowSpot {
     data object Play : ShowSpot
 
+    // More, beside Play where the episode Play plays has two versions or more.
+    data object More : ShowSpot
+
     data class Season(val season: Int) : ShowSpot
 
     data class Episode(val at: EpisodeAt) : ShowSpot
@@ -57,6 +60,11 @@ internal class ShowPageState(
     val aboutShown: Boolean get() = spot == ShowSpot.About
 
     val playButton = FocusRequester()
+    val moreButton = FocusRequester()
+
+    // More holds the versions of the episode Play plays, and shows only where it has two or more.
+    val more = MoreMenu(page.versions, gate)
+    val hasMore: Boolean get() = page.versions.size > 1
     val noEpisodesWords = FocusRequester()
     val about = FocusRequester()
     val seasons = List(page.seasons.size) { FocusRequester() }
@@ -89,6 +97,7 @@ internal class ShowPageState(
     override fun focusLast() {
         when (val at = spot) {
             ShowSpot.Play, ShowSpot.NoEpisodes -> focusAtRest()
+            ShowSpot.More -> moreButton.requestFocus()
             ShowSpot.About -> about.requestFocus()
             is ShowSpot.Season -> seasons[at.season].requestFocus()
             is ShowSpot.Episode -> episode(at.at).requestFocus()
@@ -113,10 +122,12 @@ internal class ShowPageState(
         seasonOpening = false
     }
 
-    fun playFirst() = playEpisode(first)
+    // Play plays its episode in the version chosen in More, where one was chosen.
+    fun playFirst() = playEpisode(first, more.picked?.id)
 
-    // Plays an episode from its start, from its place once the release that shows places comes.
-    fun playEpisode(at: EpisodeAt) {
+    // Plays an episode from its start, from its place once the release that shows places comes; `versionId` none lets
+    // the server choose.
+    fun playEpisode(at: EpisodeAt, versionId: String? = null) {
         val facts = page.episode(at)
         // An episode not ready yet doesn't play.
         if (!facts.ready) return
@@ -130,13 +141,23 @@ internal class ShowPageState(
             fromStart = place == null,
             art = page.art,
             showName = page.show.title,
+            versionId = versionId,
         )
         play(ask)
     }
 
     // Every direction stays on the page, but Left from its leftmost item, which answers false.
-    override fun press(key: Key): Boolean = when (val at = spot) {
+    override fun press(key: Key): Boolean {
+        if (more.open) {
+            more.press(key)
+            return true
+        }
+        return pressOn(spot, key)
+    }
+
+    private fun pressOn(at: ShowSpot, key: Key): Boolean = when (at) {
         ShowSpot.Play -> pressOnPlay(key)
+        ShowSpot.More -> pressOnMore(key)
         ShowSpot.NoEpisodes -> pressOnNoEpisodes(key)
         ShowSpot.About -> pressOnAbout(key)
         is ShowSpot.Season -> pressOnTab(at.season, key)
@@ -144,8 +165,20 @@ internal class ShowPageState(
     }
 
     private fun pressOnPlay(key: Key): Boolean {
-        if (key == Key.DirectionLeft) return false
-        if (key == Key.DirectionDown) focusSeason(season)
+        when (key) {
+            Key.DirectionLeft -> return false
+            Key.DirectionRight -> if (hasMore) moreButton.requestFocus()
+            Key.DirectionDown -> focusSeason(season)
+        }
+        return true
+    }
+
+    // Left to Play, Down to the seasons.
+    private fun pressOnMore(key: Key): Boolean {
+        when (key) {
+            Key.DirectionLeft -> playButton.requestFocus()
+            Key.DirectionDown -> focusSeason(season)
+        }
         return true
     }
 
@@ -203,10 +236,7 @@ internal class ShowPageState(
     private fun pressOnAbout(key: Key): Boolean {
         when (key) {
             Key.DirectionLeft -> return false
-            Key.DirectionUp -> {
-                scroll.dispatchRawDelta(-scroll.value.toFloat())
-                focusAtRest()
-            }
+            Key.DirectionUp -> leaveAbout()
             Key.DirectionDown -> {
                 val target = nextStop(aboutStops, scroll.value, scroll.maxValue)
                 scroll.dispatchRawDelta((target - scroll.value).toFloat())
@@ -216,8 +246,25 @@ internal class ShowPageState(
         return true
     }
 
-    // Nothing on the page holds Back: it leaves.
-    override fun back(): Boolean = false
+    // Whether Up has left the description: Play, or the words that say there are no episodes, take focus once the
+    // page is drawn at rest again, so they are brought into view where they then stand. Presses wait meanwhile.
+    var leavingAbout = false
+        private set
+
+    private fun leaveAbout() {
+        scroll.dispatchRawDelta(-scroll.value.toFloat())
+        spot = if (noEpisodes) ShowSpot.NoEpisodes else ShowSpot.Play
+        leavingAbout = true
+        gate.close()
+    }
+
+    fun focusAfterAbout() {
+        leavingAbout = false
+        focusAtRest()
+    }
+
+    // Back closes More's menu a level at a time; otherwise the page leaves.
+    override fun back(): Boolean = more.back()
 }
 
 // The first episode ready to play, season by season; the very first where none is.

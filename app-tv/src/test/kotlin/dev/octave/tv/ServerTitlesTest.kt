@@ -204,3 +204,31 @@ internal fun AndroidComposeTestRule<*, *>.waitForFocus(name: String, timeout: Lo
 internal fun AndroidComposeTestRule<*, *>.waitForPagePlay(timeout: Long = TIMEOUT) = waitUntil(timeout) {
     focusedNameOrNull()?.let { it.startsWith("Play") && !it.startsWith("Play, Loading") } == true
 }
+
+// A season the server names is named so on its tab; one it names not reads by its number, and season 0 is Specials.
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = TV_1080P, application = NamedSeasonsApp::class)
+class NamedSeasonsTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<MainActivity>()
+
+    @Before
+    fun open() = compose.openWithRemote(compose.activityRule.scenario)
+
+    @Test
+    fun aSeasonsTabTakesTheNameTheServerGivesIt() {
+        compose.waitForCard("The Quiet Coast")
+        compose.openShows()
+        compose.waitForCard("The Harbour")
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitForFocus("Play episode 1")
+
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.assertFocused("Season 1")
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.assertFocused("The Last Winter")
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.assertFocused("Specials")
+    }
+}

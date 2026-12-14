@@ -42,14 +42,15 @@ internal fun FilmPage(state: FilmPageState, rail: @Composable () -> Unit) {
     MoreMenuLayer(state.more, state.moreButton)
 }
 
-// Once Down has drawn the description under the buttons, it takes focus; the presses held meanwhile go on to it.
+// Once Down has drawn the description under the buttons, it takes focus, and once Up has drawn the page at rest
+// again, Play does; the presses held meanwhile go on to it.
 @Composable
 private fun AboutFocus(state: FilmPageState) {
     val openGate = rememberOpenGate()
     LaunchedEffect(state.aboutShown) {
-        if (!state.aboutShown) return@LaunchedEffect
+        if (!state.aboutShown && !state.leavingAbout) return@LaunchedEffect
         withFrameNanos {}
-        state.about.requestFocus()
+        if (state.aboutShown) state.about.requestFocus() else state.focusAfterAbout()
         openGate()
     }
 }
@@ -102,11 +103,11 @@ private fun filmFacts(state: FilmPageState): String {
 @Composable
 private fun filmAbout(state: FilmPageState): PageAbout {
     val film = state.page.film
-    val genres = state.page.extras?.genres.orEmpty().joinToString(", ")
+    val genres = state.page.extras?.genres.orEmpty().map { capitalized(it) }.joinToString(", ")
     val facts = listOfNotNull(
         film.year?.let { Fact(stringResource(R.string.fact_released), it.toString()) },
         film.minutes?.let { Fact(stringResource(R.string.fact_running_time), runningTime(it)) },
-        genres.takeIf { it.isNotEmpty() }?.let { Fact(stringResource(SharedR.string.details_genre), capitalized(it)) },
+        genres.takeIf { it.isNotEmpty() }?.let { Fact(stringResource(SharedR.string.details_genre), it) },
     )
     return PageAbout(state.page.note, facts, state.page.extras?.people.orEmpty())
 }
