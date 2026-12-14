@@ -42,6 +42,8 @@ private val DTS_HD_PROFILES = setOf("DTS-HD MA", "DTS-HD MA + DTS:X")
 private fun namesDtsHd(profile: String?): Boolean = profile in DTS_HD_PROFILES
 
 // Reads the sound output and this device's decoders now. Slow: call it off the main thread.
+// shortcut: the column reads this once for the film, so a sound system switched on while the panel is open changes no
+// note until the film is played again; upgrade when the player reports a new output and the column can hear it.
 internal fun readTvSound(context: Context): TvSound {
     val device = deviceCapabilities(context)
     return TvSound(
