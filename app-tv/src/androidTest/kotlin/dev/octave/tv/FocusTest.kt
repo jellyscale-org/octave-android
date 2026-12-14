@@ -343,14 +343,14 @@ class FocusTest {
             lastShot?.recycle()
             val shot = screenshot()
             lastShot = shot
-            shot.pixels().anyRing(px(RING_LEAST), px(RING_BAND), ::isPink) != null
+            ringOnScreen(shot)
         })
         if (result is AfterKey.Found) {
             lastShot?.recycle()
             return
         }
         val why = (result as AfterKey.Gap).why
-        failShowing(lastShot ?: screenshot(), "LOST focus right after ${keyCodeToString(key)}: $why\n${context()}")
+        failShowing(lastShot ?: screenshot(), "$NO_FOCUS right after ${keyCodeToString(key)}: $why\n${context()}")
     }
 
     // A held Select is one press past the long-press time, not a run of Selects.
@@ -394,13 +394,12 @@ class FocusTest {
         failShowing(failed.last ?: throw AssertionError(message), message)
     }
 
-    // Focus as the tree reports it with this capture. Only a ring on its way to where its lift puts it, inside the
-    // safe area, is still lifting; anything else wrong fails.
-    private fun judge(focused: Focused?, expected: Expected, shot: Bitmap): Judged {
-        val problem = problemWith(focused, expected, shot) ?: return Judged.Passed
-        if (problem.startsWith(NOT_YET_LIFTED)) return Judged.Lifting(problem)
-        return Judged.Failed(problem)
-    }
+    // Focus as the tree reports it with this capture. Only what the screen contradicts is taken again.
+    private fun judge(focused: Focused?, expected: Expected, shot: Bitmap): Judged =
+        judged(problemWith(focused, expected, shot)) { ringOnScreen(shot) }
+
+    // Whether any focus ring is drawn on the screen at all, wherever focus is.
+    private fun ringOnScreen(shot: Bitmap) = shot.pixels().anyRing(px(RING_LEAST), px(RING_BAND), ::isPink) != null
 
     // Keeps the screenshot that failed the check: what was on screen may be gone a moment later.
     private fun failShowing(screenshot: Bitmap, message: String): Nothing {
@@ -420,7 +419,7 @@ class FocusTest {
     }
 
     private fun problemWith(focused: Focused?, expected: Expected, screenshot: Bitmap): String? {
-        val label = focused?.label?.toString() ?: return "LOST focus"
+        val label = focused?.label ?: return NO_FOCUS
         if (!isNamed(label, expected)) return "WRONG focus"
         if (!focused.visible) return "INVISIBLE focus"
         return when (expected) {

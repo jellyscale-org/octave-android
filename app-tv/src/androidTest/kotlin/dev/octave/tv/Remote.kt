@@ -41,12 +41,13 @@ internal class Remote(private val automation: UiAutomation) {
         check(automation.injectInputEvent(event, wait)) { "the key event was refused" }
     }
 
-    // Focus once it has stopped changing and moving for quietMillis. It never waits for the expected answer.
+    // Focus once it has stopped changing and moving for quietMillis, and only once the tree names something: a tree
+    // that reports no focus has not caught up with the screen, and there is nothing there to judge yet.
     fun settledFocus(quietMillis: Long): Focused? {
         val deadline = SystemClock.uptimeMillis() + 15_000
         var last = focusNow()
         var since = SystemClock.uptimeMillis()
-        while (SystemClock.uptimeMillis() - since < quietMillis) {
+        while (last?.label == null || SystemClock.uptimeMillis() - since < quietMillis) {
             check(SystemClock.uptimeMillis() < deadline) { "focus never settled, last $last" }
             SystemClock.sleep(50)
             val next = focusNow()
