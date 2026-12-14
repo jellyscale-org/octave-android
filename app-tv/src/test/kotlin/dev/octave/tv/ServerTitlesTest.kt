@@ -5,6 +5,7 @@ import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
@@ -32,26 +33,23 @@ class ServerTitlesTest {
     @Before
     fun open() = compose.openWithRemote(compose.activityRule.scenario)
 
-    // Home opens on Continue watching's first title, leading the page, with Resume focused. The rest of Continue
-    // watching follows, each card saying what plays, then Recently added, newest first.
+    // Home opens on the newest film, leading the page with its kind and year, its Play focused with the running time
+    // its page reports. Recently added follows with the rest, The Harbour. Nothing to continue is asked for or shown.
     @Test
-    fun homeOpensOnContinueWatchingThenTheNewestTitles() {
-        compose.waitForFocus("Resume")
-        assertTrue(compose.focusedName(), compose.focusedName().startsWith("Resume, 1 hour 2 minutes left"))
+    fun homeOpensOnTheNewestTitleThenRecentlyAdded() {
+        compose.waitForFocus("Play, 1 hour 35 minutes, ends at ")
         compose.onNode(hasText("The Quiet Coast") and isHeading()).assertExists()
+        compose.onNode(hasText("Film · 1961")).assertExists()
+        compose.onNode(hasText("Continue watching")).assertDoesNotExist()
 
         compose.press(KEYCODE_DPAD_DOWN)
         compose.waitForFocus("The Harbour")
-        assertEquals("The Harbour, no picture, season 2, episode 4", compose.focusedName())
-
-        compose.press(KEYCODE_DPAD_DOWN)
-        compose.waitForFocus("The Quiet Coast")
-        assertEquals("The Quiet Coast, 1961", compose.focusedName())
+        compose.onNode(hasText("Recently added")).assertExists()
     }
 
     @Test
     fun aFilmOpensOnPlayWithWhatTheServerReports() {
-        compose.waitForFocus("Resume")
+        compose.waitForFocus("Play, ")
         compose.openFilms()
         compose.waitForCard("The Quiet Coast")
         compose.assertFocused("The Quiet Coast")
@@ -71,13 +69,11 @@ class ServerTitlesTest {
     // in its place.
     @Test
     fun playOnAServersFilmStaysOnThePage() {
-        compose.waitForFocus("Resume")
-        // Recently added's card opens the film's page.
-        compose.press(KEYCODE_DPAD_DOWN)
-        compose.press(KEYCODE_DPAD_DOWN)
-        compose.waitForFocus("The Quiet Coast, 1961")
-        compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull()?.startsWith("Play, 1 hour 35 minutes") == true }
+        compose.waitForLead("The Quiet Coast")
+        // The lead's Details opens the film's page.
+        compose.openTheLead()
+        compose.waitForPagePlay()
+        assertTrue(compose.focusedName().startsWith("Play, 1 hour 35 minutes"))
 
         compose.press(KEYCODE_DPAD_CENTER)
         assertTrue(compose.focusedNameOrNull().orEmpty().startsWith("Play, 1 hour 35 minutes"))
@@ -86,7 +82,7 @@ class ServerTitlesTest {
 
     @Test
     fun aShowOpensWithItsEpisodes() {
-        compose.waitForFocus("Resume")
+        compose.waitForFocus("Play, ")
         compose.openShows()
         compose.waitForCard("The Harbour")
         compose.press(KEYCODE_DPAD_CENTER)
@@ -109,9 +105,11 @@ class NoRunningTimeTest {
 
     @Test
     fun playHasNoSecondLine() {
-        compose.waitForCard("The Quiet Coast")
-        compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == "Play" }
+        compose.waitForLead("The Quiet Coast")
+        assertEquals("Play", compose.focusedName())
+        compose.openTheLead()
+        compose.waitForPagePlay()
+        assertEquals("Play", compose.focusedName())
 
         compose.onNode(hasText("Ends at", substring = true)).assertDoesNotExist()
         compose.onNode(hasText("Film · 1961")).assertExists()
@@ -137,8 +135,8 @@ class ServerRefusalTest {
         // From now on the server answers, so only asking again can show the titles.
         ApplicationProvider.getApplicationContext<RefusesListsApp>().answering = true
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitForCard("The Quiet Coast")
-        compose.assertFocused("The Quiet Coast")
+        compose.waitForLead("The Quiet Coast")
+        compose.waitForFocus("Play, ")
     }
 }
 
@@ -154,14 +152,14 @@ class TitleGoneTest {
     fun open() = compose.openWithRemote(compose.activityRule.scenario)
 
     @Test
-    fun backReturnsToTheCard() {
-        compose.waitForCard("The Quiet Coast")
-        compose.press(KEYCODE_DPAD_CENTER)
+    fun backReturnsToDetails() {
+        compose.waitForLead("The Quiet Coast")
+        compose.openTheLead()
         compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == "Back" }
         compose.onNode(hasText("This isn’t available any more")).assertExists()
 
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull()?.startsWith("The Quiet Coast") == true }
+        compose.waitForFocus("Details")
     }
 }
 
@@ -178,9 +176,10 @@ class NotReadyFilmTest {
 
     @Test
     fun playStaysOnThePage() {
-        compose.waitForCard("The Quiet Coast")
-        compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull()?.startsWith("Play, 1 hour 35 minutes") == true }
+        compose.waitForLead("The Quiet Coast")
+        compose.openTheLead()
+        compose.waitForPagePlay()
+        assertTrue(compose.focusedName().startsWith("Play, 1 hour 35 minutes"))
 
         compose.press(KEYCODE_DPAD_CENTER)
         assertTrue(compose.focusedNameOrNull().orEmpty().startsWith("Play, 1 hour 35 minutes"))
@@ -200,9 +199,23 @@ internal fun AndroidComposeTestRule<*, *>.focusedNameOrNull(): String? = runCatc
 internal fun AndroidComposeTestRule<*, *>.waitForFocus(name: String, timeout: Long = TIMEOUT) =
     waitUntil(timeout) { focusedNameOrNull()?.startsWith(name) == true }
 
-// A title's page ready, its Play focused: not the place Play keeps while the page loads.
+// A title's page ready, its Play focused: not the place Play keeps while the page loads, and not Home's lead's Play,
+// which has Details beside it.
 internal fun AndroidComposeTestRule<*, *>.waitForPagePlay(timeout: Long = TIMEOUT) = waitUntil(timeout) {
-    focusedNameOrNull()?.let { it.startsWith("Play") && !it.startsWith("Play, Loading") } == true
+    val play = focusedNameOrNull()?.let { it.startsWith("Play") && !it.startsWith("Play, Loading") } == true
+    play && !hasDetails()
+}
+
+// Home shown with `title` as its lead, Details beside its Play.
+internal fun AndroidComposeTestRule<*, *>.waitForLead(title: String) = waitUntil(TIMEOUT) { hasWords(title) && hasDetails() }
+
+private fun AndroidComposeTestRule<*, *>.hasDetails() =
+    onAllNodes(hasContentDescription("Details")).fetchSemanticsNodes().isNotEmpty()
+
+// From the lead's Play: Details opens the lead's page.
+internal fun AndroidComposeTestRule<*, MainActivity>.openTheLead() {
+    press(KEYCODE_DPAD_RIGHT)
+    press(KEYCODE_DPAD_CENTER)
 }
 
 // A season the server names is named so on its tab; a missing, empty or whitespace-only name reads by its number,
@@ -219,7 +232,7 @@ class NamedSeasonsTest {
 
     @Test
     fun aSeasonsTabTakesTheNameTheServerGivesIt() {
-        compose.waitForCard("The Quiet Coast")
+        compose.waitForLead("The Quiet Coast")
         compose.openShows()
         compose.waitForCard("The Harbour")
         compose.press(KEYCODE_DPAD_CENTER)

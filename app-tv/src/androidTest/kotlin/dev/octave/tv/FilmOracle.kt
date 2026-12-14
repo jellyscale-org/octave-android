@@ -30,7 +30,7 @@ internal class FilmOracle(private val film: FilmModel) : PageOracle {
             if (more.open) return more.expected
             return when (spot) {
                 FilmSpot.Play -> Expected.Control("Play, ", height = PLAY_BUTTON_HEIGHT, named = Naming.Start, lift = LIFT_BUTTON)
-                FilmSpot.More -> Expected.Control("More", MORE_SIZE, MORE_SIZE, lift = LIFT_BUTTON)
+                FilmSpot.More -> Expected.Control("More", ROUND_BUTTON_SIZE, ROUND_BUTTON_SIZE, lift = LIFT_BUTTON)
                 FilmSpot.About -> Expected.Block("${film.title}: description")
             }
         }

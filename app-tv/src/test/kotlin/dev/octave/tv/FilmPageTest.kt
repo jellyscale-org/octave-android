@@ -215,8 +215,7 @@ class FilmPageTest {
     @Test
     fun homeOpensAPageAndBackReturnsToTheSameCard() {
         compose.press(KEYCODE_DPAD_DOWN)
-        compose.press(KEYCODE_DPAD_DOWN)
-        repeat(5) { compose.press(KEYCODE_DPAD_RIGHT) }
+        repeat(4) { compose.press(KEYCODE_DPAD_RIGHT) }
         compose.assertFocused("Midnight Laundromat")
         val before = compose.focusedBounds()
 

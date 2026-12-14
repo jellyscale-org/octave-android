@@ -24,7 +24,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 
-private const val FILM = "Nine Winters North"
+private const val FILM = "The Long Quiet"
 private const val PLACE_MS = 45_900L
 
 private val SEEKS = listOf(
@@ -65,11 +65,12 @@ class SystemControlsTest {
         restoreTheClock()
     }
 
-    // Nine Winters North, resumed at its place from Home's Continue watching.
+    // The Long Quiet, played from its start by Home's Play, then played on to `PLACE_MS`.
     private fun playTheFilm() {
-        compose.press(KEYCODE_DPAD_DOWN)
-        compose.assertFocused("Nine Winters North")
+        compose.assertFocused("Play")
         compose.press(KEYCODE_DPAD_CENTER)
+        compose.runOnUiThread { player.position = PLACE_MS }
+        compose.waitForIdle()
     }
 
     // A controller of the system's, connected to the session open now.
@@ -175,12 +176,11 @@ class SystemControlsTest {
         systemController()
         val sessionPlayer = checkNotNull(Players.session).player
 
-        // The first Back hides the bar that says where the film resumed; the second leaves.
-        compose.press(KEYCODE_BACK)
-        compose.press(KEYCODE_BACK)
+        // Back hides the band where it shows, then leaves.
+        repeat(2) { if (!player.released) compose.press(KEYCODE_BACK) }
         ShadowLooper.idleMainLooper()
 
-        compose.assertFocused("Nine Winters North")
+        compose.assertFocused("Play")
         assertTrue(player.released)
         assertNull(Players.session)
         assertFalse(checkNotNull(controller).isConnected)

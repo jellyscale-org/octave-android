@@ -2,9 +2,6 @@ package dev.octave.tv
 
 import android.view.KeyEvent
 
-// More's round button, 72 px.
-internal const val MORE_SIZE = 36
-
 // More's menu on a title's page: its Version row, a step deeper the versions, each its name over what it holds.
 // Choosing one closes the menu on More; Back steps out a level at a time. Written from the intended behaviour, with
 // the versions' names in the order the page lists them.

@@ -43,8 +43,8 @@ import org.robolectric.annotation.GraphicsMode
 
 private const val CHOOSE = "Choose an account"
 private const val ADD_AN_ACCOUNT = "Add an account"
-private const val FIRST_CARD = "The Quiet Coast"
-private const val SECOND_CARD = "Borrowed Time"
+private const val FIRST_LEAD = "The Quiet Coast"
+private const val SECOND_LEAD = "Borrowed Time"
 
 // Two sign-ins on this TV, as a shared TV holds after two approvals: each its own server, each its own library.
 @RunWith(RobolectricTestRunner::class)
@@ -71,8 +71,8 @@ class ChooseAccountTest {
         assertEquals("media.example.com, Signed in on December 3", compose.focusedName())
         compose.onNode(hasContentDescription("films.example.net, Signed in on December 9")).assertIsDisplayed()
         compose.onNode(hasContentDescription(ADD_AN_ACCOUNT)).assertIsDisplayed()
-        assertFalse(compose.hasWords(FIRST_CARD))
-        assertFalse(compose.hasWords(SECOND_CARD))
+        assertFalse(compose.hasWords(FIRST_LEAD))
+        assertFalse(compose.hasWords(SECOND_LEAD))
         assertEquals(0, app.signIn.starts.get())
         compose.assertRingAroundControl(lift = BUTTON_LIFT)
     }
@@ -86,8 +86,8 @@ class ChooseAccountTest {
 
         compose.press(KEYCODE_DPAD_CENTER)
 
-        compose.waitForCard(SECOND_CARD)
-        assertFalse(compose.hasWords(FIRST_CARD))
+        compose.waitForLead(SECOND_LEAD)
+        assertFalse(compose.hasWords(FIRST_LEAD))
         assertEquals(TwoAccountsApp.SECOND, app.signIns.active.value?.server)
     }
 
@@ -98,8 +98,8 @@ class ChooseAccountTest {
         compose.press(KEYCODE_DPAD_CENTER)
 
 
-        compose.waitForCard(FIRST_CARD)
-        assertFalse(compose.hasWords(SECOND_CARD))
+        compose.waitForLead(FIRST_LEAD)
+        assertFalse(compose.hasWords(SECOND_LEAD))
         assertEquals(TwoAccountsApp.FIRST, app.signIns.active.value?.server)
     }
 
@@ -202,8 +202,6 @@ internal class TwoAccountsApp : Application(), SignInOwner, LibraryOwner {
     override val signIn = ScriptedSignIn(keepsSignIn = true)
 
     override val library: Library = CatalogLibrary(Catalog { path, query ->
-        // Neither server has anything to continue, as the contract's examples leave it out.
-        if (path == "/api/v1/continue-watching") return@Catalog ServerAnswer.Answer(200, NOTHING_TO_CONTINUE)
         when (signIns.active.value?.server) {
             FIRST -> examples.get(path, query)
             SECOND -> secondServer(examples).get(path, query)
@@ -221,7 +219,6 @@ internal class TwoAccountsApp : Application(), SignInOwner, LibraryOwner {
     }
 }
 
-private const val NOTHING_TO_CONTINUE = """{"entries":[],"next":null}"""
 private const val NOT_SIGNED_IN = """{"action":"sign-in","reason":"not-signed-in","service":"jellyscale"}"""
 
 private val examples by lazy { ContractExamples(File("../spec/contract/contract.json").readText()) }
@@ -231,6 +228,6 @@ private fun secondServer(examples: ContractExamples) = object : ServerCall {
     override fun get(path: String, query: Map<String, String>): ServerAnswer {
         val answer = examples.get(path, query)
         if (answer !is ServerAnswer.Answer) return answer
-        return ServerAnswer.Answer(answer.status, answer.body.replace(FIRST_CARD, SECOND_CARD))
+        return ServerAnswer.Answer(answer.status, answer.body.replace(FIRST_LEAD, SECOND_LEAD))
     }
 }

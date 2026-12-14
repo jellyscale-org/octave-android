@@ -65,8 +65,13 @@ internal fun RoundButton(
     onClick: () -> Unit,
     on: Boolean? = null,
     filled: Boolean = false,
+    modifier: Modifier = Modifier,
+    // Whether the button draws its ring, lift and caption, from whether it has focus: Home keeps them on the control
+    // focus left while its page glides.
+    drawsFocus: (focused: Boolean) -> Boolean = { it },
 ) {
-    var focused by remember { mutableStateOf(false) }
+    var hasFocus by remember { mutableStateOf(false) }
+    val focused = drawsFocus(hasFocus)
     val colors = OctaveColors
     val size = if (isLargeText()) Tokens.sysLargeTextControl.tvDp else Tokens.sysSizeControl.tvDp
     val lit = on == true
@@ -97,11 +102,12 @@ internal fun RoundButton(
                         .size(size)
                         .focusRequester(requester)
                         .onFocusChanged {
-                            focused = it.isFocused
+                            hasFocus = it.isFocused
                             if (it.isFocused) onFocused()
                         }
                         .semantics { contentDescription = spoken }
                         .then(acts)
+                        .then(modifier)
                         .focusLift(focused, BUTTON_LIFT)
                         .focusRing(focused, colors.focusRing, corner = size)
                         .background(fill, CircleShape)

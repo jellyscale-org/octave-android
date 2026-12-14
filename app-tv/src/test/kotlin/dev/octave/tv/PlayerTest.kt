@@ -52,7 +52,7 @@ import org.robolectric.shadows.ShadowLooper
 import java.io.File
 import java.io.FileOutputStream
 
-private const val FILM = "Nine Winters North"
+private const val FILM = "The Long Quiet"
 
 // The film's poster, whose color the band takes, and the app's own pictures, told apart from a server's by no server.
 private const val NINE_WINTERS_POSTER = "p-nine-winters.webp"
@@ -87,11 +87,10 @@ private fun AndroidComposeTestRule<*, *>.isCut(words: String): Boolean {
     return layout.hasVisualOverflow || layout.isLineEllipsized(layout.lineCount - 1)
 }
 
-// Nine Winters North's place, 51% of the way, in the test film.
+// Where the film has played on to before each test's keys, 51% of the way through the test film.
 private const val PLACE_MS = 45_900L
 
-// The player with the remote. Nine Winters North, resumed from Home's Continue watching (a title's page offers Play
-// from the start in the first release), plays the debug build's test film;
+// The player with the remote. The Long Quiet, played from the start by Home's Play, plays the debug build's test film;
 // the Player library stands behind its interface, as a player that plays at once.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -135,20 +134,24 @@ class PlayerTest {
         .config
         .getOrNull(PageColor)
 
+    // Home's Play plays the lead from its start; the film then plays on to `PLACE_MS`.
     private fun playTheFilm() {
-        compose.press(KEYCODE_DPAD_DOWN)
-        compose.assertFocused("Nine Winters North")
+        compose.assertFocused("Play")
         compose.press(KEYCODE_DPAD_CENTER)
+        compose.runOnUiThread { player.position = PLACE_MS }
+        compose.mainClock.advanceTimeBy(POSITION_MS)
+        compose.waitForIdle()
     }
 
-    // Once the film has opened, the bar says where it resumed.
+    // Played from Home, the film starts at its start, with no resumed bar, and plays.
     @Test
-    fun resumeStartsAtThePlaceAndSaysSo() {
-        playTheFilm()
+    fun playStartsAtTheStart() {
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitForIdle()
 
-        assertEquals(PLACE_MS, player.media?.startPositionMs)
+        assertEquals(0L, player.media?.startPositionMs)
         assertTrue(player.state.isPlaying)
-        compose.onNode(hasText("Resumed at 0:45")).assertIsDisplayed()
+        compose.onNode(hasText("Resumed at", substring = true)).assertDoesNotExist()
         // Nothing has focus that shows: every key acts directly.
         assertEquals(FILM, compose.focusedName())
     }
@@ -415,7 +418,7 @@ class PlayerTest {
         assertEquals(FILM, compose.focusedName())
 
         compose.press(KEYCODE_BACK)
-        compose.assertFocused("Nine Winters North")
+        compose.assertFocused("Play")
         assertTrue(player.released)
     }
 
@@ -439,7 +442,7 @@ class PlayerTest {
         assertFalse(player.released)
 
         compose.press(KEYCODE_BACK)
-        compose.assertFocused("Nine Winters North")
+        compose.assertFocused("Play")
         assertTrue(player.released)
     }
 
@@ -551,7 +554,7 @@ class PlayerTest {
 
         compose.press(KEYCODE_BACK)
 
-        compose.assertFocused("Nine Winters North")
+        compose.assertFocused("Play")
         assertTrue(player.released)
     }
 
@@ -600,7 +603,7 @@ class PlayerTest {
         assertEquals("Back to details", compose.focusedName())
         compose.press(KEYCODE_DPAD_CENTER)
 
-        compose.assertFocused("Nine Winters North")
+        compose.assertFocused("Play")
         assertTrue(player.released)
     }
 
@@ -611,7 +614,7 @@ class PlayerTest {
         compose.runOnUiThread { player.end() }
         compose.waitForIdle()
 
-        compose.assertFocused("Nine Winters North")
+        compose.assertFocused("Play")
         assertTrue(player.released)
     }
 

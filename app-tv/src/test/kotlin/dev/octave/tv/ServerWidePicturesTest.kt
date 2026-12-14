@@ -30,10 +30,11 @@ import org.robolectric.annotation.GraphicsMode
 import kotlin.math.round
 
 private const val FILM_ID = "5eb97db7-0e14-4f7e-a883-38f7173f875f"
-private const val POSTER = "/api/stream/v1/pictures/$FILM_ID/q8bVb0d2mJx4Lk1nT7pZcA3sR9yE6uWf0hG2jK5oN1M"
+// A poster path of these tests' own: decoded posters are kept between tests, and another test draws the contract's
+// example poster in another colour.
+private const val POSTER = "/api/stream/v1/pictures/$FILM_ID/widepicturestestposterxxxxxxxxxxxxxxxxxxxxx"
 private const val WIDE = "/api/stream/v1/pictures/$FILM_ID/wide/M1No5Kj2Gh0fWu6Ey9Rs3AcZp7Tn1kL4xJm2d0bVb8q"
 private const val NOT_FOUND = """{"action":"reload","reason":"title-not-found","service":"jellyscale"}"""
-private const val NOTHING_TO_CONTINUE = """{"entries":[],"next":null}"""
 
 // Colors no screen draws, so finding one means that picture is shown.
 private val WIDE_COLOR = Color(0xFF12C04A)
@@ -55,7 +56,6 @@ private fun server(wide: String) = ServerCall { path, _ ->
     when (path) {
         "/api/v1/films" -> ServerAnswer.Answer(200, """{"films":[${film(wide)}],"next":null}""")
         "/api/v1/shows" -> ServerAnswer.Answer(200, """{"next":null,"shows":[]}""")
-        "/api/v1/continue-watching" -> ServerAnswer.Answer(200, NOTHING_TO_CONTINUE)
         "/api/v1/titles/$FILM_ID" -> ServerAnswer.Answer(200, filmDetails(wide))
         else -> ServerAnswer.Answer(404, NOT_FOUND)
     }
@@ -103,7 +103,7 @@ class ServerWidePicturesTest {
     // A wide picture the server offers fills the film page's stage; the poster never stands in its place.
     @Test
     fun aServersWidePictureFillsThePage() {
-        compose.waitForFocus("The Quiet Coast")
+        compose.waitForFocus("Play")
         compose.openFilms()
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitForPagePlay()
@@ -125,7 +125,7 @@ class FailedWidePictureTest {
     // A wide picture that can't be fetched leaves the poster form: the poster whole at the stage's right.
     @Test
     fun aWidePictureThatFailsToLoadShowsThePosterForm() {
-        compose.waitForFocus("The Quiet Coast")
+        compose.waitForFocus("Play")
         compose.openFilms()
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitForPagePlay()

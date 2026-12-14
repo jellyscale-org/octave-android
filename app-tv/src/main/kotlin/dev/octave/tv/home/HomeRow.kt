@@ -44,6 +44,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.scrollBy
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
@@ -83,8 +84,6 @@ internal fun LazyItemScope.HomeRow(
     modifier: Modifier = Modifier,
     // Where the heading sits in the row's room.
     headingPlace: Modifier = Modifier,
-    // Under the lead, Continue watching counts the titles after the lead's: "5 more".
-    countsMore: Boolean = false,
     // Which card draws the ring while the page glides between rows.
     ring: RowRing? = null,
 ) {
@@ -119,7 +118,7 @@ internal fun LazyItemScope.HomeRow(
     val wordsHeight = largeWordsHeight(heading, listHeight, place.above)
     RestAtPlaceWhenRelaidOut(state, layout)
     Column(modifier.fillMaxWidth().onFocusChanged { if (it.hasFocus) onFocus() }) {
-        RowHeading(state, heading, layout, countsMore, headingPlace)
+        RowHeading(state, heading, layout, headingPlace)
         // The follower scrolls the row, not Compose's own bring-into-view.
         CompositionLocalProvider(LocalBringIntoViewSpec provides NoChasing) {
             LazyRow(
@@ -222,26 +221,24 @@ private fun RestAtPlaceWhenRelaidOut(state: RowState, layout: CardLayout) {
     }
 }
 
-// What the row holds, how many, and its order. At large text the focused row's count gives the focused card's
-// place, and a row below gives none.
+// A row's heading: 28 SemiBold, in the secondary tone.
+internal val ROW_HEADING = OctaveType.body.copy(fontWeight = FontWeight.SemiBold)
+
+// What the row holds. At large text the focused row also gives the focused card's place, and a row below gives none.
 @Composable
-private fun RowHeading(state: RowState, heading: String, layout: CardLayout, countsMore: Boolean, place: Modifier) {
-    val count = state.row.cards.size
-    val counted = when (layout) {
-        CardLayout.Card if countsMore -> sharedWords(SharedR.string.home_more_count, "count" to count)
-        CardLayout.Card -> count.toString()
-        CardLayout.Large ->
-            sharedWords(SharedR.string.home_card_position, "position" to state.place + 1, "count" to count)
-        CardLayout.Peeking -> null
-    }
+private fun RowHeading(state: RowState, heading: String, layout: CardLayout, place: Modifier) {
+    val position = sharedWords(
+        SharedR.string.home_card_position,
+        "position" to state.place + 1,
+        "count" to state.row.cards.size,
+    ).takeIf { layout == CardLayout.Large }
     Row(
         place.padding(start = CONTENT_START.tvDp, end = Tokens.sysSpaceInsetX.tvDp),
         horizontalArrangement = Arrangement.spacedBy(Tokens.sysSpaceM.tvDp),
     ) {
         val secondary = OctaveColors.textSecondary
-        OctaveText(heading, OctaveType.subheading, Modifier.alignByBaseline().semantics { heading() })
-        counted?.let { OctaveText(it, OctaveType.meta, Modifier.alignByBaseline(), secondary) }
-        state.row.order?.let { OctaveText(stringResource(it), OctaveType.meta, Modifier.alignByBaseline(), secondary) }
+        OctaveText(heading, ROW_HEADING, Modifier.alignByBaseline().semantics { heading() }, secondary)
+        position?.let { OctaveText(it, OctaveType.meta, Modifier.alignByBaseline(), secondary) }
     }
 }
 
@@ -252,7 +249,7 @@ private fun largeWordsHeight(heading: String, listHeight: Dp, topRoom: Dp): Dp {
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
     val headingHeight = remember(heading, density) {
-        with(density) { measurer.measure(heading, OctaveType.subheading).size.height.toDp() }
+        with(density) { measurer.measure(heading, ROW_HEADING).size.height.toDp() }
     }
     val room = listHeight - headingHeight - topRoom - Tokens.sysSpaceInsetY.tvDp
     return max(room, Tokens.sysSpaceS.tvDp)

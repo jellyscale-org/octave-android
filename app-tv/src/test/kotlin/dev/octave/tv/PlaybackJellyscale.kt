@@ -83,8 +83,8 @@ internal class PlaybackJellyscale : Dispatcher() {
     // A title's answer as the test rewrites it; null answers as the contract's example does.
     @Volatile var titles: ((String) -> String)? = null
 
-    // What Continue watching holds. Empty, so Home opens on Recently added where the tests start.
-    @Volatile var continues = """{"entries":[],"next":null}"""
+    // The films list's answer, in place of the contract's example.
+    @Volatile var films: String? = null
 
     private val examples by lazy { ContractExamples(File("../spec/contract/contract.json").readText()) }
     private val credentials = AtomicInteger()
@@ -141,9 +141,8 @@ internal class PlaybackJellyscale : Dispatcher() {
             """"titleId":"$titleId","versionId":"7d2a4f10-5c3e-4b9a-8f61-0e2d3c4b5a69"$picked}"""
     }
 
-    // With nothing to continue, Home opens on Recently added, where these tests start.
     private fun catalog(path: String, query: Map<String, String>): MockResponse {
-        if (path == "/api/v1/continue-watching") return answer(200, continues)
+        films?.takeIf { path == "/api/v1/films" }?.let { return answer(200, it) }
         return when (val example = examples.get(path, query)) {
             is ServerAnswer.Answer -> {
                 val rewrite = titles?.takeIf { path.startsWith("/api/v1/titles/") }

@@ -34,11 +34,11 @@ class HomeTypeCardTest {
     @Before
     fun open() = compose.openWithRemote(compose.activityRule.scenario)
 
-    // A Continue watching card keeps its ring and its words when focused; the mark it once carried over its picture is
-    // gone for good, and only the ring and the lift show its focus.
+    // A focused card keeps its ring and its words; no mark over its picture shows its focus, only the ring and the
+    // lift.
     @Test
-    fun aFocusedContinueWatchingCardKeepsItsRingAndItsWords() {
-        compose.waitForFocus("Resume")
+    fun aFocusedCardKeepsItsRingAndItsWords() {
+        compose.waitForFocus("Play")
         compose.press(KEYCODE_DPAD_DOWN)
         compose.waitForFocus("The Quiet Coast, 1961")
 
@@ -48,7 +48,7 @@ class HomeTypeCardTest {
     // Home's Recently added row holds a show with no picture, which draws a type card.
     @Test
     fun aFocusedCardWithNoPictureShowsItsName() {
-        compose.waitForFocus("Resume")
+        compose.waitForFocus("Play")
         compose.press(KEYCODE_DPAD_DOWN)
         compose.waitForFocus("The Quiet Coast, 1961")
         compose.press(KEYCODE_DPAD_RIGHT)

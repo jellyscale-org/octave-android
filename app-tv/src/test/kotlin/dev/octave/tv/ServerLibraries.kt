@@ -29,12 +29,7 @@ private val examples by lazy { ContractExamples(File("../spec/contract/contract.
 private const val UNAVAILABLE = """{"action":"retry","reason":"unavailable","service":"jellyscale"}"""
 private const val NOT_FOUND = """{"action":"reload","reason":"title-not-found","service":"jellyscale"}"""
 
-private const val NOTHING_TO_CONTINUE = """{"entries":[],"next":null}"""
-
-// With nothing to continue, Home opens on Recently added, where these tests start.
-private fun libraryOf(server: ServerCall): Library = CatalogLibrary(Catalog { path, query ->
-    if (path == "/api/v1/continue-watching") ServerAnswer.Answer(200, NOTHING_TO_CONTINUE) else server.get(path, query)
-})
+private fun libraryOf(server: ServerCall): Library = CatalogLibrary(Catalog(server))
 
 private fun isTitle(path: String) = path.startsWith("/api/v1/titles/")
 
@@ -59,7 +54,7 @@ private fun withNamedSeasons(body: String): String {
     return title.toString()
 }
 
-// The contract's films and shows, and what the viewer can carry on with, as its examples give them.
+// The contract's films and shows, as its examples give them.
 internal class ExamplesApp : Application(), LibraryOwner {
     override val library: Library = CatalogLibrary(Catalog(examples))
 }
@@ -94,15 +89,9 @@ internal class RefusesShowsApp : Application(), LibraryOwner {
 
 private const val EMPTY_FILMS = """{"films":[],"next":null}"""
 private const val EMPTY_SHOWS = """{"next":null,"shows":[]}"""
-private const val EMPTY_CONTINUE = """{"entries":[],"next":null}"""
-
 // A server with nothing on it.
 internal val emptyServer = ServerCall { path, _ ->
-    val body = when {
-        path.startsWith("/api/v1/films") -> EMPTY_FILMS
-        path.startsWith("/api/v1/shows") -> EMPTY_SHOWS
-        else -> EMPTY_CONTINUE
-    }
+    val body = if (path.startsWith("/api/v1/shows")) EMPTY_SHOWS else EMPTY_FILMS
     ServerAnswer.Answer(200, body)
 }
 
@@ -250,34 +239,10 @@ internal val HELD_ACCOUNT: ServerAddress =
 // 3 December 2026, 9:00 UTC: the day the held sign-in was approved.
 internal const val HELD_SIGNED_IN_ON = 1_796_298_000_000L
 
-// The server's titles, with nothing to continue.
-internal class NothingToContinueApp : Application(), LibraryOwner {
-    override val library = libraryOf(examples)
-}
 
 
-private const val CONTINUE_WATCHING = "/api/v1/continue-watching"
-internal class ContinueWatchingFailsApp : Application(), LibraryOwner {
-    @Volatile var answering = false
-
-    override val library: Library = CatalogLibrary(Catalog { path, query ->
-        if (path != CONTINUE_WATCHING || answering) examples.get(path, query) else ServerAnswer.Answer(503, UNAVAILABLE)
-    })
-}
-
-// One title to continue, so Home's lead leads a row of posters, as the state boards draw it.
-private val ONE_TO_CONTINUE by lazy {
-    val answer = examples.get(CONTINUE_WATCHING, emptyMap()) as ServerAnswer.Answer
-    val entries = JSONObject(answer.body).getJSONArray("entries")
-    JSONObject()
-        .put("entries", JSONArray().put(entries.get(0)))
-        .put("next", JSONObject.NULL)
-        .toString()
-}
-
-// The lists' answers wait until the test lets them through, so that a test can see what a list shows meanwhile. Home
-// has one title to continue, so its lead leads a row of posters, as the state boards draw it; a title's own page
-// answers at once.
+// The lists' answers wait until the test lets them through, so that a test can see what a list shows meanwhile. Home's
+// lead, the newest film, leads a row of posters, as the state boards draw it; a title's own page answers at once.
 internal class SlowLeadListsApp : Application(), LibraryOwner {
     // Counted down once a list's request has reached the server.
     val listsAsked = CountDownLatch(1)
@@ -288,12 +253,11 @@ internal class SlowLeadListsApp : Application(), LibraryOwner {
         if (isTitle(path)) return@Catalog examples.get(path, query)
         listsAsked.countDown()
         answerLists.await(LIST_WAIT_SECONDS, TimeUnit.SECONDS)
-        if (path == CONTINUE_WATCHING) ServerAnswer.Answer(200, ONE_TO_CONTINUE) else examples.get(path, query)
+        examples.get(path, query)
     })
 }
 
-// Home as the sample draws it, answered after the test lets it through: a lead with an episode line and a note, and
-// the rows under it.
+// Home as the sample draws it, answered after the test lets it through: the lead, and Recently added under it.
 internal class SlowSampleApp : Application(), LibraryOwner {
     val listsAsked = CountDownLatch(1)
 

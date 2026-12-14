@@ -405,7 +405,7 @@ class AccountMenuTest {
         app.signInToServer()
         app.signIn.send(SignInState.SignedIn)
 
-        compose.waitForCard("The Quiet Coast")
+        compose.waitForLead("The Quiet Coast")
         assertEquals(1, app.signIns.signedIn.value.size)
         assertTrue(before !== app.signIns.signedIn.value.single())
         assertTrue(app.jellyscale.signOuts.isNotEmpty())

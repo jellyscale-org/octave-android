@@ -19,7 +19,7 @@ import kotlin.math.abs
 
 // The rail's tabs from the top, and where Right enters each screen: the place the viewer left there.
 enum class Destination(val lands: String) {
-    Home("Resume"),
+    Home("Play"),
     Films("The Cartographer’s Daughter"),
     Shows("Fieldwork"),
 }
@@ -83,7 +83,7 @@ class TabSwitchTest(private val from: Destination, private val to: Destination) 
         compose.assertFocused(from.lands)
     }
 
-    // The app opens on Home, with focus on Resume. Each grid is left a card or two along; it ends on Home's button.
+    // The app opens on Home, with focus on Play. Each grid is left a card or two along; it ends on Home's button.
     private fun leaveBothGridsAwayFromTheirStart() {
         compose.press(KEYCODE_BACK)
         moveAlongTabs(Destination.Home, Destination.Films)

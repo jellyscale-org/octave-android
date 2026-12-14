@@ -118,13 +118,7 @@ private fun SeasonOpens(state: ShowPageState) {
 private fun ShowPlayButton(state: ShowPageState) {
     val page = state.page
     val facts = page.episode(state.first)
-    val action = sharedWords(SharedR.string.action_play_episode_number, "episode" to facts.number.toString())
-    val which = sharedWords(
-        SharedR.string.format_season_episode,
-        "season" to page.seasons[state.first.season].number.toString(),
-        "episode" to facts.number.toString(),
-    )
-    val line = facts.minutes?.let { factPair(which, runningTime(it)) } ?: which
+    val (action, line) = playEpisodeWords(page.seasons[state.first.season].number, facts.number, facts.minutes)
     PlayButton(
         action,
         line,
@@ -135,6 +129,18 @@ private fun ShowPlayButton(state: ShowPageState) {
         onFocused = { state.focused(ShowSpot.Play) },
         onClick = state::playFirst,
     )
+}
+
+// A show's Play: "Play episode 1", and under it "Season 1, episode 1 · 51 min", the running time where reported.
+@Composable
+internal fun playEpisodeWords(season: Int, number: Int, minutes: Int?): Pair<String, String> {
+    val action = sharedWords(SharedR.string.action_play_episode_number, "episode" to number.toString())
+    val which = sharedWords(
+        SharedR.string.format_season_episode,
+        "season" to season.toString(),
+        "episode" to number.toString(),
+    )
+    return action to (minutes?.let { factPair(which, runningTime(it)) } ?: which)
 }
 
 // The fact line: kind, year, then seasons, each only where reported, "Show · 2023 · 3 seasons". The server gives no

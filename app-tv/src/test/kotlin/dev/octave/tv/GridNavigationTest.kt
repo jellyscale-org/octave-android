@@ -379,7 +379,7 @@ class GridNavigationTest {
         compose.press(KEYCODE_DPAD_UP)
         compose.press(KEYCODE_DPAD_CENTER)
         compose.press(KEYCODE_DPAD_RIGHT)
-        compose.assertFocused("Resume")
+        compose.assertFocused("Play")
 
         compose.press(KEYCODE_DPAD_LEFT)
         compose.press(KEYCODE_DPAD_DOWN)

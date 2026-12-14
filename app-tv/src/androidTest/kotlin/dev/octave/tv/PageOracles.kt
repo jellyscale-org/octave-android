@@ -6,11 +6,11 @@ import android.view.KeyEvent
 // of the pages the gate opens: it shares nothing with the app. Sizes are in dp.
 internal const val PAGE_BUTTON_HEIGHT = 36
 
-// Resume or Play, the play button: 96 px tall with one block of words.
+// Play, the play button: 96 px tall with one block of words.
 internal const val PLAY_BUTTON_HEIGHT = 48
 
-// Home's Details, a see-through capsule a control tall.
-internal const val DETAILS_HEIGHT = 36
+// A round icon button, Home's Details and a page's More: 72 px across.
+internal const val ROUND_BUTTON_SIZE = 36
 
 internal sealed interface PageOracle {
     val expected: Expected

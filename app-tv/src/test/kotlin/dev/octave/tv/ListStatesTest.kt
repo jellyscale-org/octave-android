@@ -32,19 +32,20 @@ private const val PATIENCE_MS = 500L
 private const val PATIENCE_FRAMES = 32
 private const val A_FRAME_EITHER_WAY = 1
 
-// Home's first title, which is the lead's and the first poster's.
+// Home's lead, the newest film, and Recently added's first poster after it.
 private const val LEAD = "The Quiet Coast"
+private const val FIRST_POSTER = "The Harbour"
 
-// The sample's lead: an episode with a note, whose placeholders must reserve both.
-private const val SAMPLE_LEAD = "Saltmarsh Radio"
+// The sample's lead.
+private const val SAMPLE_LEAD = "The Long Quiet"
 
 // Where the rail leaves the content, and the first row's heading's width, in the pixels a screen's bounds are read in:
 // 120 and 220 canvas pixels.
 private const val SAFE_EDGE = 120f
 private const val HEADING_WIDTH = 220f
 
-// The words' column on Home's lead, where its title is drawn: inside the safe area's edge and clear of the picture.
-private val LEAD_WORDS = Rect(96f, 200f, 860f, 1000f)
+// The words' column on Home's lead, where its title is drawn: inside the safe area's edge, from above its top.
+private val LEAD_WORDS = Rect(96f, 100f, 860f, 1000f)
 
 // How far a title's ink starts above its cap line, at the default text size: the tallest ascender.
 private const val INK_ABOVE_CAP = 12f
@@ -102,6 +103,7 @@ private fun AndroidComposeTestRule<*, *>.block(tag: String): Rect =
         .first()
         .boundsInRoot
 
+// Films' grid is drawn: its first poster, the film that leads Home.
 private fun AndroidComposeTestRule<*, *>.cards() =
     onAllNodes(control(LEAD)).fetchSemanticsNodes().isNotEmpty()
 
@@ -172,7 +174,7 @@ class HomeLoadingTest {
         compose.answerTheLists()
         assertTrue(compose.drawsUntil { compose.hasWords(LEAD) })
 
-        assertStandsWhereItWas(stood, compose.card(LEAD).fetchSemanticsNode().boundsInRoot, "the first poster")
+        assertStandsWhereItWas(stood, compose.card(FIRST_POSTER).fetchSemanticsNode().boundsInRoot, "the first poster")
     }
 
     // The first row's heading stands where the row's own will, clear of the rail, as wide as the boards draw it.
@@ -196,15 +198,14 @@ class HomeLoadingTest {
         assertTrue(compose.drawsUntil { compose.hasWords(LEAD) })
 
         // Within a few pixels: the row's heading and its count share a baseline, which a block cannot reproduce.
-        val arrived = compose.card(LEAD).fetchSemanticsNode().boundsInRoot
+        val arrived = compose.card(FIRST_POSTER).fetchSemanticsNode().boundsInRoot
         assertEquals("its left", stood.left, arrived.left, 0.5f)
         assertEquals("its top", stood.top, arrived.top, 6f)
         assertEquals("its width", stood.width, arrived.width, 0.5f)
     }
 }
 
-// Home's lead while it loads: a title, its facts, an episode line, its note and its buttons, standing where a lead
-// that draws all of them stands. The sample's lead draws them all.
+// Home's lead while it loads: a title, its facts and its buttons, standing where the lead draws them.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P, application = SlowSampleApp::class)
@@ -222,8 +223,8 @@ class LeadLoadingTest {
         compose.activityRule.scenario.recreate()
     }
 
-    // The lead's title lands where its block stood: the episode line and the note under it keep their room, so the
-    // title is not left short of them. Its ink starts at the tallest ascender, a few pixels above the block's cap line.
+    // The lead's title lands where its block stood. Its ink starts at the tallest ascender, a few pixels above the
+    // block's cap line.
     @Test
     fun theLeadTitleLandsWhereItsBlockStood() {
         compose.mainClock.advanceTimeBy(PATIENCE_MS + 200)

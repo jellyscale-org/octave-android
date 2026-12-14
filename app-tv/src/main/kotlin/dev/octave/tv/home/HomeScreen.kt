@@ -15,6 +15,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -24,16 +26,19 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.LocalPinnableContainer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import dev.octave.tv.NoChasing
 import dev.octave.tv.player.PlayAsk
+import dev.octave.tv.title.STAGE_WORDS_UNPLACED
 import dev.octave.tv.title.TitleColored
 import dev.octave.tv.title.TitleSubject
+import dev.octave.tv.title.stage.OnStage
+import dev.octave.tv.title.stage.StageMarks
 import dev.octave.tv.ui.theme.OctaveTokens
-import dev.octave.tv.ui.theme.OctaveType
 import dev.octave.tv.ui.theme.capLineBelow
 import dev.octave.tv.ui.theme.isLargeText
 import dev.octave.tv.ui.theme.isReducedMotion
@@ -86,23 +91,22 @@ private fun ShrinkPicturesToFit(list: LazyListState, row: RowState, isFocusedRow
     }
 }
 
-// Home: the lead under its band, then the rows. The screen takes the lead's color.
+// Home: the lead on its picture, then the rows. The screen takes the lead's color.
 @Composable
 internal fun HomeScreen(
     home: HomeState,
     onOpen: (id: String, name: String) -> Unit,
     onPlay: (PlayAsk) -> Unit,
-    onRetry: () -> Unit = {},
     // Whether Home takes focus as it is drawn.
     takesFocus: () -> Boolean = { true },
 ) {
     val lead = home.lead
     if (lead == null) {
-        HomePage(home, onOpen, onPlay, onRetry, takesFocus)
+        HomePage(home, onOpen, onPlay, takesFocus)
         return
     }
     key(lead.id) {
-        TitleColored(TitleSubject(lead.title, lead.art)) { HomePage(home, onOpen, onPlay, onRetry, takesFocus) }
+        TitleColored(TitleSubject(lead.title, lead.art)) { HomePage(home, onOpen, onPlay, takesFocus) }
     }
 }
 
@@ -111,7 +115,6 @@ private fun HomePage(
     home: HomeState,
     onOpen: (id: String, name: String) -> Unit,
     onPlay: (PlayAsk) -> Unit,
-    onRetry: () -> Unit,
     takesFocus: () -> Boolean,
 ) {
     val large = isLargeText()
@@ -126,7 +129,7 @@ private fun HomePage(
         )
     }
 
-    // Opening focus: Resume, or with nothing to continue the first row's first card; coming back, the place left.
+    // Opening focus: the lead's Play, or without a lead the first row's first card; coming back, the place left.
     LaunchedEffect(home) { if (takesFocus()) home.focusTopRow() }
     // After a move between rows the page glides to its place, following it there if what is drawn changes height on
     // the way; with reduced motion it jumps. Otherwise, where what is drawn changes height, it is put back there at
@@ -154,9 +157,16 @@ private fun HomePage(
         }
     }
 
+    val marks = remember { StageMarks() }
+    var words by remember { mutableStateOf(STAGE_WORDS_UNPLACED) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        // Every row but the first sits from the top of the safe area.
-        HomeList(home, large, listHeight = maxHeight - Tokens.sysSpaceInsetY.tvDp, onOpen, onPlay, onRetry)
+        home.lead?.let { LeadPicture(it, words, marks) }
+        OnStage(marks) {
+            // Every row but the first sits from the top of the safe area.
+            HomeList(home, large, listHeight = maxHeight - Tokens.sysSpaceInsetY.tvDp, onOpen, onPlay) {
+                words = it
+            }
+        }
     }
 }
 
@@ -169,16 +179,17 @@ private fun HomeList(
     listHeight: Dp,
     onOpen: (id: String, name: String) -> Unit,
     onPlay: (PlayAsk) -> Unit,
-    onRetry: () -> Unit,
+    onWordsPlaced: (Rect) -> Unit,
 ) {
-    // The first row's heading sits a section's gap under the words above it: the lead's foot is `l` below them.
-    val firstGap = if (home.lead != null) sectionGap() - Tokens.sysSpaceL.tvDp else sectionGap()
+    // The first row's heading sits a section's gap under the lead's buttons.
+    val firstGap = sectionGap()
+    val atDefaultSize = LocalDensity.current.fontScale <= 1f
     CompositionLocalProvider(LocalBringIntoViewSpec provides NoChasing) {
         LazyColumn(state = home.list, modifier = Modifier.fillMaxSize()) {
             item {
-                // Right from the rail reaches Resume, drawn or not.
+                // Right from the rail reaches Play, drawn or not.
                 KeepComposed()
-                HomeHead(home, onOpen, onPlay)
+                HomeHead(home, onOpen, onPlay, onWordsPlaced)
             }
             itemsIndexed(home.rows) { rowIndex, rowState ->
                 val first = rowIndex == 0
@@ -186,21 +197,19 @@ private fun HomeList(
                 val isLast = rowIndex == home.rows.lastIndex
                 val size = if (isLast) Modifier.fillParentMaxHeight() else Modifier
                 val apart = if (first) Modifier else Modifier.padding(top = Tokens.sysSpaceM.tvDp)
-                val headingPlace = if (first) Modifier.capLineBelow(firstGap, OctaveType.subheading) else Modifier
-                // A row keeping the ring keeps its captions, and at large text its large cards, until it lets go.
-                val captioned = remember(home) { { rowIndex <= home.topRow || home.ringKept == rowIndex } }
+                val headingPlace = if (first) Modifier.capLineBelow(firstGap, ROW_HEADING) else Modifier
+                // A row keeping the ring keeps its captions, and at large text its large cards, until it lets go. At
+                // the default text size the first row shows its captions under the lead too, as the board draws it;
+                // larger, only its pictures show there, so nothing passes the safe area.
+                val captionedUnderLead = first && atDefaultSize
+                val captioned = remember(home, captionedUnderLead) {
+                    { rowIndex <= home.topRow || home.ringKept == rowIndex || captionedUnderLead }
+                }
                 // Down from the lead goes to the first row even before the page has moved to it.
                 if (first) {
                     KeepComposed()
                 }
                 val measured = Modifier.onSizeChanged { rowState.measured(it.height) }
-                val problem = rowState.row.problem
-                if (problem != null) {
-                    Box(size.then(apart)) {
-                        FailedRow(rowState, problem, onFocus = { home.showRow(rowIndex) }, onRetry, measured, headingPlace)
-                    }
-                    return@itemsIndexed
-                }
                 if (!large) {
                     ShrinkPicturesToFit(home.list, rowState) { home.topRow == rowIndex }
                 }
@@ -216,7 +225,6 @@ private fun HomeList(
                         onPlay = onPlay,
                         modifier = measured,
                         headingPlace = headingPlace,
-                        countsMore = home.lead != null && isContinueWatching(rowState.row),
                         ring = remember(home) { RowRing(home, rowIndex) },
                     )
                 }

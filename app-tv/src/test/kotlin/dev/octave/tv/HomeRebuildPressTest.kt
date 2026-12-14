@@ -33,7 +33,7 @@ class HomeRebuildPressTest(private val fromScale: Float, private val key: Int) {
         compose.openWithRemote(compose.activityRule.scenario)
         compose.press(KEYCODE_DPAD_DOWN)
         repeat(3) { compose.press(KEYCODE_DPAD_RIGHT) }
-        compose.assertFocused("Harbour Lights")
+        compose.assertFocused("Copper Sky")
 
         compose.mainClock.autoAdvance = false
         RuntimeEnvironment.setFontScale(LARGER)

@@ -49,6 +49,7 @@ import dev.octave.tv.home.HomeScreen
 import dev.octave.tv.home.HomeState
 import dev.octave.tv.library.Library
 import dev.octave.tv.library.LibraryLists
+import dev.octave.tv.library.leadWithPlay
 import dev.octave.tv.library.Loaded
 import dev.octave.tv.library.readyValue
 import dev.octave.tv.player.PlayAsk
@@ -160,6 +161,13 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
     // Home and each grid exist once their titles have come, and there are some.
     val home = lists.home.readyValue()?.takeIf { it.isNotEmpty() }?.let { rows ->
         rememberSaveable(rows, saver = HomeState.saver(rows)) { HomeState.of(rows) }
+    }
+    // Home shows at once; its lead's page is asked for meanwhile, for what Play says and plays.
+    home?.lead?.let { lead ->
+        LaunchedEffect(home) {
+            val page = withContext(Dispatchers.IO) { library.title(lead.id) }
+            leadWithPlay(lead, page)?.let { home.leadPlayed = it }
+        }
     }
     val films = lists.films.readyValue()?.takeIf { it.isNotEmpty() }?.let { titles ->
         rememberSaveable(titles, saver = GridState.saver(Collection.Films, titles)) {
@@ -502,7 +510,7 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
                 TitleColored(subject) {
                     when {
                         shownHome != null ->
-                            HomeScreen(shownHome, ::openPage, ::play, lists::loadHome) { takesFocus(Tab.Home) }
+                            HomeScreen(shownHome, ::openPage, ::play) { takesFocus(Tab.Home) }
                         // Focus rests on the rail while Home's rows load, as it does while any list loads.
                         homeLoading -> {
                             LaunchedEffect(tab) { restOnRail() }

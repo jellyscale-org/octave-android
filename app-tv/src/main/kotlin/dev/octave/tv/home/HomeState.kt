@@ -12,7 +12,6 @@ import androidx.compose.ui.focus.FocusRequester
 import dev.octave.tv.sample.SampleCard
 import dev.octave.tv.ui.theme.PICTURE_LIFT
 import dev.octave.tv.sample.SampleRow
-import dev.octave.design.R as SharedR
 
 // One row's place, kept above the LazyColumn: a lazy list forgets the items it is not showing.
 internal class RowState(val row: SampleRow, place: Int = 0, scrolled: Int = 0, scrolledBy: Int = 0) {
@@ -22,16 +21,8 @@ internal class RowState(val row: SampleRow, place: Int = 0, scrolled: Int = 0, s
     // One for each card, so that the place can be asked for before the card just reached is drawn.
     val cards = List(row.cards.size) { FocusRequester() }
 
-    // A row the server couldn't give has one button in its place.
-    val button = FocusRequester()
-
-    val failed: Boolean get() = row.problem != null
-
-    // False if the card, or a failed row's button, is not there to take focus.
-    fun focusPlace(): Boolean {
-        if (failed) return button.requestFocus()
-        return cards[place].requestFocus(FocusDirection.Enter)
-    }
+    // False if the card is not there to take focus.
+    fun focusPlace(): Boolean = cards[place].requestFocus(FocusDirection.Enter)
 
     // How many steps the row's pictures have shrunk since its captions would pass the safe area: pictures give way
     // before words.
@@ -64,14 +55,12 @@ internal class RowRing(private val home: HomeState, private val row: Int) {
 // Where focus is on Home: the lead's buttons, else the index of a row.
 internal const val ON_LEAD = -1
 
-// A new one is Home as it opens: on the lead's Resume, or with nothing to continue on the first row with cards.
-// `lead` is Continue watching's first title, which its row then leaves out. `nothingToContinue` is true where there is
-// no lead and Continue watching didn't fail.
+// A new one is Home as it opens: on the lead's Play, or without a lead on the first row with cards. `lead` is the
+// first row's first title, Recently added's newest, which its row then leaves out.
 internal class HomeState(
     val lead: SampleCard?,
-    val nothingToContinue: Boolean,
     val rows: List<RowState>,
-    topRow: Int = openingRow(lead, rows),
+    topRow: Int = openingRow(lead),
 ) {
     // The lead's buttons, or the row with focus.
     var topRow by mutableIntStateOf(topRow)
@@ -81,7 +70,11 @@ internal class HomeState(
     var rowMoves by mutableIntStateOf(0)
         private set
 
-    val resume = FocusRequester()
+    // The lead's Play.
+    val play = FocusRequester()
+
+    // The lead with what its Play needs from its page, once the page has answered; until then as its card has it.
+    var leadPlayed by mutableStateOf(lead)
     val details = FocusRequester()
 
     // Whether Details was the lead's button last focused, so that Back from the lead's page returns to it.
@@ -108,13 +101,10 @@ internal class HomeState(
     // As focus reaches a row, or the lead's buttons, the page glides to its place, and the ring stays where it was
     // until the ring waiting to be drawn is in sight: see `ringPlaced`. Focus coming back to what keeps the ring takes
     // it at once. With reduced motion the page jumps there in the frame focus moves in, so nothing keeps the ring.
-    // shortcut: a failed row's button draws its own ring, so the ring is not kept moving into or out of one; add the
-    // button to the hand-over if a failed row is seen to lose its ring while the page moves.
     fun showRow(index: Int) {
         if (index == topRow) return
         if (ringKept == index) ringKept = null
-        val failed = rows.getOrNull(topRow)?.failed == true || rows.getOrNull(index)?.failed == true
-        if (ringKept == null && !failed && !reducedMotion) keepRing(topRow)
+        if (ringKept == null && !reducedMotion) keepRing(topRow)
         topRow = index
         rowMoves++
         if (!reducedMotion) return
@@ -201,11 +191,11 @@ internal class HomeState(
             return
         }
         if (topRow == ON_LEAD) {
-            resume.requestFocus()
+            play.requestFocus()
             return
         }
         val row = rows[topRow]
-        if (row.focusPlace() || row.failed) return
+        if (row.focusPlace()) return
         row.scroll.jumpToRest(row.place)
         row.focusPlace()
     }
@@ -218,7 +208,7 @@ internal class HomeState(
         fun of(shown: List<SampleRow>): HomeState {
             val lead = leadOf(shown)
             val rows = rowsUnder(lead, shown).map { RowState(it) }
-            return HomeState(lead, nothingToContinue(lead, shown), rows)
+            return HomeState(lead, rows)
         }
 
         // The place of focus, then each row's place and scroll, for these rows.
@@ -234,7 +224,7 @@ internal class HomeState(
                 val rows = rowsUnder(lead, shown).zip(places) { row, (place, scrolled, scrolledBy) ->
                     RowState(row, place, scrolled, scrolledBy)
                 }
-                HomeState(lead, nothingToContinue(lead, shown), rows, topRow = saved.first())
+                HomeState(lead, rows, topRow = saved.first())
             },
         )
     }
@@ -245,14 +235,9 @@ private fun itemOf(row: Int): Int = if (row == ON_LEAD) 0 else row + 1
 
 private fun firstItem(topRow: Int): Int = if (topRow <= 0) 0 else itemOf(topRow)
 
-internal fun isContinueWatching(row: SampleRow?): Boolean = row?.heading == SharedR.string.heading_continue_watching
+private fun leadOf(rows: List<SampleRow>): SampleCard? = rows.firstOrNull()?.cards?.firstOrNull()
 
-private fun leadOf(rows: List<SampleRow>): SampleCard? {
-    val first = rows.firstOrNull()?.takeIf { isContinueWatching(it) && it.problem == null }
-    return first?.cards?.firstOrNull()
-}
-
-// The rows without the lead's title; Continue watching hides itself while it holds only that.
+// The rows without the lead's title; a row hides itself while it holds only that.
 private fun rowsUnder(lead: SampleCard?, rows: List<SampleRow>): List<SampleRow> {
     if (lead == null) return rows
     val rest = rows.first().cards.drop(1)
@@ -260,10 +245,4 @@ private fun rowsUnder(lead: SampleCard?, rows: List<SampleRow>): List<SampleRow>
     return listOf(rows.first().copy(cards = rest)) + rows.drop(1)
 }
 
-private fun nothingToContinue(lead: SampleCard?, rows: List<SampleRow>): Boolean =
-    lead == null && !isContinueWatching(rows.firstOrNull())
-
-private fun openingRow(lead: SampleCard?, rows: List<RowState>): Int {
-    if (lead != null) return ON_LEAD
-    return rows.indexOfFirst { !it.failed }
-}
+private fun openingRow(lead: SampleCard?): Int = if (lead != null) ON_LEAD else 0

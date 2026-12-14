@@ -77,7 +77,6 @@ class ServerPlaybackTest {
         ServerPlaying.device = { DeviceStatement(delivery = listOf("file")) }
         app.signInToServer()
         compose.openAsTheAccount()
-        compose.waitForCard("The Quiet Coast")
     }
 
     @After
@@ -674,7 +673,7 @@ class ServerPlaybackTest {
     }
 
     private fun openTheFilm() {
-        compose.press(KEYCODE_DPAD_CENTER)
+        compose.openTheLead()
         compose.waitForPagePlay()
     }
 

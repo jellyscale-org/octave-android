@@ -1,24 +1,16 @@
 package dev.octave.tv.home
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import dev.octave.tv.CONTENT_START
 import dev.octave.tv.CaptionBlocks
@@ -28,102 +20,108 @@ import dev.octave.tv.LOADING_TITLE_TAG
 import dev.octave.tv.PictureBlock
 import dev.octave.tv.Placeholders
 import dev.octave.tv.WordsBlock
-import dev.octave.tv.grid.canvasOf
-import dev.octave.tv.title.STAGE_WORDS_WIDTH
-import dev.octave.tv.title.endingAt
+import dev.octave.tv.title.TITLE_TO_FACTS
 import dev.octave.tv.title.playButtonHeight
 import dev.octave.tv.ui.theme.OctaveType
 import dev.octave.tv.ui.theme.isLargeText
 import dev.octave.tv.ui.theme.tvDp
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.remember
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import dev.octave.tv.title.rememberStageTitle
+import dev.octave.tv.ui.theme.capHeightCanvas
+import kotlin.math.ceil
+import kotlin.math.roundToInt
 import dev.octave.design.OctaveTokensTvDark as Tokens
 
-// The lead's blocks, in canvas pixels: as wide as the boards draw its title, its facts and its episode line, its Play
-// pill and its Details, and as tall as the lead's rows of words sit.
+// The lead's blocks, in canvas pixels: as wide as the boards draw its title, its facts and its Play.
 private const val TITLE_BLOCK_WIDTH = 760
-private const val FACTS_BLOCK_WIDTH = 208
-private const val EPISODE_BLOCK_WIDTH = 560
-private const val NOTE_BLOCK_WIDTH = 700
-private const val PILL_BLOCK_WIDTH = 420
+private const val FACTS_BLOCK_WIDTH = 200
+private const val PILL_BLOCK_WIDTH = 448
 
-// The first row's heading, as the boards draw it under the lead: 220 px from the safe area's edge.
+// A title short enough for one line, and a line's sample words, for measuring the lines the lead's words will take.
+private const val ONE_LINE_TITLE = "Title"
+private const val LINE_SAMPLE = "Hg"
+
+// The first row's heading, as the boards draw it under the lead.
 private const val HEADING_BLOCK_WIDTH = 220
 
 // How many posters a row's placeholders draw: as many as the screen shows before the edge cuts the row.
 private const val ROW_BLOCKS = 8
 
-// The note's lines the lead draws at the default text size, which the placeholders reserve: from 130% the note shows
-// whole, and no placeholder can know how many lines a title's note takes.
-// shortcut: a lead with no note or episode line lands its title lower than its placeholders drew it, and one with a
-// longer note higher; the lead's foot, and so the row under it, is the same either way.
-private const val NOTE_LINES = 2
-
-// Home before its rows come: the band, the lead's words and buttons where the lead draws them, then the first row's
-// heading and its posters, so that nothing moves when the rows arrive.
-// shortcut: the lead's stage and a row of posters are the shapes the first release draws, with a title leading them;
-// a Home with nothing to continue puts its message where the lead goes, and Continue watching draws wide cards, so
-// those two Homes still move when their rows arrive, until the first release's lead lands.
+// Home before its rows come: the lead's words and buttons where the lead draws them, then the first row's heading and
+// its posters, so that nothing moves when the rows arrive.
 @Composable
 internal fun HomeLoading(loading: Boolean) {
     Placeholders(loading, Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxWidth().height(bandHeight().tvDp))
         LeadBlocks()
         RowBlocks()
     }
 }
 
-// The lead's title, facts, episode line, note, Play and Details, at the foot of the stage they will take, so the first
-// row's heading stands where it will. The stage is as tall as the lead's own rule makes it: the least by design, or
-// the words it holds with a foot either side.
+// The lead's title, facts, Play and Details, each line in the box its words will take.
 @Composable
 private fun LeadBlocks() {
-    val gaps = leadGaps()
-    val least = leadStageLeast()
-    val foot = Tokens.sysSpaceL
-    val words = leadPlace(least, STAGE_WORDS_WIDTH).words
-    var stack by remember { mutableIntStateOf(0) }
-    val height = maxOf(least, stack + 2 * foot)
-    val density = LocalDensity.current
-    val scale = density.fontScale
+    val scale = LocalDensity.current.fontScale
     val control = (if (isLargeText()) Tokens.sysLargeTextControl else Tokens.sysSizeControl).tvDp
-    Box(Modifier.fillMaxWidth().height(height.tvDp)) {
-        Column(
-            Modifier
-                .endingAt(height - foot)
-                .padding(start = CONTENT_START.tvDp)
-                .widthIn(max = words.tvDp)
-                .onSizeChanged { stack = with(density) { canvasOf(it.height) } },
+    val title = rememberStageTitle(ONE_LINE_TITLE, grows = isLargeText()).style
+    Column(Modifier.padding(start = CONTENT_START.tvDp, top = leadTop().tvDp)) {
+        LineBlock(title, TITLE_BLOCK_WIDTH.tvDp, tight = true, tag = LOADING_TITLE_TAG)
+        LineBlock(OctaveType.meta, FACTS_BLOCK_WIDTH.tvDp, tight = false, Modifier.padding(top = TITLE_TO_FACTS.tvDp))
+        Row(
+            Modifier.padding(top = FACTS_TO_BUTTONS.tvDp),
+            horizontalArrangement = Arrangement.spacedBy(Tokens.sysSpaceGutter.tvDp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            WordsBlock(OctaveType.display, TITLE_BLOCK_WIDTH.tvDp, tag = LOADING_TITLE_TAG)
-            WordsBlock(OctaveType.meta, FACTS_BLOCK_WIDTH.tvDp, gap = gaps.title)
-            WordsBlock(OctaveType.body, EPISODE_BLOCK_WIDTH.tvDp, gap = gaps.lines)
-            WordsBlock(OctaveType.body, NOTE_BLOCK_WIDTH.tvDp, gap = gaps.lines, lines = NOTE_LINES)
-            Row(
-                Modifier.padding(top = gaps.actions),
-                horizontalArrangement = Arrangement.spacedBy(Tokens.sysSpaceL.tvDp),
-            ) {
-                PictureBlock(
-                    PILL_BLOCK_WIDTH.tvDp,
-                    playButtonHeight(scale).tvDp,
-                    shape = RoundedCornerShape(percent = 50),
-                    tag = LOADING_CONTROL_TAG,
-                )
-                PictureBlock(control, control, shape = CircleShape, tag = LOADING_CONTROL_TAG)
-            }
+            PictureBlock(
+                PILL_BLOCK_WIDTH.tvDp,
+                playButtonHeight(scale).tvDp,
+                shape = RoundedCornerShape(percent = 50),
+                tag = LOADING_CONTROL_TAG,
+            )
+            PictureBlock(control, control, shape = CircleShape, tag = LOADING_CONTROL_TAG)
         }
     }
 }
 
+// A line of words still to come, in the box the line will take: its block where the words' ink will stand, from
+// their cap line to their baseline. `tight` is a title's line, its box held to its line height and the words centered
+// in it, as `TightText` sets them.
+@Composable
+private fun LineBlock(style: TextStyle, width: Dp, tight: Boolean, modifier: Modifier = Modifier, tag: String? = null) {
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val (box, capTop) = remember(style, tight, density) {
+        val line = measurer.measure(LINE_SAMPLE, style)
+        val lineBox = ceil(with(density) { style.fontSize.toPx() } * style.lineHeight.value).toInt()
+        val height = if (tight) minOf(line.size.height, lineBox) else line.size.height
+        val inkTop = (height - line.size.height) / 2 + line.firstBaseline.roundToInt() -
+            density.capHeightCanvas(style) * with(density) { 1.tvDp.toPx() }
+        height to inkTop.roundToInt()
+    }
+    Box(modifier.height(with(density) { box.toDp() })) {
+        // A line held tighter than its words can have its cap line above the box's top.
+        WordsBlock(style, width, modifier = Modifier.offset { IntOffset(0, capTop) }, tag = tag)
+    }
+}
+
 // The first row's heading and its posters, cut at the screen's edge as the row's cards will be, in the layout the row
-// takes while the lead has focus: a card with its captions, and the pictures alone from 130% text. Its heading sits a
-// section's gap under the lead's words, less the `l` they already end above the stage's foot.
+// takes while the lead has focus: a card with its captions at the default text size, and the pictures alone larger.
+// Its heading sits a section's gap under the lead's buttons.
 @Composable
 private fun RowBlocks() {
     val place = rowPlace(wide = false, if (isLargeText()) CardLayout.Peeking else CardLayout.Card)
+    val captioned = place.captioned && LocalDensity.current.fontScale <= 1f
     Column(Modifier.fillMaxWidth()) {
         WordsBlock(
-            OctaveType.subheading,
+            ROW_HEADING,
             HEADING_BLOCK_WIDTH.tvDp,
-            gap = sectionGap() - Tokens.sysSpaceL.tvDp,
+            gap = sectionGap(),
             modifier = Modifier.padding(start = CONTENT_START.tvDp),
             tag = LOADING_HEADING_TAG,
         )
@@ -134,10 +132,9 @@ private fun RowBlocks() {
             repeat(ROW_BLOCKS) {
                 Column {
                     PictureBlock(place.picture, pictureHeight(place.picture, wide = false))
-                    if (place.captioned) CaptionBlocks()
+                    if (captioned) CaptionBlocks()
                 }
             }
         }
     }
 }
-

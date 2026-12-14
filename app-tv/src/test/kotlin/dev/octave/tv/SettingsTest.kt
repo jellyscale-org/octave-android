@@ -181,7 +181,7 @@ class SettingsTest {
         repeat(2) { compose.press(KEYCODE_BACK) }
         compose.press(KEYCODE_DPAD_RIGHT)
 
-        // Films, Nine Winters North, Resume.
+        // Films, Nine Winters North, Play.
         compose.openNineWintersNorth()
         compose.press(KEYCODE_DPAD_CENTER)
         val start = players.last().position
@@ -210,7 +210,7 @@ class SettingsTest {
         compose.onNode(hasText("Settings")).assertDoesNotExist()
 
         compose.press(KEYCODE_DPAD_RIGHT)
-        assertTrue(compose.focusedName(), compose.focusedName().startsWith("Resume"))
+        assertTrue(compose.focusedName(), compose.focusedName().startsWith("Play, "))
     }
 
     // Leaving a licence's text, focus stays in Settings in the same step, before the list it returns to is drawn.

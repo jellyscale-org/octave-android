@@ -6,7 +6,6 @@ import dev.octave.catalog.CatalogOrder
 import dev.octave.catalog.CatalogRequest
 import dev.octave.catalog.CatalogResult
 import dev.octave.catalog.CatalogSort
-import dev.octave.catalog.ContinueEntry
 import dev.octave.catalog.TitleDetails
 import dev.octave.contract.Action
 import dev.octave.contract.Film
@@ -22,12 +21,9 @@ import dev.octave.tv.pictures.NoPictures
 import dev.octave.tv.pictures.PictureSource
 import dev.octave.tv.sample.SampleArt
 import dev.octave.tv.sample.SampleCard
-import dev.octave.tv.sample.SampleEpisode
 import dev.octave.tv.sample.SampleEpisodeFacts
 import dev.octave.tv.sample.SampleFilmPage
 import dev.octave.tv.sample.SampleKind
-import dev.octave.tv.sample.SampleProgress
-import dev.octave.tv.sample.RowProblem
 import dev.octave.tv.sample.SampleRow
 import dev.octave.tv.sample.SampleSeason
 import dev.octave.tv.sample.SampleShowPage
@@ -42,9 +38,6 @@ private val newestFirst = CatalogRequest(sort = CatalogSort.ADDED, order = Catal
 // How many of the newest films, and of the newest shows, Recently added holds.
 private const val RECENTLY_ADDED_EACH = 12
 
-// Continue watching shows its first page, this long at most.
-private const val CONTINUE_WATCHING_MOST = 20
-
 private const val MINUTE_MS = 60_000
 
 // The server's titles, through the Catalog library and so through the one client the app shell gives it, and their
@@ -57,29 +50,18 @@ internal class CatalogLibrary(
 ) : Library {
     override val atHand = false
 
-    // Continue watching, then Recently added: the newest films, then the newest shows.
+    // Recently added: the newest films, then the newest shows. The first release shows no Continue watching, so the
+    // viewer's places are never asked for.
     // shortcut: the lists don't say when each title was added, so films and shows can't share one order, and the row
     // says no order; merge them once the server gives one.
-    // shortcut: with nothing to continue the row is left out, and Home says "Nothing to continue yet" in the lead's
-    // place.
     override fun home(): Loaded<List<SampleRow>> {
         val newest = newestFirst.copy(limit = RECENTLY_ADDED_EACH)
-        val continuing = catalog.continueWatchingPage(limit = CONTINUE_WATCHING_MOST).loaded { page ->
-            page.entries.map(::continueCard)
-        }
         val films = catalog.filmPage(newest).loaded { page -> page.films.map(::filmCard) }
         val shows = catalog.showPage(newest).loaded { page -> page.shows.map(::showCard) }
         listOf(films, shows).firstNotNullOfOrNull { it as? Loaded.Problem }?.let { return it }
-        val recent = films.readyValue().orEmpty().plus(shows.readyValue().orEmpty()).takeIf { it.isNotEmpty() }?.let {
-            SampleRow(SharedR.string.heading_recently_added, wide = false, cards = it)
-        }
-        val continueRow = when (continuing) {
-            is Loaded.Problem -> failedRow(continuing, others = recent) ?: return continuing
-            else -> continuing.readyValue()?.takeIf { it.isNotEmpty() }?.let {
-                SampleRow(SharedR.string.heading_continue_watching, wide = true, cards = it)
-            }
-        }
-        return Loaded.Ready(listOfNotNull(continueRow, recent))
+        val recent = films.readyValue().orEmpty() + shows.readyValue().orEmpty()
+        if (recent.isEmpty()) return Loaded.Ready(emptyList())
+        return Loaded.Ready(listOf(SampleRow(SharedR.string.heading_recently_added, wide = false, cards = recent)))
     }
 
     // shortcut: every page of the list is asked for before it shows; load pages as the grid scrolls once a library
@@ -98,15 +80,6 @@ internal class CatalogLibrary(
     }
 
     override fun pictures(assets: AssetManager): PictureSource = posters
-}
-
-// Continue watching that failed holds its row's place with the reason, the other rows working.
-// Not where the server says to sign in, which ends what Home shows, or where no other row has cards: then
-// Home fails as a whole.
-private fun failedRow(problem: Loaded.Problem, others: SampleRow?): SampleRow? {
-    if (problem.action == Action.SIGN_IN || others == null) return null
-    val failed = RowProblem(problem.reason, problem.action)
-    return SampleRow(SharedR.string.heading_continue_watching, wide = true, cards = emptyList(), problem = failed)
 }
 
 private inline fun <T, R> CatalogResult<T>.loaded(transform: (T) -> R): Loaded<R> = when (this) {
@@ -150,32 +123,6 @@ private fun showCard(show: Show) = SampleCard(
     art = SampleArt(poster = show.poster, wide = wideName(show.widePicture)),
     id = show.id,
 )
-
-// A film, or a show at the episode to play, with the viewer's place where the server knows the length. The card
-// shows the show's poster: the server gives an episode no picture.
-// shortcut: an episode the server gives no number is shown as its show, and Specials as season 0, until the cards
-// have approved words for them.
-private fun continueCard(entry: ContinueEntry): SampleCard {
-    val progress = progressOf(entry)
-    return when (entry) {
-        is ContinueEntry.OfFilm -> filmCard(entry.film).copy(progress = progress)
-        is ContinueEntry.OfEpisode -> {
-            val card = showCard(entry.show).copy(episodeId = entry.episode.id)
-            val number = entry.episode.number ?: return card.copy(progress = progress)
-            val season = if (entry.episode.seasonSpecials) 0 else entry.episode.seasonNumber
-            val episode = SampleEpisode(season, number, entry.episode.name)
-            card.copy(kind = SampleKind.Episode(episode), progress = progress)
-        }
-    }
-}
-
-// No length, no place line: the contract draws no progress then.
-private fun progressOf(entry: ContinueEntry): SampleProgress? {
-    val length = entry.lengthMs ?: return null
-    val position = entry.positionMs.coerceIn(0, length)
-    val minutesLeft = (length - position + MINUTE_MS - 1) / MINUTE_MS
-    return SampleProgress(watched = position.toFloat() / length, minutesLeft = minutesLeft)
-}
 
 // The first version that can play gives the running time and the tracks; every version ready to play is offered.
 private fun filmPage(details: FilmDetails): SampleFilmPage {

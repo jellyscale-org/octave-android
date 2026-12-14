@@ -12,11 +12,9 @@ import org.junit.Before
 import org.junit.Rule
 import org.robolectric.RuntimeEnvironment
 
-// Continue watching without the lead's title, then Recently added.
+// Recently added without the lead's title, The Long Quiet.
 private val ROWS = listOf(
-    listOf("Nine Winters North", "Glasshouse", "Velvet Static", "Harbour Lights", "Signal Fires"),
     listOf(
-        "The Long Quiet",
         "East of the Orchard",
         "Paper Lanterns",
         "Hum",
@@ -36,14 +34,14 @@ private val ROWS = listOf(
     ),
 )
 
-// The lead's Resume and Details, above the rows.
+// The lead's Play and Details, above the rows.
 private const val LEAD = -1
 
 // The rail's buttons from the top; Home is current.
 private val RAIL = listOf("Home", "Films", "Shows", "Account")
 
 // Where a viewer expects focus on Home: the lead's buttons, then the rows, each keeping its own place; or the rail,
-// reached by Left from the lead's Resume or a row's first card, and left by Right for where focus was.
+// reached by Left from the lead's Play or a row's first card, and left by Right for where focus was.
 internal class ExpectedHome {
     var row = LEAD
     private var onDetails = false
@@ -58,7 +56,7 @@ internal class ExpectedHome {
         get() {
             railButton?.let { return RAIL[it] }
             if (row != LEAD) return ROWS[row][places[row]]
-            return if (onDetails) "Details" else "Resume"
+            return if (onDetails) "Details" else "Play"
         }
 
     fun press(key: Int) {
@@ -96,7 +94,7 @@ internal class ExpectedHome {
         places[row] = (places[row] + step).coerceIn(0, ROWS[row].lastIndex)
     }
 
-    // Up from the first row lands on Resume; Up from the lead does nothing.
+    // Up from the first row lands on Play; Up from the lead does nothing.
     private fun up() {
         if (row == LEAD) return
         onDetails = false
@@ -116,7 +114,7 @@ abstract class HomeQuickPresses(private val textScale: Float) {
 
     internal val expected = ExpectedHome()
 
-    // Each test starts on Continue watching's first card, Down from Resume.
+    // Each test starts on Recently added's first card, Down from Play.
     @Before
     fun open() {
         RuntimeEnvironment.setFontScale(textScale)
@@ -159,7 +157,7 @@ abstract class HomeQuickPresses(private val textScale: Float) {
         if (expected.onRail) return
         val bounds = compose.focusedBounds()
         if (expected.onLead) {
-            // At 200% the lead's whole note makes it taller than the safe area's room; its controls are held to the
+            // At 200% the lead's title makes it taller than the safe area's room; its controls are held to the
             // screen.
             val foot = if (textScale >= 2f) SCREEN_FOOT else SAFE_FOOT
             val inside = bounds.left >= SAFE_SIDE && bounds.right <= SAFE_RIGHT && bounds.bottom <= foot
@@ -176,7 +174,6 @@ abstract class HomeQuickPresses(private val textScale: Float) {
     // A card's whole width: one large card fills the content's room, from beside the rail to the safe area's end.
     private fun fullWidth(): Int {
         if (isLarge()) return SAFE_RIGHT - CONTENT_START
-        if (expected.row == 0) return WIDE_CARD
         return POSTER_CARD
     }
 
@@ -188,7 +185,6 @@ abstract class HomeQuickPresses(private val textScale: Float) {
         const val SAFE_FOOT = 1080 - 54
         const val SCREEN_FOOT = 1080
         const val SAFE_TOP = 54
-        const val WIDE_CARD = 352
         const val POSTER_CARD = 198
         const val LARGE_PICTURE = 448
     }

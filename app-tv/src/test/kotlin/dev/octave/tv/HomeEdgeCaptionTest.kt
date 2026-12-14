@@ -20,11 +20,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import dev.octave.design.R as SharedR
 import dev.octave.tv.home.HomeState
 import dev.octave.tv.sample.SampleCard
 import dev.octave.tv.sample.SampleKind
-import dev.octave.tv.sample.SampleRow
 
 private const val CARDS = 40
 private const val INSET = 96f
@@ -101,7 +99,7 @@ private fun longTitledHome(): HomeState {
     val posters = List(CARDS) {
         SampleCard("Poster ${it + 1}, whose title fills two lines", SampleKind.Film(2000 + it), "A note.")
     }
-    return HomeState.of(listOf(SampleRow(SharedR.string.heading_recently_added, false, posters)))
+    return rowHome(posters)
 }
 
 // Every card laid out in the row, with the words drawn in its caption, which is the foot of the card.
