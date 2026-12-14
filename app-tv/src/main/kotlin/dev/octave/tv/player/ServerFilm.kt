@@ -14,13 +14,16 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import dev.octave.contract.Action
 import dev.octave.contract.DeviceStatement
 import dev.octave.playback.PlaybackState
+import dev.octave.playback.StartedPlayback
 import dev.octave.playback.PlayerPoint
 import dev.octave.player.PlayerPhase
 import dev.octave.player.PlayerState
 import dev.octave.session.serverClient
 import dev.octave.tv.library.GENERAL_REASON
 import dev.octave.tv.library.Loaded
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 
 // How often the session is asked whether a report is due; a bad Play answer cannot ask for faster than this
@@ -33,7 +36,7 @@ private const val TICK_MS = 1_000L
 // when it comes back; and a last time as the viewer leaves, before the playback ends.
 internal class ServerFeed(
     private val request: PlayRequest,
-    source: PlaySource.Server,
+    private val source: PlaySource.Server,
     private val controls: PlayerControls,
     device: () -> DeviceStatement,
 ) : FilmFeed {
@@ -55,7 +58,33 @@ internal class ServerFeed(
     private var front = false
     private var inFrontBefore = false
 
+    // For the Audio column: the title's audio tracks, where Play takes a pick, the playback playing, and the track last
+    // picked that the server couldn't send.
+    private var sound: TitleSound? = null
+    private var playing: StartedPlayback? = null
+    private var refusedAudio: String? = null
+
     fun start() = viewing.start()
+
+    // The title's audio tracks are asked once, beside the first Play, never before it.
+    suspend fun lookUpSound() {
+        sound = withContext(Dispatchers.IO) { titleSound(source.signIns, source.titleId) }
+        showAudio()
+    }
+
+    // The viewer picked a track the player can't switch to itself: it plays in a new playback, from where they are.
+    fun pickAudio(trackId: String) {
+        refusedAudio = null
+        showAudio()
+        viewing.chooseAudio(trackId, point(controls.paused))
+    }
+
+    // The viewer switched to a track inside the file playing.
+    fun keepAudio(trackId: String) {
+        refusedAudio = null
+        showAudio()
+        viewing.keepAudio(trackId)
+    }
 
     // Follows what the server says plays, on the screen's own thread.
     suspend fun follow() {
@@ -106,6 +135,12 @@ internal class ServerFeed(
             PlaybackState.Starting -> drop()
             is PlaybackState.Playing -> play(state)
             is PlaybackState.Refused -> refused(state)
+            // What plays goes on; the picked row says the track isn't available.
+            is PlaybackState.AudioRefused -> {
+                if (controls.pickedAudio == state.trackId) controls.pickedAudio = null
+                refusedAudio = state.trackId
+                showAudio()
+            }
             // A delivery this release does not know: the general words, with Back, and no claim about this device.
             PlaybackState.UnknownDelivery -> {
                 drop()
@@ -128,6 +163,8 @@ internal class ServerFeed(
             controls.positionMs = started.playerStartMs
         }
         begun = true
+        playing = started
+        showAudio()
         // With no player open, the new playback's start is the place, on its own clock. An open player keeps the place
         // until the screen replaces it.
         if (controls.player == null) {
@@ -149,7 +186,19 @@ internal class ServerFeed(
     // The picture stops: nothing plays until the server says what does.
     private fun drop() {
         link = null
+        playing = null
+        showAudio()
         controls.state = PlayerState()
+    }
+
+    private fun showAudio() {
+        val started = playing
+        if (started == null) {
+            controls.serverAudio = null
+            return
+        }
+        val tracks = sound?.get(started.versionId).orEmpty()
+        controls.serverAudio = if (tracks.isEmpty()) null else ServerAudio(tracks, started, refusedAudio)
     }
 }
 
@@ -168,10 +217,13 @@ internal fun serverFeed(
     DisposableEffect(feed) {
         controls.serverJudges = true
         controls.onMoved = feed::changed
+        controls.onPickAudio = feed::pickAudio
+        controls.onKeepAudio = feed::keepAudio
         feed.start()
         onDispose { feed.stop() }
     }
     LaunchedEffect(feed) { feed.follow() }
+    LaunchedEffect(feed) { feed.lookUpSound() }
     LifecycleStartEffect(feed) {
         feed.inFront()
         onStopOrDispose {

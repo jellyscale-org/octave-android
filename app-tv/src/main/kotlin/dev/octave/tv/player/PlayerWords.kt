@@ -48,6 +48,7 @@ internal fun trackName(row: TrackRow): String = when (row) {
     is TrackRow.SubtitlesOff -> sharedWords(SharedR.string.tracks_off)
     is TrackRow.Subtitles -> subtitleName(row.track)
     is TrackRow.Audio -> audioName(row.track)
+    is TrackRow.ServerAudio -> serverAudioName(row.track)
 }
 
 @Composable
@@ -67,7 +68,7 @@ private fun audioName(track: AudioTrack): String {
 }
 
 // Only surround is named; stereo and mono are what a track is unless it says otherwise.
-private fun channelLayout(channels: Int?): String? = when (channels) {
+internal fun channelLayout(channels: Int?): String? = when (channels) {
     6 -> "5.1"
     8 -> "7.1"
     else -> null
@@ -82,7 +83,7 @@ internal fun languageNamed(tag: String?, name: String?, viewer: Locale): String?
 // The language in the viewer's own, "French"; else the track's own name; else Unknown.
 // shortcut: two tracks in one language read alike; tell them apart once jellyscale names tracks.
 @Composable
-private fun languageName(tag: String?, name: String?): String {
+internal fun languageName(tag: String?, name: String?): String {
     val viewer = LocalConfiguration.current.locales[0]
     return languageNamed(tag, name, viewer) ?: sharedWords(SharedR.string.info_unknown)
 }

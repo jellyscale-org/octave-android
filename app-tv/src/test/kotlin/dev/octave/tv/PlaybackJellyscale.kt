@@ -44,13 +44,21 @@ internal const val PLAYBACK_ENDED = """{"action":"play-again","reason":"playback
 
 internal class Sent(val method: String, val path: String, val body: String, val authorization: String?) {
     val json: JSONObject get() = JSONObject(body)
+
+    // The audio track a Play asked for, if any.
+    val audioTrackId: String? get() = json.optString("audioTrackId").ifEmpty { null }
 }
+
+// How a playback sends its sound: its delivery, the answer's audio list and its how.sound, each JSON as the contract
+// has it.
+internal class PlayedSound(val delivery: String, val audio: String, val sound: String = """{"sent":"as-it-is"}""")
 
 internal class PlaybackJellyscale : Dispatcher() {
     val requests = CopyOnWriteArrayList<Sent>()
 
     // Each answer as the test sets it; null answers as a working server does.
-    @Volatile var play: ((Sent) -> MockResponse)? = null
+    // Play's answer as the test sets it; a null answer, as a working server does.
+    @Volatile var play: ((Sent) -> MockResponse?)? = null
     @Volatile var report: ((Sent) -> MockResponse)? = null
     @Volatile var signOut: ((Sent) -> MockResponse)? = null
 
@@ -59,6 +67,15 @@ internal class PlaybackJellyscale : Dispatcher() {
 
     // The delivery each started playback names.
     @Volatile var delivery = "file"
+
+    // How each started playback sends its sound, from what its Play asked; null sends `delivery` with no audio list.
+    @Volatile var sound: ((Sent) -> PlayedSound)? = null
+
+    // Whether identity lists audioTrackId under startPlayback, so Play takes an exact audio track.
+    @Volatile var takesAudioPick = false
+
+    // getTitle's answer for every title, in place of the contract's example.
+    @Volatile var title: String? = null
 
     // The cadence each started playback asks for; the app caps a longer one at 40 s.
     @Volatile var reportEveryMs = 10_000
@@ -84,6 +101,8 @@ internal class PlaybackJellyscale : Dispatcher() {
         val asked = Sent(request.method.orEmpty(), path, request.body?.utf8().orEmpty(), request.headers["Authorization"])
         requests.add(asked)
         return when {
+            asked.method == "GET" && path == "/api" && takesAudioPick -> answer(200, IDENTITY_TAKING_AUDIO)
+            asked.method == "GET" && path.startsWith("/api/v1/titles/") && title != null -> answer(200, title!!)
             asked.method == "GET" -> catalog(path, queryOf(request))
             asked.path == PLAYBACKS -> {
                 playWaitsFor?.await(10, TimeUnit.SECONDS)
@@ -97,7 +116,10 @@ internal class PlaybackJellyscale : Dispatcher() {
     }
 
     // The playback's link for the nth Play: a path inside its own folder, 43 characters of secret.
-    fun linkPath(number: Int) = "/api/stream/v1/playbacks/${"q".repeat(41)}${"%02d".format(number)}/film.mkv"
+    fun linkPath(number: Int, delivery: String = "file"): String {
+        val name = if (delivery == "hls") "main.m3u8" else "film.mkv"
+        return "/api/stream/v1/playbacks/${"q".repeat(41)}${"%02d".format(number)}/$name"
+    }
 
     fun playbackId(number: Int) = "0b6f3c1e-2d4a-4e8b-9c7d-5a1f2e3d4c%02d".format(number)
 
@@ -105,12 +127,15 @@ internal class PlaybackJellyscale : Dispatcher() {
         val number = playbacks.incrementAndGet()
         val startMs = asked.json.optLong("startMs", SERVER_PLACE_MS)
         val titleId = asked.json.getString("titleId")
-        return """{"audio":[],"chosen":null,"delivery":"$delivery","endsAfterSilenceMs":120000,"fileStartMs":0,""" +
-            """"how":{"as":"as-it-is","container":{"sent":"as-it-is"},"picture":{"codec":"h264","hdr":"sdr",""" +
-            """"height":1080,"sent":"as-it-is","shown":"sdr","width":1920},"sound":{"sent":"as-it-is"},"why":[]},""" +
-            """"id":"${playbackId(number)}","lengthMs":5712000,"link":"${linkPath(number)}",""" +
+        val played = sound?.invoke(asked) ?: PlayedSound(delivery, "[]")
+        val how = if (played.delivery == "hls") "converted" else "as-it-is"
+        val picked = asked.audioTrackId?.let { ""","selectedAudioTrackId":"$it"""" }.orEmpty()
+        return """{"audio":${played.audio},"chosen":null,"delivery":"${played.delivery}","endsAfterSilenceMs":120000,""" +
+            """"fileStartMs":0,"how":{"as":"$how","container":{"sent":"$how"},"picture":{"codec":"h264","hdr":"sdr",""" +
+            """"height":1080,"sent":"as-it-is","shown":"sdr","width":1920},"sound":${played.sound},"why":[]},""" +
+            """"id":"${playbackId(number)}","lengthMs":5712000,"link":"${linkPath(number, played.delivery)}",""" +
             """"mimeType":"video/x-matroska","reportEveryMs":$reportEveryMs,"startMs":$startMs,"subtitles":[],""" +
-            """"titleId":"$titleId","versionId":"7d2a4f10-5c3e-4b9a-8f61-0e2d3c4b5a69"}"""
+            """"titleId":"$titleId","versionId":"7d2a4f10-5c3e-4b9a-8f61-0e2d3c4b5a69"$picked}"""
     }
 
     // With nothing to continue, Home opens on Recently added, where these tests start.
@@ -133,6 +158,10 @@ internal class PlaybackJellyscale : Dispatcher() {
             """"id":"5eb97db7-0e14-4f7e-a883-38f7173f875f","lastUsedAt":"2026-12-04T18:04:11Z","name":"Test TV",""" +
             """"signedInAt":"2026-12-04T18:04:11Z"}}"""
 }
+
+private const val IDENTITY_TAKING_AUDIO =
+    """{"release":"1.0.0","service":"jellyscale","versions":[{"operations":["identity","contract"],""" +
+        """"optionalFields":{"startPlayback":["audioTrackId"]},"version":"v1"}]}"""
 
 private fun queryOf(request: RecordedRequest): Map<String, String> =
     request.url.queryParameterNames.associateWith { request.url.queryParameter(it).orEmpty() }

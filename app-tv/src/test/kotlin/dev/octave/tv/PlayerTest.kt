@@ -195,8 +195,8 @@ class PlayerTest {
         compose.press(KEYCODE_DPAD_CENTER)
 
         assertEquals(listOf<SubtitleChoice>(SubtitleChoice.Track("3")), player.subtitleChoices)
-        // It closes with focus on the button that opened it, and nothing paused.
-        assertEquals("Subtitles and audio", compose.focusedName())
+        // It applies at once and stays open on the row chosen, with nothing paused.
+        assertEquals("English", compose.focusedName())
         assertTrue(player.state.isPlaying)
     }
 
@@ -231,8 +231,8 @@ class PlayerTest {
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
         assertEquals(listOf("2"), player.audioChoices)
+        assertEquals("French", compose.focusedName())
 
-        compose.press(KEYCODE_DPAD_CENTER)
         compose.press(KEYCODE_BACK)
         assertEquals("Subtitles and audio", compose.focusedName())
         assertEquals(listOf("2"), player.audioChoices)
@@ -258,15 +258,13 @@ class PlayerTest {
     // long name fits one line until the check takes its room, and two lines are taller than a row.
     @Test
     @Config(fontScale = 1.05f)
-    fun choosingALongNameMovesNothingWhenTheListOpensAgain() {
+    fun choosingALongNameMovesNothing() {
         playTheFilm()
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
         val before = compose.trackRowBounds()
 
         repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
-        compose.press(KEYCODE_DPAD_CENTER)
-        assertEquals("Subtitles and audio", compose.focusedName())
         compose.press(KEYCODE_DPAD_CENTER)
 
         assertEquals("English, signs and foreign words only", compose.focusedName())

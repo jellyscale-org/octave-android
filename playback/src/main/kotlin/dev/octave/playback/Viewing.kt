@@ -48,6 +48,10 @@ class StartedPlayback internal constructor(
     val titleId: String,
     /** The version that plays. */
     val versionId: String,
+    /** file or hls. */
+    val delivery: String,
+    /** The audio track the viewer picked, present only when one was asked for. */
+    val selectedAudioTrackId: String?,
     /** Why another version than the one asked for plays; null when the asked one does. */
     val chosen: Chosen?,
     val how: How,
@@ -69,6 +73,9 @@ sealed interface PlaybackState {
 
     /** Load [playback] into the player, paused when [startPaused]. A new one replaces the one before it. */
     data class Playing(val playback: StartedPlayback, val startPaused: Boolean) : PlaybackState
+
+    /** The server can't send the audio track picked now. What plays goes on, with the server's own choice. */
+    data class AudioRefused(val trackId: String) : PlaybackState
 
     /** The server refused, and says what this app may do about it. */
     data class Refused(val reason: String, val action: Action) : PlaybackState
@@ -101,6 +108,8 @@ internal fun mediaLinkOf(link: String, server: ServerAddress): MediaLink? {
 internal fun startedPlayback(playback: Playback, link: MediaLink) = StartedPlayback(
     titleId = playback.titleId,
     versionId = playback.versionId,
+    delivery = playback.delivery,
+    selectedAudioTrackId = playback.selectedAudioTrackId,
     chosen = playback.chosen,
     how = playback.how,
     audio = playback.audio,

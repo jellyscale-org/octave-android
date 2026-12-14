@@ -7,14 +7,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.key.Key
-import dev.octave.player.AudioTrack
 import dev.octave.player.PlayerPhase
 import dev.octave.player.PlayerState
 import dev.octave.player.SubtitleChoice
-import dev.octave.player.SubtitleTrack
 import dev.octave.player.VideoPlayer
 import dev.octave.tv.library.Loaded
-import java.text.Collator
 import java.util.Locale
 
 // What shows over the picture.
@@ -48,54 +45,6 @@ internal sealed interface Unplayable {
     data class Refused(val problem: Loaded.Problem) : Unplayable
 }
 
-// One row of Subtitles and audio. `key` tells its focus apart from every other row's.
-internal sealed interface TrackRow {
-    val key: String
-    val inUse: Boolean
-
-    data class SubtitlesOff(override val inUse: Boolean) : TrackRow {
-        override val key = "subtitles-off"
-    }
-
-    data class Subtitles(val track: SubtitleTrack) : TrackRow {
-        override val key = "subtitles-${track.id}"
-        override val inUse get() = track.selected
-    }
-
-    data class Audio(val track: AudioTrack) : TrackRow {
-        override val key = "audio-${track.id}"
-        override val inUse get() = track.selected
-    }
-}
-
-// Off, then each subtitle track this TV can show, by the name the viewer reads, in the order their language gives.
-// Two names alike keep the player's order.
-// shortcut: the marks sort by their English words; revisit when the words are translated.
-internal fun subtitleRows(state: PlayerState, viewer: Locale, unknownLanguage: String): List<TrackRow> {
-    val tracks = state.subtitleTracks.filter { it.supported }
-    val collator = Collator.getInstance(viewer).apply { strength = Collator.PRIMARY }
-    val byName = Comparator<SubtitleTrack> { one, other ->
-        collator.compare(shownLanguage(one, viewer, unknownLanguage), shownLanguage(other, viewer, unknownLanguage))
-    }.thenBy(::markPlace)
-    return listOf(TrackRow.SubtitlesOff(tracks.none { it.selected })) +
-        tracks.sortedWith(byName).map { TrackRow.Subtitles(it) }
-}
-
-// The language a track's name leads with, or the unknown word it shows in its place.
-private fun shownLanguage(track: SubtitleTrack, viewer: Locale, unknownLanguage: String): String =
-    languageNamed(track.language, track.name, viewer) ?: unknownLanguage
-
-// Two tracks in one language: the plain one, then the one for the deaf, then the one for signs, as their names read.
-// shortcut: the marks read in English, so they sort by the words Octave shows today.
-private fun markPlace(track: SubtitleTrack): Int = when {
-    track.forced -> 2
-    track.forDeaf -> 1
-    else -> 0
-}
-
-internal fun audioRows(state: PlayerState): List<TrackRow> =
-    state.audioTracks.filter { it.supported }.map { TrackRow.Audio(it) }
-
 // What shows over the picture, where focus is, and how the remote moves it.
 // `player` is the one open now, none while Octave is put away. `skipMs` is the skip step chosen in Settings,
 // read at each press, and `matchFrameRate` the Match frame rate chosen there, read as each film loads. `viewer` is the
@@ -118,6 +67,7 @@ internal class PlayerControls(
             heard = value
             if (asked == value.playWhenReady) asked = null
             if (pausedItself) pausedForSound()
+            selectWantedAudio(value)
         }
     private var heard by mutableStateOf(PlayerState())
 
@@ -127,7 +77,24 @@ internal class PlayerControls(
 
     // The link loaded by the player open now, or by the one let go last, whose place the request keeps. A sample of
     // that player, its place or its state is bound to this link, not to whatever link has come since.
-    var playerLink: String? = null
+    var playerLink by mutableStateOf<String?>(null)
+
+    // The server's audio tracks for the Audio column, where its Play takes a pick; none for the test film, or a server
+    // that takes none, whose column lists the player's own tracks.
+    var serverAudio by mutableStateOf<ServerAudio?>(null)
+
+    // Hears the viewer pick a server's audio track that the player can't switch to itself: a new Play asks for it.
+    var onPickAudio: (trackId: String) -> Unit = {}
+
+    // Hears the viewer switch to a track inside the file playing, so a later Play of this viewing asks for it.
+    var onKeepAudio: (trackId: String) -> Unit = {}
+
+    // The server's audio track the viewer picked, for this viewing only; none until they pick, or once the server
+    // can't send it.
+    var pickedAudio: String? = null
+
+    // The place among the file's sound tracks that a new player switches to once it lists them: the pick's.
+    private var wantedAudioOrder: Int? = null
 
     // Where the film is, read from the player as it plays.
     var positionMs by mutableLongStateOf(startedAtMs)
@@ -209,8 +176,11 @@ internal class PlayerControls(
 
     fun rows(of: TrackColumn): List<TrackRow> = when (of) {
         TrackColumn.Subtitles -> subtitleRows(state, viewer, unknownLanguage)
-        TrackColumn.Audio -> audioRows(state)
+        TrackColumn.Audio -> serverAudio?.let(::serverAudioRows) ?: audioRows(state)
     }
+
+    private fun serverAudioRows(audio: ServerAudio): List<TrackRow> =
+        serverAudioRows(audio, playingTrackId(audio, playerLink, state.audioTracks))
 
     // A key pressed with no overlay of Octave's own over the player. Answers whether the player took it.
     fun press(key: Key): Boolean {
@@ -248,6 +218,7 @@ internal class PlayerControls(
         player = opened
         playerLink = link
         asked = null
+        wantedAudioOrder = pickedAudio?.let { serverAudio?.inFileOrder(it) }
         state = opened.state
         holding = holds && !returning
         if (holding) ask(play = false)
@@ -258,7 +229,8 @@ internal class PlayerControls(
         }
         when (shown) {
             Shown.Band -> focus(spot)
-            Shown.Tracks -> showBand(BandControl.Tracks)
+            // A pick that plays in a new playback keeps the panel open on its row, whose track stays listed.
+            Shown.Tracks -> if (column == TrackColumn.Audio && serverAudio != null) focusRow(column, row) else showBand(BandControl.Tracks)
             Shown.Nothing, Shown.Timeline -> picture.requestFocus()
         }
     }
@@ -369,7 +341,7 @@ internal class PlayerControls(
     }
 
     // Up and Down stay in the column; Right reaches Audio and Left returns, each on its track in use; Select applies
-    // the row and closes.
+    // the row at once, and the panel stays open.
     private fun pressInTracks(key: Key): Boolean {
         val rows = rows(column)
         when (key) {
@@ -383,14 +355,32 @@ internal class PlayerControls(
         return true
     }
 
+    // Applies at once; the panel stays open.
     fun choose(choice: TrackRow) {
         val open = player ?: return
         when (choice) {
             is TrackRow.SubtitlesOff -> open.selectSubtitles(SubtitleChoice.Off)
             is TrackRow.Subtitles -> open.selectSubtitles(SubtitleChoice.Track(choice.track.id))
             is TrackRow.Audio -> open.selectAudio(choice.track.id)
+            is TrackRow.ServerAudio -> pickAudio(open, choice)
         }
-        closeTracks()
+    }
+
+    // A track in the file playing, the player switches to itself; any other plays in a new playback.
+    private fun pickAudio(open: VideoPlayer, choice: TrackRow.ServerAudio) {
+        if (choice.inUse) return
+        val trackId = choice.track.id
+        pickedAudio = trackId
+        val inFile = serverAudio?.inFileOrder(trackId)?.let { state.audioTracks.getOrNull(it) }
+        if (inFile == null) return onPickAudio(trackId)
+        open.selectAudio(inFile.id)
+        onKeepAudio(trackId)
+    }
+
+    private fun selectWantedAudio(heard: PlayerState) {
+        val wanted = wantedAudioOrder?.let { heard.audioTracks.getOrNull(it) } ?: return
+        wantedAudioOrder = null
+        player?.selectAudio(wanted.id)
     }
 
     fun focusedRow(of: TrackColumn, index: Int) {

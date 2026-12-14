@@ -145,8 +145,8 @@ internal class PlayerOracle(private val title: String) {
         row = if (subtitles) subtitlesInUse else audioInUse
     }
 
+    // Applies at once; the panel stays open on the row chosen.
     private fun choose() {
         if (inSubtitles) chosenSubtitles = row else audioInUse = row
-        showBand(TRACKS_BUTTON)
     }
 }
