@@ -13,8 +13,9 @@ private const val HEIGHT = 1000
 private val SAFE = PixelBox(0, 0, WIDTH - 1, HEIGHT - 1)
 
 // The focus gate judges each capture once focus has settled in the tree: a ring caught partway through its lift is
-// taken again until it ends lifted; a ring missing or clipped fails at the capture that shows it, whatever follows; a
-// ring that never lifts fails at the limit; a failed capture is taken again; and a pass past the limit fails.
+// taken again until it ends lifted, and so is a tree that names nothing while the screen draws a ring; a ring missing
+// or clipped, and focus that is neither named nor drawn, fail at the capture that shows them, whatever follows; a ring
+// that never lifts fails at the limit; a failed capture is taken again; and a pass past the limit fails.
 class SettledTest {
     // A 300 by 450 poster at (300, 200), lifted to 1.08 about its center: its ring's outer edge, 8 px out.
     private val unlifted = PixelBox(300, 200, 599, 649).grown(8)
@@ -91,6 +92,22 @@ class SettledTest {
         assertTrue("$settled", settled is Settled.Passed)
     }
 
+    // A tree that names nothing while the screen draws a ring has not caught up with it: the capture is taken again.
+    @Test
+    fun aReadThatNamesNothingWhileARingIsDrawnIsTakenAgain() {
+        val settled = settleReads(listOf(NO_FOCUS, NO_FOCUS, null), listOf(ring(lifted), ring(lifted), ring(lifted)))
+
+        assertTrue("$settled", settled is Settled.Passed)
+    }
+
+    // Nothing named and nothing drawn is a gap at the capture that shows it, whatever follows.
+    @Test
+    fun aReadThatNamesNothingWithNoRingFailsAtOnce() {
+        val settled = settleReads(listOf(NO_FOCUS, null), listOf(blank(), ring(lifted)))
+
+        assertEquals(NO_FOCUS, (settled as Settled.Failed).why)
+    }
+
     @Test
     fun noCaptureAtAllFails() {
         val settled = settle(List(10) { null })
@@ -124,16 +141,27 @@ class SettledTest {
         )
     }
 
-    // As the gate judges a capture: only a ring on its way to where its lift puts it is still lifting.
+    // The gate judging a read its own tree made of each capture.
+    private fun settleReads(problems: List<String?>, captures: List<Pixels>): Settled<Pixels> {
+        val unread = ArrayDeque(problems)
+        val untaken = ArrayDeque(captures)
+        return settledCapture(
+            capture = { untaken.removeFirst() },
+            judge = { shot -> judged(unread.removeFirst()) { shot.anyRing(24, STROKE, ::isRose) != null } },
+            release = {},
+            elapsed = { clock },
+            pause = { clock += step },
+        )
+    }
+
+    // As the gate judges a capture: only what the screen contradicts is taken again.
     private fun judge(
         capture: Pixels,
         expected: PixelBox = lifted,
         before: PixelBox = unlifted,
         safe: PixelBox = SAFE,
-    ): Judged {
-        val problem = capture.ringProblem(expected, STROKE, safe, ::isRose, unlifted = before) ?: return Judged.Passed
-        if (problem.startsWith(NOT_YET_LIFTED)) return Judged.Lifting(problem)
-        return Judged.Failed(problem)
+    ): Judged = judged(capture.ringProblem(expected, STROKE, safe, ::isRose, unlifted = before)) {
+        capture.anyRing(24, STROKE, ::isRose) != null
     }
 
     private fun isRose(pixel: Int) = pixel == ROSE
