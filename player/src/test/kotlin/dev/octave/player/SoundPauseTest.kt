@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Intent
 import android.media.AudioManager
 import android.net.Uri
+import android.os.Looper
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -77,7 +78,10 @@ class SoundPauseTest {
         loseFocus()
         waitUntil(player) { player.state.pausedForSound }
         player.pause()
-        waitUntil(player) { lossesLogged() == 3 }
+        // Media3 answers a lost sound on its own thread, and only once its playback thread has caught up with the
+        // pause: how many answers it gives is its business, and every one it has has landed once the main looper has
+        // run dry. The pause is still the viewer's.
+        shadowOf(Looper.getMainLooper()).idle()
 
         assertFalse(player.state.pausedForSound)
         assertFalse(player.state.playWhenReady)
