@@ -15,7 +15,7 @@ internal data class TestFilm(val asset: String, val lengthMs: Long)
 // What a title's page asks to play. `place` is the sample's share of the title watched, for Resume; `fromStart` is
 // Start over. `kind` is film or episode, for the words when it can't play. `art` is the page's art, whose poster or
 // wide picture gives the player the title's color, and `showName` the show an episode belongs to, whose picture and
-// name give it too.
+// name give it too. `versionId` is the version the viewer chose in More; none lets the server choose.
 internal data class PlayAsk(
     val title: String,
     val titleId: String,
@@ -24,6 +24,7 @@ internal data class PlayAsk(
     val fromStart: Boolean = false,
     val art: SampleArt = SampleArt(),
     val showName: String? = null,
+    val versionId: String? = null,
 )
 
 internal const val KIND_FILM = "film"
@@ -34,7 +35,7 @@ internal const val KIND_EPISODE = "episode"
 internal sealed interface PlaySource {
     data class Bundled(val film: TestFilm) : PlaySource
 
-    data class Server(val titleId: String, val signIns: SignIns) : PlaySource
+    data class Server(val titleId: String, val signIns: SignIns, val versionId: String? = null) : PlaySource
 }
 
 // A film being played: its title, where it comes from, the art and name its color comes from, and the place the
@@ -66,7 +67,7 @@ internal fun PlayAsk.request(plays: Plays): PlayRequest? = when (plays) {
     // The server keeps the viewer's place, which the page doesn't know: only Start over says where.
     is Plays.FromServer -> {
         val startMs = if (fromStart) 0L else null
-        val server = PlaySource.Server(titleId, plays.signIns)
+        val server = PlaySource.Server(titleId, plays.signIns, versionId)
         PlayRequest(title, kind, server, startMs, art = art, showName = showName)
     }
 }
@@ -84,6 +85,7 @@ internal fun playRequestSaver(plays: Plays): Saver<PlayRequest?, Any> = Saver(
                 it.art.poster.orEmpty(),
                 it.art.wide.orEmpty(),
                 it.showName.orEmpty(),
+                (it.source as? PlaySource.Server)?.versionId.orEmpty(),
             )
         }
     },
@@ -99,6 +101,7 @@ internal fun playRequestSaver(plays: Plays): Saver<PlayRequest?, Any> = Saver(
             positionMs = fields[3] as Long,
             art = SampleArt(poster = field(4).ifEmpty { null }, wide = field(5).ifEmpty { null }),
             showName = field(6),
+            versionId = field(7).ifEmpty { null },
         )
     },
 )
@@ -118,6 +121,7 @@ private fun restored(
     positionMs: Long,
     art: SampleArt,
     showName: String,
+    versionId: String?,
 ): PlayRequest? =
     when (plays) {
         Plays.Nothing -> null
@@ -135,7 +139,7 @@ private fun restored(
         is Plays.FromServer -> PlayRequest(
             title,
             kind,
-            PlaySource.Server(titleId, plays.signIns),
+            PlaySource.Server(titleId, plays.signIns, versionId),
             startMs = null,
             returning = true,
             art = art,

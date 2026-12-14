@@ -32,9 +32,10 @@ import dev.octave.tv.ui.theme.tvDp
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 
-// Where the season tabs start on the canvas at rest, and the tiles' gap under them: the boards draw 788 and 28, a little
-// higher and closer keeps a focused tile's lifted ring inside the safe area without moving the page.
-private const val SEASONS_AT = 780
+// Where the season tabs start on the canvas at rest, 7 px above the boards' 788, so a focused tile's lifted ring stays
+// inside the safe area and nothing moves; the tiles stand 28 under the tabs, the lifted ring plus 16.
+private const val SEASONS_AT = 781
+private const val TABS_TO_TILES = 28
 
 // A show's page: its picture, the title, the fact line and the description, then Play; the season tabs and the open
 // season's episodes under them; Down past them shows the description, facts and cast. The rail lies over the page.
@@ -57,10 +58,14 @@ internal fun ShowPage(state: ShowPageState, rail: @Composable () -> Unit) {
         if (state.noEpisodes) {
             NoEpisodes(state, Modifier.padding(top = Tokens.sysSpaceL.tvDp))
         } else {
-            PageButtons(about, hasDescriptionAbove = page.note != null) { ShowPlayButton(state) }
+            PageButtons(about, hasDescriptionAbove = page.note != null) {
+                ShowPlayButton(state)
+                if (state.hasMore) MoreButton(state.more, state.moreButton) { state.focused(ShowSpot.More) }
+            }
         }
     }
     rail()
+    MoreMenuLayer(state.more, state.moreButton)
 }
 
 // The seasons and episodes, then, once Down reaches them, the description, facts and cast.
@@ -68,7 +73,7 @@ internal fun ShowPage(state: ShowPageState, rail: @Composable () -> Unit) {
 private fun UnderTheButtons(state: ShowPageState) {
     if (!state.noEpisodes) {
         SeasonTabs(state, Modifier.padding(start = CONTENT_START.tvDp))
-        EpisodeTiles(state, Modifier.padding(top = Tokens.sysSpaceS.tvDp))
+        EpisodeTiles(state, Modifier.padding(top = TABS_TO_TILES.tvDp))
     }
     if (!state.aboutShown) return
     val offset = aboutStopOffset()
@@ -83,14 +88,15 @@ private fun UnderTheButtons(state: ShowPageState) {
     }
 }
 
-// Once Down has drawn the description under the episodes, it takes focus; the presses held meanwhile go on to it.
+// Once Down has drawn the description under the episodes, it takes focus, and once Up has drawn the page at rest
+// again, Play does; the presses held meanwhile go on to it.
 @Composable
 private fun AboutFocus(state: ShowPageState) {
     val openGate = rememberOpenGate()
     LaunchedEffect(state.aboutShown) {
-        if (!state.aboutShown) return@LaunchedEffect
+        if (!state.aboutShown && !state.leavingAbout) return@LaunchedEffect
         withFrameNanos {}
-        state.about.requestFocus()
+        if (state.aboutShown) state.about.requestFocus() else state.focusAfterAbout()
         openGate()
     }
 }

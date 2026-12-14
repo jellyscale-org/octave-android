@@ -7,6 +7,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import dev.octave.design.OctaveTokensTvDark as Tokens
@@ -140,9 +141,12 @@ object OctaveType {
 
 // A serif title role set at `size` canvas pixels, `lineHeight` to the size, its letter spacing kept in proportion,
 // and broken only between words: a long title steps down to a smaller size rather than splitting a word.
-fun TextStyle.atTitleSize(size: Int, lineHeight: Float): TextStyle = copy(
-    fontSize = (size / 2f).sp,
-    letterSpacing = letterSpacing * (size / (fontSize.value * 2f)),
+fun TextStyle.atTitleSize(size: Int, lineHeight: Float): TextStyle = atTitleSize((size / 2f).sp, lineHeight)
+
+// The same at a size given as a text unit, as one that grows in step with the device's text size.
+fun TextStyle.atTitleSize(size: TextUnit, lineHeight: Float): TextStyle = copy(
+    fontSize = size,
+    letterSpacing = letterSpacing * (size.value / fontSize.value),
     lineHeight = lineHeight.em,
     hyphens = Hyphens.None,
 )

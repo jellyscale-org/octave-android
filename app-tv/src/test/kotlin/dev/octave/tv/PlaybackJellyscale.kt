@@ -80,6 +80,9 @@ internal class PlaybackJellyscale : Dispatcher() {
     // The cadence each started playback asks for; the app caps a longer one at 40 s.
     @Volatile var reportEveryMs = 10_000
 
+    // A title's answer as the test rewrites it; null answers as the contract's example does.
+    @Volatile var titles: ((String) -> String)? = null
+
     // What Continue watching holds. Empty, so Home opens on Recently added where the tests start.
     @Volatile var continues = """{"entries":[],"next":null}"""
 
@@ -142,7 +145,10 @@ internal class PlaybackJellyscale : Dispatcher() {
     private fun catalog(path: String, query: Map<String, String>): MockResponse {
         if (path == "/api/v1/continue-watching") return answer(200, continues)
         return when (val example = examples.get(path, query)) {
-            is ServerAnswer.Answer -> answer(example.status, example.body)
+            is ServerAnswer.Answer -> {
+                val rewrite = titles?.takeIf { path.startsWith("/api/v1/titles/") }
+                answer(example.status, rewrite?.invoke(example.body) ?: example.body)
+            }
             ServerAnswer.NoAnswer -> answer(404, """{"action":"check-address","reason":"unknown-address","service":"jellyscale"}""")
         }
     }

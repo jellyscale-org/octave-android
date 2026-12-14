@@ -135,10 +135,13 @@ internal fun showsFromShows(): List<Step> = buildList {
     addAll(times(2, KEYCODE_DPAD_UP))
 }
 
-// Along the three seasons' tabs to the last, which stops there; its tiles to their end; a season entered with
-// Select and its tiles to their end; the description, the page moved on and Up to Play; Down to the open season's
-// tab and its tile last focused; Left and Down, and Right twice, together; Left to the rail and back; and Back out.
+// More beside Play, its second version chosen, and Left to Play; along the three seasons' tabs to the last, which stops
+// there; its tiles to their end; a season entered with Select and its tiles to their end; the description, the page
+// moved on and Up to Play; Down to the open season's tab and its tile last focused; Left and Down, and Right twice,
+// together; Left to the rail and back; and Back out.
 private fun showUnderWayWalk(): List<Step> = buildList {
+    addAll(taps(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER))
+    add(Step.Tap(KEYCODE_DPAD_LEFT))
     addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_DOWN))
     addAll(taps(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_UP, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_CENTER))
     add(Step.Hold(KEYCODE_DPAD_RIGHT, 8))

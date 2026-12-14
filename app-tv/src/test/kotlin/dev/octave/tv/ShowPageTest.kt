@@ -74,6 +74,50 @@ class ShowPageTest {
         assertEquals(0L, players.last().position)
     }
 
+    // Saltmarsh Radio's episodes come in two versions, so More stands beside Play: its versions are named over what
+    // they hold, choosing one closes the menu on More, Down goes on to the seasons, and Back steps out of the menu a
+    // level at a time.
+    @Test
+    fun withTwoVersionsMoreStandsBesidePlay() {
+        compose.openSaltmarshRadio()
+
+        compose.press(KEYCODE_DPAD_RIGHT)
+        assertEquals("More", compose.focusedName())
+        compose.assertRingAroundControl(lift = BUTTON_LIFT)
+        compose.press(KEYCODE_DPAD_CENTER)
+        assertEquals("Version, 1080p", compose.focusedName())
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertEquals("720p, 720p · SDR · 1.4 GB", compose.focusedName())
+        compose.press(KEYCODE_BACK)
+        assertEquals("Version, 1080p", compose.focusedName())
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        assertEquals("More", compose.focusedName())
+        compose.press(KEYCODE_DPAD_CENTER)
+        assertEquals("Version, 720p", compose.focusedName())
+        compose.press(KEYCODE_BACK)
+
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.assertFocused("Season 1")
+        compose.press(KEYCODE_DPAD_UP)
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.press(KEYCODE_DPAD_LEFT)
+        assertEquals(PLAY, compose.focusedName())
+    }
+
+    // A show whose episodes come in one version has no More: Right from Play stays on Play.
+    @Test
+    fun withOneVersionThereIsNoMore() {
+        compose.openShowCalled("Orrery Lane")
+
+        compose.press(KEYCODE_DPAD_RIGHT)
+
+        assertEquals("Play episode 1", compose.focusedName().substringBefore(","))
+        compose.onNode(hasContentDescription("More")).assertDoesNotExist()
+    }
+
     // A tab with focus opens its season at once: its episodes show in the next frame, with no Select and no wait.
     @Test
     fun focusingASeasonsTabShowsItsEpisodesAtOnce() {

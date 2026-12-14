@@ -73,11 +73,11 @@ internal class FilmPageState(
     // can't play yet opens nothing.
     // shortcut: no approved design says how a page shows that a film can't play yet; until one does, Select on Play
     // does nothing, as it does where the library plays nothing.
-    // shortcut: the version chosen in More doesn't reach the player yet.
+    // The version chosen in More is the one asked for; with none chosen the server picks.
     fun playFromPlay() {
         if (!page.playable) return
         val watched = film.place?.watched?.takeIf { hasPlace }
-        play(PlayAsk(name, id, KIND_FILM, watched, fromStart = false, art = page.art))
+        play(PlayAsk(name, id, KIND_FILM, watched, fromStart = false, art = page.art, versionId = more.picked?.id))
     }
 
     // Every direction stays on the page, but Left from its leftmost item, which answers false.
@@ -114,16 +114,30 @@ internal class FilmPageState(
     // Up returns to Play, the page scrolling back; Down moves the page on to the next section.
     private fun pressOnAbout(key: Key) {
         when (key) {
-            Key.DirectionUp -> {
-                scroll.dispatchRawDelta(-scroll.value.toFloat())
-                playButton.requestFocus()
-            }
+            Key.DirectionUp -> leaveAbout()
             Key.DirectionDown -> {
                 val target = nextStop(aboutStops, scroll.value, scroll.maxValue)
                 scroll.dispatchRawDelta((target - scroll.value).toFloat())
             }
             else -> Unit
         }
+    }
+
+    // Whether Up has left the description: Play takes focus once the page is drawn at rest again, so it is brought
+    // into view where it then stands. Presses wait meanwhile.
+    var leavingAbout = false
+        private set
+
+    private fun leaveAbout() {
+        scroll.dispatchRawDelta(-scroll.value.toFloat())
+        spot = FilmSpot.Play
+        leavingAbout = true
+        gate.close()
+    }
+
+    fun focusAfterAbout() {
+        leavingAbout = false
+        playButton.requestFocus()
     }
 
     // Back closes More's menu a level at a time; otherwise the page leaves.

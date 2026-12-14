@@ -53,6 +53,7 @@ import dev.octave.tv.KeyGate
 import dev.octave.tv.R
 import dev.octave.tv.grid.Icon
 import dev.octave.tv.rememberOpenGate
+import dev.octave.tv.sample.SampleVersion
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveCorners
 import dev.octave.tv.ui.theme.OctaveText
@@ -87,13 +88,20 @@ private const val CARET_RIGHT = -90f
 private const val MORE_ICON = 36
 private const val CANVAS_HEIGHT = 1080
 
+// A name in body type over its facts in meta type, in canvas pixels: 28 × 1.5 and 24 × 1.35.
+private const val VERSION_ROW = 75
+
 // More's menu: closed, at its Version row, or at the versions. Choosing a version applies at once and closes it.
-internal class MoreMenu(val versions: List<String>, private val gate: KeyGate) {
+internal class MoreMenu(val versions: List<SampleVersion>, private val gate: KeyGate) {
     enum class Level { Closed, Top, Versions }
 
     var level by mutableStateOf(Level.Closed)
         private set
     var chosen by mutableIntStateOf(0)
+        private set
+
+    // The version the viewer chose, for Play to ask for; none until they choose, so the server picks what plays.
+    var picked: SampleVersion? = null
         private set
 
     val open: Boolean get() = level != Level.Closed
@@ -146,6 +154,7 @@ internal class MoreMenu(val versions: List<String>, private val gate: KeyGate) {
 
     fun choose(index: Int) {
         chosen = index
+        picked = versions[index]
         moveTo(Level.Closed)
     }
 
@@ -242,7 +251,8 @@ private fun tallest(versions: Int): Float {
     val grows = density.fontScale.coerceAtLeast(1f)
     val padding = 2 * Tokens.sysSpaceL
     val heading = (HEADING_SIZE * HEADING_LINE + Tokens.sysSpaceM) * grows
-    val rows = versions * (Tokens.sysSizeControl * grows + ROW_GAP_PX)
+    // A version's row holds its name over what it holds, taller than a control.
+    val rows = versions * (maxOf(Tokens.sysSizeControl, VERSION_ROW) * grows + ROW_GAP_PX)
     return with(density) { (padding + heading + rows).roundToInt().tvDp.toPx() }
 }
 
@@ -267,7 +277,7 @@ private fun OpenMoreFace(menu: MoreMenu, origin: Offset, density: Float) {
 @Composable
 private fun VersionRow(menu: MoreMenu) {
     val name = stringResource(R.string.heading_version)
-    val value = menu.versions[menu.chosen]
+    val value = menu.versions[menu.chosen].name
     MenuRow(menu.versionRow, "$name, $value", onFocused = {}, onClick = menu::openVersions) {
         Column(Modifier.weight(1f)) {
             OctaveText(name, OctaveType.body)
@@ -277,7 +287,7 @@ private fun VersionRow(menu: MoreMenu) {
     }
 }
 
-// Headed "Version": each version, the one in use checked.
+// Headed "Version": each version, its name over what it holds, the one in use checked.
 @Composable
 private fun Versions(menu: MoreMenu) {
     OctaveText(
@@ -291,13 +301,16 @@ private fun Versions(menu: MoreMenu) {
         val chosen = index == menu.chosen
         MenuRow(
             menu.items[index],
-            version,
+            listOfNotNull(version.name, version.facts).joinToString(", "),
             onFocused = { menu.focused(index) },
             onClick = { menu.choose(index) },
             selected = chosen,
         ) {
             val style = if (chosen) OctaveType.body.copy(fontWeight = FontWeight.SemiBold) else OctaveType.body
-            OctaveText(version, style, Modifier.weight(1f))
+            Column(Modifier.weight(1f)) {
+                OctaveText(version.name, style)
+                version.facts?.let { OctaveText(it, OctaveType.meta, color = OctaveColors.textSecondary) }
+            }
             if (chosen) Icon(SharedR.drawable.ic_check, ICON_SIZE.tvDp, OctaveColors.textPrimary)
         }
     }

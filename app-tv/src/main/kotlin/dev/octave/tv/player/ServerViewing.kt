@@ -52,7 +52,7 @@ internal class ServerViewing(source: PlaySource.Server, startMs: Long?, device: 
             calls = SignedInPlayback(signedIn),
             server = address,
             clock = ServerPlaying.clock,
-            target = PlaybackTarget(source.titleId, startMs = startMs),
+            target = PlaybackTarget(source.titleId, source.versionId, startMs),
             device = device,
             onState = ::heard,
         )

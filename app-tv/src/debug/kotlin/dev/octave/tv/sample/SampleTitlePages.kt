@@ -79,7 +79,10 @@ private val filmDetails: Map<String, (SampleTitle.Film) -> SampleFilmPage> = map
                 audio = listOf("English 5.1, original", "English stereo", "English, audio description", "French 5.1"),
                 subtitles = listOf("English", "English for deaf and hard of hearing", "French"),
             ),
-            versions = listOf("4K HDR, original", "1080p"),
+            versions = listOf(
+                SampleVersion("4K HDR", "2160p · HDR10 · 62 GB"),
+                SampleVersion("1080p", "1080p · SDR · 14 GB"),
+            ),
             originalTitle = "Ni vintrar nord",
             note = NINE_WINTERS_NORTH,
         )
@@ -131,7 +134,7 @@ private val FILM_TRACKS = SampleTracks(
 private fun filmPage(
     film: SampleTitle.Film,
     tracks: SampleTracks = FILM_TRACKS,
-    versions: List<String> = emptyList(),
+    versions: List<SampleVersion> = emptyList(),
     originalTitle: String? = null,
     note: String? = null,
 ): SampleFilmPage {
@@ -184,6 +187,10 @@ private fun showPage(show: SampleTitle.Show): SampleShowPage {
         return SampleShowPage(
             show, card?.note, art, firstYear = 2023, lastYear = null, seasons = saltmarshSeasons,
             tracks = SHOW_TRACKS, qualities = qualities,
+            versions = listOf(
+                SampleVersion("1080p", "1080p · SDR · 3.1 GB"),
+                SampleVersion("720p", "720p · SDR · 1.4 GB"),
+            ),
         )
     }
     val named = placeEpisodes[show.title]

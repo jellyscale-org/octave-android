@@ -1,7 +1,9 @@
 package dev.octave.tv.title
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,6 +46,7 @@ import dev.octave.tv.title.stage.STAGE_WIDTH
 import dev.octave.tv.title.stage.Stage
 import dev.octave.tv.title.stage.StageMarks
 import dev.octave.tv.title.stage.StageShape
+import dev.octave.tv.ui.theme.BUTTON_LIFT
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
@@ -128,7 +131,7 @@ internal fun TitleBackdrop(
     val marks = remember { StageMarks() }
     // Focus scrolls the page only as far as it must to show what has focus, its lifted ring whole, inside the safe
     // area.
-    val ringInView = rememberRingInView((Tokens.sysSpaceInsetY + Tokens.sysSpaceXs).tvDp)
+    val ringInView = rememberLiftedRingInView()
     // Scrolled at large text, the page draws only the items wholly inside the safe area, never one cut mid-line.
     val shown = remember { ShownArea() }
     val safeTop = with(LocalDensity.current) { Tokens.sysSpaceInsetY.tvDp.roundToPx() }
@@ -184,12 +187,14 @@ private fun wordsWidth(): Int = if (isLargeText()) LARGE_WORDS_WIDTH else REST_W
 // title is set at 80.
 @Composable
 internal fun PageHeading(title: String, facts: String?, about: Boolean) {
+    // From 130% the title is measured against the wider column, so it keeps the size the larger text gives it.
+    val measure = if (isLargeText()) LARGE_WORDS_WIDTH else TITLE_WIDTH
     val set = if (about) {
         StageTitleSet(OctaveType.display.atTitleSize(ABOUT_TITLE_SIZE, TIGHT_LINES), ABOUT_TITLE_LINES)
     } else {
-        rememberStageTitle(title)
+        rememberStageTitle(title, measure, grows = isLargeText())
     }
-    StageTitle(title, Modifier.drawnOnlyWhole(), set)
+    StageTitle(title, Modifier.drawnOnlyWhole(), set, measure)
     val gap = if (about) ABOUT_TITLE_TO_FACTS else TITLE_TO_FACTS
     facts?.let {
         OctaveText(it, OctaveType.meta, Modifier.padding(top = gap.tvDp).drawnOnlyWhole(), OctaveColors.textSecondary)
@@ -336,3 +341,24 @@ internal fun aboutStopOffset(): Int {
 // The section Down moves the page on to: the next one past what is scrolled, else the page's end.
 internal fun nextStop(stops: List<Int>, scrolled: Int, end: Int): Int =
     (stops.firstOrNull { it > scrolled } ?: end).coerceAtMost(end)
+
+// Scrolls what has focus into view by as little as it takes for it, lifted, and its ring to be whole inside the safe
+// area: the lift grows a standalone button or tile by 2% of its size each way.
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun rememberLiftedRingInView(): BringIntoViewSpec {
+    val density = LocalDensity.current
+    val reach = with(density) { (Tokens.sysSpaceInsetY + Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth).tvDp.toPx() }
+    return remember(reach) {
+        object : BringIntoViewSpec {
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+                val room = reach + size * (BUTTON_LIFT - 1f) / 2f
+                val above = offset - room
+                val below = offset + size + room - containerSize
+                if (above < 0f) return above
+                if (below > 0f) return below.coerceAtMost(above)
+                return 0f
+            }
+        }
+    }
+}
