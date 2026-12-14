@@ -305,7 +305,7 @@ class GridLoadingTest {
     }
 }
 
-// A list the server refuses says why with one way forward, and the viewer's next press lands on it.
+// A list the server refuses says why with one way forward, and the viewer's next press lands on it, the rail in view.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P, application = RefusesListsApp::class)
@@ -320,14 +320,38 @@ class ListErrorTest {
     @Test
     fun tryAgainTakesFocusOnTheTabThatFailed() {
         compose.waitForFocus("Try again")
-        compose.onNode(hasText("The server couldn’t do that.")).assertExists()
+        compose.onNode(hasText("The server couldn’t do that")).assertExists()
 
         compose.press(KEYCODE_BACK)
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
 
         compose.waitForFocus("Try again")
-        compose.onNode(hasText("The server couldn’t do that.")).assertExists()
+        compose.onNode(hasText("The server couldn’t do that")).assertExists()
+    }
+}
+
+// A list the server refuses on a server the TV is signed in to: the words name the address it asked, as the board
+// draws them, and Try again is focused.
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = TV_1080P, application = FailedListsHeldSignInApp::class)
+class FailedListWordsTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<MainActivity>()
+
+    @Before
+    fun open() = compose.openWithRemote(compose.activityRule.scenario)
+
+    @Test
+    fun theWordsNameTheAddressItAsked() {
+        // Choose the account the TV holds, which opens Home for it.
+        compose.waitForFocus("media.example.com")
+        compose.press(KEYCODE_DPAD_CENTER)
+
+        compose.waitForFocus("Try again")
+        compose.onNode(hasText("Something went wrong on media.example.com")).assertExists()
+        compose.onNode(hasText("Try again in a moment.")).assertExists()
     }
 }
 

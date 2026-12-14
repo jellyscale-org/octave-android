@@ -516,7 +516,7 @@ class PlayerTest {
         assertEquals(2, players.size)
         assertFalse(player.state.playWhenReady)
         assertEquals("Play", compose.focusedName())
-        compose.onNode(hasText("This device couldn’t play this film.")).assertDoesNotExist()
+        compose.onNode(hasText("This device couldn’t play this film")).assertDoesNotExist()
     }
 
     @Test
@@ -537,7 +537,7 @@ class PlayerTest {
 
         compose.runOnUiThread { player.fail() }
         compose.waitForIdle()
-        compose.onNode(hasText("This device couldn’t play this film.")).assertIsDisplayed()
+        compose.onNode(hasText("This device couldn’t play this film")).assertIsDisplayed()
         assertEquals("Try again", compose.focusedName())
         compose.assertRingAroundControl()
 
@@ -564,7 +564,7 @@ class PlayerTest {
 
         assertEquals(1, players.size)
         assertTrue(player.state.isPlaying)
-        compose.onNode(hasText("This device couldn’t play this film.")).assertDoesNotExist()
+        compose.onNode(hasText("This device couldn’t play this film")).assertDoesNotExist()
     }
 
     @Test

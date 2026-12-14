@@ -99,6 +99,19 @@ internal class EmptyHeldSignInApp : Application(), SignInOwner, LibraryOwner {
     override val library = libraryOf(emptyServer)
 }
 
+private const val FAILED = """{"action":"retry","reason":"failed","service":"jellyscale"}"""
+
+// Octave opens holding a sign-in to a server that refuses every list, so a list's failure names the address it asked.
+internal class FailedListsHeldSignInApp : Application(), SignInOwner, LibraryOwner {
+    override val signIn = ScriptedSignIn(keepsSignIn = true)
+
+    override val signIns = SignIns().apply { add(HELD_ACCOUNT, "held-credential", Dns.SYSTEM, HELD_SIGNED_IN_ON) }
+
+    override val library = libraryOf { path, query ->
+        if (isTitle(path)) examples.get(path, query) else ServerAnswer.Answer(503, FAILED)
+    }
+}
+
 // Every title has gone from the server since its list was read.
 internal class TitleGoneApp : Application(), LibraryOwner {
     override val library = libraryOf { path, query ->

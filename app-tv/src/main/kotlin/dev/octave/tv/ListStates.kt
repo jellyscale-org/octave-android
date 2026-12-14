@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import dev.octave.tv.grid.GridLoading
@@ -42,8 +41,8 @@ internal fun ListState(
             LaunchedEffect(tab, list) { if (stillChosen()) button.requestFocus() }
             WordsInPlace {
                 Message(
-                    reasonHeading(list),
-                    reasonBody(list),
+                    reasonHeading(list, address = server),
+                    reasonBody(list, address = server),
                     MessageButton(buttonFor(list).words, button) {
                         if (buttonFor(list) == ProblemButton.TryAgain) onRetry()
                     },
@@ -53,8 +52,7 @@ internal fun ListState(
         is Loaded.Ready -> {
             LaunchedEffect(tab) { if (stillChosen()) onRest() }
             val words = emptyWords(tab)
-            // A screen with no title has the wordmark as its only decoration.
-            WordsInPlace(wordmark = true, centered = tab == Tab.Home) {
+            WordsInPlace {
                 Message(
                     sharedWords(words.first),
                     sharedWords(words.second, "address" to (server ?: sharedWords(SharedR.string.empty_server_unnamed))),
@@ -66,19 +64,21 @@ internal fun ListState(
     }
 }
 
-// Words where each screen's board draws them: Home's in the middle of the screen, and a grid's at the top, under the
-// line its sort pill keeps. Both sit inside the safe area's edges, the rail's room aside, with the wordmark off the
-// bottom right where the screen has no titles.
+// Where the words start on the 1080 canvas: x 120, y 200, never centred, so they never lie under the rail's name pill.
+// The screen's own inset already stands above them.
+private const val WORDS_Y = 200
+
+// Words where each screen's board draws them, inside the safe area's edges, the rail's room aside, over the wordmark
+// off the bottom right, which is all a screen with no titles has as decoration.
 @Composable
-private fun WordsInPlace(wordmark: Boolean = false, centered: Boolean = false, words: @Composable () -> Unit) {
-    val place = if (centered) Alignment.CenterStart else Alignment.TopStart
-    Box(Modifier.fillMaxSize(), contentAlignment = place) {
-        if (wordmark) GroundWordmark()
+private fun WordsInPlace(words: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize()) {
+        GroundWordmark()
         Box(
             Modifier.padding(
                 start = CONTENT_START.tvDp,
                 end = Tokens.sysSpaceInsetX.tvDp,
-                top = (if (centered) Tokens.sysSpaceM else Tokens.sysSpace2xl).tvDp,
+                top = (WORDS_Y - Tokens.sysSpaceInsetY).tvDp,
                 bottom = Tokens.sysSpaceM.tvDp,
             ),
         ) { words() }

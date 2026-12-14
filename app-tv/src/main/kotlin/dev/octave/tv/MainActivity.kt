@@ -376,9 +376,6 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
         return true
     }
 
-    // A screen whose titles couldn't load at all is a whole-screen error: the rail is hidden.
-    fun showsWholeScreenError(): Boolean = screenOn(tab) is Loaded.Problem
-
     // Whether a screen takes focus as it is drawn: from a page or the player, where Right was pressed before it was
     // drawn, or where its titles arrive while the viewer waits on its button; never otherwise after it was chosen,
     // when focus stays on the rail, taken back there if a page closing took it away.
@@ -409,8 +406,6 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
         stays = { playerBack() || settingsBack() || pageBack() || gridOn(tab)?.back() == true },
         leavesRail = { closeSettings() || closeShownPage() || backToHome() },
     ) {
-        // A whole-screen error has no Back of its own: Back opens Home, and from Home's leaves Octave.
-        if (showsWholeScreenError()) return@BackToRail backToHome()
         // A ring kept on a card while the page glides is let go, so the rail's is the only one.
         if (tab == Tab.Home) home?.releaseRing()
         rail.focus(tab)
@@ -476,7 +471,7 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
                             )
                         }
                     }
-                    if (!showsWholeScreenError()) shownRail()
+                    shownRail()
                 }
                 // The grid's sort menu lies over the whole screen, the rail included; nothing drawn for one grid is
                 // carried over to the other.

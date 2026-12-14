@@ -44,7 +44,7 @@ import org.robolectric.annotation.GraphicsMode
 private const val FILM_ID = "5eb97db7-0e14-4f7e-a883-38f7173f875f"
 private const val EPISODE_ID = "9a1c2e4f-6b7d-4c88-9d3e-2f4a6b8c0d12"
 private const val FILM_LENGTH_MS = 5_712_000L
-private const val SERVER_COULDNT = "The server couldn’t do that."
+private const val SERVER_COULDNT = "The server couldn’t do that"
 
 // Playing a server's film from its page, signed in through Session's
 // real client to a jellyscale on this computer. The Player library stands behind its interface, as a player that plays
@@ -466,7 +466,7 @@ class ServerPlaybackTest {
         assertEquals(app.origin + jellyscale.linkPath(2), player.media?.link)
         assertFalse(player.released)
         assertEquals(listOf("$PLAYBACKS/${jellyscale.playbackId(1)}"), jellyscale.ends.map { it.path })
-        assertFalse(compose.hasWords("This device couldn’t play this film."))
+        assertFalse(compose.hasWords("This device couldn’t play this film"))
     }
 
     // The server ended the playback, and the new one's link is heard before the screen has replaced the player: the
@@ -564,7 +564,7 @@ class ServerPlaybackTest {
 
         compose.waitForFocus("Back")
         compose.onNode(hasText(SERVER_COULDNT)).assertIsDisplayed()
-        assertFalse(compose.hasWords("This device couldn’t play this film."))
+        assertFalse(compose.hasWords("This device couldn’t play this film"))
         assertTrue(players.isEmpty())
         compose.waitUntil(TIMEOUT) { jellyscale.ends.size == 1 }
         assertEquals("$PLAYBACKS/${jellyscale.playbackId(1)}", jellyscale.ends.single().path)
@@ -598,7 +598,7 @@ class ServerPlaybackTest {
         compose.runOnUiThread { player.fail() }
 
         compose.waitForFocus("Try again")
-        compose.onNode(hasText("This device couldn’t play this film.")).assertIsDisplayed()
+        compose.onNode(hasText("This device couldn’t play this film")).assertIsDisplayed()
         assertEquals(1, jellyscale.reports.size)
         assertEquals(1, jellyscale.ends.size)
     }
