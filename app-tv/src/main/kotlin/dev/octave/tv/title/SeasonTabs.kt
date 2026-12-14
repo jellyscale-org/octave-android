@@ -99,6 +99,7 @@ private fun SeasonTab(state: ShowPageState, index: Int, name: String) {
     }
 }
 
-// The season's own name where the server gives one ("The Last Winter"), else "Season 2" or "Specials".
+// The season's own non-blank name where the server gives one ("The Last Winter"), else "Season 2" or "Specials".
 @Composable
-private fun tabName(season: SampleSeason): String = season.name ?: seasonName(season.number)
+private fun tabName(season: SampleSeason): String =
+    season.name?.takeIf { it.isNotBlank() } ?: seasonName(season.number)

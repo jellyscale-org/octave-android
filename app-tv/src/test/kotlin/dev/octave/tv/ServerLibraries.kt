@@ -38,7 +38,7 @@ private fun libraryOf(server: ServerCall): Library = CatalogLibrary(Catalog { pa
 
 private fun isTitle(path: String) = path.startsWith("/api/v1/titles/")
 
-// The example show with a second season the server names, "The Last Winter", and its specials after it.
+// The example show with a named season, an empty and a whitespace-only name, and its specials after them.
 internal class NamedSeasonsApp : Application(), LibraryOwner {
     override val library: Library = libraryOf { path, query ->
         val answer = examples.get(path, query)
@@ -53,6 +53,8 @@ private fun withNamedSeasons(body: String): String {
     val seasons = title.getJSONArray("seasons")
     val first = seasons.getJSONObject(0).toString()
     seasons.put(JSONObject(first).put("id", "named-season").put("number", 2).put("name", "The Last Winter"))
+    seasons.put(JSONObject(first).put("id", "empty-name").put("number", 3).put("name", ""))
+    seasons.put(JSONObject(first).put("id", "blank-name").put("number", 4).put("name", "  "))
     seasons.put(JSONObject(first).put("id", "specials").put("number", 0).put("specials", true))
     return title.toString()
 }
