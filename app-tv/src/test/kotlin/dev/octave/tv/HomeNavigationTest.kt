@@ -138,7 +138,7 @@ class HomeNavigationTest {
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.assertFocused("Details")
         compose.press(KEYCODE_DPAD_CENTER)
-        assertTrue(compose.focusedName(), compose.focusedName().startsWith("Resume episode 4"))
+        assertTrue(compose.focusedName(), compose.focusedName().startsWith("Play episode 1"))
 
         compose.press(KEYCODE_BACK)
         compose.assertFocused("Details")
@@ -151,7 +151,7 @@ class HomeNavigationTest {
         compose.press(KEYCODE_DPAD_DOWN)
         compose.assertFocused("The Long Quiet")
         compose.press(KEYCODE_DPAD_CENTER)
-        assertTrue(compose.focusedName(), compose.focusedName().startsWith("Play, Ends at"))
+        assertTrue(compose.focusedName(), compose.focusedName().startsWith("Play, 1 hour 57 minutes"))
         compose.onNode(hasText("The Long Quiet") and isHeading()).assertIsDisplayed()
     }
 

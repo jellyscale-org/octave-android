@@ -33,9 +33,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import dev.octave.tv.grid.Icon
 import dev.octave.tv.ui.theme.OctaveColors
@@ -60,36 +57,6 @@ private val EDGE = 2.tvDp
 
 // The room a sheet's content keeps above its first control for that control's ring.
 internal val SHEET_RING_ROOM = (Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth).tvDp
-
-// The page's heading: the title in Geist Serif, whole, wrapping as it needs. A long one is set smaller, in the
-// display weight, so the actions stay in view; it is never cut. `width` is the column's, or none for the whole width.
-@Composable
-internal fun PageTitle(title: String, width: Dp?) {
-    TightText(
-        title,
-        pageTitleStyle(title, width),
-        Modifier
-            .drawnOnlyWhole()
-            .semantics { heading() },
-        OctaveColors.textDisplay,
-    )
-}
-
-@Composable
-private fun pageTitleStyle(title: String, width: Dp?): TextStyle {
-    if (isLongTitle(title, width)) return OctaveType.subheading.copy(fontWeight = FontWeight.Bold)
-    return OctaveType.title
-}
-
-@Composable
-private fun isLongTitle(title: String, width: Dp?): Boolean {
-    if (isLargeText()) return title.length > LARGE_TEXT_TITLE_CHARACTERS
-    val measurer = rememberTextMeasurer()
-    val pixels = with(LocalDensity.current) { width?.roundToPx() } ?: return false
-    return remember(title, pixels, measurer) {
-        measurer.measure(title, OctaveType.title, constraints = Constraints(maxWidth = pixels)).lineCount > TITLE_LINES
-    }
-}
 
 // Scrolls what has focus into view with its ring: by as little as it takes, its ring whole. `inset` keeps it that far
 // inside the scrolling part's top and foot, as the safe area is inside a part that fills the screen.

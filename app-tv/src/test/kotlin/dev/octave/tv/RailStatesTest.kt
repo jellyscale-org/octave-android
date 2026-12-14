@@ -154,7 +154,7 @@ class TitleGoneRailTest {
 }
 
 // While a title's page waits for the server, Play's place has focus and does nothing; Left reaches the rail and
-// Right returns; once the page fills in, Play has focus, on the same left edge.
+// Right returns; once the page fills in, Play has focus, in the place its place held.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P, application = SlowTitleApp::class)
@@ -186,9 +186,10 @@ class TitleLoadingRailTest {
         assertTrue(compose.focusedName().startsWith(PLAY_LOADING))
 
         app.answerTitle.countDown()
-        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull()?.startsWith("Play, Ends at") == true }
+        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull()?.startsWith("Play, 1 hour") == true }
         // Play's room for its ring grows with its width, a pixel or two past the place's.
         assertEquals("Play moved sideways as the page filled in", place.left, compose.focusedBounds().left, RING_ROOM_GROWTH)
+        assertEquals("Play moved up or down as the page filled in", place.top, compose.focusedBounds().top, 1f)
     }
 
     private companion object {

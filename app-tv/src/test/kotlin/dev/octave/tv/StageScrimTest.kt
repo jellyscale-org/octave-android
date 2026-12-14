@@ -46,35 +46,22 @@ class StageScrimTest {
     }
 
     @Test
-    fun movingFocusAlongTheStageLeavesTheScrimAsItIs() {
+    fun movingFocusAlongTheButtonsLeavesTheScrimAsItIs() {
         val settled = settledStrength()
 
-        // Onto the watched button and More, where captions show, back to Resume, then along the choices.
-        val presses = listOf(
-            KEYCODE_DPAD_RIGHT,
-            KEYCODE_DPAD_RIGHT,
-            KEYCODE_DPAD_LEFT,
-            KEYCODE_DPAD_LEFT,
-            KEYCODE_DPAD_DOWN,
-            KEYCODE_DPAD_RIGHT,
-            KEYCODE_DPAD_RIGHT,
-            KEYCODE_DPAD_UP,
-        )
-        presses.forEach { key ->
+        // Onto More, where its caption shows, and back to Play, twice.
+        listOf(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_LEFT).forEach { key ->
             assertEquals("after key $key", List(FRAMES_WATCHED) { settled }, strengthsAfter(key))
         }
     }
 
-    // A new value in a choice changes the words' place: the scrim rises to 94% at once, then the picture is read
-    // again and it eases back down.
+    // Down to the description moves the words: the scrim rises to 94% at once, then the picture is read again and it
+    // eases back down.
     @Test
     fun wordsThatMoveRaiseTheScrimThenItIsReadAgain() {
         settledStrength()
-        compose.press(KEYCODE_DPAD_DOWN)
-        compose.press(KEYCODE_DPAD_CENTER)
-        repeat(4) { compose.press(KEYCODE_DPAD_DOWN) }
 
-        val strengths = strengthsAfter(KEYCODE_DPAD_CENTER)
+        val strengths = strengthsAfter(KEYCODE_DPAD_DOWN)
 
         assertTrue("the scrim did not rise: $strengths", SAFE_STRENGTH in strengths)
         assertTrue(settledStrength() < SAFE_STRENGTH)

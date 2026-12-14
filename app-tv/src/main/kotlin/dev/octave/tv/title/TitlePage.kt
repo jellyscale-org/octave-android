@@ -60,12 +60,13 @@ private const val ICON_SIZE = 32
 internal class PageRail(val hasFocus: () -> Boolean, val enter: () -> Unit, val draw: @Composable () -> Unit)
 
 // A film's or show's page, over the whole screen. Directions move focus only as the page's rules say, never to
-// whatever lies nearest. Presses wait until the opening focus is taken. `onRetry` and `onBack` serve a page's message.
+// whatever lies nearest. Presses wait until focus is taken: the opening focus, or where it was when the page shows
+// again after the player. `onRetry` and `onBack` serve a page's message.
 @Composable
 internal fun TitlePage(state: TitlePageState, onRetry: () -> Unit, onBack: () -> Unit, rail: PageRail) {
     val openGate = rememberOpenGate()
     LaunchedEffect(state) {
-        state.focusOpening()
+        state.focusLast()
         withFrameNanos {}
         openGate()
     }

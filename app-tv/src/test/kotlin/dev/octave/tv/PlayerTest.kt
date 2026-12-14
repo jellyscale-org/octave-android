@@ -90,7 +90,8 @@ private fun AndroidComposeTestRule<*, *>.isCut(words: String): Boolean {
 // Nine Winters North's place, 51% of the way, in the test film.
 private const val PLACE_MS = 45_900L
 
-// The player with the remote. Resume on Nine Winters North plays the debug build's test film;
+// The player with the remote. Nine Winters North, resumed from Home's Continue watching (a title's page offers Play
+// from the start in the first release), plays the debug build's test film;
 // the Player library stands behind its interface, as a player that plays at once.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -135,7 +136,8 @@ class PlayerTest {
         .getOrNull(PageColor)
 
     private fun playTheFilm() {
-        compose.openNineWintersNorth()
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.assertFocused("Nine Winters North")
         compose.press(KEYCODE_DPAD_CENTER)
     }
 
@@ -398,8 +400,8 @@ class PlayerTest {
         assertEquals("Play", compose.focusedName())
     }
 
-    // Back hides the band, even paused; Select then plays. Back with nothing on screen leaves for the film's page,
-    // on Resume, and the player is let go.
+    // Back hides the band, even paused; Select then plays. Back with nothing on screen leaves for the card it was
+    // played from, and the player is let go.
     @Test
     fun backHidesTheBandThenLeavesForThePage() {
         playTheFilm()
@@ -413,7 +415,7 @@ class PlayerTest {
         assertEquals(FILM, compose.focusedName())
 
         compose.press(KEYCODE_BACK)
-        assertTrue(compose.focusedName(), compose.focusedName().startsWith("Resume, "))
+        compose.assertFocused("Nine Winters North")
         assertTrue(player.released)
     }
 
@@ -437,7 +439,7 @@ class PlayerTest {
         assertFalse(player.released)
 
         compose.press(KEYCODE_BACK)
-        assertTrue(compose.focusedName(), compose.focusedName().startsWith("Resume, "))
+        compose.assertFocused("Nine Winters North")
         assertTrue(player.released)
     }
 
@@ -549,7 +551,7 @@ class PlayerTest {
 
         compose.press(KEYCODE_BACK)
 
-        assertTrue(compose.focusedName().startsWith("Resume, "))
+        compose.assertFocused("Nine Winters North")
         assertTrue(player.released)
     }
 
@@ -598,31 +600,19 @@ class PlayerTest {
         assertEquals("Back to details", compose.focusedName())
         compose.press(KEYCODE_DPAD_CENTER)
 
-        assertTrue(compose.focusedName().startsWith("Resume, "))
+        compose.assertFocused("Nine Winters North")
         assertTrue(player.released)
     }
 
     @Test
-    fun theEndReturnsToThePage() {
+    fun theEndReturnsToTheCardItWasPlayedFrom() {
         playTheFilm()
 
         compose.runOnUiThread { player.end() }
         compose.waitForIdle()
 
-        assertTrue(compose.focusedName().startsWith("Resume, "))
+        compose.assertFocused("Nine Winters North")
         assertTrue(player.released)
-    }
-
-    @Test
-    fun startOverPlaysFromTheStart() {
-        compose.openNineWintersNorth()
-        // More, beside Resume after the watched button, then Start over in its sheet: 4 presses.
-        repeat(2) { compose.press(KEYCODE_DPAD_RIGHT) }
-        compose.press(KEYCODE_DPAD_CENTER)
-        assertTrue(compose.focusedName().startsWith("Start over, "))
-        compose.press(KEYCODE_DPAD_CENTER)
-
-        assertEquals(0L, player.media?.startPositionMs)
     }
 
     // The band takes the playing title's color, from the poster its page has drawn already, once as the player opens.

@@ -19,7 +19,8 @@ internal sealed interface TitlePageState {
     // The page's opening focus: its primary action.
     fun focusOpening()
 
-    // Where focus was on the page when it left for the rail: the page's opening focus unless the page keeps its place.
+    // Where focus was on the page when it left for the rail or the player: the page's opening focus unless the page
+    // keeps its place.
     fun focusLast() = focusOpening()
 
     // A direction pressed on the page. Answers whether the page took it: every direction stays on the page but Left
