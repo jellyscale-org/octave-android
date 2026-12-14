@@ -341,6 +341,73 @@ class PlaybackSessionTest {
         assertTrue(states.all { it is PlaybackState.Playing })
     }
 
+    // The viewer's pick plays in a playback of its own, from where they are; the one before it ends.
+    @Test
+    fun aPickPlaysInANewPlaybackAskingForThatTrackOnly() {
+        val session = session()
+        session.start()
+        session.chooseAudio("french", PlayerPoint(30_000, paused = true))
+
+        assertNull(server.startRequests[0]["audioTrackId"])
+        assertEquals("french", server.startRequests[1].getValue("audioTrackId").jsonPrimitive.content)
+        assertEquals(30_000, server.startRequests[1].getValue("startMs").jsonPrimitive.int)
+        assertEquals(listOf("p1"), server.ended)
+        assertTrue(playing().startPaused)
+    }
+
+    // The server can't send the pick now: the playback playing goes on, unended, and the session says which track.
+    @Test
+    fun aPickTheServerCantSendKeepsThePlaybackAndSaysSo() {
+        server.startAnswer = { count, request ->
+            if (request["audioTrackId"] != null) unavailable() else FakeServer.started(count, request)
+        }
+        val session = session()
+        session.start()
+        session.chooseAudio("french", PlayerPoint(30_000, paused = false))
+
+        assertEquals(PlaybackState.AudioRefused("french"), states.last())
+        assertTrue(server.ended.isEmpty())
+        passSeconds(session, 10) { PlayerPoint(40_000, paused = false) }
+        assertEquals("/api/v1/playbacks/p1/reports", server.reportCalls.last().path)
+    }
+
+    // The pick holds when the server ends the playback; once the server can't send it, the film plays again with the
+    // server's own choice, the session saying which track it couldn't send, and later Plays ask for none.
+    @Test
+    fun aPickTheServerCanNoLongerSendOnARestartGivesWayToTheServersChoice() {
+        server.reportAnswer = { FakeServer.refusal(reportsContract, "post", "410", "playback-ended") }
+        server.startAnswer = { count, request ->
+            if (count >= 2 && request["audioTrackId"] != null) unavailable() else FakeServer.started(count, request)
+        }
+        val session = session()
+        session.start()
+        session.chooseAudio("french", PlayerPoint(30_000, paused = false))
+        passSeconds(session, 10) { PlayerPoint(40_000, paused = false) }
+
+        val asked = server.startRequests.map { it["audioTrackId"]?.jsonPrimitive?.content }
+        assertEquals(listOf(null, "french", "french", null), asked)
+        assertEquals(PlaybackState.AudioRefused("french"), states[states.lastIndex - 1])
+        assertTrue(states.last() is PlaybackState.Playing)
+        assertEquals(listOf("p1", "p2"), server.ended)
+    }
+
+    // A pick is of a track of one version: when Try again lets the server choose the version, it asks for no track.
+    @Test
+    fun tryAgainAfterTheAppIsOutOfDateAsksForNoPick() {
+        server.reportAnswer = { FakeServer.refusal(reportsContract, "post", "410", "film-gone") }
+        val session = session()
+        session.start()
+        session.chooseAudio("french", PlayerPoint(5_000, paused = false))
+        passSeconds(session, 10) { PlayerPoint(5_000, paused = false) }
+        assertEquals(PlaybackState.Refused("film-gone", Action.RELOAD), states.last())
+
+        session.retry(paused = false)
+        assertNull(server.startRequests.last()["audioTrackId"])
+        assertNull(server.startRequests.last()["versionId"])
+    }
+
+    private fun unavailable() = FakeServer.refusal(playbacksContract, "post", "422", "track-unavailable")
+
     @Test
     fun tryAgainAfterARefusalSayingTheAppIsOutOfDateLetsTheServerChooseTheVersion() {
         server.reportAnswer = { FakeServer.refusal(reportsContract, "post", "410", "film-gone") }

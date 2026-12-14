@@ -219,7 +219,7 @@ private fun PlayerLifecycle(
         val startMs = if (first) link.startMs else request.positionMs ?: link.startMs
         player.load(Media(link.url, startPositionMs = startMs, matchFrameRate = controls.matchFrameRate()))
         val returning = request.returning || (first && link.startPaused)
-        controls.opened(player, link.url, returning, holds(returning))
+        controls.opened(player, link.url, returning, holds(returning), putAway = request.returning)
         onStopOrDispose {
             request.positionMs = player.positionMs()
             controls.player = null
