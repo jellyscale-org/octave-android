@@ -44,7 +44,8 @@ internal fun serverAudioName(track: Track): String {
         layout != null -> sharedWords(SharedR.string.tracks_with_channels, "language" to language, "channels" to layout)
         else -> language
     }
-    val named = spokenFormat(track)?.let { sharedWords(SharedR.string.tracks_with_format, "name" to name, "format" to it) } ?: name
+    val named = spokenFormat(track)?.let { sharedWords(SharedR.string.tracks_with_format, "name" to name, "format" to it) }
+        ?: name
     if (!track.default) return named
     return sharedWords(SharedR.string.tracks_original, "name" to named)
 }
@@ -54,8 +55,10 @@ internal fun serverAudioName(track: Track): String {
 internal fun audioNoteWords(note: AudioNote): String? = when (note) {
     AudioNote.Unavailable -> sharedWords(SharedR.string.tracks_unavailable)
     is AudioNote.Decoded -> decodedWords(note.track)
-    is AudioNote.ServerConverts -> formatName(note.track)?.let { sharedWords(SharedR.string.tracks_server_converts, "format" to it) }
-    is AudioNote.SentAsItIs -> formatName(note.track)?.let { sharedWords(SharedR.string.tracks_sent_as_it_is, "format" to it) }
+    is AudioNote.ServerConverts ->
+        formatName(note.track)?.let { sharedWords(SharedR.string.tracks_server_converts, "format" to it) }
+    is AudioNote.SentAsItIs ->
+        formatName(note.track)?.let { sharedWords(SharedR.string.tracks_sent_as_it_is, "format" to it) }
     is AudioNote.Converted -> convertedWords(note)
 }
 
@@ -75,8 +78,8 @@ private fun convertedWords(note: AudioNote.Converted): String? {
     val to = sentSound(note.sound)
     if (from != null && to != null) {
         // The server's converted sound carries no Atmos, so a film's own Atmos is lost.
-        if (note.from.atmos == true) return sharedWords(SharedR.string.tracks_converted_from_to_without_atmos, "from" to from, "to" to to)
-        return sharedWords(SharedR.string.tracks_converted_from_to, "from" to from, "to" to to)
+        if (note.from.atmos != true) return sharedWords(SharedR.string.tracks_converted_from_to, "from" to from, "to" to to)
+        return sharedWords(SharedR.string.tracks_converted_from_to_without_atmos, "from" to from, "to" to to)
     }
     if (note.fewerChannels) return sharedWords(SharedR.string.tracks_converted_fewer_channels)
     return sharedWords(SharedR.string.tracks_converted_to_play)

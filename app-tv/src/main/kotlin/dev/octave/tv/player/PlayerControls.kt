@@ -180,8 +180,11 @@ internal class PlayerControls(
         TrackColumn.Audio -> serverAudio?.let(::serverAudioRows) ?: audioRows(state)
     }
 
-    private fun serverAudioRows(audio: ServerAudio): List<TrackRow> =
-        serverAudioRows(audio, playingTrackId(audio, playerLink, state.audioTracks), bitstream = state.sound?.output == SoundOutput.PASSED_THROUGH)
+    private fun serverAudioRows(audio: ServerAudio): List<TrackRow> = serverAudioRows(
+        audio,
+        playingTrackId(audio, playerLink, state.audioTracks),
+        bitstream = state.sound?.output == SoundOutput.PASSED_THROUGH,
+    )
 
     // A key pressed with no overlay of Octave's own over the player. Answers whether the player took it.
     fun press(key: Key): Boolean {
