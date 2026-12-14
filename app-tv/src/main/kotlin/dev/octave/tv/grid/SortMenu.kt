@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -79,6 +80,21 @@ internal fun SortMenu(grid: GridState) {
                     .background(DIM)
                     .clearAndSetSemantics {},
             )
+            // The pill's own place lies under that dim. Draw its open face above the dim and under the menu, so its
+            // text-tone fill reaches the eye whole, as the title page's More button does.
+            Row(
+                Modifier
+                    .offset(
+                        x = ((pill.left - origin.x) / density).dp,
+                        y = ((pill.top - origin.y) / density).dp,
+                    )
+                    .height(SORT_PILL_HEIGHT.tvDp)
+                    .clearAndSetSemantics {}
+                    .then(Modifier.SortPillLook(open = true)),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SortPillWords(stringResource(grid.sort.words), open = true)
+            }
         }
         Column(
             Modifier
