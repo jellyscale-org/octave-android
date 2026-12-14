@@ -64,6 +64,9 @@ internal class ServerFeed(
     private var playing: StartedPlayback? = null
     private var refusedAudio: String? = null
 
+    // The server ended the playback and a new one is asked: no track is known to play until it comes.
+    private var restarting = false
+
     fun start() = viewing.start()
 
     // The title's audio tracks are asked once, beside the first Play, never before it.
@@ -133,6 +136,10 @@ internal class ServerFeed(
     private fun heard(state: PlaybackState) {
         when (state) {
             PlaybackState.Starting -> drop()
+            PlaybackState.Restarting -> {
+                restarting = true
+                showAudio()
+            }
             is PlaybackState.Playing -> play(state)
             is PlaybackState.Refused -> refused(state)
             // What plays goes on; the picked row says the track isn't available.
@@ -163,6 +170,7 @@ internal class ServerFeed(
         }
         begun = true
         playing = started
+        restarting = false
         // Every Play of this viewing asks for the pick the session holds, and the answer names it.
         controls.pickedAudio = started.selectedAudioTrackId
         showAudio()
@@ -199,7 +207,7 @@ internal class ServerFeed(
             return
         }
         val tracks = sound?.get(started.versionId).orEmpty()
-        controls.serverAudio = if (tracks.isEmpty()) null else ServerAudio(tracks, started, refusedAudio)
+        controls.serverAudio = if (tracks.isEmpty()) null else ServerAudio(tracks, started, refusedAudio, restarting)
     }
 }
 

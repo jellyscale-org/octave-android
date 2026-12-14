@@ -60,11 +60,21 @@ private fun inFile(id: String, order: Int) = """{"delivery":"in-file","fileOrder
 
 private fun inStream(id: String) = """{"delivery":"in-stream","fileOrder":null,"reason":null,"trackId":"$id"}"""
 
-private fun unavailable(id: String, reason: String) = """{"delivery":"unavailable","fileOrder":null,"reason":"$reason","trackId":"$id"}"""
+private fun unavailable(id: String, reason: String, fileOrder: Int? = null) =
+    """{"delivery":"unavailable","fileOrder":$fileOrder,"reason":"$reason","trackId":"$id"}"""
 
 // The file as the TV takes it: the default track and French in the file, which the player plays itself; the audio
 // description in a sound the TV can't play.
-private val FILE = PlayedSound("file", "[${inFile(ENGLISH, 0)},${inFile(FRENCH, 1)},${unavailable(DESCRIBED, "player-cannot-play")}]")
+private val FILE =
+    PlayedSound("file", "[${inFile(ENGLISH, 0)},${inFile(FRENCH, 1)},${unavailable(DESCRIBED, "player-cannot-play", 2)}]")
+
+// The file's three sound tracks as the Player library lists them, each with its number in the file; it can't play the
+// audio description.
+private val SOUNDS = listOf(
+    audio("0", "en", selected = true, fileId = "1"),
+    audio("1", "fr", fileId = "2"),
+    audio("2", "en", fileId = "3", supported = false),
+)
 
 // The default track converted to Dolby Digital Plus 5.1 in a stream, the server's own choice.
 private val ENGLISH_CONVERTED = PlayedSound(
@@ -100,7 +110,7 @@ class ServerAudioTest {
 
     @Before
     fun open() {
-        Players.make = { _, _ -> FakePlayer().also { players += it } }
+        Players.make = { _, _ -> FakePlayer(audio = SOUNDS).also { players += it } }
         ServerPlaying.clock = Clock { now.get() }
         ServerPlaying.device = { DeviceStatement(delivery = listOf("file", "hls")) }
         jellyscale.takesAudioPick = true
@@ -145,7 +155,7 @@ class ServerAudioTest {
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
 
-        assertEquals(listOf("2"), player.audioChoices)
+        assertEquals(listOf("1"), player.audioChoices)
         assertEquals(FRENCH_ROW, compose.focusedName())
         assertEquals(listOf(FRENCH_ROW), checkedAudio())
         sent()
@@ -172,7 +182,7 @@ class ServerAudioTest {
         compose.waitForIdle()
 
         assertEquals(FRENCH, jellyscale.plays.last().audioTrackId)
-        assertEquals(listOf("2"), player.audioChoices)
+        assertEquals(listOf("1"), player.audioChoices)
     }
 
     // Picked while paused, the new playback waits paused, and the panel stays open on the row picked.
@@ -194,6 +204,53 @@ class ServerAudioTest {
         assertEquals(DESCRIBED, jellyscale.plays.last().audioTrackId)
         assertFalse(player.state.playWhenReady)
         assertTrue(compose.focusedName().startsWith("English, audio description, AAC Converted by the server"))
+    }
+
+    // The player left a sound track of the file out, as Media3 does one it can't read, and plays the last one: which
+    // of the server's tracks that is isn't known for sure, so none is checked, and a track in the file isn't switched
+    // to by a guess.
+    @Test
+    fun aTrackThePlayerLeftOutLeavesNothingChecked() {
+        Players.make = { _, _ ->
+            FakePlayer(audio = listOf(audio("0", "en", fileId = "1"), audio("1", "en", selected = true, fileId = "3")))
+                .also { players += it }
+        }
+        playTheFilm()
+        openAudio()
+        assertTrue(checkedAudio().isEmpty())
+
+        // French, in the file: nothing to switch to for sure.
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        sent()
+        assertTrue(player.audioChoices.isEmpty())
+        assertEquals(1, jellyscale.plays.size)
+    }
+
+    // The server ended the playback and the film plays again: until the new playback comes, no track is known to play,
+    // so none is checked; the rows stay, and focus with them.
+    @Test
+    fun theCheckClearsWhileTheServerPlaysTheFilmAgain() {
+        playTheFilm()
+        openAudio()
+        assertEquals(listOf(ENGLISH_ROW), checkedAudio())
+        val answerPlay = CountDownLatch(1)
+        jellyscale.report = { answer(410, PLAYBACK_ENDED) }
+        jellyscale.playWaitsFor = answerPlay
+
+        player.position += 10_000
+        now.addAndGet(10_000)
+        compose.mainClock.advanceTimeBy(1_100)
+        compose.waitUntil(TIMEOUT) { jellyscale.plays.size == 2 }
+        compose.waitUntil(TIMEOUT) { checkedAudio().isEmpty() }
+        assertEquals(ENGLISH_ROW, compose.focusedName())
+
+        jellyscale.report = null
+        answerPlay.countDown()
+        compose.waitUntil(TIMEOUT) { players.size == 2 }
+        compose.waitForIdle()
+        assertEquals(listOf(ENGLISH_ROW), checkedAudio())
+        assertEquals(ENGLISH_ROW, compose.focusedName())
     }
 
     // A track the TV can't play plays in a new playback the server converts, from where the film is. The panel stays

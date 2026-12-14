@@ -66,6 +66,25 @@ class ChoicesTest {
         assertTrue(subtitles.none { it.isPictures })
     }
 
+    // Each sound track carries its own number in the file, so a track is known by it, not by its place in the list.
+    @Test
+    fun eachSoundTrackCarriesItsNumberInTheFile() {
+        open(Media(film()))
+
+        assertEquals(listOf("1", "2"), player.state.audioTracks.map { it.fileId })
+    }
+
+    // `skipped.mkv` is one second of silence with English PCM, French WavPack and German PCM sound, made with ffmpeg.
+    // Media3 can't read WavPack in Matroska and leaves it out: German is second in the list but third in the file.
+    @Test
+    fun aSoundTrackThePlayerCantReadIsLeftOutAndTheOthersKeepTheirNumbers() {
+        open(Media(film(name = "skipped.mkv")))
+
+        val sounds = player.state.audioTracks
+        assertEquals(listOf("en", "de"), sounds.map { it.language })
+        assertEquals(listOf("1", "3"), sounds.map { it.fileId })
+    }
+
     @Test
     fun startsWithTheViewersChoicesAndForgetsThemForTheNextLoad() {
         open(Media(film()))

@@ -93,8 +93,8 @@ internal class PlayerControls(
     // was asked for. None until a pick plays, and none once the server plays its own choice again.
     var pickedAudio: String? = null
 
-    // The place among the file's sound tracks that a new player switches to once it lists them: the pick's.
-    private var wantedAudioOrder: Int? = null
+    // The pick a new player switches to in the file once it lists its tracks.
+    private var wantedAudio: String? = null
 
     // Where the film is, read from the player as it plays.
     var positionMs by mutableLongStateOf(startedAtMs)
@@ -219,7 +219,7 @@ internal class PlayerControls(
         player = opened
         playerLink = link
         asked = null
-        wantedAudioOrder = pickedAudio?.let { serverAudio?.inFileOrder(it) }
+        wantedAudio = pickedAudio
         state = opened.state
         holding = holds && !returning
         if (holding) ask(play = false)
@@ -372,16 +372,18 @@ internal class PlayerControls(
     private fun pickAudio(open: VideoPlayer, choice: TrackRow.ServerAudio) {
         if (choice.inUse) return
         val trackId = choice.track.id
-        val inFile = serverAudio?.inFileOrder(trackId)?.let { state.audioTracks.getOrNull(it) }
-        if (inFile == null) return onPickAudio(trackId)
+        val audio = serverAudio ?: return
+        if (!audio.inFile(trackId)) return onPickAudio(trackId)
+        // A new Play would send the same file: where the player's own track isn't known for sure, nothing switches.
+        val inFile = audio.playerTrack(trackId, state.audioTracks) ?: return
         open.selectAudio(inFile.id)
         pickedAudio = trackId
         onKeepAudio(trackId)
     }
 
     private fun selectWantedAudio(heard: PlayerState) {
-        val wanted = wantedAudioOrder?.let { heard.audioTracks.getOrNull(it) } ?: return
-        wantedAudioOrder = null
+        val wanted = wantedAudio?.let { serverAudio?.playerTrack(it, heard.audioTracks) } ?: return
+        wantedAudio = null
         player?.selectAudio(wanted.id)
     }
 

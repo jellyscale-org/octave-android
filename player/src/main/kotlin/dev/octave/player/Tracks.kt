@@ -25,6 +25,12 @@ data class AudioTrack(
     val selected: Boolean,
     /** False when this device cannot play it; choosing it does nothing. */
     val supported: Boolean,
+    /**
+     * The track's own id in its file, as the container numbers it: Matroska's track number, MP4's track ID. Null where
+     * the container gives none. A track Media3 can't read is not listed at all, so a place in this list is not the
+     * track's place in the file.
+     */
+    val fileId: String? = null,
 )
 
 /** One choice of subtitles; [id] and the facts are as for [AudioTrack]. */
@@ -70,6 +76,9 @@ internal fun Tracks.audioTracks(): List<AudioTrack> = ofType(C.TRACK_TYPE_AUDIO)
         commentary = format.hasRole(C.ROLE_FLAG_COMMENTARY),
         selected = group.isSelected,
         supported = group.isSupported,
+        // Media3's extractors set it from the container: MatroskaExtractor from the TrackEntry's number, Mp4's
+        // BoxParser from the tkhd track ID.
+        fileId = format.id,
     )
 }
 

@@ -53,13 +53,40 @@ private fun versionsOf(title: TitleDetails): List<Version> = when (title) {
 }
 
 // What the column shows: the version's tracks, the playback playing, and the track last picked that the server
-// couldn't send.
-internal data class ServerAudio(val tracks: List<Track>, val playback: StartedPlayback, val refusedId: String? = null) {
-    // The track's place among the file's sound tracks, where the player can switch to it itself.
-    fun inFileOrder(trackId: String): Int? {
+// couldn't send. `restarting`: the server ended the playback and a new one is asked, so nothing is known to play.
+internal data class ServerAudio(
+    val tracks: List<Track>,
+    val playback: StartedPlayback,
+    val refusedId: String? = null,
+    val restarting: Boolean = false,
+) {
+    // Whether the track is in the file playing, for the player to switch to itself.
+    fun inFile(trackId: String): Boolean =
+        playback.delivery == FILE && playback.audio.any { it.trackId == trackId && it.delivery == IN_FILE }
+
+    // The player's own track for the server's track in the file; none where which one it is isn't known for sure.
+    fun playerTrack(trackId: String, playerTracks: List<AudioTrack>): AudioTrack? {
+        if (!inFile(trackId)) return null
+        val order = playback.audio.first { it.trackId == trackId }.fileOrder ?: return null
+        return fileTracks(playerTracks)?.getOrNull(order)
+    }
+
+    // The player's sound tracks in the file's order, matched one to one with the sound tracks the server lists in the
+    // file. Media3 lists a file's tracks in its order and leaves out one it can't read, so the match holds only when
+    // the player lists as many as the server and each carries its number in the file, rising as the list goes. A
+    // track left out, or numbers out of order, leave the match unknown.
+    private fun fileTracks(playerTracks: List<AudioTrack>): List<AudioTrack>? {
         if (playback.delivery != FILE) return null
-        val sent = playback.audio.firstOrNull { it.trackId == trackId && it.delivery == IN_FILE } ?: return null
-        return sent.fileOrder
+        if (playerTracks.size != playback.audio.count { it.fileOrder != null }) return null
+        val numbers = playerTracks.map { it.fileId?.toIntOrNull() ?: return null }
+        if (numbers.zipWithNext().any { (one, next) -> next <= one }) return null
+        return playerTracks
+    }
+
+    // The server's track the player has selected in the file.
+    fun selectedInFile(playerTracks: List<AudioTrack>): String? {
+        val order = fileTracks(playerTracks)?.indexOfFirst { it.selected }?.takeIf { it >= 0 } ?: return null
+        return playback.audio.firstOrNull { it.delivery == IN_FILE && it.fileOrder == order }?.trackId
     }
 }
 
@@ -72,13 +99,11 @@ internal sealed interface AudioNote {
 }
 
 // The track that plays, read only from the player of this playback's link: with hls the one the stream carries, and
-// with a file the one the player has selected, by its place among the file's sound tracks. None until that is known.
+// with a file the one the player has selected, matched to the file's tracks. None until that is known for sure.
 internal fun playingTrackId(audio: ServerAudio, playerLink: String?, playerTracks: List<AudioTrack>): String? {
-    if (playerLink != audio.playback.link.url) return null
-    val sent = audio.playback.audio
-    if (audio.playback.delivery == HLS) return sent.singleOrNull { it.delivery == IN_STREAM }?.trackId
-    val order = playerTracks.indexOfFirst { it.selected }.takeIf { it >= 0 } ?: return null
-    return sent.firstOrNull { it.delivery == IN_FILE && it.fileOrder == order }?.trackId
+    if (audio.restarting || playerLink != audio.playback.link.url) return null
+    if (audio.playback.delivery == HLS) return audio.playback.audio.singleOrNull { it.delivery == IN_STREAM }?.trackId
+    return audio.selectedInFile(playerTracks)
 }
 
 internal fun serverAudioRows(audio: ServerAudio, playingId: String?): List<TrackRow> = audio.tracks.map { track ->
