@@ -212,14 +212,16 @@ class FocusTest {
         // and both sheets; then Home again, where the viewer left it. Each walk ends on the rail.
         addAll(taps(KEYCODE_DPAD_LEFT, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_RIGHT))
         addAll(filmFromFilms())
-        // Four films in Films' short last row, four shows in Shows'. The chosen letter's first film is fourth in
-        // Films' first row, its first show fifth in Shows'.
-        addAll(gridWalk(along = 4, toFirst = 3))
+        // Four films in Films' short last row; the chosen letter's first film is seven rows down, the fourth in its
+        // row.
+        addAll(gridWalk(along = 4, toFirst = 3, upToFirst = 7))
         addAll(controlsWalk())
         // Back on Films' button opens Home on its own button; down to Shows from there.
         addAll(taps(KEYCODE_BACK, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_RIGHT))
         addAll(showsFromShows())
-        addAll(gridWalk(along = 4, toFirst = 4))
+        // Down from Shows' chosen letter lands on the last show, at its short row's end; the letter chosen again, Q,
+        // has its first show two rows down, the fifth in its row.
+        addAll(gridWalk(along = 1, toFirst = 4, upToFirst = 2))
         addAll(controlsWalk())
         addAll(taps(KEYCODE_DPAD_UP, KEYCODE_DPAD_UP, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_DOWN))
         // Home chosen again while its rows are scrolled; Up from the lead does nothing.
@@ -250,7 +252,7 @@ class FocusTest {
     // From the grid's first card: along its first row into the letters, down them, Select to choose one, down to the
     // short last row and along it into the letters, up them and Select again, then up to the first row, `toFirst`
     // along to its first card, Left to the rail and Right back, and Back to the rail.
-    private fun gridWalk(along: Int, toFirst: Int): List<Step> = buildList {
+    private fun gridWalk(along: Int, toFirst: Int, upToFirst: Int): List<Step> = buildList {
         add(Step.Hold(KEYCODE_DPAD_RIGHT, 5))
         addAll(List(7) { Step.Tap(KEYCODE_DPAD_DOWN) })
         add(Step.Tap(KEYCODE_DPAD_CENTER))
@@ -258,9 +260,9 @@ class FocusTest {
         addAll(List(along) { Step.Tap(KEYCODE_DPAD_RIGHT) })
         addAll(List(8) { Step.Tap(KEYCODE_DPAD_UP) })
         add(Step.Tap(KEYCODE_DPAD_CENTER))
-        // Seven rows stand between the chosen letter's title and the first row, five posters to a row: the seventh Up
-        // reaches the first row, and an eighth would leave the grid for the sort line.
-        addAll(List(7) { Step.Tap(KEYCODE_DPAD_UP) })
+        // `upToFirst` rows stand between the chosen letter's title and the first row: one more Up would leave the
+        // grid for the sort line.
+        addAll(List(upToFirst) { Step.Tap(KEYCODE_DPAD_UP) })
         addAll(List(toFirst) { Step.Tap(KEYCODE_DPAD_LEFT) })
         addAll(taps(KEYCODE_DPAD_LEFT, KEYCODE_DPAD_RIGHT, KEYCODE_BACK))
     }

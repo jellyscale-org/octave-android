@@ -1,55 +1,186 @@
 package dev.octave.tv.title
 
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import dev.octave.tv.CONTENT_START
+import dev.octave.tv.R
+import dev.octave.tv.home.runningTime
 import dev.octave.tv.rememberOpenGate
-import kotlinx.coroutines.flow.filterNotNull
+import dev.octave.tv.sample.SampleShowPage
+import dev.octave.tv.sample.episode
+import dev.octave.tv.sharedWords
+import dev.octave.tv.ui.theme.OctaveColors
+import dev.octave.tv.ui.theme.OctaveText
+import dev.octave.tv.ui.theme.OctaveType
+import dev.octave.tv.ui.theme.focusRing
+import dev.octave.tv.ui.theme.tvDp
+import dev.octave.design.OctaveTokensTvDark as Tokens
+import dev.octave.design.R as SharedR
 
-// A menu beside a show's choice, in canvas pixels: as wide as a film's.
-private const val MENU_WIDTH = 616
+// Where the season tabs start on the canvas at rest, and the tiles' gap under them: the boards draw 788 and 28, a little
+// higher and closer keeps a focused tile's lifted ring inside the safe area without moving the page.
+private const val SEASONS_AT = 780
 
-// A show's page: the stage, the seasons and their episodes. An episode's page opens
-// over it.
+// A show's page: its picture, the title, the fact line and the description, then Play; the season tabs and the open
+// season's episodes under them; Down past them shows the description, facts and cast. The rail lies over the page.
 @Composable
 internal fun ShowPage(state: ShowPageState, rail: @Composable () -> Unit) {
-    EpisodePageFocus(state)
-    val episodePage = state.episodePage
-    if (episodePage != null) {
-        FilmPage(episodePage, rail)
-        return
-    }
-    val largest = LocalDensity.current.fontScale >= LARGEST_TEXT
-    SideEffect { state.noteBlockShown = largest }
-    ShowStage(state)
-    rail()
-    ChoiceMenuLayer(state.menus, MENU_WIDTH) { choiceValues(state.source, it.kind) }
-    NoteSheet(state)
-    EpisodeMenuSheet(state)
-    ToastLayer(state.toast, aboveRow = state.pageMovedUp)
-}
-
-// An episode's page takes its opening focus once drawn; Back from it returns to its row once the show's page is
-// drawn again. Presses wait meanwhile.
-@Composable
-private fun EpisodePageFocus(state: ShowPageState) {
-    val openGate = rememberOpenGate()
-    LaunchedEffect(state.episodePage) {
-        val shown = state.episodePage ?: return@LaunchedEffect
-        shown.focusOpening()
-        withFrameNanos {}
-        openGate()
-    }
-    // Collected, not keyed on the row: finishing the return clears it, which must not cancel the presses' release.
-    LaunchedEffect(state) {
-        snapshotFlow { state.returningTo }.filterNotNull().collect {
-            withFrameNanos {}
-            state.finishReturn()
-            withFrameNanos {}
-            openGate()
+    AboutFocus(state)
+    SeasonOpens(state)
+    val about = state.aboutShown
+    val page = state.page
+    TitleBackdrop(
+        page.show.title,
+        page.art,
+        state.scroll,
+        about,
+        belowAt = SEASONS_AT,
+        below = { UnderTheButtons(state) },
+    ) {
+        PageHeading(page.show.title, showFacts(page), about)
+        if (!about) RestingDescription(page.note)
+        if (state.noEpisodes) {
+            NoEpisodes(state, Modifier.padding(top = Tokens.sysSpaceL.tvDp))
+        } else {
+            PageButtons(about, hasDescriptionAbove = page.note != null) { ShowPlayButton(state) }
         }
     }
+    rail()
 }
+
+// The seasons and episodes, then, once Down reaches them, the description, facts and cast.
+@Composable
+private fun UnderTheButtons(state: ShowPageState) {
+    if (!state.noEpisodes) {
+        SeasonTabs(state, Modifier.padding(start = CONTENT_START.tvDp))
+        EpisodeTiles(state, Modifier.padding(top = Tokens.sysSpaceS.tvDp))
+    }
+    if (!state.aboutShown) return
+    val offset = aboutStopOffset()
+    Column(Modifier.padding(start = CONTENT_START.tvDp)) {
+        AboutSection(
+            state.page.show.title,
+            showAbout(state.page),
+            state.about,
+            onFocused = { state.focused(ShowSpot.About) },
+            onStops = { stops -> state.aboutStops = stops.map { it + offset } },
+        )
+    }
+}
+
+// Once Down has drawn the description under the episodes, it takes focus; the presses held meanwhile go on to it.
+@Composable
+private fun AboutFocus(state: ShowPageState) {
+    val openGate = rememberOpenGate()
+    LaunchedEffect(state.aboutShown) {
+        if (!state.aboutShown) return@LaunchedEffect
+        withFrameNanos {}
+        state.about.requestFocus()
+        openGate()
+    }
+}
+
+// A season opened by its tab is drawn before the presses that waited go on, so Down reaches its episodes.
+@Composable
+private fun SeasonOpens(state: ShowPageState) {
+    val openGate = rememberOpenGate()
+    LaunchedEffect(state.season) {
+        if (!state.seasonOpening) return@LaunchedEffect
+        withFrameNanos {}
+        state.seasonOpened()
+        openGate()
+    }
+}
+
+// "Play episode 1" with "Season 1, episode 1 · 51 min" under it.
+@Composable
+private fun ShowPlayButton(state: ShowPageState) {
+    val page = state.page
+    val facts = page.episode(state.first)
+    val action = sharedWords(SharedR.string.action_play_episode_number, "episode" to facts.number.toString())
+    val which = sharedWords(
+        SharedR.string.format_season_episode,
+        "season" to page.seasons[state.first.season].number.toString(),
+        "episode" to facts.number.toString(),
+    )
+    val line = facts.minutes?.let { factPair(which, runningTime(it)) } ?: which
+    PlayButton(
+        action,
+        line,
+        spokenPlay(action, line),
+        watched = null,
+        state.playButton,
+        Modifier,
+        onFocused = { state.focused(ShowSpot.Play) },
+        onClick = state::playFirst,
+    )
+}
+
+// The fact line: kind, year, then seasons, each only where reported, "Show · 2023 · 3 seasons". The server gives no
+// genre for a show yet.
+@Composable
+private fun showFacts(page: SampleShowPage): String {
+    val facts = listOfNotNull(
+        sharedWords(SharedR.string.kind_show),
+        page.firstYear?.toString(),
+        page.seasons.size.takeIf { it > 0 }?.let { sharedWords(SharedR.string.format_season_count, "count" to it) },
+    )
+    return facts.reduce { first, rest -> factPair(first, rest) }
+}
+
+// Under the episodes: the whole description, then the year it was first released.
+@Composable
+private fun showAbout(page: SampleShowPage): PageAbout {
+    val released = page.firstYear?.let { Fact(stringResource(R.string.fact_released), it.toString()) }
+    return PageAbout(page.note, listOfNotNull(released), cast = emptyList())
+}
+
+// "No episodes yet", then what happens next, in Play's place, focused and read as one block.
+@Composable
+private fun NoEpisodes(state: ShowPageState, modifier: Modifier) {
+    var focused by remember { mutableStateOf(false) }
+    val heading = sharedWords(SharedR.string.empty_show_title)
+    val body = sharedWords(SharedR.string.empty_show_body)
+    Column(
+        modifier
+            .widthIn(max = Tokens.sysSizeNoteMeasure.tvDp)
+            .focusRequester(state.noEpisodesWords)
+            .onFocusChanged {
+                focused = it.isFocused
+                if (it.isFocused) state.focused(ShowSpot.NoEpisodes)
+            }
+            .focusable()
+            .clearAndSetSemantics { contentDescription = "$heading. $body" }
+            .focusRing(focused, OctaveColors.focusRing)
+            // Room for the ring under the last line's descenders.
+            .padding(bottom = Tokens.sysSpaceS.tvDp),
+    ) {
+        OctaveText(heading, OctaveType.subheading, color = OctaveColors.textDisplay)
+        OctaveText(
+            body,
+            OctaveType.body,
+            Modifier.padding(top = Tokens.sysSpaceS.tvDp),
+            OctaveColors.textSecondary,
+        )
+    }
+}
+
+// "Season 1, episode 1 · 51 min".
+@Composable
+internal fun factPair(first: String, rest: String): String =
+    sharedWords(SharedR.string.format_fact_pair, "first" to first, "rest" to rest)
