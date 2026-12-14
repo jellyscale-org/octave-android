@@ -10,8 +10,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -54,7 +54,7 @@ private val CAPTION = OctaveType.meta.copy(fontWeight = FontWeight.SemiBold)
 // A title's secondary action: a round icon button, see-through at rest (the control tone at 50% with a hairline
 // edge), filling to 92% with focus and naming itself in a caption under it. The caption takes no room in the layout,
 // which keeps that room clear, so nothing moves as focus comes and goes. With `on`, it is a toggle, its icon in rose
-// on the rose tint while on.
+// on the rose tint while on. `filled`, it is filled in the text tone, as More is while its menu is open.
 @Composable
 internal fun RoundButton(
     icon: Int,
@@ -64,12 +64,22 @@ internal fun RoundButton(
     onFocused: () -> Unit,
     onClick: () -> Unit,
     on: Boolean? = null,
+    filled: Boolean = false,
 ) {
     var focused by remember { mutableStateOf(false) }
     val colors = OctaveColors
     val size = if (isLargeText()) Tokens.sysLargeTextControl.tvDp else Tokens.sysSizeControl.tvDp
     val lit = on == true
-    val fill = if (lit) colors.accentTint else colors.surfaceControl.copy(alpha = if (focused) FOCUS_FILL else REST_FILL)
+    val fill = when {
+        filled -> colors.textPrimary
+        lit -> colors.accentTint
+        else -> colors.surfaceControl.copy(alpha = if (focused) FOCUS_FILL else REST_FILL)
+    }
+    val iconColor = when {
+        filled -> tokenColor(Tokens.refColorAmbientNeutralGround)
+        lit -> colors.textAccent
+        else -> colors.textPrimary
+    }
     // Over a picture, the icon is held to its contrast on the fill it has at rest. The scrim's rule takes a control
     // tone at its brightest in any title's color, so the neutral one stands for all and a color arriving moves nothing.
     val neutralControl = tokenColor(OctaveTokens.refColorAmbientNeutralControl)
@@ -99,7 +109,7 @@ internal fun RoundButton(
                     contentAlignment = Alignment.Center,
                 ) {
                     OnFill(restFill) {
-                        Icon(icon, scaled(ICON_SIZE), if (lit) colors.textAccent else colors.textPrimary)
+                        Icon(icon, scaled(ICON_SIZE), iconColor)
                     }
                 }
             },

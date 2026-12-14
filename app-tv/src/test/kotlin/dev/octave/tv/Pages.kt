@@ -108,3 +108,18 @@ internal fun AndroidComposeTestRule<*, *>.assertFocusedInsideTheSafeArea(where: 
     assertTrue("$where: $bounds", bounds.left >= PAGE_SAFE_LEFT - hang && bounds.right <= PAGE_SAFE_RIGHT + hang)
     assertTrue("$where: $bounds", bounds.top >= PAGE_SAFE_TOP && bounds.bottom <= SAFE_FOOT)
 }
+
+// At 4K: the control named has focus and lies wholly inside the safe area, 96 by 54 canvas pixels at the 4K screen's
+// scale.
+internal fun AndroidComposeTestRule<*, *>.assertFocusedInsideTheSafeAreaAt4k(name: String) {
+    assertTrue("$name, focused ${focusedName()}", focusedName().startsWith(name))
+    if (!mainClock.autoAdvance) mainClock.advanceTimeBy(300)
+    val bounds = focusedBounds()
+    val scale = SCREEN_4K_WIDTH / CANVAS_WIDTH
+    val safe = "$name at 4K: $bounds"
+    assertTrue(safe, bounds.left >= PAGE_SAFE_LEFT * scale && bounds.right <= PAGE_SAFE_RIGHT * scale)
+    assertTrue(safe, bounds.top >= PAGE_SAFE_TOP * scale && bounds.bottom <= SAFE_FOOT * scale)
+}
+
+private const val SCREEN_4K_WIDTH = 3840f
+private const val CANVAS_WIDTH = 1920f

@@ -62,4 +62,10 @@
     <string name="account_choose_title">Choose an account</string>
     <string name="account_signed_in_on">Signed in on %1$s</string>
     <string name="account_add">Add an account</string>
+    <!-- A title page's description, facts and cast, and More's menu. -->
+    <string name="a11y_title_description">%1$s: description</string>
+    <string name="fact_released">Released</string>
+    <string name="fact_running_time">Running time</string>
+    <string name="heading_cast">Cast</string>
+    <string name="heading_version">Version</string>
 </resources>

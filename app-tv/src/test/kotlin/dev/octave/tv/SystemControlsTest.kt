@@ -2,6 +2,7 @@ package dev.octave.tv
 
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
+import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_MEDIA_FAST_FORWARD
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.Lifecycle
@@ -64,8 +65,10 @@ class SystemControlsTest {
         restoreTheClock()
     }
 
+    // Nine Winters North, resumed at its place from Home's Continue watching.
     private fun playTheFilm() {
-        compose.openNineWintersNorth()
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.assertFocused("Nine Winters North")
         compose.press(KEYCODE_DPAD_CENTER)
     }
 
@@ -177,7 +180,7 @@ class SystemControlsTest {
         compose.press(KEYCODE_BACK)
         ShadowLooper.idleMainLooper()
 
-        assertTrue(compose.focusedName(), compose.focusedName().startsWith("Resume, "))
+        compose.assertFocused("Nine Winters North")
         assertTrue(player.released)
         assertNull(Players.session)
         assertFalse(checkNotNull(controller).isConnected)

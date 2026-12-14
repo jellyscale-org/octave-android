@@ -4,6 +4,7 @@ import android.provider.Settings
 import android.view.KeyEvent
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
+import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
@@ -207,9 +208,13 @@ class FilmOpeningTest {
     }
 
     // A film resumed at a place says where once the O has opened, on the bar, which hides by itself as at any time.
+    // Continue watching resumes it; a title's page offers Play from the start in the first release.
     @Test
     fun aResumedFilmSaysWhereOnceItHasOpened() {
-        playTheFilm()
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.assertFocused(FILM)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.mainClock.autoAdvance = false
         showFirstFrame()
         compose.mainClock.advanceTimeBy(300)
         assertFalse(barShows())
