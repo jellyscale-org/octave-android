@@ -132,7 +132,7 @@ class ServerRefusalTest {
     @Test
     fun tryAgainAsksOnceMore() {
         compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == "Try again" }
-        compose.onNode(hasText("The server couldn’t do that.")).assertExists()
+        compose.onNode(hasText("The server couldn’t do that")).assertExists()
 
         // From now on the server answers, so only asking again can show the titles.
         ApplicationProvider.getApplicationContext<RefusesListsApp>().answering = true
@@ -158,7 +158,7 @@ class TitleGoneTest {
         compose.waitForCard("The Quiet Coast")
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == "Back" }
-        compose.onNode(hasText("This isn’t available any more.")).assertExists()
+        compose.onNode(hasText("This isn’t available any more")).assertExists()
 
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull()?.startsWith("The Quiet Coast") == true }

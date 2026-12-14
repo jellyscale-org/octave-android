@@ -99,19 +99,24 @@ private val actionSentences = mapOf(
     Action.UPDATE_APP to SharedR.string.reason_action_update_app_sentence,
 )
 
-// The server is not named: a TV knows no server's name until it can sign in. `kind` is film, show or other.
-private fun wordArguments(kind: String): Array<Pair<String, Any>> =
-    arrayOf("serverNamed" to "other", "kind" to kind, "repeated" to "no")
+// The server is named by its address where the TV knows it, and as "the server" otherwise. `kind` is film, show or
+// other.
+private fun wordArguments(address: String?, kind: String): Array<Pair<String, Any>> = arrayOf(
+    "serverNamed" to if (address == null) "other" else "address",
+    "address" to address.orEmpty(),
+    "kind" to kind,
+    "repeated" to "no",
+)
 
 @Composable
-internal fun reasonHeading(problem: Loaded.Problem, kind: String = "other"): String =
-    sharedWords(wordsFor(problem).title, *wordArguments(kind))
+internal fun reasonHeading(problem: Loaded.Problem, kind: String = "other", address: String? = null): String =
+    sharedWords(wordsFor(problem).title, *wordArguments(address, kind))
 
 @Composable
-internal fun reasonBody(problem: Loaded.Problem, kind: String = "other"): String? {
+internal fun reasonBody(problem: Loaded.Problem, kind: String = "other", address: String? = null): String? {
     val words = wordsFor(problem)
     val body = words.body ?: actionSentences[problem.action].takeIf { words === generalWords } ?: return null
-    return sharedWords(body, *wordArguments(kind))
+    return sharedWords(body, *wordArguments(address, kind))
 }
 
 private fun wordsFor(problem: Loaded.Problem): ReasonWords {

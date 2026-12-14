@@ -204,7 +204,7 @@ class SignInTest {
         namesDontResolve()
         continueTo("http://media.home.arpa")
         compose.waitForFocusedName("Try again")
-        compose.onNode(hasText("Can’t reach http://media.home.arpa.")).assertIsDisplayed()
+        compose.onNode(hasText("Can’t reach http://media.home.arpa")).assertIsDisplayed()
 
         namesResolveTo("192.168.1.20")
         compose.press(KEYCODE_DPAD_CENTER)
@@ -230,7 +230,7 @@ class SignInTest {
         server.answer = ServerCheck.NoAnswer
         continueTo("media.example.com")
 
-        compose.onNode(hasText("Can’t reach media.example.com.")).assertIsDisplayed()
+        compose.onNode(hasText("Can’t reach media.example.com")).assertIsDisplayed()
         compose.onNode(hasText("Trying again in 15 seconds.")).assertIsDisplayed()
         assertEquals("Try again", compose.focusedName())
         compose.press(KEYCODE_DPAD_DOWN)
@@ -366,7 +366,7 @@ class SignInTest {
         server.send(SignInState.Refused("later-reason", "ask-operator"))
         compose.waitForIdle()
 
-        compose.onNode(hasText("The server couldn’t do that.")).assertIsDisplayed()
+        compose.onNode(hasText("The server couldn’t do that")).assertIsDisplayed()
         compose.onNode(hasText("Ask whoever runs the server.")).assertIsDisplayed()
         compose.onNode(hasContentDescription(CODE_SPOKEN)).assertIsDisplayed()
         assertEquals(NEW_CODE, compose.focusedName())
@@ -479,7 +479,7 @@ class SignInTest {
         server.send(SignInState.Refused("something-new", "something-else"))
         compose.waitForIdle()
 
-        compose.onNode(hasText("The server couldn’t do that.")).assertIsDisplayed()
+        compose.onNode(hasText("The server couldn’t do that")).assertIsDisplayed()
         assertEquals("Try again", compose.focusedName())
     }
 
@@ -489,7 +489,7 @@ class SignInTest {
         continueTo("media.example.com")
         server.send(SignInState.Refused("", ""))
         compose.waitForIdle()
-        compose.onNode(hasText("The server couldn’t do that.")).assertIsDisplayed()
+        compose.onNode(hasText("The server couldn’t do that")).assertIsDisplayed()
         assertEquals("Try again", compose.focusedName())
 
         compose.press(KEYCODE_DPAD_CENTER)
@@ -498,7 +498,7 @@ class SignInTest {
         assertEquals(NEW_CODE, compose.focusedName())
         server.send(SignInState.Refused("", ""))
         compose.waitForIdle()
-        compose.onNode(hasText("The server couldn’t do that.")).assertIsDisplayed()
+        compose.onNode(hasText("The server couldn’t do that")).assertIsDisplayed()
         compose.onNode(hasContentDescription(CODE_SPOKEN)).assertIsDisplayed()
         assertEquals(NEW_CODE, compose.focusedName())
     }

@@ -23,13 +23,14 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-// The rail on screens that aren't ready: hidden on a whole-screen error, kept on one that fails in place, and while a
-// title's page loads, focus on Play's place.
+// The rail on screens that aren't ready: kept on a list that failed, with Try again focused; kept on one that fails in
+// place; and on a title's page while it loads, focus on Play's place.
 
 private fun AndroidComposeTestRule<*, *>.railShown(): Boolean =
     RAIL_BUTTONS.any { onAllNodes(control(it)).fetchSemanticsNodes().isNotEmpty() }
 
-// Home's titles can't load at all: a whole-screen error, with no rail, and Back leaves Octave.
+// Home's titles can't load: the error stands in the content area, and the rail stays, its Home button current, so Left
+// reaches it; Back from the rail leaves Octave, as on any rail screen.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P, application = RefusesListsApp::class)
@@ -41,9 +42,20 @@ class HomeRefusedRailTest {
     fun open() = compose.openWithRemote(compose.activityRule.scenario)
 
     @Test
-    fun theRailIsHiddenAndBackLeaves() {
+    fun leftReachesTheRail() {
         compose.waitForFocus("Try again")
-        assertFalse("the rail shows on a whole-screen error", compose.railShown())
+        assertTrue("the rail is hidden on a failed list", compose.railShown())
+
+        compose.press(KEYCODE_DPAD_LEFT)
+
+        compose.assertFocused("Home")
+    }
+
+    @Test
+    fun backFromTheRailLeaves() {
+        compose.waitForFocus("Try again")
+        compose.press(KEYCODE_DPAD_LEFT)
+        compose.assertFocused("Home")
 
         compose.press(KEYCODE_BACK)
 
@@ -51,7 +63,8 @@ class HomeRefusedRailTest {
     }
 }
 
-// Shows' titles can't load at all: a whole-screen error, with no rail; Back opens Home on its button.
+// Shows' titles can't load: the rail stays, Try again keeps focus, and Back steps onto the rail and then opens Home on
+// its button, as any rail screen's Back does.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P, application = RefusesShowsApp::class)
@@ -62,15 +75,28 @@ class ShowsRefusedRailTest {
     @Before
     fun open() = compose.openWithRemote(compose.activityRule.scenario)
 
-    @Test
-    fun theRailIsHiddenAndBackOpensHome() {
+    private fun openShows() {
         compose.waitForFocus("The Quiet Coast")
         compose.press(KEYCODE_DPAD_LEFT)
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitForFocus("Try again")
-        assertFalse("the rail shows on a whole-screen error", compose.railShown())
+    }
+
+    @Test
+    fun theRailStays() {
+        openShows()
+
+        assertTrue("the rail is hidden on a failed list", compose.railShown())
+    }
+
+    @Test
+    fun backStepsOntoTheRailAndThenHome() {
+        openShows()
+
+        compose.press(KEYCODE_BACK)
+        compose.assertFocused("Shows")
 
         compose.press(KEYCODE_BACK)
 
