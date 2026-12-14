@@ -163,8 +163,11 @@ internal class RefusesTitlesApp : Application(), LibraryOwner {
     }
 }
 
-// A title's answer waits until the test lets it through.
+// A title's answer waits until the test lets it through, once the test says it holds: Home asks for its lead's page
+// before it shows, and that answer comes at once.
 internal class SlowTitleApp : Application(), LibraryOwner {
+    @Volatile var holds = false
+
     // Counted down once the title's request has reached the server. Octave asks from a background thread, which a
     // busy machine may not have started yet when the test's next press arrives.
     val titleAsked = CountDownLatch(1)
@@ -175,7 +178,7 @@ internal class SlowTitleApp : Application(), LibraryOwner {
     val titleAnswered = CountDownLatch(1)
 
     override val library = libraryOf { path, query ->
-        if (!isTitle(path)) return@libraryOf examples.get(path, query)
+        if (!isTitle(path) || !holds) return@libraryOf examples.get(path, query)
         titleAsked.countDown()
         answerTitle.await(TITLE_WAIT_SECONDS, TimeUnit.SECONDS)
         examples.get(path, query).also { titleAnswered.countDown() }

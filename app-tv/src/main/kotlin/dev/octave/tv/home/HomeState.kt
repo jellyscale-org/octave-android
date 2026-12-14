@@ -37,6 +37,10 @@ internal class RowState(val row: SampleRow, place: Int = 0, scrolled: Int = 0, s
         this.height = height
         heightSteps = shrinkSteps
     }
+
+    // The row's height in pixels, heading included, as it would end with captions of two title lines and the year
+    // under its pictures, whether they show or not; 0 until it is laid out.
+    var captionedHeight by mutableIntStateOf(0)
 }
 
 // What places the page, in pixels: the safe area's inset at the screen's top and foot, how far a ring reaches past
@@ -55,8 +59,8 @@ internal class RowRing(private val home: HomeState, private val row: Int) {
 // Where focus is on Home: the lead's buttons, else the index of a row.
 internal const val ON_LEAD = -1
 
-// A new one is Home as it opens: on the lead's Play, or without a lead on the first row with cards. `lead` is the
-// first row's first title, Recently added's newest, which its row then leaves out.
+// A new one is Home as it opens: on the lead's Play, or without a lead on the first row with cards. `lead` is one of
+// the first row's titles, with what its Play needs, which its row then leaves out.
 internal class HomeState(
     val lead: SampleCard?,
     val rows: List<RowState>,
@@ -73,8 +77,6 @@ internal class HomeState(
     // The lead's Play.
     val play = FocusRequester()
 
-    // The lead with what its Play needs from its page, once the page has answered; until then as its card has it.
-    var leadPlayed by mutableStateOf(lead)
     val details = FocusRequester()
 
     // Whether Details was the lead's button last focused, so that Back from the lead's page returns to it.
@@ -149,6 +151,16 @@ internal class HomeState(
         return (inside / (bottom - top)).coerceIn(0f, 1f)
     }
 
+    // Whether the first row, at rest under the lead with captions of two title lines and the year, ends inside the safe
+    // area: then it is in full view and shows its captions; otherwise it peeks, its pictures alone, until focus brings
+    // it up.
+    fun firstRowFitsUnderLead(): Boolean {
+        val row = rows.firstOrNull() ?: return false
+        if (row.captionedHeight == 0) return false
+        val safeFoot = list.layoutInfo.viewportSize.height - measures.safe
+        return headHeight + row.captionedHeight <= safeFoot
+    }
+
     // The list's item and offset for the place of focus. The lead's buttons show the page from its top. The first row
     // moves the page up just far enough that its captions, with a ring, end inside the safe area; any other row, and
     // at large text the first too, sits at the top of the safe area, the rows below peeking.
@@ -205,21 +217,19 @@ internal class HomeState(
     }
 
     companion object {
-        fun of(shown: List<SampleRow>): HomeState {
-            val lead = leadOf(shown)
+        fun of(shown: List<SampleRow>, lead: SampleCard? = leadOf(shown)): HomeState {
             val rows = rowsUnder(lead, shown).map { RowState(it) }
             return HomeState(lead, rows)
         }
 
-        // The place of focus, then each row's place and scroll, for these rows.
-        fun saver(shown: List<SampleRow>): Saver<HomeState, Any> = listSaver(
+        // The place of focus, then each row's place and scroll, for these rows under this lead.
+        fun saver(shown: List<SampleRow>, lead: SampleCard?): Saver<HomeState, Any> = listSaver(
             save = { home ->
                 listOf(home.topRow) + home.rows.flatMap {
                     listOf(it.place, it.scroll.firstVisibleItemIndex, it.scroll.firstVisibleItemScrollOffset)
                 }
             },
             restore = { saved ->
-                val lead = leadOf(shown)
                 val places = saved.drop(1).chunked(3)
                 val rows = rowsUnder(lead, shown).zip(places) { row, (place, scrolled, scrolledBy) ->
                     RowState(row, place, scrolled, scrolledBy)
@@ -240,7 +250,7 @@ private fun leadOf(rows: List<SampleRow>): SampleCard? = rows.firstOrNull()?.car
 // The rows without the lead's title; a row hides itself while it holds only that.
 private fun rowsUnder(lead: SampleCard?, rows: List<SampleRow>): List<SampleRow> {
     if (lead == null) return rows
-    val rest = rows.first().cards.drop(1)
+    val rest = rows.first().cards.filterNot { it.id == lead.id }
     if (rest.isEmpty()) return rows.drop(1)
     return listOf(rows.first().copy(cards = rest)) + rows.drop(1)
 }

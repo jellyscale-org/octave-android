@@ -159,13 +159,19 @@ private fun HomePage(
 
     val marks = remember { StageMarks() }
     var words by remember { mutableStateOf(STAGE_WORDS_UNPLACED) }
+    var ringTop by remember { mutableStateOf<Float?>(null) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        home.lead?.let { LeadPicture(it, words, marks) }
+        home.lead?.let { LeadPicture(it, words, ringTop, marks) }
         OnStage(marks) {
             // Every row but the first sits from the top of the safe area.
-            HomeList(home, large, listHeight = maxHeight - Tokens.sysSpaceInsetY.tvDp, onOpen, onPlay) {
-                words = it
-            }
+            HomeList(
+                home,
+                large,
+                listHeight = maxHeight - Tokens.sysSpaceInsetY.tvDp,
+                onOpen,
+                onPlay,
+                onRingTopPlaced = { ringTop = it },
+            ) { words = it }
         }
     }
 }
@@ -179,11 +185,12 @@ private fun HomeList(
     listHeight: Dp,
     onOpen: (id: String, name: String) -> Unit,
     onPlay: (PlayAsk) -> Unit,
+    // Where the top of the first row's lifted ring is on the screen, in canvas pixels.
+    onRingTopPlaced: (Float) -> Unit,
     onWordsPlaced: (Rect) -> Unit,
 ) {
     // The first row's heading sits a section's gap under the lead's buttons.
     val firstGap = sectionGap()
-    val atDefaultSize = LocalDensity.current.fontScale <= 1f
     CompositionLocalProvider(LocalBringIntoViewSpec provides NoChasing) {
         LazyColumn(state = home.list, modifier = Modifier.fillMaxSize()) {
             item {
@@ -198,12 +205,15 @@ private fun HomeList(
                 val size = if (isLast) Modifier.fillParentMaxHeight() else Modifier
                 val apart = if (first) Modifier else Modifier.padding(top = Tokens.sysSpaceM.tvDp)
                 val headingPlace = if (first) Modifier.capLineBelow(firstGap, ROW_HEADING) else Modifier
-                // A row keeping the ring keeps its captions, and at large text its large cards, until it lets go. At
-                // the default text size the first row shows its captions under the lead too, as the board draws it;
-                // larger, only its pictures show there, so nothing passes the safe area.
-                val captionedUnderLead = first && atDefaultSize
-                val captioned = remember(home, captionedUnderLead) {
-                    { rowIndex <= home.topRow || home.ringKept == rowIndex || captionedUnderLead }
+                // A row keeping the ring keeps its captions, and at large text its large cards, until it lets go. The
+                // first row shows its captions under the lead too, as the board draws it, where they fit inside the
+                // safe area; otherwise only its pictures show there. At large text its captions come only with its
+                // large cards, which need the top of the safe area, so it shows its pictures alone under the lead.
+                val captioned = remember(home, first, large) {
+                    {
+                        rowIndex <= home.topRow || home.ringKept == rowIndex ||
+                            first && !large && home.firstRowFitsUnderLead()
+                    }
                 }
                 // Down from the lead goes to the first row even before the page has moved to it.
                 if (first) {
@@ -226,6 +236,7 @@ private fun HomeList(
                         modifier = measured,
                         headingPlace = headingPlace,
                         ring = remember(home) { RowRing(home, rowIndex) },
+                        onRingTopPlaced = if (first) onRingTopPlaced else null,
                     )
                 }
             }

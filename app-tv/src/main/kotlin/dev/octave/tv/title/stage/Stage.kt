@@ -87,9 +87,17 @@ internal fun stageForm(art: SampleArt, wideFailed: Boolean): StageForm = when {
 
 // The stage behind a title's words. `words` is where the words are, in canvas pixels from the stage's top left; the
 // scrim reaches past them. `marks` are the words, icons, edges and rings laid over it, whose contrast sets the scrim's
-// strength over a wide picture. Decorative to a screen reader: the page's heading names the title.
+// strength over a wide picture. `overPicture` is drawn over a wide picture or a type card; a lone poster, on the ground
+// alone, stays whole over everything. Decorative to a screen reader: the page's heading names the title.
 @Composable
-internal fun Stage(title: String, art: SampleArt, words: Rect, marks: StageMarks, shape: StageShape = PAGE_STAGE) {
+internal fun Stage(
+    title: String,
+    art: SampleArt,
+    words: Rect,
+    marks: StageMarks,
+    shape: StageShape = PAGE_STAGE,
+    overPicture: @Composable () -> Unit = {},
+) {
     val wide = art.wide
     val load = if (wide == null) StageLoad.Failed else rememberWidePicture(wide, shape.height)
     val form = stageForm(art, wideFailed = load is StageLoad.Failed)
@@ -114,6 +122,7 @@ internal fun Stage(title: String, art: SampleArt, words: Rect, marks: StageMarks
             }
         }
         strength?.let { Scrim(words, it, shape.height) }
+        if (form != StageForm.Poster) overPicture()
     }
 }
 

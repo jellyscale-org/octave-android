@@ -35,6 +35,7 @@ import dev.octave.tv.buttonFor
 import dev.octave.tv.reasonBody
 import dev.octave.tv.reasonHeading
 import dev.octave.tv.ui.theme.tvDp
+import androidx.compose.ui.unit.Dp
 import dev.octave.tv.CONTENT_START
 import dev.octave.design.OctaveTokensTvDark as Tokens
 
@@ -61,18 +62,23 @@ internal fun LoadingTitle(state: LoadingPage) {
     }
 }
 
-// Focused with the ring and the lift, as Play will be, and doing nothing until the page is ready.
+// Focused with the ring and the lift, as Play will be, and doing nothing until the page is ready. `width` is in
+// canvas pixels; `height` is Play's with one block of words unless it will have more.
 @Composable
-private fun PlayPlace(requester: FocusRequester) {
+internal fun PlayPlace(
+    requester: FocusRequester,
+    width: Int = PLAY_PLACE_WIDTH,
+    height: Dp = playButtonHeight(LocalDensity.current.fontScale).tvDp,
+    modifier: Modifier = Modifier,
+) {
     var focused by remember { mutableStateOf(false) }
     val name = "${stringResource(SharedR.string.action_play)}, ${sharedWords(SharedR.string.state_loading)}"
-    val height = playButtonHeight(LocalDensity.current.fontScale)
-    val corner = (height / 2).tvDp
+    val corner = height / 2
     Box(
-        Modifier
+        modifier
             // Play's own room for its lifted ring, so it stands where Play will.
             .liftRoom()
-            .size(PLAY_PLACE_WIDTH.tvDp, height.tvDp)
+            .size(width.tvDp, height)
             .focusRequester(requester)
             .onFocusChanged { focused = it.isFocused }
             .semantics {

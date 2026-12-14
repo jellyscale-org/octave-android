@@ -47,34 +47,39 @@ class HomeLeadBackTest {
 
     private fun focused(): String? = runCatching { compose.focusedName() }.getOrNull()
 
+    private fun assertOnPlay() = assertTrue("focused ${focused()}", focused()?.startsWith("Play, ") == true)
+
+    // Played from its start, the film shows no band: the first Back leaves it with focus back on Play, the second
+    // reaches the rail's Home button, and keys act from there.
     @Test
-    fun backTwiceAfterResumeWithIdleBetweenReturnsFocusToResumeAndKeysAct() {
-        compose.assertFocused("Resume")
+    fun backTwiceAfterPlayWithIdleBetweenLeavesTheFilmThenReachesTheRailAndKeysAct() {
+        assertOnPlay()
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitForIdle()
         assertEquals(1, players.size)
 
         compose.press(KEYCODE_BACK)
         compose.waitForIdle()
-        // First Back: band hides, film still playing.
-        assertTrue(!player.released)
+        assertTrue(player.released)
+        assertOnPlay()
 
         compose.press(KEYCODE_BACK)
         compose.waitForIdle()
-        assertTrue(player.released)
-        compose.assertFocused("Resume")
+        assertEquals("Home", focused())
 
+        compose.press(KEYCODE_DPAD_RIGHT)
+        assertOnPlay()
         compose.press(KEYCODE_DPAD_RIGHT)
         assertEquals("Details", focused())
         compose.press(KEYCODE_DPAD_LEFT)
-        compose.assertFocused("Resume")
+        assertOnPlay()
         compose.press(KEYCODE_DPAD_DOWN)
-        compose.assertFocused("Nine Winters North")
+        compose.assertFocused("East of the Orchard")
     }
 
     @Test
-    fun backTwiceTogetherAfterResumeReturnsFocusToResumeAndKeysAct() {
-        compose.assertFocused("Resume")
+    fun backTwiceTogetherAfterPlayLeavesTheFilmForTheRailAndKeysAct() {
+        assertOnPlay()
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitForIdle()
         assertEquals(1, players.size)
@@ -82,11 +87,11 @@ class HomeLeadBackTest {
         compose.pressTogether(KEYCODE_BACK, KEYCODE_BACK)
         compose.waitForIdle()
         assertTrue(player.released)
-        compose.assertFocused("Resume")
+        assertEquals("Home", focused())
 
         compose.press(KEYCODE_DPAD_RIGHT)
-        assertEquals("Details", focused())
+        assertOnPlay()
         compose.press(KEYCODE_DPAD_DOWN)
-        compose.assertFocused("Nine Winters North")
+        compose.assertFocused("East of the Orchard")
     }
 }

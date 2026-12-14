@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import dev.octave.tv.grid.Icon
 import dev.octave.tv.grid.MINUTE_MILLIS
@@ -92,6 +93,21 @@ internal fun playButtonGrowth(fontScale: Float): Float {
 
 // How tall the button is with one block of words, in canvas pixels.
 internal fun playButtonHeight(fontScale: Float): Int = (HEIGHT * playButtonGrowth(fontScale)).toInt()
+
+// How tall the button is with its action and a line under it, as it lays them out: at large text the two lines can
+// outgrow its least height.
+@Composable
+internal fun playButtonHeightWithLine(): Dp {
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    return remember(density, measurer) {
+        val growth = playButtonGrowth(density.fontScale)
+        val part = { pixels: Int -> (pixels * growth).toInt().tvDp }
+        val words = measurer.measure("A", OctaveType.resume).size.height + measurer.measure("A", OctaveType.time).size.height
+        val inside = maxOf(part(RING), with(density) { words.toDp() })
+        maxOf(part(HEIGHT), inside + part(INSET) * 2)
+    }
+}
 
 // A title's Resume or Play: a capsule of the control tone with a hairline edge, leading with a rose disc ringed by
 // the place, then the action and the place's words under it. Without a place there is no ring. Longer words grow it

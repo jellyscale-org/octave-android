@@ -36,6 +36,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -65,6 +66,7 @@ import dev.octave.tv.ui.theme.PICTURE_LIFT
 import dev.octave.tv.ui.theme.isReducedMotion
 import dev.octave.tv.ui.theme.liftedRingReach
 import dev.octave.tv.ui.theme.tvDp
+import kotlin.math.roundToInt
 
 private fun KeyEvent.isSidewaysPress(): Boolean =
     type == KeyEventType.KeyDown && (key == Key.DirectionLeft || key == Key.DirectionRight)
@@ -86,6 +88,8 @@ internal fun LazyItemScope.HomeRow(
     headingPlace: Modifier = Modifier,
     // Which card draws the ring while the page glides between rows.
     ring: RowRing? = null,
+    // Hears where the top of a lifted card's ring is on the screen, in canvas pixels.
+    onRingTopPlaced: ((Float) -> Unit)? = null,
 ) {
     val heading = stringResource(state.row.heading)
     val cards = state.row.cards
@@ -116,6 +120,10 @@ internal fun LazyItemScope.HomeRow(
         FocusFollower(state.scroll, scope, leastInView, pictureWidth) { reducedMotion }
     }
     val wordsHeight = largeWordsHeight(heading, listHeight, place.above)
+    val density = LocalDensity.current
+    val unit = with(density) { 1.tvDp.toPx() }
+    // From the row's pictures' room down to the end of a full caption, in pixels.
+    val captionedBelowHeading = with(density) { (place.above + pictureHeight(picture, wide)).roundToPx() } + fullCaptionReach()
     RestAtPlaceWhenRelaidOut(state, layout)
     Column(modifier.fillMaxWidth().onFocusChanged { if (it.hasFocus) onFocus() }) {
         RowHeading(state, heading, layout, headingPlace)
@@ -126,6 +134,11 @@ internal fun LazyItemScope.HomeRow(
                 // Full width, so that a short row is still the one below a card far to the right.
                 modifier = Modifier
                     .fillMaxWidth()
+                    // The room above the pictures holds their lifted ring, `s` under the row's top.
+                    .onGloballyPositioned { row ->
+                        onRingTopPlaced?.invoke(row.positionInRoot().y / unit + Tokens.sysSpaceS)
+                        state.captionedHeight = row.positionInParent().y.roundToInt() + captionedBelowHeading
+                    }
                     .focusProperties {
                         // A row is entered at the card it last had, drawn since then or not.
                         onEnter = { state.focusPlace() }

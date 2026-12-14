@@ -11,6 +11,8 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import dev.octave.tv.home.PICTURE_TAG
+import dev.octave.tv.home.CAPTION_TAG
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -27,6 +29,9 @@ private const val SHADE = 24
 
 private const val ROW = "Recently added"
 private const val CARD = "East of the Orchard"
+
+// The safe area's left edge on the 1080p canvas.
+private const val SAFE_LEFT = 96
 
 // A focused card's lifted ring stays clear of its row's heading, the heading's descenders included, on a 1080p TV
 // and on a 4K one.
@@ -46,6 +51,26 @@ class HomeRingRoomTest {
     @Test
     @Config(sdk = [36], qualifiers = TV_4K)
     fun theRingClearsTheRowHeadingAt4k() = assertRingClearsTheHeading()
+
+    // Play, the first poster and its caption rest at the content's start, x 120; the lifted poster's ring reaches into
+    // the margin before it and stays inside the safe area, from x 96.
+    @Test
+    @Config(sdk = [36], qualifiers = TV_1080P)
+    fun theRowAndPlayStartAtTheContentsStartWithTheRingInsideTheSafeArea() {
+        compose.assertFocused("Play")
+        assertEquals("Play's left", CONTENT_START.toFloat(), compose.focusedBounds().left, 1f)
+        assertEquals("the first poster's left", CONTENT_START.toFloat(), picture().left, 1f)
+        val captions = compose.onAllNodes(hasTestTag(CAPTION_TAG), useUnmergedTree = true).fetchSemanticsNodes()
+        assertEquals("the first caption's left", CONTENT_START.toFloat(), captions.minOf { it.boundsInRoot.left }, 1f)
+
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.assertFocused(CARD)
+        compose.mainClock.advanceTimeBy(1_000)
+        val screen = compose.screen()
+        val middle = picture().center.y.roundToInt()
+        val ringLeft = (0 until CONTENT_START).first { screen.isShade(it, middle, StandardColors.focusRing) }
+        assertTrue("the ring's left is at $ringLeft", ringLeft >= SAFE_LEFT)
+    }
 
     private fun assertRingClearsTheHeading() {
         // Focus on the lead's Play: the row rests, and its heading is drawn whole.
