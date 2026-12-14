@@ -94,6 +94,11 @@ data class PlayerState(
     val failure: PlayerFailure? = null,
     /** Held back although not paused, as while another app has the audio focus for a moment. */
     val suppressed: Boolean = false,
+    /**
+     * Paused by the player itself while meant to play, because the sound output went away, as when a sound system is
+     * switched off, or another app took the sound for good. False again once asked to play or pause.
+     */
+    val pausedForSound: Boolean = false,
     /** Empty until known. */
     val audioTracks: List<AudioTrack> = emptyList(),
     val subtitleTracks: List<SubtitleTrack> = emptyList(),

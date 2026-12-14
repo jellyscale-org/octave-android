@@ -56,6 +56,12 @@ internal class FakePlayer(
     // The wait is over.
     fun ready() = publish(state.copy(phase = PlayerPhase.READY))
 
+    // The Player library paused the film itself, as when a sound system is switched off.
+    fun pauseForSound() = publish(state.copy(playWhenReady = false, pausedForSound = true))
+
+    // Held back a moment, as while another app has the sound, and let go.
+    fun suppress(held: Boolean) = publish(state.copy(suppressed = held))
+
     fun showFirstFrame() = publish(state.copy(phase = PlayerPhase.READY, firstFrameShown = true))
 
     override fun setListener(listener: ((PlayerState) -> Unit)?) {
@@ -99,9 +105,9 @@ internal class FakePlayer(
         )
     }
 
-    override fun play() = settle { publish(state.copy(playWhenReady = true)) }
+    override fun play() = settle { publish(state.copy(playWhenReady = true, pausedForSound = false)) }
 
-    override fun pause() = settle { publish(state.copy(playWhenReady = false)) }
+    override fun pause() = settle { publish(state.copy(playWhenReady = false, pausedForSound = false)) }
 
     private val unsettled = mutableListOf<() -> Unit>()
 

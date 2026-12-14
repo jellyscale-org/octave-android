@@ -238,6 +238,16 @@ class ServerPlaybackTest {
         compose.waitForPagePlay()
     }
 
+    // The player pausing itself for its sound is reported at once, as a viewer's pause is.
+    @Test
+    fun aPauseForTheSoundReportsAtOnce() {
+        playTheFilm()
+
+        compose.runOnUiThread { player.pauseForSound() }
+        compose.waitUntil(TIMEOUT) { jellyscale.reports.size == 1 }
+        assertTrue(jellyscale.reports.single().json.getBoolean("paused"))
+    }
+
     // The end of the film is reported, so the server marks it played, before the playback ends.
     @Test
     fun theEndIsReportedBeforeThePlaybackEnds() {

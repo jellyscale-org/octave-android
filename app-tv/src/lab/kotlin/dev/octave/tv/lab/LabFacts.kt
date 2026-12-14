@@ -20,6 +20,7 @@ private fun playbackFacts(state: PlayerState, positionMs: Long, askedSpeed: Floa
     "Phase: ${state.phase}",
     "Play when ready: ${yesNo(state.playWhenReady)}",
     "Held back: ${yesNo(state.suppressed)}",
+    "Paused for its sound: ${yesNo(state.pausedForSound)}",
     "First frame shown: ${yesNo(state.firstFrameShown)}",
     "Failure: ${state.failure ?: "none"}",
     "Position: ${seconds(positionMs)} of ${state.durationMs?.let(::seconds) ?: UNKNOWN}",
