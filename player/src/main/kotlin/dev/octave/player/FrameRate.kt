@@ -35,13 +35,17 @@ internal fun modeFor(fps: Float, current: Display.Mode, modes: List<Display.Mode
 /**
  * Asks the display to run at the film's frame rate while it plays, and to go back when asked for none.
  * From Android 12 the surface asks, and the display may switch even with a moment of black, but only
- * where the viewer's own "match content frame rate" setting allows. Before it, the platform switches for
- * a surface only where the switch is seamless, so the window chooses a display mode instead, as Android
- * advises for a TV. That switch heeds no viewer setting, which those versions may not have. Main thread only.
+ * where the viewer's own "match content frame rate" setting allows. Before it, Android has no such setting
+ * and switches for a surface only where the switch is seamless. There, only where the viewer chose [forced] in
+ * Octave does the window choose a display mode instead, as Android advises for a TV, blanking it for a moment.
+ * Main thread only.
  */
 internal class FrameRate : SurfaceHolder.Callback {
     private var view: SurfaceView? = null
     private var rate = NO_RATE
+
+    /** Before Android 12, whether the display may change its mode even where that blanks it. Set while no rate is asked. */
+    var forced = false
 
     fun show(next: SurfaceView?) {
         if (next === view) return
@@ -63,14 +67,15 @@ internal class FrameRate : SurfaceHolder.Callback {
 
     /**
      * Whether the display is changing its mode for the rate asked in a way that is not seamless, which can blank the
-     * TV and drop its HDMI sound for a moment. From Android 12 that happens only where the viewer allows it.
+     * TV and drop its HDMI sound for a moment. That happens only where the viewer allows it: from Android 12 in the
+     * system's settings, before it in Octave's.
      */
     fun switching(): Boolean {
         val display = view?.display ?: return false
         val current = display.mode
         if (rate == NO_RATE || matchesFrameRate(rate, current.refreshRate) == true) return false
         if (modeFor(rate, current, display.supportedModes.toList()) == null) return false
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return forced
         return switchesWithBlank(display)
     }
 
@@ -90,10 +95,18 @@ internal class FrameRate : SurfaceHolder.Callback {
 
     private fun apply() {
         val shown = view ?: return
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return chooseMode(shown)
-        val surface = shown.holder.surface.takeIf { it.isValid } ?: return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && forced) return chooseMode(shown)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        val surface = shown.holder.surface?.takeIf { it.isValid } ?: return
         // The surface may go between the check and the call.
-        runCatching { surface.setFrameRate(rate, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE, Surface.CHANGE_FRAME_RATE_ALWAYS) }
+        runCatching { askSurface(surface) }
+    }
+
+    // Android 11's surface takes no change strategy: it switches only where the switch is seamless.
+    @RequiresApi(Build.VERSION_CODES.R)
+    private fun askSurface(surface: Surface) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return surface.setFrameRate(rate, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)
+        surface.setFrameRate(rate, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE, Surface.CHANGE_FRAME_RATE_ALWAYS)
     }
 
     private fun chooseMode(shown: SurfaceView) {

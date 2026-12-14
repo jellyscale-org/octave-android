@@ -2,6 +2,9 @@
 <!-- Words only the TV app uses; words every Android app uses are in :design. -->
 <resources>
     <string name="app_name">Octave</string>
+    <!-- Settings, Playback: the switch that lets the TV change its display mode for a film, offered before Android 12. -->
+    <string name="settings_match_frame_rate">Match frame rate</string>
+    <string name="settings_match_frame_rate_help">Switches the TV to the frame rate of what you play, for smoother motion. The screen may go dark, and playback starts a few seconds later. When off, the TV’s own settings decide.</string>
     <!-- The full words screen readers say for an episode and the time left. -->
     <string name="a11y_season_episode">season %1$d, episode %2$d</string>
     <plurals name="a11y_hours">

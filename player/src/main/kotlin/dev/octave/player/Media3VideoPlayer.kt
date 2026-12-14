@@ -164,6 +164,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         soundRestarts.refill()
         facts.reset()
         frameRate.clear()
+        frameRate.forced = media.matchFrameRate
         filmFps = null
         reopeningSound = false
         endSwitch()

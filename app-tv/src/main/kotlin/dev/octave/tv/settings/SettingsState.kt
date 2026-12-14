@@ -1,5 +1,6 @@
 package dev.octave.tv.settings
 
+import android.os.Build
 import androidx.annotation.StringRes
 import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.getValue
@@ -13,12 +14,15 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import dev.octave.design.R as SharedR
 
-internal enum class Setting { Autoplay, SkipStep, Server, SignOut, ChangeServer, Version, Licences }
+internal enum class Setting { Autoplay, SkipStep, MatchFrameRate, Server, SignOut, ChangeServer, Version, Licences }
+
+// From Android 12 the system's own "match content frame rate" setting decides, so Octave offers its own only before.
+private val MATCH_FRAME_RATE = Setting.MatchFrameRate.takeIf { Build.VERSION.SDK_INT < Build.VERSION_CODES.S }
 
 // The groups, in the design's order, with only what the TV can offer today: Subtitles and audio waits for
 // jellyscale's start languages, Home for its rows. Account shows only where the build signs in.
 internal enum class Group(@StringRes val heading: Int, val settings: List<Setting>) {
-    Playback(SharedR.string.heading_playback, listOf(Setting.Autoplay, Setting.SkipStep)),
+    Playback(SharedR.string.heading_playback, listOfNotNull(Setting.Autoplay, Setting.SkipStep, MATCH_FRAME_RATE)),
     Account(SharedR.string.heading_account, listOf(Setting.Server, Setting.SignOut, Setting.ChangeServer)),
     About(SharedR.string.heading_about_octave, listOf(Setting.Version, Setting.Licences)),
 }
@@ -168,6 +172,7 @@ internal class SettingsState(
     private fun act(chosen: Setting) {
         when (chosen) {
             Setting.Autoplay -> save { toggleAutoplay() }
+            Setting.MatchFrameRate -> save { toggleMatchFrameRate() }
             Setting.SkipStep -> {
                 choice = SKIP_STEPS.indexOf(choices().skipStep).coerceAtLeast(0)
                 moveTo(Level.Choices)
