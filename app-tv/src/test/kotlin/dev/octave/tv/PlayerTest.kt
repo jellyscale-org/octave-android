@@ -419,6 +419,30 @@ class PlayerTest {
         assertTrue(player.released)
     }
 
+    // The film plays under a showing bar: Back closes Subtitles and audio, the next hides the bar with the film
+    // still playing and its player kept, and the next leaves for the page.
+    @Test
+    fun backClosesTheMenuThenHidesTheBarThenLeavesWhileTheFilmPlays() {
+        playTheFilm()
+
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        assertEquals("Off", compose.focusedName())
+
+        compose.press(KEYCODE_BACK)
+        assertEquals("Subtitles and audio", compose.focusedName())
+        assertTrue(player.state.isPlaying)
+
+        compose.press(KEYCODE_BACK)
+        assertEquals(FILM, compose.focusedName())
+        assertTrue(player.state.isPlaying)
+        assertFalse(player.released)
+
+        compose.press(KEYCODE_BACK)
+        assertTrue(compose.focusedName(), compose.focusedName().startsWith("Resume, "))
+        assertTrue(player.released)
+    }
+
     @Test
     fun theRemotesPlayPauseKeyPausesAndPlays() {
         playTheFilm()
