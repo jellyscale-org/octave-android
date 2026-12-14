@@ -1,0 +1,352 @@
+package dev.octave.tv
+
+import android.app.Application
+import android.view.KeyEvent.KEYCODE_BACK
+import android.view.KeyEvent.KEYCODE_DPAD_CENTER
+import android.view.KeyEvent.KEYCODE_DPAD_DOWN
+import android.view.KeyEvent.KEYCODE_DPAD_LEFT
+import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+import android.view.KeyEvent.KEYCODE_DPAD_UP
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.test.core.app.ApplicationProvider
+import dev.octave.catalog.Catalog
+import dev.octave.session.ApprovalSignIn
+import dev.octave.session.ParsedAddress
+import dev.octave.session.ServerAddress
+import dev.octave.session.SignIns
+import dev.octave.session.SignInState
+import dev.octave.tv.library.CatalogLibrary
+import dev.octave.tv.library.Plays
+import dev.octave.tv.library.SignedInCall
+import dev.octave.tv.signin.RememberedServer
+import dev.octave.tv.signin.shownAddress
+import java.net.InetAddress
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+private const val ADD_AN_ACCOUNT = "Add an account"
+private const val SETTINGS = "Settings"
+private const val USE_ANOTHER_SERVER = "Use another server"
+private const val SIGN_OUT = "Sign out"
+private const val SIGN_OUT_FAILED = "Couldn’t sign out. Try again."
+
+// The account menu the rail's account button opens: the address, Settings, Use another server and Sign out, each
+// reached with the remote. The TV is signed in to a jellyscale on this computer through Session's real sign-in, so
+// what the server hears, and what this TV still holds, are both seen.
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = TV_1080P, application = SignOutApp::class)
+class AccountMenuTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<MainActivity>()
+
+    private val app get() = ApplicationProvider.getApplicationContext<SignOutApp>()
+
+    @Before
+    fun open() {
+        compose.openAsTheAccount()
+    }
+
+    @After
+    fun stop() = app.server.close()
+
+    // The menu names the account by its address, then Settings (focused, as one sign-in hides Switch account), then
+    // Use another server and Sign out.
+    @Test
+    fun theAccountButtonOpensTheMenuWithTheAccountThenSettingsThenUseAnotherServerAndSignOut() {
+        openMenu()
+
+        assertEquals(SETTINGS, compose.focusedName())
+        compose.onNode(hasContentDescription("This account, ${app.shownAddress}")).assertIsDisplayed()
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertEquals(USE_ANOTHER_SERVER, compose.focusedName())
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertEquals(SIGN_OUT, compose.focusedName())
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertEquals(SIGN_OUT, compose.focusedName())
+        compose.press(KEYCODE_DPAD_LEFT)
+        assertEquals(SIGN_OUT, compose.focusedName())
+    }
+
+    // Back closes the menu with focus on the account button, and the screen stays.
+    @Test
+    fun backClosesTheMenuOntoTheAccountButton() {
+        openMenu()
+
+        compose.press(KEYCODE_BACK)
+
+        assertEquals("Account", compose.focusedName())
+        assertFalse(compose.hasWords(USE_ANOTHER_SERVER))
+        assertFalse(compose.activity.isFinishing)
+    }
+
+    // Select and Back with nothing drawn between them: the Back waits for the menu, then closes it onto the account
+    // button.
+    @Test
+    fun quickBackWhileTheMenuOpensLeavesFocusOnTheAccountButton() {
+        toTheAccountButton()
+
+        compose.pressTogether(KEYCODE_DPAD_CENTER, KEYCODE_BACK)
+
+        assertEquals("Account", compose.focusedName())
+        assertFalse(compose.hasWords(USE_ANOTHER_SERVER))
+        assertFalse(compose.activity.isFinishing)
+    }
+
+    // Back twice with nothing drawn between them: the second Back waits for the menu to close, and stops on the
+    // account button rather than opening Home or leaving Octave.
+    @Test
+    fun quickBackWhileTheMenuClosesLeavesFocusOnTheAccountButton() {
+        openMenu()
+
+        compose.pressTogether(KEYCODE_BACK, KEYCODE_BACK)
+
+        assertEquals("Account", compose.focusedName())
+        assertFalse(compose.hasWords(USE_ANOTHER_SERVER))
+        assertFalse(compose.activity.isFinishing)
+    }
+
+    // Settings opens from the menu; Back from its groups closes it onto the account button, with the menu closed.
+    @Test
+    fun settingsOpensFromTheMenuAndBackReturnsToTheAccountButton() {
+        openMenu()
+
+        compose.press(KEYCODE_DPAD_CENTER)
+
+        compose.onNode(hasText(SETTINGS) and isHeading()).assertIsDisplayed()
+        compose.press(KEYCODE_BACK)
+        assertEquals("Account", compose.focusedName())
+        assertFalse(compose.hasWords(USE_ANOTHER_SERVER))
+    }
+
+    // Sign out asks first, Cancel focused; Back cancels and returns to the menu's Sign out, with nothing forgotten.
+    @Test
+    fun signOutAsksFirstWithCancelFocusedAndBackCancels() {
+        openSignOutQuestion()
+
+        assertEquals("Cancel", compose.focusedName())
+        compose.onNode(hasText("Sign out of ${app.shownAddress}?")).assertIsDisplayed()
+        listOf(KEYCODE_DPAD_UP, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_RIGHT).forEach { key ->
+            compose.press(key)
+            assertEquals("Cancel", compose.focusedName())
+        }
+        compose.press(KEYCODE_BACK)
+        assertEquals(SIGN_OUT, compose.focusedName())
+        assertEquals(1, app.signIns.signedIn.value.size)
+        assertTrue(app.jellyscale.signOuts.isEmpty())
+    }
+
+    // Select on Sign out tells the server, and only once it says so does the account leave this TV, Choose an account
+    // coming back with nothing, Add an account focused.
+    @Test
+    fun signingOutEndsTheCredentialOnTheServerThenOnTheTv() {
+        app.jellyscale.signOut = { noBody(204) }
+        signOut()
+
+        compose.waitForFocus(ADD_AN_ACCOUNT)
+        assertFalse(compose.hasWords("The Quiet Coast"))
+        compose.waitUntil(TIMEOUT) { app.signIns.signedIn.value.isEmpty() }
+        compose.waitUntil(TIMEOUT) { app.jellyscale.signOuts.isNotEmpty() }
+        assertEquals("Bearer credential-1", app.jellyscale.signOuts.single().authorization)
+    }
+
+    // A server that refuses the sign-out ends nothing: the account stays, and the question says so.
+    @Test
+    fun aSignOutTheServerRefusesKeepsTheAccountHere() {
+        app.jellyscale.signOut = { noBody(503) }
+        signOut()
+
+        compose.waitForText(SIGN_OUT_FAILED)
+        assertEquals(1, app.signIns.signedIn.value.size)
+        assertFalse(compose.hasWords(ADD_AN_ACCOUNT))
+        compose.press(KEYCODE_BACK)
+        assertEquals(SIGN_OUT, compose.focusedName())
+        assertEquals(1, app.signIns.signedIn.value.size)
+    }
+
+    // Offline, the sign-out reaches no server and ends nothing here.
+    @Test
+    fun aSignOutWithNoAnswerKeepsTheAccountHere() {
+        app.server.close()
+        signOut()
+
+        compose.waitForText(SIGN_OUT_FAILED)
+        assertEquals(1, app.signIns.signedIn.value.size)
+        assertFalse(compose.hasWords(ADD_AN_ACCOUNT))
+    }
+
+    // A Back while the server is answering the sign-out changes nothing, and the answer still ends the account.
+    @Test
+    fun backWhileTheSignOutIsAnsweringChangesNothing() {
+        val asked = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        app.jellyscale.signOut = {
+            asked.countDown()
+            release.await(TIMEOUT, TimeUnit.MILLISECONDS)
+            noBody(204)
+        }
+        signOut()
+        assertTrue("the sign-out was never sent", asked.await(TIMEOUT, TimeUnit.MILLISECONDS))
+
+        compose.press(KEYCODE_BACK)
+
+        assertEquals(SIGN_OUT, compose.focusedName())
+        assertTrue(compose.hasWords("Signing out…"))
+        assertFalse(compose.hasWords(ADD_AN_ACCOUNT))
+        assertEquals(1, app.signIns.signedIn.value.size)
+
+        release.countDown()
+        compose.waitForFocus(ADD_AN_ACCOUNT)
+        compose.waitUntil(TIMEOUT) { app.signIns.signedIn.value.isEmpty() }
+    }
+
+    // Use another server asks first, Cancel focused; confirming opens the address step, with the account ended on the
+    // server, and Back returns to Choose an account holding whatever is left.
+    @Test
+    fun useAnotherServerAsksFirstThenOpensTheAddressStep() {
+        openUseAnotherServerQuestion()
+
+        assertEquals("Cancel", compose.focusedName())
+        compose.onNode(hasText("Use another server?")).assertIsDisplayed()
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertEquals(USE_ANOTHER_SERVER, compose.focusedName())
+        compose.press(KEYCODE_DPAD_CENTER)
+
+        compose.waitForTheAddress()
+        compose.onNode(hasSetTextAction()).assertIsDisplayed()
+        compose.onNode(hasText(app.shownAddress, substring = true)).assertIsDisplayed()
+        compose.waitUntil(TIMEOUT) { app.signIns.signedIn.value.isEmpty() }
+        compose.waitUntil(TIMEOUT) { app.jellyscale.signOuts.isNotEmpty() }
+
+        compose.press(KEYCODE_BACK)
+
+        compose.waitForFocus(ADD_AN_ACCOUNT)
+        assertFalse(compose.hasWords("The Quiet Coast"))
+    }
+
+    // Cancel, or Back, on the question returns to the menu's row with nothing asked of the server.
+    @Test
+    fun cancelOnUseAnotherServerChangesNothing() {
+        openUseAnotherServerQuestion()
+
+        compose.press(KEYCODE_BACK)
+
+        assertEquals(USE_ANOTHER_SERVER, compose.focusedName())
+        assertEquals(1, app.signIns.signedIn.value.size)
+        assertTrue(app.jellyscale.signOuts.isEmpty())
+    }
+
+    // The sign-in that follows Use another server is the only account this TV adds.
+    @Test
+    fun useAnotherServersSignInIsTheOnlyAccountHeld() {
+        val before = app.signIns.signedIn.value.single()
+        openUseAnotherServerQuestion()
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitForTheAddress()
+        compose.typeAddress("https://other.example.com")
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        app.signIn.send(waiting())
+        compose.waitForFocus("New code")
+        assertEquals(0, app.signIns.signedIn.value.size)
+
+        app.signInToServer()
+        app.signIn.send(SignInState.SignedIn)
+
+        compose.waitForCard("The Quiet Coast")
+        assertEquals(1, app.signIns.signedIn.value.size)
+        assertTrue(before !== app.signIns.signedIn.value.single())
+        assertTrue(app.jellyscale.signOuts.isNotEmpty())
+    }
+
+    // From Home's lead: Left to the rail, down past Films and Shows to the account button, Select.
+    private fun toTheAccountButton() {
+        compose.press(KEYCODE_DPAD_LEFT)
+        repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
+        assertEquals("Account", compose.focusedName())
+    }
+
+    private fun openMenu() {
+        toTheAccountButton()
+        compose.press(KEYCODE_DPAD_CENTER)
+        assertEquals(SETTINGS, compose.focusedName())
+    }
+
+    private fun openSignOutQuestion() {
+        openMenu()
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        assertEquals("Cancel", compose.focusedName())
+    }
+
+    private fun openUseAnotherServerQuestion() {
+        openMenu()
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        assertEquals("Cancel", compose.focusedName())
+    }
+
+    // Cancel is focused, so Down then Select confirms.
+    private fun signOut() {
+        openSignOutQuestion()
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertEquals(SIGN_OUT, compose.focusedName())
+        compose.press(KEYCODE_DPAD_CENTER)
+    }
+}
+
+private fun noBody(status: Int): MockResponse = MockResponse.Builder().code(status).build()
+
+// Octave opens signed in to the jellyscale above, through Session's real sign-in, its address kept as after an
+// approval.
+internal class SignOutApp : Application(), SignInOwner, LibraryOwner {
+    val jellyscale = PlaybackJellyscale()
+    val server = MockWebServer().apply {
+        dispatcher = jellyscale
+        start(InetAddress.getByName("127.0.0.1"), 0)
+    }
+    override val signIns = SignIns()
+    val address = (ServerAddress.parse("http://127.0.0.1:${server.port}/") as ParsedAddress.NeedsWarning).address
+    val shownAddress get() = shownAddress(address)
+
+    override val signIn = ScriptedSignIn()
+    override val account = Account(signIns)
+    override val library = CatalogLibrary(Catalog(SignedInCall(signIns)), Plays.Nothing)
+
+    override fun onCreate() {
+        super.onCreate()
+        signInToServer()
+        runBlocking { RememberedServer.of(this@SignOutApp).keep(address) }
+    }
+
+    fun signInToServer() {
+        runBlocking {
+            withTimeout(TIMEOUT) {
+                ApprovalSignIn("Test TV", signIns).signIn(address).first { it == SignInState.SignedIn }
+            }
+        }
+    }
+}

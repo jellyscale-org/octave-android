@@ -1,5 +1,4 @@
 package dev.octave.tv
-import dev.octave.tv.ui.theme.BUTTON_LIFT
 
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
@@ -7,6 +6,7 @@ import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
+import dev.octave.tv.ui.theme.BUTTON_LIFT
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -19,12 +19,16 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-// The Account group's rows and Sign out's question reached with the remote, whole inside the safe area and ringed,
-// at the default text size, each size the TV offers and 200%.
+private const val SETTINGS = "Settings"
+private const val USE_ANOTHER_SERVER = "Use another server"
+private const val SIGN_OUT = "Sign out"
+
+// The account menu's rows and Sign out's question reached with the remote, whole inside the safe area and ringed, at
+// the default text size, each size the TV offers and 200%.
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P, application = SignOutApp::class)
-class SignOutTextSizeTest(private val textScale: Float) {
+class AccountMenuTextSizeTest(private val textScale: Float) {
     @get:Rule
     val compose = createAndroidComposeRule<MainActivity>()
 
@@ -40,25 +44,28 @@ class SignOutTextSizeTest(private val textScale: Float) {
     fun stop() = app.server.close()
 
     @Test
-    fun theAccountRowsAndSignOutsQuestionAreReachedWhole() {
-        compose.openSettings()
-        compose.press(KEYCODE_DPAD_DOWN)
-        assertFocusedWhole("Account")
+    fun theMenuAndSignOutsQuestionAreReachedWhole() {
+        compose.press(android.view.KeyEvent.KEYCODE_DPAD_LEFT)
+        repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
         compose.press(KEYCODE_DPAD_CENTER)
-        assertFocusedWhole(app.shownAddress)
+
+        assertFocusedWhole(SETTINGS)
         compose.press(KEYCODE_DPAD_DOWN)
-        assertFocusedWhole("Sign out")
+        assertFocusedWhole(USE_ANOTHER_SERVER)
         compose.press(KEYCODE_DPAD_DOWN)
-        assertFocusedWhole("Use another server")
+        assertFocusedWhole(SIGN_OUT)
+        compose.press(KEYCODE_DPAD_UP)
         compose.press(KEYCODE_DPAD_UP)
 
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
         assertFocusedWhole("Cancel", lift = BUTTON_LIFT)
         compose.press(KEYCODE_DPAD_DOWN)
-        assertFocusedWhole("Sign out", lift = BUTTON_LIFT)
+        assertFocusedWhole(SIGN_OUT, lift = BUTTON_LIFT)
         compose.press(KEYCODE_BACK)
 
-        assertFocusedWhole("Sign out")
+        assertFocusedWhole(SIGN_OUT)
         assertEquals(1, app.signIns.signedIn.value.size)
     }
 

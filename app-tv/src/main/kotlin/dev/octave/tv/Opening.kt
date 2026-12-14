@@ -94,17 +94,16 @@ internal fun Octave(opening: Opening) {
     // The sign-in succeeded, and the account it added is the one in use.
     fun opened() = moveTo(Stage.App)
 
-    // The screen changes at once; the account's own work signs out, and outlives this screen. Only the account in use
-    // ends, so the others stay to choose from.
+    // The screen changes once the server has ended the account; a server that can't be reached leaves it signed in,
+    // and the account menu says so.
     fun signOut() {
-        opening.account?.signOut()
-        moveTo(Stage.Choosing)
+        opening.account?.end { moveTo(Stage.Choosing) }
     }
 
-    // Use another server ends the account in use first, as its confirmation says, and then opens the address step with
-    // no account signed in; Back returns to Choose an account, holding whatever is left.
+    // Use another server opens the address step at once, and asks the server to end the account in use in the
+    // background; the confirmation says what signing in to another server does.
     fun useAnotherServer() {
-        opening.account?.signOut()
+        opening.account?.end { }
         moveTo(Stage.Changing)
     }
 

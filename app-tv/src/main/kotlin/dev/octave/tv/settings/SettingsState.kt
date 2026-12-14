@@ -9,21 +9,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.key.Key
-import dev.octave.tv.AccountChoices
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import dev.octave.design.R as SharedR
 
-internal enum class Setting { SkipStep, MatchFrameRate, Server, SignOut, ChangeServer, Version, Licences }
+internal enum class Setting { SkipStep, MatchFrameRate, Version, Licences }
 
 // From Android 12 the system's own "match content frame rate" setting decides, so Octave offers its own only before.
 private val MATCH_FRAME_RATE = Setting.MatchFrameRate.takeIf { Build.VERSION.SDK_INT < Build.VERSION_CODES.S }
 
 // The groups, in the design's order, with only what the TV can offer today: Subtitles and audio waits for
-// jellyscale's start languages, Home for its rows. Account shows only where the build signs in.
+// jellyscale's start languages, Home for its rows.
 internal enum class Group(@StringRes val heading: Int, val settings: List<Setting>) {
     Playback(SharedR.string.heading_playback, listOfNotNull(Setting.SkipStep, MATCH_FRAME_RATE)),
-    Account(SharedR.string.heading_account, listOf(Setting.Server, Setting.SignOut, Setting.ChangeServer)),
     About(SharedR.string.heading_about_octave, listOf(Setting.Version, Setting.Licences)),
 }
 
@@ -32,21 +30,18 @@ internal enum class Level { Groups, Settings, Choices, Licences, Text }
 
 private const val KEY_STEP = "step"
 private const val KEY_TEXT = "text"
-internal const val KEY_CANCEL = "cancel"
 
 private val SELECT = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
 
 // Where focus is in the Settings panel, and how the remote moves it.
-// `holdPresses` makes presses wait for the next level's focus. `account` is null where the
-// build doesn't sign in.
+// `holdPresses` makes presses wait for the next level's focus.
 internal class SettingsState(
     private val store: PlaybackSettings,
     private val scope: CoroutineScope,
     private val choices: () -> PlaybackChoices,
     private val holdPresses: () -> Unit,
-    val account: AccountChoices? = null,
 ) {
-    val groups: List<Group> = Group.entries.filter { it != Group.Account || account != null }
+    val groups: List<Group> = Group.entries
 
     var level by mutableStateOf(Level.Groups)
         private set
@@ -62,10 +57,6 @@ internal class SettingsState(
     // Counts the levels opened, the first included: each one's row takes focus once drawn, and presses wait until
     // then.
     var levelsOpened by mutableIntStateOf(1)
-        private set
-
-    // Sign out's question shows over the panel.
-    var confirmingSignOut by mutableStateOf(false)
         private set
 
     // A choice that couldn't be kept, until the next one is.
@@ -84,10 +75,6 @@ internal class SettingsState(
 
     // Back steps out a level, changing nothing: answers false from the groups, where the panel closes.
     fun back(): Boolean {
-        if (confirmingSignOut) {
-            cancelSignOut()
-            return true
-        }
         when (level) {
             Level.Groups -> return false
             Level.Settings -> moveTo(Level.Groups)
@@ -115,20 +102,7 @@ internal class SettingsState(
         requester(focusedKey()).requestFocus()
     }
 
-    fun focusedKey(): String {
-        if (confirmingSignOut) return KEY_CANCEL
-        return levelKey()
-    }
-
-    // Cancel, or Back, on Sign out's question: focus returns to Sign out.
-    fun cancelSignOut() {
-        confirmingSignOut = false
-        refocus()
-    }
-
-    fun confirmSignOut() {
-        account?.signOut?.invoke()
-    }
+    fun focusedKey(): String = levelKey()
 
     private fun levelKey(): String = when (level) {
         Level.Groups -> group.name
@@ -176,13 +150,7 @@ internal class SettingsState(
                 choice = SKIP_STEPS.indexOf(choices().skipStep).coerceAtLeast(0)
                 moveTo(Level.Choices)
             }
-            Setting.Server, Setting.Version -> Unit
-            // Cancel comes first and takes focus, so one stray Select signs nobody out.
-            Setting.SignOut -> {
-                confirmingSignOut = true
-                refocus()
-            }
-            Setting.ChangeServer -> account?.useAnotherServer?.invoke()
+            Setting.Version -> Unit
             Setting.Licences -> {
                 licence = 0
                 moveTo(Level.Licences)

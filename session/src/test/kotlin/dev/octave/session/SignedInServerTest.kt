@@ -137,6 +137,50 @@ class SignedInServerTest {
         assertEquals(ServerReply.NoAnswer, signedIn.get("/api/v1/me"))
     }
 
+    @Test
+    fun aViewersSignOutEndsTheSignInOnceTheServerHas() {
+        server.dispatcher = fake
+        val signedIn = signedIn()
+
+        assertEquals(Answered.Ok(Unit), signedIn.signOutOnceTheServerSaysSo())
+
+        assertEquals(listOf(ContractExamples.credential), fake.signedOut)
+        assertTrue(signIns.signedIn.value.isEmpty())
+        assertEquals(ServerReply.NoAnswer, signedIn.get("/api/v1/me"))
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun aViewersSignOutTheServerDidNotHearKeepsTheSignInAndSendsNothingMore() {
+        val signedIn = signedIn()
+        server.close()
+
+        assertEquals(Answered.Failed, signedIn.signOutOnceTheServerSaysSo())
+
+        assertEquals(listOf(signedIn), signIns.signedIn.value)
+        assertEquals(ServerReply.NoAnswer, signedIn.get("/api/v1/me"))
+    }
+
+    @Test
+    fun aViewersSignOutTheServerRefusesKeepsTheSignIn() {
+        server.enqueue(MockResponse.Builder().code(503).build())
+        val signedIn = signedIn()
+
+        assertEquals(Answered.Failed, signedIn.signOutOnceTheServerSaysSo())
+
+        assertEquals(listOf(signedIn), signIns.signedIn.value)
+    }
+
+    @Test
+    fun aViewersSignOutOfASignInTheServerHadAlreadyEndedForgetsIt() {
+        server.enqueue(ContractExamples.refusal("not-signed-in"))
+        val signedIn = signedIn()
+
+        assertEquals(Answered.Ok(Unit), signedIn.signOutOnceTheServerSaysSo())
+
+        assertTrue(signIns.signedIn.value.isEmpty())
+    }
+
     // A sign-in just approved is the one in use; choosing another switches it, and only one this app holds may be
     // chosen.
     @Test
