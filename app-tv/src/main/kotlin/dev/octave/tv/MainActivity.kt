@@ -16,6 +16,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.focusGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -30,6 +31,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -451,7 +453,15 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
                             LaunchedEffect(tab) { restOnRail() }
                             HomeLoading(loading = true)
                         }
-                        else -> Box(Modifier.fillMaxSize().padding(top = Tokens.sysSpaceInsetY.tvDp)) {
+                        // While Settings closes, focus falling from its panel never lands on the grid, which would
+                        // take that for where the viewer left it; the account button takes it.
+                        else -> Box(
+                            Modifier
+                                .fillMaxSize()
+                                .padding(top = Tokens.sysSpaceInsetY.tvDp)
+                                .focusProperties { onEnter = { if (settingsClosed) cancelFocusChange() } }
+                                .focusGroup(),
+                        ) {
                             TabScreen(
                                 tab,
                                 shownGrid,
