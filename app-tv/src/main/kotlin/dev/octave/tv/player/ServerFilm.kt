@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -23,6 +24,7 @@ import dev.octave.tv.library.GENERAL_REASON
 import dev.octave.tv.library.Loaded
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 
@@ -79,6 +81,15 @@ internal class ServerFeed(
         titleTracks = withContext(Dispatchers.IO) { titleSound(source.signIns, source.titleId) }
         tvSound = withContext(Dispatchers.IO) { readTvSound() }
         showAudio()
+    }
+
+    // A sound system switched on or off: what this TV does with sound is read again, and the notes with it, as they
+    // follow what the player actually does.
+    suspend fun followSoundOutput() {
+        snapshotFlow { controls.state.soundOutputChanges }.drop(1).collect {
+            tvSound = withContext(Dispatchers.IO) { readTvSound() }
+            showAudio()
+        }
     }
 
     // The viewer picked a track the player can't switch to itself: it plays in a new playback, from where they are.
@@ -239,6 +250,7 @@ internal fun serverFeed(
     }
     LaunchedEffect(feed) { feed.follow() }
     LaunchedEffect(feed) { feed.lookUpSound() }
+    LaunchedEffect(feed) { feed.followSoundOutput() }
     LifecycleStartEffect(feed) {
         feed.inFront()
         onStopOrDispose {

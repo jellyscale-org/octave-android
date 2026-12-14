@@ -94,6 +94,9 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
     // Media3 paused the film itself for its sound, until asked to play or pause.
     private var pausedForSound = false
 
+    // Counts the changes of the sound output, so a viewer of the state can read the output's facts again.
+    private var soundOutputChanges = 0
+
     override var state = PlayerState()
         private set
 
@@ -434,6 +437,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         // Heard from the sound output, which can tell after the player has gone.
         if (released) return
         // The new output may pass the sound through, so it restarts first and its speed waits for it.
+        soundOutputChanges++
         val encoded = playingSound()?.sampleMimeType.let { it != null && it != MimeTypes.AUDIO_RAW }
         if (encoded && !reopeningSound) reopenSound()
         applySpeed()
@@ -510,6 +514,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
             speedLosesSurround = passesThrough(sound),
             switchingTrack = switchPending,
             trackSwitchFailed = switchFailed,
+            soundOutputChanges = soundOutputChanges,
         )
         if (next == state) return
         state = next

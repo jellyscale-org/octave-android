@@ -39,41 +39,47 @@ private const val FRENCH = "sound.1"
 private const val GERMAN = "sound.2"
 private const val SPANISH = "sound.3"
 private const val JAPANESE = "sound.4"
+private const val KOREAN = "sound.5"
+private const val DUTCH = "sound.6"
 
 private const val ORIGINAL = ", original"
 
 // The formats this TV passes to its output as they are: each one's label shows with no note under it.
 private val PASSED_THROUGH = TvSound(
-    passedThrough = setOf("truehd", "dts", "ac3", "aac", "flac"),
-    plays = setOf("truehd", "dts", "ac3", "aac", "flac"),
+    passedThrough = setOf("truehd", "dts", "ac3", "eac3", "aac", "flac"),
+    plays = setOf("truehd", "dts", "dts-hd", "ac3", "eac3", "aac", "flac"),
 )
 
-// The Quiet Coast's four sounds: English 7.1 Dolby TrueHD with Atmos, the file's own main track; French 5.1 DTS; German
-// 5.1 Dolby Digital; Spanish AAC in stereo, whose title says Atmos although its track does not.
+// The Quiet Coast's six sounds, each a profile the contract names: English 7.1 Dolby TrueHD with Atmos, the file's own
+// main track; French 5.1 DTS; German 5.1 Dolby Digital; Spanish 5.1 Dolby Digital Plus with Atmos; Japanese AAC in a
+// profile the design doesn't name; Korean AAC in stereo, whose title says Atmos although its track does not.
 private val LABELS_TITLE = title(
     listOf(
         sound(ENGLISH, "eng", 8, "truehd", profile = "Dolby TrueHD + Dolby Atmos", atmos = true, default = true, name = "English Atmos"),
-        sound(FRENCH, "fre", 6, "dts", profile = "DTS"),
-        sound(GERMAN, "ger", 6, "ac3", profile = "Dolby Digital"),
-        sound(SPANISH, "spa", 2, "aac", name = "Atmos"),
+        sound(FRENCH, "fra", 6, "dts", profile = "DTS"),
+        sound(GERMAN, "deu", 6, "ac3", profile = "Dolby Digital"),
+        sound(SPANISH, "spa", 6, "eac3", profile = "Dolby Digital Plus + Dolby Atmos", atmos = true),
+        sound(JAPANESE, "jpn", 2, "aac", profile = "HE-AAC"),
+        sound(KOREAN, "kor", 2, "aac", name = "Atmos"),
     ),
 )
 
-// The Quiet Coast's five sounds, for the notes before choosing: the three surround formats above but for the Dolby
-// Digital, a German 7.1 that ffprobe profiles as DTS-HD MA, and a Japanese 5.1 FLAC track.
+// The Quiet Coast's sounds, for the notes before choosing: the Dolby TrueHD above, French DTS, a German 7.1 that
+// ffprobe profiles as DTS-HD MA, a Dutch 7.1 profiled as DTS-HD MA with DTS:X, Spanish AAC, and a Japanese 5.1 FLAC.
 private val NOTES_TITLE = title(
     listOf(
         sound(ENGLISH, "eng", 8, "truehd", profile = "Dolby TrueHD + Dolby Atmos", atmos = true, default = true),
-        sound(FRENCH, "fre", 6, "dts", profile = "DTS"),
-        sound(GERMAN, "ger", 8, "dts", profile = "DTS-HD MA"),
+        sound(FRENCH, "fra", 6, "dts", profile = "DTS"),
+        sound(GERMAN, "deu", 8, "dts", profile = "DTS-HD MA"),
+        sound(DUTCH, "nld", 8, "dts", profile = "DTS-HD MA + DTS:X"),
         sound(SPANISH, "spa", 6, "aac"),
         sound(JAPANESE, "jpn", 6, "flac"),
     ),
 )
 
-// What this TV does with those sounds: it passes DTS to its output as it is, and plays the rest itself but for AAC,
-// which it has no decoder for.
-private val NOTES_SOUND = TvSound(passedThrough = setOf("dts"), plays = setOf("dts", "truehd", "flac"))
+// What this TV does with those sounds: it passes DTS and Dolby TrueHD to its output as they are, decodes the Dolby
+// formats itself, and plays the rest of what it has a decoder for; it has none for AAC.
+private val NOTES_SOUND = TvSound(passedThrough = setOf("dts", "truehd"), plays = setOf("dts", "truehd", "flac"))
 
 private fun sound(
     id: String,
@@ -112,7 +118,8 @@ private fun file(vararg ids: String) =
 // The playing track as the server converts it: Dolby TrueHD 7.1 to Dolby Digital Plus 5.1.
 private val ENGLISH_CONVERTED = PlayedSound(
     "hls",
-    "[${inStream(ENGLISH)},${unavailable(FRENCH)},${unavailable(GERMAN)},${unavailable(SPANISH)}]",
+    (listOf(inStream(ENGLISH)) + listOf(FRENCH, GERMAN, DUTCH, SPANISH, JAPANESE).map(::unavailable))
+        .joinToString(",", "[", "]"),
     """{"sent":"converted","codec":"eac3","channels":6,"filmCodec":"truehd","filmChannels":8}""",
 )
 
@@ -144,13 +151,13 @@ class AudioNotesTest {
 
     @Before
     fun open() {
-        Players.make = { _, _ -> FakePlayer(audio = playerSound(4)).also { players += it } }
+        Players.make = { _, _ -> FakePlayer(audio = playerSound(6)).also { players += it } }
         ServerPlaying.clock = Clock { now.get() }
         ServerPlaying.device = { DeviceStatement(delivery = listOf("file", "hls")) }
         ServerPlaying.tvSound = { PASSED_THROUGH }
         jellyscale.takesAudioPick = true
         jellyscale.title = LABELS_TITLE
-        jellyscale.sound = { file(ENGLISH, FRENCH, GERMAN, SPANISH) }
+        jellyscale.sound = { file(ENGLISH, FRENCH, GERMAN, SPANISH, JAPANESE, KOREAN) }
         app.signInToServer()
         compose.openAsTheAccount()
         compose.waitForCard("The Quiet Coast")
@@ -177,7 +184,9 @@ class AudioNotesTest {
                 "English 7.1, Dolby TrueHD Atmos, original",
                 "French 5.1, DTS",
                 "German 5.1, Dolby Digital",
-                "Spanish, AAC",
+                "Spanish 5.1, Dolby Digital Plus Atmos",
+                "Japanese, AAC",
+                "Korean, AAC",
             ),
             audioRows(),
         )
@@ -191,19 +200,20 @@ class AudioNotesTest {
     fun aTrackThatWontGoOutAsItIsSaysHowItPlays() {
         ServerPlaying.tvSound = { NOTES_SOUND }
         jellyscale.title = NOTES_TITLE
-        jellyscale.sound = { file(ENGLISH, FRENCH, GERMAN, SPANISH, JAPANESE) }
-        Players.make = { _, _ -> FakePlayer(audio = playerSound(5)).also { players += it } }
+        jellyscale.sound = { file(ENGLISH, FRENCH, GERMAN, DUTCH, SPANISH, JAPANESE) }
+        Players.make = { _, _ -> FakePlayer(audio = playerSound(6)).also { players += it } }
         playTheFilm()
         openAudio()
 
         compose.waitUntil(TIMEOUT) { said("so the server converts it") }
         assertEquals(
             listOf(
-                // The playing track too says how it plays, as the output doesn't take it.
-                "English 7.1, Dolby TrueHD Atmos, original " +
-                    "This TV doesn’t list Dolby TrueHD, so Octave decodes it here, without Atmos.",
+                // Passed to the output as it is, the playing track says nothing before it plays as a bitstream.
+                "English 7.1, Dolby TrueHD Atmos, original",
                 "French 5.1, DTS",
-                "German 7.1, DTS-HD MA This TV doesn’t list DTS-HD MA, so Octave decodes it here.",
+                // The player never passes DTS-HD, so the note says what Octave does and claims nothing of the TV.
+                "German 7.1, DTS-HD MA Octave decodes DTS-HD MA here.",
+                "Dutch 7.1, DTS-HD MA Octave decodes DTS-HD MA here.",
                 "Spanish 5.1, AAC This TV doesn’t list AAC, so the server converts it.",
                 "Japanese 5.1",
             ),
@@ -216,8 +226,8 @@ class AudioNotesTest {
     fun aDecodedAtmosTrackSaysWithoutAtmos() {
         ServerPlaying.tvSound = { TvSound(passedThrough = emptySet(), plays = PASSED_THROUGH.plays) }
         jellyscale.title = NOTES_TITLE
-        jellyscale.sound = { file(ENGLISH, FRENCH, GERMAN, SPANISH, JAPANESE) }
-        Players.make = { _, _ -> FakePlayer(audio = playerSound(5)).also { players += it } }
+        jellyscale.sound = { file(ENGLISH, FRENCH, GERMAN, DUTCH, SPANISH, JAPANESE) }
+        Players.make = { _, _ -> FakePlayer(audio = playerSound(6)).also { players += it } }
         playTheFilm()
         openAudio()
 
@@ -282,6 +292,61 @@ class AudioNotesTest {
         compose.waitUntil(TIMEOUT) { compose.focusedName() == expected }
     }
 
+    // The contract names a language by its ISO 639-3 code, which the locale data doesn't read as it stands: "deu" reads
+    // German, "fra" French and "nld" Dutch, while the old alias "ger" still reads German. A code nothing knows shows the
+    // track's own name, or Unknown.
+    @Test
+    fun theLanguageIsReadFromTheContractsThreeLetterCode() {
+        jellyscale.title = title(
+            listOf(
+                sound(ENGLISH, "deu", 6, "ac3", default = true),
+                sound(FRENCH, "fra", 6, "ac3"),
+                sound(GERMAN, "nld", 6, "ac3"),
+                sound(SPANISH, "ger", 6, "ac3"),
+                sound(JAPANESE, "qqq", 6, "ac3", name = "Commentary"),
+                sound(KOREAN, "qqq", 6, "ac3"),
+            ),
+        )
+        playTheFilm()
+        openAudio()
+
+        assertEquals(
+            listOf(
+                "German 5.1, Dolby Digital, original",
+                "French 5.1, Dolby Digital",
+                "Dutch 5.1, Dolby Digital",
+                "German 5.1, Dolby Digital",
+                "Commentary 5.1, Dolby Digital",
+                "Unknown 5.1, Dolby Digital",
+            ),
+            audioRows(),
+        )
+    }
+
+    // The player says the sound output changed, as when a sound system is switched on: what this TV does with sound is
+    // read again, and the notes with it, as decision 106 has them follow what the player actually does.
+    @Test
+    fun theNotesAreReadAgainWhenTheSoundOutputChanges() {
+        var sound = TvSound(passedThrough = setOf("dts", "truehd"), plays = PASSED_THROUGH.plays)
+        ServerPlaying.tvSound = { sound }
+        jellyscale.title = NOTES_TITLE
+        jellyscale.sound = { file(ENGLISH, FRENCH, GERMAN, DUTCH, SPANISH, JAPANESE) }
+        Players.make = { _, _ -> FakePlayer(audio = playerSound(6)).also { players += it } }
+        playTheFilm()
+        openAudio()
+
+        // French DTS goes to the output as it is, so it has no note.
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertEquals("French 5.1, DTS", compose.focusedName())
+
+        sound = TvSound(passedThrough = setOf("truehd"), plays = PASSED_THROUGH.plays)
+        player.publish(player.state.copy(soundOutputChanges = player.state.soundOutputChanges + 1))
+
+        compose.waitUntil(TIMEOUT) {
+            compose.focusedName() == "French 5.1, DTS This TV doesn’t list DTS, so Octave decodes it here."
+        }
+    }
+
     // The audio tracks the player offers, numbered in the file as Media3 reports them: one per sound of the title.
     private fun playerSound(count: Int): List<AudioTrack> = (0 until count).map { index ->
         audio("$index", "en", selected = index == 0, fileId = "${index + 1}")
@@ -311,7 +376,7 @@ class AudioNotesTest {
     // column moves focus, so a test waits on `said` before it walks.
     private fun audioRows(): List<String> {
         val rows = mutableListOf<String>()
-        repeat(6) {
+        repeat(8) {
             rows += compose.focusedName()
             compose.press(KEYCODE_DPAD_DOWN)
         }

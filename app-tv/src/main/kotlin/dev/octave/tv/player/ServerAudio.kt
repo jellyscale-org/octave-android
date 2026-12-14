@@ -97,8 +97,11 @@ internal data class ServerAudio(
 internal sealed interface AudioNote {
     data object Unavailable : AudioNote
 
-    // The TV decodes the track itself, with the player's own decoder, losing the height an Atmos track carries.
+    // The TV's output doesn't take the track, so the TV decodes it here, losing the height an Atmos track carries.
     data class Decoded(val track: Track) : AudioNote
+
+    // The player never passes the track to the output, whatever the output takes, so Octave decodes it here.
+    data class DecodedByOctave(val track: Track) : AudioNote
 
     // The TV has no decoder for the track's format, so the server converts the sound.
     data class ServerConverts(val track: Track) : AudioNote
@@ -146,6 +149,7 @@ private fun playingNote(track: Track, audio: ServerAudio, bitstream: Boolean): A
 private fun beforeChoosing(track: Track, tvSound: TvSound?): AudioNote? {
     tvSound ?: return null
     if (tvSound.passesThrough(track)) return null
+    if (tvSound.needsOctavesDecoder(track)) return AudioNote.DecodedByOctave(track)
     if (tvSound.decodesHere(track)) return AudioNote.Decoded(track)
     if (tvSound.plays(track)) return null
     return AudioNote.ServerConverts(track)
