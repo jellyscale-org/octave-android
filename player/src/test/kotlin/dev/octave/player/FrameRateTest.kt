@@ -261,17 +261,33 @@ class FrameRateTest {
         player.release()
     }
 
-    // Without the viewer's Match frame rate, no mode is forced, nothing can blank the TV, and nothing waits for it.
+    // Before Android 12 only the viewer's Match frame rate lets the TV blank for the film's rate, so only then does
+    // the film wait for the screen.
     @Test
-    fun withoutTheViewersChoiceTheTvKeepsItsModeAndTheFilmOpensAtOnce() {
+    fun theFilmWaitsForTheTvOnlyWhereTheViewerChoseMatchFrameRate() {
+        frameRate.show(view)
+        frameRate.forced = false
+        frameRate.request(FILM_RATE)
+
+        assertFalse("off, nothing to wait for", frameRate.switching())
+        assertEquals(NO_MODE, chosenMode())
+
+        frameRate.clear()
+        frameRate.forced = true
+        frameRate.request(FILM_RATE)
+
+        assertTrue("on, the TV switches", frameRate.switching())
+    }
+
+    // Without the viewer's Match frame rate, no mode is forced, so nothing can blank the TV.
+    @Test
+    fun withoutTheViewersChoiceAFilmPlaysWithTheTvLeftInItsOwnMode() {
         addVideoDecoder()
         val player = VideoPlayer(activity, okhttp3.OkHttpClient())
         player.show(view)
-        val loadedAt = SystemClock.uptimeMillis()
         player.load(Media(film("film-sound-23.976.mkv")))
 
         waitUntil(player) { opened(player) }
-        assertTrue("opened without the two seconds' wait", SystemClock.uptimeMillis() - loadedAt < 2_000)
         waitUntil(player) { player.state.phase == PlayerPhase.ENDED }
         player.release()
 
