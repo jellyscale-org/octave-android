@@ -1,12 +1,14 @@
 package dev.octave.tv.home
 
 import android.view.KeyEvent as AndroidKeyEvent
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -16,7 +18,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -39,6 +44,7 @@ import dev.octave.tv.title.currentMinute
 import dev.octave.tv.title.playEpisodeWords
 import dev.octave.tv.title.playWords
 import dev.octave.tv.title.spokenPlay
+import dev.octave.tv.title.stage.SAFE_STRENGTH
 import dev.octave.tv.title.stage.STAGE_HEIGHT
 import dev.octave.tv.title.stage.Stage
 import dev.octave.tv.title.stage.StageMarks
@@ -46,6 +52,7 @@ import dev.octave.tv.title.stage.StageShape
 import dev.octave.tv.title.factPair
 import dev.octave.tv.title.wordsWidth
 import dev.octave.tv.ui.theme.BUTTON_LIFT
+import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.isLargeText
 import dev.octave.tv.ui.theme.tvDp
 import dev.octave.design.OctaveTokensTvDark as Tokens
@@ -55,6 +62,9 @@ import dev.octave.design.R as SharedR
 // area; its buttons 40 under the fact line.
 private const val LEAD_TOP = 150
 internal const val FACTS_TO_BUTTONS = 40
+
+// How far above the rows the scrim under them fades in, in canvas pixels.
+private const val ROWS_SCRIM_FADE = 240
 
 // The lead's picture fills the screen from its top and fades out onto the ground under the posters, so their captions
 // sit on the ground. A lead with only a poster has it at the trailing safe edge, from the top of the safe area to
@@ -71,12 +81,27 @@ internal fun leadTop(): Int = if (LocalDensity.current.fontScale >= LARGEST_TEXT
 @Composable
 internal fun sectionGap() = if (isLargeText()) Tokens.sysSpace2xl.tvDp else Tokens.sysSpaceXl.tvDp
 
-// The lead's picture behind Home, its scrim under the lead's words, `words` in canvas pixels. From 130% text it gives
-// way to the title's ground.
+// The lead's picture behind Home, its scrim under the lead's words, `words` in canvas pixels, and the rows on the
+// ground's fixed scrim. From 130% text it gives way to the title's ground.
 @Composable
 internal fun LeadPicture(lead: SampleCard, words: Rect, marks: StageMarks) {
     if (isLargeText()) return
     Stage(lead.title, lead.art, words, marks, LEAD_PICTURE)
+    RowsScrim(words.bottom + Tokens.sysSpaceL)
+}
+
+// From `top` canvas pixels down, under the rows' rings and captions, the ground at the fixed scrim's strength, which
+// holds them to their contrast over any picture; above it the scrim fades to clear over `ROWS_SCRIM_FADE`.
+@Composable
+private fun RowsScrim(top: Float) {
+    val tone = OctaveColors.ground.copy(alpha = SAFE_STRENGTH)
+    Canvas(Modifier.fillMaxSize()) {
+        val unit = 1.tvDp.toPx()
+        val solid = top * unit
+        val fade = listOf(Color.Transparent, tone)
+        drawRect(Brush.verticalGradient(fade, startY = solid - ROWS_SCRIM_FADE * unit, endY = solid))
+        drawRect(tone, topLeft = Offset(0f, solid))
+    }
 }
 
 // What sits above the rows: the lead's words, or without a lead the top of the safe area. `onWordsPlaced` hears where
