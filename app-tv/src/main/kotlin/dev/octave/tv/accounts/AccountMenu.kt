@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -51,9 +50,7 @@ import dev.octave.tv.grid.Icon
 import dev.octave.tv.rememberOpenGate
 import dev.octave.tv.sharedWords
 import dev.octave.tv.signin.ButtonLook
-import dev.octave.tv.signin.ButtonStack
 import dev.octave.tv.signin.SignInButton
-import dev.octave.tv.signin.Stacked
 import dev.octave.tv.signin.announced
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
@@ -65,7 +62,8 @@ import kotlin.math.roundToInt
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 
-// The menu's sizes, in canvas pixels where no token holds them.
+// The menu's sizes, in canvas pixels where no token holds them. Rows are 12 dp apart, as Settings' are: at 72 tall with
+// a 4 px gap their 48 dp touch targets would overlap, and Android would report each row a different, shifted height.
 private const val MENU_WIDTH = 560
 private const val MENU_LEFT = 120
 private const val MENU_PADDING = 40
@@ -73,20 +71,25 @@ private const val MENU_CORNER = 28
 private const val ROW_MIN = 72
 private const val ROW_PADDING_X = 24
 private const val ROW_PADDING_Y = 12
-private const val ROW_GAP = 4
+private const val ROW_GAP = 24
 private const val GROUP_GAP = 48
-private const val HEADER_GAP = 24
+private const val HEADER_GAP = 32
 private const val DETAIL_GAP = 16
-private const val DISC_GAP = 24
+private const val DISC_GAP = 20
 private const val CHEVRON = 32
 private const val ALERT = 28
+private const val HEADER_DISC = 64
+private const val HEADER_ICON = 40
+private const val QUESTION_HEADING_GAP = 16
+private const val QUESTION_BUTTONS_GAP = 40
+private const val BUTTON_GAP = 32
 
 // The menu opens over a 30% dim: a menu carries no words, so its backdrop hides nothing that has to be read.
 private val DIM = Color.Black.copy(alpha = 0.30f)
 
 // A deeper step's heading, and the account's name over its address, in Geist SemiBold at the menu's own sizes.
 private val STEP_HEADING = OctaveType.label.copy(fontSize = 16.sp)
-private val ACCOUNT_NAME = OctaveType.label.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+private val ACCOUNT_NAME = OctaveType.label.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
 
 internal const val KEY_SETTINGS = "settings"
 private const val KEY_USE_ANOTHER_SERVER = "use-another-server"
@@ -135,9 +138,15 @@ internal class AccountMenuState(
 
     fun openSettings() = onSettings()
 
-    fun showUseAnotherServer() = show(KEY_USE_ANOTHER_SERVER, AccountMenuStep.UseAnotherServer)
+    fun showUseAnotherServer() {
+        choices.account.clearEndFailure()
+        show(KEY_USE_ANOTHER_SERVER, AccountMenuStep.UseAnotherServer)
+    }
 
-    fun showSignOut() = show(KEY_SIGN_OUT, AccountMenuStep.SignOut)
+    fun showSignOut() {
+        choices.account.clearEndFailure()
+        show(KEY_SIGN_OUT, AccountMenuStep.SignOut)
+    }
 
     // Cancel, or Back, on a question: the row that asked takes focus again.
     fun cancel() {
@@ -213,17 +222,6 @@ internal fun AccountMenuLayer(state: AccountMenuState, choices: AccountChoices) 
                 AccountMenuStep.SignOut -> SignOutQuestion(state, address)
             }
         }
-        // The button that opened the menu stays above the dim, filled in the text tone: a picture, as its own drawn
-        // button lies under the dim, so the menu adds no second control or name.
-        Box(
-            Modifier
-                .accountButton()
-                .clearAndSetSemantics {}
-                .background(OctaveColors.textPrimary, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(SharedR.drawable.ic_account, ICON.tvDp, OctaveColors.ground)
-        }
     }
 }
 
@@ -237,7 +235,7 @@ private fun MainStep(state: AccountMenuState, address: String, signedInOnMillis:
         horizontalArrangement = Arrangement.spacedBy(DISC_GAP.tvDp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AccountDisc(address, signedInOnMillis)
+        AccountDisc(address, signedInOnMillis, HEADER_DISC, HEADER_ICON)
         Column(verticalArrangement = Arrangement.spacedBy(2.tvDp)) {
             OctaveText(thisAccount, ACCOUNT_NAME, color = OctaveColors.textPrimary)
             OctaveText(address, OctaveType.meta, color = OctaveColors.textSecondary, maxLines = 1)
@@ -338,44 +336,33 @@ private fun EndProgress(state: AccountMenuState) {
 @Composable
 private fun Question(title: String, body: String, content: @Composable () -> Unit) {
     OctaveText(title, STEP_HEADING, Modifier.semantics { heading() }, OctaveColors.textPrimary)
-    Spacer(Modifier.height(HEADER_GAP.tvDp))
-    OctaveText(body, OctaveType.body, color = OctaveColors.textSecondary)
-    Spacer(Modifier.height(Tokens.sysSpaceXl.tvDp))
-    Column(verticalArrangement = Arrangement.spacedBy(Tokens.sysSpaceS.tvDp)) {
+    Spacer(Modifier.height(QUESTION_HEADING_GAP.tvDp))
+    OctaveText(body, OctaveType.body, color = OctaveColors.textPrimary)
+    Spacer(Modifier.height(QUESTION_BUTTONS_GAP.tvDp))
+    Column(verticalArrangement = Arrangement.spacedBy(BUTTON_GAP.tvDp)) {
         content()
     }
 }
 
-// Cancel first and focused, the action under it, each the menu's width.
+// Cancel first and focused, the action under it, each the menu's width, 32 apart.
 @Composable
 private fun QuestionButtons(state: AccountMenuState, action: String, onAction: () -> Unit) {
-    ButtonStack(width = (MENU_WIDTH - 2 * MENU_PADDING).tvDp) {
-        SignInButton(
-            stringResource(SharedR.string.action_cancel),
-            state.requester(KEY_CANCEL),
-            ButtonLook.Secondary,
-            Stacked,
-            roomForLift = false,
-            onClick = state::cancel,
-        )
-        SignInButton(
-            action,
-            state.requester(KEY_ACTION),
-            ButtonLook.Primary,
-            Stacked,
-            roomForLift = false,
-            onClick = onAction,
-        )
-    }
-}
-
-// Where the rail's account button is drawn: 72 canvas px across, 20 from the screen's left, its center 132 below the
-// screen's middle, as the rail's own column places it.
-private fun Modifier.accountButton(): Modifier = layout { measurable, constraints ->
-    val side = BUTTON.tvDp.roundToPx()
-    val placeable = measurable.measure(Constraints.fixed(side, side))
-    val top = constraints.maxHeight / 2 + (ACCOUNT_MIDDLE_BELOW_CENTER - BUTTON / 2).tvDp.roundToPx()
-    layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(RAIL_X.tvDp.roundToPx(), top) }
+    SignInButton(
+        stringResource(SharedR.string.action_cancel),
+        state.requester(KEY_CANCEL),
+        ButtonLook.Secondary,
+        Modifier.fillMaxWidth(),
+        roomForLift = false,
+        onClick = state::cancel,
+    )
+    SignInButton(
+        action,
+        state.requester(KEY_ACTION),
+        ButtonLook.Primary,
+        Modifier.fillMaxWidth(),
+        roomForLift = false,
+        onClick = onAction,
+    )
 }
 
 // Beside the rail, its own middle level with the account button's, and never past the safe area's foot.
@@ -396,7 +383,3 @@ private fun Modifier.menuPlacement(): Modifier = layout { measurable, constraint
 // account last. The rail is the same height in canvas pixels at every text size.
 private const val ACCOUNT_MIDDLE_BELOW_CENTER = 132
 
-// The rail's button size and its left edge, in canvas pixels.
-private const val BUTTON = 72
-private const val RAIL_X = 20
-private const val ICON = 32

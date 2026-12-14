@@ -117,8 +117,8 @@ class FocusTest {
         // Every counted press, so the three seeds can be compared once they have all finished.
         val presses = mutableListOf<String>()
 
-        openOctave()
-        check(oracle, MOVE_QUIET_MILLIS) { "seed $seed, at start" }
+        openSampleHome(seed)
+        check(oracle, SCREEN_QUIET_MILLIS) { "seed $seed, at start" }
 
         while (taps < PRESSES) {
             // Held keys and bursts are extra: only individually checked single taps count towards 500.
@@ -146,6 +146,22 @@ class FocusTest {
         }
         GateRuns.record(seed, presses)
         Log.i("FocusTest", "seed $seed: $signInTaps + $taps checked single taps, no wrong, lost or clipped focus")
+    }
+
+    // The sample with one account this TV holds, chosen from Choose an account: the account menu is reachable, and its
+    // sign-outs meet a server that never answers, as an offline TV's do.
+    private fun openSampleHome(seed: Int) {
+        openOctave(mapOf("dev.octave.tv.signin" to "sample"))
+        val deadline = SystemClock.uptimeMillis() + PLAYER_WAIT_MILLIS
+        while (SystemClock.uptimeMillis() < deadline) {
+            val focused = remote.focusNow()
+            if (focused?.label?.contains(", Signed in on ") == true) {
+                remote.tap(KEYCODE_DPAD_CENTER)
+                return
+            }
+            SystemClock.sleep(50)
+        }
+        throw AssertionError("seed $seed: Choose an account never showed its row")
     }
 
     private fun openOctave(extras: Map<String, String> = emptyMap()) {
@@ -199,12 +215,14 @@ class FocusTest {
         }
         // Back to the rail with the page where it is, and Right back to the card.
         addAll(taps(KEYCODE_DPAD_UP, KEYCODE_DPAD_DOWN, KEYCODE_BACK, KEYCODE_DPAD_RIGHT))
-        // Left from the row's first card to the rail, along it past both ends, the account button, Settings, and
-        // Right back to Home.
+        // Left from the row's first card to the rail, along it past both ends, the account button and its menu, its
+        // two questions refused by a server that isn't there, Settings, and Right back to Home.
         add(Step.Tap(KEYCODE_DPAD_LEFT))
         add(Step.Hold(KEYCODE_DPAD_DOWN, HomeOracle.RAIL_SIZE + 1))
         add(Step.Hold(KEYCODE_DPAD_UP, HomeOracle.RAIL_SIZE + 1))
         add(Step.Hold(KEYCODE_DPAD_DOWN, HomeOracle.RAIL_SIZE + 1))
+        add(Step.Tap(KEYCODE_DPAD_CENTER))
+        addAll(accountMenuWalk())
         add(Step.Tap(KEYCODE_DPAD_CENTER))
         addAll(settingsWalk())
         add(Step.Tap(KEYCODE_DPAD_RIGHT))
@@ -247,6 +265,16 @@ class FocusTest {
         // From the rail: choosing Home and moving into it at once.
         add(Step.Tap(KEYCODE_DPAD_LEFT))
         add(Step.Burst(listOf(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_RIGHT)))
+    }
+
+    // From Settings focused in the account menu: down to Use another server and its question, Cancel then the action,
+    // which the sample's absent server refuses; Back returns to the row, then Sign out and its question the same way;
+    // Up twice leaves Settings focused for Settings to open.
+    private fun accountMenuWalk(): List<Step> = buildList {
+        add(Step.Tap(KEYCODE_DPAD_DOWN))
+        addAll(taps(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER, KEYCODE_BACK))
+        addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER, KEYCODE_BACK))
+        addAll(taps(KEYCODE_DPAD_UP, KEYCODE_DPAD_UP))
     }
 
     // From the grid's first card: along its first row into the letters, down them, Select to choose one, down to the

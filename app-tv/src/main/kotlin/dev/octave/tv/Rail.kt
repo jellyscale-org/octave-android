@@ -89,8 +89,9 @@ private const val NAME_GAP = 16
 private const val NAME_PADDING_X = 16
 private const val NAME_PADDING_Y = 8
 
-// The current button's disc: the text tone at 12%.
+// The current button's disc, and the open account button's: the text tone at 12% and 14%.
 private const val CURRENT_DISC = 0.12f
+private const val OPEN_DISC = 0.14f
 
 // The focused button's name, which the button itself gives screen readers.
 internal const val RAIL_NAME_TAG = "rail-name"
@@ -221,7 +222,7 @@ private fun RailButton(
     val colors = OctaveColors
     val size = BUTTON.tvDp
     val disc = when {
-        open -> colors.textPrimary
+        open -> colors.textPrimary.copy(alpha = OPEN_DISC)
         current -> colors.textPrimary.copy(alpha = CURRENT_DISC)
         else -> Color.Transparent
     }
@@ -245,8 +246,7 @@ private fun RailButton(
             contentAlignment = Alignment.Center,
         ) {
             val iconColor = when {
-                open -> colors.ground
-                current -> colors.textPrimary
+                open || current -> colors.textPrimary
                 else -> colors.textSecondary
             }
             Icon(icon, ICON.tvDp, iconColor)

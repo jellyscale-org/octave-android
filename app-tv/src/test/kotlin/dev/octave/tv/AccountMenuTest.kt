@@ -1,6 +1,7 @@
 package dev.octave.tv
 
 import android.app.Application
+import android.view.KeyEvent
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
@@ -12,6 +13,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
+import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import dev.octave.catalog.Catalog
@@ -101,14 +103,26 @@ class AccountMenuTest {
         assertFalse(compose.activity.isFinishing)
     }
 
-    // Select and Back with nothing drawn between them: the Back waits for the menu, then closes it onto the account
-    // button.
+    // The menu is drawn and Settings takes focus before a quick Back arrives, and that Back closes the menu onto the
+    // account button. Old code opened Settings here, which never draws "This account".
     @Test
     fun quickBackWhileTheMenuOpensLeavesFocusOnTheAccountButton() {
         toTheAccountButton()
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        dispatch(KEYCODE_DPAD_CENTER)
+        var frames = 0
+        while (frames < 30 && compose.focusedNameOrNull() != SETTINGS) {
+            compose.mainClock.advanceTimeByFrame()
+            frames++
+        }
+        assertTrue("the menu was not drawn", compose.hasWordsOf("This account"))
+        assertEquals(SETTINGS, compose.focusedName())
 
-        compose.pressTogether(KEYCODE_DPAD_CENTER, KEYCODE_BACK)
+        dispatch(KEYCODE_BACK)
 
+        compose.mainClock.autoAdvance = true
+        compose.mainClock.advanceTimeBy(1_000)
         assertEquals("Account", compose.focusedName())
         assertFalse(compose.hasWords(USE_ANOTHER_SERVER))
         assertFalse(compose.activity.isFinishing)
@@ -183,6 +197,75 @@ class AccountMenuTest {
         compose.press(KEYCODE_BACK)
         assertEquals(SIGN_OUT, compose.focusedName())
         assertEquals(1, app.signIns.signedIn.value.size)
+    }
+
+    // A 401 that refuses the account, rather than saying the sign-in is already gone, keeps it here too.
+    @Test
+    fun aSignOutRefusedWith401KeepsTheAccountHere() {
+        app.jellyscale.signOut = { answer(401, """{"action":"sign-in","reason":"account-off","service":"jellyscale"}""") }
+        signOut()
+
+        compose.waitForText(SIGN_OUT_FAILED)
+        assertEquals(1, app.signIns.signedIn.value.size)
+        assertFalse(compose.hasWords(ADD_AN_ACCOUNT))
+    }
+
+    // Reopening the question after a failure starts clean: no stale message before the new attempt, which can end the
+    // account.
+    @Test
+    fun reopeningSignOutClearsTheLastFailureAndTriesAgain() {
+        app.jellyscale.signOut = { noBody(503) }
+        signOut()
+        compose.waitForText(SIGN_OUT_FAILED)
+        compose.press(KEYCODE_BACK)
+        assertEquals(SIGN_OUT, compose.focusedName())
+        app.jellyscale.signOut = { noBody(204) }
+
+        compose.press(KEYCODE_DPAD_CENTER)
+
+        assertEquals("Cancel", compose.focusedName())
+        assertFalse(compose.hasWords(SIGN_OUT_FAILED))
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitForFocus(ADD_AN_ACCOUNT)
+        assertTrue(app.signIns.signedIn.value.isEmpty())
+    }
+
+    // Cancel before the question is confirmed asks the server nothing.
+    @Test
+    fun cancelBeforeTheSignOutAsksTheServerNothing() {
+        openSignOutQuestion()
+
+        compose.press(KEYCODE_DPAD_CENTER)
+
+        assertEquals(SIGN_OUT, compose.focusedName())
+        assertEquals(1, app.signIns.signedIn.value.size)
+        assertTrue(app.jellyscale.signOuts.isEmpty())
+    }
+
+    // Cancel while the server is answering the sign-out does nothing, and the answer still ends the account.
+    @Test
+    fun cancelWhileTheSignOutIsAnsweringChangesNothing() {
+        val asked = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        app.jellyscale.signOut = {
+            asked.countDown()
+            release.await(TIMEOUT, TimeUnit.MILLISECONDS)
+            noBody(204)
+        }
+        signOut()
+        assertTrue("the sign-out was never sent", asked.await(TIMEOUT, TimeUnit.MILLISECONDS))
+
+        compose.press(KEYCODE_DPAD_UP)
+        compose.press(KEYCODE_DPAD_CENTER)
+
+        assertTrue(compose.hasWords("Signing out…"))
+        assertEquals("Cancel", compose.focusedName())
+        assertEquals(1, app.signIns.signedIn.value.size)
+
+        release.countDown()
+        compose.waitForFocus(ADD_AN_ACCOUNT)
+        assertTrue(app.signIns.signedIn.value.isEmpty())
     }
 
     // Offline, the sign-out reaches no server and ends nothing here.
@@ -327,6 +410,17 @@ class AccountMenuTest {
         assertTrue(before !== app.signIns.signedIn.value.single())
         assertTrue(app.jellyscale.signOuts.isNotEmpty())
     }
+
+    private fun dispatch(key: Int) {
+        compose.runOnUiThread {
+            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key))
+            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key))
+        }
+    }
+
+    // The menu's header is read as one, so its words are in its description rather than in a Text.
+    private fun AndroidComposeTestRule<*, MainActivity>.hasWordsOf(words: String): Boolean =
+        onAllNodes(hasContentDescription(words, substring = true)).fetchSemanticsNodes().isNotEmpty()
 
     // From Home's lead: Left to the rail, down past Films and Shows to the account button, Select.
     private fun toTheAccountButton() {
