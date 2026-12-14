@@ -64,7 +64,7 @@ class MatchFrameRateTest {
     fun onAndroid11ItIsOffUntilTheViewerTurnsItOnAndThenTheFilmIsToldSo() {
         compose.openSettings()
         compose.press(KEYCODE_DPAD_CENTER)
-        repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
+        compose.press(KEYCODE_DPAD_DOWN)
         assertEquals("$MATCH_FRAME_RATE, Off, $WHAT_IT_DOES", compose.focusedName())
         compose.assertRingAroundControl()
         compose.press(KEYCODE_DPAD_CENTER)
@@ -82,7 +82,7 @@ class MatchFrameRateTest {
     fun fromAndroid12PlaybackDoesNotOfferIt() {
         compose.openSettings()
         compose.press(KEYCODE_DPAD_CENTER)
-        repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
+        compose.press(KEYCODE_DPAD_DOWN)
 
         assertEquals(SKIP_STEP, compose.focusedName())
         assertTrue(compose.onAllNodes(hasContentDescription(MATCH_FRAME_RATE, substring = true)).fetchSemanticsNodes().isEmpty())

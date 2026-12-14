@@ -12,7 +12,6 @@ import dev.octave.tv.library.CatalogLibrary
 import dev.octave.tv.library.Plays
 import dev.octave.tv.library.ServerPictures
 import dev.octave.tv.library.SignedInCall
-import dev.octave.tv.settings.PlaybackSettings
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -41,6 +40,6 @@ internal suspend fun serverOpening(
     val signIns = heldSignIns(context)
     val library = CatalogLibrary(Catalog(SignedInCall(signIns)), plays(signIns), ServerPictures(signIns))
     val signIn = guard(ApprovalSignIn(Build.MODEL, signIns))
-    val account = Account(signIns) { PlaybackSettings.of(context).forgetPersonChoices() }
+    val account = Account(signIns)
     return Opening(library, signIn, signIns, account, keepsServer = keepsAServer(context))
 }

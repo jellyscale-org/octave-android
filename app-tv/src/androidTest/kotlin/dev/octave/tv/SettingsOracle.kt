@@ -53,7 +53,6 @@ internal class SettingsOracle {
     private fun row(name: String) = Expected.Control(name, height = ROW_HEIGHT, named = Naming.Start)
 
     private fun settingExpected(): Expected {
-        if (group == PLAYBACK && setting == 0) return row("Autoplay next episode, ${if (autoplay) "On" else "Off"}")
         // Its name wraps to two lines in a third of the screen.
         if (group == PLAYBACK) return Expected.Block("Skip back and forward by, $step seconds")
         if (setting == 0) return row("Version, ")
@@ -74,7 +73,7 @@ internal class SettingsOracle {
     private fun move(step: Int) {
         when (level) {
             SettingsLevel.Groups -> group = (group + step).coerceIn(0, GROUPS.lastIndex)
-            SettingsLevel.Settings -> setting = (setting + step).coerceIn(0, 1)
+            SettingsLevel.Settings -> setting = (setting + step).coerceIn(0, if (group == PLAYBACK) 0 else 1)
             SettingsLevel.Choices -> choice = (choice + step).coerceIn(0, STEPS.lastIndex)
             SettingsLevel.Licences -> licence = (licence + step).coerceIn(0, LICENCES.lastIndex)
             // The text scrolls; focus stays on it.
@@ -99,10 +98,6 @@ internal class SettingsOracle {
     }
 
     private fun act() {
-        if (group == PLAYBACK && setting == 0) {
-            autoplay = !autoplay
-            return
-        }
         if (group == PLAYBACK) {
             choice = STEPS.indexOf(step)
             level = SettingsLevel.Choices
@@ -125,23 +120,22 @@ internal class SettingsOracle {
     }
 
     companion object {
-        // Kept on the device, so they last from one run to the next. The gate starts from cleared app data, at the
-        // defaults.
-        private var autoplay = true
+        // Kept on the device, so it lasts from one run to the next. The gate starts from cleared app data, at the
+        // default.
         private var step = 10
     }
 }
 
-// From Settings' first group: the groups, Up and the sides going nowhere; the next episode switched off and on; the
-// skip step's list along and out unchanged, 30 seconds chosen, then 10 again; Version; every licence, the last one's
-// text scrolled, FFmpeg's text; then Back a level at a time until the panel closes on the account button.
+// From Settings' first group: the groups, Up and the sides going nowhere; the skip step's list up, down and out
+// unchanged, 5, 30 and 10 seconds chosen; Version; every licence, the last one's text scrolled, FFmpeg's text; then
+// Back a level at a time until the panel closes on the account button.
 internal fun settingsWalk(): List<Step> = buildList {
     addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_UP, KEYCODE_DPAD_UP, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_RIGHT))
-    addAll(taps(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_CENTER))
-    add(Step.Burst(listOf(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_CENTER)))
-    addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_UP, KEYCODE_DPAD_UP, KEYCODE_DPAD_DOWN))
-    addAll(taps(KEYCODE_DPAD_LEFT, KEYCODE_BACK, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER))
+    addAll(taps(KEYCODE_DPAD_CENTER))
     addAll(taps(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_UP, KEYCODE_DPAD_CENTER))
+    addAll(taps(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER))
+    addAll(taps(KEYCODE_DPAD_LEFT, KEYCODE_BACK))
+    addAll(taps(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_UP, KEYCODE_DPAD_CENTER))
     add(Step.Burst(listOf(KEYCODE_DPAD_CENTER, KEYCODE_BACK)))
     addAll(taps(KEYCODE_BACK, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER))
     addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER))

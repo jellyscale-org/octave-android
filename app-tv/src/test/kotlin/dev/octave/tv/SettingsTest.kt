@@ -31,7 +31,6 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
-private const val AUTOPLAY = "Autoplay next episode"
 private const val SKIP_STEP = "Skip back and forward by"
 private const val PLAYBACK = "Playback, How films and episodes play, everywhere you watch."
 
@@ -97,22 +96,24 @@ class SettingsTest {
 
         compose.assertNothingMovesAsFocusMoves(KEYCODE_DPAD_DOWN, times = 1)
         assertEquals("About Octave", compose.focusedName())
-        compose.press(KEYCODE_DPAD_UP)
         compose.press(KEYCODE_DPAD_CENTER)
         compose.assertNothingMovesAsFocusMoves(KEYCODE_DPAD_DOWN, times = 1)
+        assertEquals("Licenses", compose.focusedName())
     }
 
-    // Screen 08's commonest task: Select opens Playback, with "Settings" above its heading and what each setting
-    // does under its name; Select turns the next episode off in place, kept on the device.
+    // Select opens Playback with only the skip step, whose choice stays on the device.
     @Test
-    fun theNextEpisodeTurnsOffInPlaceAndStaysOffAfterOctaveIsRebuilt() {
+    fun playbackOffersOnlyTheSkipStepAndKeepsItAfterOctaveIsRebuilt() {
         compose.openSettings()
 
         compose.press(KEYCODE_DPAD_CENTER)
-        assertEquals("$AUTOPLAY, On", compose.focusedName())
-        compose.onNode(hasText("Playback")).assertIsDisplayed()
+        assertEquals("$SKIP_STEP, 10 seconds", compose.focusedName())
+        assertTrue(compose.onAllNodes(hasText("Autoplay next episode")).fetchSemanticsNodes().isEmpty())
+
         compose.press(KEYCODE_DPAD_CENTER)
-        assertEquals("$AUTOPLAY, Off", compose.focusedName())
+        compose.press(KEYCODE_DPAD_UP)
+        compose.press(KEYCODE_DPAD_CENTER)
+        assertEquals("$SKIP_STEP, 5 seconds", compose.focusedName())
         // Kept on the device.
         val kept = File(compose.activity.filesDir, "datastore/playback.preferences_pb")
         assertTrue(kept.isFile && kept.length() > 0)
@@ -122,7 +123,7 @@ class SettingsTest {
         compose.waitForIdle()
         assertEquals(PLAYBACK, compose.focusedName())
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.onNode(hasContentDescription("$AUTOPLAY, Off", substring = true)).assertIsDisplayed()
+        assertEquals("$SKIP_STEP, 5 seconds", compose.focusedName())
     }
 
     // Saving fails: the switch keeps its old value, and the reason shows under the list.
@@ -135,8 +136,10 @@ class SettingsTest {
             compose.openSettings()
             compose.press(KEYCODE_DPAD_CENTER)
             compose.press(KEYCODE_DPAD_CENTER)
+            compose.press(KEYCODE_DPAD_UP)
+            compose.press(KEYCODE_DPAD_CENTER)
             compose.onNode(hasText("Something went wrong in Octave. Try again.")).assertIsDisplayed()
-            assertEquals("$AUTOPLAY, On", compose.focusedName())
+            assertEquals("$SKIP_STEP, 10 seconds", compose.focusedName())
         } finally {
             folder.setWritable(true)
         }
@@ -148,7 +151,6 @@ class SettingsTest {
     fun aChosenSkipStepIsCheckedAndBackChangesNothing() {
         compose.openSettings()
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.press(KEYCODE_DPAD_DOWN)
 
         compose.press(KEYCODE_DPAD_CENTER)
         assertEquals("10 seconds", compose.focusedName())
@@ -172,7 +174,6 @@ class SettingsTest {
     fun thePlayerSkipsByTheStepChosenAndShowsItsPair() {
         compose.openSettings()
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
         compose.press(KEYCODE_DPAD_UP)
         compose.press(KEYCODE_DPAD_CENTER)

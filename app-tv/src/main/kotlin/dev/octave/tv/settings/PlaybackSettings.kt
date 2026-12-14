@@ -26,14 +26,12 @@ private const val DEFAULT_SKIP_STEP = 10
 
 // The playback settings, kept on this device. `matchFrameRate` lets the TV change its display mode for a film.
 internal data class PlaybackChoices(
-    val autoplay: Boolean = true,
     val skipStep: Int = DEFAULT_SKIP_STEP,
     val matchFrameRate: Boolean = false,
 ) {
     val skipMs: Long get() = skipStep * 1000L
 }
 
-private val AUTOPLAY = booleanPreferencesKey("autoplay")
 private val SKIP_STEP = intPreferencesKey("skipStep")
 private val MATCH_FRAME_RATE = booleanPreferencesKey("matchFrameRate")
 
@@ -43,7 +41,7 @@ internal class PlaybackSettings(private val store: DataStore<Preferences>) {
     val choices: Flow<PlaybackChoices> = store.data
         .map { stored ->
             val step = stored[SKIP_STEP]?.takeIf { it in SKIP_STEPS } ?: DEFAULT_SKIP_STEP
-            PlaybackChoices(autoplay = stored[AUTOPLAY] ?: true, skipStep = step, matchFrameRate = stored[MATCH_FRAME_RATE] ?: false)
+            PlaybackChoices(skipStep = step, matchFrameRate = stored[MATCH_FRAME_RATE] ?: false)
         }
         .catch { problem ->
             if (problem !is IOException) throw problem
@@ -51,18 +49,12 @@ internal class PlaybackSettings(private val store: DataStore<Preferences>) {
         }
 
     // Each answers whether the choice was kept; one that wasn't leaves the old value showing.
-    suspend fun toggleAutoplay(): Boolean = save { it[AUTOPLAY] = !(it[AUTOPLAY] ?: true) }
-
     suspend fun toggleMatchFrameRate(): Boolean = save { it[MATCH_FRAME_RATE] = !(it[MATCH_FRAME_RATE] ?: false) }
 
     suspend fun chooseSkipStep(seconds: Int): Boolean {
         if (seconds !in SKIP_STEPS) return false
         return save { it[SKIP_STEP] = seconds }
     }
-
-    // "Autoplay next episode" is the person's own, so signing them out returns it to the default; the skip step and
-    // Match frame rate are the TV's.
-    suspend fun forgetPersonChoices(): Boolean = save { it.remove(AUTOPLAY) }
 
     private suspend fun save(change: (MutablePreferences) -> Unit): Boolean =
         try {
