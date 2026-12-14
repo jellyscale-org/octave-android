@@ -107,16 +107,21 @@ class LetterIndexTest {
         compose.assertFocusedCaption()
     }
 
-    // A title reached from the letters is brought to the top where every focused row sits, its ring whole.
+    // A title reached from the letters is brought to the top where every focused row sits, its ring whole, with the
+    // controls around the grid left where they were.
     @Test
     fun aTitleReachedFromTheLettersKeepsEveryRowsPlace() {
         enterAtB()
         repeat(9) { compose.press(KEYCODE_DPAD_DOWN) }
+        val sort = compose.card("Sort: Title, A to Z").fetchSemanticsNode().boundsInRoot
+        val letter = compose.card("Jump to M").fetchSemanticsNode().boundsInRoot
 
         compose.press(KEYCODE_DPAD_CENTER)
 
         compose.assertFocused("Midnight Laundromat")
         assertEquals(455f, compose.focusedArea("card-picture").top, 1f)
+        assertEquals(sort, compose.card("Sort: Title, A to Z").fetchSemanticsNode().boundsInRoot)
+        assertEquals(letter, compose.card("Jump to M").fetchSemanticsNode().boundsInRoot)
         compose.assertFocusedCaption()
     }
 
