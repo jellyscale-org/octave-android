@@ -94,6 +94,9 @@ fun SampleShowPage.nextEpisode(): EpisodeAt {
     return episodeWhere { !it.watched } ?: EpisodeAt(0, 0)
 }
 
+// The first episode ready to play, season by season; none where none is.
+fun SampleShowPage.firstReady(): EpisodeAt? = episodeWhere { it.ready }
+
 private fun SampleShowPage.episodeWhere(test: (SampleEpisodeFacts) -> Boolean): EpisodeAt? {
     seasons.forEachIndexed { seasonIndex, season ->
         val episode = season.episodes.indexOfFirst(test)

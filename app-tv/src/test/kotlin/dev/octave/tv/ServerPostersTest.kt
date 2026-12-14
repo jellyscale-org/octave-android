@@ -52,6 +52,10 @@ private val QUIET_COAST_COLOUR = Color(0xFF12C04A)
 private const val QUIET_COAST_FILM =
     """{"id":"5eb97db7-0e14-4f7e-a883-38f7173f875f","label":null,"name":"The Quiet Coast","poster":"%s","widePicture":null,"year":1961}"""
 
+// A newer film with no pictures, which leads Home, so The Quiet Coast and The Harbour are its row's cards.
+private const val LEAD_FILM =
+    """{"id":"7c1f0e3a-2b4d-4e6f-8a9b-0c1d2e3f4a5b","label":null,"name":"The Lantern Keeper","poster":null,"widePicture":null,"year":2024}"""
+
 // The Harbour has no poster unless one is given.
 private const val HARBOUR_SHOW =
     """{"id":"0d8c3a52-7b1e-4a4c-9c2f-6f1b2a9d4e11","name":"The Harbour","poster":%s,"widePicture":null,"year":2012}"""
@@ -60,18 +64,14 @@ private val HANGING_HARBOUR = posterPath("hangingharbour")
 
 private val examples by lazy { ContractExamples(File("../spec/contract/contract.json").readText()) }
 
-// The server's lists and Continue watching with The Quiet Coast's poster at `poster`; its title pages as the contract's
+// The server's lists with The Quiet Coast's poster at `poster`, after a newer film; its title pages as the contract's
 // examples give them.
 private fun serverWithPoster(poster: String, harbourPoster: String? = null) = ServerCall { path, query ->
     val film = QUIET_COAST_FILM.format(poster)
     val show = HARBOUR_SHOW.format(harbourPoster?.let { "\"$it\"" } ?: "null")
     when (path) {
-        "/api/v1/films" -> ServerAnswer.Answer(200, """{"films":[$film],"next":null}""")
+        "/api/v1/films" -> ServerAnswer.Answer(200, """{"films":[$LEAD_FILM,$film],"next":null}""")
         "/api/v1/shows" -> ServerAnswer.Answer(200, """{"next":null,"shows":[$show]}""")
-        "/api/v1/continue-watching" -> ServerAnswer.Answer(
-            200,
-            """{"entries":[{"film":$film,"lengthMs":6840000,"positionMs":3120000}],"next":null}""",
-        )
         else -> examples.get(path, query)
     }
 }
@@ -112,16 +112,11 @@ class ServerPostersTest {
     @Before
     fun open() = compose.openWithRemote(compose.activityRule.scenario)
 
-    // The lead's stage shows its title's poster, and Recently added shows it on its poster card. A title with no
-    // poster is a type card, which a screen reader is told.
+    // Recently added shows a title's poster on its card. A title with no poster is a type card, which a screen reader
+    // is told.
     @Test
     fun homeShowsEachTitlesPoster() {
-        compose.waitForFocus("Resume")
-        compose.waitForIdle()
-        val stage = compose.onAllNodes(hasTestTag(PICTURE), useUnmergedTree = true).fetchSemanticsNodes()
-            .minBy { it.boundsInRoot.top }
-        assertDrawn(compose.screen().count(stage.boundsInRoot, QUIET_COAST_COLOUR), stage.boundsInRoot)
-
+        compose.waitForFocus("Play")
         compose.press(KEYCODE_DPAD_DOWN)
         compose.waitForFocus("The Quiet Coast")
         compose.assertFocusedPictureShows(QUIET_COAST_COLOUR)
@@ -134,8 +129,10 @@ class ServerPostersTest {
 
     @Test
     fun theListsAndATitlesPageShowItsPoster() {
-        compose.waitForFocus("Resume")
+        compose.waitForFocus("Play")
         compose.openFilms()
+        // Films opens on the newest film, which leads Home; The Quiet Coast is next.
+        compose.press(KEYCODE_DPAD_RIGHT)
         compose.waitForFocus("The Quiet Coast")
         compose.assertFocusedPictureShows(QUIET_COAST_COLOUR)
 
@@ -162,7 +159,7 @@ class BusyPostersTest {
     @Test
     fun aPosterTheServerIsTooBusyForShowsOnceItIsSent() {
         val app = compose.activity.application as BusyPostersApp
-        compose.waitForFocus("Resume")
+        compose.waitForFocus("Play")
         compose.press(KEYCODE_DPAD_DOWN)
         compose.waitForFocus("The Quiet Coast")
         // Half a minute of too busy: the card waits for its poster all the while.
@@ -216,7 +213,7 @@ class HangingPosterTest {
     @Test
     fun aPosterThatHangsHoldsBackNoCardAndIsAskedForOnce() {
         val app = compose.activity.application as HangingPosterApp
-        compose.waitForFocus("Resume")
+        compose.waitForFocus("Play")
         compose.press(KEYCODE_DPAD_DOWN)
         compose.waitForFocus("The Quiet Coast, 1961")
 

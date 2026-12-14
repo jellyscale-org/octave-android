@@ -76,7 +76,7 @@ private fun FilmPlayButton(state: FilmPageState) {
 
 // From the start, the running time and when it ends: "1 h 43 min, ends at 10:12 PM"; from a place, its own words.
 @Composable
-private fun playWords(minutesLeft: Int?, minutes: Int?, now: Long, spoken: Boolean): String? {
+internal fun playWords(minutesLeft: Int?, minutes: Int?, now: Long, spoken: Boolean): String? {
     if (minutesLeft == null && minutes != null) {
         val length = if (spoken) spokenLength(minutes) else runningTime(minutes)
         return endsAt(length, now, minutes)

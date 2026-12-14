@@ -16,7 +16,9 @@ private fun posterOnly(name: String) = SampleArt(poster = "p-$name.webp")
 
 private fun wideOnly(name: String) = SampleArt(wide = "b-$name.webp")
 
-private val continueWatching = listOf(
+// Titles the first release's Home leaves out, with no Continue watching: their pages still take their notes and
+// pictures from here.
+private val notOnHome = listOf(
     SampleCard(
         "Saltmarsh Radio",
         SampleKind.Episode(SampleEpisode(2, 4, "The Night Ferry")),
@@ -155,13 +157,8 @@ private val recentlyAdded = listOf(
 )
 
 object SampleHomeData {
-    val rows: List<SampleRow> = listOf(
-        SampleRow(SharedR.string.heading_continue_watching, wide = true, cards = continueWatching),
-        SampleRow(
-            SharedR.string.heading_recently_added,
-            wide = false,
-            cards = recentlyAdded,
-            order = SharedR.string.home_newest_first,
-        ),
-    )
+    val rows: List<SampleRow> = listOf(SampleRow(SharedR.string.heading_recently_added, wide = false, cards = recentlyAdded))
+
+    // Every card a title's page may take its note and pictures from.
+    val cards: List<SampleCard> = notOnHome + recentlyAdded
 }

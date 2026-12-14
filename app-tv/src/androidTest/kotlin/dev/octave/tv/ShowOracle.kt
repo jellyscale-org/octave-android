@@ -49,7 +49,7 @@ internal class ShowOracle(private val show: ShowModel) : PageOracle {
 
     private fun spotExpected(at: ShowSpot): Expected =
         when (at) {
-            ShowSpot.More -> Expected.Control("More", MORE_SIZE, MORE_SIZE, lift = LIFT_BUTTON)
+            ShowSpot.More -> Expected.Control("More", ROUND_BUTTON_SIZE, ROUND_BUTTON_SIZE, lift = LIFT_BUTTON)
             ShowSpot.Play -> Expected.Control("Play episode 1, ", height = PLAY_BUTTON_HEIGHT, named = Naming.Start, lift = LIFT_BUTTON)
             is ShowSpot.Tab -> Expected.Control("Season ${at.season + 1}", height = TAB_ROOM_HEIGHT, hangs = TAB_HANG)
             is ShowSpot.Tile -> Expected.Control(

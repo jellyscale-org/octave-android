@@ -8,7 +8,7 @@ private val SHOW_TRACKS = SampleTracks(
     subtitles = listOf("English", "English for deaf and hard of hearing"),
 )
 
-private val homeCards: List<SampleCard> by lazy { SampleHomeData.rows.flatMap { it.cards } }
+private val homeCards: List<SampleCard> by lazy { SampleHomeData.cards }
 
 internal fun homeCard(title: String) = homeCards.firstOrNull { it.title == title }
 

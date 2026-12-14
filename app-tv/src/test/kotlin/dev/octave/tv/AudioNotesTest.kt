@@ -160,7 +160,6 @@ class AudioNotesTest {
         jellyscale.sound = { file(ENGLISH, FRENCH, GERMAN, SPANISH, JAPANESE, KOREAN) }
         app.signInToServer()
         compose.openAsTheAccount()
-        compose.waitForCard("The Quiet Coast")
     }
 
     @After
@@ -353,7 +352,7 @@ class AudioNotesTest {
     }
 
     private fun playTheFilm() {
-        compose.press(KEYCODE_DPAD_CENTER)
+        compose.openTheLead()
         compose.waitForPagePlay()
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitUntil(TIMEOUT) { players.isNotEmpty() && player.media != null }

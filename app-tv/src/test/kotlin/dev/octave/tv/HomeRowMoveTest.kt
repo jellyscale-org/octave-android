@@ -25,8 +25,8 @@ import org.robolectric.annotation.GraphicsMode
 import kotlin.math.roundToInt
 import kotlin.math.sign
 
-// Moving between Home's rows, and between the lead and the first row: the page glides once, easing out, ending about
-// 200 ms after the key with the row in its place; some ring is drawn in every frame, on the control focus left until
+// Moving between the lead and Home's first row: where the row has room under the lead the page stays still; where it
+// moves, it glides once, easing out, ending about 200 ms after the key with the row in its place; some ring is drawn in every frame, on the control focus left until
 // the ring moves, once, to the one it reached. At the default text sizes that ring is whole in every frame; at large
 // text a picture taller than half the screen may be cut by the screen's edge for part of the glide. With reduced
 // motion the page jumps instead.
@@ -37,15 +37,6 @@ class HomeRowMoveTest(private val textScale: Float) : HomeQuickPresses(textScale
     // A frame drawn after a key: where the page is, whether a whole ring is drawn, and how much rose stands beside the
     // control focus left and the one it reached.
     private data class Seen(val page: Float, val whole: Boolean, val onLeft: Int, val onReached: Int)
-
-    @Test
-    fun downIntoTheRowBelowGlidesWithTheRingInSight() = assertGlides(KEYCODE_DPAD_DOWN)
-
-    @Test
-    fun upIntoTheRowAboveGlidesWithTheRingInSight() {
-        slow(KEYCODE_DPAD_DOWN)
-        assertGlides(KEYCODE_DPAD_UP)
-    }
 
     @Test
     fun upIntoTheLeadGlidesWithTheRingInSight() = assertGlides(KEYCODE_DPAD_UP)
@@ -59,10 +50,10 @@ class HomeRowMoveTest(private val textScale: Float) : HomeQuickPresses(textScale
     // Keys pressed, and held, three frames apart while the page is still gliding: some ring in every frame.
     @Test
     fun keysWhileThePageGlidesKeepARingInSight() {
-        val names = listOf("Resume", "Nine Winters North", "The Long Quiet")
+        val names = listOf("Play", "East of the Orchard")
         val down = KEYCODE_DPAD_DOWN
         val up = KEYCODE_DPAD_UP
-        val presses = listOf(down to 0, down to 1, up to 0, up to 1, down to 0)
+        val presses = listOf(up to 0, up to 1, down to 0, down to 1, up to 0)
         compose.waitForIdle()
         compose.mainClock.autoAdvance = false
         presses.forEachIndexed { step, (key, repeat) ->
@@ -91,10 +82,10 @@ class HomeRowMoveTest(private val textScale: Float) : HomeQuickPresses(textScale
         }
         compose.waitForIdle()
 
-        val seen = afterKey(KEYCODE_DPAD_DOWN)
+        val seen = afterKey(KEYCODE_DPAD_UP)
 
         val moving = seen.zipWithNext { before, after -> before.page != after.page }
-        assertEquals("the page moved in more than one frame: ${seen.map { it.page }}", 1, moving.count { it })
+        assertTrue("the page moved in more than one frame: ${seen.map { it.page }}", moving.count { it } <= 1)
         assertRingInEveryFrame(seen)
         assertSettled("reduced motion")
     }
@@ -104,10 +95,12 @@ class HomeRowMoveTest(private val textScale: Float) : HomeQuickPresses(textScale
         val seen = afterKey(key)
 
         val steps = seen.zipWithNext { before, after -> after.page - before.page }
-        val lastMove = steps.indexOfLast { it != 0f } + 1
-        assertTrue("$name: the page last moved $lastMove frames after the key", lastMove * FRAME_MILLIS in 176..208)
-        val directions = steps.filter { it != 0f }.map { sign(it) }.distinct()
-        assertEquals("$name: the page turned back on its way: $steps", 1, directions.size)
+        if (steps.any { it != 0f }) {
+            val lastMove = steps.indexOfLast { it != 0f } + 1
+            assertTrue("$name: the page last moved $lastMove frames after the key", lastMove * FRAME_MILLIS in 176..208)
+            val directions = steps.filter { it != 0f }.map { sign(it) }.distinct()
+            assertEquals("$name: the page turned back on its way: $steps", 1, directions.size)
+        }
         assertRingInEveryFrame(seen)
         assertSettled(name)
     }
@@ -149,7 +142,7 @@ class HomeRowMoveTest(private val textScale: Float) : HomeQuickPresses(textScale
 
     private fun seen(left: String, reached: String): Seen {
         val screen = compose.onRoot().captureToImage().asAndroidBitmap()
-        val page = compose.onAllNodes(hasText("Continue watching")).fetchSemanticsNodes().first().positionInRoot.y
+        val page = compose.onAllNodes(hasText("Recently added")).fetchSemanticsNodes().first().positionInRoot.y
         val whole = screen.pixels().anyRing(RING_LEAST, RING_BAND, ::isRing) != null
         val onReached = if (reached == left) 0 else roseBeside(screen, reached)
         return Seen(page, whole, roseBeside(screen, left), onReached)

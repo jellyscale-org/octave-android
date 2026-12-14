@@ -62,13 +62,13 @@ class PageAskOperatorTest {
 
     @Test
     fun okClosesThePage() {
-        compose.waitForCard("The Quiet Coast")
-        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitForLead("The Quiet Coast")
+        compose.openTheLead()
         compose.waitForFocus("OK")
         compose.onNode(hasText("Ask whoever runs the server.")).assertExists()
 
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitForFocus("The Quiet Coast")
+        compose.waitForFocus("Details")
     }
 }
 
@@ -85,8 +85,8 @@ class PageTryAgainTest {
 
     @Test
     fun tryAgainOpensThePage() {
-        compose.waitForCard("The Quiet Coast")
-        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitForLead("The Quiet Coast")
+        compose.openTheLead()
         compose.waitForFocus("Try again")
 
         ApplicationProvider.getApplicationContext<RefusesTitlesApp>().answering = true
@@ -97,7 +97,7 @@ class PageTryAgainTest {
     }
 }
 
-// Back while a page loads returns to the card, and the answer that comes after is dropped.
+// Back while a page loads returns to Details, and the answer that comes after is dropped.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P, application = SlowTitleApp::class)
@@ -111,21 +111,21 @@ class PageLoadingBackTest {
     @Test
     fun aLateAnswerOpensNothing() {
         val app = ApplicationProvider.getApplicationContext<SlowTitleApp>()
-        compose.waitForCard("The Quiet Coast")
-        compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitUntil(TIMEOUT) { compose.onAllNodes(control("The Quiet Coast")).fetchSemanticsNodes().isEmpty() }
+        compose.waitForLead("The Quiet Coast")
+        compose.openTheLead()
+        compose.waitUntil(TIMEOUT) { compose.onAllNodes(control("Details")).fetchSemanticsNodes().isEmpty() }
         // Back comes while the server is answering, not before Octave has asked.
         assertTrue("the server was asked", app.titleAsked.await(TIMEOUT, TimeUnit.MILLISECONDS))
 
         compose.press(KEYCODE_BACK)
-        compose.waitForFocus("The Quiet Coast")
+        compose.waitForFocus("Details")
 
         app.answerTitle.countDown()
         assertTrue("the server answered", app.titleAnswered.await(TIMEOUT, TimeUnit.MILLISECONDS))
         // Given time to reach the screen, the answer opens no page.
         val opened = runCatching { compose.waitForPagePlay(LATE_ANSWER_WAIT) }.isSuccess
         assertFalse("the late answer opened the page", opened)
-        compose.waitForFocus("The Quiet Coast")
+        compose.waitForFocus("Details")
     }
 }
 

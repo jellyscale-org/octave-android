@@ -144,7 +144,7 @@ class EmptyShowWithNoteTest {
 
     @Test
     fun everyControlOnThePageIsReachedWithTheRemote() {
-        compose.waitForCard("The Harbour")
+        compose.waitForLead("The Harbour")
         compose.openShows()
         compose.waitForCard("The Harbour")
         compose.press(KEYCODE_DPAD_CENTER)
@@ -167,10 +167,20 @@ class EmptyShowWithNoteTest {
         compose.waitForFocus("The Harbour")
     }
 
+    // The show leads Home with no episode to play: Play says only "Play", and opens the show's page rather than
+    // playing.
+    @Test
+    fun playOnAShowLeadWithNoEpisodesOpensItsPage() {
+        compose.waitForLead("The Harbour")
+        assertEquals("Play", compose.focusedName())
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitForFocus("No episodes yet")
+    }
+
     // The message keeps the note's measure, so its line wraps in two as the approved frame draws it.
     @Test
     fun theMessageKeepsTheNotesMeasure() {
-        compose.waitForCard("The Harbour")
+        compose.waitForLead("The Harbour")
         compose.openShows()
         compose.waitForCard("The Harbour")
         compose.press(KEYCODE_DPAD_CENTER)
@@ -194,7 +204,7 @@ class EmptyShowLargeTextTest {
 
     @Test
     fun theMessageIsWholeAndReached() {
-        compose.waitForCard("The Harbour")
+        compose.waitForLead("The Harbour")
         compose.openShows()
         compose.waitForCard("The Harbour")
         compose.press(KEYCODE_DPAD_CENTER)
@@ -224,7 +234,7 @@ class EmptyShowLongTitleTest {
 
     @Test
     fun theMessageUnderALongTitleIsReachedWhole() {
-        compose.waitForCard(LONG_TITLE)
+        compose.waitForLead(LONG_TITLE)
         compose.openShows()
         compose.waitForCard(LONG_TITLE)
         compose.press(KEYCODE_DPAD_CENTER)

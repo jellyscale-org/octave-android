@@ -27,7 +27,7 @@ class SignInHeldTest {
     fun aHeldSignInOpensHomeOnTheServersTitles() {
         compose.openAsTheAccount()
 
-        compose.assertFocused("The Quiet Coast")
+        compose.assertFocused("Play")
         assertTrue(compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isEmpty())
         assertTrue(compose.onAllNodes(hasText("Approve this TV again")).fetchSemanticsNodes().isEmpty())
         assertEquals(0, ApplicationProvider.getApplicationContext<HeldSignInApp>().signIn.starts.get())

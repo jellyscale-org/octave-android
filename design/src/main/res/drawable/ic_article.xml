@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Phosphor 2.1.1 (MIT), see assets/icons/phosphor/LICENSE in the design module. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="256" android:viewportHeight="256">
+    <path android:pathData="M216,40 H40 A16,16,0,0,0,24,56 V200 A16,16,0,0,0,40,216 H216 A16,16,0,0,0,232,200 V56 A16,16,0,0,0,216,40 Z M216,200 H40 V56 H216 V200 Z M184,96 A8,8,0,0,1,176,104 H80 A8,8,0,0,1,80,88 H176 A8,8,0,0,1,184,96 Z M184,128 A8,8,0,0,1,176,136 H80 A8,8,0,0,1,80,120 H176 A8,8,0,0,1,184,128 Z M184,160 A8,8,0,0,1,176,168 H80 A8,8,0,0,1,80,152 H176 A8,8,0,0,1,184,160 Z" android:fillColor="#FFFFFFFF" android:fillType="nonZero" />
+</vector>

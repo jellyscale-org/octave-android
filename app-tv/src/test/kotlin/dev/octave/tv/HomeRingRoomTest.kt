@@ -25,8 +25,8 @@ import kotlin.math.roundToInt
 // How far a drawn pixel may be from its color: the edges of a lifted ring fall between pixels.
 private const val SHADE = 24
 
-private const val ROW = "Continue watching"
-private const val CARD = "Nine Winters North"
+private const val ROW = "Recently added"
+private const val CARD = "East of the Orchard"
 
 // A focused card's lifted ring stays clear of its row's heading, the heading's descenders included, on a 1080p TV
 // and on a 4K one.
@@ -48,8 +48,8 @@ class HomeRingRoomTest {
     fun theRingClearsTheRowHeadingAt4k() = assertRingClearsTheHeading()
 
     private fun assertRingClearsTheHeading() {
-        // Focus on the lead's Resume: the row rests, and its heading is drawn whole.
-        compose.assertFocused("Resume")
+        // Focus on the lead's Play: the row rests, and its heading is drawn whole.
+        compose.assertFocused("Play")
         val inkAbove = picture().top - headingInkFoot(compose.screen())
 
         compose.press(KEYCODE_DPAD_DOWN)

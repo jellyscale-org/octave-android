@@ -76,7 +76,7 @@ class ShowsRefusedRailTest {
     fun open() = compose.openWithRemote(compose.activityRule.scenario)
 
     private fun openShows() {
-        compose.waitForFocus("The Quiet Coast")
+        compose.waitForFocus("Play")
         compose.press(KEYCODE_DPAD_LEFT)
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_DOWN)
@@ -106,29 +106,7 @@ class ShowsRefusedRailTest {
     }
 }
 
-// One row of Home failing is an error in place: the rail stays.
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = TV_1080P, application = ContinueWatchingFailsApp::class)
-class RowFailedRailTest {
-    @get:Rule
-    val compose = createAndroidComposeRule<MainActivity>()
-
-    @Before
-    fun open() = compose.openWithRemote(compose.activityRule.scenario)
-
-    @Test
-    fun theRailStays() {
-        compose.waitForFocus("The Quiet Coast")
-        // Up from the working row reaches the failed row's Try again.
-        compose.press(KEYCODE_DPAD_UP)
-        compose.waitForFocus("Try again")
-
-        assertTrue("the rail is hidden on an error in place", compose.railShown())
-    }
-}
-
-// A title gone from the server: its page is a whole-screen error, with no rail, and Back returns to the card.
+// A title gone from the server: its page is a whole-screen error, with no rail, and Back returns to Details.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P, application = TitleGoneApp::class)
@@ -140,17 +118,17 @@ class TitleGoneRailTest {
     fun open() = compose.openWithRemote(compose.activityRule.scenario)
 
     @Test
-    fun theRailIsHiddenAndBackReturnsToTheCard() {
-        compose.waitForFocus("The Quiet Coast")
-        compose.press(KEYCODE_DPAD_CENTER)
-        // The card has gone while the page still waits for the server, whose rail is drawn; the error is the screen
+    fun theRailIsHiddenAndBackReturnsToDetails() {
+        compose.waitForLead("The Quiet Coast")
+        compose.openTheLead()
+        // Home has gone while the page still waits for the server, whose rail is drawn; the error is the screen
         // without a rail, with Back focused.
         compose.waitForFocus("Back")
         assertFalse("the rail shows on a whole-screen error", compose.railShown())
 
         compose.press(KEYCODE_BACK)
 
-        compose.waitForFocus("The Quiet Coast")
+        compose.waitForFocus("Details")
         assertTrue(compose.railShown())
     }
 }
@@ -174,8 +152,8 @@ class TitleLoadingRailTest {
 
     @Test
     fun playsPlaceHasFocusUntilThePageFillsIn() {
-        compose.waitForFocus("The Quiet Coast")
-        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitForLead("The Quiet Coast")
+        compose.openTheLead()
         assertTrue("the server was asked", app.titleAsked.await(TIMEOUT, TimeUnit.MILLISECONDS))
         compose.waitForFocus(PLAY_LOADING)
         val place = compose.focusedBounds()

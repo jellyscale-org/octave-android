@@ -4,7 +4,6 @@ import android.provider.Settings
 import android.view.KeyEvent
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
-import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
@@ -36,7 +35,10 @@ private const val PATIENCE_MS = 500L
 // A film with no place, so it starts at its beginning.
 private const val FRESH_FILM = "Paper Lanterns"
 
-// How a film opens through the O and how the O shows a wait, with the remote. Resume on Nine Winters North plays the
+// Home's lead.
+private const val LEAD = "The Long Quiet"
+
+// How a film opens through the O and how the O shows a wait, with the remote. Nine Winters North's page plays the
 // debug build's test film; the Player library stands behind its interface, as a player whose first frame comes when
 // the test says.
 @RunWith(RobolectricTestRunner::class)
@@ -207,23 +209,19 @@ class FilmOpeningTest {
         assertEquals("Play", compose.focusedName())
     }
 
-    // A film resumed at a place says where once the O has opened, on the bar, which hides by itself as at any time.
-    // Continue watching resumes it; a title's page offers Play from the start in the first release.
+    // Home's Play opens its lead from the start through the O, and no bar says where it resumed.
     @Test
-    fun aResumedFilmSaysWhereOnceItHasOpened() {
-        compose.press(KEYCODE_DPAD_DOWN)
-        compose.assertFocused(FILM)
+    fun homesPlayOpensTheLeadFromItsStart() {
+        compose.assertFocused("Play")
         compose.press(KEYCODE_DPAD_CENTER)
         compose.mainClock.autoAdvance = false
+        assertEquals(0L, player.media?.startPositionMs)
         showFirstFrame()
-        compose.mainClock.advanceTimeBy(300)
-        assertFalse(barShows())
+        compose.mainClock.advanceTimeBy(6_000)
 
-        compose.mainClock.advanceTimeBy(600)
-        compose.onNode(hasText("Resumed at 0:45")).assertIsDisplayed()
-        assertEquals(FILM, compose.focusedName())
-        compose.mainClock.advanceTimeBy(5_500)
-        assertFalse(barShows())
+        assertTrue(player.state.isPlaying)
+        compose.onNode(hasText("Resumed at", substring = true)).assertDoesNotExist()
+        assertEquals(LEAD, compose.focusedName())
     }
 
     // A fresh start shows no bar by itself after the opening, until a key asks for one.

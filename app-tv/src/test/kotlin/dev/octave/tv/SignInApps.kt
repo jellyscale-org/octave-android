@@ -85,12 +85,13 @@ internal fun AndroidComposeTestRule<*, MainActivity>.typeAddress(address: String
 
 private const val WAIT_MILLIS = 5_000L
 
-// Opens Octave holding a sign-in: Choose an account asks first, its first row focused, and Select opens Home for it.
+// Opens Octave holding a sign-in: Choose an account asks first, its first row focused, and Select opens Home for it,
+// on its lead's Play.
 internal fun AndroidComposeTestRule<ActivityScenarioRule<MainActivity>, MainActivity>.openAsTheAccount() {
     openWithRemote(activityRule.scenario)
     waitForAnAccountRow()
     press(KEYCODE_DPAD_CENTER)
-    waitForCard("The Quiet Coast")
+    waitForLead("The Quiet Coast")
 }
 
 // Choose an account's rows say their address and the day they were signed in; the first one takes focus as it opens.

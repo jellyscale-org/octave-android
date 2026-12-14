@@ -14,6 +14,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.octave.tv.home.HomeScreen
 import dev.octave.tv.home.HomeState
+import dev.octave.tv.home.RowState
 import dev.octave.tv.sample.SampleCard
 import dev.octave.tv.sample.SampleKind
 import dev.octave.tv.sample.SampleRow
@@ -27,11 +28,17 @@ private const val SETTLE_FRAMES = 90
 // focus, how many pixels of that card are on screen, and how many pixels of its focus ring are drawn.
 internal data class Frame(val held: Boolean, val scroll: Int, val card: Int, val visible: Int, val ring: Int)
 
-// Home as one row of posters, long enough to hold a key along. Rows are as Home's sample ones.
-internal fun longRowHome(cards: Int): HomeState {
-    val posters = List(cards) { SampleCard("Poster ${it + 1}", SampleKind.Film(2000 + it), "A note.") }
-    return HomeState.of(listOf(SampleRow(SharedR.string.heading_recently_added, false, posters)))
+// Home as a lead over one row of `cards`, with focus on the row's first card, as after Down from the lead. Rows are as
+// Home's sample ones.
+internal fun rowHome(cards: List<SampleCard>): HomeState {
+    val lead = SampleCard("The Lead", SampleKind.Film(1999, 100), "A note.")
+    val row = SampleRow(SharedR.string.heading_recently_added, false, cards)
+    return HomeState(lead, listOf(RowState(row)), topRow = 0)
 }
+
+// Home with one row of posters, long enough to hold a key along.
+internal fun longRowHome(cards: Int): HomeState =
+    rowHome(List(cards) { SampleCard("Poster ${it + 1}", SampleKind.Film(2000 + it), "A note.") })
 
 // Shows Home to a remote and stops the clock. A TV is never in touch mode, where nothing can take focus, and
 // Robolectric's window starts in it, so the activity opens again once it is off.

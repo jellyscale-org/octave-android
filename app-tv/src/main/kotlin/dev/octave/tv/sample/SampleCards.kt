@@ -1,12 +1,15 @@
 package dev.octave.tv.sample
 
 import androidx.annotation.StringRes
-import dev.octave.contract.Action
 
 // What Home's cards and rows hold, whether a server's titles or the debug build's invented sample.
 data class SampleEpisode(val season: Int, val number: Int, val title: String? = null)
 
 data class SampleProgress(val watched: Float, val minutesLeft: Int)
+
+// What Play on a show's card plays: its first episode ready to play, by its season's and its own number, with its
+// running time where reported and the server's id, none for a sample episode.
+data class SampleFirstEpisode(val season: Int, val number: Int, val minutes: Int?, val id: String?)
 
 sealed interface SampleKind {
     data class Film(val year: Int?, val minutes: Int? = null) : SampleKind
@@ -27,20 +30,13 @@ data class SampleCard(
     val art: SampleArt = SampleArt(),
     // The server's id for the title; a sample title's is its name.
     val id: String = title,
-    // The server's id for the episode that plays, where the card is a show's: a show's own id plays nothing.
-    val episodeId: String? = null,
+    // The episode that plays, where the card is a show's and it is known: a show's own id plays nothing.
+    val firstEpisode: SampleFirstEpisode? = null,
 )
-
-// Why the server couldn't give a row, and what the viewer may do about it.
-data class RowProblem(val reason: String, val action: Action)
 
 data class SampleRow(
     @StringRes val heading: Int,
     // Wide cards for Continue watching; posters elsewhere.
     val wide: Boolean,
     val cards: List<SampleCard>,
-    // Its order or reason, where it has one.
-    @StringRes val order: Int? = null,
-    // Set where the server couldn't give the row: it then has no cards.
-    val problem: RowProblem? = null,
 )

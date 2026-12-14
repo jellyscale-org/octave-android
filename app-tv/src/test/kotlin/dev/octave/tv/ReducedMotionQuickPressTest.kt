@@ -33,7 +33,7 @@ class ReducedMotionQuickPressTest(textScale: Float) : HomeQuickPresses(textScale
     fun quickRightDownUpReturnsToTheNewCard() = quick(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_UP)
 
     @Test
-    fun quickRightBackDownReachesResume() = quick(KEYCODE_DPAD_RIGHT, KEYCODE_BACK, KEYCODE_DPAD_DOWN)
+    fun quickRightBackDownMovesDownTheRail() = quick(KEYCODE_DPAD_RIGHT, KEYCODE_BACK, KEYCODE_DPAD_DOWN)
 
     @Test
     fun quickLeftTwiceThenRightTwice() {

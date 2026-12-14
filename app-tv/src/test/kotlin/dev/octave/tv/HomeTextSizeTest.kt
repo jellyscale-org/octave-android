@@ -25,13 +25,13 @@ class HomeTextSizeTest {
         compose.openWithRemote(compose.activityRule.scenario)
         compose.press(KEYCODE_DPAD_DOWN)
         repeat(3) { compose.press(KEYCODE_DPAD_RIGHT) }
-        compose.assertFocused("Harbour Lights")
+        compose.assertFocused("Copper Sky")
 
         RuntimeEnvironment.setFontScale(1.3f)
         compose.activityRule.scenario.recreate()
         compose.waitForIdle()
 
-        compose.assertFocused("Harbour Lights")
+        compose.assertFocused("Copper Sky")
         val bounds = compose.focusedBounds()
         assertTrue("the card is at $bounds", bounds.left >= SAFE_SIDE && bounds.right <= SAFE_RIGHT)
         compose.assertRingAroundFocus(LARGE_PICTURE)

@@ -109,9 +109,9 @@ class ApprovedTest {
         server.send(SignInState.SignedIn)
 
         compose.waitForText(HOME)
-        assertTrue(compose.focusedName().startsWith("Resume"))
+        assertTrue(compose.focusedName().startsWith("Play, "))
         compose.press(KEYCODE_DPAD_RIGHT)
-        assertFalse(compose.focusedName().startsWith("Resume"))
+        assertFalse(compose.focusedName().startsWith("Play, "))
     }
 
     // Presses while it says so go nowhere: Back stays, and Select doesn't reach Home once it opens.
@@ -169,9 +169,9 @@ class ApprovedTest {
         store.release.complete(Unit)
         compose.waitForText(HOME)
         compose.waitForIdle()
-        assertTrue(compose.focusedName().startsWith("Resume"))
+        assertTrue(compose.focusedName().startsWith("Play, "))
         compose.press(KEYCODE_DPAD_RIGHT)
-        assertFalse(compose.focusedName().startsWith("Resume"))
+        assertFalse(compose.focusedName().startsWith("Play, "))
     }
 
     private fun pressEach() {
@@ -190,4 +190,4 @@ class ApprovedTest {
     }
 }
 
-private const val HOME = "Continue watching"
+private const val HOME = "Recently added"

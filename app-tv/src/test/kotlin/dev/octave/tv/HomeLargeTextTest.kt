@@ -4,7 +4,6 @@ import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -36,73 +35,61 @@ class HomeLargeTextTest {
     @Config(fontScale = 1.3f)
     fun atLargeTextTheCardPeekingAtTheRightShowsNoWords() {
         compose.press(KEYCODE_DPAD_DOWN)
-        val peeking = compose.card("Glasshouse").fetchSemanticsNode().boundsInRoot
+        val peeking = compose.card("Paper Lanterns").fetchSemanticsNode().boundsInRoot
         assertEquals(SCREEN_WIDTH, peeking.right, 0f)
 
-        val words = compose.onNode(hasTestTag("card-title") and hasAnyAncestor(control("Glasshouse")), true)
+        val words = compose.onNode(hasTestTag("card-title") and hasAnyAncestor(control("Paper Lanterns")), true)
         assertTrue("its words are on screen", words.fetchSemanticsNode().positionInRoot.x >= SCREEN_WIDTH)
     }
 
     @Test
     @Config(fontScale = 1.29f)
-    fun justBelowLargeTextTheRowsKeepTheirCards() {
+    fun justBelowLargeTextTheRowKeepsItsCards() {
         compose.press(KEYCODE_DPAD_DOWN)
-        compose.assertFocused("Nine Winters North")
-        compose.onNode(hasText("1 of 5")).assertDoesNotExist()
+        compose.assertFocused("East of the Orchard")
+        compose.onNode(hasText("1 of 16")).assertDoesNotExist()
     }
 
     @Test
     @Config(fontScale = 1.3f)
     fun largeTextStartsAt130Percent() {
         compose.press(KEYCODE_DPAD_DOWN)
-        compose.onNode(hasText("1 of 5")).assertIsDisplayed()
+        compose.onNode(hasText("1 of 16")).assertIsDisplayed()
     }
 
-    // The lead's words grow upward, then start under the band with the stage growing to hold them, the whole note
-    // with them: Resume and the title stay whole on the first screen. A note as long as the sample's grows the lead
-    // past the safe area's room, so its controls are held to the screen.
+    // The lead's picture gives way to its ground and its words grow: Play and the title stay whole on the first screen,
+    // clear of the rail, and the row under it shows its pictures alone.
     @Test
     @Config(fontScale = 2f)
     fun atLargeTextTheLeadKeepsItsWordsWholeOnScreen() {
-        compose.assertFocused("Resume")
-        val resume = compose.focusedBounds()
-        assertTrue("Resume is at $resume", resume.bottom <= SCREEN_FOOT && resume.top >= 0f)
-        compose.onNode(hasText("Saltmarsh Radio") and isHeading()).assertIsDisplayed()
-        val title = compose.onNode(hasText("Saltmarsh Radio") and isHeading()).fetchSemanticsNode().boundsInRoot
+        compose.assertFocused("Play")
+        val play = compose.focusedBounds()
+        assertTrue("Play is at $play", play.bottom <= SCREEN_FOOT && play.top >= 0f)
+        compose.onNode(hasText("The Long Quiet") and isHeading()).assertIsDisplayed()
+        val title = compose.onNode(hasText("The Long Quiet") and isHeading()).fetchSemanticsNode().boundsInRoot
         val rail = compose.card("Home").fetchSemanticsNode().boundsInRoot
         assertTrue("the title at $title runs into the rail at $rail", title.left > rail.right && title.top >= PAGE_SAFE_TOP)
+        assertShowsPictureAlone("East of the Orchard")
     }
 
     @Test
     @Config(fontScale = 2f)
-    fun atLargeTextEachCardCarriesItsWholeWordsAndItsPlace() {
+    fun atLargeTextEachCardCarriesItsWholeWords() {
         compose.press(KEYCODE_DPAD_DOWN)
-        compose.assertFocused("Nine Winters North")
-        compose.onNode(hasText("1 of 5")).assertIsDisplayed()
+        compose.assertFocused("East of the Orchard")
+        compose.onNode(hasText("1 of 16")).assertIsDisplayed()
 
         compose.press(KEYCODE_DPAD_RIGHT)
 
-        compose.assertFocused("Glasshouse")
+        compose.assertFocused("Paper Lanterns")
         compose.assertRingAroundFocus(LARGE_PICTURE_WIDTH)
-        compose.onNode(hasText("2 of 5")).assertIsDisplayed()
+        compose.onNode(hasText("2 of 16")).assertIsDisplayed()
         val screen = compose.screen()
         screen.assertWords(compose.focusedArea("card-title"))
         screen.assertWords(compose.focusedArea("card-facts"))
-        // The row below shows its pictures only.
-        assertShowsPictureAlone("The Long Quiet")
-
-        // Entering it, its focused card carries its title's words beside its picture.
-        compose.press(KEYCODE_DPAD_DOWN)
-        compose.assertFocused("The Long Quiet")
-        compose.assertRingAroundFocus(LARGE_PICTURE_WIDTH)
-        compose.onNode(hasText("1 of 17")).assertIsDisplayed()
-        compose.screen().assertWords(compose.focusedArea("card-title"))
-        // The row above has scrolled away.
-        compose.card("Glasshouse").assertIsNotDisplayed()
 
         compose.press(KEYCODE_DPAD_UP)
-        compose.assertFocused("Glasshouse")
-        compose.assertRingAroundFocus(LARGE_PICTURE_WIDTH)
+        compose.assertFocused("Play")
     }
 
     private fun assertShowsPictureAlone(title: String) {

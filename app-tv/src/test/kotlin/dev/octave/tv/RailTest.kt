@@ -57,7 +57,7 @@ class RailTest {
         // Moving along the rail only moves focus: Home stays current until Select.
         compose.press(KEYCODE_DPAD_DOWN)
         compose.card("Home").assertIsSelected()
-        compose.onNode(hasText("Saltmarsh Radio") and isHeading()).assertExists()
+        compose.onNode(hasText("The Long Quiet") and isHeading()).assertExists()
         compose.press(KEYCODE_DPAD_CENTER)
         compose.assertFocused("Films")
         compose.card("Films").assertIsSelected()
@@ -132,10 +132,10 @@ class RailTest {
         compose.press(KEYCODE_BACK)
         compose.assertFocused("Home")
         compose.card("Home").assertIsSelected()
-        compose.onNode(hasText("Saltmarsh Radio") and isHeading()).assertExists()
+        compose.onNode(hasText("The Long Quiet") and isHeading()).assertExists()
         assertFalse(compose.activity.isFinishing)
         compose.press(KEYCODE_DPAD_RIGHT)
-        compose.assertFocused("Resume")
+        compose.assertFocused("Play")
 
         compose.press(KEYCODE_BACK)
         compose.press(KEYCODE_BACK)
@@ -217,7 +217,7 @@ class RailTest {
         assertNameBeside("Account")
 
         compose.press(KEYCODE_DPAD_RIGHT)
-        compose.assertFocused("Resume")
+        compose.assertFocused("Play")
         assertEquals(0, names().size)
     }
 
@@ -240,7 +240,7 @@ class RailTest {
         early.assertWords(name)
     }
 
-    // Left from Resume: the screen in the first frame that draws the name, and where the name rests once settled.
+    // Left from Play: the screen in the first frame that draws the name, and where the name rests once settled.
     private fun nameFramesAfterLeft(): Pair<Bitmap, Rect> {
         compose.waitForIdle()
         compose.mainClock.autoAdvance = false
@@ -302,7 +302,7 @@ class RailWhileLoadingTest {
 
         ApplicationProvider.getApplicationContext<SlowListsApp>().answer.countDown()
 
-        compose.waitForFocus("The Quiet Coast")
+        compose.waitForFocus("Play")
     }
 
     @Test
@@ -312,7 +312,7 @@ class RailWhileLoadingTest {
 
         ApplicationProvider.getApplicationContext<SlowListsApp>().answer.countDown()
 
-        compose.waitForCard("The Quiet Coast")
+        compose.waitForLead("The Quiet Coast")
         compose.assertFocused("Films")
     }
 

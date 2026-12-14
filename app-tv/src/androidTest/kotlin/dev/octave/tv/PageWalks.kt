@@ -28,20 +28,21 @@ internal fun taps(vararg keys: Int): List<Step> = keys.map { Step.Tap(it) }
 
 internal fun times(count: Int, key: Int): List<Step> = List(count) { Step.Tap(key) }
 
-// From Home's opening on Resume: Recently added's first film opens its page, quickly too, and Back returns to the
-// card; then a show of numbered episodes. It ends where it began, on Resume.
+// From Home's opening on Play: Details opens the lead's film page, quickly too, and Back returns to Details; then a
+// show of numbered episodes from Recently added. It ends where it began, on Play.
 internal fun homePages(): List<Step> = buildList {
-    addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER))
+    addAll(taps(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_CENTER))
     addAll(filmWalk(hasMore = false))
     add(Step.Burst(listOf(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN)))
-    add(Step.Burst(listOf(KEYCODE_BACK, KEYCODE_DPAD_RIGHT)))
-    add(Step.Tap(KEYCODE_DPAD_LEFT))
+    add(Step.Burst(listOf(KEYCODE_BACK, KEYCODE_DPAD_LEFT)))
+    add(Step.Tap(KEYCODE_DPAD_RIGHT))
     add(Step.Burst(listOf(KEYCODE_DPAD_CENTER, KEYCODE_BACK)))
-    add(Step.Hold(KEYCODE_DPAD_RIGHT, 8))
+    add(Step.Tap(KEYCODE_DPAD_DOWN))
+    add(Step.Hold(KEYCODE_DPAD_RIGHT, 7))
     add(Step.Tap(KEYCODE_DPAD_CENTER))
     addAll(numberedShowWalk())
-    add(Step.Hold(KEYCODE_DPAD_LEFT, 8))
-    addAll(taps(KEYCODE_DPAD_UP, KEYCODE_DPAD_UP))
+    add(Step.Hold(KEYCODE_DPAD_LEFT, 7))
+    add(Step.Tap(KEYCODE_DPAD_UP))
 }
 
 // From a film's page on Play: the player and back; More's Version and the versions, a version chosen, and Back out a
@@ -67,10 +68,10 @@ private fun moreWalk(): List<Step> = buildList {
     addAll(taps(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_CENTER, KEYCODE_BACK, KEYCODE_BACK, KEYCODE_DPAD_LEFT))
 }
 
-// From Resume or Play: the film plays, Select pauses it on the band's Play, along the buttons to both ends, the
+// From Play: the film plays, Select pauses it on the band's Play, along the buttons to both ends, the
 // timeline and back down, Subtitles and audio through both lists, the sound changed while the subtitles are the
 // player's own pick, a subtitle chosen, the sound changed again, closed with Back, then Back hides the band and Back
-// again returns to Resume or Play. Paused, the band never hides by itself, so nothing but the keys moves focus.
+// again returns to Play. Paused, the band never hides by itself, so nothing but the keys moves focus.
 private fun playerWalk(): List<Step> = buildList {
     addAll(taps(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_CENTER))
     addAll(times(2, KEYCODE_DPAD_LEFT))

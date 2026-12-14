@@ -371,7 +371,7 @@ class SignInTest {
         compose.onNode(hasContentDescription(CODE_SPOKEN)).assertIsDisplayed()
         assertEquals(NEW_CODE, compose.focusedName())
         server.send(SignInState.SignedIn)
-        compose.waitForText("Continue watching")
+        compose.waitForText("Recently added")
     }
 
     // A new code the server refuses ends the sign-in: the old code goes, and the refusal shows.
@@ -438,7 +438,7 @@ class SignInTest {
         compose.onNode(hasText("That account can’t sign in right now")).assertIsDisplayed()
         server.send(SignInState.SignedIn)
 
-        compose.waitForText("Continue watching")
+        compose.waitForText("Recently added")
     }
 
     // A link or code far too long for a QR code never crashes the screen: the code shows, with why nothing can be

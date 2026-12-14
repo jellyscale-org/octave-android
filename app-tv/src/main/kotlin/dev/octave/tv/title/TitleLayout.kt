@@ -74,7 +74,7 @@ private const val TIGHT_LINES = 0.95f
 private const val LARGE_TEXT = 1.3f
 
 // The gaps between the words, in canvas pixels, as the boards draw them.
-private const val TITLE_TO_FACTS = 18
+internal const val TITLE_TO_FACTS = 18
 private const val ABOUT_TITLE_TO_FACTS = 14
 private const val FACTS_TO_DESCRIPTION = 14
 private const val DESCRIPTION_TO_BUTTONS = 44
@@ -181,7 +181,7 @@ internal fun TitleBackdrop(
 }
 
 @Composable
-private fun wordsWidth(): Int = if (isLargeText()) LARGE_WORDS_WIDTH else REST_WORDS_WIDTH
+internal fun wordsWidth(): Int = if (isLargeText()) LARGE_WORDS_WIDTH else REST_WORDS_WIDTH
 
 // The title, then the fact line: "Film · Drama · 2022 · 1 h 43 min". With the description, facts and cast shown the
 // title is set at 80.

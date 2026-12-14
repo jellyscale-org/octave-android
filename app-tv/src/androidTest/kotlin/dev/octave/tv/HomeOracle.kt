@@ -60,23 +60,14 @@ internal enum class Naming { Whole, Start }
 
 private class Row(val width: Int, val pictureHeight: Int, val titles: List<String>)
 
+// The lead, Recently added's newest title, which leaves the row for the lead's place above it.
+private const val LEAD = "The Long Quiet"
+
 private val ROWS = listOf(
-    // Continue watching: wide cards, without the lead's title, which Home shows above them.
-    Row(
-        176, 99,
-        listOf(
-            "Nine Winters North",
-            "Glasshouse",
-            "Velvet Static",
-            "Harbour Lights",
-            "Signal Fires",
-        ),
-    ),
-    // Recently added: row posters.
+    // Recently added: row posters, without the lead's title.
     Row(
         99, 148,
         listOf(
-            "The Long Quiet",
             "East of the Orchard",
             "Paper Lanterns",
             "Hum",
@@ -123,7 +114,7 @@ internal class HomeOracle {
     // A film's or show's page, open over the screen it was opened from.
     private var page: PageOracle? = null
 
-    // The player, open over Home from the lead's Resume or a Continue watching card.
+    // The player, open over Home from the lead's Play.
     private var player: PlayerOracle? = null
 
     // Settings, a panel over the screen and the rail: while it is open, focus stays in it.
@@ -150,6 +141,7 @@ internal class HomeOracle {
             if (railButton != null) return true
             page?.let { return it.maySelect }
             grid?.let { return it.maySelect }
+            // Only the scripted walks press Select on the lead's Play and Details.
             if (onLead) return false
             return maySelectInRows()
         }
@@ -157,8 +149,8 @@ internal class HomeOracle {
     // Whether Home's Select has opened the player.
     val playing get() = page?.playing == true || player != null
 
-    // Elsewhere than Continue watching, Select opens the title's page, where the gate holds a copy of it.
-    private fun maySelectInRows(): Boolean = row != 0 && ROWS[row].titles[columns[row]] in PAGES
+    // Select on a card opens the title's page, where the gate holds a copy of it.
+    private fun maySelectInRows(): Boolean = ROWS[row].titles[columns[row]] in PAGES
 
     // Keys that move focus or change the screen, so checked taps mostly do something.
     val movingKeys: List<Int>
@@ -172,8 +164,8 @@ internal class HomeOracle {
             return rowKeys()
         }
 
-    // Right from Resume reaches Details and Left from Details Resume, Left from Resume the rail; Down leaves for the
-    // first row. Up from the lead, Home's first line, does nothing.
+    // Right from Play reaches Details and Left from Details Play, Left from Play the rail; Down leaves for the first
+    // row. Up from the lead, Home's first line, does nothing.
     private fun leadKeys() = buildList {
         add(KeyEvent.KEYCODE_DPAD_DOWN)
         add(KeyEvent.KEYCODE_DPAD_LEFT)
@@ -211,9 +203,9 @@ internal class HomeOracle {
             // Home keeps its place while a grid is shown.
             grid?.let { return it.expected }
             if (onLead) {
-                if (onDetails) return Expected.Control("Details", height = DETAILS_HEIGHT, lift = LIFT_BUTTON)
-                // Resume's name adds the place's words, which hold a clock time.
-                return Expected.Control("Resume, ", height = PLAY_BUTTON_HEIGHT, named = Naming.Start, lift = LIFT_BUTTON)
+                if (onDetails) return Expected.Control("Details", ROUND_BUTTON_SIZE, ROUND_BUTTON_SIZE, lift = LIFT_BUTTON)
+                // Play's name adds the running time and when it ends, which hold a clock time.
+                return Expected.Control("Play, ", height = PLAY_BUTTON_HEIGHT, named = Naming.Start, lift = LIFT_BUTTON)
             }
             return Expected.Card(ROWS[row].titles[columns[row]], ROWS[row].width, ROWS[row].pictureHeight)
         }
@@ -221,7 +213,7 @@ internal class HomeOracle {
     fun press(key: Int) {
         val shownPlayer = player
         if (shownPlayer != null) {
-            // Back from the player returns Home to the lead's button, or the card, that opened it.
+            // Back from the player returns Home to the lead's Play, which opened it.
             if (shownPlayer.press(key)) player = null
             return
         }
@@ -252,20 +244,20 @@ internal class HomeOracle {
         pressInRows(key)
     }
 
-    // Resume plays the lead, Details opens its page: Down to the first row, Left from Resume to the rail.
+    // Play plays the lead, Details opens its page: Down to the first row, Left from Play to the rail.
     private fun pressOnLead(key: Int) {
         when (key) {
             KeyEvent.KEYCODE_DPAD_LEFT -> if (onDetails) onDetails = false else railButton = HOME
             KeyEvent.KEYCODE_DPAD_RIGHT -> onDetails = true
             KeyEvent.KEYCODE_DPAD_DOWN -> enterRows()
             KeyEvent.KEYCODE_BACK -> backToRail()
-            KeyEvent.KEYCODE_DPAD_CENTER -> if (onDetails) openPage("Saltmarsh Radio") else playLead()
+            KeyEvent.KEYCODE_DPAD_CENTER -> if (onDetails) openPage(LEAD) else playLead()
         }
     }
 
-    // The player over Home, showing the lead's title; Back returns to Resume.
+    // The player over Home, showing the lead's title; Back returns to Play.
     private fun playLead() {
-        player = PlayerOracle("Saltmarsh Radio")
+        player = PlayerOracle(LEAD)
     }
 
     private fun enterRows() {
@@ -287,17 +279,8 @@ internal class HomeOracle {
             KeyEvent.KEYCODE_DPAD_DOWN -> row = (row + 1).coerceAtMost(ROWS.lastIndex)
             KeyEvent.KEYCODE_DPAD_UP -> up()
             KeyEvent.KEYCODE_BACK -> backToRail()
-            KeyEvent.KEYCODE_DPAD_CENTER -> selectCard(ROWS[row].titles[columns[row]])
+            KeyEvent.KEYCODE_DPAD_CENTER -> openPage(ROWS[row].titles[columns[row]])
         }
-    }
-
-    // Continue watching's cards play their title; any other card opens its page.
-    private fun selectCard(title: String) {
-        if (row == 0) {
-            player = PlayerOracle(title)
-            return
-        }
-        openPage(title)
     }
 
     private fun openPage(title: String) {

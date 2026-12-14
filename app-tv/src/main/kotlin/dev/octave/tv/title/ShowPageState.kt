@@ -14,6 +14,7 @@ import dev.octave.tv.player.PlayAsk
 import dev.octave.tv.sample.EpisodeAt
 import dev.octave.tv.sample.SampleShowPage
 import dev.octave.tv.sample.episode
+import dev.octave.tv.sample.firstReady
 import dev.octave.tv.sample.nextEpisode
 
 // Where focus is on a show's page.
@@ -48,7 +49,7 @@ internal class ShowPageState(
     val noEpisodes: Boolean = page.seasons.isEmpty()
 
     // The episode Play plays: the first ready to play, until the release that shows places names the next one.
-    val first: EpisodeAt = if (WATCH_CONTROLS_OFFERED && !noEpisodes) page.nextEpisode() else firstReady(page)
+    val first: EpisodeAt = if (WATCH_CONTROLS_OFFERED && !noEpisodes) page.nextEpisode() else page.firstReady() ?: EpisodeAt(0, 0)
 
     // The season whose episodes are listed: Play's as the page opens, then the tab with focus.
     var season by mutableIntStateOf(first.season)
@@ -265,13 +266,4 @@ internal class ShowPageState(
 
     // Back closes More's menu a level at a time; otherwise the page leaves.
     override fun back(): Boolean = more.back()
-}
-
-// The first episode ready to play, season by season; the very first where none is.
-private fun firstReady(page: SampleShowPage): EpisodeAt {
-    page.seasons.forEachIndexed { season, facts ->
-        val episode = facts.episodes.indexOfFirst { it.ready }
-        if (episode >= 0) return EpisodeAt(season, episode)
-    }
-    return EpisodeAt(0, 0)
 }

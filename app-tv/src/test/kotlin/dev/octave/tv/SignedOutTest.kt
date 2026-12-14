@@ -40,7 +40,7 @@ class SignedOutTest {
     @Before
     fun signIn() {
         compose.openSignedIn(app.signIn, FIRST_CODE)
-        compose.waitForCard("The Quiet Coast")
+        compose.waitForLead("The Quiet Coast")
     }
 
     // The account's sign-in ended, so Choose an account comes back with nothing left to choose, Add an account
@@ -48,7 +48,7 @@ class SignedOutTest {
     @Test
     fun anEndedSignInComesBackToChooseAnAccount() {
         app.signedIn = false
-        compose.press(KEYCODE_DPAD_CENTER)
+        compose.openTheLead()
 
         compose.waitForFocus(ADD_AN_ACCOUNT)
         assertFalse(compose.hasWords("The Quiet Coast"))
@@ -57,7 +57,7 @@ class SignedOutTest {
     @Test
     fun addingAnAccountOpensTheCodeThenTheServersTitles() {
         app.signedIn = false
-        compose.press(KEYCODE_DPAD_CENTER)
+        compose.openTheLead()
         compose.waitForFocus(ADD_AN_ACCOUNT)
 
         compose.press(KEYCODE_DPAD_CENTER)
@@ -66,14 +66,14 @@ class SignedOutTest {
             app.signedIn = true
         }
 
-        compose.waitForCard("The Quiet Coast")
-        compose.assertFocused("The Quiet Coast")
+        compose.waitForLead("The Quiet Coast")
+        compose.assertFocused("Play")
     }
 
     @Test
     fun backOnChooseAnAccountLeavesOctave() {
         app.signedIn = false
-        compose.press(KEYCODE_DPAD_CENTER)
+        compose.openTheLead()
         compose.waitForFocus(ADD_AN_ACCOUNT)
 
         compose.press(KEYCODE_BACK)

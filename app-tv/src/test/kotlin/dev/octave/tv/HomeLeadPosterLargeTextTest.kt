@@ -4,13 +4,13 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import dev.octave.tv.home.HomeState
 import dev.octave.tv.home.PICTURE_TAG
 import dev.octave.tv.sample.SampleArt
 import dev.octave.tv.sample.SampleCard
 import dev.octave.tv.sample.SampleKind
-import dev.octave.tv.sample.SampleProgress
 import dev.octave.tv.sample.SampleRow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -22,8 +22,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import dev.octave.design.R as SharedR
 
-// A lead with only a poster, at 130% and 200%: the place gives way to the words, which end clear of it, and both stay
-// inside the safe area.
+// A lead with only a poster: at the default size the poster stands at the trailing safe edge, clear of the words and
+// above the row; from 130% it gives way to the title's ground with the rest of the lead's picture.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P)
@@ -32,34 +32,34 @@ class HomeLeadPosterLargeTextTest {
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     @Test
-    @Config(fontScale = 1.3f)
-    fun at130ThePosterStandsClearOfTheWords() = assertThePosterGivesWay(1.3f, 498, 748)
+    fun thePosterStandsClearOfTheWordsAndTheRow() {
+        showPosterLead()
 
-    // The words want 1,416 px at 200%, so the place gives way to its least, half the stage's height: 260 by 390; on the
-    // default layout it is 520 by 780.
+        val poster = leadPoster()
+        assertEquals("the poster's trailing edge: $poster", PAGE_SAFE_RIGHT.toFloat(), poster.right, 1f)
+        assertTrue("the poster at $poster is not inside the safe area", inside(postersSafeArea(), poster))
+        val title = compose.onNode(hasText("Paper Lanterns") and isHeading()).fetchSemanticsNode().boundsInRoot
+        assertTrue("the title at $title is not clear of the poster at $poster", title.right <= poster.left)
+        val play = compose.focusedBounds()
+        assertTrue("Play at $play is not clear of the poster at $poster", play.right <= poster.left)
+        val heading = compose.onNode(hasText("Recently added")).fetchSemanticsNode().boundsInRoot
+        assertTrue("the row's heading at $heading is not under the poster at $poster", heading.top >= poster.bottom)
+    }
+
     @Test
-    @Config(fontScale = 2f)
-    fun at200ThePosterGivesWayToTheWords() = assertThePosterGivesWay(2f, 260, 390)
+    @Config(fontScale = 1.3f)
+    fun from130ThePosterGivesWay() {
+        showPosterLead()
 
-    private fun assertThePosterGivesWay(scale: Float, width: Int, height: Int) {
+        val pictures = compose.onAllNodes(hasTestTag(PICTURE_TAG), useUnmergedTree = true).fetchSemanticsNodes()
+        val heading = compose.onNode(hasText("Recently added")).fetchSemanticsNode().boundsInRoot
+        assertTrue("a picture stands above the row", pictures.none { it.boundsInRoot.bottom <= heading.top })
+    }
+
+    private fun showPosterLead() {
         compose.showToRemote(compose.activityRule.scenario, posterLead())
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
-
-        val poster = leadPoster()
-        assertEquals("the poster's place at ${scale * 100}%: $poster", width.toFloat(), poster.width, 1f)
-        assertEquals("the poster's place at ${scale * 100}%: $poster", height.toFloat(), poster.height, 1f)
-        assertEquals("the poster's trailing edge at ${scale * 100}%: $poster", PAGE_SAFE_RIGHT.toFloat(), poster.right, 1f)
-        assertTrue("the poster at $poster is not inside the safe area", inside(postersSafeArea(), poster))
-        val note = compose.onNode(hasText("lantern maker's", substring = true), useUnmergedTree = true)
-            .fetchSemanticsNode()
-            .boundsInRoot
-        assertTrue("the note at $note is not clear of the poster at $poster", note.right <= poster.left)
-        val resume = compose.focusedBounds()
-        assertTrue(
-            "Resume at $resume at ${scale * 100}% is not clear of the poster at $poster",
-            resume.right <= poster.left,
-        )
     }
 
     // The picture on the lead, the topmost of Home's placed pictures.
@@ -85,8 +85,7 @@ class HomeLeadPosterLargeTextTest {
             "Paper Lanterns",
             SampleKind.Film(2019, 112),
             "A lantern maker's three grown children come home for her festival.",
-            SampleProgress(0.4f, 67),
-            SampleArt(poster = "p-paper-lanterns.webp"),
+            art = SampleArt(poster = "p-paper-lanterns.webp"),
         )
         val next = SampleCard(
             "The Long Quiet",
@@ -94,11 +93,6 @@ class HomeLeadPosterLargeTextTest {
             "The last keeper of a decommissioned lighthouse refuses to leave, and the fog refuses to lift.",
             art = SampleArt(poster = "p-long-quiet.webp"),
         )
-        return HomeState.of(
-            listOf(
-                SampleRow(SharedR.string.heading_continue_watching, true, listOf(lead)),
-                SampleRow(SharedR.string.heading_recently_added, false, listOf(next)),
-            ),
-        )
+        return HomeState.of(listOf(SampleRow(SharedR.string.heading_recently_added, false, listOf(lead, next))))
     }
 }
