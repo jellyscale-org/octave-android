@@ -321,6 +321,7 @@ data class SignedInDevice(
 @Serializable
 data class Track(
     val audioDescription: Boolean,
+    val atmos: Boolean? = null,
     val beside: Boolean,
     val channels: Int?,
     val codec: String,
@@ -332,6 +333,8 @@ data class Track(
     val image: Boolean,
     val kind: String,
     val language: String?,
+    // ffprobe's own name for an audio track's profile, such as "DTS-HD MA"; null when it reported none.
+    val profile: String? = null,
     val text: Boolean,
     val title: String?,
 )

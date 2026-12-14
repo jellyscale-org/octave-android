@@ -528,9 +528,17 @@
   <string name="tracks_format_eac3">Dolby Digital Plus</string>
   <string name="tracks_format_truehd">Dolby TrueHD</string>
   <string name="tracks_format_dts">DTS</string>
+  <string name="tracks_format_dts_hd_ma">DTS-HD MA</string>
   <string name="tracks_format_aac">AAC</string>
+  <string name="tracks_format_atmos">{format} Atmos</string>
+  <string name="tracks_original">{name}, original</string>
   <string name="tracks_unavailable">This track isn’t available right now.</string>
+  <string name="tracks_decoded_by_tv">This TV doesn’t list {format}, so Octave decodes it here.</string>
+  <string name="tracks_decoded_by_tv_without_atmos">This TV doesn’t list {format}, so Octave decodes it here, without Atmos.</string>
+  <string name="tracks_server_converts">This TV doesn’t list {format}, so the server converts it.</string>
+  <string name="tracks_sent_as_it_is">Sent as it is. If you hear nothing, your TV or sound system may not play {format}: choose another track.</string>
   <string name="tracks_converted_from_to">Converted by the server from {from} to {to}.</string>
+  <string name="tracks_converted_from_to_without_atmos">Converted by the server from {from} to {to}, without Atmos.</string>
   <string name="tracks_converted_fewer_channels">Converted by the server, with fewer channels.</string>
   <string name="tracks_converted_to_play">Converted by the server so this device can play it.</string>
   <string name="title_not_ready">Not ready to play yet.</string>

@@ -7,6 +7,7 @@ import android.media.MediaCodecList
 import dev.octave.contract.AudioCapability
 import dev.octave.contract.DeviceStatement
 import dev.octave.contract.DeviceStatementFile
+import dev.octave.contract.Track
 import dev.octave.contract.VideoCapability
 import dev.octave.player.DeviceCapabilities
 import dev.octave.player.DynamicRange
@@ -19,6 +20,35 @@ import dev.octave.player.deviceCapabilities
 // listed as one it cannot play; each needs reading or keeping that the Player and Playback libraries don't offer yet.
 internal fun deviceStatement(context: Context): DeviceStatement =
     statementOf(deviceCapabilities(context), PlatformCodecs)
+
+// What this TV does with sound, by ffprobe's codec names: the formats its sound output takes as a bitstream, for a
+// sound system to decode, and every format it plays itself, its own decoders and the player's bundled one together.
+internal data class TvSound(val passedThrough: Set<String>, val plays: Set<String>) {
+    // Whether the TV hands the track to its output as a bitstream. The player never passes DTS-HD, whatever the output
+    // says, so a track profiled as DTS-HD is decoded here instead.
+    fun passesThrough(track: Track): Boolean = track.codec in passedThrough && !namesDtsHd(track.profile)
+
+    // Whether Octave's own decoder plays a track the output doesn't take as it is, as it does the Dolby and DTS formats.
+    // The TV's platform decoders play the rest, which need no note.
+    fun decodesHere(track: Track): Boolean = !passesThrough(track) && track.codec in OCTAVE_DECODED
+
+    // Whether the TV plays the track at all, decoded here or passed through; otherwise the server converts it.
+    fun plays(track: Track): Boolean = passesThrough(track) || track.codec in plays
+}
+
+// The profiles ffprobe reports for DTS-HD, which the player decodes as DTS rather than passing it.
+private val DTS_HD_PROFILES = setOf("DTS-HD MA", "DTS-HD MA + DTS:X")
+
+private fun namesDtsHd(profile: String?): Boolean = profile in DTS_HD_PROFILES
+
+// Reads the sound output and this device's decoders now. Slow: call it off the main thread.
+internal fun readTvSound(context: Context): TvSound {
+    val device = deviceCapabilities(context)
+    return TvSound(
+        passedThrough = device.passthrough.mapNotNull(AUDIO_CODECS::get).toSet(),
+        plays = (device.audioDecoders + device.passthrough + BUNDLED_AUDIO).mapNotNull(AUDIO_CODECS::get).toSet(),
+    )
+}
 
 // What a decoder reports beyond the Player library's reading of it.
 internal interface CodecLimits {
@@ -77,6 +107,9 @@ private val AUDIO_CODECS = mapOf(
 // The Player library bundles its own decoder for these (its FFmpeg build), so they play wherever nothing passes them
 // through. Unverified at run time: the statement trusts the library's build.
 private val BUNDLED_AUDIO = listOf("audio/ac3", "audio/eac3", "audio/vnd.dts", "audio/true-hd")
+
+// The formats the player's bundled FFmpeg decodes, whatever this TV's own decoders do.
+private val OCTAVE_DECODED = BUNDLED_AUDIO.mapNotNull(AUDIO_CODECS::get).toSet()
 
 private val HDR_RANGES = mapOf(DynamicRange.HDR10 to "hdr10", DynamicRange.HLG to "hlg")
 
