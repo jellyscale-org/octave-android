@@ -62,5 +62,6 @@ jobs:
           java-version: "21"
       - name: Install the compile SDK and build tools
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0"'
-      # The focus gate and benchmarks compile here; they run on an emulator by hand.
-      - run: ./gradlew :app-tv:assembleDebugAndroidTest :app-tv:baselineprofile:assembleBenchmarkRelease
+      # The focus gate and benchmarks compile here; they run on an emulator by hand. Every module's instrumented
+      # sources compile here too, so one that no longer builds is caught without an emulator.
+      - run: ./gradlew :app-tv:assembleDebugAndroidTest :player:assembleDebugAndroidTest :session:assembleDebugAndroidTest :app-tv:baselineprofile:assembleBenchmarkRelease
