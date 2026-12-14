@@ -102,6 +102,8 @@ dependencies {
     implementation(libs.datastore.preferences)
     implementation(libs.profileinstaller)
     implementation(libs.exifinterface)
+    // The system's playback controls: Google Assistant and media keys.
+    implementation(libs.media3.session)
     baselineProfile(project(":app-tv:baselineprofile"))
 
     testImplementation(libs.junit)

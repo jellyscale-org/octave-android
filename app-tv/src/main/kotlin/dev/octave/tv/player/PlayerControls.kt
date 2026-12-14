@@ -305,7 +305,8 @@ internal class PlayerControls(
         onMoved(false)
     }
 
-    private fun seekTo(place: Long) {
+    // Playing or paused, the state is kept.
+    fun seekTo(place: Long) {
         val open = player ?: return
         open.seekTo(place)
         onMoved(paused)
