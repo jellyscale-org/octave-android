@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.media3.session.MediaSession
 import dev.octave.player.Media
 import dev.octave.player.PlayerPhase
 import dev.octave.player.VideoPlayer
@@ -63,6 +64,9 @@ internal object Players {
 
     // The test film is a file on this device, so its client reaches nothing.
     val fileClient: OkHttpClient by lazy { OkHttpClient() }
+
+    // The media session open now, which tests send the system's commands; null while none is.
+    var session: MediaSession? = null
 }
 
 // What the player loads: a link, the client it is read with, and where the first player for it starts. A player made
@@ -118,6 +122,7 @@ internal fun PlayerScreen(
 
     PlayerLifecycle(request, controls, surface, subtitles, link) { returning -> opening.playerOpened(returning, start) }
     PlayerTimers(request, controls, opened = opening.done)
+    SystemControls(request, controls)
     OpeningFocus(controls)
     // Waiting for the film to open, however long, is waiting to watch: the screen stays on, unless it can't play.
     SideEffect { surface.keepScreenOn = controls.keepsScreenOn || (!opening.done && !controls.failed) }

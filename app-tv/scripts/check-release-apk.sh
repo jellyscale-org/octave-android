@@ -40,7 +40,9 @@ check_permissions() {
   grep -qxF "android.permission.INTERNET" "$scratch/permissions" || fail "no INTERNET permission, so it can't sign in"
 }
 
-# Besides the launcher activity, only the profile receiver, which adb and the system alone may call (DUMP).
+# Besides the launcher activity, only the profile receiver, which adb and the system alone may call (DUMP), and the
+# media session library's empty activity that only the Bluetooth system app may start (BLUETOOTH_PRIVILEGED), for its
+# check of media apps on Android 16 and 17.
 # Any exported value but a literal false counts as exported.
 check_exported() {
   local unexpected
@@ -53,6 +55,7 @@ check_exported() {
   unexpected="$(grep -vxF \
     -e "activity dev.octave.tv.MainActivity none" \
     -e "receiver androidx.profileinstaller.ProfileInstallReceiver android.permission.DUMP" \
+    -e "activity androidx.media3.session.BluetoothValidationActivity android.permission.BLUETOOTH_PRIVILEGED" \
     "$scratch/exported" || true)"
   [[ -z $unexpected ]] || fail "unexpected exported components (element, name, permission): $unexpected"
 }
