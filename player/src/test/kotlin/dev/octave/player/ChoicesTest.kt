@@ -183,6 +183,7 @@ class ChoicesTest {
         waitUntil(player) { player.state.suppressed && player.state.phase == PlayerPhase.READY }
         assertFalse(player.state.isPlaying)
         assertTrue(player.state.playWhenReady)
+        assertFalse(player.state.pausedForSound)
 
         // Robolectric's sound output may not move again, so only the hold's end is checked.
         focus.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)

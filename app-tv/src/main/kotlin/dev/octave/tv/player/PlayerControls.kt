@@ -112,8 +112,10 @@ internal class PlayerControls(
     var state: PlayerState
         get() = heard
         set(value) {
+            val pausedItself = value.pausedForSound && !heard.pausedForSound
             heard = value
             if (asked == value.playWhenReady) asked = null
+            if (pausedItself) pausedForSound()
         }
     private var heard by mutableStateOf(PlayerState())
 
@@ -426,6 +428,18 @@ internal class PlayerControls(
             ask(play = false)
             onMoved(true)
         }
+        showPlay()
+    }
+
+    // The player paused itself, as when a sound system is switched off: the viewer sees it as after their own pause.
+    // Its pause outranks a play just asked for.
+    private fun pausedForSound() {
+        asked = null
+        onMoved(true)
+        showPlay()
+    }
+
+    private fun showPlay() {
         if (shown == Shown.Nothing || shown == Shown.Timeline) showBand(BandControl.PlayPause)
     }
 

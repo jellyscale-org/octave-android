@@ -91,6 +91,9 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
     private val screenSwitch = ScreenSwitch(::openFilm)
     private var wantsToPlay = false
 
+    // Media3 paused the film itself for its sound, until asked to play or pause.
+    private var pausedForSound = false
+
     override var state = PlayerState()
         private set
 
@@ -155,6 +158,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
 
     override fun load(media: Media) {
         failure = null
+        pausedForSound = false
         screenSwitch.begin()
         firstFrameShown = false
         soundRestarts.refill()
@@ -208,6 +212,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
 
     private fun setPlaying(play: Boolean) {
         wantsToPlay = play
+        pausedForSound = false
         if (!screenSwitch.waiting) {
             player.playWhenReady = play
             return
@@ -253,6 +258,15 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         // The file's tracks are known only now.
         applyChoices()
         applySpeed()
+    }
+
+    // Once Media3 has lost the audio focus, it says so of every later pause too, a failure's included: only a film
+    // meant to play now counts. onEvents publishes it.
+    override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+        val playing = wantsToPlay && !screenSwitch.waiting && failure == null
+        if (!soundPaused(playWhenReady, reason, playing)) return
+        pausedForSound = true
+        wantsToPlay = false
     }
 
     override fun onCues(cueGroup: CueGroup) = subtitles.draw(cueGroup.cues)
@@ -482,6 +496,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
             pictureAspectRatio = (size.width * size.pixelWidthHeightRatio / size.height).takeIf { size.width > 0 && size.height > 0 },
             failure = failure,
             suppressed = player.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE,
+            pausedForSound = pausedForSound,
             audioTracks = player.currentTracks.audioTracks(),
             subtitleTracks = player.currentTracks.subtitleTracks(),
             speed = player.playbackParameters.speed,
