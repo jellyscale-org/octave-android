@@ -28,7 +28,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.ComposeView
@@ -77,7 +76,6 @@ import dev.octave.tv.ui.theme.tvDp
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.launch
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 
@@ -350,11 +348,7 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
         }
         focusScreen()
         // The next presses wait a frame, so a Back right after Right is judged where focus landed.
-        gate.close()
-        scope.launch {
-            withFrameNanos {}
-            openGate()
-        }
+        holdGateForFrame(gate, scope, openGate)
     }
 
 

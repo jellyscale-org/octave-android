@@ -5,6 +5,10 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 
 // Holds the remote's presses while a screen is being replaced, and hands them on, in order, once the new screen has
 // its focus. A press that arrived before the new screen was drawn would otherwise reach the screen being left, or
@@ -59,6 +63,19 @@ internal class KeyGate {
             } finally {
                 replaying = false
             }
+        }
+    }
+}
+
+// Holds presses until the screen drawn on the next frame has its focus. A cancelled wait must still open the gate.
+internal fun holdGateForFrame(gate: KeyGate, scope: CoroutineScope, openGate: () -> Unit) {
+    gate.close()
+    // ATOMIC starts the body even when the shell has already left, so the gate is opened by the finally.
+    scope.launch(start = CoroutineStart.ATOMIC) {
+        try {
+            withFrameNanos {}
+        } finally {
+            openGate()
         }
     }
 }
