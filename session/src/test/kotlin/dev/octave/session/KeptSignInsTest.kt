@@ -70,6 +70,23 @@ class KeptSignInsTest : SignInFixture() {
         assertTrue(SignIns.opened(openStore()).signedIn.value.isEmpty())
     }
 
+    // The store is sealed under one key, which every save replaces: forgetting one sign-in re-seals the rest under a
+    // new key and deletes the one that sealed the sign-in given up.
+    @Test
+    fun forgettingOneSignInDeletesTheKeystoreKeyThatSealedIt() {
+        val signIns = SignIns.opened(store)
+        val first = signIns.add(serverAddress(), "first-credential", Dns.SYSTEM)
+        signIns.add(serverAddress(), "second-credential", Dns.SYSTEM)
+        server.enqueue(MockResponse.Builder().code(204).build())
+        val sealingKey = keys.held.keys.single()
+
+        assertEquals(Answered.Ok(Unit), first.signOutOnceTheServerSaysSo())
+
+        assertEquals(1, keys.held.size)
+        assertFalse(sealingKey in keys.held.keys)
+        assertEquals(listOf("second-credential"), openStore().load().map { it.credential })
+    }
+
     @Test
     fun aViewersSignOutTheServerDidNotHearKeepsTheSignIn() {
         val signIns = SignIns.opened(store)
