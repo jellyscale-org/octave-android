@@ -36,7 +36,8 @@ internal fun SystemControls(request: PlayRequest, controls: PlayerControls) {
         val session = MediaSession.Builder(context, player).build()
         Players.session = session
         val changes = lifecycle.coroutineScope.launch {
-            snapshotFlow { controls.paused to controls.state }.collect { player.changed() }
+            snapshotFlow { listOf(controls.paused, controls.failed, controls.state, controls.jumps) }
+                .collect { player.changed() }
         }
         onStopOrDispose {
             changes.cancel()
@@ -73,10 +74,15 @@ private class ControlsPlayer(private val controls: PlayerControls, private val f
         )
         .build()
 
+    // The jumps already told: the system reckons where the film is from the last place it heard.
+    private var jumpsTold = controls.jumps
+
     fun changed() = invalidateState()
 
     override fun getState(): State {
         val durationMs = controls.state.durationMs
+        val jumped = controls.jumps != jumpsTold
+        jumpsTold = controls.jumps
         val item = MediaItemData.Builder(FILM_ID)
             .setMediaItem(film)
             .setDurationUs(durationMs?.let(Util::msToUs) ?: C.TIME_UNSET)
@@ -87,9 +93,10 @@ private class ControlsPlayer(private val controls: PlayerControls, private val f
             .setPlaylist(listOf(item))
             .setPlaybackState(playbackState())
             .setPlayWhenReady(!controls.paused, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
-            .setContentPositionMs(PositionSupplier { controls.player?.positionMs() ?: controls.positionMs })
+            .setContentPositionMs(PositionSupplier(::position))
             .setSeekBackIncrementMs(controls.skipMs())
             .setSeekForwardIncrementMs(controls.skipMs())
+            .apply { if (jumped) setPositionDiscontinuity(Player.DISCONTINUITY_REASON_SEEK, position()) }
             .build()
     }
 
@@ -111,6 +118,8 @@ private class ControlsPlayer(private val controls: PlayerControls, private val f
         if (!controls.failed) command()
         return Futures.immediateVoidFuture()
     }
+
+    private fun position(): Long = controls.player?.positionMs() ?: controls.positionMs
 
     private fun playbackState(): Int {
         if (controls.failed) return Player.STATE_IDLE

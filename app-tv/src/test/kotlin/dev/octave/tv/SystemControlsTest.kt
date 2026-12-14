@@ -2,6 +2,7 @@ package dev.octave.tv
 
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
+import android.view.KeyEvent.KEYCODE_MEDIA_FAST_FORWARD
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.Lifecycle
 import androidx.media3.session.MediaController
@@ -188,5 +189,18 @@ class SystemControlsTest {
         systemController()
         command { play() }
         assertTrue(player.state.isPlaying)
+    }
+
+    // The Assistant's "rewind 30 seconds" is a place reckoned from where the system last heard the film was.
+    @Test
+    fun aSkipFromTheRemoteReachesTheSystem() {
+        playTheFilm()
+        val controller = systemController()
+
+        compose.press(KEYCODE_MEDIA_FAST_FORWARD)
+        ShadowLooper.idleMainLooper()
+
+        // The controller moves the place on by itself while the film plays, a few milliseconds here.
+        assertEquals((PLACE_MS + 10_000).toDouble(), controller.currentPosition.toDouble(), 1_000.0)
     }
 }

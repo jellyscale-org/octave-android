@@ -154,6 +154,10 @@ internal class PlayerControls(
     var presses by mutableIntStateOf(0)
         private set
 
+    // Counts the film's jumps to another place, so the system's controls hear of each.
+    var jumps by mutableIntStateOf(0)
+        private set
+
     var column by mutableStateOf(TrackColumn.Subtitles)
         private set
     var row by mutableIntStateOf(0)
@@ -309,6 +313,7 @@ internal class PlayerControls(
     fun seekTo(place: Long) {
         val open = player ?: return
         open.seekTo(place)
+        jumps++
         onMoved(paused)
     }
 
@@ -451,6 +456,7 @@ internal class PlayerControls(
         val open = player ?: return
         val end = state.durationMs ?: return
         open.seekTo((open.positionMs() + by).coerceIn(0, end))
+        jumps++
         positionMs = open.positionMs()
         onMoved(paused)
         if (shown == Shown.Nothing) shown = Shown.Timeline
@@ -465,6 +471,7 @@ internal class PlayerControls(
         val open = player ?: return
         seekingTo?.let { place ->
             open.seekTo(place)
+            jumps++
             positionMs = place
         }
         seekingTo = null
