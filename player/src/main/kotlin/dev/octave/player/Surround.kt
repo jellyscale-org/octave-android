@@ -21,8 +21,9 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * The sound output. Sound passed through to a sound system cannot change speed, so while [decodeOnly]
- * it takes no sound as it is and the player decodes it. It remembers which formats the output itself
- * would take as they are, and says when the output changes, as when a receiver is switched on or off.
+ * it takes no sound as it is and the player decodes it. DTS-HD it never takes as it is: the player decodes
+ * it to PCM. It remembers which formats the output itself would take as they are, and says when the output
+ * changes, as when a receiver is switched on or off.
  */
 @OptIn(UnstableApi::class)
 internal class SurroundSink(sink: AudioSink, private val onOutputChanged: () -> Unit) : ForwardingAudioSink(sink) {
@@ -39,8 +40,10 @@ internal class SurroundSink(sink: AudioSink, private val onOutputChanged: () -> 
         val support = super.getFormatSupport(format)
         val mime = format.sampleMimeType
         if (mime == null || mime == MimeTypes.AUDIO_RAW) return support
-        direct[mime] = support == AudioSink.SINK_FORMAT_SUPPORTED_DIRECTLY
-        if (decodeOnly) return AudioSink.SINK_FORMAT_UNSUPPORTED
+        // A Shield sent DTS-HD toward a soundbar that takes the DTS core at most, and its sound never started.
+        val passes = mime != MimeTypes.AUDIO_DTS_HD
+        direct[mime] = passes && support == AudioSink.SINK_FORMAT_SUPPORTED_DIRECTLY
+        if (decodeOnly || !passes) return AudioSink.SINK_FORMAT_UNSUPPORTED
         return support
     }
 

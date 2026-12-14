@@ -3,6 +3,7 @@ package dev.octave.player
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.util.StuckPlayerException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
@@ -61,6 +62,29 @@ private fun httpDateMs(value: String): Long? {
     } catch (error: ParseException) {
         null
     }
+}
+
+/**
+ * Why playback stopped. Media3 stops a film whose sound never moves as stuck; with the sound passed through to a
+ * sound system, as when a Shield sends DTS-HD toward a soundbar that cannot take it, the sound output failed.
+ */
+@OptIn(UnstableApi::class)
+internal fun failureOf(error: PlaybackException, soundPassedThrough: Boolean): PlayerFailure {
+    val stuck = (error.cause as? StuckPlayerException)?.stuckType == StuckPlayerException.STUCK_PLAYING_NO_PROGRESS
+    if (stuck && soundPassedThrough) return PlayerFailure.AUDIO_OUTPUT_FAILED
+    return failureFor(error.errorCode)
+}
+
+/**
+ * The error for the log: its code, the kind of its cause and the sound playing, never a message, which can carry the
+ * media link.
+ */
+@OptIn(UnstableApi::class)
+internal fun describe(error: PlaybackException, soundFormat: String?, soundPassedThrough: Boolean): String {
+    val cause = error.cause
+    val stuck = (cause as? StuckPlayerException)?.let { " stuck type ${it.stuckType}" }.orEmpty()
+    val output = if (soundPassedThrough) "passed through" else "decoded"
+    return "Playback stopped: ${error.errorCodeName}, cause ${cause?.javaClass?.simpleName}$stuck, sound $soundFormat $output"
 }
 
 /** Only the code is read: an error's message can carry the media link. */

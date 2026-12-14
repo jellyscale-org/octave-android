@@ -272,8 +272,10 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
     override fun onCues(cueGroup: CueGroup) = subtitles.draw(cueGroup.cues)
 
     override fun onPlayerError(error: PlaybackException) {
+        val sound = playingSound()
+        android.util.Log.w(LOG_TAG, describe(error, sound?.sampleMimeType, passesThrough(sound)))
         val fallback = beforeSwitch
-        if (!switchPending || fallback == null) return failOrRestart(error.errorCode)
+        if (!switchPending || fallback == null) return failOrRestart(error, passesThrough(sound))
         // The change broke playback: put back what played before it, where it was, and nothing asked for meanwhile.
         audioId = fallback.audioId
         subtitleChoice = fallback.subtitles
@@ -301,8 +303,8 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
     }
 
     // A sound output that died, as when the TV drops its HDMI sound, is opened again where playback stands.
-    private fun failOrRestart(errorCode: Int) {
-        if (!soundRestarts.take(errorCode)) return fail(failureFor(errorCode))
+    private fun failOrRestart(error: PlaybackException, soundPassedThrough: Boolean) {
+        if (!soundRestarts.take(error.errorCode)) return fail(failureOf(error, soundPassedThrough))
         player.prepare()
         publish()
     }

@@ -4,7 +4,8 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 
-private const val TAG = "OctavePlayer"
+// The tag every warning of the player is logged under.
+internal const val LOG_TAG = "OctavePlayer"
 
 // Android's advice for a switch that is not seamless: wait for the display to change, then two seconds, before playback
 // begins (developer.android.com/media/optimize/performance/frame-rate).
@@ -26,7 +27,7 @@ internal class ScreenSwitch(private val onOpen: () -> Unit) {
     private val handler = Handler(Looper.getMainLooper())
     private val settled = Runnable(::open)
     private val tooLong = Runnable {
-        Log.w(TAG, "The display did not change mode within $TV_TAKES_MS ms; the film opens anyway")
+        Log.w(LOG_TAG, "The display did not change mode within $TV_TAKES_MS ms; the film opens anyway")
         open()
     }
 
