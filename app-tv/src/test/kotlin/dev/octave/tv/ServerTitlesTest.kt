@@ -205,7 +205,8 @@ internal fun AndroidComposeTestRule<*, *>.waitForPagePlay(timeout: Long = TIMEOU
     focusedNameOrNull()?.let { it.startsWith("Play") && !it.startsWith("Play, Loading") } == true
 }
 
-// A season the server names is named so on its tab; one it names not reads by its number, and season 0 is Specials.
+// A season the server names is named so on its tab; a missing, empty or whitespace-only name reads by its number,
+// and season 0 is Specials.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P, application = NamedSeasonsApp::class)
@@ -228,6 +229,10 @@ class NamedSeasonsTest {
         compose.assertFocused("Season 1")
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.assertFocused("The Last Winter")
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.assertFocused("Season 3")
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.assertFocused("Season 4")
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.assertFocused("Specials")
     }
