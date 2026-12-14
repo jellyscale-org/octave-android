@@ -152,14 +152,18 @@ class ServerAudioTest {
         assertEquals(1, jellyscale.plays.size)
     }
 
-    // The pick holds for this visit: when the server ends the playback, the next Play asks for it, and the new player
-    // switches to it in the file.
+    // The pick that plays holds for this visit, whatever pick the server refused since: when the server ends the
+    // playback, the next Play asks for it, and the new player switches to it in the file.
     @Test
-    fun aPlaybackTheServerEndedPlaysAgainWithThePick() {
+    fun aPlaybackTheServerEndedPlaysAgainWithThePickThatPlays() {
+        jellyscale.play = { asked -> if (asked.audioTrackId == DESCRIBED) answer(422, TRACK_UNAVAILABLE) else null }
         playTheFilm()
         openAudio()
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { jellyscale.plays.size == 2 }
         sent()
         jellyscale.report = { answer(410, PLAYBACK_ENDED) }
 
@@ -169,6 +173,27 @@ class ServerAudioTest {
 
         assertEquals(FRENCH, jellyscale.plays.last().audioTrackId)
         assertEquals(listOf("2"), player.audioChoices)
+    }
+
+    // Picked while paused, the new playback waits paused, and the panel stays open on the row picked.
+    @Test
+    fun aPickWhilePausedKeepsThePanelOpenOnItsRow() {
+        jellyscale.sound = { asked -> if (asked.audioTrackId == DESCRIBED) DESCRIBED_CONVERTED else FILE }
+        playTheFilm()
+        // Select pauses, with the band on Play; Right twice reaches Subtitles and audio.
+        compose.press(KEYCODE_DPAD_CENTER)
+        assertFalse(player.state.playWhenReady)
+        repeat(2) { compose.press(KEYCODE_DPAD_RIGHT) }
+        openAudio()
+
+        repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { players.size == 2 }
+        compose.waitForIdle()
+
+        assertEquals(DESCRIBED, jellyscale.plays.last().audioTrackId)
+        assertFalse(player.state.playWhenReady)
+        assertTrue(compose.focusedName().startsWith("English, audio description, AAC Converted by the server"))
     }
 
     // A track the TV can't play plays in a new playback the server converts, from where the film is. The panel stays
@@ -212,22 +237,27 @@ class ServerAudioTest {
         assertTrue(jellyscale.ends.isEmpty())
     }
 
-    // A pick is for this play only: the next Play asks for none.
+    // A pick is for this play only: the next Play asks for none, and its player keeps its own track.
     @Test
     fun theNextPlayAsksForNoPick() {
+        jellyscale.sound = { asked -> if (asked.audioTrackId == DESCRIBED) DESCRIBED_CONVERTED else FILE }
         playTheFilm()
         openAudio()
-        compose.press(KEYCODE_DPAD_DOWN)
+        repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
         compose.press(KEYCODE_DPAD_CENTER)
-        sent()
+        compose.waitUntil(TIMEOUT) { players.size == 2 }
+        compose.waitForIdle()
+        assertEquals(DESCRIBED, jellyscale.plays.last().audioTrackId)
 
         // Back closes the panel, hides the band and leaves.
         repeat(3) { compose.press(KEYCODE_BACK) }
         compose.waitForPagePlay()
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitUntil(TIMEOUT) { jellyscale.plays.size == 2 }
+        compose.waitUntil(TIMEOUT) { jellyscale.plays.size == 3 && players.size == 3 }
+        compose.waitForIdle()
 
         assertNull(jellyscale.plays.last().audioTrackId)
+        assertTrue(player.audioChoices.isEmpty())
     }
 
     private fun playTheFilm() {

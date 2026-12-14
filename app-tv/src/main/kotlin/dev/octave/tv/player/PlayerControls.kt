@@ -89,8 +89,8 @@ internal class PlayerControls(
     // Hears the viewer switch to a track inside the file playing, so a later Play of this viewing asks for it.
     var onKeepAudio: (trackId: String) -> Unit = {}
 
-    // The server's audio track the viewer picked, for this viewing only; none until they pick, or once the server
-    // can't send it.
+    // The server's audio track picked for this viewing, as it plays: switched to in the file, or the one the playback
+    // was asked for. None until a pick plays, and none once the server plays its own choice again.
     var pickedAudio: String? = null
 
     // The place among the file's sound tracks that a new player switches to once it lists them: the pick's.
@@ -213,8 +213,9 @@ internal class PlayerControls(
 
     // A new player has opened. Back from being put away, it waits paused on the band;
     // otherwise focus goes where what shows says, as the message it replaces held it.
-    // `holds`: the film waits on its first frame until `endHold`.
-    fun opened(opened: VideoPlayer, link: String, returning: Boolean, holds: Boolean = false) {
+    // `holds`: the film waits on its first frame until `endHold`. `putAway`: it comes back from Octave being put away,
+    // rather than in a new playback that starts paused.
+    fun opened(opened: VideoPlayer, link: String, returning: Boolean, holds: Boolean = false, putAway: Boolean = returning) {
         player = opened
         playerLink = link
         asked = null
@@ -222,15 +223,16 @@ internal class PlayerControls(
         state = opened.state
         holding = holds && !returning
         if (holding) ask(play = false)
+        // A pick that plays in a new playback keeps the panel open on its row, whose track stays listed.
+        val keepsTracks = !putAway && shown == Shown.Tracks && column == TrackColumn.Audio && serverAudio != null
         if (returning) {
             ask(play = false)
-            showBand(BandControl.PlayPause)
+            if (keepsTracks) focusRow(column, row) else showBand(BandControl.PlayPause)
             return
         }
         when (shown) {
             Shown.Band -> focus(spot)
-            // A pick that plays in a new playback keeps the panel open on its row, whose track stays listed.
-            Shown.Tracks -> if (column == TrackColumn.Audio && serverAudio != null) focusRow(column, row) else showBand(BandControl.Tracks)
+            Shown.Tracks -> if (keepsTracks) focusRow(column, row) else showBand(BandControl.Tracks)
             Shown.Nothing, Shown.Timeline -> picture.requestFocus()
         }
     }
@@ -370,10 +372,10 @@ internal class PlayerControls(
     private fun pickAudio(open: VideoPlayer, choice: TrackRow.ServerAudio) {
         if (choice.inUse) return
         val trackId = choice.track.id
-        pickedAudio = trackId
         val inFile = serverAudio?.inFileOrder(trackId)?.let { state.audioTracks.getOrNull(it) }
         if (inFile == null) return onPickAudio(trackId)
         open.selectAudio(inFile.id)
+        pickedAudio = trackId
         onKeepAudio(trackId)
     }
 

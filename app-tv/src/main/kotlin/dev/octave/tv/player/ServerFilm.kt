@@ -137,7 +137,6 @@ internal class ServerFeed(
             is PlaybackState.Refused -> refused(state)
             // What plays goes on; the picked row says the track isn't available.
             is PlaybackState.AudioRefused -> {
-                if (controls.pickedAudio == state.trackId) controls.pickedAudio = null
                 refusedAudio = state.trackId
                 showAudio()
             }
@@ -164,6 +163,8 @@ internal class ServerFeed(
         }
         begun = true
         playing = started
+        // Every Play of this viewing asks for the pick the session holds, and the answer names it.
+        controls.pickedAudio = started.selectedAudioTrackId
         showAudio()
         // With no player open, the new playback's start is the place, on its own clock. An open player keeps the place
         // until the screen replaces it.
