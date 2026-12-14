@@ -121,6 +121,8 @@ data class PlayerState(
     val switchingTrack: Boolean = false,
     /** The last such change failed; the track and speed from before it play on. */
     val trackSwitchFailed: Boolean = false,
+    /** Counts the changes of the sound output, as when a sound system is switched on or off, so a caller can read it again. */
+    val soundOutputChanges: Int = 0,
 ) {
     /** Whether the media is moving now. */
     val isPlaying get() = phase == PlayerPhase.READY && playWhenReady && !suppressed

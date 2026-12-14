@@ -24,9 +24,13 @@ internal fun deviceStatement(context: Context): DeviceStatement =
 // What this TV does with sound, by ffprobe's codec names: the formats its sound output takes as a bitstream, for a
 // sound system to decode, and every format it plays itself, its own decoders and the player's bundled one together.
 internal data class TvSound(val passedThrough: Set<String>, val plays: Set<String>) {
-    // Whether the TV hands the track to its output as a bitstream. The player never passes DTS-HD, whatever the output
-    // says, so a track profiled as DTS-HD is decoded here instead.
-    fun passesThrough(track: Track): Boolean = track.codec in passedThrough && !namesDtsHd(track.profile)
+    // Whether the TV hands the track to its output as a bitstream.
+    fun passesThrough(track: Track): Boolean = track.codec in passedThrough && !isDtsHd(track.profile)
+
+    // Whether the player decodes the track here whatever the output takes: it never passes DTS-HD, so nothing is
+    // claimed about what this TV lists. The output's own facts are not the reason, and the note says only what Octave
+    // does.
+    fun needsOctavesDecoder(track: Track): Boolean = isDtsHd(track.profile)
 
     // Whether Octave's own decoder plays a track the output doesn't take as it is, as it does the Dolby and DTS formats.
     // The TV's platform decoders play the rest, which need no note.
@@ -36,10 +40,9 @@ internal data class TvSound(val passedThrough: Set<String>, val plays: Set<Strin
     fun plays(track: Track): Boolean = passesThrough(track) || track.codec in plays
 }
 
-// The profiles ffprobe reports for DTS-HD, which the player decodes as DTS rather than passing it.
-private val DTS_HD_PROFILES = setOf("DTS-HD MA", "DTS-HD MA + DTS:X")
-
-private fun namesDtsHd(profile: String?): Boolean = profile in DTS_HD_PROFILES
+// A DTS-HD track by ffprobe's profile name. The player never passes the DTS-HD sample type, its high-resolution
+// profiles included, whatever the output takes.
+private fun isDtsHd(profile: String?): Boolean = profile?.contains("DTS-HD", ignoreCase = true) == true
 
 // Reads the sound output and this device's decoders now. Slow: call it off the main thread.
 // shortcut: the column reads this once for the film, so a sound system switched on while the panel is open changes no

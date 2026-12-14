@@ -55,6 +55,8 @@ internal fun serverAudioName(track: Track): String {
 internal fun audioNoteWords(note: AudioNote): String? = when (note) {
     AudioNote.Unavailable -> sharedWords(SharedR.string.tracks_unavailable)
     is AudioNote.Decoded -> decodedWords(note.track)
+    is AudioNote.DecodedByOctave ->
+        formatName(note.track)?.let { sharedWords(SharedR.string.tracks_decoded_by_octave, "format" to it) }
     is AudioNote.ServerConverts ->
         formatName(note.track)?.let { sharedWords(SharedR.string.tracks_server_converts, "format" to it) }
     is AudioNote.SentAsItIs ->
