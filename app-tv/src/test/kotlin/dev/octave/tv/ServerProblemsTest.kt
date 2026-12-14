@@ -112,6 +112,7 @@ class PageLoadingBackTest {
     fun aLateAnswerOpensNothing() {
         val app = ApplicationProvider.getApplicationContext<SlowTitleApp>()
         compose.waitForLead("The Quiet Coast")
+        app.holds = true
         compose.openTheLead()
         compose.waitUntil(TIMEOUT) { compose.onAllNodes(control("Details")).fetchSemanticsNodes().isEmpty() }
         // Back comes while the server is answering, not before Octave has asked.

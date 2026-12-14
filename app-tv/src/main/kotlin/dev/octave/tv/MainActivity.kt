@@ -49,7 +49,7 @@ import dev.octave.tv.home.HomeScreen
 import dev.octave.tv.home.HomeState
 import dev.octave.tv.library.Library
 import dev.octave.tv.library.LibraryLists
-import dev.octave.tv.library.leadWithPlay
+import dev.octave.tv.library.rememberLead
 import dev.octave.tv.library.Loaded
 import dev.octave.tv.library.readyValue
 import dev.octave.tv.player.PlayAsk
@@ -158,15 +158,15 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
     val chosen = rememberUpdatedState(tab)
     val scope = rememberCoroutineScope()
     val lists = remember(library) { LibraryLists(library, scope) }
-    // Home and each grid exist once their titles have come, and there are some.
-    val home = lists.home.readyValue()?.takeIf { it.isNotEmpty() }?.let { rows ->
-        rememberSaveable(rows, saver = HomeState.saver(rows)) { HomeState.of(rows) }
-    }
-    // Home shows at once; its lead's page is asked for meanwhile, for what Play says and plays.
-    home?.lead?.let { lead ->
-        LaunchedEffect(home) {
-            val page = withContext(Dispatchers.IO) { library.title(lead.id) }
-            leadWithPlay(lead, page)?.let { home.leadPlayed = it }
+    // Home and each grid exist once their titles have come, and there are some; Home once its lead is chosen too, from
+    // its newest titles' pages, so that its Play says and does what it will.
+    val homeRows = lists.home.readyValue()?.takeIf { it.isNotEmpty() }
+    val lead = homeRows?.let { rememberLead(library, it.first().cards) }
+    val home = homeRows?.let { rows ->
+        (lead as? Loaded.Ready)?.let { chosen ->
+            rememberSaveable(rows, chosen.value, saver = HomeState.saver(rows, chosen.value)) {
+                HomeState.of(rows, chosen.value)
+            }
         }
     }
     val films = lists.films.readyValue()?.takeIf { it.isNotEmpty() }?.let { titles ->
@@ -505,16 +505,18 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
                     TitleSubject(it.title, SampleArt(poster = it.poster, wide = it.wide))
                 }
                 val shownHome = home?.takeIf { tab == Tab.Home }
-                // Home's placeholders stand in Home's own shapes, so that nothing moves as its rows arrive.
-                val homeLoading = tab == Tab.Home && home == null && lists.home == Loaded.Loading
+                // Home's placeholders stand in Home's own shapes, so that nothing moves as its rows and lead arrive.
+                val choosingLead = homeRows != null && home == null
+                val homeLoading = tab == Tab.Home && (choosingLead || home == null && lists.home == Loaded.Loading)
                 TitleColored(subject) {
                     when {
                         shownHome != null ->
                             HomeScreen(shownHome, ::openPage, ::play) { takesFocus(Tab.Home) }
-                        // Focus rests on the rail while Home's rows load, as it does while any list loads.
+                        // Focus rests on the rail while Home's rows load, as it does while any list loads, and on Play's
+                        // place while its lead is chosen.
                         homeLoading -> {
                             LaunchedEffect(tab) { restOnRail() }
-                            HomeLoading(loading = true)
+                            HomeLoading(loading = true, choosingLead) { takesFocus(Tab.Home) }
                         }
                         // While Settings or the account menu is open or closing, focus falling from it as it changes
                         // or closes never lands on the grid, which would take that for where the viewer left it; the

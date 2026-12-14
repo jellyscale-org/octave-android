@@ -153,6 +153,7 @@ class TitleLoadingRailTest {
     @Test
     fun playsPlaceHasFocusUntilThePageFillsIn() {
         compose.waitForLead("The Quiet Coast")
+        app.holds = true
         compose.openTheLead()
         assertTrue("the server was asked", app.titleAsked.await(TIMEOUT, TimeUnit.MILLISECONDS))
         compose.waitForFocus(PLAY_LOADING)

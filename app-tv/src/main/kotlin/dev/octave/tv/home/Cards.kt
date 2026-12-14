@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -18,6 +19,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.octave.tv.CONTENT_START
@@ -30,11 +32,13 @@ import dev.octave.tv.ui.theme.OctaveType
 import dev.octave.tv.ui.theme.TightText
 import dev.octave.tv.ui.theme.TitleText
 import dev.octave.tv.ui.theme.capLineBelow
+import dev.octave.tv.ui.theme.capTopBelow
 import dev.octave.tv.ui.theme.PICTURE_LIFT
 import dev.octave.tv.ui.theme.focusLift
 import dev.octave.tv.ui.theme.focusRing
 import dev.octave.tv.ui.theme.liftedRingReach
 import dev.octave.tv.ui.theme.tvDp
+import kotlin.math.roundToInt
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 
@@ -104,6 +108,23 @@ internal fun peekPictureWidth(wide: Boolean): Dp =
 // A card's title takes a third line above the default text size.
 @Composable
 internal fun captionLines(): Int = if (LocalDensity.current.fontScale > 1f) 3 else 2
+
+// How far a card's caption reaches under its picture, in pixels, with a title of two lines and its year: the row under
+// the lead is in full view, and shows its captions, only where this much room is left above the safe area's foot.
+@Composable
+internal fun fullCaptionReach(): Int {
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    return remember(density, measurer) {
+        val title = measurer.measure("A\nA", OctaveType.cardTitle)
+        val year = measurer.measure("A", OctaveType.meta)
+        with(density) {
+            val titleTop = capTopBelow(Tokens.sysSpaceL.tvDp, OctaveType.cardTitle, title.firstBaseline.roundToInt())
+            val yearTop = capTopBelow(Tokens.sysSpaceS.tvDp, OctaveType.meta, year.firstBaseline.roundToInt())
+            titleTop + title.lastBaseline.roundToInt() + yearTop + year.lastBaseline.roundToInt()
+        }
+    }
+}
 
 // A card's caption, as the tests and the screen's layout read it.
 internal const val CAPTION_TAG = "card-caption"

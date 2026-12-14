@@ -1,0 +1,114 @@
+package dev.octave.tv
+
+import android.app.Application
+import android.content.res.AssetManager
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.AndroidComposeTestRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import dev.octave.contract.Action
+import dev.octave.tv.library.GENERAL_REASON
+import dev.octave.tv.library.Library
+import dev.octave.tv.library.Loaded
+import dev.octave.tv.library.Plays
+import dev.octave.tv.library.TitleData
+import dev.octave.tv.pictures.NoPictures
+import dev.octave.tv.pictures.PictureSource
+import dev.octave.tv.sample.SampleCard
+import dev.octave.tv.sample.SampleKind
+import dev.octave.tv.sample.SampleRow
+import dev.octave.tv.sample.SampleTitle
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import dev.octave.design.R as SharedR
+
+private const val SCREEN_WIDTH = 1920f
+private const val SCREEN_HEIGHT = 1080f
+
+// The row under the lead shows its captions only in full view: where captions of two title lines and the year end
+// inside the safe area. Otherwise it shows its pictures alone, and nothing is drawn past the safe area's foot.
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = TV_1080P)
+class HomeCaptionFitTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<MainActivity>()
+
+    @Before
+    fun open() = compose.openWithRemote(compose.activityRule.scenario)
+
+    @Test
+    fun theRowUnderTheLeadShowsItsCaptionsWhereTheyFit() = compose.assertRowUnderTheLead(captioned = true)
+
+    @Test
+    @Config(fontScale = 1.15f)
+    fun withSlightlyBiggerTextTheCaptionsWouldPassTheFootSoThePicturesShowAlone() =
+        compose.assertRowUnderTheLead(captioned = false)
+
+    @Test
+    @Config(fontScale = 1.29f)
+    fun justBelowLargeTextTheCaptionsWouldPassTheFootSoThePicturesShowAlone() =
+        compose.assertRowUnderTheLead(captioned = false)
+}
+
+// At the default text size a lead whose title takes three lines pushes the row down until its captions would pass the
+// safe area's foot: its pictures show alone.
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = TV_1080P, application = LongLeadTitleApp::class)
+class HomeCaptionFitLongLeadTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<MainActivity>()
+
+    @Before
+    fun open() = compose.openWithRemote(compose.activityRule.scenario)
+
+    @Test
+    fun aTallerLeadLeavesTheRowUnderItWithoutCaptions() = compose.assertRowUnderTheLead(captioned = false)
+}
+
+// With Play focused: the row's captions drawn under its pictures, or nothing under them, and never anything past the
+// safe area's foot.
+private fun AndroidComposeTestRule<*, *>.assertRowUnderTheLead(captioned: Boolean) {
+    mainClock.advanceTimeBy(1_000)
+    waitForFocus("Play")
+    val pictures = onAllNodes(hasTestTag("card-picture"), useUnmergedTree = true).fetchSemanticsNodes()
+    val foot = pictures.maxOf { it.boundsInRoot.bottom }
+    val drawn = screen()
+    drawn.assertNoWords(Rect(0f, SAFE_FOOT.toFloat(), SCREEN_WIDTH, SCREEN_HEIGHT))
+    if (captioned) {
+        drawn.assertWords(Rect(0f, foot + 1f, SCREEN_WIDTH, SAFE_FOOT.toFloat()))
+        return
+    }
+    drawn.assertNoWords(Rect(0f, foot + 1f, SCREEN_WIDTH, SCREEN_HEIGHT))
+}
+
+private const val LONG_TITLE =
+    "The Extraordinary Lighthouse Keepers of the Northern Coast and Their Long Watch Through Winter"
+
+internal class LongLeadTitleApp : Application(), LibraryOwner {
+    override val library: Library = LongLeadTitleLibrary
+}
+
+// A film whose title takes three lines leads three short ones. Its page is refused: its Play says "Play" alone.
+private object LongLeadTitleLibrary : Library {
+    override val atHand = true
+    override val plays = Plays.Nothing
+
+    private val cards = listOf(LONG_TITLE, "Hum", "Tern", "Lark").map { SampleCard(it, SampleKind.Film(2020), note = null) }
+
+    override fun home() = Loaded.Ready(listOf(SampleRow(SharedR.string.heading_recently_added, wide = false, cards)))
+
+    override fun films(): Loaded<List<SampleTitle>> = Loaded.Ready(emptyList())
+
+    override fun shows(): Loaded<List<SampleTitle>> = Loaded.Ready(emptyList())
+
+    override fun title(id: String): Loaded<TitleData> = Loaded.Problem(GENERAL_REASON, Action.RETRY)
+
+    override fun pictures(assets: AssetManager): PictureSource = NoPictures
+}

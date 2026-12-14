@@ -63,8 +63,8 @@ import dev.octave.design.R as SharedR
 private const val LEAD_TOP = 150
 internal const val FACTS_TO_BUTTONS = 40
 
-// How far above the rows the scrim under them fades in, in canvas pixels.
-private const val ROWS_SCRIM_FADE = 240
+// How far above the top of the first row's lifted ring the scrim under the rows fades in, in canvas pixels.
+private const val ROWS_SCRIM_FADE = 160
 
 // The lead's picture fills the screen from its top and fades out onto the ground under the posters, so their captions
 // sit on the ground. A lead with only a poster has it at the trailing safe edge, from the top of the safe area to
@@ -82,16 +82,17 @@ internal fun leadTop(): Int = if (LocalDensity.current.fontScale >= LARGEST_TEXT
 internal fun sectionGap() = if (isLargeText()) Tokens.sysSpace2xl.tvDp else Tokens.sysSpaceXl.tvDp
 
 // The lead's picture behind Home, its scrim under the lead's words, `words` in canvas pixels, and the rows on the
-// ground's fixed scrim. From 130% text it gives way to the title's ground.
+// ground's fixed scrim from `ringTop`, the top of the first row's lifted ring in canvas pixels, once placed. From 130%
+// text it gives way to the title's ground.
 @Composable
-internal fun LeadPicture(lead: SampleCard, words: Rect, marks: StageMarks) {
+internal fun LeadPicture(lead: SampleCard, words: Rect, ringTop: Float?, marks: StageMarks) {
     if (isLargeText()) return
-    Stage(lead.title, lead.art, words, marks, LEAD_PICTURE)
-    RowsScrim(words.bottom + Tokens.sysSpaceL)
+    Stage(lead.title, lead.art, words, marks, LEAD_PICTURE) { ringTop?.let { RowsScrim(it) } }
 }
 
-// From `top` canvas pixels down, under the rows' rings and captions, the ground at the fixed scrim's strength, which
-// holds them to their contrast over any picture; above it the scrim fades to clear over `ROWS_SCRIM_FADE`.
+// From `top` canvas pixels down, across the whole width under the rows' rings and captions, the ground at the fixed
+// scrim's strength, which holds them to their contrast over any picture; above it the scrim fades to clear over
+// `ROWS_SCRIM_FADE`, so the picture beside the lead's words still shows.
 @Composable
 private fun RowsScrim(top: Float) {
     val tone = OctaveColors.ground.copy(alpha = SAFE_STRENGTH)
@@ -162,8 +163,7 @@ private fun LeadActions(
     modifier: Modifier,
 ) {
     val railEntry = LocalRailEntry.current
-    val played = home.leadPlayed ?: lead
-    val play = leadPlayWords(played)
+    val play = leadPlayWords(lead)
     val details = stringResource(SharedR.string.action_details)
     Row(
         modifier
@@ -200,7 +200,7 @@ private fun LeadActions(
                 home.showRow(ON_LEAD)
             },
             onClick = {
-                val ask = leadPlayAsk(played)
+                val ask = leadPlayAsk(lead)
                 if (ask == null) onOpen(lead.id, lead.title) else onPlay(ask)
             },
         )

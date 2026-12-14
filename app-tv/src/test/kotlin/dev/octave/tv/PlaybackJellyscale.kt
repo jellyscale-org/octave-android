@@ -86,6 +86,12 @@ internal class PlaybackJellyscale : Dispatcher() {
     // The films list's answer, in place of the contract's example.
     @Volatile var films: String? = null
 
+    // The shows list's answer, in place of the contract's example.
+    @Volatile var shows: String? = null
+
+    // A title's whole answer by its path, before anything else answers it; null leaves it to the rest. It may wait.
+    @Volatile var titleAnswer: ((String) -> MockResponse?)? = null
+
     private val examples by lazy { ContractExamples(File("../spec/contract/contract.json").readText()) }
     private val credentials = AtomicInteger()
     private val playbacks = AtomicInteger()
@@ -103,6 +109,8 @@ internal class PlaybackJellyscale : Dispatcher() {
         }
         val asked = Sent(request.method.orEmpty(), path, request.body?.utf8().orEmpty(), request.headers["Authorization"])
         requests.add(asked)
+        val isTitle = asked.method == "GET" && path.startsWith("/api/v1/titles/")
+        titleAnswer?.takeIf { isTitle }?.invoke(path)?.let { return it }
         return when {
             asked.method == "GET" && path == "/api" && takesAudioPick -> answer(200, IDENTITY_TAKING_AUDIO)
             asked.method == "GET" && path.startsWith("/api/v1/titles/") && title != null -> answer(200, title!!)
@@ -143,6 +151,7 @@ internal class PlaybackJellyscale : Dispatcher() {
 
     private fun catalog(path: String, query: Map<String, String>): MockResponse {
         films?.takeIf { path == "/api/v1/films" }?.let { return answer(200, it) }
+        shows?.takeIf { path == "/api/v1/shows" }?.let { return answer(200, it) }
         return when (val example = examples.get(path, query)) {
             is ServerAnswer.Answer -> {
                 val rewrite = titles?.takeIf { path.startsWith("/api/v1/titles/") }
