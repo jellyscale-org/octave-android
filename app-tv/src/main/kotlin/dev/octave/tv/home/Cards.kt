@@ -21,6 +21,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.octave.tv.CONTENT_START
+import dev.octave.tv.startRoom
 import dev.octave.tv.sample.SampleCard
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveCorners
@@ -67,16 +68,17 @@ internal fun rowPlace(wide: Boolean, layout: CardLayout, shrinkSteps: Int = 0): 
         CardLayout.Large -> largePictureWidth()
         CardLayout.Peeking -> peekPictureWidth(wide)
     }
-    // A row's ends take the picture's lifted ring reach, so a lifted card and its whole ring stay inside the safe area
-    // wherever the row rests. A large card fills the safe area, so its picture takes the room inside the card instead.
-    val reach = if (layout == CardLayout.Card) liftedRingReach(picture, PICTURE_LIFT).tvDp else 0.dp
+    // A row's end takes the picture's lifted ring reach, so a lifted card and its whole ring stay inside the safe area
+    // wherever the row rests; its start keeps the content's start, the ring reaching into the margin before it. A
+    // large card fills the safe area, so its picture takes the room inside the card instead.
+    val reach = if (layout == CardLayout.Card) liftedRingReach(picture, PICTURE_LIFT) else 0
     // The row's top takes that reach under the heading's gap too, so a lifted card's ring never reaches the heading's
     // words. A peeking card never has focus.
     val ringRoom = if (layout == CardLayout.Peeking) 0.dp else liftedRingReach(pictureHeight(picture, wide), PICTURE_LIFT).tvDp
     return RowPlace(
         picture = picture,
-        start = CONTENT_START.tvDp + reach,
-        end = Tokens.sysSpaceInsetX.tvDp + reach,
+        start = (CONTENT_START + startRoom(reach)).tvDp,
+        end = (Tokens.sysSpaceInsetX + reach).tvDp,
         above = Tokens.sysSpaceS.tvDp + ringRoom,
         gutter = Tokens.sysSpaceGutter.tvDp,
         captioned = layout != CardLayout.Peeking,
@@ -206,9 +208,9 @@ internal fun LargeHomeCard(
     showWords: () -> Boolean,
 ) {
     val width = largePictureWidth()
-    // The picture takes its lifted ring's reach at its start, inside the card, so its lifted ring stays inside
-    // the safe area the card fills.
-    val pictureRoom = liftedRingReach(width, PICTURE_LIFT).tvDp
+    // The picture takes what of its lifted ring's reach the margin before the content's start can't, inside the
+    // card, so its lifted ring stays inside the safe area the card fills.
+    val pictureRoom = startRoom(liftedRingReach(width, PICTURE_LIFT)).tvDp
     Row(
         Modifier.padding(start = pictureRoom),
         horizontalArrangement = Arrangement.spacedBy(Tokens.sysSpaceGutter.tvDp),

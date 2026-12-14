@@ -44,6 +44,7 @@ import dev.octave.tv.home.clockTime
 import dev.octave.tv.home.spokenTimeLeft
 import dev.octave.tv.home.timeLeft
 import dev.octave.tv.sharedWords
+import dev.octave.tv.startRoom
 import dev.octave.tv.title.stage.OnFill
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
@@ -119,8 +120,8 @@ internal fun PlayButton(
     val shape = cornerShape(corner)
     Row(
         modifier
-            // Room at the start for the lifted ring, by the measured width: the button stands at the safe area's
-            // edge on the stage, and its lifted shape and whole ring stay inside it.
+            // Room at the start for the lifted ring past the margin, by the measured width: the button stands at the
+            // content's start on the stage, and its lifted shape and whole ring stay inside the safe area.
             .liftRoom()
             .widthIn(min = LEAST_WIDTH.tvDp)
             .heightIn(min = part(HEIGHT))
@@ -154,11 +155,11 @@ internal fun PlayButton(
     }
 }
 
-// Gives the button `liftedRingReach` of room at its start, by its measured width, so its lifted ring clears the
-// safe area's edge it stands on.
+// Gives the button room at its start, by its measured width, for what of its lifted ring's reach the margin before
+// the content's start can't hold, so its lifted ring stays inside the safe area.
 internal fun Modifier.liftRoom(): Modifier = layout { measurable, constraints ->
     val placeable = measurable.measure(constraints)
-    val room = liftedRingReach(placeable.width.toDp(), BUTTON_LIFT).tvDp.roundToPx()
+    val room = startRoom(liftedRingReach(placeable.width.toDp(), BUTTON_LIFT)).tvDp.roundToPx()
     layout(placeable.width + room, placeable.height) { placeable.place(room, 0) }
 }
 
