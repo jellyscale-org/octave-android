@@ -74,6 +74,12 @@ sealed interface PlaybackState {
     /** Load [playback] into the player, paused when [startPaused]. A new one replaces the one before it. */
     data class Playing(val playback: StartedPlayback, val startPaused: Boolean) : PlaybackState
 
+    /**
+     * The server ended the playback while the film played, and Play is asked again from where the viewer is. The
+     * player plays on what it has until a new [Playing] replaces it; which track plays is not known meanwhile.
+     */
+    data object Restarting : PlaybackState
+
     /** The server can't send the audio track picked now. What plays goes on, with the server's own choice. */
     data class AudioRefused(val trackId: String) : PlaybackState
 

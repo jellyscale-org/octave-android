@@ -272,7 +272,7 @@ class PlaybackSession(
         val old = current
         current = null
         if (old != null) calls.delete(endPath(old.id))
-        if (!playing) show(PlaybackState.Starting)
+        if (!playing) show(PlaybackState.Starting) else tell(PlaybackState.Restarting)
         begin(positionMs, paused)
     }
 
@@ -289,8 +289,11 @@ class PlaybackSession(
     }
 
     // What plays is left as it is.
-    private fun refusePick(trackId: String) {
-        if (!stopped) onState(PlaybackState.AudioRefused(trackId))
+    private fun refusePick(trackId: String) = tell(PlaybackState.AudioRefused(trackId))
+
+    // Says what happens without changing what plays.
+    private fun tell(state: PlaybackState) {
+        if (!stopped) onState(state)
     }
 
     private fun show(state: PlaybackState) {

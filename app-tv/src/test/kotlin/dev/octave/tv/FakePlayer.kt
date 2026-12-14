@@ -17,17 +17,20 @@ import dev.octave.player.VideoPlayer
 // The test film's length and tracks, as the Player library reports them.
 internal const val FILM_MS = 90_000L
 
-private val AUDIO = listOf(audio("1", "en", selected = true), audio("2", "fr"))
+// Each sound track carries its number in the file, as Media3 reports it.
+private val AUDIO = listOf(audio("1", "en", selected = true, fileId = "1"), audio("2", "fr", fileId = "2"))
 private val SUBTITLES = listOf(subtitles("3", "en"), subtitles("4", "fr"), subtitles("5", "en", forced = true))
 
 // A player that plays at once and moves only when told to, standing for the Player library behind its interface.
 // `settlesLater` has play and pause reach its state on the main thread's next turn, as the Player library's do.
 // `firstFrameLater` has it wait for the film after a load, until `showFirstFrame`. `settlesWhenTold` keeps play and
 // pause from its state until `settle`.
+// `audio` is the sound the file offers, as the Player library lists it.
 internal class FakePlayer(
     private val settlesLater: Boolean = false,
     private val firstFrameLater: Boolean = false,
     private val settlesWhenTold: Boolean = false,
+    private val audio: List<AudioTrack> = AUDIO,
 ) : VideoPlayer {
     override var state = PlayerState()
         private set
@@ -99,7 +102,7 @@ internal class FakePlayer(
                 firstFrameShown = !firstFrameLater,
                 durationMs = FILM_MS,
                 pictureAspectRatio = 16f / 9,
-                audioTracks = AUDIO,
+                audioTracks = audio,
                 subtitleTracks = SUBTITLES,
             ),
         )
@@ -140,7 +143,13 @@ internal class FakePlayer(
     }
 }
 
-private fun audio(id: String, language: String, selected: Boolean = false) = AudioTrack(
+internal fun audio(
+    id: String,
+    language: String,
+    selected: Boolean = false,
+    fileId: String? = null,
+    supported: Boolean = true,
+) = AudioTrack(
     id = id,
     language = language,
     name = null,
@@ -149,7 +158,8 @@ private fun audio(id: String, language: String, selected: Boolean = false) = Aud
     audioDescription = false,
     commentary = false,
     selected = selected,
-    supported = true,
+    supported = supported,
+    fileId = fileId,
 )
 
 private fun subtitles(id: String, language: String, forced: Boolean = false) = SubtitleTrack(

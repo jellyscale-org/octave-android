@@ -285,9 +285,11 @@ class PlaybackSessionTest {
         val again = server.startRequests[1]
         assertEquals(42_500, again.getValue("startMs").jsonPrimitive.int)
         assertEquals("7d2a4f10-5c3e-4b9a-8f61-0e2d3c4b5a69", again.getValue("versionId").jsonPrimitive.content)
-        // Nothing is said: the viewer sees only the film carry on from the new link.
-        assertEquals(2, states.size)
-        assertEquals(42_500L, playing(1).playback.playerStartMs)
+        // No refusal is shown: the viewer sees only the film carry on from the new link. The restart is told, as no track
+        // is known to play until the new playback comes.
+        assertEquals(PlaybackState.Restarting, states[1])
+        assertEquals(3, states.size)
+        assertEquals(42_500L, playing(2).playback.playerStartMs)
         passSeconds(session, 10) { PlayerPoint(52_500, paused = false) }
         assertEquals("/api/v1/playbacks/p2/reports", server.reportCalls.last().path)
     }
@@ -338,7 +340,8 @@ class PlaybackSessionTest {
         passSeconds(session, 200) { PlayerPoint(1_000, paused = false) }
 
         assertEquals(6, server.startRequests.size)
-        assertTrue(states.all { it is PlaybackState.Playing })
+        // Only plays and restarts: nothing fails.
+        assertTrue(states.all { it is PlaybackState.Playing || it == PlaybackState.Restarting })
     }
 
     // The viewer's pick plays in a playback of its own, from where they are; the one before it ends.
@@ -389,6 +392,24 @@ class PlaybackSessionTest {
         assertEquals(PlaybackState.AudioRefused("french"), states[states.lastIndex - 1])
         assertTrue(states.last() is PlaybackState.Playing)
         assertEquals(listOf("p1", "p2"), server.ended)
+    }
+
+    // A pick whose Play fails for any other reason ends the film as a failed Play does, and Try again asks for the
+    // same track.
+    @Test
+    fun aPickWhosePlayFailsIsAskedForAgainByTryAgain() {
+        server.startAnswer = { count, request ->
+            if (count == 1) ServerAnswer.NoAnswer else FakeServer.started(count, request)
+        }
+        val session = session()
+        session.start()
+        session.chooseAudio("french", PlayerPoint(30_000, paused = false))
+        assertEquals(PlaybackState.Failed, states.last())
+        assertEquals(listOf("p1"), server.ended)
+
+        session.retry(paused = false)
+        assertEquals("french", server.startRequests.last().getValue("audioTrackId").jsonPrimitive.content)
+        assertTrue(states.last() is PlaybackState.Playing)
     }
 
     // A pick is of a track of one version: when Try again lets the server choose the version, it asks for no track.
@@ -768,7 +789,8 @@ class PlaybackSessionTest {
 
         assertEquals(listOf("p1"), server.ended)
         assertEquals(20_000, server.startRequests[1].getValue("startMs").jsonPrimitive.int)
-        assertEquals(2, states.size)
+        assertEquals(listOf(PlaybackState.Restarting), states.filterNot { it is PlaybackState.Playing })
+        assertEquals(3, states.size)
     }
 
     @Test
