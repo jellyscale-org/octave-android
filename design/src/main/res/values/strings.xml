@@ -489,7 +489,6 @@
   <string name="player_next_up">Next: {episode}</string>
   <string name="player_still_watching_title">Still watching?</string>
   <string name="player_still_watching_body">Three episodes played in a row without a press, so Octave stopped here. Your place is kept.</string>
-  <string name="player_tracks_hint_tv">Select applies a choice and closes. Right reaches Audio.</string>
   <string name="player_caption_settings">Subtitles look the way this device’s caption settings say.</string>
   <string name="player_speed_surround_warning">At other speeds your sound system loses Dolby Atmos and DTS.</string>
   <string name="player_subtitle_size_and_style">Subtitle size and style</string>
@@ -523,6 +522,17 @@
   <string name="tracks_channel_count">{count} channels</string>
   <string name="tracks_undetermined">Undetermined language</string>
   <string name="tracks_numbered">{name} ({number})</string>
+  <string name="tracks_with_format">{name}, {format}</string>
+  <string name="tracks_format_with_channels">{format} {channels}</string>
+  <string name="tracks_format_ac3">Dolby Digital</string>
+  <string name="tracks_format_eac3">Dolby Digital Plus</string>
+  <string name="tracks_format_truehd">Dolby TrueHD</string>
+  <string name="tracks_format_dts">DTS</string>
+  <string name="tracks_format_aac">AAC</string>
+  <string name="tracks_unavailable">This track isn’t available right now.</string>
+  <string name="tracks_converted_from_to">Converted by the server from {from} to {to}.</string>
+  <string name="tracks_converted_fewer_channels">Converted by the server, with fewer channels.</string>
+  <string name="tracks_converted_to_play">Converted by the server so this device can play it.</string>
   <string name="title_not_ready">Not ready to play yet.</string>
   <string name="title_kind_film">Film</string>
   <string name="title_kind_show">Show</string>

@@ -50,9 +50,6 @@ import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 
 private val SHEET_PADDING = 56.tvDp
-
-// From the hint's baseline to the sheet's foot.
-private val SHEET_FOOT = Tokens.sysSpaceXl.tvDp
 private val COLUMN_GAP = 48.tvDp
 private val COLUMN_WIDTH = 560.tvDp
 private val LARGE_COLUMN_WIDTH = 760.tvDp
@@ -83,7 +80,7 @@ internal fun BoxScope.TracksOverlay(controls: PlayerControls) {
                 .padding(vertical = Tokens.sysSpaceInsetY.tvDp, horizontal = Tokens.sysSpaceInsetX.tvDp)
                 .background(colors.sheetFill, cornerShape(OctaveCorners.large))
                 .verticalScroll(rememberScrollState())
-                .padding(start = SHEET_PADDING, top = SHEET_PADDING, end = SHEET_PADDING, bottom = SHEET_FOOT),
+                .padding(SHEET_PADDING),
         ) {
             OctaveText(
                 sharedWords(SharedR.string.heading_subtitles_and_audio),
@@ -95,12 +92,6 @@ internal fun BoxScope.TracksOverlay(controls: PlayerControls) {
                 TrackColumn(controls, TrackColumn.Subtitles, sharedWords(SharedR.string.heading_subtitles))
                 TrackColumn(controls, TrackColumn.Audio, sharedWords(SharedR.string.heading_audio))
             }
-            OctaveText(
-                sharedWords(SharedR.string.player_tracks_hint_tv),
-                OctaveType.meta,
-                Modifier.capLineBelow(Tokens.sysSpaceL.tvDp, OctaveType.meta),
-                color = colors.textSecondary,
-            )
         }
     }
 }
@@ -126,16 +117,22 @@ private fun TrackColumn(controls: PlayerControls, column: TrackColumn, heading: 
 
 // A track's name and, on the one in use, the rose check. Focus is the ring, never a fill. Every row keeps room for
 // the check, and below large text for two lines of name, cut after two, so the rows keep one pitch and nothing moves
-// as focus or the choice moves. At large text a name is never cut: its row grows to hold it.
+// as focus or the choice moves. At large text a name is never cut: its row grows to hold it. A note shows under the
+// name, in secondary text, and is read with it; its row grows to hold it.
 @Composable
 private fun TrackRowItem(controls: PlayerControls, column: TrackColumn, index: Int, row: TrackRow) {
     var focused by remember { mutableStateOf(false) }
     val colors = OctaveColors
     val name = trackName(row)
+    val note = (row as? TrackRow.ServerAudio)?.note?.let { audioNoteWords(it) }
     val label = OctaveType.label
     val large = isLargeText()
     val twoLines = with(LocalDensity.current) { (label.fontSize * label.lineHeight.value * NAME_LINES).toDp() }
-    val height = if (large) Modifier.heightIn(min = controlSize()) else Modifier.height(max(controlSize(), twoLines))
+    val height = when {
+        large -> Modifier.heightIn(min = controlSize())
+        note != null -> Modifier.heightIn(min = max(controlSize(), twoLines))
+        else -> Modifier.height(max(controlSize(), twoLines))
+    }
     val check = Tokens.sysSizeIcon.tvDp
     Row(
         Modifier
@@ -148,7 +145,7 @@ private fun TrackRowItem(controls: PlayerControls, column: TrackColumn, index: I
                 if (it.isFocused) controls.focusedRow(column, index)
             }
             .semantics {
-                contentDescription = name
+                contentDescription = listOfNotNull(name, note).joinToString(" ")
                 selected = row.inUse
             }
             .clickable(interactionSource = null, indication = null, role = Role.RadioButton) { controls.choose(row) }
@@ -157,7 +154,10 @@ private fun TrackRowItem(controls: PlayerControls, column: TrackColumn, index: I
         horizontalArrangement = Arrangement.spacedBy(CHECK_GAP),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        OctaveText(name, label, Modifier.weight(1f), maxLines = if (large) Int.MAX_VALUE else NAME_LINES)
+        Column(Modifier.weight(1f)) {
+            OctaveText(name, label, maxLines = if (large) Int.MAX_VALUE else NAME_LINES)
+            note?.let { OctaveText(it, OctaveType.meta, color = colors.textSecondary) }
+        }
         Box(Modifier.size(check)) {
             if (row.inUse) Icon(SharedR.drawable.ic_check, check, colors.accentMark)
         }

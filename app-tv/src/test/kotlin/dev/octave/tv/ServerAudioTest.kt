@@ -1,0 +1,272 @@
+package dev.octave.tv
+
+import android.view.KeyEvent.KEYCODE_BACK
+import android.view.KeyEvent.KEYCODE_DPAD_CENTER
+import android.view.KeyEvent.KEYCODE_DPAD_DOWN
+import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.isSelected
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.test.core.app.ApplicationProvider
+import dev.octave.contract.DeviceStatement
+import dev.octave.playback.Clock
+import dev.octave.tv.player.Players
+import dev.octave.tv.player.ServerPlaying
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+private const val FILM_ID = "5eb97db7-0e14-4f7e-a883-38f7173f875f"
+private const val ENGLISH = "sound.0"
+private const val FRENCH = "sound.1"
+private const val DESCRIBED = "sound.2"
+
+private const val ENGLISH_ROW = "English 7.1, Dolby TrueHD"
+private const val FRENCH_ROW = "French 5.1, DTS"
+private const val UNAVAILABLE = "This track isn’t available right now."
+
+private const val TRACK_UNAVAILABLE = """{"action":"choose-another","reason":"track-unavailable","service":"jellyscale"}"""
+
+// The Quiet Coast with three sound tracks: English 7.1 TrueHD (the default), French 5.1 DTS and English audio
+// description in AAC stereo.
+private val TITLE = """{"id":"$FILM_ID","kind":"film","label":null,"name":"The Quiet Coast","poster":null,"ready":true,""" +
+    """"versions":[{"chapters":null,"id":"7d2a4f10-5c3e-4b9a-8f61-0e2d3c4b5a69","lengthMs":5712000,""" +
+    """"picture":{"codec":"hevc","hdr":"sdr","height":1080,"width":1920},"state":"ready","tracks":[""" +
+    listOf(sound(ENGLISH, "eng", 8, "truehd", default = true), sound(FRENCH, "fre", 6, "dts"), described()).joinToString(",") +
+    """]}],"widePicture":null,"year":1961}"""
+
+private fun sound(id: String, language: String, channels: Int, codec: String, default: Boolean = false) =
+    """{"audioDescription":false,"beside":false,"channels":$channels,"codec":"$codec","commentary":false,""" +
+        """"default":$default,"forced":false,"hearingImpaired":false,"id":"$id","image":false,"kind":"audio",""" +
+        """"language":"$language","text":false,"title":null}"""
+
+private fun described() = sound(DESCRIBED, "eng", 2, "aac").replace(""""audioDescription":false""", """"audioDescription":true""")
+
+private fun inFile(id: String, order: Int) = """{"delivery":"in-file","fileOrder":$order,"reason":null,"trackId":"$id"}"""
+
+private fun inStream(id: String) = """{"delivery":"in-stream","fileOrder":null,"reason":null,"trackId":"$id"}"""
+
+private fun unavailable(id: String, reason: String) = """{"delivery":"unavailable","fileOrder":null,"reason":"$reason","trackId":"$id"}"""
+
+// The file as the TV takes it: the default track and French in the file, which the player plays itself; the audio
+// description in a sound the TV can't play.
+private val FILE = PlayedSound("file", "[${inFile(ENGLISH, 0)},${inFile(FRENCH, 1)},${unavailable(DESCRIBED, "player-cannot-play")}]")
+
+// The default track converted to Dolby Digital Plus 5.1 in a stream, the server's own choice.
+private val ENGLISH_CONVERTED = PlayedSound(
+    "hls",
+    "[${inStream(ENGLISH)},${unavailable(FRENCH, "not-yet")},${unavailable(DESCRIBED, "not-yet")}]",
+    """{"sent":"converted","codec":"eac3","channels":6,"filmCodec":"truehd","filmChannels":8}""",
+)
+
+// The audio description converted to Dolby Digital Plus 5.1 in a stream.
+private val DESCRIBED_CONVERTED = PlayedSound(
+    "hls",
+    "[${unavailable(ENGLISH, "not-yet")},${unavailable(FRENCH, "not-yet")},${inStream(DESCRIBED)}]",
+    """{"sent":"converted","codec":"eac3","channels":6,"filmCodec":"aac","filmChannels":2}""",
+)
+
+// Choosing the sound for one play, from the player's Subtitles and audio, on a server whose Play takes an exact track.
+// The Player library stands behind its interface, with the English and French sounds of the file.
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = TV_1080P, application = ServerPlaybackApp::class)
+class ServerAudioTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<MainActivity>()
+
+    private val app get() = ApplicationProvider.getApplicationContext<ServerPlaybackApp>()
+    private val jellyscale get() = app.jellyscale
+    private val players = mutableListOf<FakePlayer>()
+    private val player get() = players.last()
+    private val now = AtomicLong(1_000_000)
+    private val madeBefore = Players.make
+    private val clockBefore = ServerPlaying.clock
+    private val deviceBefore = ServerPlaying.device
+
+    @Before
+    fun open() {
+        Players.make = { _, _ -> FakePlayer().also { players += it } }
+        ServerPlaying.clock = Clock { now.get() }
+        ServerPlaying.device = { DeviceStatement(delivery = listOf("file", "hls")) }
+        jellyscale.takesAudioPick = true
+        jellyscale.title = TITLE
+        jellyscale.sound = { FILE }
+        app.signInToServer()
+        compose.openAsTheAccount()
+        compose.waitForCard("The Quiet Coast")
+    }
+
+    @After
+    fun restore() {
+        Players.make = madeBefore
+        ServerPlaying.clock = clockBefore
+        ServerPlaying.device = deviceBefore
+        app.server.close()
+    }
+
+    // With hls the stream's one track is the one playing, and the server's conversion is said under it.
+    @Test
+    fun theStreamsTrackIsCheckedWithHowTheServerConvertedIt() {
+        jellyscale.sound = { ENGLISH_CONVERTED }
+        playTheFilm()
+        openAudio()
+
+        val english = "$ENGLISH_ROW Converted by the server from Dolby TrueHD 7.1 to Dolby Digital Plus 5.1."
+        assertEquals(listOf(english), checkedAudio())
+        assertEquals(english, compose.focusedName())
+        // No pick until the viewer makes one: the server chose.
+        assertNull(jellyscale.plays.single().audioTrackId)
+    }
+
+    // With a file the player's own track is the one playing. The French one is in the file: the player switches to
+    // it at once, with no new Play and the panel still open.
+    @Test
+    fun aTrackInTheFileIsCheckedFromThePlayerAndSwitchedToThere() {
+        playTheFilm()
+        openAudio()
+        assertEquals(listOf(ENGLISH_ROW), checkedAudio())
+        assertEquals(ENGLISH_ROW, compose.focusedName())
+
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+
+        assertEquals(listOf("2"), player.audioChoices)
+        assertEquals(FRENCH_ROW, compose.focusedName())
+        assertEquals(listOf(FRENCH_ROW), checkedAudio())
+        sent()
+        assertEquals(1, jellyscale.plays.size)
+    }
+
+    // The pick holds for this visit: when the server ends the playback, the next Play asks for it, and the new player
+    // switches to it in the file.
+    @Test
+    fun aPlaybackTheServerEndedPlaysAgainWithThePick() {
+        playTheFilm()
+        openAudio()
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        sent()
+        jellyscale.report = { answer(410, PLAYBACK_ENDED) }
+
+        moveOn(10_000)
+        compose.waitUntil(TIMEOUT) { players.size == 2 }
+        compose.waitForIdle()
+
+        assertEquals(FRENCH, jellyscale.plays.last().audioTrackId)
+        assertEquals(listOf("2"), player.audioChoices)
+    }
+
+    // A track the TV can't play plays in a new playback the server converts, from where the film is. The panel stays
+    // open on it, now checked, with how the server converted it.
+    @Test
+    fun aPickTheTvCantPlayPlaysConvertedInANewPlayback() {
+        jellyscale.sound = { asked -> if (asked.audioTrackId == DESCRIBED) DESCRIBED_CONVERTED else FILE }
+        playTheFilm()
+        openAudio()
+        repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { players.size == 2 }
+        compose.waitForIdle()
+
+        val pick = jellyscale.plays.last()
+        assertEquals(DESCRIBED, pick.audioTrackId)
+        assertEquals(SERVER_PLACE_MS, pick.json.getLong("startMs"))
+        assertEquals("$PLAYBACKS/${jellyscale.playbackId(1)}", jellyscale.ends.single().path)
+        assertEquals(app.origin + jellyscale.linkPath(2, "hls"), player.media?.link)
+        val described = "English, audio description, AAC Converted by the server from AAC stereo to Dolby Digital Plus 5.1."
+        assertEquals(described, compose.focusedName())
+        assertEquals(listOf(described), checkedAudio())
+    }
+
+    // The server can't send the pick now: the film plays on as it was, and the picked row says so.
+    @Test
+    fun aRefusedPickKeepsTheTrackThatPlaysAndSaysSo() {
+        jellyscale.play = { asked -> asked.audioTrackId?.let { answer(422, TRACK_UNAVAILABLE) } }
+        playTheFilm()
+        openAudio()
+        repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { jellyscale.plays.size == 2 }
+        sent()
+        compose.waitForIdle()
+
+        assertEquals("English, audio description, AAC $UNAVAILABLE", compose.focusedName())
+        assertEquals(listOf(ENGLISH_ROW), checkedAudio())
+        assertEquals(1, players.size)
+        assertFalse(player.released)
+        assertTrue(jellyscale.ends.isEmpty())
+    }
+
+    // A pick is for this play only: the next Play asks for none.
+    @Test
+    fun theNextPlayAsksForNoPick() {
+        playTheFilm()
+        openAudio()
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        sent()
+
+        // Back closes the panel, hides the band and leaves.
+        repeat(3) { compose.press(KEYCODE_BACK) }
+        compose.waitForPagePlay()
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { jellyscale.plays.size == 2 }
+
+        assertNull(jellyscale.plays.last().audioTrackId)
+    }
+
+    private fun playTheFilm() {
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitForPagePlay()
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { players.isNotEmpty() && player.media != null }
+        compose.waitForIdle()
+        sent()
+    }
+
+    // Down shows the band on Subtitles and audio, Select opens it on Subtitles, Right reaches Audio. The title's
+    // tracks are asked beside Play, so the column waits for them.
+    private fun openAudio() {
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) {
+            compose.onAllNodes(hasContentDescription(FRENCH_ROW, substring = true)).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.press(KEYCODE_DPAD_RIGHT)
+    }
+
+    // The rows of Audio checked as playing, by what a screen reader says of them.
+    private fun checkedAudio(): List<String> = compose.onAllNodes(isSelected()).fetchSemanticsNodes()
+        .mapNotNull { it.config.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull() }
+        .filter { it.startsWith("English") || it.startsWith("French") }
+
+    private fun moveOn(ms: Long) {
+        player.position += ms
+        now.addAndGet(ms)
+        compose.mainClock.advanceTimeBy(1_100)
+        compose.waitForIdle()
+        sent()
+    }
+
+    // Everything handed to the reporting thread has been sent.
+    private fun sent() {
+        val done = CountDownLatch(1)
+        ServerPlaying.reports.execute { done.countDown() }
+        assertTrue(done.await(TIMEOUT, TimeUnit.MILLISECONDS))
+    }
+}

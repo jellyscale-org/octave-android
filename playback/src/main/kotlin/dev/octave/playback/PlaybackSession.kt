@@ -25,6 +25,7 @@ private const val quickRestartLimit = 2
 private const val steadyMs = 30_000L
 
 private const val invalidRequest = "invalid-request"
+private const val trackUnavailable = "track-unavailable"
 
 /**
  * One viewing from Play to stop: Play, reports while it plays and while paused, Play again from the viewer's place
@@ -63,6 +64,10 @@ class PlaybackSession(
     // After a refusal saying what the app holds is out of date, Try again lets the server choose the version.
     private var outOfDate = false
 
+    // The viewer's audio track, for this viewing only: every Play from it asks for it, restarts included. The first
+    // Play asks for none, so the server chooses.
+    private var pick: String? = null
+
     /** Asks Play once. */
     fun start() {
         synchronized(lock) {
@@ -99,9 +104,39 @@ class PlaybackSession(
             // Before Play is asked there is nothing to try again, and start would ask it a second time.
             if (stopped || !begun) return
             quickRestarts = 0
-            if (outOfDate) versionId = null
+            // Tracks belong to a version, so the pick goes with it.
+            if (outOfDate) {
+                versionId = null
+                pick = null
+            }
             restart(paused)
         }
+    }
+
+    /**
+     * The viewer picked the audio track [trackId]: it plays from where the viewer is, in a playback of its own. The
+     * one playing goes on until the server answers, and plays on if the server can't send the track now, which
+     * [PlaybackState.AudioRefused] says.
+     */
+    fun chooseAudio(trackId: String, point: PlayerPoint) {
+        synchronized(lock) {
+            val playback = current ?: return
+            if (stopped || fromElsewhere(playback, point.link)) return
+            note(playback, point)
+            val answer = ask(positionMs, trackId)
+            if (stopped) return endOrphan(answer)
+            if (unavailable(answer)) return refusePick(trackId)
+            // Any other answer replaces the playback; a refusal keeps the pick for Try again.
+            pick = trackId
+            current = null
+            calls.delete(endPath(playback.id))
+            answered(answer, point.paused)
+        }
+    }
+
+    /** The viewer switched to the audio track [trackId] inside the file playing: later Plays of this viewing ask for it. */
+    fun keepAudio(trackId: String) {
+        synchronized(lock) { pick = trackId }
     }
 
     /** The player stopped with an error: the server says whether the playback lives, and it plays again if it ended. */
@@ -147,14 +182,30 @@ class PlaybackSession(
 
     private fun begin(fromMs: Long?, paused: Boolean) {
         if (stopped) return
+        val asked = pick
+        val answer = ask(fromMs, asked)
+        if (stopped) return endOrphan(answer)
+        // The pick can't be sent now: the film plays again with the server's own choice, and the picked track says so.
+        if (asked != null && unavailable(answer)) {
+            pick = null
+            refusePick(asked)
+            return begin(fromMs, paused)
+        }
+        answered(answer, paused)
+    }
+
+    private fun ask(fromMs: Long?, audioTrackId: String?): StartAnswer {
         val request = PlayRequest(
+            audioTrackId = audioTrackId,
             device = device(),
             startMs = fromMs?.let(::contractMs),
             titleId = target.titleId,
             versionId = versionId,
         )
-        val answer = startAnswerOf(calls.post(startPath, Json.encodeToString(PlayRequest.serializer(), request)))
-        if (stopped) return endOrphan(answer)
+        return startAnswerOf(calls.post(startPath, Json.encodeToString(PlayRequest.serializer(), request)))
+    }
+
+    private fun answered(answer: StartAnswer, paused: Boolean) {
         when (answer) {
             is StartAnswer.Started -> play(answer.playback, paused)
             is StartAnswer.Refused -> show(PlaybackState.Refused(answer.reason, answer.action))
@@ -237,6 +288,11 @@ class PlaybackSession(
         return link != mediaLinkOf(playback.link, server)?.url
     }
 
+    // What plays is left as it is.
+    private fun refusePick(trackId: String) {
+        if (!stopped) onState(PlaybackState.AudioRefused(trackId))
+    }
+
     private fun show(state: PlaybackState) {
         // A report already on its way when the viewer left may still answer.
         if (stopped) return
@@ -245,6 +301,9 @@ class PlaybackSession(
         onState(state)
     }
 }
+
+private fun unavailable(answer: StartAnswer): Boolean =
+    answer is StartAnswer.Refused && answer.reason == trackUnavailable
 
 // The refusal that stops the film, if the answer is one. A report the server couldn't read changes nothing the viewer
 // sees, and one it may take later is sent again when due.

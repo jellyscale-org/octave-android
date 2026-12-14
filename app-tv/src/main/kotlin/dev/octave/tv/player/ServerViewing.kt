@@ -84,6 +84,10 @@ internal class ServerViewing(source: PlaySource.Server, startMs: Long?, device: 
 
     fun retry(paused: Boolean) = send { it.retry(paused) }
 
+    fun chooseAudio(trackId: String, point: PlayerPoint) = send { it.chooseAudio(trackId, point) }
+
+    fun keepAudio(trackId: String) = send { it.keepAudio(trackId) }
+
     // The point names its link, so the session drops a failure of a playback it has since replaced.
     fun playerFailed(point: PlayerPoint) = send { it.playerFailed(point) }
 
