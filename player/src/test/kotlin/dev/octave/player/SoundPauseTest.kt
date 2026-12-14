@@ -83,6 +83,20 @@ class SoundPauseTest {
         assertFalse(player.state.playWhenReady)
     }
 
+    // Paused by the viewer, who may have hidden the band, the film is theirs to play again: losing the sound changes
+    // nothing they see.
+    @Test
+    fun losingTheSoundWhilePausedLeavesTheViewersPause() {
+        play()
+        player.pause()
+        waitUntil(player) { !player.state.playWhenReady }
+
+        loseFocus()
+        waitUntil(player) { lossesLogged() == 1 }
+
+        assertFalse(player.state.pausedForSound)
+    }
+
     @Test
     fun aViewersPauseIsNotAPauseForTheSound() {
         play()
