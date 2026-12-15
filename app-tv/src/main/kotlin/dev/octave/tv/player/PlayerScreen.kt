@@ -178,7 +178,9 @@ internal fun PlayerScreen(
                     controls.tryAgain()
                     feed.tryAgain()
                 },
-                onBack = { onBackToTitle(request) },
+                onBack = {
+                    if (why is Unplayable.TooSlow) onBackToTitle(request) else leave()
+                },
                 onChooseAnotherVersion = { choice -> onChooseAnotherVersion(request, choice) },
             )
         }
