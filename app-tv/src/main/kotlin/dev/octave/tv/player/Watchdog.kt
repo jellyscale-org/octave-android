@@ -1,0 +1,79 @@
+package dev.octave.tv.player
+
+import dev.octave.player.LoadTrouble
+import dev.octave.player.PlayerPhase
+import dev.octave.player.PlayerState
+
+// The engineering bounds Octave's web player holds, and the same rule: a start gets this long for its first frame,
+// and a wait mid-film this long without the film moving.
+internal const val STALL_BOUND_MS = 15_000L
+
+// Mid-film, while the player is still fetching what the film waits for, waiting to ask again included, so its own
+// retries can bring it.
+internal const val FETCHING_BOUND_MS = 60_000L
+
+// How often the watchdog looks. Its clock is its own looks: it never counts time it was not looking, as while Octave
+// is put away, and a late look only makes it later, never early.
+internal const val WATCH_EVERY_MS = 1_000L
+
+// What the watchdog sees at a look. `player` is the one open, none while a playback is being asked for.
+// `pausedStart` is a start that waits paused, as one brought back after Octave was put away.
+internal class Sight(
+    val player: PlayerState?,
+    val positionMs: Long?,
+    val paused: Boolean,
+    val pausedStart: Boolean,
+)
+
+// Why the film stopped waiting: whether it had shown a picture since the viewer pressed Play or Try again, and what
+// the player last saw go wrong.
+internal class GaveUp(val started: Boolean, val trouble: LoadTrouble?)
+
+// Watches one attempt to play, from Play or Try again: a wait that lasts past its bound gives up, once. Any movement
+// of the film ends a wait, so waits that come again and again never add up; each is timed on its own.
+internal class Watchdog {
+    private var waitedMs = 0L
+    private var lastPositionMs: Long? = null
+    private var started = false
+    private var gaveUp = false
+
+    // The film had to stop looking for a while, as while Octave was put away: the wait starts again.
+    fun rest() {
+        waitedMs = 0L
+        lastPositionMs = null
+    }
+
+    // One look, WATCH_EVERY_MS after the last. Answers why it gives up, only the once it does.
+    fun look(sight: Sight): GaveUp? {
+        if (gaveUp) return null
+        if (sight.player?.firstFrameShown == true) started = true
+        val position = sight.positionMs
+        val moved = position != null && lastPositionMs != null && position != lastPositionMs
+        if (position != null) lastPositionMs = position
+        if (!waits(sight) || moved) {
+            waitedMs = 0L
+            return null
+        }
+        waitedMs += WATCH_EVERY_MS
+        if (waitedMs < boundMs(sight)) return null
+        gaveUp = true
+        return GaveUp(started, sight.player?.loadTrouble)
+    }
+
+    // Before its first picture, a start that is meant to play: paused then is the film held for its opening.
+    private fun starting(sight: Sight) = !started && !sight.pausedStart
+
+    // Waiting for the film: no player yet, or one still loading it. Paused by the viewer, it waits on them, not on the
+    // film; ready, ended or failed, it isn't waiting for anything.
+    private fun waits(sight: Sight): Boolean {
+        val phase = sight.player?.phase
+        val loading = phase == null || phase == PlayerPhase.IDLE || phase == PlayerPhase.BUFFERING
+        return loading && (starting(sight) || !sight.paused)
+    }
+
+    private fun boundMs(sight: Sight): Long {
+        val fetching = sight.player?.loading == true
+        if (!starting(sight) && fetching) return FETCHING_BOUND_MS
+        return STALL_BOUND_MS
+    }
+}

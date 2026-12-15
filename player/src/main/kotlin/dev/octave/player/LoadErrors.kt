@@ -5,9 +5,11 @@ import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.StuckPlayerException
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSourceException
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
+import java.io.IOException
 import java.text.ParseException
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -36,11 +38,36 @@ private const val LONGEST_RETRY_AFTER_MS = 60_000L
 // longer than a minute is not the server's to trust: Media3's own delay applies instead.
 @OptIn(UnstableApi::class)
 private fun retryAfterMs(refused: HttpDataSource.InvalidResponseCodeException): Long? {
-    val value = refused.headerFields.entries
-        .firstOrNull { it.key.equals("Retry-After", ignoreCase = true) }
-        ?.value?.firstOrNull()?.trim() ?: return null
+    val value = retryAfter(refused) ?: return null
     val delayMs = if (value.isNotEmpty() && value.all { it in '0'..'9' }) secondsToMs(value) else untilDateMs(value)
     return delayMs?.takeIf { it <= LONGEST_RETRY_AFTER_MS }
+}
+
+@OptIn(UnstableApi::class)
+private fun retryAfter(refused: HttpDataSource.InvalidResponseCodeException): String? = refused.headerFields.entries
+    .firstOrNull { it.key.equals("Retry-After", ignoreCase = true) }
+    ?.value?.firstOrNull()?.trim()
+
+private const val UNAVAILABLE = 503
+
+// The connection failed or timed out: the server never answered.
+private val NO_ANSWER_CODES = setOf(
+    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
+)
+
+/**
+ * What a failed load shows, and only what it says outright: the contract answers a segment still being made with
+ * unavailable and Retry-After, and an error with no answer is a connection that failed. Anything else says nothing.
+ */
+@OptIn(UnstableApi::class)
+internal fun troubleOf(error: IOException): LoadTrouble? {
+    if (error is HttpDataSource.InvalidResponseCodeException) {
+        if (error.responseCode == UNAVAILABLE && retryAfter(error) != null) return LoadTrouble.NOT_READY
+        return null
+    }
+    if (error is DataSourceException && error.reason in NO_ANSWER_CODES) return LoadTrouble.NO_ANSWER
+    return null
 }
 
 // None for a count of seconds too long to wait for, however many digits it has.

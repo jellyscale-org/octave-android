@@ -12,7 +12,6 @@ import dev.octave.player.PlayerState
 import dev.octave.player.SoundOutput
 import dev.octave.player.SubtitleChoice
 import dev.octave.player.VideoPlayer
-import dev.octave.tv.library.Loaded
 import java.util.Locale
 
 // What shows over the picture.
@@ -36,15 +35,6 @@ internal enum class BandControl { Timeline, SkipBack, PlayPause, SkipForward, Tr
 private val BUTTONS = listOf(BandControl.SkipBack, BandControl.PlayPause, BandControl.SkipForward, BandControl.Tracks)
 
 internal enum class TrackColumn { Subtitles, Audio }
-
-// Why a film can't play.
-internal sealed interface Unplayable {
-    // This device couldn't play it, or the server answered as something else, or not at all.
-    data object OnThisDevice : Unplayable
-
-    // The server refused, with its reason and what the viewer may do.
-    data class Refused(val problem: Loaded.Problem) : Unplayable
-}
 
 // What shows over the picture, where focus is, and how the remote moves it.
 // `player` is the one open now, none while Octave is put away. `skipMs` is the skip step chosen in Settings,
@@ -140,6 +130,10 @@ internal class PlayerControls(
     // Paused, as the player was last asked, or as it says: the one answer the bar and the reports both read.
     val paused: Boolean get() = !(asked ?: state.playWhenReady)
 
+    // The player opened to wait paused, as one brought back after Octave was put away: it waits on the viewer.
+    var pausedStart = false
+        private set
+
     // The film waits paused on its first frame until it opens through the O, and plays then, unless the viewer has
     // played or paused it meanwhile. Until then it is paused, and says so.
     private var holding = false
@@ -225,6 +219,7 @@ internal class PlayerControls(
         asked = null
         wantedAudio = pickedAudio
         state = opened.state
+        pausedStart = returning
         holding = holds && !returning
         if (holding) ask(play = false)
         // A pick that plays in a new playback keeps the panel open on its row, whose track stays listed.

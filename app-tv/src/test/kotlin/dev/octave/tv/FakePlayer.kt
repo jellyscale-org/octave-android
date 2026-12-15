@@ -5,6 +5,7 @@ import android.os.Looper
 import android.view.SurfaceView
 import android.view.ViewGroup
 import dev.octave.player.AudioTrack
+import dev.octave.player.LoadTrouble
 import dev.octave.player.Media
 import dev.octave.player.PlayerFailure
 import dev.octave.player.PlayerPhase
@@ -53,8 +54,10 @@ internal class FakePlayer(
 
     fun end() = publish(state.copy(phase = PlayerPhase.ENDED))
 
-    // Waiting for more of the film, still meant to play.
-    fun buffer() = publish(state.copy(phase = PlayerPhase.BUFFERING))
+    // Waiting for more of the film, still meant to play: `loading` while still fetching it, with what a failed load
+    // showed, if anything.
+    fun buffer(loading: Boolean = false, trouble: LoadTrouble? = null) =
+        publish(state.copy(phase = PlayerPhase.BUFFERING, loading = loading, loadTrouble = trouble))
 
     // The wait is over.
     fun ready() = publish(state.copy(phase = PlayerPhase.READY))

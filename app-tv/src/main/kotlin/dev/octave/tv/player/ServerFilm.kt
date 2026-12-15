@@ -22,6 +22,7 @@ import dev.octave.player.PlayerState
 import dev.octave.session.serverClient
 import dev.octave.tv.library.GENERAL_REASON
 import dev.octave.tv.library.Loaded
+import dev.octave.tv.signin.shownAddress
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
@@ -51,6 +52,11 @@ internal class ServerFeed(
         private set
 
     private val viewing = ServerViewing(source, request.positionMs, device)
+
+    override val address: String? = viewing.server?.let(::shownAddress)
+
+    // The film waited past its bound and stopped: what the server says is not for the screen until Try again.
+    private var halted = false
 
     // Session's client for the server's media links: it sends no credential, reaches only the server's origin and
     // follows no redirect.
@@ -144,13 +150,22 @@ internal class ServerFeed(
     private fun point(paused: Boolean) = PlayerPoint(positionMs(), paused, controls.playerLink)
 
     override fun tryAgain() {
+        halted = false
         drop()
         viewing.retry(paused = false)
+    }
+
+    override fun stopHere() {
+        val last = point(paused = true)
+        halted = true
+        drop()
+        viewing.stopHere(last)
     }
 
     private fun positionMs(): Long? = controls.player?.positionMs() ?: request.positionMs
 
     private fun heard(state: PlaybackState) {
+        if (halted) return
         when (state) {
             PlaybackState.Starting -> drop()
             PlaybackState.Restarting -> {

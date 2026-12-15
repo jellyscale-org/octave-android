@@ -19,11 +19,15 @@ import androidx.media3.common.util.Log
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.exoplayer.source.LoadEventInfo
+import androidx.media3.exoplayer.source.MediaLoadData
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import okhttp3.Authenticator
 import okhttp3.CookieJar
 import okhttp3.OkHttpClient
+import java.io.IOException
 
 /**
  * The Media3 player. Media is read with [client]; whatever it allows, no redirect is followed, no
@@ -97,6 +101,29 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
     // Counts the changes of the sound output, so a viewer of the state can read the output's facts again.
     private var soundOutputChanges = 0
 
+    // What the last failed load showed, until a load completes or the film can play again.
+    private var loadTrouble: LoadTrouble? = null
+
+    // Each load's end, heard for what a failed one showed: the last answer, or its absence, is what the film waits on.
+    private val loads = object : AnalyticsListener {
+        override fun onLoadError(
+            eventTime: AnalyticsListener.EventTime,
+            loadEventInfo: LoadEventInfo,
+            mediaLoadData: MediaLoadData,
+            error: IOException,
+            wasCanceled: Boolean,
+        ) {
+            loadTrouble = troubleOf(error)
+            publish()
+        }
+
+        override fun onLoadCompleted(eventTime: AnalyticsListener.EventTime, loadEventInfo: LoadEventInfo, mediaLoadData: MediaLoadData) {
+            if (loadTrouble == null) return
+            loadTrouble = null
+            publish()
+        }
+    }
+
     override var state = PlayerState()
         private set
 
@@ -123,6 +150,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         player.videoChangeFrameRateStrategy = C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
         player.addListener(this)
         player.addAnalyticsListener(facts)
+        player.addAnalyticsListener(loads)
         screen.listen(::onScreenChanged)
     }
 
@@ -161,6 +189,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
 
     override fun load(media: Media) {
         failure = null
+        loadTrouble = null
         pausedForSound = false
         screenSwitch.begin()
         firstFrameShown = false
@@ -293,6 +322,11 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         applySpeed(reopens = false)
         player.prepare()
         publish()
+    }
+
+    // The film can play again: whatever a load showed before is over.
+    override fun onPlaybackStateChanged(playbackState: Int) {
+        if (playbackState == Player.STATE_READY) loadTrouble = null
     }
 
     override fun onEvents(player: Player, events: Player.Events) {
@@ -515,6 +549,8 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
             switchingTrack = switchPending,
             trackSwitchFailed = switchFailed,
             soundOutputChanges = soundOutputChanges,
+            loading = player.isLoading,
+            loadTrouble = loadTrouble,
         )
         if (next == state) return
         state = next

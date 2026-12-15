@@ -717,6 +717,49 @@ class PlaybackSessionTest {
         assertTrue(server.reportCalls.isEmpty())
     }
 
+    // The player gave up waiting: the server hears the place, paused, and the playback ends; nothing more is reported
+    // or played until Try again, which plays from that place.
+    @Test
+    fun stoppingHereReportsThePlacePausedEndsThePlaybackAndTryAgainPlaysFromThere() {
+        val session = session()
+        session.start()
+        session.halt()
+        session.stopHere(PlayerPoint(20_000, paused = true))
+
+        val last = server.reportBodies.single()
+        assertEquals(20_000, last.getValue("positionMs").jsonPrimitive.int)
+        assertEquals("true", last.getValue("paused").jsonPrimitive.content)
+        assertEquals(listOf("p1"), server.ended)
+        passSeconds(session, 60) { PlayerPoint(20_000, paused = false) }
+        assertEquals(1, server.reportCalls.size)
+        assertEquals(1, states.size)
+
+        session.retry(paused = false)
+        assertEquals(PlaybackState.Starting, states[1])
+        assertEquals(20_000, server.startRequests.last().getValue("startMs").jsonPrimitive.int)
+        assertEquals(20_000L, playing().playback.playerStartMs)
+    }
+
+    // The start gave up before Play was answered: the playback its answer brings is ended and nothing plays behind
+    // the message; Try again asks again.
+    @Test
+    fun stoppingWhilePlayIsAskedEndsThePlaybackItsAnswerBringsAndTryAgainAsksAgain() {
+        val session = session()
+        server.duringStart = { session.halt() }
+        session.start()
+        server.duringStart = {}
+        session.stopHere(PlayerPoint(null, paused = true))
+
+        assertEquals(listOf("p1"), server.ended)
+        assertTrue(states.isEmpty())
+        assertTrue(server.reportCalls.isEmpty())
+
+        session.retry(paused = false)
+        assertEquals(2, server.startRequests.size)
+        assertTrue(states.last() is PlaybackState.Playing)
+        assertEquals(listOf("p1"), server.ended)
+    }
+
     @Test
     fun aLinkOutsideOnePlaybacksFolderAtTheServersAddressIsNeverPlayedAndItsPlaybackEnds() {
         val links = listOf(
