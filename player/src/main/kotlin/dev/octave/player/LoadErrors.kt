@@ -16,20 +16,29 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 
 /**
- * A redirect or a refused link is final: the server is not asked again. A link answered as not ready yet
- * (a segment still being made) is asked again after the server's Retry-After, not at once. Other load
- * errors keep Media3's retries.
+ * A redirect, a request the server refuses as it stands, or a link outside the media's folder is final: the server is
+ * not asked again. A link answered as not ready yet (a segment still being made) is asked again after the server's
+ * Retry-After, not at once. Other load errors keep Media3's retries, with no count that ends them: the player's own
+ * watchdog says when the film has waited too long.
  */
 @OptIn(UnstableApi::class)
-internal object FinalRefusals : DefaultLoadErrorHandlingPolicy() {
+internal object FinalRefusals : DefaultLoadErrorHandlingPolicy(Int.MAX_VALUE) {
     override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+        if (generateSequence<Throwable>(loadErrorInfo.exception) { it.cause }.any { it is OutsideTheFolder }) return C.TIME_UNSET
         val refused = loadErrorInfo.exception as? HttpDataSource.InvalidResponseCodeException
-        if (refused != null && (refused.responseCode in 300..399 || refused.responseCode == 401 || refused.responseCode == 403)) {
-            return C.TIME_UNSET
-        }
+        if (refused != null && isFinal(refused.responseCode)) return C.TIME_UNSET
         if (refused != null) retryAfterMs(refused)?.let { return it }
         return super.getRetryDelayMsFor(loadErrorInfo)
     }
+}
+
+private const val REQUEST_TIMEOUT = 408
+private const val TOO_MANY_REQUESTS = 429
+
+// Asking again won't change a redirect or a refusal, except a request that timed out or came too often.
+private fun isFinal(code: Int): Boolean {
+    if (code == REQUEST_TIMEOUT || code == TOO_MANY_REQUESTS) return false
+    return code in 300..499
 }
 
 // The longest Retry-After waited for. A segment is made in seconds; a longer wait is no answer to wait on.

@@ -25,6 +25,9 @@ internal fun mediaDataSources(client: OkHttpClient, link: Uri): DataSource.Facto
     return OkHttpDataSource.Factory(guarded)
 }
 
+/** A request this guard refused: never asked of the server, and never asked again. */
+internal class OutsideTheFolder : IOException("Refused: outside the media link's folder")
+
 /**
  * The addresses one media link may read: its own origin and folder only. The link's folder is its path up to and
  * including the last slash. Dot segments arrive already resolved, as the client requests them.
@@ -36,7 +39,7 @@ private class FolderGuard(
     private val folder: String,
 ) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): okhttp3.Response {
-        if (!allows(chain.request().url)) throw IOException("Refused: outside the media link's folder")
+        if (!allows(chain.request().url)) throw OutsideTheFolder()
         return chain.proceed(chain.request())
     }
 

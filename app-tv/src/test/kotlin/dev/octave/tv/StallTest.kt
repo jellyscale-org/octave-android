@@ -161,6 +161,23 @@ class StallTest {
         assertEquals(1, jellyscale.ends.size)
     }
 
+    // Mid-film, a server still making the next part keeps the player asking: only the O until the fetching bound,
+    // then the film keeps stopping because the server is still getting it ready.
+    @Test
+    fun aServerStillMakingThePartMidFilmSaysSoPastTheFetchingBound() {
+        playTheFilm()
+        watch(WATCHED_MS)
+        compose.runOnUiThread { player.buffer(loading = true, trouble = LoadTrouble.NOT_READY) }
+
+        waitFor(40_000)
+        assertOnlyTheO()
+
+        waitFor(21_000)
+        compose.waitForFocus("Try again")
+        compose.onNode(hasText(KEEPS_STOPPING)).assertIsDisplayed()
+        compose.onNode(hasText(NOT_READY)).assertIsDisplayed()
+    }
+
     // Waits that come again and again, each under the bound, show only the O each time and never stop the film.
     @Test
     fun repeatedWaitsUnderTheBoundShowOnlyTheOAndNeverStopTheFilm() {
