@@ -130,7 +130,8 @@ internal class PlayerControls(
     // Paused, as the player was last asked, or as it says: the one answer the bar and the reports both read.
     val paused: Boolean get() = !(asked ?: state.playWhenReady)
 
-    // The player opened to wait paused, as one brought back after Octave was put away: it waits on the viewer.
+    // The player opened to wait paused, as one brought back after Octave was put away: it waits on the viewer until
+    // they play it.
     var pausedStart = false
         private set
 
@@ -252,6 +253,8 @@ internal class PlayerControls(
     private fun ask(play: Boolean) {
         val open = player ?: return
         asked = play
+        // Played, a start brought back paused no longer waits on the viewer.
+        if (play) pausedStart = false
         if (play) open.play() else open.pause()
     }
 

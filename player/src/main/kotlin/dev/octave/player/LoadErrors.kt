@@ -83,19 +83,22 @@ internal fun troubleOf(error: IOException): LoadTrouble? {
     return null
 }
 
-/** A failed load of the film's picture or sound says what it shows; a subtitle's says nothing of a wait. */
+/** A failed load of the film's picture or sound says what it shows; a playlist's or a subtitle's says nothing of a wait. */
 @OptIn(UnstableApi::class)
 internal fun troubleAfterFailed(trouble: LoadTrouble?, load: MediaLoadData, error: IOException): LoadTrouble? {
-    if (load.trackType == C.TRACK_TYPE_TEXT) return trouble
+    if (!isTheFilmsOwn(load)) return trouble
     return troubleOf(error)
 }
 
 /** Only the film's own picture or sound coming in ends the trouble: not a playlist, and not a subtitle. */
 @OptIn(UnstableApi::class)
 internal fun troubleAfterLoaded(trouble: LoadTrouble?, load: MediaLoadData): LoadTrouble? {
-    if (load.dataType != C.DATA_TYPE_MEDIA || load.trackType == C.TRACK_TYPE_TEXT) return trouble
+    if (!isTheFilmsOwn(load)) return trouble
     return null
 }
+
+@OptIn(UnstableApi::class)
+private fun isTheFilmsOwn(load: MediaLoadData) = load.dataType == C.DATA_TYPE_MEDIA && load.trackType != C.TRACK_TYPE_TEXT
 
 // None for a count of seconds too long to wait for, however many digits it has.
 private fun secondsToMs(digits: String): Long? {
