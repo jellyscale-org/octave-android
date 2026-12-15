@@ -203,10 +203,9 @@ class PlaybackSession(
                 calls.delete(endPath(playback.id))
             }
             if (next.onlySubtitles) subtitlePick = next.trackId
-            // Off or another subtitle since the Play was asked: it plays with no subtitle of its own.
-            val showsText = subtitlePick == next.trackId
+            // Off since the Play was asked, or a subtitle in the file: it shows that, if its file has it, not the text.
             val fromMs = positionMs ?: next.playback.startMs.toLong()
-            play(next.playback, point.paused, fromMs, next.answeredAtMs, showsText)
+            play(next.playback, point.paused, fromMs, next.answeredAtMs, subtitlePick)
         }
     }
 
@@ -341,13 +340,13 @@ class PlaybackSession(
     }
 
     // `fromMs`: where it starts on the version's clock, its own start unless the film has moved on since it was asked.
-    // `answeredAtMs`: when Play answered, from which its reports are due. `showsText`: whether its subtitle shows.
+    // `answeredAtMs`: when Play answered, from which its reports are due. `subtitleTrackId`: the subtitle it shows.
     private fun play(
         playback: Playback,
         paused: Boolean,
         fromMs: Long = playback.startMs.toLong(),
         answeredAtMs: Long = clock.nowMs(),
-        showsText: Boolean = true,
+        subtitleTrackId: String? = playback.selectedSubtitleTrackId,
     ) {
         // A delivery this release does not know is the server's to answer for, not this device's: end the
         // playback and say so, rather than failing as a player that could not go on would.
@@ -365,7 +364,7 @@ class PlaybackSession(
         positionMs = fromMs
         startedAtMs = answeredAtMs
         lastReportAtMs = answeredAtMs
-        show(PlaybackState.Playing(startedPlayback(playback, link, server, fromMs, showsText), paused))
+        show(PlaybackState.Playing(startedPlayback(playback, link, server, fromMs, subtitleTrackId), paused))
     }
 
     // A playback whose subtitle is the viewer's pick in a text file, answering while a player shows `shown`, waits for
