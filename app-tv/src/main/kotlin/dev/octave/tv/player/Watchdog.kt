@@ -8,8 +8,8 @@ import dev.octave.player.PlayerState
 // and a wait mid-film this long without the film moving.
 internal const val STALL_BOUND_MS = 15_000L
 
-// Mid-film, while the player is still fetching what the film waits for, waiting to ask again included, so its own
-// retries can bring it.
+// Mid-film, or a start that waits paused, while the player is still fetching what the film waits for, waiting to ask
+// again included, so its own retries can bring it.
 internal const val FETCHING_BOUND_MS = 60_000L
 
 // How often the watchdog looks. Its clock is its own looks: it never counts time it was not looking, as while Octave
@@ -64,11 +64,12 @@ internal class Watchdog {
     private fun starting(sight: Sight) = !started && !sight.pausedStart
 
     // Waiting for the film: no player yet, or one still loading it. Paused by the viewer, it waits on them, not on the
-    // film; ready, ended or failed, it isn't waiting for anything.
+    // film, unless its loads keep failing, which no pause ends; ready, ended or failed, it isn't waiting for anything.
     private fun waits(sight: Sight): Boolean {
         val phase = sight.player?.phase
         val loading = phase == null || phase == PlayerPhase.IDLE || phase == PlayerPhase.BUFFERING
-        return loading && (starting(sight) || !sight.paused)
+        val failingToLoad = sight.player?.loadTrouble != null
+        return loading && (starting(sight) || !sight.paused || failingToLoad)
     }
 
     private fun boundMs(sight: Sight): Long {

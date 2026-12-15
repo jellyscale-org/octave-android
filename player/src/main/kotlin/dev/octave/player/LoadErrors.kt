@@ -14,6 +14,7 @@ import java.io.IOException
 import java.text.ParseException
 import java.text.SimpleDateFormat
 import java.util.Locale
+import javax.net.ssl.SSLException
 
 /**
  * A redirect, a request the server refuses as it stands, or a link outside the media's folder is final: the server is
@@ -76,6 +77,8 @@ internal fun troubleOf(error: IOException): LoadTrouble? {
         if (error.responseCode == UNAVAILABLE && retryAfter(error) != null) return LoadTrouble.NOT_READY
         return null
     }
+    // A server whose certificate is refused did answer: the connection wasn't lost.
+    if (generateSequence<Throwable>(error) { it.cause }.any { it is SSLException }) return null
     if (error is DataSourceException && error.reason in NO_ANSWER_CODES) return LoadTrouble.NO_ANSWER
     return null
 }

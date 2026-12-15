@@ -105,6 +105,18 @@ internal class WatchdogTest {
         assertNull(Watchdog().givesUpAfter(600) { midFilm(ended) })
     }
 
+    // Paused, a film whose loads keep failing is still waiting on the server, not on the viewer: it gives up at the
+    // fetching bound rather than asking forever.
+    @Test
+    fun aPausedFilmWhoseLoadsKeepFailingGivesUpAtTheFetchingBound() {
+        val failing = waiting(firstFrameShown = false, loading = true, trouble = LoadTrouble.NO_ANSWER)
+        val pausedStart = Sight(failing, 0L, paused = true, pausedStart = true)
+        val pausedMidFilm = midFilm(waiting(loading = true, trouble = LoadTrouble.NOT_READY), paused = true)
+
+        assertEquals(60, Watchdog().givesUpAfter(120) { pausedStart })
+        assertEquals(60, Watchdog().givesUpAfter(120) { pausedMidFilm })
+    }
+
     // It gives up once, with what the player last saw go wrong; a rest, as while Octave is put away, starts the wait
     // again.
     @Test
