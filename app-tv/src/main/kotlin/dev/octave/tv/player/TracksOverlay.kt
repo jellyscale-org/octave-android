@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -118,13 +119,15 @@ private fun TrackColumn(controls: PlayerControls, column: TrackColumn, heading: 
 // A track's name and, on the one in use, the rose check. Focus is the ring, never a fill. Every row keeps room for
 // the check, and below large text for two lines of name, cut after two, so the rows keep one pitch and nothing moves
 // as focus or the choice moves. At large text a name is never cut: its row grows to hold it. A note shows under the
-// name, in secondary text, and is read with it; its row grows to hold it.
+// name, in secondary text, and is read with it; its row grows to hold it. A track that can't be chosen keeps its focus,
+// shows its name in secondary text too, and is read as disabled; Select does nothing on it.
 @Composable
 private fun TrackRowItem(controls: PlayerControls, column: TrackColumn, index: Int, row: TrackRow) {
     var focused by remember { mutableStateOf(false) }
     val colors = OctaveColors
     val name = trackName(row)
-    val note = (row as? TrackRow.ServerAudio)?.note?.let { audioNoteWords(it) }
+    val note = noteWords(row)
+    val choosable = (row as? TrackRow.ServerSubtitles)?.choosable ?: true
     val label = OctaveType.label
     val large = isLargeText()
     val twoLines = with(LocalDensity.current) { (label.fontSize * label.lineHeight.value * NAME_LINES).toDp() }
@@ -147,6 +150,7 @@ private fun TrackRowItem(controls: PlayerControls, column: TrackColumn, index: I
             .semantics {
                 contentDescription = listOfNotNull(name, note).joinToString(" ")
                 selected = row.inUse
+                if (!choosable) disabled()
             }
             .clickable(interactionSource = null, indication = null, role = Role.RadioButton) { controls.choose(row) }
             .focusRing(focused, colors.focusRing)
@@ -155,11 +159,23 @@ private fun TrackRowItem(controls: PlayerControls, column: TrackColumn, index: I
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            OctaveText(name, label, maxLines = if (large) Int.MAX_VALUE else NAME_LINES)
+            OctaveText(
+                name,
+                label,
+                maxLines = if (large) Int.MAX_VALUE else NAME_LINES,
+                color = if (choosable) colors.textPrimary else colors.textSecondary,
+            )
             note?.let { OctaveText(it, OctaveType.meta, color = colors.textSecondary) }
         }
         Box(Modifier.size(check)) {
             if (row.inUse) Icon(SharedR.drawable.ic_check, check, colors.accentMark)
         }
     }
+}
+
+@Composable
+private fun noteWords(row: TrackRow): String? = when (row) {
+    is TrackRow.ServerAudio -> row.note?.let { audioNoteWords(it) }
+    is TrackRow.ServerSubtitles -> row.note?.let { subtitleNoteWords(it) }
+    is TrackRow.SubtitlesOff, is TrackRow.Subtitles, is TrackRow.Audio -> null
 }

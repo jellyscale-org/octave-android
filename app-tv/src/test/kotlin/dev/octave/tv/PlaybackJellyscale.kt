@@ -47,6 +47,9 @@ internal class Sent(val method: String, val path: String, val body: String, val 
 
     // The audio track a Play asked for, if any.
     val audioTrackId: String? get() = json.optString("audioTrackId").ifEmpty { null }
+
+    // The subtitle track a Play asked for, if any.
+    val subtitleTrackId: String? get() = json.optString("subtitleTrackId").ifEmpty { null }
 }
 
 // How a playback sends its sound: its delivery, the answer's audio list and its how.sound, each JSON as the contract
@@ -74,6 +77,19 @@ internal class PlaybackJellyscale : Dispatcher() {
     // Whether identity lists audioTrackId under startPlayback, so Play takes an exact audio track.
     @Volatile var takesAudioPick = false
 
+    // Whether identity lists subtitleTrackId under startPlayback, so Play takes an exact subtitle track.
+    @Volatile var takesSubtitlePick = false
+
+    // Each started playback's subtitles list, as JSON, from what its Play asked and the playback's own folder; null
+    // sends the picked subtitle as WebVTT in that folder, and nothing else.
+    @Volatile var subtitles: ((Sent, String) -> String)? = null
+
+    // The picked subtitle's WebVTT as the test sets it, from its request; null answers with one cue.
+    @Volatile var subtitleText: ((Sent) -> MockResponse)? = null
+
+    // While set, the picked subtitle's WebVTT waits for it before answering.
+    @Volatile var subtitleTextWaitsFor: CountDownLatch? = null
+
     // getTitle's answer for every title, in place of the contract's example.
     @Volatile var title: String? = null
 
@@ -100,6 +116,7 @@ internal class PlaybackJellyscale : Dispatcher() {
     val reports get() = requests.filter { it.path.endsWith("/reports") }
     val ends get() = requests.filter { it.method == "DELETE" }
     val signOuts get() = requests.filter { it.path == "/api/v1/sign-out" }
+    val subtitleTexts get() = requests.filter { it.path.endsWith("/subtitles/selected.vtt") }
 
     override fun dispatch(request: RecordedRequest): MockResponse {
         val path = request.url.encodedPath
@@ -112,7 +129,11 @@ internal class PlaybackJellyscale : Dispatcher() {
         val isTitle = asked.method == "GET" && path.startsWith("/api/v1/titles/")
         titleAnswer?.takeIf { isTitle }?.invoke(path)?.let { return it }
         return when {
-            asked.method == "GET" && path == "/api" && takesAudioPick -> answer(200, IDENTITY_TAKING_AUDIO)
+            asked.method == "GET" && path == "/api" && (takesAudioPick || takesSubtitlePick) -> answer(200, identity())
+            asked.method == "GET" && path.endsWith("/subtitles/selected.vtt") -> {
+                subtitleTextWaitsFor?.await(10, TimeUnit.SECONDS)
+                subtitleText?.invoke(asked) ?: MockResponse.Builder().code(200).body(ONE_CUE).build()
+            }
             asked.method == "GET" && path.startsWith("/api/v1/titles/") && title != null -> answer(200, title!!)
             asked.method == "GET" -> catalog(path, queryOf(request))
             asked.path == PLAYBACKS -> {
@@ -129,7 +150,23 @@ internal class PlaybackJellyscale : Dispatcher() {
     // The playback's link for the nth Play: a path inside its own folder, 43 characters of secret.
     fun linkPath(number: Int, delivery: String = "file"): String {
         val name = if (delivery == "hls") "main.m3u8" else "film.mkv"
-        return "/api/stream/v1/playbacks/${"q".repeat(41)}${"%02d".format(number)}/$name"
+        return "${folderPath(number)}$name"
+    }
+
+    fun folderPath(number: Int) = "/api/stream/v1/playbacks/${"q".repeat(41)}${"%02d".format(number)}/"
+
+    private fun identity(): String {
+        val fields = listOfNotNull("\"audioTrackId\"".takeIf { takesAudioPick }, "\"subtitleTrackId\"".takeIf { takesSubtitlePick })
+        return """{"release":"1.0.0","service":"jellyscale","versions":[{"operations":["identity","contract"],""" +
+            """"optionalFields":{"startPlayback":[${fields.joinToString(",")}]},"version":"v1"}]}"""
+    }
+
+    // The picked subtitle as WebVTT in the playback's own folder.
+    private fun subtitlesOf(asked: Sent, folder: String): String {
+        subtitles?.let { return it(asked, folder) }
+        val picked = asked.subtitleTrackId ?: return "[]"
+        return """[{"delivery":"webvtt","fileOrder":null,"link":"${folder}subtitles/selected.vtt","reason":null,""" +
+            """"trackId":"$picked"}]"""
     }
 
     fun playbackId(number: Int) = "0b6f3c1e-2d4a-4e8b-9c7d-5a1f2e3d4c%02d".format(number)
@@ -140,12 +177,14 @@ internal class PlaybackJellyscale : Dispatcher() {
         val titleId = asked.json.getString("titleId")
         val played = sound?.invoke(asked) ?: PlayedSound(delivery, "[]")
         val how = if (played.delivery == "hls") "converted" else "as-it-is"
-        val picked = asked.audioTrackId?.let { ""","selectedAudioTrackId":"$it"""" }.orEmpty()
+        val picked = asked.audioTrackId?.let { ""","selectedAudioTrackId":"$it"""" }.orEmpty() +
+            asked.subtitleTrackId?.let { ""","selectedSubtitleTrackId":"$it"""" }.orEmpty()
         return """{"audio":${played.audio},"chosen":null,"delivery":"${played.delivery}","endsAfterSilenceMs":120000,""" +
             """"fileStartMs":0,"how":{"as":"$how","container":{"sent":"$how"},"picture":{"codec":"h264","hdr":"sdr",""" +
             """"height":1080,"sent":"as-it-is","shown":"sdr","width":1920},"sound":${played.sound},"why":[]},""" +
             """"id":"${playbackId(number)}","lengthMs":5712000,"link":"${linkPath(number, played.delivery)}",""" +
-            """"mimeType":"video/x-matroska","reportEveryMs":$reportEveryMs,"startMs":$startMs,"subtitles":[],""" +
+            """"mimeType":"video/x-matroska","reportEveryMs":$reportEveryMs,"startMs":$startMs,""" +
+            """"subtitles":${subtitlesOf(asked, folderPath(number))},""" +
             """"titleId":"$titleId","versionId":"7d2a4f10-5c3e-4b9a-8f61-0e2d3c4b5a69"$picked}"""
     }
 
@@ -173,9 +212,7 @@ internal class PlaybackJellyscale : Dispatcher() {
             """"signedInAt":"2026-12-04T18:04:11Z"}}"""
 }
 
-private const val IDENTITY_TAKING_AUDIO =
-    """{"release":"1.0.0","service":"jellyscale","versions":[{"operations":["identity","contract"],""" +
-        """"optionalFields":{"startPlayback":["audioTrackId"]},"version":"v1"}]}"""
+internal const val ONE_CUE = "WEBVTT\n\n00:01.000 --> 00:03.000\nThe mast is down.\n"
 
 private fun queryOf(request: RecordedRequest): Map<String, String> =
     request.url.queryParameterNames.associateWith { request.url.queryParameter(it).orEmpty() }

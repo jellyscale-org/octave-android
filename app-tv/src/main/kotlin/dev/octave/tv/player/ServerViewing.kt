@@ -30,6 +30,9 @@ internal object ServerPlaying {
     // What this TV does with sound, asked once for the Audio column, off the main thread.
     var tvSound: (Context) -> TvSound = ::readTvSound
 
+    // How long a picked subtitle's text may take to arrive, as Octave Web waits for it.
+    var subtitleWaitMs = 10_000L
+
     // One thread for every viewing, so a viewing's end is sent after whatever it sent before, even once its screen
     // has gone, and before the next viewing's Play.
     val reports: Executor = Executors.newSingleThreadExecutor { task ->
@@ -41,7 +44,13 @@ internal object ServerPlaying {
 // library's session, every call sent on the reporting thread. Its states arrive in `states`, none once the viewing has
 // stopped. The account it starts under is the one every call goes with, so a stop queued after the player leaves cannot
 // reach another account's server. A TV holding no sign-in hears at once that it must sign in.
-internal class ServerViewing(source: PlaySource.Server, startMs: Long?, device: () -> DeviceStatement) {
+// `subtitleTrackId`: the subtitle picked earlier in this play, kept as Android rebuilt the app.
+internal class ServerViewing(
+    source: PlaySource.Server,
+    startMs: Long?,
+    subtitleTrackId: String? = null,
+    device: () -> DeviceStatement,
+) {
     private val signedIn = source.signIns.active.value
     val server: ServerAddress? = signedIn?.server
     private val heardStates = Channel<PlaybackState>(Channel.UNLIMITED)
@@ -55,7 +64,7 @@ internal class ServerViewing(source: PlaySource.Server, startMs: Long?, device: 
             calls = SignedInPlayback(signedIn),
             server = address,
             clock = ServerPlaying.clock,
-            target = PlaybackTarget(source.titleId, source.versionId, startMs),
+            target = PlaybackTarget(source.titleId, source.versionId, startMs, subtitleTrackId),
             device = device,
             onState = ::heard,
         )
@@ -90,6 +99,15 @@ internal class ServerViewing(source: PlaySource.Server, startMs: Long?, device: 
     fun chooseAudio(trackId: String, point: PlayerPoint) = send { it.chooseAudio(trackId, point) }
 
     fun keepAudio(trackId: String) = send { it.keepAudio(trackId) }
+
+    fun chooseSubtitles(trackId: String, point: PlayerPoint) = send { it.chooseSubtitles(trackId, point) }
+
+    // The new playback's subtitle is loaded: it replaces the one playing, from where the viewer is now.
+    fun takeOver(link: String, point: PlayerPoint) = send { it.takeOver(link, point) }
+
+    fun keepSubtitles(trackId: String) = send { it.keepSubtitles(trackId) }
+
+    fun clearSubtitles() = send { it.clearSubtitles() }
 
     // The point names its link, so the session drops a failure of a playback it has since replaced.
     fun playerFailed(point: PlayerPoint) = send { it.playerFailed(point) }

@@ -26,25 +26,37 @@ private const val AS_IT_IS = "as-it-is"
 private const val FEWER_CHANNELS = "fewer-channels"
 private const val STEREO = 2
 
-// Each version's audio tracks, by the version's id.
-internal typealias TitleSound = Map<String, List<Track>>
+// Each version's tracks of one kind, by the version's id.
+internal typealias VersionTracks = Map<String, List<Track>>
 
-// The title's audio tracks, where the server's Play takes an exact track; none where it takes none, or where either
-// answer doesn't come. Asked once a viewing, off the main thread.
-internal fun titleSound(signIns: SignIns, titleId: String): TitleSound? {
+// The title's audio and subtitle tracks, each kind where the server's Play takes an exact track of it; none of a kind
+// where it takes none, and none at all where either answer doesn't come.
+internal class TitleTracks(val audio: VersionTracks?, val subtitles: VersionTracks?)
+
+// Asked once a viewing, off the main thread.
+internal fun titleTracks(signIns: SignIns, titleId: String): TitleTracks? {
     val call = SignedInCall(signIns)
-    if (!takesAudioPick(call)) return null
+    val picks = startPlaybackPicks(call)
+    if (picks.none { it == AUDIO_PICK || it == SUBTITLE_PICK }) return null
     val title = (Catalog(call).getTitle(titleId) as? CatalogResult.Ok)?.value ?: return null
-    return versionsOf(title).associate { version -> version.id to version.tracks.orEmpty().filter { it.kind == "audio" } }
+    fun ofKind(kind: String): VersionTracks =
+        versionsOf(title).associate { version -> version.id to version.tracks.orEmpty().filter { it.kind == kind } }
+    return TitleTracks(
+        audio = ofKind("audio").takeIf { AUDIO_PICK in picks },
+        subtitles = ofKind("subtitle").takeIf { SUBTITLE_PICK in picks },
+    )
 }
 
-// An app sends audioTrackId only when identity lists it under startPlayback.
-private fun takesAudioPick(call: SignedInCall): Boolean {
-    val answer = call.get(IDENTITY_PATH, emptyMap()) as? ServerAnswer.Answer ?: return false
-    if (answer.status != 200) return false
-    val identity = runCatching { decodeIdentity(answer.body) }.getOrNull() ?: return false
-    val served = identity.versions.firstOrNull { it.version == CONTRACT_VERSION } ?: return false
-    return served.optionalFields?.get("startPlayback")?.contains("audioTrackId") == true
+private const val AUDIO_PICK = "audioTrackId"
+private const val SUBTITLE_PICK = "subtitleTrackId"
+
+// An app sends audioTrackId or subtitleTrackId only when identity lists it under startPlayback.
+private fun startPlaybackPicks(call: SignedInCall): List<String> {
+    val answer = call.get(IDENTITY_PATH, emptyMap()) as? ServerAnswer.Answer ?: return emptyList()
+    if (answer.status != 200) return emptyList()
+    val identity = runCatching { decodeIdentity(answer.body) }.getOrNull() ?: return emptyList()
+    val served = identity.versions.firstOrNull { it.version == CONTRACT_VERSION } ?: return emptyList()
+    return served.optionalFields?.get("startPlayback").orEmpty()
 }
 
 private fun versionsOf(title: TitleDetails): List<Version> = when (title) {

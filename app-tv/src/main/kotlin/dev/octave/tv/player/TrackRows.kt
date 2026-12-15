@@ -30,6 +30,12 @@ internal sealed interface TrackRow {
     data class ServerAudio(val track: Track, override val inUse: Boolean, val note: AudioNote?) : TrackRow {
         override val key = "server-audio-${track.id}"
     }
+
+    // A subtitle track of the version playing from the server, checked only while it is known to show.
+    data class ServerSubtitles(val track: Track, override val inUse: Boolean, val note: SubtitleNote?) : TrackRow {
+        override val key = "server-subtitles-${track.id}"
+        val choosable get() = note?.choosable ?: true
+    }
 }
 
 // Off, then each subtitle track this TV can show, by the name the viewer reads, in the order their language gives.

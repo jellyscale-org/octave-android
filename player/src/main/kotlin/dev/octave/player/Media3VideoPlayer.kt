@@ -61,6 +61,9 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
     private val subtitles = Subtitles(context)
     private var audioId: String? = null
     private var subtitleChoice: SubtitleChoice = SubtitleChoice.Automatic
+
+    // Text was handed in beside the media loaded, so its tracks' ids carry their source's place.
+    private var merged = false
     private var chapters: List<Chapter> = emptyList()
     private var wantedSpeed = 1f
     private val screen = Screen(context)
@@ -207,6 +210,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         forgetHeld()
         audioId = media.audioId
         subtitleChoice = media.subtitles
+        merged = media.subtitleText != null
         chapters = media.chapters
         val link = Uri.parse(media.link)
         // Every address read for this link stays in its folder, on its origin, however long its loads run.
@@ -230,7 +234,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
                 .setLoadErrorHandlingPolicy(FinalRefusals)
                 .createMediaSource(item)
         }
-        player.setMediaSource(source, media.startPositionMs)
+        player.setMediaSource(withText(source, media.subtitleText), media.startPositionMs)
         applyChoices()
         reportChapterStarts()
         wantsToPlay = true
@@ -369,7 +373,8 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
     private fun subtitleSwitches(choice: SubtitleChoice): Boolean = when (choice) {
         SubtitleChoice.Automatic -> false
         SubtitleChoice.Off -> player.currentTracks.isTypeSelected(C.TRACK_TYPE_TEXT)
-        is SubtitleChoice.Track -> player.currentTracks.wouldSwitchTo(C.TRACK_TYPE_TEXT, choice.id)
+        is SubtitleChoice.Track, SubtitleChoice.Text ->
+            player.currentTracks.wouldSwitchTo(C.TRACK_TYPE_TEXT, player.currentTracks.subtitleGroupId(choice))
     }
 
     private fun choices() = Choices(audioId, subtitleChoice, wantedSpeed)
@@ -539,8 +544,8 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
             failure = failure,
             suppressed = player.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE,
             pausedForSound = pausedForSound,
-            audioTracks = player.currentTracks.audioTracks(),
-            subtitleTracks = player.currentTracks.subtitleTracks(),
+            audioTracks = player.currentTracks.audioTracks(merged),
+            subtitleTracks = player.currentTracks.subtitleTracks(merged),
             speed = player.playbackParameters.speed,
             chapter = chapterPlaying(),
             picture = facts.picture(player),

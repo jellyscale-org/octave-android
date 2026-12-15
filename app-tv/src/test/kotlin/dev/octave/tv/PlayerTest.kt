@@ -212,7 +212,7 @@ class PlayerTest {
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
 
-        listOf("Off", "English", "English, signs and foreign words only", "French").forEach { name ->
+        listOf("Off", "English", "English (signs and foreign words only)", "French").forEach { name ->
             assertEquals(name, compose.focusedName())
             compose.press(KEYCODE_DPAD_DOWN)
         }
@@ -225,7 +225,7 @@ class PlayerTest {
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
         repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
-        assertEquals("English, signs and foreign words only", compose.focusedName())
+        assertEquals("English (signs and foreign words only)", compose.focusedName())
         compose.press(KEYCODE_DPAD_RIGHT)
         assertEquals("English", compose.focusedName())
         compose.press(KEYCODE_DPAD_DOWN)
@@ -253,7 +253,7 @@ class PlayerTest {
         compose.press(KEYCODE_DPAD_CENTER)
 
         compose.assertNothingMovesAsFocusMoves(KEYCODE_DPAD_DOWN, times = 2)
-        assertEquals("English, signs and foreign words only", compose.focusedName())
+        assertEquals("English (signs and foreign words only)", compose.focusedName())
         compose.assertNothingMovesAsFocusMoves(KEYCODE_DPAD_RIGHT, times = 1)
         compose.assertNothingMovesAsFocusMoves(KEYCODE_DPAD_DOWN, times = 1)
         assertEquals("French", compose.focusedName())
@@ -272,7 +272,7 @@ class PlayerTest {
         repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
         compose.press(KEYCODE_DPAD_CENTER)
 
-        assertEquals("English, signs and foreign words only", compose.focusedName())
+        assertEquals("English (signs and foreign words only)", compose.focusedName())
         assertEquals(before, compose.trackRowBounds())
     }
 
@@ -286,8 +286,8 @@ class PlayerTest {
         compose.press(KEYCODE_DPAD_CENTER)
         repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
 
-        assertEquals("English, signs and foreign words only", compose.focusedName())
-        assertFalse(compose.isCut("English, signs and foreign words only"))
+        assertEquals("English (signs and foreign words only)", compose.focusedName())
+        assertFalse(compose.isCut("English (signs and foreign words only)"))
         compose.assertRingAroundControl()
     }
 

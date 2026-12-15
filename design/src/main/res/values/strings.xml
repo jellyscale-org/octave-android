@@ -512,8 +512,8 @@
   <string name="shortcut_list">This list</string>
   <string name="shortcut_escape">Stop the countdown, close a menu, or hide the band; then leave full screen</string>
   <string name="tracks_off">Off</string>
-  <string name="tracks_for_deaf">{language}, for the deaf or hard of hearing</string>
-  <string name="tracks_forced">{language}, signs and foreign words only</string>
+  <string name="tracks_for_deaf">{language}, for deaf and hard of hearing</string>
+  <string name="tracks_forced">{language} (signs and foreign words only)</string>
   <string name="tracks_audio_description">{language}, audio description</string>
   <string name="tracks_channels">{language}, {channels}</string>
   <string name="tracks_commentary">{language}, commentary</string>
@@ -534,6 +534,9 @@
   <string name="tracks_format_atmos">{format} Atmos</string>
   <string name="tracks_original">{name}, original</string>
   <string name="tracks_unavailable">This track isn’t available right now.</string>
+  <string name="tracks_cannot_show_subtitles">This TV can’t show these subtitles.</string>
+  <string name="tracks_subtitles_not_available_yet">These subtitles aren’t available yet.</string>
+  <string name="tracks_subtitles_not_loaded">Couldn’t load these subtitles.</string>
   <string name="tracks_decoded_by_tv">This TV doesn’t list {format}, so Octave decodes it here.</string>
   <string name="tracks_decoded_by_octave">Octave decodes {format} here.</string>
   <string name="tracks_decoded_by_tv_without_atmos">This TV doesn’t list {format}, so Octave decodes it here, without Atmos.</string>

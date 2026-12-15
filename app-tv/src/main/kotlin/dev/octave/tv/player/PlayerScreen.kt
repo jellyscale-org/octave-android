@@ -72,8 +72,15 @@ internal object Players {
 }
 
 // What the player loads: a link, the client it is read with, and where the first player for it starts. A player made
-// again for the same link, after Octave was put away, starts where the last one was.
-internal class FilmLink(val url: String, val client: OkHttpClient, val startMs: Long, val startPaused: Boolean = false) {
+// again for the same link, after Octave was put away, starts where the last one was. `text`: the picked subtitle's
+// text, loaded for this link.
+internal class FilmLink(
+    val url: String,
+    val client: OkHttpClient,
+    val startMs: Long,
+    val startPaused: Boolean = false,
+    val text: LoadedText? = null,
+) {
     // A link from the server is secret.
     override fun toString(): String = "FilmLink([redacted])"
 }
@@ -235,7 +242,14 @@ private fun PlayerLifecycle(
         player.show(surface)
         player.showSubtitles(subtitles)
         val startMs = if (first) link.startMs else request.positionMs ?: link.startMs
-        player.load(Media(link.url, startPositionMs = startMs, matchFrameRate = controls.matchFrameRate()))
+        val media = Media(
+            link.url,
+            startPositionMs = startMs,
+            subtitles = startingSubtitles(request, link),
+            subtitleText = link.text?.text,
+            matchFrameRate = controls.matchFrameRate(),
+        )
+        player.load(media)
         val returning = request.returning || (first && link.startPaused)
         controls.opened(player, link.url, returning, holds(returning), putAway = request.returning)
         onStopOrDispose {

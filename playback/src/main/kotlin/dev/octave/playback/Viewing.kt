@@ -14,6 +14,8 @@ data class PlaybackTarget(
     val versionId: String? = null,
     /** Where to start on the version's own clock: the viewer's place to resume, 0 to start over. */
     val startMs: Long? = null,
+    /** The subtitle track picked earlier in this viewing, which every Play asks for until the viewer changes it. */
+    val subtitleTrackId: String? = null,
 )
 
 /**
@@ -52,6 +54,10 @@ class StartedPlayback internal constructor(
     val delivery: String,
     /** The audio track the viewer picked, present only when one was asked for. */
     val selectedAudioTrackId: String?,
+    /** The subtitle track the viewer picked, present only when one was asked for. */
+    val selectedSubtitleTrackId: String?,
+    /** How the player shows that pick; none for no pick, and for one the answer delivers in no way the player takes. */
+    val subtitle: PickedSubtitle?,
     /** Why another version than the one asked for plays; null when the asked one does. */
     val chosen: Chosen?,
     val how: How,
@@ -83,6 +89,18 @@ sealed interface PlaybackState {
     /** The server can't send the audio track picked now. What plays goes on, with the server's own choice. */
     data class AudioRefused(val trackId: String) : PlaybackState
 
+    /**
+     * The server didn't play the subtitle track picked now, for whatever reason. What plays goes on; the pick is
+     * dropped, so the player shows no subtitles and no later Play asks for any.
+     */
+    data class SubtitlesRefused(val trackId: String) : PlaybackState
+
+    /**
+     * A playback carrying the subtitle picked is ready to replace the one playing, which plays and reports on
+     * meanwhile. Load its subtitle, then hand it over with [PlaybackSession.takeOver]; it starts where the film is then.
+     */
+    data class SubtitlesReady(val playback: StartedPlayback) : PlaybackState
+
     /** The server refused, and says what this app may do about it. */
     data class Refused(val reason: String, val action: Action) : PlaybackState
 
@@ -111,11 +129,18 @@ internal fun mediaLinkOf(link: String, server: ServerAddress): MediaLink? {
 // The player's zero sits at the file's start for a file, and at streamStartMs for hls (the contract's clock
 // fields); a start before that zero is the player's position 0. Unverified for a file whose clock does not start
 // at 0: no such file has been played on Android yet.
-internal fun startedPlayback(playback: Playback, link: MediaLink) = StartedPlayback(
+internal fun startedPlayback(
+    playback: Playback,
+    link: MediaLink,
+    server: ServerAddress,
+    startMs: Long = playback.startMs.toLong(),
+) = StartedPlayback(
     titleId = playback.titleId,
     versionId = playback.versionId,
     delivery = playback.delivery,
     selectedAudioTrackId = playback.selectedAudioTrackId,
+    selectedSubtitleTrackId = playback.selectedSubtitleTrackId,
+    subtitle = pickedSubtitleOf(playback, server, link),
     chosen = playback.chosen,
     how = playback.how,
     audio = playback.audio,
@@ -123,9 +148,22 @@ internal fun startedPlayback(playback: Playback, link: MediaLink) = StartedPlayb
     lengthMs = playback.lengthMs.toLong(),
     mimeType = playback.mimeType,
     link = link,
-    playerStartMs = maxOf(0L, playback.startMs.toLong() - playerZeroMs(playback)),
+    playerStartMs = maxOf(0L, startMs - playerZeroMs(playback)),
 )
 
 // Where the player's position 0 sits on the version's clock.
 internal fun playerZeroMs(playback: Playback): Long =
     if (playback.delivery == "hls") playback.streamStartMs?.toLong() ?: 0L else playback.fileStartMs.toLong()
+
+// The playback's link at the server's address, of the kind its delivery names: a file delivery's names the film file,
+// an hls delivery's the playlist. None for any other link, which this library can't take.
+internal fun linkOf(playback: Playback, server: ServerAddress): MediaLink? {
+    val link = mediaLinkOf(playback.link, server) ?: return null
+    val fileName = link.url.substringAfterLast('/')
+    val kindMatches = when (playback.delivery) {
+        "file" -> fileName.startsWith("film.")
+        "hls" -> fileName == "main.m3u8"
+        else -> false
+    }
+    return link.takeIf { kindMatches }
+}
