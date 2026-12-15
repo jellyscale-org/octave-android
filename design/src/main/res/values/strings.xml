@@ -59,6 +59,7 @@
   <string name="action_sign_out">Sign out</string>
   <string name="action_back">Back</string>
   <string name="action_back_to_details">Back to details</string>
+  <string name="action_back_to_title">Back to {title}</string>
   <string name="action_ok">OK</string>
   <string name="action_continue">Continue</string>
   <string name="action_cancel">Cancel</string>
@@ -695,6 +696,12 @@
   <string name="reason_octave_offline_body">Octave carries on when you’re connected.</string>
   <string name="reason_octave_player_failed_title">{kind, select, show {This device couldn’t play this episode} episode {This device couldn’t play this episode} other {This device couldn’t play this film}}</string>
   <string name="reason_octave_player_failed_body">Try again, or choose something else.</string>
+  <string name="player_not_starting_title">{title} isn’t starting</string>
+  <string name="player_keeps_stopping_title">{title} keeps stopping</string>
+  <string name="player_stopped_not_ready_body">The server is still getting it ready. Try again in a moment.</string>
+  <string name="player_stopped_unknown_body">Octave couldn’t tell why. Try again, or choose something else.</string>
+  <string name="player_lost_connection_title">Lost the connection to {address}</string>
+  <string name="player_lost_connection_body">The network may be down, or the server may be off. Try again once it’s back.</string>
   <string name="reason_octave_octave_failed_title">Something went wrong in Octave.</string>
   <string name="reason_octave_octave_failed_body">Try again.</string>
 </resources>

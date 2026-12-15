@@ -50,6 +50,10 @@ class PlaybackSession(
     // Set before the lock is taken, so leaving while Play is asked ends whatever its answer brings.
     @Volatile
     private var stopped = false
+
+    // Set as the player gives up on a wait, before the lock is taken: nothing plays again until Try again.
+    @Volatile
+    private var halted = false
     private var begun = false
     private var current: Playback? = null
     private var versionId = target.versionId
@@ -103,6 +107,7 @@ class PlaybackSession(
         synchronized(lock) {
             // Before Play is asked there is nothing to try again, and start would ask it a second time.
             if (stopped || !begun) return
+            halted = false
             quickRestarts = 0
             // Tracks belong to a version, so the pick goes with it.
             if (outOfDate) {
@@ -154,6 +159,30 @@ class PlaybackSession(
     }
 
     /**
+     * The player gave up waiting for the film: from now on nothing plays again until [retry], so a Play still being
+     * asked ends whatever its answer brings. It takes no lock, so it is heard at once from any thread; [stopHere] then
+     * says where the viewer was and ends the playback.
+     */
+    fun halt() {
+        halted = true
+    }
+
+    /**
+     * The film stopped where the viewer was, waiting past its bound: the last report says where, paused, and the
+     * playback ends. [retry] plays again from there. A sample from a replaced playback is dropped.
+     */
+    fun stopHere(point: PlayerPoint) {
+        synchronized(lock) {
+            playing = false
+            val playback = current ?: return
+            current = null
+            if (!fromElsewhere(playback, point.link)) note(playback, point)
+            send(playback, paused = true)
+            calls.delete(endPath(playback.id))
+        }
+    }
+
+    /**
      * The viewer is leaving: from now on nothing plays again, so an answer to a report already on its way can't start
      * a playback no one will watch, and the server keeps the last place it took. It takes no lock, so it is heard at
      * once from any thread; [stop] then says where the viewer was and ends the playback.
@@ -184,7 +213,7 @@ class PlaybackSession(
         if (stopped) return
         val asked = pick
         val answer = ask(fromMs, asked)
-        if (stopped) return endOrphan(answer)
+        if (stopped || halted) return endOrphan(answer)
         // The pick can't be sent now: the film plays again with the server's own choice, and the picked track says so.
         if (asked != null && unavailable(answer)) {
             pick = null
@@ -293,12 +322,12 @@ class PlaybackSession(
 
     // Says what happens without changing what plays.
     private fun tell(state: PlaybackState) {
-        if (!stopped) onState(state)
+        if (!stopped && !halted) onState(state)
     }
 
     private fun show(state: PlaybackState) {
-        // A report already on its way when the viewer left may still answer.
-        if (stopped) return
+        // A report already on its way when the viewer left, or the film stopped, may still answer.
+        if (stopped || halted) return
         playing = state is PlaybackState.Playing
         outOfDate = state is PlaybackState.Refused && state.action == Action.RELOAD
         onState(state)

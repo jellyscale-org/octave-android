@@ -94,6 +94,13 @@ internal class ServerViewing(source: PlaySource.Server, startMs: Long?, device: 
     // The point names its link, so the session drops a failure of a playback it has since replaced.
     fun playerFailed(point: PlayerPoint) = send { it.playerFailed(point) }
 
+    // The film waited past its bound and stops where the sample says. Heard at once, ahead of a Play or a report still on
+    // the wire, whose answer could otherwise start the film again behind the message.
+    fun stopHere(point: PlayerPoint) {
+        session?.halt()
+        send { it.stopHere(point) }
+    }
+
     // The sample is bound to its playback by its link: the session drops it if a replacement beat this stop.
     fun stop(positionMs: Long?, link: String? = null) {
         stopped = true

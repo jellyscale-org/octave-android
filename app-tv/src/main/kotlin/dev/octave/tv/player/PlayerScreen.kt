@@ -37,6 +37,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.session.MediaSession
 import dev.octave.player.Media
 import dev.octave.player.PlayerPhase
@@ -83,6 +85,12 @@ internal interface FilmFeed {
 
     // The viewer's Try again, after the message's own.
     fun tryAgain()
+
+    // A wait passed its bound: the film stops where it is, and nothing plays until Try again.
+    fun stopHere()
+
+    // The server's address as the viewer knows it; none for a film on this device.
+    val address: String?
 }
 
 private const val BAND_HIDES_MS = 5_000L
@@ -122,6 +130,7 @@ internal fun PlayerScreen(
 
     PlayerLifecycle(request, controls, surface, subtitles, link) { returning -> opening.playerOpened(returning, start) }
     PlayerTimers(request, controls, opened = opening.done)
+    Watch(controls, feed)
     SystemControls(request, controls)
     OpeningFocus(controls)
     // Waiting for the film to open, however long, is waiting to watch: the screen stays on, unless it can't play.
@@ -152,6 +161,8 @@ internal fun PlayerScreen(
                 CantPlay(
                     why,
                     request.kind,
+                    title = request.title,
+                    backTo = request.showName ?: request.title,
                     onTryAgain = {
                         controls.tryAgain()
                         feed.tryAgain()
@@ -170,9 +181,15 @@ private class BundledFeed : FilmFeed {
     var attempt by mutableIntStateOf(0)
         private set
 
+    override val address: String? = null
+
     override fun tryAgain() {
         link = null
         attempt++
+    }
+
+    override fun stopHere() {
+        link = null
     }
 }
 
@@ -257,6 +274,34 @@ private fun PlayerTimers(request: PlayRequest, controls: PlayerControls, opened:
         if (controls.resumedAt == null || !opened) return@LaunchedEffect
         delay(Tokens.sysMotionDurationLinger.toLong())
         controls.resumedAt = null
+    }
+}
+
+// A wait that passes its bound stops the film where it is, and says why as far as Octave saw. Each attempt, from Play
+// or Try again, is watched afresh, as the message goes; the watch rests while Octave is put away, and while the server
+// judges a player's error, which is its own to answer.
+@Composable
+private fun Watch(controls: PlayerControls, feed: FilmFeed) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(controls.failed) {
+        if (controls.failed) return@LaunchedEffect
+        val watchdog = Watchdog()
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            watchdog.rest()
+            while (true) {
+                delay(WATCH_EVERY_MS)
+                if (controls.judging) {
+                    watchdog.rest()
+                    continue
+                }
+                val open = controls.player
+                val sight = Sight(controls.state.takeIf { open != null }, open?.positionMs(), controls.paused, controls.pausedStart)
+                val gaveUp = watchdog.look(sight) ?: continue
+                // Said before the film stops: stopping lets the player go, and what it saw with it.
+                controls.unplayable = stoppedBy(gaveUp, feed.address)
+                feed.stopHere()
+            }
+        }
     }
 }
 

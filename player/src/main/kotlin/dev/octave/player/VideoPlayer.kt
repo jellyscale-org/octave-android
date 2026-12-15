@@ -123,6 +123,10 @@ data class PlayerState(
     val trackSwitchFailed: Boolean = false,
     /** Counts the changes of the sound output, as when a sound system is switched on or off, so a caller can read it again. */
     val soundOutputChanges: Int = 0,
+    /** Still fetching the media, waiting to ask again after an error included. */
+    val loading: Boolean = false,
+    /** What the last load that failed showed, since the film could last play and no load has completed since; null if nothing. */
+    val loadTrouble: LoadTrouble? = null,
 ) {
     /** Whether the media is moving now. */
     val isPlaying get() = phase == PlayerPhase.READY && playWhenReady && !suppressed
@@ -137,6 +141,15 @@ enum class SpeedUnavailable {
 
     /** DTS, DTS-HD and TrueHD stay at normal speed; only Dolby Digital and Dolby Digital Plus may change it. */
     FORMAT_PASSED_THROUGH,
+}
+
+/** What a failed load showed. Only what the server's answer, or its absence, says outright. */
+enum class LoadTrouble {
+    /** The server answered unavailable with Retry-After: what was asked is still being made, and the wait will pass. */
+    NOT_READY,
+
+    /** No answer came: the connection failed or timed out before the server answered. */
+    NO_ANSWER,
 }
 
 /** [BUFFERING] covers the first load and a stall; [PlayerState.durationMs] and the first frame tell them apart. */

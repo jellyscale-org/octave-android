@@ -1,0 +1,254 @@
+package dev.octave.tv
+
+import android.view.KeyEvent.KEYCODE_DPAD_CENTER
+import android.view.KeyEvent.KEYCODE_DPAD_LEFT
+import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.test.core.app.ApplicationProvider
+import dev.octave.contract.DeviceStatement
+import dev.octave.playback.Clock
+import dev.octave.player.LoadTrouble
+import dev.octave.tv.player.Players
+import dev.octave.tv.player.ServerPlaying
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+private const val FILM = "The Quiet Coast"
+private const val NOT_STARTING = "The Quiet Coast isn’t starting"
+private const val KEEPS_STOPPING = "The Quiet Coast keeps stopping"
+private const val UNKNOWN_CAUSE = "Octave couldn’t tell why. Try again, or choose something else."
+private const val NOT_READY = "The server is still getting it ready. Try again in a moment."
+private const val BACK_TO_FILM = "Back to The Quiet Coast"
+
+// The reports' clock, standing still.
+private const val STILL_MS = 1_000_000L
+
+// How far into the film the viewer is before it waits.
+private const val WATCHED_MS = 30_000L
+
+// A film from the server that waits and waits: only the O shows until the wait passes its bound, then the film stops
+// where it was and says why as far as Octave saw, with Try again, which carries on from there. The Player library stands
+// behind its interface, waiting as each test says; the bounds themselves are WatchdogTest's.
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = TV_1080P, application = ServerPlaybackApp::class)
+class StallTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<MainActivity>()
+
+    private val app get() = ApplicationProvider.getApplicationContext<ServerPlaybackApp>()
+    private val jellyscale get() = app.jellyscale
+    private val players = mutableListOf<FakePlayer>()
+    private val player get() = players.last()
+    private val madeBefore = Players.make
+    private val clockBefore = ServerPlaying.clock
+    private val deviceBefore = ServerPlaying.device
+
+    // A first frame that never comes, until a test says so.
+    private var firstFrameLater = false
+
+    @Before
+    fun open() {
+        Players.make = { _, _ -> FakePlayer(settlesLater = true, firstFrameLater = firstFrameLater).also { players += it } }
+        // The reports' clock stands still: the only reports are the ones a stop sends.
+        ServerPlaying.clock = Clock { STILL_MS }
+        ServerPlaying.device = { DeviceStatement(delivery = listOf("file")) }
+        app.signInToServer()
+        compose.openAsTheAccount()
+    }
+
+    @After
+    fun restore() {
+        Players.make = madeBefore
+        ServerPlaying.clock = clockBefore
+        ServerPlaying.device = deviceBefore
+        app.server.close()
+    }
+
+    // No first frame: the O alone, with no bar and no words, until the start bound; then the film stops, saying it
+    // isn't starting and that Octave couldn't tell why, with Try again focused and Back to the title beside it. The
+    // server hears where the viewer was, paused, and the playback ends; no other player opens.
+    @Test
+    fun aFilmWithNoFirstFrameSaysItIsntStartingAndStopsThere() {
+        firstFrameLater = true
+        playTheFilm()
+
+        waitFor(10_000)
+        assertOnlyTheO()
+
+        waitFor(6_000)
+        compose.waitForFocus("Try again")
+        compose.onNode(hasText(NOT_STARTING)).assertIsDisplayed()
+        compose.onNode(hasText(UNKNOWN_CAUSE)).assertIsDisplayed()
+        compose.press(KEYCODE_DPAD_RIGHT)
+        assertEquals(BACK_TO_FILM, compose.focusedName())
+        compose.press(KEYCODE_DPAD_LEFT)
+        assertEquals("Try again", compose.focusedName())
+        reportsSent()
+        assertTrue(player.released)
+        assertEquals(1, players.size)
+        assertEquals(listOf("$PLAYBACKS/${jellyscale.playbackId(1)}"), jellyscale.ends.map { it.path })
+        val last = jellyscale.reports.last().json
+        assertTrue(last.getBoolean("paused"))
+        assertEquals(SERVER_PLACE_MS, last.getLong("positionMs"))
+    }
+
+    // The server answered that the film is still being made: the line says so, and Try again plays from the same
+    // place in a new playback.
+    @Test
+    fun aStartTheServerIsStillMakingSaysSoAndTryAgainStartsAtTheSamePlace() {
+        firstFrameLater = true
+        playTheFilm()
+        compose.runOnUiThread { player.buffer(loading = true, trouble = LoadTrouble.NOT_READY) }
+
+        waitFor(16_000)
+        compose.waitForFocus("Try again")
+        compose.onNode(hasText(NOT_STARTING)).assertIsDisplayed()
+        compose.onNode(hasText(NOT_READY)).assertIsDisplayed()
+
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { players.size == 2 && player.media != null }
+        assertEquals(SERVER_PLACE_MS, jellyscale.plays.last().json.getLong("startMs"))
+        assertEquals(SERVER_PLACE_MS, player.media?.startPositionMs)
+        assertEquals(app.origin + jellyscale.linkPath(2), player.media?.link)
+        assertFalse(compose.hasWords(NOT_STARTING))
+    }
+
+    // Mid-film, a wait while the player is still fetching gets its own bound, well past the start's, showing only the
+    // O; past it the film stops where it was, says it keeps stopping, and Try again carries on from that place.
+    @Test
+    fun aWaitMidFilmPastItsBoundSaysItKeepsStoppingAndTryAgainCarriesOnFromThere() {
+        playTheFilm()
+        watch(WATCHED_MS)
+        compose.runOnUiThread { player.buffer(loading = true) }
+
+        waitFor(40_000)
+        assertOnlyTheO()
+
+        waitFor(21_000)
+        compose.waitForFocus("Try again")
+        compose.onNode(hasText(KEEPS_STOPPING)).assertIsDisplayed()
+        compose.onNode(hasText(UNKNOWN_CAUSE)).assertIsDisplayed()
+        reportsSent()
+        val last = jellyscale.reports.last().json
+        assertTrue(last.getBoolean("paused"))
+        assertEquals(SERVER_PLACE_MS + WATCHED_MS, last.getLong("positionMs"))
+
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { players.size == 2 && player.media != null }
+        assertEquals(SERVER_PLACE_MS + WATCHED_MS, jellyscale.plays.last().json.getLong("startMs"))
+        assertEquals(SERVER_PLACE_MS + WATCHED_MS, player.media?.startPositionMs)
+        assertEquals(1, jellyscale.ends.size)
+    }
+
+    // Waits that come again and again, each under the bound, show only the O each time and never stop the film.
+    @Test
+    fun repeatedWaitsUnderTheBoundShowOnlyTheOAndNeverStopTheFilm() {
+        playTheFilm()
+
+        repeat(6) {
+            compose.runOnUiThread { player.buffer() }
+            waitFor(13_000)
+            assertOnlyTheO()
+            compose.runOnUiThread { player.ready() }
+            watch(2_000)
+        }
+
+        assertFalse(compose.hasWords(KEEPS_STOPPING))
+        assertEquals(1, players.size)
+        assertFalse(player.released)
+        assertTrue(jellyscale.ends.isEmpty())
+    }
+
+    // The server stopped answering: the words are the lost connection's, naming the server and never the TV, and they
+    // are announced as an alert.
+    @Test
+    fun aWaitWithNoAnswerFromTheServerSaysTheConnectionWasLostAsAnAlert() {
+        playTheFilm()
+        watch(WATCHED_MS)
+        compose.runOnUiThread { player.buffer(loading = true, trouble = LoadTrouble.NO_ANSWER) }
+
+        waitFor(61_000)
+        compose.waitForFocus("Try again")
+        val heading = "Lost the connection to ${app.origin}"
+        compose.onNode(hasText(heading)).assertIsDisplayed()
+        compose.onNode(hasText("The network may be down, or the server may be off. Try again once it’s back.")).assertIsDisplayed()
+        assertFalse(compose.hasWords(KEEPS_STOPPING))
+        compose.onNode(
+            SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive)
+                .and(hasAnyDescendant(hasText(heading))),
+        ).assertExists()
+        compose.press(KEYCODE_DPAD_RIGHT)
+        assertEquals(BACK_TO_FILM, compose.focusedName())
+    }
+
+    // An episode goes back to its show, whose page the player was opened from.
+    @Test
+    fun anEpisodeThatIsntStartingGoesBackToItsShow() {
+        firstFrameLater = true
+        compose.openShows()
+        compose.waitForCard("The Harbour")
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitForPagePlay()
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { players.isNotEmpty() }
+
+        waitFor(16_000)
+        compose.waitForFocus("Try again")
+        compose.onNode(hasText("isn’t starting", substring = true)).assertIsDisplayed()
+        compose.press(KEYCODE_DPAD_RIGHT)
+        assertEquals("Back to The Harbour", compose.focusedName())
+    }
+
+    // The O, read as "Loading…", with no bar and no message.
+    private fun assertOnlyTheO() {
+        compose.onNode(hasContentDescription("Loading…")).assertExists()
+        compose.onNode(hasContentDescription("Pause")).assertDoesNotExist()
+        compose.onNode(hasContentDescription("Play")).assertDoesNotExist()
+        assertFalse(compose.hasWords("Try again"))
+    }
+
+    private fun playTheFilm() {
+        compose.openTheLead()
+        compose.waitForPagePlay()
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { players.isNotEmpty() && player.media != null }
+        compose.waitForIdle()
+    }
+
+    // The film plays on this far, and the screen sees it move.
+    private fun watch(ms: Long) {
+        player.position += ms
+        waitFor(1_100)
+    }
+
+    private fun waitFor(ms: Long) {
+        compose.mainClock.advanceTimeBy(ms)
+        compose.waitForIdle()
+    }
+
+    // Everything handed to the reporting thread so far has been sent.
+    private fun reportsSent() {
+        val sent = CountDownLatch(1)
+        ServerPlaying.reports.execute { sent.countDown() }
+        assertTrue(sent.await(TIMEOUT, TimeUnit.MILLISECONDS))
+    }
+}

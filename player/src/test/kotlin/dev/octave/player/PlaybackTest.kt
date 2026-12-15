@@ -142,13 +142,30 @@ class PlaybackTest {
     // A segment still being made is answered with Retry-After: the player waits for it, then asks again.
     @Test
     fun aSegmentNotReadyYetIsRetriedAfterTheServersRetryAfter() {
-        val answers = HlsAnswers().apply { seg000BusyOnce = true }
+        val answers = HlsAnswers().apply { seg000BusyTimes = 1 }
         serveHls(answers)
 
         player.load(Media(hlsLink()))
         waitUntil { player.state.phase == PlayerPhase.ENDED }
 
         assertTrue(answers.seg000AskedAt.size >= 2)
+    }
+
+    // While a segment is still being made, the player says so and that it is still fetching, through each wait to ask
+    // again; once the segment comes, nothing is wrong any more.
+    @Test
+    fun aSegmentStillBeingMadeSaysTheServerIsNotReadyWhileThePlayerKeepsFetching() {
+        val answers = HlsAnswers().apply { seg000BusyTimes = 3 }
+        serveHls(answers)
+
+        player.load(Media(hlsLink()))
+        waitUntil { player.state.phase == PlayerPhase.ENDED }
+
+        val notReady = seen.filter { it.loadTrouble == LoadTrouble.NOT_READY }
+        assertTrue(answers.seg000AskedAt.size >= 4)
+        assertTrue(notReady.isNotEmpty())
+        assertTrue(notReady.all { it.loading })
+        assertNull(player.state.loadTrouble)
     }
 
     // The delay itself: the policy answers the server's Retry-After, 1 s here. (This test device's clock is
@@ -229,7 +246,7 @@ class PlaybackTest {
                 if (name == answers.missingSegment) return MockResponse.Builder().code(404).build()
                 if (name == "seg000.m4s") {
                     answers.seg000AskedAt += System.nanoTime()
-                    if (answers.seg000BusyOnce && answers.seg000AskedAt.size == 1) {
+                    if (answers.seg000AskedAt.size <= answers.seg000BusyTimes) {
                         return MockResponse.Builder().code(503).addHeader("Retry-After", "1").build()
                     }
                 }
@@ -364,6 +381,20 @@ class PlaybackTest {
         waitUntil { player.state.phase == PlayerPhase.FAILED }
 
         assertEquals(PlayerFailure.NETWORK, player.state.failure)
+        // Before giving up, each try said the server never answered.
+        assertTrue(seen.any { it.phase != PlayerPhase.FAILED && it.loadTrouble == LoadTrouble.NO_ANSWER })
+    }
+
+    // A server that answers something other than not ready says nothing of why.
+    @Test
+    fun anAnswerOtherThanNotReadyShowsNoTrouble() {
+        val spec = DataSpec(Uri.parse("http://127.0.0.1/film/seg000.m4s"))
+        val busyWithoutWait = HttpDataSource.InvalidResponseCodeException(503, "busy", IOException(), emptyMap(), spec, ByteArray(0))
+        val gone = HttpDataSource.InvalidResponseCodeException(410, "gone", IOException(), emptyMap(), spec, ByteArray(0))
+
+        assertNull(troubleOf(busyWithoutWait))
+        assertNull(troubleOf(gone))
+        assertNull(troubleOf(IOException("malformed")))
     }
 
     @Test
@@ -386,7 +417,7 @@ class PlaybackTest {
 private class HlsAnswers {
     val asked = mutableListOf<RecordedRequest>()
     val seg000AskedAt = mutableListOf<Long>()
-    var seg000BusyOnce = false
+    var seg000BusyTimes = 0
     var segOutside = false
     var missingSegment: String? = null
 }
