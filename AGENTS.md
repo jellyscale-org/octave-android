@@ -136,7 +136,7 @@ Octave for Android is the Android TV and Android phone app for jellyscale, built
 - Never crash or blank the screen on an unknown reason, action or field from the server; show the general message.
 - Make touch targets at least 48 dp.
 - TV: make every journey work with D-pad, select and Back; keep text at 24 px or more at 1080p and focus rings at 3 px or more.
-- TV: allow no wrong, lost or invisible focus move in three runs of 500 presses, on an emulator before merge and on devices before release.
+- TV: run `--fast` ("fast preflight, not the full gate": one warmed-emulator seed, 500 checked presses, under the gate lock) on every focus, navigation, layout, state-restore or player-shell PR; require the 3 x 500 full gate on one emulator, never in parallel, before merge for structural changes and before release, plus devices before release; exempt only a recorded judgement that a word-only or comment-only diff changes none of focus, layout, navigation or state.
 - Low-memory TV: never use more than 280 MB in total, or 200 MB of anonymous plus graphics memory.
 - Ship every Android TV build with a Baseline Profile, both ARM architectures and 16 KB pages.
 - Allow no crash during the dogfood week; after Google Play release, keep the crash rate under 1.09% and the not-responding rate under 0.47%.
