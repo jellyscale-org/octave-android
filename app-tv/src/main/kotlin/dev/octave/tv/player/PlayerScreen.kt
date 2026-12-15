@@ -145,31 +145,32 @@ internal fun PlayerScreen(
     val screen = screenRow(TitleSubject(request.showName ?: request.title, request.art))
 
     // The band and the overlay stay composed under the message, so that a player made afresh can focus them at once.
-    TitleRowTheme(screen.row) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(Color.Black)
-                .onPreviewKeyEvent { event -> !controls.failed && controls.handle(event) }
-                .semantics { pageColor = screen.shown },
-        ) {
-            Picture(request.title, controls, surface, subtitles)
-            Loader(controls, opening, start, waiting = waiting(link, controls))
-            Band(request.title, controls)
-            TracksOverlay(controls)
-            controls.why?.let { why ->
-                CantPlay(
-                    why,
-                    request.kind,
-                    title = request.title,
-                    backTo = request.showName ?: request.title,
-                    onTryAgain = {
-                        controls.tryAgain()
-                        feed.tryAgain()
-                    },
-                    onBack = { leave() },
-                )
+    // The message is the player's own black screen, not the title's color.
+    Box(Modifier.fillMaxSize()) {
+        TitleRowTheme(screen.row) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black)
+                    .onPreviewKeyEvent { event -> !controls.failed && controls.handle(event) }
+                    .semantics { pageColor = screen.shown },
+            ) {
+                Picture(request.title, controls, surface, subtitles)
+                Loader(controls, opening, start, waiting = waiting(link, controls))
+                Band(request.title, controls)
+                TracksOverlay(controls)
             }
+        }
+        controls.why?.let { why ->
+            CantPlay(
+                why,
+                request,
+                onTryAgain = {
+                    controls.tryAgain()
+                    feed.tryAgain()
+                },
+                onBack = { leave() },
+            )
         }
     }
 }

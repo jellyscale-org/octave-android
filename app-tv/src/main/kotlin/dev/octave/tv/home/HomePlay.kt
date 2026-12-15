@@ -9,12 +9,19 @@ import dev.octave.tv.sample.SampleKind
 // What Select on a card asks to play: the title's own film or episode, at the place the card carries, so playback
 // starts where the viewer left it. A card without a place asks the server for it, as a page's Play does. A show's card
 // plays its episode: the server takes a film's or an episode's id, never a show's.
-internal fun playAsk(card: SampleCard): PlayAsk = PlayAsk(
-    title = card.title,
-    titleId = card.firstEpisode?.id ?: card.id,
-    kind = if (card.kind is SampleKind.Film) KIND_FILM else KIND_EPISODE,
-    place = card.progress?.watched,
-)
+internal fun playAsk(card: SampleCard): PlayAsk {
+    val episode = card.firstEpisode
+    // An episode's own card says where it sits, as a show's says where its first episode does.
+    val sits = (card.kind as? SampleKind.Episode)?.episode
+    return PlayAsk(
+        title = card.title,
+        titleId = episode?.id ?: card.id,
+        kind = if (card.kind is SampleKind.Film) KIND_FILM else KIND_EPISODE,
+        place = card.progress?.watched,
+        seasonNumber = episode?.season ?: sits?.season,
+        episodeNumber = episode?.number ?: sits?.number,
+    )
+}
 
 // What Play on Home's lead plays, from its start: the film, or a show's first episode ready to play. A sample episode,
 // which has no id, is asked for by its show's. None for a show whose page couldn't be had or has no episode ready:
@@ -22,5 +29,13 @@ internal fun playAsk(card: SampleCard): PlayAsk = PlayAsk(
 internal fun leadPlayAsk(lead: SampleCard): PlayAsk? {
     if (lead.kind is SampleKind.Film) return PlayAsk(lead.title, lead.id, KIND_FILM, fromStart = true, art = lead.art)
     val episode = lead.firstEpisode ?: return null
-    return PlayAsk(lead.title, episode.id ?: lead.id, KIND_EPISODE, fromStart = true, art = lead.art)
+    return PlayAsk(
+        lead.title,
+        episode.id ?: lead.id,
+        KIND_EPISODE,
+        fromStart = true,
+        art = lead.art,
+        seasonNumber = episode.season,
+        episodeNumber = episode.number,
+    )
 }

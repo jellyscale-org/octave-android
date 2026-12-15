@@ -15,7 +15,8 @@ internal data class TestFilm(val asset: String, val lengthMs: Long)
 // What a title's page asks to play. `place` is the sample's share of the title watched, for Resume; `fromStart` is
 // Start over. `kind` is film or episode, for the words when it can't play. `art` is the page's art, whose poster or
 // wide picture gives the player the title's color, and `showName` the show an episode belongs to, whose picture and
-// name give it too. `versionId` is the version the viewer chose in More; none lets the server choose.
+// name give it too. `versionId` is the version the viewer chose in More; none lets the server choose. `seasonNumber`
+// and `episodeNumber` say where an episode sits in its show, where known.
 internal data class PlayAsk(
     val title: String,
     val titleId: String,
@@ -25,6 +26,8 @@ internal data class PlayAsk(
     val art: SampleArt = SampleArt(),
     val showName: String? = null,
     val versionId: String? = null,
+    val seasonNumber: Int? = null,
+    val episodeNumber: Int? = null,
 )
 
 internal const val KIND_FILM = "film"
@@ -50,6 +53,9 @@ internal class PlayRequest(
     var returning: Boolean = false,
     val art: SampleArt = SampleArt(),
     val showName: String? = null,
+    // Where an episode sits in its show, where known.
+    val seasonNumber: Int? = null,
+    val episodeNumber: Int? = null,
 ) {
     // On the player's own clock.
     var positionMs: Long? = startMs
@@ -62,13 +68,31 @@ internal fun PlayAsk.request(plays: Plays): PlayRequest? = when (plays) {
     Plays.TestFilm -> SampleFilms.film(title)?.let { film ->
         // The sample's place, as a share of the test film.
         val startMs = place?.let { (it * film.lengthMs).toLong() } ?: 0L
-        PlayRequest(title, kind, PlaySource.Bundled(film), startMs, art = art, showName = showName)
+        PlayRequest(
+            title,
+            kind,
+            PlaySource.Bundled(film),
+            startMs,
+            art = art,
+            showName = showName,
+            seasonNumber = seasonNumber,
+            episodeNumber = episodeNumber,
+        )
     }
     // The server keeps the viewer's place, which the page doesn't know: only Start over says where.
     is Plays.FromServer -> {
         val startMs = if (fromStart) 0L else null
         val server = PlaySource.Server(titleId, plays.signIns, versionId)
-        PlayRequest(title, kind, server, startMs, art = art, showName = showName)
+        PlayRequest(
+            title,
+            kind,
+            server,
+            startMs,
+            art = art,
+            showName = showName,
+            seasonNumber = seasonNumber,
+            episodeNumber = episodeNumber,
+        )
     }
 }
 
@@ -86,6 +110,8 @@ internal fun playRequestSaver(plays: Plays): Saver<PlayRequest?, Any> = Saver(
                 it.art.wide.orEmpty(),
                 it.showName.orEmpty(),
                 (it.source as? PlaySource.Server)?.versionId.orEmpty(),
+                it.seasonNumber ?: NO_NUMBER,
+                it.episodeNumber ?: NO_NUMBER,
             )
         }
     },
@@ -93,6 +119,7 @@ internal fun playRequestSaver(plays: Plays): Saver<PlayRequest?, Any> = Saver(
         val fields = saved as List<*>
         // A screen Android saved before the art was kept has fewer fields: it plays on, in the neutral row.
         fun field(index: Int): String = fields.getOrNull(index) as? String ?: ""
+        fun number(index: Int): Int? = (fields.getOrNull(index) as? Int)?.takeIf { it != NO_NUMBER }
         restored(
             plays = plays,
             title = fields[0] as String,
@@ -102,11 +129,14 @@ internal fun playRequestSaver(plays: Plays): Saver<PlayRequest?, Any> = Saver(
             art = SampleArt(poster = field(4).ifEmpty { null }, wide = field(5).ifEmpty { null }),
             showName = field(6),
             versionId = field(7).ifEmpty { null },
+            seasonNumber = number(8),
+            episodeNumber = number(9),
         )
     },
 )
 
 private const val NO_PLACE = -1L
+private const val NO_NUMBER = -1
 
 private fun titleIdOf(source: PlaySource): String = when (source) {
     is PlaySource.Bundled -> ""
@@ -122,6 +152,8 @@ private fun restored(
     art: SampleArt,
     showName: String,
     versionId: String?,
+    seasonNumber: Int?,
+    episodeNumber: Int?,
 ): PlayRequest? =
     when (plays) {
         Plays.Nothing -> null
@@ -134,6 +166,8 @@ private fun restored(
                 returning = true,
                 art = art,
                 showName = showName.ifEmpty { null },
+                seasonNumber = seasonNumber,
+                episodeNumber = episodeNumber,
             )
         }
         is Plays.FromServer -> PlayRequest(
@@ -144,6 +178,8 @@ private fun restored(
             returning = true,
             art = art,
             showName = showName.ifEmpty { null },
+            seasonNumber = seasonNumber,
+            episodeNumber = episodeNumber,
         )
     }
 
