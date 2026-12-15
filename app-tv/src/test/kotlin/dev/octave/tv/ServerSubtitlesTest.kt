@@ -8,6 +8,7 @@ import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
@@ -41,6 +42,8 @@ private const val ENGLISH_FORCED = "sub.en-forced"
 private const val FRENCH = "sub.fr"
 private const val JAPANESE_PICTURES = "sub.ja"
 private const val SPANISH_BESIDE = "sub.es"
+private const val ENGLISH_SOUND = "sound.0"
+private const val FRENCH_SOUND = "sound.1"
 
 private const val UNAVAILABLE = "This track isn’t available right now."
 private const val CANNOT_SHOW = "This TV can’t show these subtitles."
@@ -60,13 +63,14 @@ private val ROWS = listOf(
     "Spanish $NOT_YET",
 )
 
-// The Quiet Coast with one sound track and six subtitle tracks: English text, for the deaf and hard of hearing and
+// The Quiet Coast with two sound tracks, English and French, and six subtitle tracks: English text, for the deaf and hard of hearing and
 // forced; French text; Japanese pictures; and Spanish text in a file beside the film.
 private val TITLE = """{"id":"$FILM_ID","kind":"film","label":null,"name":"The Quiet Coast","poster":null,"ready":true,""" +
     """"versions":[{"chapters":null,"id":"7d2a4f10-5c3e-4b9a-8f61-0e2d3c4b5a69","lengthMs":5712000,""" +
     """"picture":{"codec":"hevc","hdr":"sdr","height":1080,"width":1920},"state":"ready","tracks":[""" +
     listOf(
-        track("sound.0", "eng", "aac", kind = "audio"),
+        track(ENGLISH_SOUND, "eng", "aac", kind = "audio"),
+        track(FRENCH_SOUND, "fre", "aac", kind = "audio"),
         track(ENGLISH, "eng"),
         track(ENGLISH_DEAF, "eng", hearingImpaired = true),
         track(ENGLISH_FORCED, "eng", forced = true),
@@ -100,6 +104,18 @@ private val IN_THE_FILE = listOf(ENGLISH, ENGLISH_DEAF, ENGLISH_FORCED, FRENCH, 
 // The file's subtitles as the Player library lists them, each with its number in the file after the sound's.
 private val FILE_SUBTITLES: List<SubtitleTrack> =
     listOf("en", "en", "en", "fr", "ja").mapIndexed { order, language -> subtitleTrack("s$order", language, fileId = "${order + 2}") }
+
+private fun inStream(id: String) = """{"delivery":"in-stream","fileOrder":null,"reason":null,"trackId":"$id"}"""
+
+private fun notYet(id: String) = """{"delivery":"unavailable","fileOrder":null,"reason":"not-yet","trackId":"$id"}"""
+
+// The stream with the sound the Play asked for in it, English when it asked for none.
+private fun streamWithSound(asked: Sent): PlayedSound {
+    val french = asked.audioTrackId == FRENCH_SOUND
+    val english = if (french) notYet(ENGLISH_SOUND) else inStream(ENGLISH_SOUND)
+    val other = if (french) inStream(FRENCH_SOUND) else notYet(FRENCH_SOUND)
+    return PlayedSound("hls", "[$english,$other]")
+}
 
 private fun refusal(status: Int, reason: String, action: String = "retry") =
     answer(status, """{"action":"$action","reason":"$reason","service":"jellyscale"}""")
@@ -372,6 +388,55 @@ class ServerSubtitlesTest {
         assertEquals(listOf("French"), checked())
     }
 
+    // A sound picked while a subtitle from beside the stream shows: the new Play asks for both, and the new player
+    // starts with the subtitle's text, still checked.
+    @Test
+    fun aSoundPickKeepsTheSubtitleShowing() {
+        jellyscale.takesAudioPick = true
+        jellyscale.sound = ::streamWithSound
+        playTheFilm()
+        openSubtitles()
+        chooseRow(1)
+        compose.waitUntil(TIMEOUT) { players.size == 2 }
+        compose.waitForIdle()
+
+        chooseFrenchSound()
+        compose.waitUntil(TIMEOUT) { players.size == 3 && player.media != null }
+        compose.waitForIdle()
+
+        val pick = jellyscale.plays.last()
+        assertEquals(FRENCH_SOUND, pick.audioTrackId)
+        assertEquals(ENGLISH, pick.subtitleTrackId)
+        assertEquals(SubtitleChoice.Text, player.media?.subtitles)
+        assertEquals(ONE_CUE, player.media?.subtitleText?.text)
+        assertEquals(listOf("English"), checked())
+    }
+
+    // The same, with the new playback's text not loading: the film plays on in French with subtitles off, the row
+    // says so, and nothing says the film couldn't play.
+    @Test
+    fun aSoundPickWhoseSubtitleDoesntLoadPlaysWithSubtitlesOff() {
+        jellyscale.takesAudioPick = true
+        jellyscale.sound = ::streamWithSound
+        playTheFilm()
+        openSubtitles()
+        chooseRow(1)
+        compose.waitUntil(TIMEOUT) { players.size == 2 }
+        compose.waitForIdle()
+
+        jellyscale.subtitleText = { refusal(500, "failed") }
+        chooseFrenchSound()
+        compose.waitUntil(TIMEOUT) { players.size == 3 && player.media != null }
+        compose.waitForIdle()
+
+        assertEquals(FRENCH_SOUND, jellyscale.plays.last().audioTrackId)
+        assertEquals(SubtitleChoice.Off, player.media?.subtitles)
+        assertNull(player.media?.subtitleText)
+        assertEquals(listOf("Off"), checked())
+        compose.onNode(hasContentDescription("English $NOT_LOADED")).assertExists()
+        assertFalse(compose.hasWords("This device couldn’t play this film"))
+    }
+
     private fun playTheFilm() {
         compose.openTheLead()
         compose.waitForPagePlay()
@@ -404,9 +469,21 @@ class ServerSubtitlesTest {
         compose.press(KEYCODE_DPAD_CENTER)
     }
 
-    // The rows checked as showing, by name, without their notes.
-    private fun checked(): List<String> = compose.onAllNodes(isSelected()).fetchSemanticsNodes()
-        .mapNotNull { it.config.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull() }
+    // From the Subtitles column, Right to Audio, Down to French, and Select.
+    private fun chooseFrenchSound() {
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertTrue(compose.focusedName(), compose.focusedName().startsWith("French"))
+        compose.press(KEYCODE_DPAD_CENTER)
+    }
+
+    // The rows checked as showing in the Subtitles column, by name, without their notes.
+    private fun checked(): List<String> {
+        val audioLeft = compose.onNode(hasText("Audio")).fetchSemanticsNode().boundsInRoot.left
+        return compose.onAllNodes(isSelected()).fetchSemanticsNodes()
+            .filter { it.boundsInRoot.right < audioLeft }
+            .mapNotNull { it.config.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull() }
+    }
 
     private fun moveOn(ms: Long) {
         player.position += ms
