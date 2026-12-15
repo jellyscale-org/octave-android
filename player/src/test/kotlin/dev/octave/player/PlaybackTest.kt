@@ -2,6 +2,7 @@ package dev.octave.player
 
 import android.net.Uri
 import androidx.media3.common.C
+import androidx.media3.common.PlaybackException
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.source.LoadEventInfo
@@ -449,6 +450,23 @@ class PlaybackTest {
         assertEquals(LoadTrouble.NOT_READY, troubleAfterLoaded(LoadTrouble.NOT_READY, subtitle))
         assertEquals(LoadTrouble.NOT_READY, troubleAfterLoaded(LoadTrouble.NOT_READY, playlist))
         assertNull(troubleAfterLoaded(LoadTrouble.NOT_READY, picture))
+    }
+
+    // A playlist that fails says nothing of why the film waits: it neither replaces what the film's own loads showed
+    // nor clears it.
+    @Test
+    fun aFailedPlaylistKeepsWhatTheFilmsOwnLoadsShowed() {
+        val spec = DataSpec(Uri.parse("http://127.0.0.1/film/main.m3u8"))
+        val noAnswer = HttpDataSource.HttpDataSourceException(
+            spec,
+            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+            HttpDataSource.HttpDataSourceException.TYPE_OPEN,
+        )
+        val playlist = MediaLoadData(C.DATA_TYPE_MANIFEST)
+
+        assertEquals(LoadTrouble.NOT_READY, troubleAfterFailed(LoadTrouble.NOT_READY, playlist, noAnswer))
+        assertEquals(LoadTrouble.NO_ANSWER, troubleAfterFailed(LoadTrouble.NO_ANSWER, playlist, IOException("malformed")))
+        assertNull(troubleAfterFailed(null, playlist, noAnswer))
     }
 
     @Test
