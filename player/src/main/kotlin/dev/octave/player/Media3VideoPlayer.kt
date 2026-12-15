@@ -101,7 +101,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
     // Counts the changes of the sound output, so a viewer of the state can read the output's facts again.
     private var soundOutputChanges = 0
 
-    // What the last failed load showed, until a load completes or the film can play again.
+    // What the last failed load of the film showed, until a load of its picture or sound completes or it can play again.
     private var loadTrouble: LoadTrouble? = null
 
     // Each load's end, heard for what a failed one showed: the last answer, or its absence, is what the film waits on.
@@ -113,13 +113,14 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
             error: IOException,
             wasCanceled: Boolean,
         ) {
-            loadTrouble = troubleOf(error)
+            loadTrouble = troubleAfterFailed(loadTrouble, mediaLoadData, error)
             publish()
         }
 
         override fun onLoadCompleted(eventTime: AnalyticsListener.EventTime, loadEventInfo: LoadEventInfo, mediaLoadData: MediaLoadData) {
-            if (loadTrouble == null) return
-            loadTrouble = null
+            val after = troubleAfterLoaded(loadTrouble, mediaLoadData)
+            if (after == loadTrouble) return
+            loadTrouble = after
             publish()
         }
     }

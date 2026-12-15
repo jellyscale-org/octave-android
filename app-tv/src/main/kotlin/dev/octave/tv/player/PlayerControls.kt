@@ -260,6 +260,9 @@ internal class PlayerControls(
         unplayable = null
         shown = Shown.Timeline
         seekingTo = null
+        // A new start: until its player opens, nothing waits paused.
+        asked = null
+        pausedStart = false
     }
 
     private fun pressMedia(key: Key): Boolean {

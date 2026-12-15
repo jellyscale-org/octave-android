@@ -7,6 +7,7 @@ import androidx.media3.common.util.StuckPlayerException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSourceException
 import androidx.media3.datasource.HttpDataSource
+import androidx.media3.exoplayer.source.MediaLoadData
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import java.io.IOException
@@ -67,6 +68,20 @@ internal fun troubleOf(error: IOException): LoadTrouble? {
         return null
     }
     if (error is DataSourceException && error.reason in NO_ANSWER_CODES) return LoadTrouble.NO_ANSWER
+    return null
+}
+
+/** A failed load of the film's picture or sound says what it shows; a subtitle's says nothing of a wait. */
+@OptIn(UnstableApi::class)
+internal fun troubleAfterFailed(trouble: LoadTrouble?, load: MediaLoadData, error: IOException): LoadTrouble? {
+    if (load.trackType == C.TRACK_TYPE_TEXT) return trouble
+    return troubleOf(error)
+}
+
+/** Only the film's own picture or sound coming in ends the trouble: not a playlist, and not a subtitle. */
+@OptIn(UnstableApi::class)
+internal fun troubleAfterLoaded(trouble: LoadTrouble?, load: MediaLoadData): LoadTrouble? {
+    if (load.dataType != C.DATA_TYPE_MEDIA || load.trackType == C.TRACK_TYPE_TEXT) return trouble
     return null
 }
 

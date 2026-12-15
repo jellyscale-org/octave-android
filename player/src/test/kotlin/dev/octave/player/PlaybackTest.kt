@@ -397,6 +397,24 @@ class PlaybackTest {
         assertNull(troubleOf(IOException("malformed")))
     }
 
+    // The film waits on its picture and sound: a subtitle's answer, or a playlist coming in, keeps what they showed.
+    @Test
+    fun onlyTheFilmsOwnLoadsSayWhyItWaits() {
+        val spec = DataSpec(Uri.parse("http://127.0.0.1/film/seg000.m4s"))
+        val busy = HttpDataSource.InvalidResponseCodeException(
+            503, "busy", IOException(), mapOf("Retry-After" to listOf("1")), spec, ByteArray(0),
+        )
+        val picture = MediaLoadData(C.DATA_TYPE_MEDIA, C.TRACK_TYPE_VIDEO, null, C.SELECTION_REASON_UNKNOWN, null, 0, 1_000)
+        val subtitle = MediaLoadData(C.DATA_TYPE_MEDIA, C.TRACK_TYPE_TEXT, null, C.SELECTION_REASON_UNKNOWN, null, 0, 1_000)
+        val playlist = MediaLoadData(C.DATA_TYPE_MANIFEST)
+
+        assertEquals(LoadTrouble.NOT_READY, troubleAfterFailed(null, picture, busy))
+        assertEquals(LoadTrouble.NOT_READY, troubleAfterFailed(LoadTrouble.NOT_READY, subtitle, IOException("gone")))
+        assertEquals(LoadTrouble.NOT_READY, troubleAfterLoaded(LoadTrouble.NOT_READY, subtitle))
+        assertEquals(LoadTrouble.NOT_READY, troubleAfterLoaded(LoadTrouble.NOT_READY, playlist))
+        assertNull(troubleAfterLoaded(LoadTrouble.NOT_READY, picture))
+    }
+
     @Test
     fun refusesAnyOtherKindOfLink() {
         player.load(Media("rtmp://example.invalid/$SECRET"))
