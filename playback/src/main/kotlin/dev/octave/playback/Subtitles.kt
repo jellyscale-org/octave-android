@@ -24,8 +24,14 @@ private val subtitlePath = Regex("""^(/api/stream/[A-Za-z0-9]+/playbacks/[A-Za-z
 
 // The subtitle the answer carries for the pick, where the player can take it: in a file it plays, or as text in the
 // playback's own folder on the server's origin. None for no pick, and for a pick the answer delivers no other way.
-internal fun pickedSubtitleOf(playback: Playback, server: ServerAddress, media: MediaLink): PickedSubtitle? {
-    val trackId = playback.selectedSubtitleTrackId ?: return null
+// [trackId]: the pick, the answer's own unless the viewer has picked again since it was asked.
+internal fun pickedSubtitleOf(
+    playback: Playback,
+    server: ServerAddress,
+    media: MediaLink,
+    trackId: String? = playback.selectedSubtitleTrackId,
+): PickedSubtitle? {
+    if (trackId == null) return null
     val delivery = playback.subtitles.firstOrNull { it.trackId == trackId } ?: return null
     return when (delivery.delivery) {
         "in-file" -> delivery.fileOrder?.takeIf { playback.delivery == "file" }?.let { PickedSubtitle.InFile(trackId, it) }

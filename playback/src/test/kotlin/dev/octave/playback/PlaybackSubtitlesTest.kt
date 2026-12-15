@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
@@ -17,6 +18,7 @@ import org.junit.Test
 
 private const val ENGLISH = "subtitle.en"
 private const val FRENCH = "subtitle.fr"
+private const val IN_THE_FILE = "b6c1d9a2-4e8f-4a37-9b25-7c0d1e2f3a45.3"
 
 // Each playback's own folder: 43 characters of secret, ending in its number.
 private fun folder(number: Int) = "/api/stream/v1/playbacks/${"q".repeat(41)}${"%02d".format(number)}/"
@@ -46,6 +48,27 @@ private fun withText(count: Int, request: JsonObject, textFolder: String = folde
     return ServerAnswer.Answer(201, JsonObject(hls + changes).toString())
 }
 
+// The contract's file playback, whose file has a subtitle of its own, carrying the pick beside it as WebVTT.
+private fun fileWithText(count: Int, request: JsonObject): ServerAnswer {
+    val picked = request.getValue("subtitleTrackId").jsonPrimitive.content
+    val text = mapOf(
+        "delivery" to JsonPrimitive("webvtt"),
+        "fileOrder" to JsonNull,
+        "link" to JsonPrimitive("${folder(count + 1)}subtitles/selected.vtt"),
+        "reason" to JsonNull,
+        "trackId" to JsonPrimitive(picked),
+    )
+    val inFile = Published.playback.getValue("subtitles").jsonArray.first()
+    val changes = mapOf(
+        "id" to JsonPrimitive("p${count + 1}"),
+        "startMs" to (request["startMs"] ?: JsonPrimitive(0)),
+        "link" to JsonPrimitive("${folder(count + 1)}film.mkv"),
+        "selectedSubtitleTrackId" to JsonPrimitive(picked),
+        "subtitles" to JsonArray(listOf(inFile, JsonObject(text))),
+    )
+    return ServerAnswer.Answer(201, JsonObject(Published.playback + changes).toString())
+}
+
 private fun refusal(status: Int, reason: String, action: String = "retry") =
     ServerAnswer.Answer(status, """{"action":"$action","reason":"$reason","service":"jellyscale"}""")
 
@@ -63,6 +86,8 @@ class PlaybackSubtitlesTest {
     private fun asked() = server.startRequests.map { it["subtitleTrackId"]?.jsonPrimitive?.content }
 
     private fun linkOf(number: Int) = "https://films.example${folder(number)}main.m3u8"
+
+    private fun fileLinkOf(number: Int) = "https://films.example${folder(number)}film.mkv"
 
     @Test
     fun aPickAsksForANewPlayAndThePlaybackPlayingGoesOnUntilTheNewOneTakesOver() {
@@ -188,6 +213,25 @@ class PlaybackSubtitlesTest {
         assertNull(playing.subtitle)
         assertNull(playing.selectedSubtitleTrackId)
         assertEquals(listOf("p1", "p2"), server.ended)
+    }
+
+    // A switch to a subtitle in the file while an audio pick's playback waits for its text: the new playback shows the
+    // file's track, which its file has too, not the text it was asked with.
+    @Test
+    fun aSubtitleInTheFilePickedWhileAnAudioPickWaitsIsWhatItShows() {
+        server.startAnswer = ::fileWithText
+        val session = session(PlaybackTarget("film", subtitleTrackId = ENGLISH))
+        session.start()
+        session.chooseAudio("french-sound", PlayerPoint(30_000, paused = false, link = fileLinkOf(1)))
+        assertTrue(states.last() is PlaybackState.SubtitlesReady)
+
+        session.keepSubtitles(IN_THE_FILE)
+        session.takeOver(fileLinkOf(2), PlayerPoint(31_000, paused = false, link = fileLinkOf(1)))
+
+        val playing = (states.last() as PlaybackState.Playing).playback
+        assertEquals(fileLinkOf(2), playing.link.url)
+        assertEquals(PickedSubtitle.InFile(IN_THE_FILE, 0), playing.subtitle)
+        assertEquals(IN_THE_FILE, playing.selectedSubtitleTrackId)
     }
 
     // The server ended the playback while its subtitle showed: the Play that replaces it carries the pick and waits for

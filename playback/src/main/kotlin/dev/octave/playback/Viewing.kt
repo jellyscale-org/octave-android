@@ -132,20 +132,21 @@ internal fun mediaLinkOf(link: String, server: ServerAddress): MediaLink? {
 // The player's zero sits at the file's start for a file, and at streamStartMs for hls (the contract's clock
 // fields); a start before that zero is the player's position 0. Unverified for a file whose clock does not start
 // at 0: no such file has been played on Android yet.
-// `showsSubtitle`: false when the viewer turned off, or changed, the subtitle the playback was asked with since.
+// `subtitleTrackId`: the subtitle it shows, the one it was asked with unless the viewer turned it off or picked
+// another since.
 internal fun startedPlayback(
     playback: Playback,
     link: MediaLink,
     server: ServerAddress,
     startMs: Long = playback.startMs.toLong(),
-    showsSubtitle: Boolean = true,
+    subtitleTrackId: String? = playback.selectedSubtitleTrackId,
 ) = StartedPlayback(
     titleId = playback.titleId,
     versionId = playback.versionId,
     delivery = playback.delivery,
     selectedAudioTrackId = playback.selectedAudioTrackId,
-    selectedSubtitleTrackId = playback.selectedSubtitleTrackId?.takeIf { showsSubtitle },
-    subtitle = if (showsSubtitle) pickedSubtitleOf(playback, server, link) else null,
+    selectedSubtitleTrackId = subtitleTrackId,
+    subtitle = pickedSubtitleOf(playback, server, link, subtitleTrackId),
     chosen = playback.chosen,
     how = playback.how,
     audio = playback.audio,
