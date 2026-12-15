@@ -20,18 +20,20 @@ internal const val FILM_MS = 90_000L
 
 // Each sound track carries its number in the file, as Media3 reports it.
 private val AUDIO = listOf(audio("1", "en", selected = true, fileId = "1"), audio("2", "fr", fileId = "2"))
-private val SUBTITLES = listOf(subtitles("3", "en"), subtitles("4", "fr"), subtitles("5", "en", forced = true))
+private val SUBTITLES = listOf(subtitleTrack("3", "en"), subtitleTrack("4", "fr"), subtitleTrack("5", "en", forced = true))
 
 // A player that plays at once and moves only when told to, standing for the Player library behind its interface.
 // `settlesLater` has play and pause reach its state on the main thread's next turn, as the Player library's do.
 // `firstFrameLater` has it wait for the film after a load, until `showFirstFrame`. `settlesWhenTold` keeps play and
 // pause from its state until `settle`.
-// `audio` is the sound the file offers, as the Player library lists it.
+// `audio` and `subtitles` are the sound and subtitles the file offers, as the Player library lists them. Subtitle text
+// handed in with the media is listed after them, as `TEXT_TRACK`.
 internal class FakePlayer(
     private val settlesLater: Boolean = false,
     private val firstFrameLater: Boolean = false,
     private val settlesWhenTold: Boolean = false,
     private val audio: List<AudioTrack> = AUDIO,
+    private val subtitles: List<SubtitleTrack> = SUBTITLES,
 ) : VideoPlayer {
     override var state = PlayerState()
         private set
@@ -89,8 +91,18 @@ internal class FakePlayer(
 
     override fun selectSubtitles(choice: SubtitleChoice) {
         subtitleChoices += choice
-        val chosen = (choice as? SubtitleChoice.Track)?.id
-        publish(state.copy(subtitleTracks = state.subtitleTracks.map { it.copy(selected = it.id == chosen) }))
+        publish(state.copy(subtitleTracks = state.subtitleTracks.map { it.copy(selected = it.id == chosenId(choice)) }))
+    }
+
+    private fun listedSubtitles(media: Media): List<SubtitleTrack> {
+        if (media.subtitleText == null) return subtitles
+        return subtitles + subtitleTrack(TEXT_TRACK, "und").copy(handedIn = true)
+    }
+
+    private fun chosenId(choice: SubtitleChoice): String? = when (choice) {
+        is SubtitleChoice.Track -> choice.id
+        SubtitleChoice.Text -> TEXT_TRACK
+        SubtitleChoice.Off, SubtitleChoice.Automatic -> null
     }
 
     override fun setSpeed(speed: Float) = error("The player screen offers no speed yet")
@@ -106,7 +118,7 @@ internal class FakePlayer(
                 durationMs = FILM_MS,
                 pictureAspectRatio = 16f / 9,
                 audioTracks = audio,
-                subtitleTracks = SUBTITLES,
+                subtitleTracks = listedSubtitles(media).map { it.copy(selected = it.id == chosenId(media.subtitles)) },
             ),
         )
     }
@@ -146,6 +158,8 @@ internal class FakePlayer(
     }
 }
 
+internal const val TEXT_TRACK = "text"
+
 internal fun audio(
     id: String,
     language: String,
@@ -165,7 +179,7 @@ internal fun audio(
     fileId = fileId,
 )
 
-private fun subtitles(id: String, language: String, forced: Boolean = false) = SubtitleTrack(
+internal fun subtitleTrack(id: String, language: String, forced: Boolean = false, fileId: String? = null) = SubtitleTrack(
     id = id,
     language = language,
     name = null,
@@ -177,4 +191,5 @@ private fun subtitles(id: String, language: String, forced: Boolean = false) = S
     hasOwnStyle = false,
     selected = false,
     supported = true,
+    fileId = fileId,
 )

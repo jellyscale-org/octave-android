@@ -3,6 +3,7 @@ package dev.octave.tv.player
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
+import dev.octave.contract.Track
 import dev.octave.player.AudioTrack
 import dev.octave.player.SubtitleTrack
 import dev.octave.tv.R
@@ -49,6 +50,24 @@ internal fun trackName(row: TrackRow): String = when (row) {
     is TrackRow.Subtitles -> subtitleName(row.track)
     is TrackRow.Audio -> audioName(row.track)
     is TrackRow.ServerAudio -> serverAudioName(row.track)
+    is TrackRow.ServerSubtitles -> serverSubtitleName(row.track)
+}
+
+// "English", "English (signs and foreign words only)", "English, for deaf and hard of hearing": language, then purpose.
+@Composable
+private fun serverSubtitleName(track: Track): String {
+    val language = languageName(track.language, track.title)
+    if (track.forced) return sharedWords(SharedR.string.tracks_forced, "language" to language)
+    if (track.hearingImpaired) return sharedWords(SharedR.string.tracks_for_deaf, "language" to language)
+    return language
+}
+
+@Composable
+internal fun subtitleNoteWords(note: SubtitleNote): String = when (note) {
+    SubtitleNote.CannotShow -> sharedWords(SharedR.string.tracks_cannot_show_subtitles)
+    SubtitleNote.NotYet -> sharedWords(SharedR.string.tracks_subtitles_not_available_yet)
+    SubtitleNote.Unavailable -> sharedWords(SharedR.string.tracks_unavailable)
+    SubtitleNote.NotLoaded -> sharedWords(SharedR.string.tracks_subtitles_not_loaded)
 }
 
 @Composable

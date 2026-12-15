@@ -59,6 +59,7 @@ internal class PlayerControls(
             if (asked == value.playWhenReady) asked = null
             if (pausedItself) pausedForSound()
             selectWantedAudio(value)
+            selectWantedSubtitles(value)
         }
     private var heard by mutableStateOf(PlayerState())
 
@@ -86,6 +87,21 @@ internal class PlayerControls(
 
     // The pick a new player switches to in the file once it lists its tracks.
     private var wantedAudio: String? = null
+
+    // The server's subtitle tracks for the Subtitles column, where its Play takes a pick; none for the test film, or a
+    // server that takes none, whose column lists the player's own tracks.
+    var serverSubtitles by mutableStateOf<ServerSubtitles?>(null)
+
+    // Hear the viewer pick a server's subtitle track that a new Play brings; switch to one inside the file playing; and
+    // turn subtitles off.
+    var onPickSubtitles: (trackId: String) -> Unit = {}
+    var onKeepSubtitles: (trackId: String) -> Unit = {}
+    var onSubtitlesOff: () -> Unit = {}
+
+    // The server's subtitle track in the file that shows for this viewing, which a new player switches to once it lists
+    // its tracks.
+    var pickedSubtitles: String? = null
+    private var wantedSubtitles: String? = null
 
     // Where the film is, read from the player as it plays.
     var positionMs by mutableLongStateOf(startedAtMs)
@@ -171,7 +187,9 @@ internal class PlayerControls(
     }
 
     fun rows(of: TrackColumn): List<TrackRow> = when (of) {
-        TrackColumn.Subtitles -> subtitleRows(state, viewer, unknownLanguage)
+        TrackColumn.Subtitles -> serverSubtitles
+            ?.let { serverSubtitleRows(it, playerLink, state.subtitleTracks, viewer, unknownLanguage) }
+            ?: subtitleRows(state, viewer, unknownLanguage)
         TrackColumn.Audio -> serverAudio?.let(::serverAudioRows) ?: audioRows(state)
     }
 
@@ -219,12 +237,14 @@ internal class PlayerControls(
         playerLink = link
         asked = null
         wantedAudio = pickedAudio
+        wantedSubtitles = pickedSubtitles
         state = opened.state
         pausedStart = returning
         holding = holds && !returning
         if (holding) ask(play = false)
         // A pick that plays in a new playback keeps the panel open on its row, whose track stays listed.
-        val keepsTracks = !putAway && shown == Shown.Tracks && column == TrackColumn.Audio && serverAudio != null
+        val serverColumn = if (column == TrackColumn.Audio) serverAudio else serverSubtitles
+        val keepsTracks = !putAway && shown == Shown.Tracks && serverColumn != null
         if (returning) {
             ask(play = false)
             if (keepsTracks) focusRow(column, row) else showBand(BandControl.PlayPause)
@@ -366,11 +386,38 @@ internal class PlayerControls(
     fun choose(choice: TrackRow) {
         val open = player ?: return
         when (choice) {
-            is TrackRow.SubtitlesOff -> open.selectSubtitles(SubtitleChoice.Off)
+            is TrackRow.SubtitlesOff -> subtitlesOff(open)
             is TrackRow.Subtitles -> open.selectSubtitles(SubtitleChoice.Track(choice.track.id))
             is TrackRow.Audio -> open.selectAudio(choice.track.id)
             is TrackRow.ServerAudio -> pickAudio(open, choice)
+            is TrackRow.ServerSubtitles -> pickSubtitles(open, choice)
         }
+    }
+
+    // Off at once, with no new Play.
+    private fun subtitlesOff(open: VideoPlayer) {
+        open.selectSubtitles(SubtitleChoice.Off)
+        pickedSubtitles = null
+        wantedSubtitles = null
+        onSubtitlesOff()
+    }
+
+    // A track in the file playing, the player switches to itself; any other plays in a new playback. A track that can't
+    // be chosen, the one showing and one already on its way ask for nothing.
+    private fun pickSubtitles(open: VideoPlayer, choice: TrackRow.ServerSubtitles) {
+        val subtitles = serverSubtitles ?: return
+        val trackId = choice.track.id
+        if (!choice.choosable || choice.inUse || subtitles.pendingId == trackId) return
+        val inFile = subtitles.playerTrack(trackId, state.subtitleTracks) ?: return onPickSubtitles(trackId)
+        open.selectSubtitles(SubtitleChoice.Track(inFile.id))
+        pickedSubtitles = trackId
+        onKeepSubtitles(trackId)
+    }
+
+    private fun selectWantedSubtitles(heard: PlayerState) {
+        val wanted = wantedSubtitles?.let { serverSubtitles?.playerTrack(it, heard.subtitleTracks) } ?: return
+        wantedSubtitles = null
+        player?.selectSubtitles(SubtitleChoice.Track(wanted.id))
     }
 
     // A track in the file playing, the player switches to itself; any other plays in a new playback.

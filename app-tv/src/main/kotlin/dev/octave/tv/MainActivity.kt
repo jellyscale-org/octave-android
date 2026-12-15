@@ -243,7 +243,8 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
         val opening = waiting ?: return@LaunchedEffect
         val loaded = withContext(Dispatchers.IO) { library.title(opening.id) }
         page = loadedPage(opening.id, opening.name, loaded, gate, ::play)
-        gate.close()
+        // Under a film, as when Android rebuilds Octave mid-film, the page takes no focus: presses stay the player's.
+        if (playing == null) gate.close()
     }
 
     fun retryPage() {

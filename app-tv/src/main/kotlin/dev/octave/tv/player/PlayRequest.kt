@@ -56,9 +56,17 @@ internal class PlayRequest(
     // Where an episode sits in its show, where known.
     val seasonNumber: Int? = null,
     val episodeNumber: Int? = null,
+    subtitleTrackId: String? = null,
+    subtitlesOff: Boolean = false,
 ) {
     // On the player's own clock.
     var positionMs: Long? = startMs
+
+    // The viewer's subtitle choice for this play, from the server's tracks: the track that shows, or Off. Neither until
+    // the viewer chooses, when the player picks. Kept with the request, so Android rebuilding the app keeps it, and gone
+    // with it as the viewer leaves the player or starts another Play.
+    var subtitleTrackId: String? = subtitleTrackId
+    var subtitlesOff: Boolean = subtitlesOff
 }
 
 // The request for what the library plays; none where it plays nothing, as a build with neither a test film nor a
@@ -112,6 +120,8 @@ internal fun playRequestSaver(plays: Plays): Saver<PlayRequest?, Any> = Saver(
                 (it.source as? PlaySource.Server)?.versionId.orEmpty(),
                 it.seasonNumber ?: NO_NUMBER,
                 it.episodeNumber ?: NO_NUMBER,
+                it.subtitleTrackId.orEmpty(),
+                it.subtitlesOff,
             )
         }
     },
@@ -131,6 +141,8 @@ internal fun playRequestSaver(plays: Plays): Saver<PlayRequest?, Any> = Saver(
             versionId = field(7).ifEmpty { null },
             seasonNumber = number(8),
             episodeNumber = number(9),
+            subtitleTrackId = field(10).ifEmpty { null },
+            subtitlesOff = fields.getOrNull(11) as? Boolean ?: false,
         )
     },
 )
@@ -154,6 +166,8 @@ private fun restored(
     versionId: String?,
     seasonNumber: Int?,
     episodeNumber: Int?,
+    subtitleTrackId: String?,
+    subtitlesOff: Boolean,
 ): PlayRequest? =
     when (plays) {
         Plays.Nothing -> null
@@ -180,6 +194,8 @@ private fun restored(
             showName = showName.ifEmpty { null },
             seasonNumber = seasonNumber,
             episodeNumber = episodeNumber,
+            subtitleTrackId = subtitleTrackId,
+            subtitlesOff = subtitlesOff,
         )
     }
 

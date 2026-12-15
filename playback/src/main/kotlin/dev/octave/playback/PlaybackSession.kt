@@ -72,6 +72,14 @@ class PlaybackSession(
     // Play asks for none, so the server chooses.
     private var pick: String? = null
 
+    // The viewer's subtitle track, for this viewing only, as the audio pick is: every Play from it asks for it, and Off
+    // drops it. The player entry brings one back after Android rebuilt the app.
+    private var subtitlePick: String? = target.subtitleTrackId
+
+    // A playback carrying a new subtitle pick, waiting for the app to load that subtitle before it replaces the one
+    // playing.
+    private var waiting: Waiting? = null
+
     /** Asks Play once. */
     fun start() {
         synchronized(lock) {
@@ -113,6 +121,7 @@ class PlaybackSession(
             if (outOfDate) {
                 versionId = null
                 pick = null
+                subtitlePick = null
             }
             restart(paused)
         }
@@ -127,8 +136,9 @@ class PlaybackSession(
         synchronized(lock) {
             val playback = current ?: return
             if (stopped || fromElsewhere(playback, point.link)) return
+            dropWaiting()
             note(playback, point)
-            val answer = ask(positionMs, trackId)
+            val answer = ask(positionMs, trackId, subtitlePick)
             if (stopped) return endOrphan(answer)
             if (unavailable(answer)) return refusePick(trackId)
             // Any other answer replaces the playback; a refusal keeps the pick for Try again.
@@ -144,11 +154,77 @@ class PlaybackSession(
         synchronized(lock) { pick = trackId }
     }
 
+    /**
+     * The viewer picked the subtitle track [trackId]: a new Play asks for it, with the audio pick in force, from where
+     * the viewer is. The one playing goes on, and reports, while the app loads the new playback's subtitle, as
+     * [PlaybackState.SubtitlesReady] asks, and hands it over with [takeOver]. Any answer that doesn't play the pick, a
+     * refusal for any reason included, leaves the one playing as it is and drops the pick, as
+     * [PlaybackState.SubtitlesRefused] says.
+     */
+    fun chooseSubtitles(trackId: String, point: PlayerPoint) {
+        synchronized(lock) {
+            val playback = current ?: return
+            if (stopped || fromElsewhere(playback, point.link)) return
+            dropWaiting()
+            note(playback, point)
+            val answer = ask(positionMs, pick, trackId)
+            if (stopped || halted) return endOrphan(answer)
+            val started = (answer as? StartAnswer.Started)?.playback
+            val link = started?.let { linkOf(it, server) }
+            if (started == null || link == null || pickedSubtitleOf(started, server, link)?.trackId != trackId) {
+                endOrphan(answer)
+                subtitlePick = null
+                return tell(PlaybackState.SubtitlesRefused(trackId))
+            }
+            waiting = Waiting(started, link, trackId)
+            tell(PlaybackState.SubtitlesReady(startedPlayback(started, link, server)))
+        }
+    }
+
+    /**
+     * The app has loaded the subtitle of the playback whose media link is [link]: it replaces the one playing, which
+     * ends, and starts where [point] says the viewer is now. One that another choice, a restart or leaving has
+     * overtaken is not taken; it has been ended already.
+     */
+    fun takeOver(link: String, point: PlayerPoint) {
+        synchronized(lock) {
+            val next = waiting?.takeIf { it.link.url == link } ?: return
+            waiting = null
+            val playback = current
+            if (stopped || halted || playback == null) {
+                calls.delete(endPath(next.playback.id))
+                return
+            }
+            if (!fromElsewhere(playback, point.link)) note(playback, point)
+            current = null
+            calls.delete(endPath(playback.id))
+            subtitlePick = next.trackId
+            play(next.playback, point.paused, positionMs ?: next.playback.startMs.toLong())
+        }
+    }
+
+    /** The viewer turned subtitles off: no later Play of this viewing asks for any, and a pick on its way is dropped. */
+    fun clearSubtitles() {
+        synchronized(lock) {
+            dropWaiting()
+            subtitlePick = null
+        }
+    }
+
+    /** The viewer switched to the subtitle track [trackId] inside the file playing: later Plays of this viewing ask for it. */
+    fun keepSubtitles(trackId: String) {
+        synchronized(lock) {
+            dropWaiting()
+            subtitlePick = trackId
+        }
+    }
+
     /** The player stopped with an error: the server says whether the playback lives, and it plays again if it ended. */
     fun playerFailed(point: PlayerPoint) {
         synchronized(lock) {
             val playback = current ?: return
             if (fromElsewhere(playback, point.link)) return
+            dropWaiting()
             note(playback, point)
             val answer = send(playback, paused = true)
             interrupting(answer)?.let { return refused(it, point.paused) }
@@ -174,6 +250,7 @@ class PlaybackSession(
     fun stopHere(point: PlayerPoint) {
         synchronized(lock) {
             playing = false
+            dropWaiting()
             val playback = current ?: return
             current = null
             if (!fromElsewhere(playback, point.link)) note(playback, point)
@@ -199,6 +276,7 @@ class PlaybackSession(
     fun stop(playerPositionMs: Long?, fromLink: String? = null) {
         stopped = true
         synchronized(lock) {
+            dropWaiting()
             val playback = current ?: return
             current = null
             if (!fromElsewhere(playback, fromLink)) {
@@ -212,22 +290,26 @@ class PlaybackSession(
     private fun begin(fromMs: Long?, paused: Boolean) {
         if (stopped || halted) return
         val asked = pick
-        val answer = ask(fromMs, asked)
+        val askedSubtitle = subtitlePick
+        val answer = ask(fromMs, asked, askedSubtitle)
         if (stopped || halted) return endOrphan(answer)
-        // The pick can't be sent now: the film plays again with the server's own choice, and the picked track says so.
-        if (asked != null && unavailable(answer)) {
+        // The picks can't be sent now: the film plays again with the server's own choice, and each picked track says so.
+        if ((asked != null || askedSubtitle != null) && unavailable(answer)) {
             pick = null
-            refusePick(asked)
+            subtitlePick = null
+            asked?.let(::refusePick)
+            askedSubtitle?.let { tell(PlaybackState.SubtitlesRefused(it)) }
             return begin(fromMs, paused)
         }
         answered(answer, paused)
     }
 
-    private fun ask(fromMs: Long?, audioTrackId: String?): StartAnswer {
+    private fun ask(fromMs: Long?, audioTrackId: String?, subtitleTrackId: String?): StartAnswer {
         val request = PlayRequest(
             audioTrackId = audioTrackId,
             device = device(),
             startMs = fromMs?.let(::contractMs),
+            subtitleTrackId = subtitleTrackId,
             titleId = target.titleId,
             versionId = versionId,
         )
@@ -242,32 +324,32 @@ class PlaybackSession(
         }
     }
 
-    private fun play(playback: Playback, paused: Boolean) {
+    // `fromMs`: where it starts on the version's clock, its own start unless the film has moved on since it was asked.
+    private fun play(playback: Playback, paused: Boolean, fromMs: Long = playback.startMs.toLong()) {
         // A delivery this release does not know is the server's to answer for, not this device's: end the
         // playback and say so, rather than failing as a player that could not go on would.
         if (playback.delivery != "file" && playback.delivery != "hls") {
             calls.delete(endPath(playback.id))
             return show(PlaybackState.UnknownDelivery)
         }
-        val link = mediaLinkOf(playback.link, server)
-        // A file delivery's link names the film file; an hls delivery's names the playlist. A link of the
-        // wrong kind for its delivery is one this library can't take.
-        val fileName = link?.url?.substringAfterLast('/')
-        val kindMatches = when (playback.delivery) {
-            "file" -> fileName != null && fileName.startsWith("film.")
-            "hls" -> fileName == "main.m3u8"
-            else -> false
-        }
-        if (link == null || !kindMatches) {
+        val link = linkOf(playback, server)
+        if (link == null) {
             calls.delete(endPath(playback.id))
             return show(PlaybackState.Failed)
         }
         current = playback
         versionId = playback.versionId
-        positionMs = playback.startMs.toLong()
+        positionMs = fromMs
         startedAtMs = clock.nowMs()
         lastReportAtMs = startedAtMs
-        show(PlaybackState.Playing(startedPlayback(playback, link), paused))
+        show(PlaybackState.Playing(startedPlayback(playback, link, server, fromMs), paused))
+    }
+
+    // A playback waiting to take over is no longer wanted: the server hears so at once.
+    private fun dropWaiting() {
+        val dropped = waiting ?: return
+        waiting = null
+        calls.delete(endPath(dropped.playback.id))
     }
 
     private fun endOrphan(answer: StartAnswer) {
@@ -292,12 +374,14 @@ class PlaybackSession(
             quickRestarts += 1
             return restart(paused)
         }
+        dropWaiting()
         current = null
         show(PlaybackState.Refused(refusal.reason, refusal.action))
     }
 
     // After any end, Play again from where the viewer was, saying nothing unless Play is refused.
     private fun restart(paused: Boolean) {
+        dropWaiting()
         val old = current
         current = null
         if (old != null) calls.delete(endPath(old.id))

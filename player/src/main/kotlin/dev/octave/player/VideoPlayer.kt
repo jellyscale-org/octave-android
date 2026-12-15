@@ -59,6 +59,7 @@ interface VideoPlayer {
  * [link] is an `http`, `https` or `file` address. It is secret: never log, cache, save or show it.
  * The caller decides which servers may be reached, and over plain HTTP.
  * [audioId] and [subtitles] are the viewer's choices to start with; without them the player picks.
+ * [subtitleText] is subtitles handed in already loaded, beside the media's own.
  * [chapters] come from the caller; none are read from the file.
  * [matchFrameRate] is the viewer's choice to let the TV change its display mode to the film's frame rate even where
  * that blanks the screen, the film waiting for it. Only Android 11 and before heed it; from Android 12 the system's
@@ -70,6 +71,7 @@ class Media(
     val audioId: String? = null,
     val subtitles: SubtitleChoice = SubtitleChoice.Automatic,
     chapters: List<Chapter> = emptyList(),
+    val subtitleText: SubtitleText? = null,
     val matchFrameRate: Boolean = false,
 ) {
     /** In order of their start. */
