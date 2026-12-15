@@ -3,6 +3,7 @@ package dev.octave.tv
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+import android.view.KeyEvent.KEYCODE_MEDIA_PAUSE
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -91,10 +92,11 @@ class StallTest {
         firstFrameLater = true
         playTheFilm()
 
-        waitFor(10_000)
+        // Early enough that the time Play took to answer can't bring the bound before it.
+        waitFor(5_000)
         assertOnlyTheO()
 
-        waitFor(6_000)
+        waitFor(11_000)
         compose.waitForFocus("Try again")
         compose.onNode(hasText(NOT_STARTING)).assertIsDisplayed()
         compose.onNode(hasText(UNKNOWN_CAUSE)).assertIsDisplayed()
@@ -174,6 +176,22 @@ class StallTest {
 
         assertFalse(compose.hasWords(KEEPS_STOPPING))
         assertEquals(1, players.size)
+        assertFalse(player.released)
+        assertTrue(jellyscale.ends.isEmpty())
+    }
+
+    // A viewer who pauses during a wait is waiting by choice: however long it lasts, the film is never stopped.
+    @Test
+    fun aViewerWhoPausesDuringAWaitIsNeverStopped() {
+        playTheFilm()
+        watch(WATCHED_MS)
+        compose.runOnUiThread { player.buffer() }
+        waitFor(5_000)
+
+        compose.press(KEYCODE_MEDIA_PAUSE)
+        waitFor(120_000)
+
+        assertFalse(compose.hasWords(KEEPS_STOPPING))
         assertFalse(player.released)
         assertTrue(jellyscale.ends.isEmpty())
     }

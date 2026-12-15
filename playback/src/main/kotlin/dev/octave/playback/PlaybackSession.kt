@@ -210,7 +210,7 @@ class PlaybackSession(
     }
 
     private fun begin(fromMs: Long?, paused: Boolean) {
-        if (stopped) return
+        if (stopped || halted) return
         val asked = pick
         val answer = ask(fromMs, asked)
         if (stopped || halted) return endOrphan(answer)
