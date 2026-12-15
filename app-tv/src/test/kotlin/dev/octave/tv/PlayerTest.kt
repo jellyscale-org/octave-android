@@ -566,7 +566,7 @@ class PlayerTest {
         compose.waitForIdle()
         compose.onNode(hasText("This device couldn’t play this film")).assertIsDisplayed()
         assertEquals("Try again", compose.focusedName())
-        compose.assertRingAroundControl()
+        compose.assertRingAroundControl(lift = BUTTON_LIFT)
 
         compose.press(KEYCODE_DPAD_CENTER)
         assertEquals(2, players.size)

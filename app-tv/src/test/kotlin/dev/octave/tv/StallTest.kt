@@ -4,6 +4,7 @@ import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_MEDIA_PAUSE
+import android.view.KeyEvent.KEYCODE_MEDIA_PLAY
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -12,6 +13,7 @@ import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import dev.octave.contract.DeviceStatement
 import dev.octave.playback.Clock
@@ -213,8 +215,29 @@ class StallTest {
         assertTrue(jellyscale.ends.isEmpty())
     }
 
-    // The server stopped answering: the words are the lost connection's, naming the server and never the TV, and they
-    // are announced as an alert.
+    // A start brought back paused after Octave was put away waits on the viewer, however long; once they press Play it
+    // is a start again, with the start's bound, even while the player is still fetching.
+    @Test
+    fun aStartBroughtBackPausedHasTheStartsBoundOnceTheViewerPlays() {
+        firstFrameLater = true
+        playTheFilm()
+        waitFor(5_000)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        compose.waitUntil(TIMEOUT) { players.size == 2 && player.media != null }
+        compose.runOnUiThread { player.buffer(loading = true) }
+
+        waitFor(30_000)
+        assertFalse(compose.hasWords(NOT_STARTING))
+
+        compose.press(KEYCODE_MEDIA_PLAY)
+        waitFor(16_000)
+        compose.waitForFocus("Try again")
+        compose.onNode(hasText(NOT_STARTING)).assertIsDisplayed()
+    }
+
+    // The server stopped answering: the words are the lost connection's, under the film's title, naming the server and
+    // never the TV, and they are announced as an alert.
     @Test
     fun aWaitWithNoAnswerFromTheServerSaysTheConnectionWasLostAsAnAlert() {
         playTheFilm()
@@ -229,13 +252,15 @@ class StallTest {
         assertFalse(compose.hasWords(KEEPS_STOPPING))
         compose.onNode(
             SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive)
+                .and(hasAnyDescendant(hasText(FILM)))
                 .and(hasAnyDescendant(hasText(heading))),
         ).assertExists()
         compose.press(KEYCODE_DPAD_RIGHT)
         assertEquals(BACK_TO_FILM, compose.focusedName())
     }
 
-    // An episode goes back to its show, whose page the player was opened from.
+    // An episode names its show and its place there above the heading, and goes back to its show, whose page the player
+    // was opened from.
     @Test
     fun anEpisodeThatIsntStartingGoesBackToItsShow() {
         firstFrameLater = true
@@ -249,6 +274,7 @@ class StallTest {
         waitFor(16_000)
         compose.waitForFocus("Try again")
         compose.onNode(hasText("isn’t starting", substring = true)).assertIsDisplayed()
+        compose.onNode(hasText("The Harbour · Season 1, episode 1")).assertIsDisplayed()
         compose.press(KEYCODE_DPAD_RIGHT)
         assertEquals("Back to The Harbour", compose.focusedName())
     }

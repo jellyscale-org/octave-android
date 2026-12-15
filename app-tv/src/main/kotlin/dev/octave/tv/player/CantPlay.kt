@@ -11,13 +11,14 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import dev.octave.contract.Action
 import dev.octave.player.LoadTrouble
 import dev.octave.tv.grid.Icon
@@ -27,7 +28,12 @@ import dev.octave.tv.reasonBody
 import dev.octave.tv.reasonHeading
 import dev.octave.tv.sharedWords
 import dev.octave.tv.signin.ALERT_SIZE
-import dev.octave.tv.title.PageButton
+import dev.octave.tv.signin.BUTTONS_APART
+import dev.octave.tv.signin.BUTTON_MIN_WIDTH
+import dev.octave.tv.signin.ButtonLook
+import dev.octave.tv.signin.COLUMN_LEFT
+import dev.octave.tv.signin.SignInButton
+import dev.octave.tv.title.factPair
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
@@ -35,8 +41,12 @@ import dev.octave.tv.ui.theme.tvDp
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 
-// The words take no more than the note's measure.
-private val MEASURE = Tokens.sysSizeNoteMeasure.tvDp
+// The boards' measures: the words' column, the line under the heading, and the gaps around them.
+private val WIDTH = 1_100.tvDp
+private val BODY_WIDTH = 1_000.tvDp
+private val UNDER_ICON = 32.tvDp
+private val LINE_GAP = Tokens.sysSpaceS.tvDp
+private val ABOVE_BUTTONS = 56.tvDp
 
 // Why a film can't play.
 internal sealed interface Unplayable {
@@ -64,62 +74,86 @@ internal fun stoppedBy(gaveUp: GaveUp, address: String?): Unplayable.Stopped {
     return Unplayable.Stopped(gaveUp.started, cause, address)
 }
 
-// When the film can't play: the alert icon and the reason's words in place of the picture, on the dark ground, read
-// out as an alert, with the action focused. The player's own failure, and a server answering as something else or not
-// at all, get the player's words with Try again, and Back to details beside it. A refusal gets the server's words and
-// the button its action names: Try again for retry, play-again and any action Octave doesn't know, again with Back to
-// details; Back for choose-another and a title gone; OK for the rest, which return to the page. A film that stopped
-// waiting says why as far as Octave knows, with Try again, which carries on from the same place, and Back to the title
-// beside it. `kind` is film or episode; `title` is what plays, and `backTo` the title its page is for, the show's for
-// an episode.
+// When the film can't play: on black, the alert icon, the reason's words and the buttons, set from the safe area's
+// left as the boards draw them, read out as an alert, with the action focused. An episode's show and place sit on a
+// line above the heading, and for a lost connection a film's title does. The player's own failure, and a server
+// answering as something else or not at all, get the player's words with Try again, and Back to details beside it. A
+// refusal gets the server's words and the button its action names: Try again for retry, play-again and any action
+// Octave doesn't know, again with Back to details; Back for choose-another and a title gone; OK for the rest, which
+// return to the page. A film that stopped waiting says why as far as Octave knows, with Try again, which carries on
+// from the same place, and Back to the title beside it: the show's, for an episode.
 @Composable
-internal fun CantPlay(
-    why: Unplayable,
-    kind: String,
-    title: String,
-    backTo: String,
-    onTryAgain: () -> Unit,
-    onBack: () -> Unit,
-) {
+internal fun CantPlay(why: Unplayable, request: PlayRequest, onTryAgain: () -> Unit, onBack: () -> Unit) {
     val first = remember { FocusRequester() }
     val back = remember { FocusRequester() }
     LaunchedEffect(Unit) { first.requestFocus() }
-    val words = wordsFor(why, kind, title)
+    val words = wordsFor(why, request.kind, request.title)
+    val backTo = request.showName ?: request.title
     Column(
         Modifier
             .fillMaxSize()
-            .background(OctaveColors.ground)
-            .padding(horizontal = Tokens.sysSpaceInsetX.tvDp, vertical = Tokens.sysSpace2xl.tvDp),
-        verticalArrangement = Arrangement.spacedBy(Tokens.sysSpaceM.tvDp, Alignment.CenterVertically),
+            .background(Color.Black)
+            .padding(start = COLUMN_LEFT),
+        verticalArrangement = Arrangement.Center,
     ) {
         Icon(SharedR.drawable.ic_alert, ALERT_SIZE, OctaveColors.textPrimary)
         Column(
-            Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
-            verticalArrangement = Arrangement.spacedBy(Tokens.sysSpaceM.tvDp),
+            Modifier
+                .padding(top = UNDER_ICON)
+                .widthIn(max = WIDTH)
+                .semantics { liveRegion = LiveRegionMode.Assertive },
         ) {
+            nameLine(why, request, backTo)?.let {
+                OctaveText(it, OctaveType.note, Modifier.padding(bottom = LINE_GAP), color = OctaveColors.textSecondary)
+            }
             OctaveText(
                 words.heading,
-                OctaveType.heading,
-                Modifier.widthIn(max = MEASURE).semantics { heading() },
+                OctaveType.heading.copy(fontWeight = FontWeight.SemiBold),
+                Modifier.semantics { heading() },
                 color = OctaveColors.textDisplay,
             )
             words.body?.let {
-                OctaveText(it, OctaveType.lead, Modifier.widthIn(max = MEASURE), color = OctaveColors.textSecondary)
+                OctaveText(
+                    it,
+                    OctaveType.body,
+                    Modifier.padding(top = LINE_GAP).widthIn(max = BODY_WIDTH),
+                    color = OctaveColors.textSecondary,
+                )
             }
         }
-        Row(
-            Modifier.padding(top = Tokens.sysSpaceL.tvDp),
-            horizontalArrangement = Arrangement.spacedBy(Tokens.sysSpaceM.tvDp),
-        ) {
+        Row(Modifier.padding(top = ABOVE_BUTTONS), horizontalArrangement = Arrangement.spacedBy(BUTTONS_APART)) {
             val button = buttonFor(why)
             if (button != SharedR.string.action_try_again) {
-                PageButton(sharedWords(button), first, primary = true, onFocused = {}, onClick = onBack)
+                CantPlayButton(sharedWords(button), first, ButtonLook.Primary, onBack)
                 return@Row
             }
-            PageButton(sharedWords(button), first, primary = true, onFocused = {}, onClick = onTryAgain)
-            PageButton(backWords(why, backTo), back, onFocused = {}, onClick = onBack)
+            CantPlayButton(sharedWords(button), first, ButtonLook.Primary, onTryAgain)
+            CantPlayButton(backWords(why, backTo), back, ButtonLook.Secondary, onBack)
         }
     }
+}
+
+@Composable
+private fun CantPlayButton(label: String, requester: FocusRequester, look: ButtonLook, onClick: () -> Unit) {
+    SignInButton(label, requester, look, Modifier.widthIn(min = BUTTON_MIN_WIDTH), roomForLift = false, onClick = onClick)
+}
+
+// An episode's show and its place in it, "Saltmarsh Radio · Season 2, episode 4", the show alone where the place isn't
+// known or is among the specials; a film's title only above a lost connection, whose heading doesn't name it.
+@Composable
+private fun nameLine(why: Unplayable, request: PlayRequest, show: String): String? {
+    if (request.kind != KIND_EPISODE) {
+        val lost = (why as? Unplayable.Stopped)?.cause == StopCause.LostConnection
+        return request.title.takeIf { lost }
+    }
+    val season = request.seasonNumber?.takeIf { it > 0 } ?: return show
+    val episode = request.episodeNumber ?: return show
+    val place = sharedWords(
+        SharedR.string.format_season_episode,
+        "season" to season.toString(),
+        "episode" to episode.toString(),
+    )
+    return factPair(show, place)
 }
 
 private class Words(val heading: String, val body: String?)

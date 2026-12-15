@@ -143,6 +143,8 @@ internal class ShowPageState(
             art = page.art,
             showName = page.show.title,
             versionId = versionId,
+            seasonNumber = page.seasons[at.season].number,
+            episodeNumber = facts.number,
         )
         play(ask)
     }
