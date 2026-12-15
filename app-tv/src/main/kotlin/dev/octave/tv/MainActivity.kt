@@ -256,15 +256,10 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
         showTitleOf(request, versionChoice)
     }
 
-    // Back in the player closes a menu or hides the band first; with nothing on screen it leaves the film, to the
-    // title's page where a too-slow refusal offered one.
+    // Back in the player closes a menu or hides the band first; with nothing on screen it leaves the film.
     fun playerBack(): Boolean {
         val shown = player ?: return false
-        if (!shown.back()) {
-            val current = playing
-            val why = shown.why
-            if (current != null && why is Unplayable.TooSlow) leavePlayerToTitle(current) else stopPlaying()
-        }
+        if (!shown.back()) stopPlaying()
         return true
     }
 
