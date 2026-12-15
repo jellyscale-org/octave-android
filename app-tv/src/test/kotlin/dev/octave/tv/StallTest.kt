@@ -259,8 +259,8 @@ class StallTest {
         assertEquals(BACK_TO_FILM, compose.focusedName())
     }
 
-    // An episode names its show and its place there above the heading, and goes back to its show, whose page the player
-    // was opened from.
+    // An episode names its show and its place there above the heading, which names it by its number where it has no
+    // name of its own, and goes back to its show, whose page the player was opened from.
     @Test
     fun anEpisodeThatIsntStartingGoesBackToItsShow() {
         firstFrameLater = true
@@ -273,7 +273,7 @@ class StallTest {
 
         waitFor(16_000)
         compose.waitForFocus("Try again")
-        compose.onNode(hasText("isn’t starting", substring = true)).assertIsDisplayed()
+        compose.onNode(hasText("Episode 1 isn’t starting")).assertIsDisplayed()
         compose.onNode(hasText("The Harbour · Season 1, episode 1")).assertIsDisplayed()
         compose.press(KEYCODE_DPAD_RIGHT)
         assertEquals("Back to The Harbour", compose.focusedName())

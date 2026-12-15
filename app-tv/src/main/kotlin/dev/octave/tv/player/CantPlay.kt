@@ -87,7 +87,7 @@ internal fun CantPlay(why: Unplayable, request: PlayRequest, onTryAgain: () -> U
     val first = remember { FocusRequester() }
     val back = remember { FocusRequester() }
     LaunchedEffect(Unit) { first.requestFocus() }
-    val words = wordsFor(why, request.kind, request.title)
+    val words = wordsFor(why, request.kind, headingTitle(request))
     val backTo = request.showName ?: request.title
     Column(
         Modifier
@@ -136,6 +136,16 @@ internal fun CantPlay(why: Unplayable, request: PlayRequest, onTryAgain: () -> U
 @Composable
 private fun CantPlayButton(label: String, requester: FocusRequester, look: ButtonLook, onClick: () -> Unit) {
     SignInButton(label, requester, look, Modifier.widthIn(min = BUTTON_MIN_WIDTH), roomForLift = false, onClick = onClick)
+}
+
+// What the heading calls the title: an episode by its own name, or "Episode 4" where it has none, as the player is
+// then given its show's name in its place.
+@Composable
+private fun headingTitle(request: PlayRequest): String {
+    val ownName = request.showName != null && request.title != request.showName
+    val number = request.episodeNumber
+    if (request.kind != KIND_EPISODE || ownName || number == null) return request.title
+    return sharedWords(SharedR.string.format_episode_untitled, "episode" to number.toString())
 }
 
 // An episode's show and its place in it, "Saltmarsh Radio · Season 2, episode 4", the show alone where the place isn't
