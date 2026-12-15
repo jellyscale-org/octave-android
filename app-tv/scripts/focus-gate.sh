@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Full gate (default): three runs of at least 500 checked single taps on one emulator, about 25 minutes.
-# Fast preflight (--fast): one seed of 500 checked taps on an emulator already up 10 minutes, about 5 minutes.
+# Fast preflight (--fast): one seed of 500 checked taps on an emulator already up 10 minutes, about 9 minutes.
 # Fast preflight, not the full gate: for TV PRs touching focus, navigation, layout, state restoration or the player shell.
 # The full gate remains required before merge for structural changes and before release; release also needs device checks.
 # Installs with adb on the named emulator only, never through Gradle, which installs on every attached device.
