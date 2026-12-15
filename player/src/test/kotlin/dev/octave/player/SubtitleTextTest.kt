@@ -9,6 +9,7 @@ import android.view.View
 import android.widget.FrameLayout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -72,6 +73,27 @@ class SubtitleTextTest {
     }
 
     // Text that isn't WebVTT shows nothing, and the film plays on.
+    // Only a file the player can show is taken: a signature line of its own, and cues when there is more than a header.
+    @Test
+    fun onlyWebVttThePlayerCanShowIsTaken() {
+        val readable = listOf(
+            CUE_AT_FIVE_SECONDS,
+            "\uFEFF$CUE_AT_FIVE_SECONDS",
+            "WEBVTT made by the server\r\n\r\n00:05.000 --> 00:06.000\r\nThe mast is down.\r\n",
+            "WEBVTT\n",
+            "WEBVTT",
+        )
+        val unreadable = listOf(
+            "WEBVTTX\n\n00:05.000 --> 00:06.000\nThe mast is down.\n",
+            "WEBVTT\n\n<html><body>Service unavailable</body></html>\n",
+            "WEBVTT\n\n00:05.000 --> soon\nThe mast is down.\n",
+            "<html><body>WEBVTT</body></html>",
+            "",
+        )
+        readable.forEach { text -> assertTrue(text, readableWebVtt(text)) }
+        unreadable.forEach { text -> assertFalse(text, readableWebVtt(text)) }
+    }
+
     @Test
     fun textThatDoesntParseLeavesTheFilmPlaying() {
         player.load(Media(wavFilm(), subtitles = SubtitleChoice.Text, subtitleText = SubtitleText("<html>not subtitles</html>")))
