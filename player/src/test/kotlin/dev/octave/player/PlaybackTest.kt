@@ -9,6 +9,7 @@ import androidx.media3.exoplayer.source.MediaLoadData
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicInteger
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -48,8 +49,15 @@ class PlaybackTest {
     private val seen = mutableListOf<PlayerState>()
     private lateinit var player: VideoPlayer
 
+    // Each request the player makes, counted before it goes out.
+    private val requests = AtomicInteger()
+
     // A careless app client: it follows redirects, answers challenges and holds a cookie.
     private val client = OkHttpClient.Builder()
+        .addInterceptor { chain ->
+            requests.incrementAndGet()
+            chain.proceed(chain.request())
+        }
         .followRedirects(true)
         .authenticator(Authenticator { _, response -> response.request.newBuilder().header("Authorization", "Bearer x").build() })
         .cookieJar(object : CookieJar {
@@ -155,14 +163,16 @@ class PlaybackTest {
     // again; once the segment comes, nothing is wrong any more.
     @Test
     fun aSegmentStillBeingMadeSaysTheServerIsNotReadyWhileThePlayerKeepsFetching() {
-        val answers = HlsAnswers().apply { seg000BusyTimes = 3 }
+        // More than Media3's own count of tries: the player waits on, and the watchdog alone says when to stop.
+        val answers = HlsAnswers().apply { seg000BusyTimes = 6 }
         serveHls(answers)
 
         player.load(Media(hlsLink()))
         waitUntil { player.state.phase == PlayerPhase.ENDED }
 
         val notReady = seen.filter { it.loadTrouble == LoadTrouble.NOT_READY }
-        assertTrue(answers.seg000AskedAt.size >= 4)
+        assertTrue(answers.seg000AskedAt.size >= 7)
+        assertTrue(seen.none { it.phase == PlayerPhase.FAILED })
         assertTrue(notReady.isNotEmpty())
         assertTrue(notReady.all { it.loading })
         assertNull(player.state.loadTrouble)
@@ -191,6 +201,25 @@ class PlaybackTest {
             assertEquals(value, media3Delay(), FinalRefusals.getRetryDelayMsFor(busyAnswer(value)))
         }
         assertEquals(60_000L, FinalRefusals.getRetryDelayMsFor(busyAnswer("60")))
+    }
+
+    // A redirect, or a refusal that asking again won't change, is final; a request that timed out or came too often is
+    // asked again; and no count of tries ends the asking.
+    @Test
+    fun onlyAnAnswerThatCanChangeIsAskedAgain() {
+        for (code in listOf(302, 401, 403, 404, 410)) {
+            assertEquals(code.toString(), C.TIME_UNSET, FinalRefusals.getRetryDelayMsFor(refusal(code)))
+        }
+        for (code in listOf(408, 429, 500)) {
+            assertTrue(code.toString(), FinalRefusals.getRetryDelayMsFor(refusal(code)) > 0)
+        }
+        assertEquals(Int.MAX_VALUE, FinalRefusals.getMinimumLoadableRetryCount(C.DATA_TYPE_MEDIA))
+    }
+
+    private fun refusal(code: Int): LoadErrorHandlingPolicy.LoadErrorInfo {
+        val spec = DataSpec(Uri.parse("http://127.0.0.1/film/seg000.m4s"))
+        val refused = HttpDataSource.InvalidResponseCodeException(code, "refused", IOException(), emptyMap(), spec, ByteArray(0))
+        return LoadErrorHandlingPolicy.LoadErrorInfo(LoadEventInfo(1, spec, 0), MediaLoadData(C.DATA_TYPE_MEDIA), refused, 3)
     }
 
     // Media3's own delay for the busy answer below: more than nothing, so a delay cut to nothing is told apart.
@@ -372,17 +401,19 @@ class PlaybackTest {
         assertFalse(Media(link("/film.wav")).toString().contains(SECRET))
     }
 
+    // A server that never answers is asked again and again, each try saying so, past Media3's own count of tries:
+    // the player never gives up by itself, and the watchdog says when the film has waited too long.
     @Test
-    fun anUnreachableServerIsANetworkFailure() {
+    fun anUnreachableServerIsAskedAgainSayingItNeverAnswered() {
         val unreachable = link("/film.wav")
         server.close()
 
         player.load(Media(unreachable))
-        waitUntil { player.state.phase == PlayerPhase.FAILED }
+        waitUntil { requests.get() >= 6 }
 
-        assertEquals(PlayerFailure.NETWORK, player.state.failure)
-        // Before giving up, each try said the server never answered.
-        assertTrue(seen.any { it.phase != PlayerPhase.FAILED && it.loadTrouble == LoadTrouble.NO_ANSWER })
+        assertTrue(seen.none { it.phase == PlayerPhase.FAILED })
+        assertEquals(LoadTrouble.NO_ANSWER, player.state.loadTrouble)
+        assertTrue(player.state.loading)
     }
 
     // A server that answers something other than not ready says nothing of why.
