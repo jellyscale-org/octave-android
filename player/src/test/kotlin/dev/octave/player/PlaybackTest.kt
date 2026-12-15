@@ -10,6 +10,7 @@ import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
+import javax.net.ssl.SSLHandshakeException
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -426,6 +427,10 @@ class PlaybackTest {
         assertNull(troubleOf(busyWithoutWait))
         assertNull(troubleOf(gone))
         assertNull(troubleOf(IOException("malformed")))
+        val refusedCertificate = HttpDataSource.HttpDataSourceException.createForIOException(
+            SSLHandshakeException("certificate refused"), spec, HttpDataSource.HttpDataSourceException.TYPE_OPEN,
+        )
+        assertNull(troubleOf(refusedCertificate))
     }
 
     // The film waits on its picture and sound: a subtitle's answer, or a playlist coming in, keeps what they showed.
