@@ -111,10 +111,106 @@ class PlaybackSubtitlesTest {
         session.takeOver(linkOf(2), PlayerPoint(2_000, paused = false))
         session.changed(PlayerPoint(3_000, paused = true))
         assertEquals(listOf(null, ENGLISH, ENGLISH), asked())
+        session.takeOver(linkOf(3), PlayerPoint(3_000, paused = true))
 
         session.clearSubtitles()
         session.changed(PlayerPoint(4_000, paused = true))
         assertEquals(listOf(null, ENGLISH, ENGLISH, null), asked())
+    }
+
+    // A playback taking over after its subtitle loaded reports as often as Play asked, counted from Play's answer: the
+    // wait for the subtitle doesn't push its first report back.
+    @Test
+    fun reportsAreDueFromPlaysAnswerNotFromTheTakeOver() {
+        val session = session()
+        session.start()
+        session.chooseSubtitles(ENGLISH, PlayerPoint(1_000, paused = false, link = linkOf(1)))
+        val answeredAtMs = clock.now
+
+        // The subtitle takes six seconds to load.
+        clock.now += 6_000
+        session.takeOver(linkOf(2), PlayerPoint(7_000, paused = false, link = linkOf(1)))
+        val reports = server.reportCalls.size
+
+        // The contract's example asks for a report every ten seconds.
+        clock.now = answeredAtMs + 9_000
+        session.tick(PlayerPoint(10_000, paused = false, link = linkOf(2)))
+        assertEquals(reports, server.reportCalls.size)
+        clock.now = answeredAtMs + 10_000
+        session.tick(PlayerPoint(11_000, paused = false, link = linkOf(2)))
+        assertEquals("/api/v1/playbacks/p2/reports", server.reportCalls.last().path)
+    }
+
+    // An audio pick while a subtitle from a file beside the stream shows: its new playback waits for its own subtitle
+    // while the one playing goes on and reports, then starts where the film is then.
+    @Test
+    fun anAudioPickWithATextSubtitleWaitsForItWhileThePlaybackPlayingGoesOn() {
+        val session = session()
+        session.start()
+        session.chooseSubtitles(ENGLISH, PlayerPoint(1_000, paused = false, link = linkOf(1)))
+        session.takeOver(linkOf(2), PlayerPoint(2_000, paused = false, link = linkOf(1)))
+
+        session.chooseAudio("french-sound", PlayerPoint(30_000, paused = false, link = linkOf(2)))
+        val request = server.startRequests.last()
+        assertEquals("french-sound", request.getValue("audioTrackId").jsonPrimitive.content)
+        assertEquals(ENGLISH, request.getValue("subtitleTrackId").jsonPrimitive.content)
+        val ready = (states.last() as PlaybackState.SubtitlesReady).playback
+        assertEquals(linkOf(3), ready.link.url)
+        clock.now += 10_000
+        session.tick(PlayerPoint(40_000, paused = false, link = linkOf(2)))
+        assertEquals("/api/v1/playbacks/p2/reports", server.reportCalls.last().path)
+        assertEquals(listOf("p1"), server.ended)
+
+        session.takeOver(linkOf(3), PlayerPoint(45_000, paused = true, link = linkOf(2)))
+        val playing = (states.last() as PlaybackState.Playing).playback
+        assertEquals(linkOf(3), playing.link.url)
+        assertEquals(45_000L, playing.playerStartMs)
+        assertEquals(ENGLISH, (playing.subtitle as PickedSubtitle.Text).trackId)
+        assertEquals(listOf("p1", "p2"), server.ended)
+    }
+
+    // Off while an audio pick's playback waits for its subtitle: the audio pick still takes over, showing no subtitle,
+    // and later Plays ask for none.
+    @Test
+    fun offWhileAnAudioPickWaitsStillTakesItOverWithNoSubtitle() {
+        val session = session()
+        session.start()
+        session.chooseSubtitles(ENGLISH, PlayerPoint(1_000, paused = false, link = linkOf(1)))
+        session.takeOver(linkOf(2), PlayerPoint(2_000, paused = false, link = linkOf(1)))
+        session.chooseAudio("french-sound", PlayerPoint(30_000, paused = false, link = linkOf(2)))
+
+        session.clearSubtitles()
+        assertEquals(listOf("p1"), server.ended)
+        session.takeOver(linkOf(3), PlayerPoint(31_000, paused = false, link = linkOf(2)))
+
+        val playing = (states.last() as PlaybackState.Playing).playback
+        assertEquals(linkOf(3), playing.link.url)
+        assertNull(playing.subtitle)
+        assertNull(playing.selectedSubtitleTrackId)
+        assertEquals(listOf("p1", "p2"), server.ended)
+    }
+
+    // The server ended the playback while its subtitle showed: the Play that replaces it carries the pick and waits for
+    // its subtitle while the player goes on, then starts where the film reached, not where Play answered.
+    @Test
+    fun aRestartWithATextSubtitleWaitsForItThenStartsWhereTheFilmIs() {
+        val session = session()
+        session.start()
+        session.chooseSubtitles(ENGLISH, PlayerPoint(1_000, paused = false, link = linkOf(1)))
+        session.takeOver(linkOf(2), PlayerPoint(2_000, paused = false, link = linkOf(1)))
+        server.reportAnswer = { FakeServer.refusal(reportsContract, "post", "410", "playback-ended") }
+
+        session.changed(PlayerPoint(20_000, paused = false, link = linkOf(2)))
+        assertEquals(ENGLISH, asked().last())
+        assertTrue(states[states.size - 2] is PlaybackState.Restarting)
+        val ready = (states.last() as PlaybackState.SubtitlesReady).playback
+        assertEquals(linkOf(3), ready.link.url)
+
+        session.takeOver(linkOf(3), PlayerPoint(26_000, paused = false, link = linkOf(2)))
+        val playing = (states.last() as PlaybackState.Playing).playback
+        assertEquals(linkOf(3), playing.link.url)
+        assertEquals(26_000L, playing.playerStartMs)
+        assertEquals(ENGLISH, (playing.subtitle as PickedSubtitle.Text).trackId)
     }
 
     // Whatever the reason the server doesn't play the pick, the playback playing goes on, unended, and later Plays ask

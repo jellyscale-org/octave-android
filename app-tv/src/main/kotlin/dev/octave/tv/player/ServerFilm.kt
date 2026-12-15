@@ -240,15 +240,15 @@ internal class ServerFeed(
         }
     }
 
-    // A new playback carries the pick: its text loads while the film plays on, then it takes over from where the film
-    // is then, so the subtitle showing stays until the new one is ready.
+    // A new playback with a subtitle to load, after a subtitle pick, an audio pick or the server ending the one before:
+    // its text loads while the player showing goes on, then it takes over from where the film is then, so what shows
+    // stays until the new one is ready. One that Off or another pick has overtaken since, the session doesn't take.
     private suspend fun subtitlesReady(next: StartedPlayback) {
         val trackId = next.selectedSubtitleTrackId ?: return
-        if (pendingSubtitles != trackId) return
         val text = loadText(next)
-        // Off or another pick since, or the film stopped: the session has ended this playback already.
-        if (halted || pendingSubtitles != trackId) return
-        if (text == null && next.subtitle is PickedSubtitle.Text) {
+        if (halted) return
+        // A subtitle pick alone is undone when its text doesn't load: the one playing goes on, with subtitles off.
+        if (text == null && next.subtitle is PickedSubtitle.Text && pendingSubtitles == trackId) {
             viewing.clearSubtitles()
             return nothingShows(notLoaded = trackId)
         }
@@ -296,7 +296,8 @@ internal class ServerFeed(
         val started = state.playback
         val ready = readyText?.takeIf { it.first == started.link.url }?.second
         readyText = null
-        val text = ready ?: loadText(started)
+        // A playback that shows no subtitle, as one the viewer turned off while it loaded, takes no text.
+        val text = (ready ?: loadText(started)).takeIf { started.subtitle is PickedSubtitle.Text }
         if (halted) return
         subtitlesPlaying(started, text)
         // "Resumed at" only as the film first starts.

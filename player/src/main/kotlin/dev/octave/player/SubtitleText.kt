@@ -29,6 +29,30 @@ class SubtitleText(val text: String, val shiftMs: Long = 0) {
 
 private const val TEXT_ID = "octave-text"
 
+// The signature line of a WebVTT file: an optional byte order mark, WEBVTT, and nothing after it but a space or a tab
+// and any text, up to the line's end (https://www.w3.org/TR/webvtt1/#file-structure). Media3 1.11.1 checks only that
+// the first line starts with WEBVTT (WebvttParserUtil.isWebvttHeaderLine).
+private val SIGNATURE = Regex("^\uFEFF?WEBVTT([ \t][^\r\n]*)?(\r\n|\r|\n|$)")
+
+// The blank line that ends the signature and any header lines after it.
+private val HEADER_END = Regex("(\r\n|\r|\n)[ \t]*(\r\n|\r|\n)")
+
+/**
+ * Whether [text] is a WebVTT file the player can show: it starts with the format's signature line, Media3's parser
+ * reads it whole, and a file with anything after its header holds at least one cue. A file of no cues at all is
+ * WebVTT, with nothing to show.
+ */
+@OptIn(UnstableApi::class)
+fun readableWebVtt(text: String): Boolean {
+    if (SIGNATURE.matchAt(text, 0) == null) return false
+    var cues = 0
+    val bytes = text.toByteArray(Charsets.UTF_8)
+    val read = runCatching { WebvttParser().parse(bytes, SubtitleParser.OutputOptions.allCues()) { cues += 1 } }
+    if (read.isFailure) return false
+    val body = HEADER_END.find(text)?.let { text.substring(it.range.last + 1) }.orEmpty()
+    return cues > 0 || body.isBlank()
+}
+
 // Merged after the film, the text's source is the second: Media3 puts each source's place before its tracks' ids
 // (MergingMediaPeriod.onPrepared in Media3 1.11.1).
 internal const val MERGED_TEXT_ID = "1:$TEXT_ID"

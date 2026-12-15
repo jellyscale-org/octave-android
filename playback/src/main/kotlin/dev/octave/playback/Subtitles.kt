@@ -50,5 +50,14 @@ private fun subtitleLinkOf(link: String, server: ServerAddress, media: MediaLink
     return MediaLink(resolved.toString())
 }
 
-// A playback carrying a new subtitle pick, with its link, before it replaces the one playing.
-internal class Waiting(val playback: Playback, val link: MediaLink, val trackId: String)
+// A new playback whose subtitle is a text file, with its link, before it replaces the player showing `shown`: the
+// playback playing, or one the server just ended. `onlySubtitles`: it was asked for the subtitle pick alone, so the
+// one playing goes on without it. `answeredAtMs`: when Play answered, from which its reports are due.
+internal class Waiting(
+    val playback: Playback,
+    val link: MediaLink,
+    val trackId: String,
+    val shown: Playback,
+    val onlySubtitles: Boolean,
+    val answeredAtMs: Long,
+)

@@ -96,8 +96,11 @@ sealed interface PlaybackState {
     data class SubtitlesRefused(val trackId: String) : PlaybackState
 
     /**
-     * A playback carrying the subtitle picked is ready to replace the one playing, which plays and reports on
-     * meanwhile. Load its subtitle, then hand it over with [PlaybackSession.takeOver]; it starts where the film is then.
+     * A new playback whose subtitle is a text file is ready to replace the player showing: after a subtitle pick or
+     * an audio pick, the one playing plays and reports on meanwhile; after the server ended one, the film goes on as
+     * far as the player has it. Load the subtitle, then hand the playback over with [PlaybackSession.takeOver]; it
+     * starts where the film is then. A subtitle that doesn't load leaves a subtitle pick undone; any other playback
+     * still takes over.
      */
     data class SubtitlesReady(val playback: StartedPlayback) : PlaybackState
 
@@ -129,18 +132,20 @@ internal fun mediaLinkOf(link: String, server: ServerAddress): MediaLink? {
 // The player's zero sits at the file's start for a file, and at streamStartMs for hls (the contract's clock
 // fields); a start before that zero is the player's position 0. Unverified for a file whose clock does not start
 // at 0: no such file has been played on Android yet.
+// `showsSubtitle`: false when the viewer turned off, or changed, the subtitle the playback was asked with since.
 internal fun startedPlayback(
     playback: Playback,
     link: MediaLink,
     server: ServerAddress,
     startMs: Long = playback.startMs.toLong(),
+    showsSubtitle: Boolean = true,
 ) = StartedPlayback(
     titleId = playback.titleId,
     versionId = playback.versionId,
     delivery = playback.delivery,
     selectedAudioTrackId = playback.selectedAudioTrackId,
-    selectedSubtitleTrackId = playback.selectedSubtitleTrackId,
-    subtitle = pickedSubtitleOf(playback, server, link),
+    selectedSubtitleTrackId = playback.selectedSubtitleTrackId?.takeIf { showsSubtitle },
+    subtitle = if (showsSubtitle) pickedSubtitleOf(playback, server, link) else null,
     chosen = playback.chosen,
     how = playback.how,
     audio = playback.audio,
