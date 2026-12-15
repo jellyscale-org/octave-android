@@ -4,7 +4,6 @@ import android.view.KeyEvent
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
-import org.json.JSONObject
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import androidx.compose.ui.test.assertIsDisplayed
@@ -702,22 +701,4 @@ class ServerPlaybackTest {
         ServerPlaying.reports.execute { sent.countDown() }
         assertTrue(sent.await(TIMEOUT, TimeUnit.MILLISECONDS))
     }
-}
-
-// The example film's second version, which the example has failed, ready as a 1080p one.
-private const val SECOND_VERSION_ID = "c4e6a8b0-2d4f-4a6c-8e0a-2c4e6a8b0d1f"
-
-private fun withASecondVersionReady(body: String): String {
-    val title = JSONObject(body)
-    if (title.getString("kind") != "film") return body
-    val versions = title.getJSONArray("versions")
-    val first = versions.getJSONObject(0)
-    val second = versions.getJSONObject(1)
-    second.put("state", "ready")
-    second.remove("reason")
-    second.put("lengthMs", first.get("lengthMs"))
-    second.put("tracks", first.get("tracks"))
-    second.put("chapters", first.get("chapters"))
-    second.put("picture", JSONObject().put("codec", "h264").put("hdr", "sdr").put("height", 1080).put("width", 1920))
-    return title.toString()
 }

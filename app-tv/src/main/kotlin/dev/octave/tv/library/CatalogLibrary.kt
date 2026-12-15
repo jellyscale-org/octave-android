@@ -124,6 +124,16 @@ private fun showCard(show: Show) = SampleCard(
     id = show.id,
 )
 
+// The ready versions with a picture, in the server's order, as a film's or episode's page lists them for Version.
+internal fun readyVersionIds(details: TitleDetails): List<String> = when (details) {
+    is TitleDetails.Film -> details.details.versions.readyIds()
+    is TitleDetails.Episode -> details.details.versions.readyIds()
+    is TitleDetails.Show, is TitleDetails.Season -> emptyList()
+}
+
+private fun List<Version>.readyIds(): List<String> =
+    filter { it.state == "ready" && it.picture != null }.map { it.id }
+
 // The first version that can play gives the running time and the tracks; every version ready to play is offered.
 private fun filmPage(details: FilmDetails): SampleFilmPage {
     val version = details.versions.firstOrNull { it.state == "ready" } ?: details.versions.firstOrNull()

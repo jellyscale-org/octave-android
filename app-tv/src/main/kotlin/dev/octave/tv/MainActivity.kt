@@ -52,10 +52,12 @@ import dev.octave.tv.library.LibraryLists
 import dev.octave.tv.library.rememberLead
 import dev.octave.tv.library.Loaded
 import dev.octave.tv.library.readyValue
+import dev.octave.tv.player.KIND_EPISODE
 import dev.octave.tv.player.PlayAsk
 import dev.octave.tv.player.PlayRequest
 import dev.octave.tv.player.PlayerControls
 import dev.octave.tv.player.PlayerScreen
+import dev.octave.tv.player.Unplayable
 import dev.octave.tv.player.playRequestSaver
 import dev.octave.tv.player.request
 import dev.octave.tv.sample.SampleArt
@@ -70,6 +72,7 @@ import dev.octave.tv.title.TitleColored
 import dev.octave.tv.title.TitlePage
 import dev.octave.tv.title.TitlePageState
 import dev.octave.tv.title.TitleSubject
+import dev.octave.tv.title.VersionChoice
 import dev.octave.tv.title.loadedPage
 import dev.octave.tv.title.openingPage
 import dev.octave.tv.title.titlePageSaver
@@ -219,16 +222,50 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
         gate.close()
     }
 
-    // Back in the player closes a menu or hides the band first; with nothing on screen it leaves the film.
-    fun playerBack(): Boolean {
-        val shown = player ?: return false
-        if (!shown.back()) stopPlaying()
-        return true
-    }
-
     // A film's or show's page, over everything else. The screen it was opened from keeps its place underneath.
     var page by rememberSaveable(stateSaver = titlePageSaver(library, gate, ::play)) {
         mutableStateOf<TitlePageState?>(null)
+    }
+
+    // Shows the title's page for a play: the page underneath it stays where it was, updated for `choice` when Choose
+    // another version asked for it; otherwise a fresh page opens for the play's title.
+    fun showTitleOf(request: PlayRequest, choice: VersionChoice? = null) {
+        val titleId = if (request.kind == KIND_EPISODE) request.showId else request.titleId
+        if (titleId == null) {
+            gate.close()
+            return
+        }
+        val titleName = if (request.kind == KIND_EPISODE) request.showName ?: request.title else request.title
+        val shown = page
+        if (shown != null && shown.id == titleId && (choice == null || shown.openVersionChoice(choice))) {
+            gate.close()
+            return
+        }
+        page = openingPage(titleId, titleName, library, gate, ::play, choice)
+        gate.close()
+    }
+
+    fun leavePlayerToTitle(request: PlayRequest) {
+        playing = null
+        showTitleOf(request)
+    }
+
+    fun chooseAnotherVersion(request: PlayRequest, choice: Unplayable.TooSlow) {
+        val versionChoice = VersionChoice(choice.triedVersionIds, choice.otherVersionId, choice.currentVersionId)
+        playing = null
+        showTitleOf(request, versionChoice)
+    }
+
+    // Back in the player closes a menu or hides the band first; with nothing on screen it leaves the film, to the
+    // title's page where a too-slow refusal offered one.
+    fun playerBack(): Boolean {
+        val shown = player ?: return false
+        if (!shown.back()) {
+            val current = playing
+            val why = shown.why
+            if (current != null && why is Unplayable.TooSlow) leavePlayerToTitle(current) else stopPlaying()
+        }
+        return true
     }
 
     // Presses wait until the page has its opening focus, or the screen left has its place back.
@@ -242,7 +279,7 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
     LaunchedEffect(waiting) {
         val opening = waiting ?: return@LaunchedEffect
         val loaded = withContext(Dispatchers.IO) { library.title(opening.id) }
-        page = loadedPage(opening.id, opening.name, loaded, gate, ::play)
+        page = loadedPage(opening.id, opening.name, loaded, gate, ::play, opening.versionChoice)
         // Under a film, as when Android rebuilds Octave mid-film, the page takes no focus: presses stay the player's.
         if (playing == null) gate.close()
     }
@@ -480,7 +517,14 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
             if (ended) return@Box
             if (shownFilm != null && player != null) {
                 key(shownFilm) {
-                    PlayerScreen(shownFilm, player, ::stopPlaying, onSignInEnded = { playbackSignedOut = true })
+                    PlayerScreen(
+                        shownFilm,
+                        player,
+                        ::stopPlaying,
+                        onSignInEnded = { playbackSignedOut = true },
+                        onBackToTitle = { request -> leavePlayerToTitle(request) },
+                        onChooseAnotherVersion = { request, choice -> chooseAnotherVersion(request, choice) },
+                    )
                 }
                 return@Box
             }

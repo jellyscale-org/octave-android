@@ -16,7 +16,10 @@ internal data class TestFilm(val asset: String, val lengthMs: Long)
 // Start over. `kind` is film or episode, for the words when it can't play. `art` is the page's art, whose poster or
 // wide picture gives the player the title's color, and `showName` the show an episode belongs to, whose picture and
 // name give it too. `versionId` is the version the viewer chose in More; none lets the server choose. `seasonNumber`
-// and `episodeNumber` say where an episode sits in its show, where known.
+// and `episodeNumber` say where an episode sits in its show, where known. `triedVersionIds` are the versions this
+// play has already tried, carried from Choose another version; `readyVersionIds` are those its title's page offers
+// for Version, where known; `versionChoiceOffered` says the title's page offers a version choice for this title;
+// `showId` is a show's id for an episode, where known.
 internal data class PlayAsk(
     val title: String,
     val titleId: String,
@@ -28,6 +31,10 @@ internal data class PlayAsk(
     val versionId: String? = null,
     val seasonNumber: Int? = null,
     val episodeNumber: Int? = null,
+    val showId: String? = null,
+    val triedVersionIds: List<String> = emptyList(),
+    val readyVersionIds: List<String>? = null,
+    val versionChoiceOffered: Boolean = true,
 )
 
 internal const val KIND_FILM = "film"
@@ -58,7 +65,17 @@ internal class PlayRequest(
     val episodeNumber: Int? = null,
     subtitleTrackId: String? = null,
     subtitlesOff: Boolean = false,
+    val showId: String? = null,
+    val triedVersionIds: List<String> = emptyList(),
+    val readyVersionIds: List<String>? = null,
+    val versionChoiceOffered: Boolean = true,
 ) {
+    // The version this play asked for, where the viewer chose one.
+    val askedVersionId: String? get() = (source as? PlaySource.Server)?.versionId
+
+    // The server title this play is for, none for a bundled film.
+    val titleId: String? get() = (source as? PlaySource.Server)?.titleId
+
     // On the player's own clock.
     var positionMs: Long? = startMs
 
@@ -100,6 +117,10 @@ internal fun PlayAsk.request(plays: Plays): PlayRequest? = when (plays) {
             showName = showName,
             seasonNumber = seasonNumber,
             episodeNumber = episodeNumber,
+            showId = showId,
+            triedVersionIds = triedVersionIds,
+            readyVersionIds = readyVersionIds,
+            versionChoiceOffered = versionChoiceOffered,
         )
     }
 }
@@ -122,6 +143,9 @@ internal fun playRequestSaver(plays: Plays): Saver<PlayRequest?, Any> = Saver(
                 it.episodeNumber ?: NO_NUMBER,
                 it.subtitleTrackId.orEmpty(),
                 it.subtitlesOff,
+                it.showId.orEmpty(),
+                ArrayList(it.triedVersionIds),
+                it.versionChoiceOffered,
             )
         }
     },
@@ -143,6 +167,9 @@ internal fun playRequestSaver(plays: Plays): Saver<PlayRequest?, Any> = Saver(
             episodeNumber = number(9),
             subtitleTrackId = field(10).ifEmpty { null },
             subtitlesOff = fields.getOrNull(11) as? Boolean ?: false,
+            showId = field(12).ifEmpty { null },
+            triedVersionIds = (fields.getOrNull(13) as? List<*>)?.filterIsInstance<String>().orEmpty(),
+            versionChoiceOffered = fields.getOrNull(14) as? Boolean ?: true,
         )
     },
 )
@@ -168,6 +195,9 @@ private fun restored(
     episodeNumber: Int?,
     subtitleTrackId: String?,
     subtitlesOff: Boolean,
+    showId: String?,
+    triedVersionIds: List<String>,
+    versionChoiceOffered: Boolean,
 ): PlayRequest? =
     when (plays) {
         Plays.Nothing -> null
@@ -196,6 +226,10 @@ private fun restored(
             episodeNumber = episodeNumber,
             subtitleTrackId = subtitleTrackId,
             subtitlesOff = subtitlesOff,
+            showId = showId,
+            triedVersionIds = triedVersionIds,
+            readyVersionIds = null,
+            versionChoiceOffered = versionChoiceOffered,
         )
     }
 

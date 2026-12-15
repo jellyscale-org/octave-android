@@ -21,6 +21,7 @@ internal class FilmPageState(
     val page: SampleFilmPage,
     private val gate: KeyGate,
     private val play: (PlayAsk) -> Unit,
+    versionChoice: VersionChoice? = null,
 ) : TitlePageState {
     override val id: String get() = page.film.id
     override val name: String get() = page.film.title
@@ -35,8 +36,20 @@ internal class FilmPageState(
     val about = FocusRequester()
 
     // More holds Version, and shows only where there are two versions or more.
-    val more = MoreMenu(page.versions, gate)
+    val more = MoreMenu(
+        page.versions,
+        gate,
+        initialChosen = choosingIndex(versionChoice?.currentVersionId),
+        initialPicked = versionChoice?.currentVersionId?.let { id -> page.versions.firstOrNull { it.id == id } },
+        openAt = choosingIndex(versionChoice?.focusVersionId).takeIf { versionChoice?.focusVersionId != null },
+    )
     val hasMore: Boolean get() = page.versions.size > 1
+
+    // The versions this play has tried, while the page was opened by Choose another version.
+    private var tried by mutableStateOf(versionChoice?.triedVersionIds.orEmpty())
+
+    private fun choosingIndex(versionId: String?): Int =
+        page.versions.indexOfFirst { it.id == versionId }.takeIf { it >= 0 } ?: 0
 
     // Whether anything shows under the buttons: a description, a fact or a person.
     val hasAbout: Boolean
@@ -58,11 +71,23 @@ internal class FilmPageState(
     }
 
     override fun focusLast() {
+        if (more.open) {
+            more.focusLevel(moreButton)
+            return
+        }
         when (spot) {
             FilmSpot.Play -> playButton.requestFocus()
             FilmSpot.More -> moreButton.requestFocus()
             FilmSpot.About -> about.requestFocus()
         }
+    }
+
+    override fun openVersionChoice(choice: VersionChoice): Boolean {
+        tried = choice.triedVersionIds
+        val index = page.versions.indexOfFirst { it.id == choice.focusVersionId }
+        if (!hasMore || index < 0) return false
+        more.openVersionsAt(index)
+        return true
     }
 
     fun focused(at: FilmSpot) {
@@ -77,7 +102,20 @@ internal class FilmPageState(
     fun playFromPlay() {
         if (!page.playable) return
         val watched = film.place?.watched?.takeIf { hasPlace }
-        play(PlayAsk(name, id, KIND_FILM, watched, fromStart = false, art = page.art, versionId = more.picked?.id))
+        val ask = PlayAsk(
+            name,
+            id,
+            KIND_FILM,
+            watched,
+            fromStart = false,
+            art = page.art,
+            versionId = more.picked?.id,
+            triedVersionIds = tried,
+            readyVersionIds = page.versions.mapNotNull { it.id },
+            versionChoiceOffered = true,
+        )
+        tried = emptyList()
+        play(ask)
     }
 
     // Every direction stays on the page, but Left from its leftmost item, which answers false.

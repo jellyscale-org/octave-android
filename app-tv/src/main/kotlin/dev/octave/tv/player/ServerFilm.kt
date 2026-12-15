@@ -321,10 +321,22 @@ internal class ServerFeed(
         link = FilmLink(started.link.url, reader, started.playerStartMs, state.startPaused, text)
     }
 
-    private fun refused(state: PlaybackState.Refused) {
+    private suspend fun refused(state: PlaybackState.Refused) {
         drop()
         if (state.action == Action.SIGN_IN) {
             signInEnded = true
+            return
+        }
+        if (state.reason == MACHINES_TOO_SLOW) {
+            val ready = request.readyVersionIds ?: if (request.versionChoiceOffered) {
+                withContext(Dispatchers.IO) { titleReadyVersionIds(source.signIns, source.titleId) }
+            } else {
+                null
+            }
+            val tried = triedVersions(ready.orEmpty(), request.askedVersionId, request.triedVersionIds)
+            val other = if (request.versionChoiceOffered) untriedVersion(ready.orEmpty(), tried) else null
+            val current = request.askedVersionId ?: ready?.firstOrNull()
+            controls.unplayable = Unplayable.TooSlow(address, tried, other, current)
             return
         }
         controls.unplayable = Unplayable.Refused(Loaded.Problem(state.reason, state.action))

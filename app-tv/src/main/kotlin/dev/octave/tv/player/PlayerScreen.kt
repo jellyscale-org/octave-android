@@ -121,6 +121,8 @@ internal fun PlayerScreen(
     controls: PlayerControls,
     onLeave: () -> Unit,
     onSignInEnded: () -> Unit = {},
+    onBackToTitle: (PlayRequest) -> Unit = { onLeave() },
+    onChooseAnotherVersion: (PlayRequest, Unplayable.TooSlow) -> Unit = { _, _ -> },
 ) {
     val context = LocalContext.current
     val surface = remember { SurfaceView(context) }
@@ -176,7 +178,8 @@ internal fun PlayerScreen(
                     controls.tryAgain()
                     feed.tryAgain()
                 },
-                onBack = { leave() },
+                onBack = { onBackToTitle(request) },
+                onChooseAnotherVersion = { choice -> onChooseAnotherVersion(request, choice) },
             )
         }
     }

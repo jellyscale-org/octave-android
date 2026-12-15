@@ -32,11 +32,20 @@ internal sealed interface TitlePageState {
 
     // Any key before it reaches what has focus, such as a held Select. Answers whether the page took it.
     fun key(event: KeyEvent): Boolean = false
+
+    // Choose another version: Version opens at the first version this play hasn't tried, and its tried versions go
+    // on with its next Play. Answers whether this page took the choice; otherwise the page is opened afresh.
+    fun openVersionChoice(choice: VersionChoice): Boolean = false
 }
 
 // While the server is asked: the title, from the card, and Play's place, focused and doing nothing, so focus doesn't
-// jump when the page fills in. Left reaches the rail and Back closes the page.
-internal class LoadingPage(override val id: String, override val name: String) : TitlePageState {
+// jump when the page fills in. Left reaches the rail and Back closes the page. A version choice waits for the loaded
+// page.
+internal class LoadingPage(
+    override val id: String,
+    override val name: String,
+    val versionChoice: VersionChoice? = null,
+) : TitlePageState {
     val play = FocusRequester()
 
     override fun focusOpening() {
@@ -72,9 +81,10 @@ internal fun openingPage(
     library: Library,
     gate: KeyGate,
     play: (PlayAsk) -> Unit,
+    versionChoice: VersionChoice? = null,
 ): TitlePageState {
-    if (!library.atHand) return LoadingPage(id, name)
-    return loadedPage(id, name, library.title(id), gate, play)
+    if (!library.atHand) return LoadingPage(id, name, versionChoice)
+    return loadedPage(id, name, library.title(id), gate, play, versionChoice)
 }
 
 internal fun loadedPage(
@@ -83,12 +93,13 @@ internal fun loadedPage(
     loaded: Loaded<TitleData>,
     gate: KeyGate,
     play: (PlayAsk) -> Unit,
+    versionChoice: VersionChoice? = null,
 ): TitlePageState = when (loaded) {
-    Loaded.Loading -> LoadingPage(id, name)
+    Loaded.Loading -> LoadingPage(id, name, versionChoice)
     is Loaded.Problem -> problemPage(id, name, loaded)
     is Loaded.Ready -> when (val title = loaded.value) {
-        is TitleData.Film -> FilmPageState(title.page, gate, play)
-        is TitleData.Show -> ShowPageState(title.page, gate, play)
+        is TitleData.Film -> FilmPageState(title.page, gate, play, versionChoice)
+        is TitleData.Show -> ShowPageState(title.page, gate, play, versionChoice)
     }
 }
 
