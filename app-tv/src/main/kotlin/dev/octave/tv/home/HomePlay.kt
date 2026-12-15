@@ -13,13 +13,17 @@ internal fun playAsk(card: SampleCard): PlayAsk {
     val episode = card.firstEpisode
     // An episode's own card says where it sits, as a show's says where its first episode does.
     val sits = (card.kind as? SampleKind.Episode)?.episode
+    val film = card.kind is SampleKind.Film
+    val show = card.kind as? SampleKind.Show
     return PlayAsk(
         title = card.title,
         titleId = episode?.id ?: card.id,
-        kind = if (card.kind is SampleKind.Film) KIND_FILM else KIND_EPISODE,
+        kind = if (film) KIND_FILM else KIND_EPISODE,
         place = card.progress?.watched,
         seasonNumber = episode?.season ?: sits?.season,
         episodeNumber = episode?.number ?: sits?.number,
+        showId = if (show != null) card.id else null,
+        versionChoiceOffered = film,
     )
 }
 
@@ -37,5 +41,7 @@ internal fun leadPlayAsk(lead: SampleCard): PlayAsk? {
         art = lead.art,
         seasonNumber = episode.season,
         episodeNumber = episode.number,
+        showId = lead.id,
+        versionChoiceOffered = false,
     )
 }

@@ -92,16 +92,24 @@ private const val CANVAS_HEIGHT = 1080
 private const val VERSION_ROW = 75
 
 // More's menu: closed, at its Version row, or at the versions. Choosing a version applies at once and closes it.
-internal class MoreMenu(val versions: List<SampleVersion>, private val gate: KeyGate) {
+// `initialChosen`, `initialPicked` and `openAt` let Choose another version open the page with Version already open
+// on the version this play hasn't tried.
+internal class MoreMenu(
+    val versions: List<SampleVersion>,
+    private val gate: KeyGate,
+    initialChosen: Int = 0,
+    initialPicked: SampleVersion? = null,
+    openAt: Int? = null,
+) {
     enum class Level { Closed, Top, Versions }
 
-    var level by mutableStateOf(Level.Closed)
+    var level by mutableStateOf(if (openAt != null) Level.Versions else Level.Closed)
         private set
-    var chosen by mutableIntStateOf(0)
+    var chosen by mutableIntStateOf(initialChosen.coerceIn(0, maxOf(versions.lastIndex, 0)))
         private set
 
     // The version the viewer chose, for Play to ask for; none until they choose, so the server picks what plays.
-    var picked: SampleVersion? = null
+    var picked by mutableStateOf(initialPicked)
         private set
 
     val open: Boolean get() = level != Level.Closed
@@ -109,9 +117,10 @@ internal class MoreMenu(val versions: List<SampleVersion>, private val gate: Key
     val versionRow = FocusRequester()
     val items = List(versions.size) { FocusRequester() }
     private var focusedItem = 0
+    private var focusStart = openAt ?: chosen
 
     // Whether the menu moved since its layer last gave focus to what it shows.
-    private var moved = false
+    private var moved = openAt != null
 
     fun takeMove(): Boolean = moved.also { moved = false }
 
@@ -131,11 +140,21 @@ internal class MoreMenu(val versions: List<SampleVersion>, private val gate: Key
         when (level) {
             Level.Closed -> moreButton.requestFocus()
             Level.Top -> versionRow.requestFocus()
-            Level.Versions -> items[chosen].requestFocus()
+            Level.Versions -> items.getOrNull(focusStart)?.requestFocus() ?: items.firstOrNull()?.requestFocus()
         }
     }
 
-    fun openVersions() = moveTo(Level.Versions)
+    fun openVersions() {
+        focusStart = chosen
+        moveTo(Level.Versions)
+    }
+
+    fun openVersionsAt(index: Int) {
+        if (index !in versions.indices) return
+        focusStart = index
+        focusedItem = index
+        moveTo(Level.Versions)
+    }
 
     fun focused(index: Int) {
         focusedItem = index

@@ -56,6 +56,15 @@ internal sealed interface Unplayable {
     // The server refused, with its reason and what the viewer may do.
     data class Refused(val problem: Loaded.Problem) : Unplayable
 
+    // The server's machines can't convert the film fast enough: the title's page may offer another version this play
+    // hasn't tried, named by `otherVersionId`; `triedVersionIds` travel to that page and its next Play.
+    data class TooSlow(
+        val address: String?,
+        val triedVersionIds: List<String>,
+        val otherVersionId: String?,
+        val currentVersionId: String?,
+    ) : Unplayable
+
     // A wait passed its bound and the film stopped where it was: it never `started`, or it kept stopping, for what
     // Octave saw, and no more. `address` is the server's, for a lost connection.
     data class Stopped(val started: Boolean, val cause: StopCause, val address: String? = null) : Unplayable
@@ -83,11 +92,18 @@ internal fun stoppedBy(gaveUp: GaveUp, address: String?): Unplayable.Stopped {
 // return to the page. A film that stopped waiting says why as far as Octave knows, with Try again, which carries on
 // from the same place, and Back to the title beside it: the show's, for an episode.
 @Composable
-internal fun CantPlay(why: Unplayable, request: PlayRequest, onTryAgain: () -> Unit, onBack: () -> Unit) {
+internal fun CantPlay(
+    why: Unplayable,
+    request: PlayRequest,
+    onTryAgain: () -> Unit,
+    onBack: () -> Unit,
+    onChooseAnotherVersion: (Unplayable.TooSlow) -> Unit = {},
+) {
     val first = remember { FocusRequester() }
     val back = remember { FocusRequester() }
     LaunchedEffect(Unit) { first.requestFocus() }
-    val words = wordsFor(why, request.kind, headingTitle(request))
+    val title = headingTitle(request)
+    val words = wordsFor(why, request.kind, title)
     val backTo = request.showName ?: request.title
     Column(
         Modifier
@@ -122,6 +138,19 @@ internal fun CantPlay(why: Unplayable, request: PlayRequest, onTryAgain: () -> U
             }
         }
         Row(Modifier.padding(top = ABOVE_BUTTONS), horizontalArrangement = Arrangement.spacedBy(BUTTONS_APART)) {
+            if (why is Unplayable.TooSlow) {
+                if (why.otherVersionId != null) {
+                    CantPlayButton(
+                        sharedWords(SharedR.string.action_choose_another_version),
+                        first,
+                        ButtonLook.Primary,
+                    ) { onChooseAnotherVersion(why) }
+                    CantPlayButton(backWords(why, backTo), back, ButtonLook.Secondary, onBack)
+                } else {
+                    CantPlayButton(backWords(why, backTo), first, ButtonLook.Primary, onBack)
+                }
+                return@Row
+            }
             val button = buttonFor(why)
             if (button != SharedR.string.action_try_again) {
                 CantPlayButton(sharedWords(button), first, ButtonLook.Primary, onBack)
@@ -175,7 +204,23 @@ private fun wordsFor(why: Unplayable, kind: String, title: String): Words = when
         sharedWords(SharedR.string.reason_octave_player_failed_body),
     )
     is Unplayable.Refused -> Words(reasonHeading(why.problem, kind), reasonBody(why.problem, kind))
+    is Unplayable.TooSlow -> tooSlowWords(why, title)
     is Unplayable.Stopped -> stoppedWords(why, title)
+}
+
+// The server's machines are too slow to convert it: the heading names the title, never the device, and the line
+// names the server by its address, or as "The server" where its address isn't known.
+@Composable
+private fun tooSlowWords(why: Unplayable.TooSlow, title: String): Words {
+    val heading = sharedWords(SharedR.string.reason_server_machines_too_slow_title, "title" to title)
+    val knownAddress = why.address?.takeIf { it.isNotBlank() }
+    val body = sharedWords(
+        SharedR.string.reason_server_machines_too_slow_body,
+        "address" to knownAddress.orEmpty(),
+        "addressKnown" to if (knownAddress == null) "other" else "yes",
+        "another" to if (why.otherVersionId != null) "yes" else "other",
+    )
+    return Words(heading, body)
 }
 
 // A lost connection names the server and never the device; otherwise the heading says whether the film started, and
@@ -198,7 +243,9 @@ private fun stoppedWords(why: Unplayable.Stopped, title: String): Words {
 
 @Composable
 private fun backWords(why: Unplayable, backTo: String): String {
-    if (why is Unplayable.Stopped) return sharedWords(SharedR.string.action_back_to_title, "title" to backTo)
+    if (why is Unplayable.Stopped || why is Unplayable.TooSlow) {
+        return sharedWords(SharedR.string.action_back_to_title, "title" to backTo)
+    }
     return sharedWords(SharedR.string.action_back_to_details)
 }
 

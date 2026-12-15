@@ -41,6 +41,7 @@ internal class ShowPageState(
     val page: SampleShowPage,
     private val gate: KeyGate,
     val play: (PlayAsk) -> Unit,
+    versionChoice: VersionChoice? = null,
 ) : TitlePageState {
     override val id: String get() = page.show.id
     override val name: String get() = page.show.title
@@ -64,8 +65,20 @@ internal class ShowPageState(
     val moreButton = FocusRequester()
 
     // More holds the versions of the episode Play plays, and shows only where it has two or more.
-    val more = MoreMenu(page.versions, gate)
+    val more = MoreMenu(
+        page.versions,
+        gate,
+        initialChosen = choosingIndex(versionChoice?.currentVersionId),
+        initialPicked = versionChoice?.currentVersionId?.let { id -> page.versions.firstOrNull { it.id == id } },
+        openAt = choosingIndex(versionChoice?.focusVersionId).takeIf { versionChoice?.focusVersionId != null },
+    )
     val hasMore: Boolean get() = page.versions.size > 1
+
+    // The versions this play has tried, while the page was opened by Choose another version.
+    private var tried by mutableStateOf(versionChoice?.triedVersionIds.orEmpty())
+
+    private fun choosingIndex(versionId: String?): Int =
+        page.versions.indexOfFirst { it.id == versionId }.takeIf { it >= 0 } ?: 0
     val noEpisodesWords = FocusRequester()
     val about = FocusRequester()
     val seasons = List(page.seasons.size) { FocusRequester() }
@@ -96,6 +109,10 @@ internal class ShowPageState(
     }
 
     override fun focusLast() {
+        if (more.open) {
+            more.focusLevel(moreButton)
+            return
+        }
         when (val at = spot) {
             ShowSpot.Play, ShowSpot.NoEpisodes -> focusAtRest()
             ShowSpot.More -> moreButton.requestFocus()
@@ -103,6 +120,14 @@ internal class ShowPageState(
             is ShowSpot.Season -> seasons[at.season].requestFocus()
             is ShowSpot.Episode -> episode(at.at).requestFocus()
         }
+    }
+
+    override fun openVersionChoice(choice: VersionChoice): Boolean {
+        tried = choice.triedVersionIds
+        val index = page.versions.indexOfFirst { it.id == choice.focusVersionId }
+        if (!hasMore || index < 0) return false
+        more.openVersionsAt(index)
+        return true
     }
 
     // Whether a season has just opened: presses wait until its episodes are drawn, so Down can reach them.
@@ -127,12 +152,14 @@ internal class ShowPageState(
     fun playFirst() = playEpisode(first, more.picked?.id)
 
     // Plays an episode from its start, from its place once the release that shows places comes; `versionId` none lets
-    // the server choose.
+    // the server choose. More's Version belongs only to the episode Play plays, so only that one offers a version
+    // choice.
     fun playEpisode(at: EpisodeAt, versionId: String? = null) {
         val facts = page.episode(at)
         // An episode not ready yet doesn't play.
         if (!facts.ready) return
         val place = facts.place?.takeIf { WATCH_CONTROLS_OFFERED && !facts.watched }
+        val offersChoice = at == first && hasMore
         val ask = PlayAsk(
             facts.title ?: page.show.title,
             // The server's id, or for a sample episode one made from where it is.
@@ -145,7 +172,12 @@ internal class ShowPageState(
             versionId = versionId,
             seasonNumber = page.seasons[at.season].number,
             episodeNumber = facts.number,
+            showId = page.show.id,
+            triedVersionIds = if (at == first) tried else emptyList(),
+            readyVersionIds = if (at == first) page.versions.mapNotNull { it.id } else null,
+            versionChoiceOffered = offersChoice,
         )
+        tried = emptyList()
         play(ask)
     }
 

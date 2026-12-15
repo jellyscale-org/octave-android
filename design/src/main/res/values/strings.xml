@@ -54,6 +54,7 @@
   <string name="action_more_text">More</string>
   <string name="action_less_text">Less</string>
   <string name="action_try_again">Try again</string>
+  <string name="action_choose_another_version">Choose another version</string>
   <string name="action_try_now">Try now</string>
   <string name="action_sign_in">Sign in</string>
   <string name="action_sign_out">Sign out</string>
@@ -672,7 +673,8 @@
   <string name="reason_server_cannot_convert_now_body">{serverNamed, select, yes {Ask whoever runs {serverName}.} other {Ask whoever runs the server.}}</string>
   <string name="reason_server_conversion_stopped_title">{serverNamed, select, yes {{serverName} couldn’t do that} other {The server couldn’t do that}}</string>
   <string name="reason_server_machines_busy_title">{serverNamed, select, yes {{serverName} couldn’t do that} other {The server couldn’t do that}}</string>
-  <string name="reason_server_machines_too_slow_title">{serverNamed, select, yes {{serverName} couldn’t do that} other {The server couldn’t do that}}</string>
+  <string name="reason_server_machines_too_slow_title">{title} can’t play</string>
+  <string name="reason_server_machines_too_slow_body">{addressKnown, select, yes {{address}} other {The server}} can’t convert it fast enough to play on this TV. {another, select, yes {Another version may play.} other {Whoever runs your server can add a faster machine, or a second one.}}</string>
   <string name="reason_server_cannot_play_yet_title">{serverNamed, select, yes {{serverName} couldn’t do that} other {The server couldn’t do that}}</string>
   <string name="reason_server_device_cannot_play_title">{serverNamed, select, yes {{serverName} couldn’t do that} other {The server couldn’t do that}}</string>
   <string name="reason_server_data_cap_not_met_title">{serverNamed, select, yes {{serverName} couldn’t do that} other {The server couldn’t do that}}</string>
