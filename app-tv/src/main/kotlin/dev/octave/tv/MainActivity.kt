@@ -315,7 +315,15 @@ internal fun AppShell(
     val settings = remember(settingsOpen) {
         if (!settingsOpen) return@remember null
         val shown = account?.account
-        SettingsState(store, scope, latestChoices, shown, holdPresses = gate::close, onLeft = { rail.focus(null) })
+        SettingsState(
+            store,
+            scope,
+            latestChoices,
+            shown,
+            holdPresses = gate::close,
+            onLeft = { rail.focus(null) },
+            onSignInEnded = { signInEnded?.invoke() },
+        )
     }
 
     // The account menu beside the rail's account button: the account, Settings, Use another server and Sign out.

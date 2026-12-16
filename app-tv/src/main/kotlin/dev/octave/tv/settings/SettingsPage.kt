@@ -20,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,6 +30,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.unit.IntSize
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
@@ -75,14 +81,14 @@ private val CHOICES_WIDTH = 720.tvDp
 private val UNDER_HEADING = 56.tvDp
 private val SECTIONS_GAP = 8.tvDp
 private val SWITCH_ABOVE = 40.tvDp
-private val NOTE_ABOVE = 32.tvDp
+internal val NOTE_ABOVE = 32.tvDp
 private val FACTS_GAP = 20.tvDp
 
 // The boards' gap: a choice is its whole 48 dp touch target, so targets never meet.
-private val ROW_GAP = Tokens.sysSpaceXs.tvDp
+internal val ROW_GAP = Tokens.sysSpaceXs.tvDp
 
 // Room inside a list's edges for the ring round its first and last rows.
-private val RING_ROOM = (Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth).tvDp
+internal val RING_ROOM = (Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth).tvDp
 
 private val HEADING = OctaveType.heading.copy(fontWeight = FontWeight.SemiBold)
 
@@ -105,11 +111,16 @@ private sealed interface ServerRelease {
 internal fun SettingsPage(state: SettingsState, kept: () -> KeptChoices, account: Account?) {
     val choices = kept()
     val openGate = rememberOpenGate()
+    val activeAccount = account?.active?.collectAsStateWithLifecycle()?.value
     LaunchedEffect(state.panesOpened) {
         state.focusHere()
         withFrameNanos {}
         openGate()
     }
+    LaunchedEffect(activeAccount) { state.bindAccount(activeAccount) }
+    DisposableEffect(state) { onDispose { state.dispose() } }
+    var pageOrigin by remember { mutableStateOf(Offset.Zero) }
+    var pageSize by remember { mutableStateOf(IntSize.Zero) }
     // Leaving Settings before the server answers cancels the request.
     val release by produceState<ServerRelease>(ServerRelease.Asking, account) {
         snapshotFlow { state.section }.first { it == Section.About }
@@ -117,17 +128,25 @@ internal fun SettingsPage(state: SettingsState, kept: () -> KeptChoices, account
     }
     val version = versionName()
     // Opaque, over the tab's screen, which keeps its place underneath.
-    Box(Modifier.fillMaxSize().background(OctaveColors.ground)) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(OctaveColors.ground)
+            .onGloballyPositioned {
+                pageOrigin = it.positionInRoot()
+                pageSize = it.size
+            }
+            .onPreviewKeyEvent { event ->
+                // Settings acts as a key goes down; its release goes nowhere else.
+                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent event.key in KEYS
+                event.key in KEYS && state.press(event.key)
+            },
+    ) {
         GroundWordmark()
         Column(
             Modifier
                 .fillMaxSize()
-                .padding(start = CONTENT_START.tvDp, top = TOP, bottom = Tokens.sysSpaceInsetY.tvDp)
-                .onPreviewKeyEvent { event ->
-                    // Settings acts as a key goes down; its release goes nowhere else.
-                    if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent event.key in KEYS
-                    event.key in KEYS && state.press(event.key)
-                },
+                .padding(start = CONTENT_START.tvDp, top = TOP, bottom = Tokens.sysSpaceInsetY.tvDp),
         ) {
             // Its line box is the heading role's own, as the boards set it, so the sections start where they draw.
             TightText(
@@ -146,6 +165,9 @@ internal fun SettingsPage(state: SettingsState, kept: () -> KeptChoices, account
                 }
             }
         }
+        state.confirmingDevice?.let { device ->
+            DeviceSignOutLayer(state, device, pageOrigin, pageSize)
+        }
     }
 }
 
@@ -159,14 +181,23 @@ private fun Section(state: SettingsState, section: Section, choices: KeptChoices
     val name = when (section) {
         Section.Playback -> stringResource(SharedR.string.heading_playback)
         Section.SharedScreen -> stringResource(R.string.settings_shared_screen)
+        Section.SignedInDevices -> stringResource(R.string.settings_signed_in_devices)
         Section.About -> stringResource(R.string.settings_about)
     }
     val value = when (section) {
         Section.Playback -> sharedWords(R.string.settings_skip_by, "count" to choices.skipStep)
         Section.SharedScreen -> sharedScreenWords(state)
+        Section.SignedInDevices -> signedInDevicesWords(state)
         Section.About -> sharedWords(R.string.settings_octave_version, "version" to version)
     }
     SectionRow(state, section, name, value)
+}
+
+@Composable
+private fun signedInDevicesWords(state: SettingsState): String = when {
+    state.devicesFailed -> stringResource(SharedR.string.info_unknown)
+    !state.devicesBound || (state.devicesLoading && state.deviceRows.isEmpty()) -> stringResource(SharedR.string.state_loading)
+    else -> sharedWords(R.string.settings_devices_count, "count" to state.deviceRows.size)
 }
 
 @Composable
@@ -185,6 +216,7 @@ private fun ColumnScope.Pane(state: SettingsState, choices: KeptChoices, release
         Pane.Choices -> when (state.section) {
             Section.Playback -> PlaybackChoices(state, choices)
             Section.SharedScreen -> SharedScreenChoices(state)
+            Section.SignedInDevices -> SignedInDevicesChoices(state)
             Section.About -> AboutChoices(state, release, version)
         }
         Pane.Licences -> {
@@ -309,7 +341,7 @@ private val NEXT_ROOM = (Tokens.sysSpaceM + Tokens.sysSpaceL).tvDp
 // A list of rows, scrolled to keep the focused one whole, with its ring, showing only whole rows, with a chevron
 // while more follow.
 @Composable
-private fun ColumnScope.Rows(gap: Dp, content: @Composable ColumnScope.() -> Unit) {
+internal fun ColumnScope.Rows(gap: Dp, content: @Composable ColumnScope.() -> Unit) {
     val shown = remember { ShownArea() }
     val scroll = rememberScrollState()
     CompositionLocalProvider(LocalBringIntoViewSpec provides rememberNextInView(), LocalShownArea provides shown) {

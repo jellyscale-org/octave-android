@@ -38,7 +38,7 @@ private const val ABOUT = "About, Octave 0.1.0"
 private const val SKIP_STEP = "Skip back and forward by"
 
 // Settings with the remote: its own page, the sections at the left and the open one's choices at the right. This build
-// signs in nowhere, so it has no Shared screen.
+// signs in nowhere, so it has no Shared screen or Signed-in devices.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P)
@@ -85,6 +85,7 @@ class SettingsTest {
         compose.onNode(hasContentDescription("10 seconds")).assertIsSelected()
         compose.assertRingAroundControl()
         assertFalse(compose.hasWords("Shared screen"))
+        assertFalse(compose.hasWords("Signed-in devices"))
         assertFalse(compose.hasWords("Autoplay next episode"))
         compose.press(KEYCODE_DPAD_UP)
         assertEquals(PLAYBACK, compose.focusedName())

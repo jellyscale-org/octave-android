@@ -64,6 +64,8 @@ internal class PlaybackJellyscale : Dispatcher() {
     @Volatile var play: ((Sent) -> MockResponse?)? = null
     @Volatile var report: ((Sent) -> MockResponse)? = null
     @Volatile var signOut: ((Sent) -> MockResponse)? = null
+    @Volatile var deviceListAnswer: ((Sent) -> MockResponse)? = null
+    @Volatile var deviceSignOutAnswer: ((Sent) -> MockResponse)? = null
 
     // While set, Play waits for it before answering.
     @Volatile var playWaitsFor: CountDownLatch? = null
@@ -122,6 +124,8 @@ internal class PlaybackJellyscale : Dispatcher() {
     val reports get() = requests.filter { it.path.endsWith("/reports") }
     val ends get() = requests.filter { it.method == "DELETE" }
     val signOuts get() = requests.filter { it.path == "/api/v1/sign-out" }
+    val deviceLists get() = requests.filter { it.method == "GET" && it.path == "/api/v1/devices" }
+    val deviceSignOuts get() = requests.filter { it.method == "DELETE" && it.path.startsWith("/api/v1/devices/") }
     val subtitleTexts get() = requests.filter { it.path.endsWith("/subtitles/selected.vtt") }
 
     override fun dispatch(request: RecordedRequest): MockResponse {
@@ -136,6 +140,8 @@ internal class PlaybackJellyscale : Dispatcher() {
         titleAnswer?.takeIf { isTitle }?.invoke(path)?.let { return it }
         return when {
             asked.method == "GET" && path == "/api" && (takesAudioPick || takesSubtitlePick || servesIdentity) -> answer(200, identity())
+            asked.method == "GET" && path == "/api/v1/devices" -> deviceListAnswer?.invoke(asked) ?: answer(200, DEFAULT_DEVICES)
+            asked.method == "DELETE" && path.startsWith("/api/v1/devices/") -> deviceSignOutAnswer?.invoke(asked) ?: empty(204)
             asked.method == "GET" && path.endsWith("/subtitles/selected.vtt") -> {
                 subtitleTextWaitsFor?.await(10, TimeUnit.SECONDS)
                 subtitleText?.invoke(asked) ?: MockResponse.Builder().code(200).body(ONE_CUE).build()
@@ -240,6 +246,10 @@ internal const val ONE_CUE = "WEBVTT\n\n00:01.000 --> 00:03.000\nThe mast is dow
 
 private fun queryOf(request: RecordedRequest): Map<String, String> =
     request.url.queryParameterNames.associateWith { request.url.queryParameter(it).orEmpty() }
+
+private const val DEFAULT_DEVICES =
+    """{"devices":[{"app":"android-tv","current":true,"id":"5eb97db7-0e14-4f7e-a883-38f7173f875f",""" +
+    """"lastUsedAt":"2026-12-04T18:04:11Z","name":"Test TV","signedInAt":"2026-12-04T18:04:11Z"}]}"""
 
 internal fun answer(status: Int, body: String): MockResponse =
     MockResponse.Builder().code(status).addHeader("Content-Type", "application/json").body(body).build()

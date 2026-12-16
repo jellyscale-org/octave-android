@@ -12,6 +12,7 @@ import dev.octave.tv.signin.shownAddress
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -34,6 +35,9 @@ internal class Account(private val signIns: SignIns) {
 
     // The sign-in in use, which Settings' Shared screen can open straight to; null while none is.
     val inUse: SignedInServer? get() = signIns.active.value
+
+    // Every change of the sign-in in use, so Settings' Signed-in devices drops a list fetched under another one.
+    val active: StateFlow<SignedInServer?> get() = signIns.active
 
     // Every sign-in this TV holds, for the one Shared screen opens straight to.
     val held: List<SignedInServer> get() = signIns.signedIn.value

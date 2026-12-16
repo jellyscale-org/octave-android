@@ -13,11 +13,14 @@ import android.view.KeyEvent.KEYCODE_DPAD_UP
 // the names: it shares nothing with the app.
 private const val PLAYBACK = 0
 private const val SHARED_SCREEN = 1
-private const val ABOUT = 2
+private const val SIGNED_IN_DEVICES = 2
+private const val ABOUT = 3
 private val STEPS = listOf(5, 10, 30)
 private const val ASK = "Ask each time"
 private const val STRAIGHT = "Go straight to this account"
 private const val STRAIGHT_HERE = "Straight to this account"
+private const val SIGNED_IN_DEVICES_NAME = "Signed-in devices"
+private const val TRY_AGAIN = "Try again"
 private val ABOUT_ROWS = listOf("Licenses", "Credits")
 private const val CREDITS = "This product uses the TMDB API"
 private val LICENCES = listOf(
@@ -40,6 +43,7 @@ private val MATCHES_FRAME_RATE = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
 // A choice, 48 dp tall, its whole touch target, and a section, 44 dp, which Android reports at its 48 dp touch target.
 private const val ROW_HEIGHT = 48
 private const val SECTION_HEIGHT = 44
+private const val TRY_AGAIN_HEIGHT = 36
 
 private enum class SettingsPane { Choices, Licences, Text, Credits }
 
@@ -53,6 +57,9 @@ internal class SettingsOracle {
     private var pane = SettingsPane.Choices
     private var row = 0
     private var licence = 0
+
+    // The sample server this TV is signed in to is absent, so Signed-in devices fails at once and shows Try again.
+    private var devicesFailed = false
 
     // A licence's row and a text are taller than a touch target, and reported as drawn.
     val expected: Expected
@@ -75,6 +82,7 @@ internal class SettingsOracle {
     private fun sectionExpected(): Expected = when (section) {
         PLAYBACK -> Expected.Control("Playback, Skip by $step seconds", height = SECTION_HEIGHT)
         SHARED_SCREEN -> Expected.Control("Shared screen, ${sharedScreenValue()}", height = SECTION_HEIGHT)
+        SIGNED_IN_DEVICES -> Expected.Control("$SIGNED_IN_DEVICES_NAME, Unknown", height = SECTION_HEIGHT)
         else -> Expected.Control("About, Octave ", height = SECTION_HEIGHT, named = Naming.Start)
     }
 
@@ -83,13 +91,15 @@ internal class SettingsOracle {
     private fun choices(): List<String> = when (section) {
         PLAYBACK -> STEPS.map { "$it seconds" } + listOfNotNull("Match frame rate".takeIf { MATCHES_FRAME_RATE })
         SHARED_SCREEN -> listOf(ASK, STRAIGHT)
+        SIGNED_IN_DEVICES -> listOf(TRY_AGAIN)
         else -> ABOUT_ROWS
     }
 
-    // The switch's name goes on with On or Off and what it does, over two lines.
+    // The switch's name goes on with On or Off and what it does, over two lines; Try again is a quiet pill.
     private fun choiceExpected(): Expected {
         val name = choices()[row]
         if (name == "Match frame rate") return Expected.Block("$name, ")
+        if (name == TRY_AGAIN) return Expected.Control(name, height = TRY_AGAIN_HEIGHT, lift = LIFT_BUTTON)
         return Expected.Control(name, height = ROW_HEIGHT)
     }
 
@@ -105,10 +115,16 @@ internal class SettingsOracle {
         return SettingsPress.Stays
     }
 
-    // Each section opens as focus reaches it. A text scrolls, focus staying on it.
+    // Each section opens as focus reaches it; a failed device list puts focus on Try again at once. A text scrolls,
+    // focus staying on it.
     private fun move(step: Int) {
         if (!inChoices) {
             section = (section + step).coerceIn(PLAYBACK, ABOUT)
+            if (section == SIGNED_IN_DEVICES) {
+                devicesFailed = true
+                inChoices = true
+                row = 0
+            }
             return
         }
         when (pane) {
@@ -125,7 +141,7 @@ internal class SettingsOracle {
         return SettingsPress.Stays
     }
 
-    // Into the choices, on the one in use, or About's first row.
+    // Into the choices, on the one in use, or the first.
     private fun enterChoices() {
         row = when (section) {
             PLAYBACK -> STEPS.indexOf(step)
@@ -135,7 +151,8 @@ internal class SettingsOracle {
         inChoices = true
     }
 
-    // A choice applies at once, focus staying on it; Licenses and Credits open a step deeper.
+    // A choice applies at once, focus staying on it; Try again asks the server again; Licenses and Credits open a step
+    // deeper.
     private fun select() {
         if (!inChoices) return enterChoices()
         when (pane) {
@@ -149,6 +166,7 @@ internal class SettingsOracle {
         when (name) {
             ASK -> straight = false
             STRAIGHT -> straight = true
+            TRY_AGAIN -> Unit
             "Licenses" -> {
                 licence = 0
                 pane = SettingsPane.Licences
@@ -190,19 +208,38 @@ internal class SettingsOracle {
     }
 }
 
-// From Settings' first section: Up going nowhere, the sections down and back, Right into the skip step, 5, 30 and 10
-// seconds chosen, the ends going nowhere and Left out; Shared screen, Go straight to this account chosen and Ask each
-// time again; About, Credits' text and Back, every licence, the last one's text scrolled, FFmpeg's text, Left out of
-// it; Left from the sections to the rail and Right back; then Back a step at a time until Settings closes on the
-// account button.
+// From Settings' first section: Up going nowhere, the sections down and back, Signed-in devices failing and Try again
+// retried and Back out; Right into the skip step, 5, 30 and 10 seconds chosen, the ends going nowhere and Left out;
+// Shared screen, Go straight to this account chosen and Ask each time again; About, Credits' text and Back, every
+// licence, the last one's text scrolled, FFmpeg's text, Left out of it; Left from the sections to the rail and Right
+// back; then Back a step at a time until Settings closes on the account button.
 internal fun settingsWalk(): List<Step> = buildList {
-    addAll(taps(KEYCODE_DPAD_UP, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_UP))
-    addAll(taps(KEYCODE_DPAD_UP, KEYCODE_DPAD_RIGHT))
+    addAll(
+        taps(
+            KEYCODE_DPAD_UP,
+            KEYCODE_DPAD_DOWN,
+            KEYCODE_DPAD_DOWN,
+            KEYCODE_DPAD_DOWN,
+            KEYCODE_DPAD_UP,
+            KEYCODE_DPAD_LEFT,
+            KEYCODE_DPAD_RIGHT,
+            KEYCODE_DPAD_CENTER,
+            KEYCODE_BACK,
+            KEYCODE_DPAD_DOWN,
+            KEYCODE_DPAD_DOWN,
+            KEYCODE_DPAD_UP,
+            KEYCODE_DPAD_LEFT,
+            KEYCODE_DPAD_UP,
+            KEYCODE_DPAD_UP,
+        ),
+    )
+    addAll(taps(KEYCODE_DPAD_RIGHT))
     addAll(taps(KEYCODE_DPAD_UP, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER))
     addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_UP, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_LEFT))
     addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER))
     add(Step.Burst(listOf(KEYCODE_DPAD_UP, KEYCODE_DPAD_CENTER)))
-    addAll(taps(KEYCODE_BACK, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER))
+    addAll(taps(KEYCODE_BACK, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_DOWN))
+    addAll(taps(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER))
     add(Step.Burst(listOf(KEYCODE_DPAD_DOWN, KEYCODE_BACK)))
     addAll(taps(KEYCODE_DPAD_UP, KEYCODE_DPAD_CENTER))
     add(Step.Hold(KEYCODE_DPAD_DOWN, 11))

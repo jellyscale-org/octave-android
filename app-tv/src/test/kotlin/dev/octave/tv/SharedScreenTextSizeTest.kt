@@ -59,6 +59,7 @@ class SharedScreenTextSizeTest(private val textScale: Float) {
         compose.press(KEYCODE_BACK)
 
         compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_DOWN)
         assertFocusedWhole("About")
         compose.waitUntil(TIMEOUT) { compose.hasWords("jellyscale 1.0.0") }
         listOf("Octave", "0.1.0", "Server", "jellyscale 1.0.0", "Contract", "v1").forEach(::assertShownWhole)

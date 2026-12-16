@@ -1,72 +1,25 @@
 package dev.octave.tv.settings
 
-import android.os.Build
 import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.key.Key
 import dev.octave.session.SignedInServer
 import dev.octave.tv.Account
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-// The sections down the left of the page, in the design's order.
-internal enum class Section { Playback, SharedScreen, About }
-
-// What the right of the page shows for the open section: its choices, or About's licences, a licence's text, or the
-// credits.
-internal enum class Pane { Choices, Licences, Text, Credits }
-
-// One of a section's choices, at the right.
-internal sealed interface Choice {
-    val key: String
-
-    data class Step(val seconds: Int) : Choice {
-        override val key: String get() = "step-$seconds"
-    }
-
-    data object MatchFrameRate : Choice {
-        override val key = "match-frame-rate"
-    }
-
-    data object AskEachTime : Choice {
-        override val key = "ask-each-time"
-    }
-
-    data object GoStraight : Choice {
-        override val key = "go-straight"
-    }
-
-    // The account another sign-in goes straight to, shown checked: choosing it changes nothing.
-    data object StraightToAnother : Choice {
-        override val key = "straight-to-another"
-    }
-
-    data object Licences : Choice {
-        override val key = "licences"
-    }
-
-    data object Credits : Choice {
-        override val key = "credits"
-    }
-}
-
-// From Android 12 the system's own "match content frame rate" setting decides, so Octave offers its own only before.
-private val matchesFrameRate = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
-
-internal val playbackChoices: List<Choice> =
-    SKIP_STEPS.map(Choice::Step) + listOfNotNull(Choice.MatchFrameRate.takeIf { matchesFrameRate })
-
 private const val KEY_TEXT = "text"
 
 private val SELECT = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
 
 // Where focus is on the Settings page, and how the remote moves it. `account` holds the sign-ins Shared screen can open
-// straight to, where the build signs in; without one there is no Shared screen. `holdPresses` makes presses wait for a
-// new pane's focus; `onLeft` takes focus to the rail.
+// straight to, where the build signs in; without one there is no Shared screen or Signed-in devices. `holdPresses`
+// makes presses wait for a new pane's focus; `onLeft` takes focus to the rail.
 internal class SettingsState(
     private val store: KeptSettings,
     private val scope: CoroutineScope,
@@ -74,20 +27,26 @@ internal class SettingsState(
     private val account: Account?,
     private val holdPresses: () -> Unit,
     private val onLeft: () -> Unit,
+    onSignInEnded: () -> Unit = {},
 ) {
-    val sections: List<Section> = Section.entries.filter { it != Section.SharedScreen || account != null }
+    val sections: List<Section> =
+        Section.entries.filter { it != Section.SharedScreen && it != Section.SignedInDevices || account != null }
+
+    val devices = DevicesState(scope, onSignInEnded)
+    internal val deviceRowBounds = mutableMapOf<String, Rect>()
 
     // The open section, and whether focus is in its choices rather than on it.
-    var section by mutableStateOf(Section.Playback)
-        private set
-    var inChoices by mutableStateOf(false)
-        private set
+    internal var section by mutableStateOf(Section.Playback)
+    internal var inChoices by mutableStateOf(false)
     var pane by mutableStateOf(Pane.Choices)
         private set
-    var row by mutableIntStateOf(0)
-        private set
+    internal var row by mutableIntStateOf(0)
     var licence by mutableIntStateOf(0)
         private set
+
+    // The device whose sign-out question is open, and which of its two buttons has focus.
+    internal var confirmingId by mutableStateOf<String?>(null)
+    internal var confirmFocus by mutableStateOf(ConfirmFocus.Cancel)
 
     // Counts the panes opened, the first included: each one's row takes focus once drawn, and presses wait until then.
     var panesOpened by mutableIntStateOf(1)
@@ -119,6 +78,8 @@ internal class SettingsState(
     // The sign-in Octave opens straight to when it is another account than the one in use.
     val straightToAnother: SignedInServer? get() = straightTo?.takeIf { it != account?.inUse }
 
+    internal val activeAccount: SignedInServer? get() = account?.inUse
+
     fun choicesOf(section: Section): List<Choice> = when (section) {
         Section.Playback -> playbackChoices
         Section.SharedScreen -> listOfNotNull(
@@ -126,12 +87,19 @@ internal class SettingsState(
             Choice.GoStraight,
             Choice.StraightToAnother.takeIf { straightToAnother != null },
         )
+        Section.SignedInDevices -> deviceChoices()
         Section.About -> listOf(Choice.Licences, Choice.Credits)
     }
 
-    // Back steps out a pane, changing nothing, then out of the choices: answers false from the sections, where
-    // Settings closes.
+    fun dispose() = devices.dispose()
+
+    // Back steps out a pane or a sign-out question, changing nothing, then out of the choices: answers false from
+    // the sections, where Settings closes.
     fun back(): Boolean {
+        if (confirmingId != null) {
+            if (!devicesBusy) closeConfirm()
+            return true
+        }
         if (!inChoices) return false
         when (pane) {
             Pane.Choices -> toSections()
@@ -145,6 +113,10 @@ internal class SettingsState(
     // A direction or Select on the page. Every key stays on the page, but Left from the sections, which goes to the
     // rail.
     fun press(key: Key): Boolean {
+        if (confirmingId != null) {
+            pressConfirm(key)
+            return true
+        }
         when (key) {
             Key.DirectionUp -> move(-1)
             Key.DirectionDown -> move(1)
@@ -161,9 +133,13 @@ internal class SettingsState(
     }
 
     fun focusedKey(): String {
+        if (confirmingDevice != null) return confirmKey(confirmFocus)
         if (!inChoices) return sectionKey(section)
         return when (pane) {
-            Pane.Choices -> choicesOf(section).let { it[row.coerceAtMost(it.lastIndex)] }.key
+            Pane.Choices -> {
+                val shown = choicesOf(section)
+                shown.getOrNull(row.coerceIn(0, (shown.size - 1).coerceAtLeast(0)))?.key ?: sectionKey(section)
+            }
             Pane.Licences -> LICENCES[licence].name
             Pane.Text, Pane.Credits -> KEY_TEXT
         }
@@ -177,8 +153,15 @@ internal class SettingsState(
             return
         }
         when {
-            !inChoices -> section = sections[(sections.indexOf(section) + step).coerceIn(0, sections.lastIndex)]
-            pane == Pane.Choices -> row = (row + step).coerceIn(0, choicesOf(section).lastIndex)
+            !inChoices -> {
+                section = sections[(sections.indexOf(section) + step).coerceIn(0, sections.lastIndex)]
+                if (section == Section.SignedInDevices) openDevicesSection()
+            }
+            pane == Pane.Choices -> {
+                val shown = choicesOf(section)
+                if (shown.isEmpty()) return
+                row = (row + step).coerceIn(0, shown.lastIndex)
+            }
             else -> licence = (licence + step).coerceIn(0, LICENCES.lastIndex)
         }
         focusHere()
@@ -201,6 +184,7 @@ internal class SettingsState(
     // Into the choices, on the one in use, or the first.
     private fun enterChoices() {
         val shown = choicesOf(section)
+        if (shown.isEmpty()) return
         row = shown.indexOf(choiceInUse()).coerceAtLeast(0)
         inChoices = true
         focusHere()
@@ -209,6 +193,7 @@ internal class SettingsState(
     private fun choiceInUse(): Choice? = when (section) {
         Section.Playback -> Choice.Step(choices().skipStep)
         Section.SharedScreen -> sharedScreenInUse()
+        Section.SignedInDevices -> null
         Section.About -> null
     }
 
@@ -234,6 +219,8 @@ internal class SettingsState(
                 openPane(Pane.Licences)
             }
             Choice.Credits -> openPane(Pane.Credits)
+            is Choice.Device -> openConfirm(choice.id)
+            Choice.DevicesRetry -> retryDevices()
         }
     }
 
@@ -259,9 +246,11 @@ internal class SettingsState(
     private fun openPane(next: Pane) {
         if (next == Pane.Text || next == Pane.Credits) text.dispatchRawDelta(-text.value.toFloat())
         pane = next
+        refocus()
+    }
+
+    internal fun refocus() {
         panesOpened++
         holdPresses()
     }
 }
-
-internal fun sectionKey(section: Section): String = "section-${section.name}"
