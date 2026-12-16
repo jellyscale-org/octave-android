@@ -2,6 +2,18 @@
 <!-- Words only the TV app uses; words every Android app uses are in :design. -->
 <resources>
     <string name="app_name">Octave</string>
+    <!-- Settings, Signed-in devices: the section, its count, rows, note, errors and confirmation. -->
+    <string name="settings_signed_in_devices">Signed-in devices</string>
+    <string name="settings_devices_count">{count, plural, one {# device} other {# devices}}</string>
+    <string name="settings_signed_in_as_you">Signed in as you</string>
+    <string name="settings_device_signed_in">Signed in {date}</string>
+    <string name="settings_devices_now">now</string>
+    <string name="settings_devices_today">today</string>
+    <string name="settings_devices_note">Signing a device out ends its session at once. It has to sign in again to play anything, though something already playing there may not stop straight away.</string>
+    <string name="settings_devices_load_failed">Couldn\'t load your devices.</string>
+    <string name="settings_devices_sign_out_failed">Couldn\'t sign this device out. Try again.</string>
+    <string name="settings_devices_sign_out_title">Sign out {name}?</string>
+    <string name="settings_devices_sign_out_body">It has to sign in again to play anything. Something already playing there may not stop straight away.</string>
     <!-- Settings, Playback: the switch that lets the TV change its display mode for a film, offered before Android 12. -->
     <string name="settings_match_frame_rate">Match frame rate</string>
     <string name="settings_match_frame_rate_help">Switches the TV to the frame rate of what you play, for smoother motion. The screen may go dark, and playback starts a few seconds later. When off, the TV’s own settings decide.</string>

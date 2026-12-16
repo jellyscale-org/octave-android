@@ -17,7 +17,15 @@ class TimesTest {
 
     @Test
     fun anythingElseIsNotADate() {
-        listOf("", "2026-12-05", "2026-12-05T12:00:00", "2026-13-05T12:00:00Z", "2026-02-30T12:00:00Z", "tomorrow")
-            .forEach { written -> assertNull(written, epochMillisOf(written)) }
+        listOf(
+            "",
+            "2026-12-05",
+            "2026-12-05T12:00:00",
+            "2026-13-05T12:00:00Z",
+            "2026-02-30T12:00:00Z",
+            "2026-12-05T12:00:00+24:00",
+            "2026-12-05T12:00:00+01:60",
+            "tomorrow",
+        ).forEach { written -> assertNull(written, epochMillisOf(written)) }
     }
 }

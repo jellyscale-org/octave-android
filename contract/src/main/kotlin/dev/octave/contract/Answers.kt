@@ -10,6 +10,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
+import java.util.Locale
 
 fun decodeIdentity(body: String): Identity {
     val answer = jellyscaleAnswer(body, Identity.serializer().descriptor)
@@ -28,7 +29,27 @@ fun decodeMe(body: String): Me = Json.decodeFromJsonElement(Me.serializer(), Jso
 
 fun decodeDevice(body: String): Device = Json.decodeFromJsonElement(Device.serializer(), Json.parseToJsonElement(body).withDeclaredNames(Device.serializer().descriptor))
 
-fun decodeDeviceList(body: String): DeviceList = Json.decodeFromJsonElement(DeviceList.serializer(), Json.parseToJsonElement(body).withDeclaredNames(DeviceList.serializer().descriptor))
+private val DEVICE_UUID = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+
+// A row without a UUID id cannot be addressed as one path segment, so it is dropped rather than given a control;
+// a row that is not an object is a malformed answer. Duplicate ids keep the first row.
+fun decodeDeviceList(body: String): DeviceList {
+    val answer = Json.parseToJsonElement(body).withDeclaredNames(DeviceList.serializer().descriptor)
+    require(answer is JsonObject) { "the device list is not an object" }
+    val listed = answer["devices"]
+    require(listed is JsonArray) { "the device list has no devices" }
+    val deviceShape = SignedInDevice.serializer().descriptor
+    val seen = mutableSetOf<String>()
+    val devices = listed.mapNotNull { row ->
+        val entry = row.withDeclaredNames(deviceShape)
+        require(entry is JsonObject) { "a device is not an object" }
+        val id = entry["id"] as? JsonPrimitive
+        if (id == null || !id.isString || !DEVICE_UUID.matches(id.content)) return@mapNotNull null
+        val device = Json.decodeFromJsonElement(SignedInDevice.serializer(), entry)
+        if (seen.add(device.id.lowercase(Locale.ROOT))) device else null
+    }
+    return DeviceList(devices)
+}
 
 fun decodeWebDevice(body: String): WebDevice = Json.decodeFromJsonElement(WebDevice.serializer(), Json.parseToJsonElement(body).withDeclaredNames(WebDevice.serializer().descriptor))
 

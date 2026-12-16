@@ -2,6 +2,8 @@ package dev.octave.session
 
 import android.content.Context
 import dev.octave.contract.Me
+import dev.octave.contract.SignedInDevice
+import dev.octave.contract.decodeDeviceList
 import dev.octave.contract.decodeMe
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,7 +31,26 @@ internal const val REPORT_LIMIT_SECONDS = 30L
 
 private const val ME_PATH = "/api/v1/me"
 private const val SIGN_OUT_PATH = "/api/v1/sign-out"
+private const val DEVICES_PATH = "/api/v1/devices"
 private const val NOT_SIGNED_IN = "not-signed-in"
+
+private const val HEX = "0123456789ABCDEF"
+
+// Escapes a value as one path segment, leaving only RFC 3986 unreserved characters as themselves.
+internal fun encodedPathSegment(value: String): String = buildString {
+    for (byte in value.toByteArray(Charsets.UTF_8)) {
+        val code = byte.toInt() and 0xFF
+        val plain = code in 'a'.code..'z'.code || code in 'A'.code..'Z'.code || code in '0'.code..'9'.code ||
+            code == '-'.code || code == '.'.code || code == '_'.code || code == '~'.code
+        if (plain) {
+            append(code.toChar())
+            continue
+        }
+        append('%')
+        append(HEX[code shr 4])
+        append(HEX[code and 0x0F])
+    }
+}
 
 /** One answer from the server: its status and body, or that there was none. */
 sealed interface ServerReply {
@@ -192,6 +213,22 @@ class SignedInServer internal constructor(
     fun post(path: String, json: String): ServerReply = send(postRequest(server.at(path), json))
 
     fun delete(path: String): ServerReply = send(deleteRequest(server.at(path)))
+
+    /** The devices signed in as this person, newest sign-in first; a malformed answer is a failure. */
+    suspend fun listDevices(): Answered<List<SignedInDevice>> {
+        val reply = http.exchange(getRequest(server.at(DEVICES_PATH)))
+        if (reply?.status != 200) return failureOf(reply)
+        val devices = runCatching { decodeDeviceList(reply.body).devices }.getOrNull() ?: return Answered.Failed
+        return Answered.Ok(devices)
+    }
+
+    /** Ends the sign-in of [deviceId], escaped as one path segment. */
+    suspend fun signOutDevice(deviceId: String): Answered<Unit> {
+        val path = "$DEVICES_PATH/${encodedPathSegment(deviceId)}"
+        val reply = http.exchange(deleteRequest(server.at(path)))
+        if (reply?.status == 204) return Answered.Ok(Unit)
+        return failureOf(reply)
+    }
 
     /** Who this device is signed in as. */
     fun me(): Answered<Me> {

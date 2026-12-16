@@ -204,6 +204,7 @@ class SharedScreenTest {
         openSharedScreen()
         assertEquals(0, app.jellyscale.requests.count { it.path == "/api" && it.authorization != null })
         compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_DOWN)
 
         assertEquals("About, Octave 0.1.0", compose.focusedName())
         compose.waitUntil(TIMEOUT) { compose.hasWords("jellyscale 1.0.0") }
