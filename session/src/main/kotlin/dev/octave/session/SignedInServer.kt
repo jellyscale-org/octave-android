@@ -140,8 +140,8 @@ class SignIns internal constructor(private val store: SignInStore?) {
  * The one signed-in client: every request that needs the sign-in goes through one of these. It sends the credential
  * as a Bearer only to [server]'s origin, follows no redirect, and gives no way to read the credential.
  *
- * Every call blocks: make none on the main thread. Each path is the server's own, already percent-encoded, and goes
- * after the address's base path.
+ * Every call but [ask] blocks: make none on the main thread. Each path is the server's own, already percent-encoded,
+ * and goes after the address's base path.
  */
 class SignedInServer internal constructor(
     val server: ServerAddress,
@@ -184,6 +184,9 @@ class SignedInServer internal constructor(
         query.forEach { (name, value) -> url.addQueryParameter(name, value) }
         return send(getRequest(url.build()))
     }
+
+    /** As [get] with no query, but suspends rather than blocks: cancelling the caller cancels the request. */
+    suspend fun ask(path: String): ServerReply = replyOf(http.exchange(getRequest(server.at(path))))
 
     /** Sends [json], a JSON object. */
     fun post(path: String, json: String): ServerReply = send(postRequest(server.at(path), json))
@@ -239,8 +242,10 @@ class SignedInServer internal constructor(
 
     private fun send(request: Request): ServerReply = send(http, request)
 
-    private fun send(client: OkHttpClient, request: Request): ServerReply {
-        val reply = client.exchangeNow(request) ?: return ServerReply.NoAnswer
+    private fun send(client: OkHttpClient, request: Request): ServerReply = replyOf(client.exchangeNow(request))
+
+    private fun replyOf(reply: Reply?): ServerReply {
+        if (reply == null) return ServerReply.NoAnswer
         // A redirect is a failure, and nothing it says is read.
         if (reply.isRedirect) return ServerReply.Answer(reply.status, "")
         return ServerReply.Answer(reply.status, reply.body)

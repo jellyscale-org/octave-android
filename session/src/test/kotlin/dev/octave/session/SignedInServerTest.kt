@@ -14,6 +14,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import java.net.InetAddress
 import java.util.concurrent.TimeUnit
 
@@ -89,6 +91,34 @@ class SignedInServerTest {
         val tookMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
         assertEquals(ServerReply.NoAnswer, answer)
         assertTrue("the report took $tookMs ms", tookMs < TimeUnit.SECONDS.toMillis(10))
+    }
+
+    @Test
+    fun anAskTheCallerStopsWaitingForEndsThere() {
+        server.enqueue(json(200, "{}").newBuilder().headersDelay(16, TimeUnit.SECONDS).build())
+        val signedIn = signedIn()
+
+        val startedAt = System.nanoTime()
+        val answer = runBlocking { withTimeoutOrNull(500) { signedIn.ask("/api") } }
+
+        val tookMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
+        assertNull(answer)
+        assertTrue("the ask took $tookMs ms", tookMs < TimeUnit.SECONDS.toMillis(5))
+    }
+
+    @Test
+    fun anAskCarriesTheCredentialAndReadsNothingARedirectSays() {
+        server.enqueue(json(200, """{"release":"1"}"""))
+        server.enqueue(MockResponse.Builder().code(302).addHeader("Location", elsewhere.url("/").toString()).body("{}").build())
+        val signedIn = signedIn()
+
+        val answered = runBlocking { signedIn.ask("/api") } as ServerReply.Answer
+        val redirected = runBlocking { signedIn.ask("/api") } as ServerReply.Answer
+
+        assertEquals(200 to """{"release":"1"}""", answered.status to answered.body)
+        assertEquals(302 to "", redirected.status to redirected.body)
+        assertEquals("Bearer ${ContractExamples.credential}", server.takeRequest().headers["Authorization"])
+        assertEquals(0, elsewhere.requestCount)
     }
 
     @Test
