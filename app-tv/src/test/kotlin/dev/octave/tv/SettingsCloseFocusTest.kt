@@ -7,6 +7,8 @@ import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -67,6 +69,21 @@ class SettingsCloseFocusTest {
         compose.onNode(hasText(PAGE_TITLE)).assertIsDisplayed()
         compose.press(KEYCODE_DPAD_RIGHT)
         assertEquals(left, compose.focusedName())
+    }
+
+    // Over a grid, the sections lie where the grid's closed sort menu would hang below its pill: a tap on a section
+    // reaches Settings, and Select opens its choices.
+    @Test
+    fun settingsOverAGridTakesItsOwnTaps() {
+        compose.openShows()
+        compose.press(KEYCODE_DPAD_LEFT)
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertEquals("About, Octave 0.1.0", compose.focusedName())
+
+        compose.onNode(isFocused()).performClick()
+        assertEquals("Licenses", compose.focusedName())
     }
 
     private companion object {

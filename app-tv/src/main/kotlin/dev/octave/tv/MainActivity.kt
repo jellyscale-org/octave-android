@@ -614,7 +614,7 @@ internal fun AppShell(
                     settings?.let { SettingsPage(it, latestChoices, account?.account) }
                     shownRail()
                 }
-                if (shownGrid != null && shownPage == null) key(shownGrid) { SortMenu(shownGrid) }
+                if (shownGrid != null && shownPage == null && settings == null) key(shownGrid) { SortMenu(shownGrid) }
             }
             val shownMenu = accountMenu
             val shownAccount = account

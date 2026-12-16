@@ -26,6 +26,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
@@ -60,8 +61,7 @@ import dev.octave.tv.ui.theme.OctaveType
 import dev.octave.tv.ui.theme.TightText
 import dev.octave.tv.ui.theme.focusRing
 import dev.octave.tv.ui.theme.tvDp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.first
 import kotlin.math.floor
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
@@ -89,7 +89,7 @@ private val HEADING = OctaveType.heading.copy(fontWeight = FontWeight.SemiBold)
 // The contract version Octave speaks to the server.
 private const val CONTRACT_VERSION = "v1"
 
-// The jellyscale release the server says it runs: asked as Settings opens.
+// The jellyscale release the server says it runs: asked once About is first visited.
 private sealed interface ServerRelease {
     data object Asking : ServerRelease
 
@@ -110,9 +110,10 @@ internal fun SettingsPage(state: SettingsState, kept: () -> KeptChoices, account
         withFrameNanos {}
         openGate()
     }
+    // Leaving Settings before the server answers cancels the request.
     val release by produceState<ServerRelease>(ServerRelease.Asking, account) {
-        val known = withContext(Dispatchers.IO) { account?.serverRelease() }
-        value = known?.let(ServerRelease::Known) ?: ServerRelease.Unknown
+        snapshotFlow { state.section }.first { it == Section.About }
+        value = account?.serverRelease()?.let(ServerRelease::Known) ?: ServerRelease.Unknown
     }
     val version = versionName()
     // Opaque, over the tab's screen, which keeps its place underneath.
@@ -248,7 +249,7 @@ private fun ColumnScope.SharedScreenChoices(state: SettingsState) {
 @Composable
 private fun ColumnScope.AboutChoices(state: SettingsState, release: ServerRelease, version: String) {
     val server = when (release) {
-        ServerRelease.Asking -> ""
+        ServerRelease.Asking -> stringResource(SharedR.string.state_loading)
         is ServerRelease.Known -> sharedWords(R.string.about_server_release, "release" to release.release)
         ServerRelease.Unknown -> stringResource(SharedR.string.info_unknown)
     }

@@ -17,6 +17,10 @@ import kotlinx.coroutines.withContext
 
 private const val IDENTITY_PATH = "/api"
 
+// The server's words without the invisible marks, such as bidi overrides, that could turn the text around them.
+internal fun shownPlainly(words: String): String =
+    words.filterNot { Character.getType(it) == Character.FORMAT.toInt() || Character.isISOControl(it) }.trim()
+
 // Lives as long as the app, not a screen: a sign-out the server is slow to hear still finishes after its screen goes.
 private val accountWork = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -32,11 +36,12 @@ internal class Account(private val signIns: SignIns) {
     val inUse: SignedInServer? get() = signIns.active.value
 
     // The jellyscale release the server in use says it runs, for Settings' About; null with no answer. Identity is an
-    // open operation, asked through the one signed-in client all the same. Blocks: call it off the main thread.
-    fun serverRelease(): String? {
-        val reply = signIns.active.value?.get(IDENTITY_PATH) as? ServerReply.Answer ?: return null
+    // open operation, asked through the one signed-in client all the same; cancelling the caller cancels it.
+    suspend fun serverRelease(): String? {
+        val reply = signIns.active.value?.ask(IDENTITY_PATH) as? ServerReply.Answer ?: return null
         if (reply.status != 200) return null
-        return runCatching { decodeIdentity(reply.body).release }.getOrNull()?.takeIf { it.isNotBlank() }
+        val release = runCatching { decodeIdentity(reply.body).release }.getOrNull() ?: return null
+        return shownPlainly(release).takeIf { it.isNotBlank() }
     }
 
     // A sign-out the server is answering; the account menu keeps the viewer on its question meanwhile.

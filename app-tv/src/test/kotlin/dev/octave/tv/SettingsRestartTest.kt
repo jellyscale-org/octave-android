@@ -66,6 +66,10 @@ class SharedScreenTest {
         assertEquals(STRAIGHT, compose.focusedName())
         compose.onNode(isFocused()).assertIsSelected()
         compose.onNode(hasContentDescription("Shared screen, $STRAIGHT")).assertExists()
+        // The TV keeps only the sign-in's fingerprint: never its address or its credential.
+        compose.waitUntil(TIMEOUT) { FINGERPRINT.containsMatchIn(kept()) }
+        val credential = app.jellyscale.requests.firstNotNullOf { it.authorization }.removePrefix("Bearer ")
+        listOf(app.address.url.host, "${app.server.port}", credential).forEach { words -> assertFalse(words in kept()) }
 
         reopen()
         compose.waitForLead("The Quiet Coast")
@@ -88,6 +92,23 @@ class SharedScreenTest {
         compose.waitForAnAccountRow()
     }
 
+    // The account chosen is signed out while another stays: the TV no longer holds it, so Octave asks which account.
+    @Test
+    fun aSignedOutChoiceOpensOnChooseAnAccount() {
+        compose.openAsTheAccount()
+        openSharedScreen()
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { FINGERPRINT.containsMatchIn(kept()) }
+        val chosen = checkNotNull(app.signIns.active.value)
+        app.signInToServer()
+        chosen.signOut()
+
+        reopen()
+        compose.waitForAnAccountRow()
+    }
+
     // From the rail beside Settings, the account button opens its menu in Settings' place, and its Settings opens the
     // page afresh.
     @Test
@@ -103,12 +124,15 @@ class SharedScreenTest {
         assertEquals("Playback, Skip by 10 seconds", compose.focusedName())
     }
 
-    // About names the server's jellyscale release, from its identity answer.
+    // About names the server's jellyscale release, from its identity answer, asked only once About is visited, and
+    // without the invisible marks that could turn the words around it.
     @Test
     fun aboutNamesTheServersRelease() {
         app.jellyscale.servesIdentity = true
+        app.jellyscale.release = "\u202E1.0.0\u2066"
         compose.openAsTheAccount()
         openSharedScreen()
+        assertEquals(0, app.jellyscale.requests.count { it.path == "/api" && it.authorization != null })
         compose.press(KEYCODE_DPAD_DOWN)
 
         assertEquals("About, Octave 0.1.0", compose.focusedName())
@@ -138,12 +162,16 @@ class SharedScreenTest {
 
     private var reopened: ActivityScenario<MainActivity>? = null
 
+    // The kept choices' file, as stored.
+    private fun kept(): String = app.filesDir.resolve("datastore/playback.preferences_pb").readText(Charsets.ISO_8859_1)
+
     @After
     fun closeReopened() {
         reopened?.close()
     }
 
     private companion object {
+        val FINGERPRINT = Regex("[0-9a-f]{64}")
         const val ASK = "Ask each time"
         const val STRAIGHT = "Go straight to this account"
         const val HELP = "Ask each time keeps each account’s history hidden until someone chooses. Going straight " +

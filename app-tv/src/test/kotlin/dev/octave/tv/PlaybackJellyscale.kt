@@ -80,6 +80,9 @@ internal class PlaybackJellyscale : Dispatcher() {
     // Whether identity answers, as it does when the server takes either pick.
     @Volatile var servesIdentity = false
 
+    // The release identity names.
+    @Volatile var release = "1.0.0"
+
     // Whether identity lists subtitleTrackId under startPlayback, so Play takes an exact subtitle track.
     @Volatile var takesSubtitlePick = false
 
@@ -160,7 +163,7 @@ internal class PlaybackJellyscale : Dispatcher() {
 
     private fun identity(): String {
         val fields = listOfNotNull("\"audioTrackId\"".takeIf { takesAudioPick }, "\"subtitleTrackId\"".takeIf { takesSubtitlePick })
-        return """{"release":"1.0.0","service":"jellyscale","versions":[{"operations":["identity","contract"],""" +
+        return """{"release":"$release","service":"jellyscale","versions":[{"operations":["identity","contract"],""" +
             """"optionalFields":{"startPlayback":[${fields.joinToString(",")}]},"version":"v1"}]}"""
     }
 

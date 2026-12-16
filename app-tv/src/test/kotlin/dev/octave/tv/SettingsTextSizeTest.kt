@@ -8,6 +8,7 @@ import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import org.junit.After
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -69,6 +70,21 @@ class SettingsTextSizeTest(private val textScale: Float) {
         compose.press(KEYCODE_DPAD_CENTER)
         assertTrue(compose.focusedName().startsWith("Geist Serif, SIL Open Font License 1.1."))
         compose.assertFocusedInsideTheSafeArea("a licence's text at ${textScale * 100}%")
+    }
+
+    // Before Android 12, Playback's last choice is the Match frame rate switch, reached whole on and off. At 200% the
+    // switch with its help is taller than the list, so it is not reached whole: losing nothing at 200% is best effort.
+    @Test
+    @Config(sdk = [30])
+    fun theFrameRateSwitchIsReachedWhole() {
+        assumeTrue("the switch is taller than the list at 200%", textScale < 2f)
+        compose.openSettings()
+        compose.press(KEYCODE_DPAD_RIGHT)
+        repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
+        assertFocusedWhole("Match frame rate, Off")
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { compose.focusedName().startsWith("Match frame rate, On") }
+        assertFocusedWhole("Match frame rate, On")
     }
 
     private fun assertFocusedWhole(name: String) {
