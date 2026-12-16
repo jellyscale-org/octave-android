@@ -80,6 +80,14 @@ class DeviceCallsTest {
     }
 
     @Test
+    fun signOutDeviceSendsNothingForEmptyOrDotSegmentIds() = runBlocking {
+        assertEquals(Answered.Failed, signedIn().signOutDevice(""))
+        assertEquals(Answered.Failed, signedIn().signOutDevice("."))
+        assertEquals(Answered.Failed, signedIn().signOutDevice(".."))
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
     fun signOutDeviceReportsNotFoundUnavailableAndNoAnswer() = runBlocking {
         server.enqueue(json(404, """{"action":"reload","reason":"device-not-found","service":"jellyscale"}"""))
         server.enqueue(json(503, """{"action":"retry","reason":"unavailable","service":"jellyscale"}"""))

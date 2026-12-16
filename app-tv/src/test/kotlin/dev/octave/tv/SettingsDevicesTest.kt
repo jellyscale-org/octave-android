@@ -80,6 +80,18 @@ class SettingsDevicesTest {
         "${isolated(name)}, $dates, This device"
 
     @Test
+    fun theDevicesSectionRowDoesNotClaimZeroDevicesBeforeItIsVisited() {
+        app.jellyscale.deviceListAnswer = { answer(200, deviceListJson(threeDevices())) }
+        compose.openSettingsFromHome()
+
+        compose.waitUntil(TIMEOUT) {
+            compose.onAllNodes(hasContentDescription("Signed-in devices, Loading…")).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNode(hasContentDescription("Signed-in devices, 0 devices")).assertDoesNotExist()
+        assertTrue(app.jellyscale.deviceLists.isEmpty())
+    }
+
+    @Test
     fun listShowsCurrentFirstCountDatesNoteAndNoAddressOrLocation() {
         openThreeDevices()
 
