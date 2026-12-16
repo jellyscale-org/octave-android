@@ -150,13 +150,21 @@ class SettingsDevicesBindingTest {
         app.signInToServer()
         compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == "Signed-in devices, 2 devices" }
         compose.onNode(hasContentDescription("New account device", substring = true)).assertExists()
+        // Open the new account's confirmation, then let the old sign-out finish stale underneath it.
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull()?.contains("New other device") == true }
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == "Cancel" }
+
         releaseDelete.countDown()
-        Thread.sleep(300)
+        Thread.sleep(500)
         compose.waitForIdle()
 
         assertEquals(1, app.jellyscale.deviceSignOuts.size)
         assertEquals("Bearer credential-1", app.jellyscale.deviceSignOuts.single().authorization)
         assertEquals(2, app.signIns.signedIn.value.size)
         compose.onNode(hasContentDescription("New account device", substring = true)).assertExists()
+        assertEquals("Cancel", compose.focusedName())
+        compose.onNode(hasText(CONFIRM_BODY_BIND)).assertExists()
     }
 }

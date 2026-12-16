@@ -13,6 +13,8 @@ internal const val DEVICE_CURRENT_ID = "5eb97db7-0e14-4f7e-a883-38f7173f875f"
 internal const val DEVICE_CHROME_ID = "9a1c2e4f-6b7d-4c88-9d3e-2f4a6b8c0d12"
 internal const val DEVICE_LIVING_ROOM_ID = "3b0f6a7e-2d44-4a55-8c0a-1a5f0e9b7c21"
 internal const val DEVICE_SECOND_ACCOUNT_ID = "c4e6a8b0-2d4f-4a6c-8e0a-2c4e6a8b0d1f"
+internal const val DEVICE_BEDROOM_ID = "7e57d0a2-1b2c-4a22-8b33-444444444444"
+internal const val DEVICE_KITCHEN_ID = "8f68e1b3-2c3d-4b33-9c44-555555555555"
 
 internal fun isolated(name: String): String = "\u2068$name\u2069"
 

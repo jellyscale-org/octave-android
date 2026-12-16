@@ -113,14 +113,16 @@ class SettingsDevicesOutcomesTest {
 
     @Test
     fun deviceNotFoundRefetchesWithoutAnErrorClaim() {
-        val rows = AtomicReference(currentAndTwo())
+        val rows = AtomicReference(
+            currentAndTwo() + deviceJson(DEVICE_BEDROOM_ID, "Bedroom TV"),
+        )
         app.jellyscale.deviceListAnswer = { answer(200, deviceListJson(rows.get())) }
         app.jellyscale.deviceSignOutAnswer = { asked ->
             rows.updateAndGet { list -> list.filterNot { asked.path.endsWith(DEVICE_CHROME_ID) && it.contains(DEVICE_CHROME_ID) } }
             answer(404, DEVICE_NOT_FOUND)
         }
         compose.openSignedInDevices()
-        compose.waitForSectionValue("3 devices")
+        compose.waitForSectionValue("4 devices")
         val chrome = rowSpoken("Chrome on macOS", "Signed in November 21 · Last used November 30")
         val living = rowSpoken("Living room TV", "Signed in November 21 · Last used November 30")
         compose.press(KEYCODE_DPAD_RIGHT)
@@ -133,8 +135,69 @@ class SettingsDevicesOutcomesTest {
         compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == living }
         compose.waitUntil(TIMEOUT) { app.jellyscale.deviceLists.size >= 2 }
         compose.waitUntil(TIMEOUT) { compose.onAllNodes(hasContentDescription(chrome)).fetchSemanticsNodes().isEmpty() }
+        compose.waitUntil(TIMEOUT) {
+            compose.onAllNodes(hasContentDescription("Signed-in devices, 3 devices")).fetchSemanticsNodes().isNotEmpty()
+        }
+        // The refetch landing must not skip past the next row to the one after it.
+        assertEquals(living, compose.focusedName())
         compose.waitUntil(TIMEOUT) { !compose.hasWords(SIGN_OUT_FAILED) }
         compose.onNode(hasText(LOAD_FAILED)).assertDoesNotExist()
+    }
+
+    @Test
+    fun aRefetchThatRemovesTheConfirmedDeviceLeavesTheKeysWorking() {
+        val rows = AtomicReference(
+            currentAndTwo() +
+                deviceJson(DEVICE_BEDROOM_ID, "Bedroom TV") +
+                deviceJson(DEVICE_KITCHEN_ID, "Kitchen TV"),
+        )
+        val lists = AtomicInteger()
+        val refetchAsked = CountDownLatch(1)
+        val releaseRefetch = CountDownLatch(1)
+        app.jellyscale.deviceListAnswer = {
+            if (lists.incrementAndGet() == 1) {
+                answer(200, deviceListJson(rows.get()))
+            } else {
+                refetchAsked.countDown()
+                releaseRefetch.await(TIMEOUT, TimeUnit.MILLISECONDS)
+                answer(200, deviceListJson(rows.get()))
+            }
+        }
+        app.jellyscale.deviceSignOutAnswer = { asked ->
+            rows.updateAndGet { list -> list.filterNot { asked.path.endsWith(DEVICE_CHROME_ID) && it.contains(DEVICE_CHROME_ID) } }
+            empty(204)
+        }
+        compose.openSignedInDevices()
+        compose.waitForSectionValue("5 devices")
+        val chrome = rowSpoken("Chrome on macOS", "Signed in November 21 · Last used November 30")
+        val living = rowSpoken("Living room TV", "Signed in November 21 · Last used November 30")
+        val bedroom = rowSpoken("Bedroom TV", "Signed in November 21 · Last used November 30")
+        val kitchen = rowSpoken("Kitchen TV", "Signed in November 21 · Last used November 30")
+        compose.press(KEYCODE_DPAD_RIGHT)
+        assertEquals(chrome, compose.focusedName())
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == "Cancel" }
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+
+        // Chrome is removed and the refetch is held; open the question on the next device meanwhile.
+        compose.waitUntil(TIMEOUT) { refetchAsked.count == 0L }
+        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == living }
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == "Cancel" }
+
+        // The held refetch answers without Living room TV, as if it was signed out elsewhere.
+        rows.updateAndGet { list -> list.filterNot { it.contains(DEVICE_LIVING_ROOM_ID) } }
+        releaseRefetch.countDown()
+        compose.waitUntil(TIMEOUT) {
+            compose.onAllNodes(hasContentDescription("Signed-in devices, 3 devices")).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNode(hasContentDescription(bedroom)).assertExists()
+        compose.onNode(hasContentDescription(living)).assertDoesNotExist()
+
+        // The question is gone and the remote moves through the rows again.
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertEquals(kitchen, compose.focusedName())
     }
 
     @Test

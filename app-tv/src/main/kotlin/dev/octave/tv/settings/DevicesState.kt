@@ -38,6 +38,8 @@ internal class DevicesState(
         private set
     var busy by mutableStateOf<Set<String>>(emptySet())
         private set
+    var loaded by mutableStateOf(false)
+        private set
 
     private var initialized = false
     private var attempted = false
@@ -60,6 +62,7 @@ internal class DevicesState(
         failures = emptySet()
         busy = emptySet()
         attempted = false
+        loaded = false
         return true
     }
 
@@ -88,7 +91,8 @@ internal class DevicesState(
         val job = scope.launch {
             val answer = signedIn.signOutDevice(id)
             if (startedEpoch != accountEpoch || bound !== signedIn) {
-                signOutJobs.remove(id)
+                // Stale for another sign-in: its jobs were already dropped on the change, and a new job for this id
+                // under the new sign-in must not be removed here.
                 onSignedOut(device, DeviceSignOutOutcome.Stale)
                 return@launch
             }
@@ -98,6 +102,7 @@ internal class DevicesState(
                 answer is Answered.Ok -> removed(signedIn, device, onSignedOut, onLoad)
                 answer is Answered.Refused && endsSession(answer) -> endSessionFromSignOut(signedIn, device, onSignedOut)
                 answer is Answered.Refused && answer.reason == DEVICE_NOT_FOUND -> {
+                    rows = rows.filterNot { it.id == id }
                     failures = failures - id
                     onSignedOut(device, DeviceSignOutOutcome.Refetched)
                     fetch(DeviceRefresh.AfterMissing, onLoad)
@@ -159,6 +164,7 @@ internal class DevicesState(
         val ordered = orderedDevices(devices)
         val keptIds = ordered.map { it.id }.toSet()
         failed = false
+        loaded = true
         rows = ordered
         failures = failures.filter { it in keptIds }.toSet()
         onLoad(refresh, DeviceLoadOutcome.Loaded)
@@ -209,6 +215,7 @@ internal class DevicesState(
         failed = false
         failures = emptySet()
         busy = emptySet()
+        loaded = false
         initialized = true
     }
 

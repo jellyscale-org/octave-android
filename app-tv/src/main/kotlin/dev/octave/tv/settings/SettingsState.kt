@@ -96,7 +96,7 @@ internal class SettingsState(
     // Back steps out a pane or a sign-out question, changing nothing, then out of the choices: answers false from
     // the sections, where Settings closes.
     fun back(): Boolean {
-        if (confirmingId != null) {
+        if (confirmingDevice != null) {
             if (!devicesBusy) closeConfirm()
             return true
         }
@@ -113,7 +113,7 @@ internal class SettingsState(
     // A direction or Select on the page. Every key stays on the page, but Left from the sections, which goes to the
     // rail.
     fun press(key: Key): Boolean {
-        if (confirmingId != null) {
+        if (confirmingDevice != null) {
             pressConfirm(key)
             return true
         }

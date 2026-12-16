@@ -19,6 +19,9 @@ internal val SettingsState.devicesFailed: Boolean
 internal val SettingsState.devicesLoading: Boolean
     get() = !devicesBound || devices.loading
 
+internal val SettingsState.devicesLoaded: Boolean
+    get() = devicesBound && devices.loaded
+
 internal val SettingsState.devicesBusy: Boolean
     get() = confirmingId?.let { it in devices.busy } == true
 
@@ -146,6 +149,11 @@ private fun SettingsState.devicesLoaded(refresh: DeviceRefresh, outcome: DeviceL
 }
 
 private fun SettingsState.loadedDevices(refresh: DeviceRefresh) {
+    // A refetch that drops the device being confirmed closes its question, so no stale id traps the keys.
+    if (confirmingId != null && confirmingDevice == null) {
+        confirmingId = null
+        confirmFocus = ConfirmFocus.Cancel
+    }
     if (refresh == DeviceRefresh.Initial) return
     val shown = choicesOf(Section.SignedInDevices)
     if (refresh == DeviceRefresh.Retry) {
@@ -170,9 +178,13 @@ private fun SettingsState.loadedDevices(refresh: DeviceRefresh) {
 }
 
 private fun SettingsState.deviceSignedOut(device: SignedInDevice, outcome: DeviceSignOutOutcome) {
+    // A stale completion belongs to another sign-in: it must not close this sign-in's question or move its focus.
+    if (outcome == DeviceSignOutOutcome.Stale) return
     val id = device.id
-    confirmingId = null
-    confirmFocus = ConfirmFocus.Cancel
+    if (confirmingId == id) {
+        confirmingId = null
+        confirmFocus = ConfirmFocus.Cancel
+    }
     if (section != Section.SignedInDevices) return
     when (outcome) {
         DeviceSignOutOutcome.Stale -> Unit
@@ -202,6 +214,11 @@ private fun SettingsState.focusAfterRemoved() {
 private fun SettingsState.focusAfterMissing(id: String) {
     val shown = choicesOf(Section.SignedInDevices)
     val at = shown.indexOf(Choice.Device(id))
+    if (at < 0) {
+        // The row was already removed, so the current row index points at the next device.
+        focusAfterRemoved()
+        return
+    }
     val next = when {
         at < 0 -> null
         at + 1 <= shown.lastIndex -> at + 1

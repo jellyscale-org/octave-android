@@ -224,6 +224,8 @@ class SignedInServer internal constructor(
 
     /** Ends the sign-in of [deviceId], escaped as one path segment. */
     suspend fun signOutDevice(deviceId: String): Answered<Unit> {
+        // An empty id or a dot segment would resolve away from the devices path, not to one device in it.
+        if (deviceId.isEmpty() || deviceId == "." || deviceId == "..") return Answered.Failed
         val path = "$DEVICES_PATH/${encodedPathSegment(deviceId)}"
         val reply = http.exchange(deleteRequest(server.at(path)))
         if (reply?.status == 204) return Answered.Ok(Unit)
