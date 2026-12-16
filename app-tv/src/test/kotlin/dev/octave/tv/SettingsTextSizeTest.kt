@@ -72,12 +72,15 @@ class SettingsTextSizeTest(private val textScale: Float) {
         compose.assertFocusedInsideTheSafeArea("a licence's text at ${textScale * 100}%")
     }
 
-    // Before Android 12, Playback's last choice is the Match frame rate switch, reached whole on and off. At 200% the
-    // switch with its help is taller than the list, so it is not reached whole: losing nothing at 200% is best effort.
+    // Before Android 12, Playback's last choice is the Match frame rate switch, reached whole on and off. No viewer sees
+    // it at 200%: Android TV passes its text size to apps only from Android 12.
     @Test
     @Config(sdk = [30])
     fun theFrameRateSwitchIsReachedWhole() {
-        assumeTrue("the switch is taller than the list at 200%", textScale < 2f)
+        assumeTrue(
+            "Match frame rate appears only on Android 11 and below, where the TV passes no text size to apps",
+            textScale < 2f,
+        )
         compose.openSettings()
         compose.press(KEYCODE_DPAD_RIGHT)
         repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
