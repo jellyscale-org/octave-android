@@ -23,6 +23,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -34,6 +35,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import dev.octave.tv.R
+import dev.octave.tv.accounts.AccountDisc
+import dev.octave.tv.accounts.signedInOn
 import dev.octave.tv.grid.Icon
 import dev.octave.tv.sharedWords
 import dev.octave.tv.title.drawnOnlyWhole
@@ -44,7 +48,6 @@ import dev.octave.tv.ui.theme.OctaveType
 import dev.octave.tv.ui.theme.TightText
 import dev.octave.tv.ui.theme.focusRing
 import dev.octave.tv.ui.theme.tvDp
-import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 
 // The page's sizes, in canvas pixels where no token holds them, as the Settings boards draw them.
@@ -52,6 +55,9 @@ internal val ROW_PADDING_X = 24.tvDp
 private val SECTION_PADDING_X = 32.tvDp
 private val SECTION_PADDING_Y = 10.tvDp
 private val SECTION_MIN = 88.tvDp
+
+// A choice is 96 tall, its whole 48 dp touch target, so the ring is round all that can be pressed.
+private val CHOICE_MIN = 96.tvDp
 private val SWITCH_PADDING_Y = 16.tvDp
 private val WORDS_GAP = 4.tvDp
 private val TRAILING_GAP = 16.tvDp
@@ -128,13 +134,38 @@ internal fun ChoiceRow(state: SettingsState, choice: Choice, name: String, chose
     Row(
         Modifier
             .settingsRow(state, choice.key, name, Role.RadioButton, chosen, CORNER, { focused = it }, focused)
-            .heightIn(min = Tokens.sysSizeControl.tvDp)
+            .heightIn(min = CHOICE_MIN)
             .padding(horizontal = ROW_PADDING_X),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         OctaveText(name, if (chosen) CHOSEN else OctaveType.body, Modifier.weight(1f), OctaveColors.textPrimary)
         if (!chosen) return@Row
         Icon(SharedR.drawable.ic_check, scaled(ICON), OctaveColors.textPrimary, Modifier.padding(start = TRAILING_GAP))
+    }
+}
+
+// The account the whole TV goes straight to, when it isn't the one in use: its disc, "Go straight to" its address, and
+// the day it was signed in beneath, checked. Choosing it changes nothing.
+@Composable
+internal fun StraightToAnotherRow(state: SettingsState, address: String, signedInOnMillis: Long) {
+    var focused by remember { mutableStateOf(false) }
+    val choice = Choice.StraightToAnother
+    val name = stringResource(R.string.settings_go_straight_to, address)
+    val signedIn = stringResource(R.string.account_signed_in_on, signedInOn(signedInOnMillis))
+    Row(
+        Modifier
+            .settingsRow(state, choice.key, "$name, $signedIn", Role.RadioButton, true, CORNER, { focused = it }, focused)
+            .heightIn(min = CHOICE_MIN)
+            .padding(horizontal = ROW_PADDING_X, vertical = SECTION_PADDING_Y),
+        horizontalArrangement = Arrangement.spacedBy(TRAILING_GAP),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AccountDisc(address, signedInOnMillis)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(WORDS_GAP)) {
+            TightText(name, SECTION_OPEN, color = OctaveColors.textPrimary, maxLines = 1)
+            TightText(signedIn, SECTION_VALUE, color = OctaveColors.textSecondary, maxLines = 1)
+        }
+        Icon(SharedR.drawable.ic_check, scaled(ICON), OctaveColors.textPrimary)
     }
 }
 
@@ -146,7 +177,7 @@ internal fun OpensRow(state: SettingsState, key: String, name: String, under: St
     Row(
         Modifier
             .settingsRow(state, key, spoken, Role.Button, null, CORNER, { focused = it }, focused)
-            .heightIn(min = Tokens.sysSizeControl.tvDp)
+            .heightIn(min = CHOICE_MIN)
             .padding(horizontal = ROW_PADDING_X, vertical = if (under == null) 0.dp else SECTION_PADDING_Y),
         verticalAlignment = Alignment.CenterVertically,
     ) {

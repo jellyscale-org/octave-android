@@ -35,6 +35,9 @@ internal class Account(private val signIns: SignIns) {
     // The sign-in in use, which Settings' Shared screen can open straight to; null while none is.
     val inUse: SignedInServer? get() = signIns.active.value
 
+    // Every sign-in this TV holds, for the one Shared screen opens straight to.
+    val held: List<SignedInServer> get() = signIns.signedIn.value
+
     // The jellyscale release the server in use says it runs, for Settings' About; null with no answer. Identity is an
     // open operation, asked through the one signed-in client all the same; cancelling the caller cancels it.
     suspend fun serverRelease(): String? {

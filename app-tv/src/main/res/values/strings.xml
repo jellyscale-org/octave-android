@@ -13,6 +13,11 @@
     <!-- Settings, Shared screen: whether Octave opens on Choose an account or straight to the account in use. -->
     <string name="settings_when_octave_opens">When Octave opens</string>
     <string name="settings_go_straight_this_account">Go straight to this account</string>
+    <!-- Settings, Shared screen: the account the whole TV goes straight to, when it isn't the one in use; the address. -->
+    <string name="settings_go_straight_to">Go straight to %1$s</string>
+    <!-- Settings, Shared screen's value beneath the section, as Octave opens. -->
+    <string name="settings_straight_this_account">Straight to this account</string>
+    <string name="settings_straight_another_account">Straight to another account</string>
     <string name="settings_shared_screen_help">Ask each time keeps each account’s history hidden until someone chooses. Going straight shows this account’s history at once, to anyone looking.</string>
     <!-- Settings, About: the versions, as text, and who to give them to. "jellyscale" is the server's name. -->
     <string name="about_octave">Octave</string>
