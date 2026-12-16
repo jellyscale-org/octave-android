@@ -120,15 +120,16 @@ class SettingsTest {
         assertEquals("Playback, Skip by 5 seconds", compose.focusedName())
     }
 
-    // Each choice keeps its whole 48 dp touch target, clear of its neighbours'.
+    // Each choice is its whole 48 dp touch target, clear of its neighbours', so the ring is round all that can be
+    // pressed.
     @Test
-    fun everyChoiceKeepsItsWholeTouchTarget() {
+    fun everyChoiceIsItsWholeTouchTarget() {
         compose.openSettings()
-        val targets = listOf(5, 10, 30).map { seconds ->
-            compose.onNode(hasContentDescription("$seconds seconds")).fetchSemanticsNode().touchBoundsInRoot
-        }
+        val rows = listOf(5, 10, 30).map { seconds -> compose.onNode(hasContentDescription("$seconds seconds")) }
+        val targets = rows.map { it.fetchSemanticsNode().touchBoundsInRoot }
         val least = with(compose.density) { 48.dp.toPx() }
         targets.forEach { assertTrue("the target is $it", it.height >= least) }
+        rows.zip(targets).forEach { (row, target) -> assertEquals(target, row.fetchSemanticsNode().boundsInRoot) }
         targets.zipWithNext().forEach { (above, below) -> assertTrue("$above reaches $below", above.bottom <= below.top) }
     }
 

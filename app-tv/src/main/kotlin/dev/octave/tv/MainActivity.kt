@@ -314,8 +314,8 @@ internal fun AppShell(
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     val settings = remember(settingsOpen) {
         if (!settingsOpen) return@remember null
-        val inUse = account?.account?.let { shown -> { shown.inUse } }
-        SettingsState(store, scope, latestChoices, inUse, holdPresses = gate::close, onLeft = { rail.focus(null) })
+        val shown = account?.account
+        SettingsState(store, scope, latestChoices, shown, holdPresses = gate::close, onLeft = { rail.focus(null) })
     }
 
     // The account menu beside the rail's account button: the account, Settings, Use another server and Sign out.

@@ -51,6 +51,7 @@ import dev.octave.tv.R
 import dev.octave.tv.rememberOpenGate
 import dev.octave.tv.sharedWords
 import dev.octave.tv.signin.GroundWordmark
+import dev.octave.tv.signin.shownAddress
 import dev.octave.tv.title.LocalShownArea
 import dev.octave.tv.title.MoreBelow
 import dev.octave.tv.title.ShownArea
@@ -77,9 +78,8 @@ private val SWITCH_ABOVE = 40.tvDp
 private val NOTE_ABOVE = 32.tvDp
 private val FACTS_GAP = 20.tvDp
 
-// Wider than the boards' 8: a choice is drawn 36 dp tall, and its 48 dp touch target must not reach its neighbour's,
-// where Android would cut it to 40 dp. The sections, 44 dp tall, need only the boards' gap.
-private val ROW_GAP = Tokens.sysSpaceM.tvDp
+// The boards' gap: a choice is its whole 48 dp touch target, so targets never meet.
+private val ROW_GAP = Tokens.sysSpaceXs.tvDp
 
 // Room inside a list's edges for the ring round its first and last rows.
 private val RING_ROOM = (Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth).tvDp
@@ -163,15 +163,20 @@ private fun Section(state: SettingsState, section: Section, choices: KeptChoices
     }
     val value = when (section) {
         Section.Playback -> sharedWords(R.string.settings_skip_by, "count" to choices.skipStep)
-        Section.SharedScreen -> sharedScreenWords(state.goesStraight)
+        Section.SharedScreen -> sharedScreenWords(state)
         Section.About -> sharedWords(R.string.settings_octave_version, "version" to version)
     }
     SectionRow(state, section, name, value)
 }
 
 @Composable
-private fun sharedScreenWords(straight: Boolean): String =
-    stringResource(if (straight) R.string.settings_go_straight_this_account else SharedR.string.settings_ask_each_time)
+private fun sharedScreenWords(state: SettingsState): String = stringResource(
+    when {
+        state.goesStraight -> R.string.settings_straight_this_account
+        state.straightToAnother != null -> R.string.settings_straight_another_account
+        else -> SharedR.string.settings_ask_each_time
+    },
+)
 
 // The right of the page: the open section's choices, or a step deeper in About.
 @Composable
@@ -213,7 +218,7 @@ private fun ColumnScope.Pane(state: SettingsState, choices: KeptChoices, release
 private fun ColumnScope.PlaybackChoices(state: SettingsState, choices: KeptChoices) {
     GroupLabel(stringResource(SharedR.string.settings_skip_step))
     Rows(ROW_GAP) {
-        choicesOf(Section.Playback).forEach { choice ->
+        playbackChoices.forEach { choice ->
             when (choice) {
                 is Choice.Step -> {
                     val words = sharedWords(SharedR.string.format_wait_seconds, "count" to choice.seconds)
@@ -233,14 +238,18 @@ private fun ColumnScope.PlaybackChoices(state: SettingsState, choices: KeptChoic
     }
 }
 
-// Whether Octave opens on Choose an account or straight to this one, and what going straight shows.
+// Whether Octave opens on Choose an account or straight to this one, and what going straight shows. One choice for the
+// whole TV: on an account the TV doesn't go straight to, the one it does shows checked below.
 @Composable
 private fun ColumnScope.SharedScreenChoices(state: SettingsState) {
     val straight = state.goesStraight
+    val another = state.straightToAnother
     GroupLabel(stringResource(R.string.settings_when_octave_opens))
     Rows(ROW_GAP) {
-        ChoiceRow(state, Choice.AskEachTime, stringResource(SharedR.string.settings_ask_each_time), !straight)
+        val ask = another == null && !straight
+        ChoiceRow(state, Choice.AskEachTime, stringResource(SharedR.string.settings_ask_each_time), ask)
         ChoiceRow(state, Choice.GoStraight, stringResource(R.string.settings_go_straight_this_account), straight)
+        another?.let { StraightToAnotherRow(state, shownAddress(it.server), it.signedInOnMillis) }
     }
     Note(stringResource(R.string.settings_shared_screen_help), Modifier.padding(top = NOTE_ABOVE - RING_ROOM))
 }

@@ -17,6 +17,7 @@ private const val ABOUT = 2
 private val STEPS = listOf(5, 10, 30)
 private const val ASK = "Ask each time"
 private const val STRAIGHT = "Go straight to this account"
+private const val STRAIGHT_HERE = "Straight to this account"
 private val ABOUT_ROWS = listOf("Licenses", "Credits")
 private const val CREDITS = "This product uses the TMDB API"
 private val LICENCES = listOf(
@@ -36,8 +37,8 @@ private val LICENCES = listOf(
 // Octave offers its own Match frame rate only before Android 12, where the system's own setting decides.
 private val MATCHES_FRAME_RATE = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
 
-// A choice of one line, 36 dp tall, and a section, 44 dp, which Android reports at its 48 dp touch target.
-private const val ROW_HEIGHT = 36
+// A choice, 48 dp tall, its whole touch target, and a section, 44 dp, which Android reports at its 48 dp touch target.
+private const val ROW_HEIGHT = 48
 private const val SECTION_HEIGHT = 44
 
 private enum class SettingsPane { Choices, Licences, Text, Credits }
@@ -77,7 +78,7 @@ internal class SettingsOracle {
         else -> Expected.Control("About, Octave ", height = SECTION_HEIGHT, named = Naming.Start)
     }
 
-    private fun sharedScreenValue(): String = if (straight) STRAIGHT else ASK
+    private fun sharedScreenValue(): String = if (straight) STRAIGHT_HERE else ASK
 
     private fun choices(): List<String> = when (section) {
         PLAYBACK -> STEPS.map { "$it seconds" } + listOfNotNull("Match frame rate".takeIf { MATCHES_FRAME_RATE })
