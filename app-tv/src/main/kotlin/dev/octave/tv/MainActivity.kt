@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.octave.tv.accounts.AccountMenuLayer
@@ -43,6 +44,7 @@ import dev.octave.tv.accounts.AccountMenuState
 import dev.octave.tv.grid.Collection
 import dev.octave.tv.grid.GridScreen
 import dev.octave.tv.grid.GridState
+import dev.octave.tv.grid.rememberGrid
 import dev.octave.tv.grid.SortMenu
 import dev.octave.tv.home.HomeLoading
 import dev.octave.tv.home.HomeScreen
@@ -61,10 +63,11 @@ import dev.octave.tv.player.Unplayable
 import dev.octave.tv.player.playRequestSaver
 import dev.octave.tv.player.request
 import dev.octave.tv.sample.SampleArt
-import dev.octave.tv.settings.PlaybackChoices
-import dev.octave.tv.settings.PlaybackSettings
-import dev.octave.tv.settings.SettingsPanel
+import dev.octave.tv.settings.KeptChoices
+import dev.octave.tv.settings.KeptSettings
+import dev.octave.tv.settings.SettingsPage
 import dev.octave.tv.settings.SettingsState
+import dev.octave.tv.settings.openingWithKeptChoices
 import dev.octave.tv.title.LoadingPage
 import dev.octave.tv.title.MessagePage
 import dev.octave.tv.title.PageRail
@@ -108,8 +111,11 @@ class MainActivity : ComponentActivity() {
         })
     }
 
-    // What the build opens on, unless the application names the library or the sign-in, as the tests' do.
-    private suspend fun open(): Opening {
+    // What the build opens on, unless the application names the library or the sign-in, as the tests' do; with the
+    // choices this TV keeps, and straight to the account in use where Settings chose that.
+    private suspend fun open(): Opening = openingWithKeptChoices(applicationContext, openAsBuilt())
+
+    private suspend fun openAsBuilt(): Opening {
         val built = buildOpening(applicationContext, intent)
         val library = (application as? LibraryOwner)?.library ?: built.library
         val owner = application as? SignInOwner ?: return built.copy(library = library)
@@ -153,9 +159,16 @@ internal interface SignInOwner {
 
 // The app's screens. `signInEnded` is called once the server says the TV's sign-in has ended; null in a build that
 // can't sign in. `account` gives Settings its Account group, where the build signs in, and `server` is the address of
-// the account in use, which the screens' empty states name; null where the library is not a server's.
+// the account in use, which the screens' empty states name; null where the library is not a server's. `kept` is what
+// this TV kept of the viewer's choices as Octave opened.
 @Composable
-internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: AccountChoices? = null, server: String? = null) {
+internal fun AppShell(
+    library: Library,
+    signInEnded: (() -> Unit)?,
+    account: AccountChoices? = null,
+    server: String? = null,
+    kept: KeptChoices = KeptChoices(),
+) {
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
     // The tab chosen now, for a screen's focus to read when an answer lands late.
     val chosen = rememberUpdatedState(tab)
@@ -172,26 +185,19 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
             }
         }
     }
-    val films = lists.films.readyValue()?.takeIf { it.isNotEmpty() }?.let { titles ->
-        rememberSaveable(titles, saver = GridState.saver(Collection.Films, titles)) {
-            GridState(Collection.Films, titles)
-        }
-    }
-    val shows = lists.shows.readyValue()?.takeIf { it.isNotEmpty() }?.let { titles ->
-        rememberSaveable(titles, saver = GridState.saver(Collection.Shows, titles)) {
-            GridState(Collection.Shows, titles)
-        }
-    }
+    // The choices kept on this device, as read when Octave opened until they are read again; the grids open in the
+    // order the viewer left them. Read only where they are used: a choice kept redraws nothing else.
+    val context = LocalContext.current
+    val store = remember(context) { KeptSettings.of(context) }
+    val keptState = store.choices.collectAsStateWithLifecycle(kept)
+    val latestChoices: () -> KeptChoices = { keptState.value }
+    val films = rememberGrid(Collection.Films, lists.films.readyValue(), latestChoices, store)
+    val shows = rememberGrid(Collection.Shows, lists.shows.readyValue(), latestChoices, store)
     // The button of whichever list's refusal shows.
     val messageButton = remember { FocusRequester() }
     val rail = remember { RailState() }
     val gate = LocalKeyGate.current
     val openGate = rememberOpenGate()
-    // The playback settings, kept on this device; the defaults until they are read.
-    val context = LocalContext.current
-    val playback = remember(context) { PlaybackSettings.of(context) }
-    val choices by playback.choices.collectAsStateWithLifecycle(PlaybackChoices())
-    val latestChoices by rememberUpdatedState(choices)
     // A film playing, over everything else. The page it was played from keeps its place underneath.
     var playing by rememberSaveable(stateSaver = playRequestSaver(library.plays)) { mutableStateOf<PlayRequest?>(null) }
     // The language the player's track names are shown in, and the word a track with no name shows.
@@ -203,8 +209,8 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
                 startedAtMs = it.positionMs ?: 0L,
                 viewer = viewer,
                 unknownLanguage = unknownLanguage,
-                matchFrameRate = { latestChoices.matchFrameRate },
-            ) { latestChoices.skipMs }
+                matchFrameRate = { latestChoices().matchFrameRate },
+            ) { latestChoices().skipMs }
         }
     }
     // The server said, during playback, that the TV must sign in again.
@@ -303,11 +309,13 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
         return true
     }
 
-    // Settings, a panel over the tab's screen, opened from the account menu. Each opening starts on the first group.
+    // Settings, a page in place of the screen, opened from the account menu. Each opening starts on its first section.
+    // Left from its sections goes to the rail, on the account button.
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     val settings = remember(settingsOpen) {
         if (!settingsOpen) return@remember null
-        SettingsState(playback, scope, { latestChoices }, holdPresses = gate::close)
+        val inUse = account?.account?.let { shown -> { shown.inUse } }
+        SettingsState(store, scope, latestChoices, inUse, holdPresses = gate::close, onLeft = { rail.focus(null) })
     }
 
     // The account menu beside the rail's account button: the account, Settings, Use another server and Sign out.
@@ -319,14 +327,18 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
     var swallowBackOnReturn by remember { mutableStateOf(false) }
 
     // The account button opens Settings straight away in a build with no account to name, as the sample's is.
+    // From the rail beside Settings already open, focus goes back to where it was on the page.
     fun openSettings() {
-        if (settingsOpen) return
+        settings?.let { shown ->
+            shown.focusHere()
+            return
+        }
         accountMenuOpen = false
         settingsOpen = true
         gate.close()
     }
 
-    // Back from Settings' groups closes it, with focus on the account button.
+    // Back from Settings' sections closes it, with focus on the account button.
     fun closeSettings(): Boolean {
         if (!settingsOpen) return false
         settingsOpen = false
@@ -335,7 +347,7 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
         return true
     }
 
-    // Back in Settings steps out a level; from the groups it closes the panel.
+    // Back in Settings steps out a pane; from the sections it closes the page.
     fun settingsBack(): Boolean {
         val shown = settings ?: return false
         if (!shown.back()) closeSettings()
@@ -357,9 +369,11 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
         AccountMenuState(account, holdPresses = gate::close, onSettings = ::openSettings, onClose = ::closeAccountMenu)
     }
 
+    // From the rail beside Settings, the menu takes Settings' place: its Settings opens the page afresh.
     fun openAccountMenu() {
         if (accountMenuOpen) return
         account?.account?.clearEndFailure()
+        settingsOpen = false
         accountMenuOpen = true
         gate.close()
     }
@@ -410,8 +424,13 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
     var railHolds by remember { mutableStateOf(false) }
     var rightWaiting by remember { mutableStateOf(false) }
 
-    // The screen's or the page's last focus. While titles load, or where there are none, focus stays on the rail.
+    // Settings', the screen's or the page's last focus. While titles load, or where there are none, focus stays on the
+    // rail.
     fun focusScreen() {
+        settings?.let { shown ->
+            shown.focusHere()
+            return
+        }
         val shownPage = page
         if (shownPage != null) {
             if (composed.get() === shownPage) shownPage.focusLast()
@@ -427,7 +446,7 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
     // Right from the rail, to what the screen or the page had focused last. It waits for the chosen screen: moving
     // before then would enter the one before, and change its place.
     fun goRight() {
-        if (page == null && !isComposed(tab)) {
+        if (settings == null && page == null && !isComposed(tab)) {
             rightWaiting = true
             return
         }
@@ -536,63 +555,67 @@ internal fun AppShell(library: Library, signInEnded: (() -> Unit)?, account: Acc
                     onRight = ::goRight,
                 )
             }
-            if (shownPage != null) {
+            // A title's page, unless Settings is open over it, which it gives way to.
+            if (shownPage != null && settings == null) {
                 val pageRail = PageRail(hasFocus = { rail.hasFocus }, enter = { rail.focus(tab) }, draw = shownRail)
                 key(shownPage) { TitlePage(shownPage, onRetry = ::retryPage, onBack = ::closePage, rail = pageRail) }
             } else {
-                // A grid's screen takes the color of the title its plate shows; the rail lies on it too.
-                val subject = shownGrid?.resting?.let {
+                // A grid's screen takes the color of the title its plate shows; the rail lies on it too. Settings is a
+                // page on the neutral ground, over the tab's screen, which keeps its place underneath, unread.
+                val subject = shownGrid?.resting?.takeIf { settings == null }?.let {
                     TitleSubject(it.title, SampleArt(poster = it.poster, wide = it.wide))
                 }
                 val shownHome = home?.takeIf { tab == Tab.Home }
                 // Home's placeholders stand in Home's own shapes, so that nothing moves as its rows and lead arrive.
                 val choosingLead = homeRows != null && home == null
                 val homeLoading = tab == Tab.Home && (choosingLead || home == null && lists.home == Loaded.Loading)
+                val covered = if (settings != null) Modifier.clearAndSetSemantics {} else Modifier
                 TitleColored(subject) {
-                    when {
-                        shownHome != null ->
-                            HomeScreen(shownHome, ::openPage, ::play) { takesFocus(Tab.Home) }
-                        // Focus rests on the rail while Home's rows load, as it does while any list loads, and on Play's
-                        // place while its lead is chosen.
-                        homeLoading -> {
-                            LaunchedEffect(tab) { restOnRail() }
-                            HomeLoading(loading = true, choosingLead) { takesFocus(Tab.Home) }
-                        }
-                        // While Settings or the account menu is open or closing, focus falling from it as it changes
-                        // or closes never lands on the grid, which would take that for where the viewer left it; the
-                        // account button takes it.
-                        else -> Box(
-                            Modifier
-                                .fillMaxSize()
-                                .padding(top = Tokens.sysSpaceInsetY.tvDp)
-                                .focusProperties {
-                                    onEnter = {
-                                        if (accountMenuOpen || settingsOpen || returnedToAccount) cancelFocusChange()
+                    if (shownPage == null) Box(Modifier.fillMaxSize().then(covered)) {
+                        when {
+                            shownHome != null ->
+                                HomeScreen(shownHome, ::openPage, ::play) { takesFocus(Tab.Home) }
+                            // Focus rests on the rail while Home's rows load, as it does while any list loads, and
+                            // on Play's place while its lead is chosen.
+                            homeLoading -> {
+                                LaunchedEffect(tab) { restOnRail() }
+                                HomeLoading(loading = true, choosingLead) { takesFocus(Tab.Home) }
+                            }
+                            // While Settings or the account menu is open or closing, focus falling from it as it
+                            // changes or closes never lands on the grid, which would take that for where the viewer
+                            // left it; the account button takes it.
+                            else -> Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .padding(top = Tokens.sysSpaceInsetY.tvDp)
+                                    .focusProperties {
+                                        onEnter = {
+                                            val away = accountMenuOpen || settingsOpen || returnedToAccount
+                                            if (away) cancelFocusChange()
+                                        }
                                     }
-                                }
-                                .focusGroup(),
-                        ) {
-                            TabScreen(
-                                tab,
-                                shownGrid,
-                                listOn(tab),
-                                messageButton,
-                                server,
-                                ::openPage,
-                                onRetry = { retry(tab) },
-                                takesFocus = { takesFocus(tab) },
-                                onRest = ::restOnRail,
-                                stillChosen = { chosen.value == tab },
-                            )
+                                    .focusGroup(),
+                            ) {
+                                TabScreen(
+                                    tab,
+                                    shownGrid,
+                                    listOn(tab),
+                                    messageButton,
+                                    server,
+                                    ::openPage,
+                                    onRetry = { retry(tab) },
+                                    takesFocus = { takesFocus(tab) },
+                                    onRest = ::restOnRail,
+                                    stillChosen = { chosen.value == tab },
+                                )
+                            }
                         }
                     }
+                    settings?.let { SettingsPage(it, latestChoices, account?.account) }
                     shownRail()
                 }
-                // The grid's sort menu lies over the whole screen, the rail included; nothing drawn for one grid is
-                // carried over to the other.
-                if (shownGrid != null) key(shownGrid) { SortMenu(shownGrid) }
+                if (shownGrid != null && shownPage == null) key(shownGrid) { SortMenu(shownGrid) }
             }
-            settings?.let { SettingsPanel(it, choices) }
             val shownMenu = accountMenu
             val shownAccount = account
             if (shownMenu != null && shownAccount != null) AccountMenuLayer(shownMenu, shownAccount)

@@ -1,5 +1,6 @@
 package dev.octave.tv
 
+import android.os.Build
 import android.view.KeyEvent
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
@@ -8,11 +9,16 @@ import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 
-// What a viewer expects to have focus in the Settings panel. Written from the intended behaviour, with its own
-// copy of the names: it shares nothing with the app.
-private val GROUPS = listOf("Playback", "About Octave")
+// What a viewer expects to have focus on the Settings page. Written from the intended behavior, with its own copy of
+// the names: it shares nothing with the app.
 private const val PLAYBACK = 0
+private const val SHARED_SCREEN = 1
+private const val ABOUT = 2
 private val STEPS = listOf(5, 10, 30)
+private const val ASK = "Ask each time"
+private const val STRAIGHT = "Go straight to this account"
+private val ABOUT_ROWS = listOf("Licenses", "Credits")
+private const val CREDITS = "This product uses the TMDB API"
 private val LICENCES = listOf(
     "Octave, GNU General Public License 3.0 or later",
     "FFmpeg 7.1.6, GNU Lesser General Public License 2.1 or later",
@@ -27,122 +33,181 @@ private val LICENCES = listOf(
     "Geist Serif, SIL Open Font License 1.1",
 )
 
-private const val ROW_HEIGHT = 36
+// Octave offers its own Match frame rate only before Android 12, where the system's own setting decides.
+private val MATCHES_FRAME_RATE = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
 
-private enum class SettingsLevel { Groups, Settings, Choices, Licences, Text }
+// A choice of one line, 36 dp tall, and a section, 44 dp, which Android reports at its 48 dp touch target.
+private const val ROW_HEIGHT = 36
+private const val SECTION_HEIGHT = 44
+
+private enum class SettingsPane { Choices, Licences, Text, Credits }
+
+// What a press in Settings did: nothing outside it, closed it onto the account button, or took focus to the rail,
+// Settings staying open.
+internal enum class SettingsPress { Stays, Closed, ToRail }
 
 internal class SettingsOracle {
-    private var level = SettingsLevel.Groups
-    private var group = PLAYBACK
-    private var setting = 0
-    private var choice = 0
+    private var section = PLAYBACK
+    private var inChoices = false
+    private var pane = SettingsPane.Choices
+    private var row = 0
     private var licence = 0
 
-    // A row with what it does under its name is taller than a touch target, and reported as drawn.
+    // A licence's row and a text are taller than a touch target, and reported as drawn.
     val expected: Expected
-        get() = when (level) {
-            SettingsLevel.Groups -> if (group == PLAYBACK) Expected.Block(GROUPS[group]) else row(GROUPS[group])
-            SettingsLevel.Settings -> settingExpected()
-            SettingsLevel.Choices -> row("${STEPS[choice]} seconds")
-            SettingsLevel.Licences -> Expected.Block(LICENCES[licence])
-            // A licence's text is read after its name.
-            SettingsLevel.Text -> Expected.Block("${LICENCES[licence]}. ")
+        get() {
+            if (!inChoices) return sectionExpected()
+            return when (pane) {
+                SettingsPane.Choices -> choiceExpected()
+                SettingsPane.Licences -> Expected.Block(LICENCES[licence])
+                // A licence's text is read after its name.
+                SettingsPane.Text -> Expected.Block("${LICENCES[licence]}. ")
+                SettingsPane.Credits -> Expected.Block(CREDITS)
+            }
         }
 
-    // A row of one line, 36 dp tall, which Android reports at its 48 dp touch target. Read by its start.
-    private fun row(name: String) = Expected.Control(name, height = ROW_HEIGHT, named = Naming.Start)
+    // Select on Go straight to this account would open the next run straight to the account, past the Choose an
+    // account the gate opens on: only the scripted walk chooses it, and Ask each time again after.
+    val maySelect: Boolean get() = !(inChoices && pane == SettingsPane.Choices && choices()[row] == STRAIGHT)
 
-    private fun settingExpected(): Expected {
-        // Its name wraps to two lines in a third of the screen.
-        if (group == PLAYBACK) return Expected.Block("Skip back and forward by, $step seconds")
-        if (setting == 0) return row("Version, ")
-        return row("Licenses")
+    // The section's name, then its value. About's value, Octave's version, changes from build to build.
+    private fun sectionExpected(): Expected = when (section) {
+        PLAYBACK -> Expected.Control("Playback, Skip by $step seconds", height = SECTION_HEIGHT)
+        SHARED_SCREEN -> Expected.Control("Shared screen, ${sharedScreenValue()}", height = SECTION_HEIGHT)
+        else -> Expected.Control("About, Octave ", height = SECTION_HEIGHT, named = Naming.Start)
     }
 
-    // Answers whether the panel closed, onto the account button.
-    fun press(key: Int): Boolean {
-        if (key == KeyEvent.KEYCODE_BACK) return back()
+    private fun sharedScreenValue(): String = if (straight) STRAIGHT else ASK
+
+    private fun choices(): List<String> = when (section) {
+        PLAYBACK -> STEPS.map { "$it seconds" } + listOfNotNull("Match frame rate".takeIf { MATCHES_FRAME_RATE })
+        SHARED_SCREEN -> listOf(ASK, STRAIGHT)
+        else -> ABOUT_ROWS
+    }
+
+    // The switch's name goes on with On or Off and what it does, over two lines.
+    private fun choiceExpected(): Expected {
+        val name = choices()[row]
+        if (name == "Match frame rate") return Expected.Block("$name, ")
+        return Expected.Control(name, height = ROW_HEIGHT)
+    }
+
+    fun press(key: Int): SettingsPress {
         when (key) {
-            KeyEvent.KEYCODE_DPAD_UP -> move(-1)
-            KeyEvent.KEYCODE_DPAD_DOWN -> move(1)
-            KeyEvent.KEYCODE_DPAD_CENTER -> select()
+            KEYCODE_BACK -> return back()
+            KEYCODE_DPAD_LEFT -> return left()
+            KEYCODE_DPAD_UP -> move(-1)
+            KEYCODE_DPAD_DOWN -> move(1)
+            KEYCODE_DPAD_RIGHT -> if (!inChoices) enterChoices()
+            KEYCODE_DPAD_CENTER -> select()
         }
-        return false
+        return SettingsPress.Stays
     }
 
+    // Each section opens as focus reaches it. A text scrolls, focus staying on it.
     private fun move(step: Int) {
-        when (level) {
-            SettingsLevel.Groups -> group = (group + step).coerceIn(0, GROUPS.lastIndex)
-            SettingsLevel.Settings -> setting = (setting + step).coerceIn(0, if (group == PLAYBACK) 0 else 1)
-            SettingsLevel.Choices -> choice = (choice + step).coerceIn(0, STEPS.lastIndex)
-            SettingsLevel.Licences -> licence = (licence + step).coerceIn(0, LICENCES.lastIndex)
-            // The text scrolls; focus stays on it.
-            SettingsLevel.Text -> Unit
-        }
-    }
-
-    private fun select() {
-        when (level) {
-            SettingsLevel.Groups -> {
-                setting = 0
-                level = SettingsLevel.Settings
-            }
-            SettingsLevel.Settings -> act()
-            SettingsLevel.Choices -> {
-                step = STEPS[choice]
-                level = SettingsLevel.Settings
-            }
-            SettingsLevel.Licences -> level = SettingsLevel.Text
-            SettingsLevel.Text -> Unit
-        }
-    }
-
-    private fun act() {
-        if (group == PLAYBACK) {
-            choice = STEPS.indexOf(step)
-            level = SettingsLevel.Choices
+        if (!inChoices) {
+            section = (section + step).coerceIn(PLAYBACK, ABOUT)
             return
         }
-        if (setting == 0) return
-        licence = 0
-        level = SettingsLevel.Licences
+        when (pane) {
+            SettingsPane.Choices -> row = (row + step).coerceIn(0, choices().lastIndex)
+            SettingsPane.Licences -> licence = (licence + step).coerceIn(0, LICENCES.lastIndex)
+            SettingsPane.Text, SettingsPane.Credits -> Unit
+        }
     }
 
-    // A level back, changing nothing; from the groups the panel closes.
-    private fun back(): Boolean {
-        level = when (level) {
-            SettingsLevel.Groups -> return true
-            SettingsLevel.Settings -> SettingsLevel.Groups
-            SettingsLevel.Choices, SettingsLevel.Licences -> SettingsLevel.Settings
-            SettingsLevel.Text -> SettingsLevel.Licences
+    // From the sections to the rail; from anywhere at the right back to the sections.
+    private fun left(): SettingsPress {
+        if (!inChoices) return SettingsPress.ToRail
+        toSections()
+        return SettingsPress.Stays
+    }
+
+    // Into the choices, on the one in use, or About's first row.
+    private fun enterChoices() {
+        row = when (section) {
+            PLAYBACK -> STEPS.indexOf(step)
+            SHARED_SCREEN -> if (straight) 1 else 0
+            else -> 0
         }
-        return false
+        inChoices = true
+    }
+
+    // A choice applies at once, focus staying on it; Licenses and Credits open a step deeper.
+    private fun select() {
+        if (!inChoices) return enterChoices()
+        when (pane) {
+            SettingsPane.Choices -> choose(choices()[row])
+            SettingsPane.Licences -> pane = SettingsPane.Text
+            SettingsPane.Text, SettingsPane.Credits -> Unit
+        }
+    }
+
+    private fun choose(name: String) {
+        when (name) {
+            ASK -> straight = false
+            STRAIGHT -> straight = true
+            "Licenses" -> {
+                licence = 0
+                pane = SettingsPane.Licences
+            }
+            "Credits" -> pane = SettingsPane.Credits
+            "Match frame rate" -> Unit
+            else -> step = STEPS[row]
+        }
+    }
+
+    private fun toSections() {
+        inChoices = false
+        pane = SettingsPane.Choices
+    }
+
+    // Back a step, changing nothing: a licence's text to the licences, the licences or credits to the row that opened
+    // them, the choices to the sections; from the sections Settings closes.
+    private fun back(): SettingsPress {
+        if (!inChoices) return SettingsPress.Closed
+        when (pane) {
+            SettingsPane.Choices -> inChoices = false
+            SettingsPane.Text -> pane = SettingsPane.Licences
+            SettingsPane.Licences -> backTo("Licenses")
+            SettingsPane.Credits -> backTo("Credits")
+        }
+        return SettingsPress.Stays
+    }
+
+    private fun backTo(name: String) {
+        pane = SettingsPane.Choices
+        row = ABOUT_ROWS.indexOf(name)
     }
 
     companion object {
-        // Kept on the device, so it lasts from one run to the next. The gate starts from cleared app data, at the
-        // default.
+        // Kept on the device, so they last from one run to the next. The gate starts from cleared app data, at the
+        // defaults.
         private var step = 10
+        private var straight = false
     }
 }
 
-// From Settings' first group: the groups, Up and the sides going nowhere; the skip step's list up, down and out
-// unchanged, 5, 30 and 10 seconds chosen; Version; every licence, the last one's text scrolled, FFmpeg's text; then
-// Back a level at a time until the panel closes on the account button.
+// From Settings' first section: Up going nowhere, the sections down and back, Right into the skip step, 5, 30 and 10
+// seconds chosen, the ends going nowhere and Left out; Shared screen, Go straight to this account chosen and Ask each
+// time again; About, Credits' text and Back, every licence, the last one's text scrolled, FFmpeg's text, Left out of
+// it; Left from the sections to the rail and Right back; then Back a step at a time until Settings closes on the
+// account button.
 internal fun settingsWalk(): List<Step> = buildList {
-    addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_UP, KEYCODE_DPAD_UP, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_RIGHT))
-    addAll(taps(KEYCODE_DPAD_CENTER))
-    addAll(taps(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_UP, KEYCODE_DPAD_CENTER))
-    addAll(taps(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER))
-    addAll(taps(KEYCODE_DPAD_LEFT, KEYCODE_BACK))
-    addAll(taps(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_UP, KEYCODE_DPAD_CENTER))
-    add(Step.Burst(listOf(KEYCODE_DPAD_CENTER, KEYCODE_BACK)))
-    addAll(taps(KEYCODE_BACK, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER))
-    addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER))
+    addAll(taps(KEYCODE_DPAD_UP, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_UP))
+    addAll(taps(KEYCODE_DPAD_UP, KEYCODE_DPAD_RIGHT))
+    addAll(taps(KEYCODE_DPAD_UP, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER))
+    addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_UP, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_LEFT))
+    addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER))
+    add(Step.Burst(listOf(KEYCODE_DPAD_UP, KEYCODE_DPAD_CENTER)))
+    addAll(taps(KEYCODE_BACK, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER))
+    add(Step.Burst(listOf(KEYCODE_DPAD_DOWN, KEYCODE_BACK)))
+    addAll(taps(KEYCODE_DPAD_UP, KEYCODE_DPAD_CENTER))
     add(Step.Hold(KEYCODE_DPAD_DOWN, 11))
     addAll(taps(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_UP, KEYCODE_DPAD_RIGHT))
     addAll(taps(KEYCODE_BACK))
-    addAll(List(8) { Step.Tap(KEYCODE_DPAD_UP) })
-    addAll(taps(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_BACK))
-    addAll(taps(KEYCODE_BACK, KEYCODE_DPAD_UP, KEYCODE_BACK, KEYCODE_BACK))
+    addAll(List(10) { Step.Tap(KEYCODE_DPAD_UP) })
+    addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_LEFT))
+    addAll(taps(KEYCODE_DPAD_LEFT, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_RIGHT, KEYCODE_BACK, KEYCODE_BACK))
 }

@@ -229,6 +229,7 @@ class FocusTest {
         // Films, then Shows, each walked through its letters to its short last row, then through its filters, Sort
         // and both sheets; then Home again, where the viewer left it. Each walk ends on the rail.
         addAll(taps(KEYCODE_DPAD_LEFT, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_RIGHT))
+        addAll(inTitleOrder())
         addAll(filmFromFilms())
         // Four films in Films' short last row; the chosen letter's first film is seven rows down, the fourth in its
         // row.
@@ -236,6 +237,7 @@ class FocusTest {
         addAll(controlsWalk())
         // Back on Films' button opens Home on its own button; down to Shows from there.
         addAll(taps(KEYCODE_BACK, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_RIGHT))
+        addAll(inTitleOrder())
         addAll(showsFromShows())
         // Down from Shows' chosen letter lands on the last show, at its short row's end; the letter chosen again, Q,
         // has its first show two rows down, the fifth in its row.
@@ -293,6 +295,14 @@ class FocusTest {
         addAll(List(upToFirst) { Step.Tap(KEYCODE_DPAD_UP) })
         addAll(List(toFirst) { Step.Tap(KEYCODE_DPAD_LEFT) })
         addAll(taps(KEYCODE_DPAD_LEFT, KEYCODE_DPAD_RIGHT, KEYCODE_BACK))
+    }
+
+    // From a grid's first card: up to the sort line and title order chosen, whatever order an earlier run left kept
+    // on the device, and down to the first card again, which the walks after it count from.
+    private fun inTitleOrder(): List<Step> = buildList {
+        addAll(taps(KEYCODE_DPAD_UP, KEYCODE_DPAD_CENTER))
+        add(Step.Hold(KEYCODE_DPAD_UP, 4))
+        addAll(taps(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN))
     }
 
     // From the rail: right to the first card and up to the sort line, its sheet to Newest added, along the first row

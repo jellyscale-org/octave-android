@@ -5,6 +5,8 @@ import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -46,7 +48,29 @@ class SettingsCloseFocusTest {
         assertEquals("Shows", compose.focusedName())
     }
 
+    // Settings opened from the rail beside a title's page gives way to the page as it closes: focus on the account
+    // button, the page as it was, and Right back to where the viewer left it.
+    @Test
+    fun settingsOverATitlesPageClosesBackOntoThePage() {
+        compose.openFilms()
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitForPagePlay()
+        val left = compose.focusedName()
+        compose.press(KEYCODE_DPAD_LEFT)
+        repeat(4) { compose.press(KEYCODE_DPAD_DOWN) }
+        assertEquals("Account", compose.focusedName())
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.onNode(hasText("Settings")).assertIsDisplayed()
+
+        compose.press(KEYCODE_BACK)
+        assertEquals("Account", compose.focusedName())
+        compose.onNode(hasText(PAGE_TITLE)).assertIsDisplayed()
+        compose.press(KEYCODE_DPAD_RIGHT)
+        assertEquals(left, compose.focusedName())
+    }
+
     private companion object {
         const val CARD_LEFT = "Atlas of Small Things"
+        const val PAGE_TITLE = "Bumper Cars"
     }
 }

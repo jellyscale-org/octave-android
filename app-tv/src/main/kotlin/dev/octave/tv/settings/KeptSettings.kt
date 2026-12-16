@@ -10,7 +10,10 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
+import dev.octave.tv.grid.Collection
+import dev.octave.tv.grid.Sort
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -24,28 +27,54 @@ import kotlin.coroutines.CoroutineContext
 internal val SKIP_STEPS = listOf(5, 10, 30)
 private const val DEFAULT_SKIP_STEP = 10
 
-// The playback settings, kept on this device. `matchFrameRate` lets the TV change its display mode for a film.
-internal data class PlaybackChoices(
+// What this TV keeps of the viewer's choices: the playback settings, each grid's order, and the sign-in Octave opens
+// straight to, by its fingerprint only. `matchFrameRate` lets the TV change its display mode for a film.
+internal data class KeptChoices(
     val skipStep: Int = DEFAULT_SKIP_STEP,
     val matchFrameRate: Boolean = false,
+    val filmsSort: Sort = Sort.TitleAscending,
+    val showsSort: Sort = Sort.TitleAscending,
+    val straightTo: String? = null,
 ) {
     val skipMs: Long get() = skipStep * 1000L
+
+    fun sortOf(collection: Collection): Sort = when (collection) {
+        Collection.Films -> filmsSort
+        Collection.Shows -> showsSort
+    }
 }
 
 private val SKIP_STEP = intPreferencesKey("skipStep")
 private val MATCH_FRAME_RATE = booleanPreferencesKey("matchFrameRate")
+private val FILMS_SORT = stringPreferencesKey("filmsSort")
+private val SHOWS_SORT = stringPreferencesKey("showsSort")
+private val STRAIGHT_TO = stringPreferencesKey("straightTo")
 
-// Reads and writes the playback settings. Only the fixed keys and values are ever read or stored.
-internal class PlaybackSettings(private val store: DataStore<Preferences>) {
+// A fingerprint is a SHA-256 in hexadecimal; anything else stored there opens nothing.
+private val FINGERPRINT = Regex("^[0-9a-f]{64}$")
+
+private fun sortKey(collection: Collection) = when (collection) {
+    Collection.Films -> FILMS_SORT
+    Collection.Shows -> SHOWS_SORT
+}
+
+// Reads and writes the kept choices. Only the fixed keys and values are ever read or stored. The file keeps its first
+// name, "playback", so a TV updated from an older Octave keeps its skip step.
+internal class KeptSettings(private val store: DataStore<Preferences>) {
     // A stored value outside the fixed set, or a file that can't be read, reads as the default.
-    val choices: Flow<PlaybackChoices> = store.data
+    val choices: Flow<KeptChoices> = store.data
         .map { stored ->
-            val step = stored[SKIP_STEP]?.takeIf { it in SKIP_STEPS } ?: DEFAULT_SKIP_STEP
-            PlaybackChoices(skipStep = step, matchFrameRate = stored[MATCH_FRAME_RATE] ?: false)
+            KeptChoices(
+                skipStep = stored[SKIP_STEP]?.takeIf { it in SKIP_STEPS } ?: DEFAULT_SKIP_STEP,
+                matchFrameRate = stored[MATCH_FRAME_RATE] ?: false,
+                filmsSort = sortOr(stored[FILMS_SORT]),
+                showsSort = sortOr(stored[SHOWS_SORT]),
+                straightTo = stored[STRAIGHT_TO]?.takeIf { FINGERPRINT.matches(it) },
+            )
         }
         .catch { problem ->
             if (problem !is IOException) throw problem
-            emit(PlaybackChoices())
+            emit(KeptChoices())
         }
 
     // Each answers whether the choice was kept; one that wasn't leaves the old value showing.
@@ -54,6 +83,13 @@ internal class PlaybackSettings(private val store: DataStore<Preferences>) {
     suspend fun chooseSkipStep(seconds: Int): Boolean {
         if (seconds !in SKIP_STEPS) return false
         return save { it[SKIP_STEP] = seconds }
+    }
+
+    suspend fun keepSort(collection: Collection, sort: Sort): Boolean = save { it[sortKey(collection)] = sort.name }
+
+    // Octave opens straight to the sign-in with this fingerprint; none asks each time.
+    suspend fun openStraightTo(fingerprint: String?): Boolean = save { kept ->
+        if (fingerprint == null) kept.remove(STRAIGHT_TO) else kept[STRAIGHT_TO] = fingerprint
     }
 
     private suspend fun save(change: (MutablePreferences) -> Unit): Boolean =
@@ -67,19 +103,21 @@ internal class PlaybackSettings(private val store: DataStore<Preferences>) {
     companion object {
         // One store per file: DataStore refuses two open on the same file. Keyed by the file, so each test's own
         // folder gets its own.
-        private val stores = mutableMapOf<String, PlaybackSettings>()
+        private val stores = mutableMapOf<String, KeptSettings>()
 
         // Where the settings are read and written: off the main thread. Tests keep them in step with the screen.
         internal var storeContext: CoroutineContext = Dispatchers.IO
 
-        fun of(context: Context): PlaybackSettings = synchronized(stores) {
+        fun of(context: Context): KeptSettings = synchronized(stores) {
             val file = context.applicationContext.preferencesDataStoreFile("playback")
             stores.getOrPut(file.absolutePath) {
                 // A file that can't be read as settings is replaced by the defaults, rather than failing every read.
                 val corrupt = ReplaceFileCorruptionHandler { emptyPreferences() }
                 val scope = CoroutineScope(storeContext + SupervisorJob())
-                PlaybackSettings(PreferenceDataStoreFactory.create(corrupt, scope = scope, produceFile = { file }))
+                KeptSettings(PreferenceDataStoreFactory.create(corrupt, scope = scope, produceFile = { file }))
             }
         }
     }
 }
+
+private fun sortOr(name: String?): Sort = Sort.entries.firstOrNull { it.name == name } ?: Sort.TitleAscending

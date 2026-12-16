@@ -7,7 +7,7 @@ import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import dev.octave.tv.player.Players
-import dev.octave.tv.settings.PlaybackSettings
+import dev.octave.tv.settings.KeptSettings
 import kotlinx.coroutines.Dispatchers
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -20,7 +20,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-private const val SKIP_STEP = "Skip back and forward by, 10 seconds"
 private const val MATCH_FRAME_RATE = "Match frame rate"
 private const val WHAT_IT_DOES = "Switches the TV to the frame rate of what you play, for smoother motion. The screen may " +
     "go dark, and playback starts a few seconds later. When off, the TV’s own settings decide."
@@ -36,12 +35,12 @@ class MatchFrameRateTest {
 
     private val players = mutableListOf<FakePlayer>()
     private val madeBefore = Players.make
-    private val storedBefore = PlaybackSettings.storeContext
+    private val storedBefore = KeptSettings.storeContext
     private val linkedBefore = Players.linkContext
 
     // Choices are kept in step with the screen. Set here, before the rule opens Octave and its settings.
     init {
-        PlaybackSettings.storeContext = Dispatchers.Main
+        KeptSettings.storeContext = Dispatchers.Main
     }
 
     @Before
@@ -55,7 +54,7 @@ class MatchFrameRateTest {
     @After
     fun restore() {
         Players.make = madeBefore
-        PlaybackSettings.storeContext = storedBefore
+        KeptSettings.storeContext = storedBefore
         Players.linkContext = linkedBefore
         restoreTheClock()
     }
@@ -63,9 +62,12 @@ class MatchFrameRateTest {
     @Test
     fun onAndroid11ItIsOffUntilTheViewerTurnsItOnAndThenTheFilmIsToldSo() {
         compose.openSettings()
-        compose.press(KEYCODE_DPAD_CENTER)
+        compose.press(KEYCODE_DPAD_RIGHT)
+        repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
         compose.press(KEYCODE_DPAD_DOWN)
         assertEquals("$MATCH_FRAME_RATE, Off, $WHAT_IT_DOES", compose.focusedName())
+        // The section's value stays the skip step.
+        compose.onNode(hasContentDescription("Playback, Skip by 10 seconds")).assertExists()
         compose.assertRingAroundControl()
         compose.press(KEYCODE_DPAD_CENTER)
         assertEquals("$MATCH_FRAME_RATE, On, $WHAT_IT_DOES", compose.focusedName())
@@ -81,10 +83,11 @@ class MatchFrameRateTest {
     @Config(sdk = [31, 36])
     fun fromAndroid12PlaybackDoesNotOfferIt() {
         compose.openSettings()
-        compose.press(KEYCODE_DPAD_CENTER)
+        compose.press(KEYCODE_DPAD_RIGHT)
+        repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
         compose.press(KEYCODE_DPAD_DOWN)
 
-        assertEquals(SKIP_STEP, compose.focusedName())
+        assertEquals("30 seconds", compose.focusedName())
         assertTrue(compose.onAllNodes(hasContentDescription(MATCH_FRAME_RATE, substring = true)).fetchSemanticsNodes().isEmpty())
     }
 }

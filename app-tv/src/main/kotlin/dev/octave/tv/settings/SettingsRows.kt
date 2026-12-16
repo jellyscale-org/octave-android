@@ -6,11 +6,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -19,17 +19,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import dev.octave.tv.grid.Icon
 import dev.octave.tv.sharedWords
 import dev.octave.tv.title.drawnOnlyWhole
@@ -37,165 +41,208 @@ import dev.octave.tv.title.scaled
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
+import dev.octave.tv.ui.theme.TightText
 import dev.octave.tv.ui.theme.focusRing
-import dev.octave.tv.ui.theme.isLargeText
 import dev.octave.tv.ui.theme.tvDp
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 
-internal val ROW_PADDING_X = 20.tvDp
-private val ROW_PADDING_Y = 14.tvDp
+// The page's sizes, in canvas pixels where no token holds them, as the Settings boards draw them.
+internal val ROW_PADDING_X = 24.tvDp
+private val SECTION_PADDING_X = 32.tvDp
+private val SECTION_PADDING_Y = 10.tvDp
+private val SECTION_MIN = 88.tvDp
+private val SWITCH_PADDING_Y = 16.tvDp
+private val WORDS_GAP = 4.tvDp
 private val TRAILING_GAP = 16.tvDp
-private val SWITCH_GAP = 16.tvDp
-private const val CHEVRON = 32
-private const val CHECK = 30
+private const val ICON = 32
 
-// The switch is drawn to the label's size, as on the web: 2.75 by 1.5 of it, its thumb one.
-private const val SWITCH_WIDTH = 77
-private const val SWITCH_HEIGHT = 42
-private const val THUMB = 28
-private const val THUMB_INSET = 5
-private val DARK_KNOB = Color(0xFF101010)
+// The switch: a full-round track with its knob inset, the knob at the right while on.
+private const val SWITCH_WIDTH = 80
+private const val SWITCH_HEIGHT = 48
+private const val KNOB = 36
+private const val KNOB_INSET = 6
 
-// What a row shows after its name.
-internal sealed interface Trailing {
-    data object None : Trailing
+// On the open section's pill, filled in the text tone, its words are dark.
+private val ON_LIGHT = Color(0xFF101010)
+private val ON_LIGHT_SECONDARY = Color(0xFF45433F)
 
-    data class Value(val words: String, val opens: Boolean) : Trailing
+private val CHOSEN = OctaveType.body.copy(fontWeight = FontWeight.SemiBold)
 
-    data class Switch(val on: Boolean) : Trailing
+// A section's name over its value, set closer than body text, as the boards set them, so a section is 88 tall.
+private val SECTION_NAME = OctaveType.body.copy(lineHeight = 1.2.em)
+private val SECTION_OPEN = CHOSEN.copy(lineHeight = 1.2.em)
+private val SECTION_VALUE = OctaveType.meta.copy(lineHeight = 1.2.em)
 
-    data object Opens : Trailing
-
-    // A choice: the check on the one in use.
-    data class Choice(val chosen: Boolean) : Trailing
-}
-
-// One row of the panel. `spoken` is what a screen reader says, from the name on; `under` is what the row does, or a
-// licence's name, under its own.
+// Where focus is, as each row reports it, so the row draws its ring.
 @Composable
-internal fun SettingRow(
+private fun Modifier.settingsRow(
     state: SettingsState,
     key: String,
-    name: String,
-    trailing: Trailing,
     spoken: String,
-    focusable: Boolean,
-    under: String? = null,
-    role: Role = Role.Button,
-    // A row whose words take more than one line, drawn at least a full touch target tall, so the bounds
-    // reported for it are the bounds its ring is drawn round.
-    wholeTarget: Boolean = false,
+    role: Role,
+    chosen: Boolean?,
+    corner: Dp,
+    onFocus: (Boolean) -> Unit,
+    focused: Boolean,
+): Modifier = this
+    .fillMaxWidth()
+    .drawnOnlyWhole()
+    .focusRequester(state.requester(key))
+    .onFocusChanged { onFocus(it.isFocused) }
+    // The remote's Select comes through the page's own key handling; this is for accessibility services.
+    .clickable(interactionSource = null, indication = null, role = role) { state.press(Key.DirectionCenter) }
+    // After the click, so a row keeps its state and actions and is read as one, by its name first.
+    .clearAndSetSemantics {
+        contentDescription = spoken
+        this.role = role
+        if (chosen != null) selected = chosen
+    }
+    .focusRing(focused, OctaveColors.focusRing, corner)
+
+// A section at the left: its name over its value; the open one a pill filled in the text tone.
+@Composable
+internal fun SectionRow(state: SettingsState, section: Section, name: String, value: String) {
+    var focused by remember { mutableStateOf(false) }
+    val open = state.section == section
+    val nameColor = if (open) ON_LIGHT else OctaveColors.textPrimary
+    val valueColor = if (open) ON_LIGHT_SECONDARY else OctaveColors.textSecondary
+    val pill = if (open) OctaveColors.textPrimary else Color.Transparent
+    Column(
+        Modifier
+            .settingsRow(state, sectionKey(section), "$name, $value", Role.Tab, open, PILL, { focused = it }, focused)
+            .background(pill, CircleShape)
+            .heightIn(min = SECTION_MIN)
+            .padding(horizontal = SECTION_PADDING_X, vertical = SECTION_PADDING_Y),
+        verticalArrangement = Arrangement.spacedBy(WORDS_GAP, Alignment.CenterVertically),
+    ) {
+        TightText(name, if (open) SECTION_OPEN else SECTION_NAME, color = nameColor)
+        TightText(value, SECTION_VALUE, color = valueColor)
+    }
+}
+
+// One of several choices: the one in use in SemiBold with a check at the right.
+@Composable
+internal fun ChoiceRow(state: SettingsState, choice: Choice, name: String, chosen: Boolean) {
+    var focused by remember { mutableStateOf(false) }
+    Row(
+        Modifier
+            .settingsRow(state, choice.key, name, Role.RadioButton, chosen, CORNER, { focused = it }, focused)
+            .heightIn(min = Tokens.sysSizeControl.tvDp)
+            .padding(horizontal = ROW_PADDING_X),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        OctaveText(name, if (chosen) CHOSEN else OctaveType.body, Modifier.weight(1f), OctaveColors.textPrimary)
+        if (!chosen) return@Row
+        Icon(SharedR.drawable.ic_check, scaled(ICON), OctaveColors.textPrimary, Modifier.padding(start = TRAILING_GAP))
+    }
+}
+
+// A row that opens a step deeper: its name, what it holds beneath where it says, and the caret at the right.
+@Composable
+internal fun OpensRow(state: SettingsState, key: String, name: String, under: String? = null) {
+    var focused by remember { mutableStateOf(false) }
+    val spoken = listOfNotNull(name, under).joinToString(", ")
+    Row(
+        Modifier
+            .settingsRow(state, key, spoken, Role.Button, null, CORNER, { focused = it }, focused)
+            .heightIn(min = Tokens.sysSizeControl.tvDp)
+            .padding(horizontal = ROW_PADDING_X, vertical = if (under == null) 0.dp else SECTION_PADDING_Y),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(WORDS_GAP)) {
+            OctaveText(name, OctaveType.body, color = OctaveColors.textPrimary)
+            under?.let { OctaveText(it, OctaveType.meta, color = OctaveColors.textSecondary) }
+        }
+        Icon(SharedR.drawable.ic_next, scaled(ICON), OctaveColors.textSecondary, Modifier.padding(start = TRAILING_GAP))
+    }
+}
+
+// A switch row: the name over what it does at the left, the switch at the right. It says On or Off after its name.
+@Composable
+internal fun SwitchRow(
+    state: SettingsState,
+    choice: Choice,
+    name: String,
+    help: String,
+    on: Boolean,
+    modifier: Modifier = Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val colors = OctaveColors
-    val accent = (trailing as? Trailing.Choice)?.chosen == true
-    val nameColor = if (accent) colors.textAccent else colors.textPrimary
-    val large = isLargeText()
-    val shown = Modifier
-        .fillMaxWidth()
-        .drawnOnlyWhole()
-        .heightIn(min = if (under != null || wholeTarget) maxOf(Tokens.sysSizeControl.tvDp, 48.dp) else Tokens.sysSizeControl.tvDp)
-        .focusRequester(state.requester(key))
-        .focusProperties { canFocus = focusable }
-        .onFocusChanged { focused = it.isFocused }
-        // The remote's Select comes through the panes' own key handling; this is for accessibility services.
-        .clickable(interactionSource = null, indication = null, enabled = focusable, role = role) {
-            state.press(Key.DirectionCenter)
-        }
-        // After the click, so a row keeps its state and actions and is read as one, by its name first.
-        .clearAndSetSemantics {
-            contentDescription = spoken
-            // A choice says whether it is the one in use.
-            if (trailing is Trailing.Choice) selected = trailing.chosen
-        }
-        .focusRing(focused, colors.focusRing)
-        .padding(horizontal = ROW_PADDING_X, vertical = ROW_PADDING_Y)
-    if (large) {
-        // At large text, values move under their names.
-        Column(shown, verticalArrangement = Arrangement.spacedBy(Tokens.sysSpaceXs.tvDp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Leading(trailing)
-                Words(name, under, nameColor, Modifier.weight(1f))
-                if (trailing.opensChevron) Chevron()
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) { TrailingParts(trailing, chevron = false, gap = 0.dp) }
-        }
-        return
-    }
-    Row(shown, verticalAlignment = Alignment.CenterVertically) {
-        Leading(trailing)
-        Words(name, under, nameColor, Modifier.weight(1f))
-        TrailingParts(trailing, chevron = true, gap = TRAILING_GAP)
-    }
-}
-
-private val Trailing.opensChevron: Boolean
-    get() = this is Trailing.Opens || (this is Trailing.Value && opens)
-
-// A choice's check comes before its words, as in the TV's menus.
-@Composable
-private fun RowScope.Leading(trailing: Trailing) {
-    if (trailing !is Trailing.Choice) return
-    Box(Modifier.padding(end = TRAILING_GAP).size(scaled(CHECK))) {
-        if (trailing.chosen) Icon(SharedR.drawable.ic_check, scaled(CHECK), OctaveColors.textAccent)
-    }
-}
-
-@Composable
-private fun Words(name: String, under: String?, color: Color, modifier: Modifier) {
-    Column(modifier) {
-        OctaveText(name, OctaveType.label, color = color)
-        under?.let { OctaveText(it, OctaveType.meta, color = OctaveColors.textSecondary) }
-    }
-}
-
-// `gap` parts the value from the name beside it; under it, at large text, there is none.
-@Composable
-private fun TrailingParts(trailing: Trailing, chevron: Boolean, gap: Dp) {
-    when (trailing) {
-        Trailing.None, is Trailing.Choice -> Unit
-        Trailing.Opens -> if (chevron) Chevron()
-        is Trailing.Value -> {
-            OctaveText(trailing.words, OctaveType.label, Modifier.padding(start = gap), OctaveColors.textSecondary)
-            if (chevron && trailing.opens) Chevron()
-        }
-        is Trailing.Switch -> SwitchParts(trailing.on, gap)
-    }
-}
-
-@Composable
-private fun Chevron() {
-    Icon(SharedR.drawable.ic_next, scaled(CHEVRON), OctaveColors.textSecondary, Modifier.padding(start = TRAILING_GAP))
-}
-
-// The word On or Off, then the switch drawn after it (components, Switch).
-@Composable
-private fun SwitchParts(on: Boolean, gap: Dp) {
-    val colors = OctaveColors
     val word = sharedWords(if (on) SharedR.string.state_on else SharedR.string.state_off)
-    OctaveText(word, OctaveType.label, Modifier.padding(start = gap, end = SWITCH_GAP), colors.textPrimary)
+    Row(
+        modifier
+            .settingsRow(state, choice.key, "$name, $word, $help", Role.Switch, null, CORNER, { focused = it }, focused)
+            .padding(horizontal = ROW_PADDING_X, vertical = SWITCH_PADDING_Y),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(WORDS_GAP)) {
+            OctaveText(name, OctaveType.body, color = OctaveColors.textPrimary)
+            OctaveText(help, OctaveType.meta, color = OctaveColors.textSecondary)
+        }
+        Switch(on, Modifier.padding(start = TRAILING_GAP))
+    }
+}
+
+// On is the text tone, never rose: rose is focus and place.
+@Composable
+private fun Switch(on: Boolean, modifier: Modifier) {
+    val colors = OctaveColors
     val track = if (on) colors.textPrimary else colors.surfaceControl
-    val knob = if (on) DARK_KNOB else colors.textPrimary
+    val knob = if (on) ON_LIGHT else colors.textPrimary
     Box(
-        Modifier
+        modifier
             .size(scaled(SWITCH_WIDTH), scaled(SWITCH_HEIGHT))
             .background(track, CircleShape)
-            .padding(horizontal = scaled(THUMB_INSET)),
+            .padding(horizontal = scaled(KNOB_INSET)),
         contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,
     ) {
-        Box(Modifier.size(scaled(THUMB)).background(knob, CircleShape))
+        Box(Modifier.size(scaled(KNOB)).background(knob, CircleShape))
     }
 }
 
-// Why a choice wasn't kept, under the list.
+// The label over a section's choices, 16 above the first row's top, past the room its list keeps for the ring.
+@Composable
+internal fun GroupLabel(words: String) {
+    OctaveText(
+        words,
+        OctaveType.label,
+        Modifier.padding(start = ROW_PADDING_X, end = ROW_PADDING_X, bottom = 8.tvDp).semantics { heading() },
+        OctaveColors.textSecondary,
+    )
+}
+
+// Secondary words under the choices.
+@Composable
+internal fun Note(words: String, modifier: Modifier = Modifier) {
+    OctaveText(words, OctaveType.meta, modifier.padding(horizontal = ROW_PADDING_X), OctaveColors.textSecondary)
+}
+
+// A fact as text, taking no focus: its label, then its value, on one baseline, set as close as a section's words.
+@Composable
+internal fun Fact(label: String, value: String) {
+    Row(Modifier.padding(horizontal = ROW_PADDING_X).semantics(mergeDescendants = true) {}) {
+        val labelWidth = Modifier.width(scaled(FACT_LABEL))
+        TightText(label, SECTION_VALUE, labelWidth.alignByBaseline(), OctaveColors.textSecondary)
+        TightText(value, SECTION_NAME, Modifier.alignByBaseline(), OctaveColors.textPrimary, maxLines = 1)
+    }
+}
+
+private const val FACT_LABEL = 150
+
+// Why a choice wasn't kept, under the choices.
 @Composable
 internal fun UnderTheList(words: String) {
     Row(
         Modifier.padding(horizontal = ROW_PADDING_X).fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(TRAILING_GAP),
     ) {
-        Icon(SharedR.drawable.ic_alert, scaled(CHECK), OctaveColors.textAccent)
+        Icon(SharedR.drawable.ic_alert, scaled(ICON), OctaveColors.textAccent)
         OctaveText(words, OctaveType.body, color = OctaveColors.textPrimary)
     }
 }
+
+private val CORNER = 12.tvDp
+
+// Wider than any row is tall, so the ring is as round as the pill.
+private val PILL = 999.dp
