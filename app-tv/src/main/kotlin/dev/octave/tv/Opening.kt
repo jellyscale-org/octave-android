@@ -22,6 +22,7 @@ import dev.octave.tv.library.Library
 import dev.octave.tv.library.LibraryLists
 import dev.octave.tv.library.Loaded
 import dev.octave.tv.pictures.LocalPictureSource
+import dev.octave.tv.settings.KeptChoices
 import dev.octave.tv.signin.SignInScreen
 import dev.octave.tv.signin.shownAddress
 import dev.octave.tv.title.MessagePage
@@ -29,13 +30,16 @@ import dev.octave.tv.title.TitlePageState
 import dev.octave.tv.ui.theme.OctaveColors
 
 // What Octave opens on: where its titles come from, the sign-in that comes first where the build has one, the sign-ins
-// it holds, the account Settings signs out, and whether a server's address is kept.
+// it holds, the account Settings signs out, whether a server's address is kept, the choices this TV keeps, and whether
+// it opens straight to the account in use, as Settings' Shared screen can choose.
 internal data class Opening(
     val library: Library,
     val signIn: TvSignIn?,
     val signIns: SignIns? = null,
     val account: Account? = null,
     val keepsServer: Boolean = false,
+    val kept: KeptChoices = KeptChoices(),
+    val goStraight: Boolean = false,
 )
 
 // Octave on what it `opened` on before, or once `open` has said. Until then only the ground shows: no screen, while a
@@ -64,15 +68,16 @@ internal fun Octave(opened: Opening?, open: suspend () -> Opening) {
 private enum class Stage { Choosing, App, Starting, Adding, Changing }
 
 // Where the build signs in, Octave starts on Choose an account: every sign-in this TV holds, the first focused and Add
-// an account last; on the first start instead, with no server kept, on the address step. Choosing an account opens Home
-// for its library and history; Add an account opens sign-in. Once the server ends the account's sign-in, Choose an
-// account comes back with whatever the TV still holds, and Settings' Sign out comes back to none.
+// an account last; on the first start instead, with no server kept, on the address step; and straight on Home where
+// Settings chose to go straight to the account, already in use. Choosing an account opens Home for its library and
+// history; Add an account opens sign-in. Once the server ends the account's sign-in, Choose an account comes back with
+// whatever the TV still holds, and Settings' Sign out comes back to none.
 @Composable
 internal fun Octave(opening: Opening) {
     val signIn = opening.signIn
     val signIns = opening.signIns
     if (signIn == null) {
-        AppShell(opening.library, signInEnded = null)
+        AppShell(opening.library, signInEnded = null, kept = opening.kept)
         return
     }
     // The account in use, whose server the screens' empty states name.
@@ -80,9 +85,7 @@ internal fun Octave(opening: Opening) {
     val server = inUse?.let { shownAddress(it.server) }
     // The sign-ins held now, so the first screen is chosen from them and not from an empty list.
     val held = signIns?.signedIn?.let { it.collectAsStateWithLifecycle() }?.value.orEmpty()
-    var stage by rememberSaveable {
-        mutableStateOf(if (held.isEmpty() && !opening.keepsServer) Stage.Starting else Stage.Choosing)
-    }
+    var stage by rememberSaveable { mutableStateOf(firstStage(opening, held.isEmpty())) }
     val gate = LocalKeyGate.current
 
     // Presses wait for the next screen's opening focus.
@@ -116,12 +119,18 @@ internal fun Octave(opening: Opening) {
             },
             onAdd = { moveTo(Stage.Adding) },
         )
-        Stage.App -> AppShell(opening.library, signInEnded = { moveTo(Stage.Choosing) }, choices, server)
+        Stage.App -> AppShell(opening.library, signInEnded = { moveTo(Stage.Choosing) }, choices, server, opening.kept)
         Stage.Starting -> SignInScreen(signIn, signedIn = ::opened)
         Stage.Adding -> SignInScreen(signIn, signedIn = ::opened, again = true, onBack = { moveTo(Stage.Choosing) })
         Stage.Changing ->
             SignInScreen(signIn, signedIn = ::opened, again = true, atAddress = true, onBack = { moveTo(Stage.Choosing) })
     }
+}
+
+private fun firstStage(opening: Opening, holdsNone: Boolean): Stage {
+    if (opening.goStraight) return Stage.App
+    if (holdsNone && !opening.keepsServer) return Stage.Starting
+    return Stage.Choosing
 }
 
 // Answers whether the server has said the TV must sign in again, for a list or the page shown.

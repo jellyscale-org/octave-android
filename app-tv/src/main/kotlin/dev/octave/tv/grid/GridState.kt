@@ -1,15 +1,22 @@
 package dev.octave.tv.grid
 
 import androidx.annotation.StringRes
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Rect
 import dev.octave.tv.sample.SampleTitle
+import dev.octave.tv.settings.KeptChoices
+import dev.octave.tv.settings.KeptSettings
+import kotlinx.coroutines.flow.filter
 import java.util.Locale
 import kotlin.math.abs
 import dev.octave.design.R as SharedR
@@ -252,11 +259,32 @@ internal class GridState(
     }
 
     companion object {
-        // shortcut: the order is kept while Octave is open, as saved screen state, not on the device across a restart
-        // as the design asks; store it once a server's lists replace the sample.
+        // While Octave is open the order is kept as saved screen state; across a restart, on the device (rememberGrid).
         fun saver(collection: Collection, titles: List<SampleTitle>): Saver<GridState, List<Int>> = Saver(
             save = { grid -> listOf(grid.place, grid.sort.ordinal) },
             restore = { saved -> GridState(collection, titles, Sort.entries[saved[1]], saved[0]) },
         )
     }
+}
+
+// A collection's grid once its titles have come, and there are some: it opens in the order kept on this device, and
+// each order chosen is kept for the next time Octave opens.
+@Composable
+internal fun rememberGrid(
+    collection: Collection,
+    titles: List<SampleTitle>?,
+    kept: () -> KeptChoices,
+    store: KeptSettings,
+): GridState? {
+    val shown = titles?.takeIf { it.isNotEmpty() } ?: return null
+    val grid = rememberSaveable(shown, saver = GridState.saver(collection, shown)) {
+        GridState(collection, shown, kept().sortOf(collection))
+    }
+    // Watched, not read as the screen is drawn: an order chosen redraws only the grid.
+    LaunchedEffect(grid) {
+        snapshotFlow { grid.sort }
+            .filter { it != kept().sortOf(collection) }
+            .collect { store.keepSort(collection, it) }
+    }
+    return grid
 }

@@ -3,6 +3,7 @@ package dev.octave.tv
 import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.octave.tv.pictures.Pictures
@@ -19,8 +20,20 @@ const val TV_4K = "w960dp-h540dp-land-television-xxxhdpi-notouch-dpad"
 internal fun AndroidComposeTestRule<*, MainActivity>.openWithRemote(scenario: ActivityScenario<MainActivity>) {
     drawPicturesInStep()
     InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+    // Octave reads what the TV keeps off the main thread before its first screen. Rebuilt before that has come, the
+    // activity would open again, unwaited for; once it has, the rebuilt one opens at once on the opening kept.
+    waitUntil(OPENING_MILLIS) { opened(scenario) }
     scenario.recreate()
     waitForIdle()
+}
+
+private const val OPENING_MILLIS = 5_000L
+
+// Whether the activity has what it opens on, as read before its first screen.
+internal fun opened(scenario: ActivityScenario<MainActivity>): Boolean {
+    var opening: Opening? = null
+    scenario.onActivity { activity -> opening = ViewModelProvider(activity)[KeptOpening::class.java].opening }
+    return opening != null
 }
 
 // Pictures are decoded as they are asked for, so each frame a test reads is drawn alike, whatever the machine.

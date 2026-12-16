@@ -92,7 +92,13 @@ private sealed interface Spot {
 // One grid keeps its order, filters, card and last focus while the viewer is elsewhere.
 // `onOpen` is told the title whose page Select opens.
 internal class GridOracle(private val library: Library, private val onOpen: (String) -> Unit) {
-    private var sort = TITLE_ASCENDING
+    // The order is kept on the device, so it lasts from one run to the next. The gate starts from cleared app data, in
+    // title order.
+    private var sort: Int
+        get() = keptSorts[library] ?: TITLE_ASCENDING
+        set(order) {
+            keptSorts[library] = order
+        }
     private var place = 0
     private var spot: Spot = Spot.Card
     private var returnSpot: Spot = Spot.Card
@@ -236,5 +242,9 @@ internal class GridOracle(private val library: Library, private val onOpen: (Str
             KeyEvent.KEYCODE_BACK -> spot = Spot.SortButton
         }
         return false
+    }
+
+    private companion object {
+        val keptSorts = mutableMapOf<Library, Int>()
     }
 }

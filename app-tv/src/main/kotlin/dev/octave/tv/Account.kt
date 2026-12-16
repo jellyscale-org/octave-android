@@ -3,14 +3,19 @@ package dev.octave.tv
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.octave.contract.decodeIdentity
 import dev.octave.session.Answered
+import dev.octave.session.ServerReply
 import dev.octave.session.SignIns
+import dev.octave.session.SignedInServer
 import dev.octave.tv.signin.shownAddress
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private const val IDENTITY_PATH = "/api"
 
 // Lives as long as the app, not a screen: a sign-out the server is slow to hear still finishes after its screen goes.
 private val accountWork = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -22,6 +27,17 @@ internal class Account(private val signIns: SignIns) {
 
     // The day this sign-in was approved, which its disc takes a hue from; null while no account is in use.
     val signedInOnMillis: Long? get() = signIns.active.value?.signedInOnMillis
+
+    // The sign-in in use, which Settings' Shared screen can open straight to; null while none is.
+    val inUse: SignedInServer? get() = signIns.active.value
+
+    // The jellyscale release the server in use says it runs, for Settings' About; null with no answer. Identity is an
+    // open operation, asked through the one signed-in client all the same. Blocks: call it off the main thread.
+    fun serverRelease(): String? {
+        val reply = signIns.active.value?.get(IDENTITY_PATH) as? ServerReply.Answer ?: return null
+        if (reply.status != 200) return null
+        return runCatching { decodeIdentity(reply.body).release }.getOrNull()?.takeIf { it.isNotBlank() }
+    }
 
     // A sign-out the server is answering; the account menu keeps the viewer on its question meanwhile.
     var ending by mutableStateOf(false)

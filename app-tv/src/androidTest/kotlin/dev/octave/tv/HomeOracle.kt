@@ -117,7 +117,8 @@ internal class HomeOracle {
     // The player, open over Home from the lead's Play.
     private var player: PlayerOracle? = null
 
-    // Settings, a panel over the screen and the rail: while it is open, focus stays in it.
+    // Settings, a page over the screen beside the rail: while it is open, focus stays in it, or on the rail, Left from
+    // its sections.
     private var settings: SettingsOracle? = null
 
     // The account menu, beside the rail's account button: while it is open, focus stays in it.
@@ -129,7 +130,7 @@ internal class HomeOracle {
     )
     private val grid get() = grids[currentTab]
 
-    val onRail get() = railButton != null && settings == null && menu == null
+    val onRail get() = railButton != null && menu == null
 
     // Select would choose a time in Finish by, or open a page the gate holds no copy of: it does neither. The
     // player is opened only by the gate's scripted walks, whose band would hide by itself after five seconds while
@@ -139,6 +140,7 @@ internal class HomeOracle {
             if (player != null) return false
             if (menu != null) return true
             if (railButton != null) return true
+            settings?.let { return it.maySelect }
             page?.let { return it.maySelect }
             grid?.let { return it.maySelect }
             // Only the scripted walks press Select on the lead's Play and Details.
@@ -155,9 +157,11 @@ internal class HomeOracle {
     // Keys that move focus or change the screen, so checked taps mostly do something.
     val movingKeys: List<Int>
         get() {
-            if (settings != null) return SETTINGS_KEYS
             if (menu != null) return MENU_KEYS
             railButton?.let { return railKeys(it) }
+            settings?.let { shown ->
+                return SETTINGS_KEYS.filter { it != KeyEvent.KEYCODE_DPAD_CENTER || shown.maySelect }
+            }
             page?.let { return it.movingKeys }
             grid?.let { return it.movingKeys }
             if (onLead) return leadKeys()
@@ -184,21 +188,21 @@ internal class HomeOracle {
         if (maySelectInRows()) add(KeyEvent.KEYCODE_DPAD_CENTER)
     }
 
-    // Back on the rail on Home leaves Octave, which ends the run, unless it closes a page.
+    // Back on the rail on Home leaves Octave, which ends the run, unless it closes a page or Settings.
     private fun railKeys(button: Int) = buildList {
         if (button > 0) add(KeyEvent.KEYCODE_DPAD_UP)
         if (button < ACCOUNT) add(KeyEvent.KEYCODE_DPAD_DOWN)
         add(KeyEvent.KEYCODE_DPAD_RIGHT)
         add(KeyEvent.KEYCODE_DPAD_CENTER)
-        if (page != null || currentTab != HOME) add(KeyEvent.KEYCODE_BACK)
+        if (page != null || currentTab != HOME || settings != null) add(KeyEvent.KEYCODE_BACK)
     }
 
     val expected: Expected
         get() {
             player?.let { return it.expected }
-            settings?.let { return it.expected }
             menu?.let { return it.expected }
             railButton?.let { return Expected.RailButton(RAIL[it]) }
+            settings?.let { return it.expected }
             page?.let { return it.expected }
             // Home keeps its place while a grid is shown.
             grid?.let { return it.expected }
@@ -218,8 +222,12 @@ internal class HomeOracle {
             return
         }
         val shownSettings = settings
-        if (shownSettings != null) {
-            if (shownSettings.press(key)) closeSettings()
+        if (shownSettings != null && railButton == null) {
+            when (shownSettings.press(key)) {
+                SettingsPress.Closed -> closeSettings()
+                SettingsPress.ToRail -> railButton = ACCOUNT
+                SettingsPress.Stays -> Unit
+            }
             return
         }
         val shownMenu = menu
@@ -327,12 +335,14 @@ internal class HomeOracle {
 
     private fun backToScreen() {
         railButton = null
+        if (settings != null) return
         if (page == null) grid?.enterFromRail()
     }
 
-    // Back on the rail on Home leaves Octave, which ends the run: the gate never sends it there without a page to
-    // close.
+    // Back on the rail on Home leaves Octave, which ends the run: the gate never sends it there without Settings or a
+    // page to close.
     private fun backFromRail() {
+        if (settings != null) return closeSettings()
         if (page != null) {
             page = null
             railButton = null
@@ -343,15 +353,17 @@ internal class HomeOracle {
         railButton = HOME
     }
 
-    // Back from Settings' groups closes the panel, on the account button.
+    // Back from Settings' sections, or from the rail beside it, closes it, on the account button.
     private fun closeSettings() {
         settings = null
         railButton = ACCOUNT
     }
 
-    // The account button opens the account menu, on Settings. A screen's button closes any page and opens the screen,
-    // focus staying on the button, now current; Right then enters the screen where the viewer left it.
+    // The account button opens the account menu, on Settings, in Settings' place. A screen's button closes Settings or
+    // any page and opens the screen, focus staying on the button, now current; Right then enters the screen where the
+    // viewer left it.
     private fun select(button: Int) {
+        settings = null
         if (button == ACCOUNT) {
             railButton = null
             menu = AccountMenuOracle(
@@ -385,7 +397,7 @@ internal class HomeOracle {
             KeyEvent.KEYCODE_BACK,
         )
 
-        // Every key does something, or nothing harmless, in Settings; Back from its groups closes it.
+        // Every key does something, or nothing harmless, in Settings; Back from its sections closes it.
         private val SETTINGS_KEYS = listOf(
             KeyEvent.KEYCODE_DPAD_UP,
             KeyEvent.KEYCODE_DPAD_DOWN,

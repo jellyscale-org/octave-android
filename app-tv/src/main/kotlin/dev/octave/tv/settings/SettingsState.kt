@@ -1,7 +1,6 @@
 package dev.octave.tv.settings
 
 import android.os.Build
-import androidx.annotation.StringRes
 import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -9,54 +8,86 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.key.Key
+import dev.octave.session.SignedInServer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import dev.octave.design.R as SharedR
 
-internal enum class Setting { SkipStep, MatchFrameRate, Version, Licences }
+// The sections down the left of the page, in the design's order.
+internal enum class Section { Playback, SharedScreen, About }
 
-// From Android 12 the system's own "match content frame rate" setting decides, so Octave offers its own only before.
-private val MATCH_FRAME_RATE = Setting.MatchFrameRate.takeIf { Build.VERSION.SDK_INT < Build.VERSION_CODES.S }
+// What the right of the page shows for the open section: its choices, or About's licences, a licence's text, or the
+// credits.
+internal enum class Pane { Choices, Licences, Text, Credits }
 
-// The groups, in the design's order, with only what the TV can offer today: Subtitles and audio waits for
-// jellyscale's start languages, Home for its rows.
-internal enum class Group(@StringRes val heading: Int, val settings: List<Setting>) {
-    Playback(SharedR.string.heading_playback, listOfNotNull(Setting.SkipStep, MATCH_FRAME_RATE)),
-    About(SharedR.string.heading_about_octave, listOf(Setting.Version, Setting.Licences)),
+// One of a section's choices, at the right.
+internal sealed interface Choice {
+    val key: String
+
+    data class Step(val seconds: Int) : Choice {
+        override val key: String get() = "step-$seconds"
+    }
+
+    data object MatchFrameRate : Choice {
+        override val key = "match-frame-rate"
+    }
+
+    data object AskEachTime : Choice {
+        override val key = "ask-each-time"
+    }
+
+    data object GoStraight : Choice {
+        override val key = "go-straight"
+    }
+
+    data object Licences : Choice {
+        override val key = "licences"
+    }
+
+    data object Credits : Choice {
+        override val key = "credits"
+    }
 }
 
-// How deep the viewer is: the panel shows one level at a time.
-internal enum class Level { Groups, Settings, Choices, Licences, Text }
+// From Android 12 the system's own "match content frame rate" setting decides, so Octave offers its own only before.
+private val matchesFrameRate = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
 
-private const val KEY_STEP = "step"
+internal fun choicesOf(section: Section): List<Choice> = when (section) {
+    Section.Playback -> SKIP_STEPS.map(Choice::Step) + listOfNotNull(Choice.MatchFrameRate.takeIf { matchesFrameRate })
+    Section.SharedScreen -> listOf(Choice.AskEachTime, Choice.GoStraight)
+    Section.About -> listOf(Choice.Licences, Choice.Credits)
+}
+
 private const val KEY_TEXT = "text"
 
 private val SELECT = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
 
-// Where focus is in the Settings panel, and how the remote moves it.
-// `holdPresses` makes presses wait for the next level's focus.
+// Where focus is on the Settings page, and how the remote moves it. `inUse` is the sign-in Shared screen can open
+// straight to, where the build signs in; without one there is no Shared screen. `holdPresses` makes presses wait for a
+// new pane's focus; `onLeft` takes focus to the rail.
 internal class SettingsState(
-    private val store: PlaybackSettings,
+    private val store: KeptSettings,
     private val scope: CoroutineScope,
-    private val choices: () -> PlaybackChoices,
+    private val choices: () -> KeptChoices,
+    private val inUse: (() -> SignedInServer?)?,
     private val holdPresses: () -> Unit,
+    private val onLeft: () -> Unit,
 ) {
-    val groups: List<Group> = Group.entries
+    val sections: List<Section> = Section.entries.filter { it != Section.SharedScreen || inUse != null }
 
-    var level by mutableStateOf(Level.Groups)
+    // The open section, and whether focus is in its choices rather than on it.
+    var section by mutableStateOf(Section.Playback)
         private set
-    var group by mutableStateOf(Group.Playback)
+    var inChoices by mutableStateOf(false)
         private set
-    var setting by mutableIntStateOf(0)
+    var pane by mutableStateOf(Pane.Choices)
         private set
-    var choice by mutableIntStateOf(0)
+    var row by mutableIntStateOf(0)
         private set
     var licence by mutableIntStateOf(0)
         private set
 
-    // Counts the levels opened, the first included: each one's row takes focus once drawn, and presses wait until
-    // then.
-    var levelsOpened by mutableIntStateOf(1)
+    // Counts the panes opened, the first included: each one's row takes focus once drawn, and presses wait until then.
+    var panesOpened by mutableIntStateOf(1)
         private set
 
     // A choice that couldn't be kept, until the next one is.
@@ -71,119 +102,140 @@ internal class SettingsState(
 
     fun requester(key: String): FocusRequester = requesters.getOrPut(key) { FocusRequester() }
 
-    val focusedSetting: Setting get() = group.settings[setting]
+    // Whether Octave opens straight to the account in use.
+    val goesStraight: Boolean
+        get() {
+            val kept = choices().straightTo ?: return false
+            val signedIn = inUse?.invoke() ?: return false
+            return kept == fingerprintOf(signedIn)
+        }
 
-    // Back steps out a level, changing nothing: answers false from the groups, where the panel closes.
+    // Back steps out a pane, changing nothing, then out of the choices: answers false from the sections, where
+    // Settings closes.
     fun back(): Boolean {
-        when (level) {
-            Level.Groups -> return false
-            Level.Settings -> moveTo(Level.Groups)
-            Level.Choices -> moveTo(Level.Settings)
-            Level.Licences -> moveTo(Level.Settings)
-            Level.Text -> moveTo(Level.Licences)
+        if (!inChoices) return false
+        when (pane) {
+            Pane.Choices -> toSections()
+            Pane.Licences -> backTo(Choice.Licences)
+            Pane.Credits -> backTo(Choice.Credits)
+            Pane.Text -> openPane(Pane.Licences)
         }
         return true
     }
 
-    // A direction or Select in the panel. Left and Right do nothing; every key stays in the panel.
+    // A direction or Select on the page. Every key stays on the page, but Left from the sections, which goes to the
+    // rail.
     fun press(key: Key): Boolean {
-        val step = when (key) {
-            Key.DirectionUp -> -1
-            Key.DirectionDown -> 1
-            else -> 0
+        when (key) {
+            Key.DirectionUp -> move(-1)
+            Key.DirectionDown -> move(1)
+            Key.DirectionLeft -> left()
+            Key.DirectionRight -> if (!inChoices) enterChoices()
+            in SELECT -> select()
         }
-        if (step != 0) move(step)
-        if (key in SELECT) select()
         return true
     }
 
-    // Where focus goes once a level is drawn.
+    // Where focus goes once a pane is drawn.
     fun focusHere() {
         requester(focusedKey()).requestFocus()
     }
 
-    fun focusedKey(): String = levelKey()
-
-    private fun levelKey(): String = when (level) {
-        Level.Groups -> group.name
-        Level.Settings -> focusedSetting.name
-        Level.Choices -> "$KEY_STEP-${SKIP_STEPS[choice]}"
-        Level.Licences -> LICENCES[licence].name
-        Level.Text -> KEY_TEXT
+    fun focusedKey(): String {
+        if (!inChoices) return sectionKey(section)
+        return when (pane) {
+            Pane.Choices -> choicesOf(section)[row].key
+            Pane.Licences -> LICENCES[licence].name
+            Pane.Text, Pane.Credits -> KEY_TEXT
+        }
     }
 
-    // Up and Down by whole rows, stopping at the ends; in a licence's text, by whole lines.
+    // Up and Down by whole rows, stopping at the ends; in a text, by whole lines. On the sections, each opens as focus
+    // reaches it.
     private fun move(step: Int) {
-        if (level == Level.Text) {
+        if (inChoices && (pane == Pane.Text || pane == Pane.Credits)) {
             text.dispatchRawDelta(step * textStep)
             return
         }
-        when (level) {
-            Level.Groups -> group = groups[(groups.indexOf(group) + step).coerceIn(0, groups.lastIndex)]
-            Level.Settings -> setting = (setting + step).coerceIn(0, group.settings.lastIndex)
-            Level.Choices -> choice = (choice + step).coerceIn(0, SKIP_STEPS.lastIndex)
-            Level.Licences -> licence = (licence + step).coerceIn(0, LICENCES.lastIndex)
-            Level.Text -> Unit
+        when {
+            !inChoices -> section = sections[(sections.indexOf(section) + step).coerceIn(0, sections.lastIndex)]
+            pane == Pane.Choices -> row = (row + step).coerceIn(0, choicesOf(section).lastIndex)
+            else -> licence = (licence + step).coerceIn(0, LICENCES.lastIndex)
         }
         focusHere()
     }
 
+    private fun left() {
+        if (!inChoices) return onLeft()
+        toSections()
+    }
+
     private fun select() {
-        when (level) {
-            Level.Groups -> openGroup()
-            Level.Settings -> act(focusedSetting)
-            Level.Choices -> chooseStep()
-            Level.Licences -> openLicence()
-            Level.Text -> Unit
+        if (!inChoices) return enterChoices()
+        when (pane) {
+            Pane.Choices -> choose(choicesOf(section)[row])
+            Pane.Licences -> openPane(Pane.Text)
+            Pane.Text, Pane.Credits -> Unit
         }
     }
 
-    private fun openGroup() {
-        setting = 0
-        moveTo(Level.Settings)
+    // Into the choices, on the one in use, or the first.
+    private fun enterChoices() {
+        val shown = choicesOf(section)
+        row = shown.indexOf(choiceInUse()).coerceAtLeast(0)
+        inChoices = true
+        focusHere()
     }
 
-    private fun act(chosen: Setting) {
-        when (chosen) {
-            Setting.MatchFrameRate -> save { toggleMatchFrameRate() }
-            Setting.SkipStep -> {
-                choice = SKIP_STEPS.indexOf(choices().skipStep).coerceAtLeast(0)
-                moveTo(Level.Choices)
+    private fun choiceInUse(): Choice? = when (section) {
+        Section.Playback -> Choice.Step(choices().skipStep)
+        Section.SharedScreen -> if (goesStraight) Choice.GoStraight else Choice.AskEachTime
+        Section.About -> null
+    }
+
+    // A choice applies at once, and focus stays on it.
+    private fun choose(choice: Choice) {
+        when (choice) {
+            is Choice.Step -> save { chooseSkipStep(choice.seconds) }
+            Choice.MatchFrameRate -> save { toggleMatchFrameRate() }
+            Choice.AskEachTime -> save { openStraightTo(null) }
+            Choice.GoStraight -> {
+                val signedIn = inUse?.invoke() ?: return
+                save { openStraightTo(fingerprintOf(signedIn)) }
             }
-            Setting.Version -> Unit
-            Setting.Licences -> {
+            Choice.Licences -> {
                 licence = 0
-                moveTo(Level.Licences)
+                openPane(Pane.Licences)
             }
+            Choice.Credits -> openPane(Pane.Credits)
         }
     }
 
-    // A licence's text starts at its top.
-    private fun openLicence() {
-        text.dispatchRawDelta(-text.value.toFloat())
-        moveTo(Level.Text)
+    // Back to the section's choices, on the row that opened the pane.
+    private fun backTo(choice: Choice) {
+        row = choicesOf(section).indexOf(choice)
+        openPane(Pane.Choices)
     }
 
-    private fun chooseStep() {
-        val seconds = SKIP_STEPS[choice]
-        save { chooseSkipStep(seconds) }
-        moveTo(Level.Settings)
+    // The sections, with the open one's own choices beside them.
+    private fun toSections() {
+        inChoices = false
+        if (pane == Pane.Choices) return focusHere()
+        openPane(Pane.Choices)
     }
 
-    // A choice shows once it is kept; one that isn't leaves the old value, with the reason under the list.
-    private fun save(change: suspend PlaybackSettings.() -> Boolean) {
+    // A choice shows once it is kept; one that isn't leaves the old value, with the reason under the choices.
+    private fun save(change: suspend KeptSettings.() -> Boolean) {
         scope.launch { saveFailed = !store.change() }
     }
 
-    // Each level is drawn afresh: presses wait until its row has focus.
-    private fun moveTo(next: Level) {
-        level = next
-        refocus()
-    }
-
-    // What is drawn next takes focus, and presses wait for it.
-    private fun refocus() {
-        levelsOpened++
+    // A text starts at its top. The pane is drawn afresh: presses wait until its row has focus.
+    private fun openPane(next: Pane) {
+        if (next == Pane.Text || next == Pane.Credits) text.dispatchRawDelta(-text.value.toFloat())
+        pane = next
+        panesOpened++
         holdPresses()
     }
 }
+
+internal fun sectionKey(section: Section): String = "section-${section.name}"

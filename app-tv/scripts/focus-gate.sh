@@ -84,7 +84,7 @@ for shot in "${shots[@]}"; do
   rm -f "$local_shots/$shot"
   "$adb" -s "$serial" shell run-as "$app" rm -f "files/$shot" </dev/null
 done
-# The gate's Settings oracle starts at the playback settings' defaults, which the device keeps from run to run.
+# The gate's oracles start at the defaults of what the TV keeps, which the device keeps from run to run.
 # Installing stopped the app, so nothing holds the file open.
 "$adb" -s "$serial" shell run-as "$app" rm -f files/datastore/playback.preferences_pb </dev/null
 # The sign-in walk starts on the address step, so no server is kept from an earlier sign-in, and no sign-in the app

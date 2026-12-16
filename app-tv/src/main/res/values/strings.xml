@@ -5,6 +5,21 @@
     <!-- Settings, Playback: the switch that lets the TV change its display mode for a film, offered before Android 12. -->
     <string name="settings_match_frame_rate">Match frame rate</string>
     <string name="settings_match_frame_rate_help">Switches the TV to the frame rate of what you play, for smoother motion. The screen may go dark, and playback starts a few seconds later. When off, the TV’s own settings decide.</string>
+    <!-- The Settings page's sections, and the values beneath them. ICU patterns, filled by sharedWords. -->
+    <string name="settings_shared_screen">Shared screen</string>
+    <string name="settings_about">About</string>
+    <string name="settings_skip_by">{count, plural, one {Skip by # second} other {Skip by # seconds}}</string>
+    <string name="settings_octave_version">Octave {version}</string>
+    <!-- Settings, Shared screen: whether Octave opens on Choose an account or straight to the account in use. -->
+    <string name="settings_when_octave_opens">When Octave opens</string>
+    <string name="settings_go_straight_this_account">Go straight to this account</string>
+    <string name="settings_shared_screen_help">Ask each time keeps each account’s history hidden until someone chooses. Going straight shows this account’s history at once, to anyone looking.</string>
+    <!-- Settings, About: the versions, as text, and who to give them to. "jellyscale" is the server's name. -->
+    <string name="about_octave">Octave</string>
+    <string name="about_server">Server</string>
+    <string name="about_contract">Contract</string>
+    <string name="about_server_release">jellyscale {release}</string>
+    <string name="about_help">For help, give these details to whoever runs your server.</string>
     <!-- The full words screen readers say for an episode and the time left. -->
     <string name="a11y_season_episode">season %1$d, episode %2$d</string>
     <plurals name="a11y_hours">

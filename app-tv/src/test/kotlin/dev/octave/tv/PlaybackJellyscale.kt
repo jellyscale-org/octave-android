@@ -77,6 +77,9 @@ internal class PlaybackJellyscale : Dispatcher() {
     // Whether identity lists audioTrackId under startPlayback, so Play takes an exact audio track.
     @Volatile var takesAudioPick = false
 
+    // Whether identity answers, as it does when the server takes either pick.
+    @Volatile var servesIdentity = false
+
     // Whether identity lists subtitleTrackId under startPlayback, so Play takes an exact subtitle track.
     @Volatile var takesSubtitlePick = false
 
@@ -129,7 +132,7 @@ internal class PlaybackJellyscale : Dispatcher() {
         val isTitle = asked.method == "GET" && path.startsWith("/api/v1/titles/")
         titleAnswer?.takeIf { isTitle }?.invoke(path)?.let { return it }
         return when {
-            asked.method == "GET" && path == "/api" && (takesAudioPick || takesSubtitlePick) -> answer(200, identity())
+            asked.method == "GET" && path == "/api" && (takesAudioPick || takesSubtitlePick || servesIdentity) -> answer(200, identity())
             asked.method == "GET" && path.endsWith("/subtitles/selected.vtt") -> {
                 subtitleTextWaitsFor?.await(10, TimeUnit.SECONDS)
                 subtitleText?.invoke(asked) ?: MockResponse.Builder().code(200).body(ONE_CUE).build()
