@@ -6,12 +6,14 @@ internal class FilmModel(
     val title: String,
     // Each version's name, the one in use first; with fewer than two there is no More.
     val versions: List<String> = emptyList(),
+    // The page has more to say under its buttons: its description cut at rest, or its cast or details.
+    val hasAbout: Boolean = false,
 )
 
 private enum class FilmSpot { Play, More, About }
 
-// A film's page: Play, then More where the film has two versions or more; Down from them shows the description,
-// which takes focus, and Up returns to Play. More's menu holds Version, a step deeper the versions: choosing one
+// A film's page: Play, then More where the film has two versions or more; where the page has more to say, Down from
+// them shows the description, which takes focus, and Up returns to Play. More's menu holds Version, a step deeper the versions: choosing one
 // closes the menu on More; Back steps out a level at a time. Back elsewhere closes the page. Play plays the film;
 // leaving the player returns to Play.
 internal class FilmOracle(private val film: FilmModel) : PageOracle {
@@ -62,7 +64,7 @@ internal class FilmOracle(private val film: FilmModel) : PageOracle {
     private fun pressOnPlay(key: Int) {
         when (key) {
             KeyEvent.KEYCODE_DPAD_RIGHT -> if (more.shows) spot = FilmSpot.More
-            KeyEvent.KEYCODE_DPAD_DOWN -> spot = FilmSpot.About
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (film.hasAbout) spot = FilmSpot.About
             KeyEvent.KEYCODE_DPAD_CENTER -> player = PlayerOracle(film.title)
         }
     }
@@ -70,7 +72,7 @@ internal class FilmOracle(private val film: FilmModel) : PageOracle {
     private fun pressOnMore(key: Int) {
         when (key) {
             KeyEvent.KEYCODE_DPAD_LEFT -> spot = FilmSpot.Play
-            KeyEvent.KEYCODE_DPAD_DOWN -> spot = FilmSpot.About
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (film.hasAbout) spot = FilmSpot.About
             KeyEvent.KEYCODE_DPAD_CENTER -> more.openMenu()
         }
     }

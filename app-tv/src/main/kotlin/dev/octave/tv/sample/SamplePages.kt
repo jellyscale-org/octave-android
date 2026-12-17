@@ -2,15 +2,26 @@ package dev.octave.tv.sample
 
 // What a film's or show's page shows beyond its card, whether a server's title or the debug build's invented sample.
 
-// A person in a film's cast or crew, once, with every role. `photo` names a headshot in `sample-art`.
-data class SamplePerson(val name: String, val roles: List<String>, val photo: String? = null)
+// A person in a film's cast or crew, once: whether they directed it, and their other roles, such as a character's
+// name. The server names people alone; `photo`, a headshot in `sample-art`, and `roles` are the debug build's.
+data class SamplePerson(
+    val name: String,
+    val roles: List<String> = emptyList(),
+    val photo: String? = null,
+    val directs: Boolean = false,
+)
 
-// What jellyscale doesn't serve yet: Sample features, which only a debug build holds (`SampleFeatures`).
-data class SampleFilmExtras(
-    // In lower case, "drama", "adventure"; the page capitalizes each.
-    val genres: List<String>,
-    val ageRating: String?,
-    val people: List<SamplePerson>,
+// The facts a server takes from TMDB, each plain text and only where it has one; the description is the page's note.
+// `from` is the address they come from, which the page names under them.
+data class SampleFacts(
+    val from: String,
+    val genres: List<String> = emptyList(),
+    // From 0 to 10.
+    val rating: Double? = null,
+    val director: String? = null,
+    val studio: String? = null,
+    // The director first, where named, then the cast.
+    val people: List<SamplePerson> = emptyList(),
 )
 
 // The pictures a playback can take: the original's, then each lighter one the server offers, heaviest first. A
@@ -40,7 +51,8 @@ data class SampleFilmPage(
     // Each version, the one that plays first first. A film with one version may list none.
     val versions: List<SampleVersion> = emptyList(),
     val originalTitle: String? = null,
-    val extras: SampleFilmExtras? = null,
+    // None where the server gives no facts from TMDB.
+    val facts: SampleFacts? = null,
     // False while the server says the film can't play yet.
     val playable: Boolean = true,
     val qualities: SampleQualities? = null,
@@ -52,7 +64,7 @@ data class SampleEpisodeFacts(
     val title: String?,
     val minutes: Int?,
     val note: String? = null,
-    // The still's name in the app's `sample-art` assets.
+    // The still's path on the server, or its name in the debug build's `sample-art` assets.
     val still: String? = null,
     val watched: Boolean = false,
     val place: SampleProgress? = null,
@@ -83,6 +95,8 @@ data class SampleShowPage(
     val qualities: SampleQualities? = null,
     // The versions of the episode Play plays; with two or more, More offers them.
     val versions: List<SampleVersion> = emptyList(),
+    // Where the episodes' stills and descriptions come from; none where the server gives neither.
+    val facts: SampleFacts? = null,
 )
 
 // Where an episode is: its season's place in the show's list and its own in the season's.

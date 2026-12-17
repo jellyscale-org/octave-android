@@ -4,9 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
-import dev.octave.tv.R
 import dev.octave.tv.home.runningTime
 import dev.octave.tv.rememberOpenGate
 import dev.octave.tv.sharedWords
@@ -21,8 +19,9 @@ internal fun FilmPage(state: FilmPageState, rail: @Composable () -> Unit) {
     val about = state.aboutShown
     val film = state.page.film
     TitleBackdrop(film.title, state.page.art, state.scroll, about) {
-        PageHeading(film.title, filmFacts(state), about)
-        if (!about) RestingDescription(state.page.note)
+        val facts = state.page.facts
+        PageHeading(film.title, filmFacts(state), about, facts?.rating, facts?.genres.orEmpty())
+        if (!about) RestingDescription(state.page.note) { state.descriptionCut = it }
         PageButtons(about, hasDescriptionAbove = state.page.note != null) {
             FilmPlayButton(state)
             if (state.hasMore) MoreButton(state.more, state.moreButton) { state.focused(FilmSpot.More) }
@@ -31,7 +30,7 @@ internal fun FilmPage(state: FilmPageState, rail: @Composable () -> Unit) {
             val offset = aboutStopOffset()
             AboutSection(
                 film.title,
-                filmAbout(state),
+                PageAbout(state.page.note, state.page.facts),
                 state.about,
                 onFocused = { state.focused(FilmSpot.About) },
                 onStops = { stops -> state.aboutStops = stops.map { it + offset } },
@@ -85,35 +84,15 @@ internal fun playWords(minutesLeft: Int?, minutes: Int?, now: Long, spoken: Bool
     return playLine(minutesLeft, minutes, now)
 }
 
-// "Film · Drama · 2022 · 1 h 43 min": the kind, the first genre, the year and the running time, each where reported.
+// "Film · 2022 · 1 h 43 min": the kind, the year and the running time, each where reported. The genres are the chips
+// under it.
 @Composable
 private fun filmFacts(state: FilmPageState): String {
     val film = state.page.film
     val facts = listOfNotNull(
         sharedWords(SharedR.string.kind_film),
-        state.page.extras?.genres?.firstOrNull()?.let { capitalized(it) },
         film.year?.toString(),
         film.minutes?.let { runningTime(it) },
     )
     return facts.reduce { first, rest -> factPair(first, rest) }
-}
-
-// Under the buttons: the whole description, then Released, Running time and Genre where the server reports them,
-// then the cast.
-@Composable
-private fun filmAbout(state: FilmPageState): PageAbout {
-    val film = state.page.film
-    val genres = state.page.extras?.genres.orEmpty().map { capitalized(it) }.joinToString(", ")
-    val facts = listOfNotNull(
-        film.year?.let { Fact(stringResource(R.string.fact_released), it.toString()) },
-        film.minutes?.let { Fact(stringResource(R.string.fact_running_time), runningTime(it)) },
-        genres.takeIf { it.isNotEmpty() }?.let { Fact(stringResource(SharedR.string.details_genre), it) },
-    )
-    return PageAbout(state.page.note, facts, state.page.extras?.people.orEmpty())
-}
-
-@Composable
-private fun capitalized(words: String): String {
-    val locale = LocalConfiguration.current.locales[0]
-    return words.replaceFirstChar { it.titlecase(locale) }
 }

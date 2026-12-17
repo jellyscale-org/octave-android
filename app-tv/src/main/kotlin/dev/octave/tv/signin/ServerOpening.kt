@@ -38,7 +38,8 @@ internal suspend fun serverOpening(
     plays: (SignIns) -> Plays = { Plays.FromServer(it) },
 ): Opening {
     val signIns = heldSignIns(context)
-    val library = CatalogLibrary(Catalog(SignedInCall(signIns)), plays(signIns), ServerPictures(signIns))
+    val address = { signIns.active.value?.let { shownAddress(it.server) } }
+    val library = CatalogLibrary(Catalog(SignedInCall(signIns)), plays(signIns), address, ServerPictures(signIns))
     val signIn = guard(ApprovalSignIn(Build.MODEL, signIns))
     val account = Account(signIns)
     return Opening(library, signIn, signIns, account, keepsServer = keepsAServer(context))

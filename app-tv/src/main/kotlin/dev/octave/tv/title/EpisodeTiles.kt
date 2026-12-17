@@ -1,16 +1,19 @@
 package dev.octave.tv.title
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -19,16 +22,28 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import dev.octave.tv.CONTENT_START
+import dev.octave.tv.R
+import dev.octave.tv.startRoom
+import dev.octave.tv.home.PICTURE_TAG
 import dev.octave.tv.home.runningTime
+import dev.octave.tv.pictures.DrawnPicture
+import dev.octave.tv.pictures.PictureState
+import dev.octave.tv.pictures.rememberPictureState
 import dev.octave.tv.sample.EpisodeAt
 import dev.octave.tv.sample.SampleEpisodeFacts
 import dev.octave.tv.sharedWords
@@ -37,6 +52,7 @@ import dev.octave.tv.ui.theme.BUTTON_LIFT
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
+import dev.octave.tv.ui.theme.PICTURE_LIFT
 import dev.octave.tv.ui.theme.cornerShape
 import dev.octave.tv.ui.theme.focusLift
 import dev.octave.tv.ui.theme.focusRing
@@ -45,7 +61,7 @@ import dev.octave.tv.ui.theme.tvDp
 import dev.octave.design.R as SharedR
 import dev.octave.design.OctaveTokensTvDark as Tokens
 
-// An episode as a text tile, in canvas pixels at the default text size: the server gives episodes no picture.
+// An episode as a text tile, in canvas pixels at the default text size, in a season whose episodes have no stills.
 private const val TILE_WIDTH = 400
 private const val TILE_HEIGHT = 152
 private const val TILE_CORNER = 12
@@ -55,13 +71,28 @@ private const val EDGE = 2
 private const val NOT_READY_EDGE = 0.28f
 private const val RING_REACH = 8
 
-// The open season's episodes in a row of tiles from x 120, `gutter` apart, cut at the screen's right edge. Focus
-// scrolls the row only as far as it must for the focused tile and its lifted ring to be whole inside the safe area.
+// An episode as a still card, in canvas pixels, in a season where any episode has a still: the 16:9 still, lifting as
+// a picture does, then its words `l` under it.
+private const val STILL_WIDTH = 480
+private const val STILL_HEIGHT = 270
+private const val STILL_CORNER = 12
+private const val NOTE_LINES = 2
+private const val FALLBACK_FILL = 0.08f
+private const val FALLBACK_EDGE = 0.14f
+private const val FALLBACK_LINE = 1
+private const val FALLBACK_PADDING = 24
+
+// The open season's episodes in a row from x 120, `gutter` apart, cut at the screen's right edge: still cards where any
+// episode in the season has a still, so the season keeps one shape, else text tiles. Focus scrolls the row only as far
+// as it must for the focused episode and its lifted ring to be whole inside the safe area.
 @Composable
 internal fun EpisodeTiles(state: ShowPageState, modifier: Modifier) {
     val season = state.season
-    // The safe area's side, and the lift past a tile's edge; the ring's own reach is the spec's.
-    val room = (Tokens.sysSpaceInsetX + liftedRingReach(TILE_WIDTH, BUTTON_LIFT)).tvDp
+    val episodes = state.page.seasons[season].episodes
+    val stills = episodes.any { it.still != null }
+    // The safe area's side, and the lift past an episode's edge; the ring's own reach is the spec's.
+    val reach = if (stills) liftedRingReach(STILL_WIDTH, PICTURE_LIFT) else liftedRingReach(TILE_WIDTH, BUTTON_LIFT)
+    val room = (Tokens.sysSpaceInsetX + reach).tvDp
     val ringRoom = rememberRingInView(room)
     key(season) {
         CompositionLocalProvider(LocalBringIntoViewSpec provides ringRoom) {
@@ -69,12 +100,14 @@ internal fun EpisodeTiles(state: ShowPageState, modifier: Modifier) {
                 modifier
                     .fillMaxWidth()
                     .horizontalScroll(state.row(season))
-                    // The last tile scrolls in as far as the first stands, its lifted ring inside the safe area.
-                    .padding(start = CONTENT_START.tvDp, end = room + RING_REACH.tvDp),
+                    // The first episode stands as far in as its lifted ring needs to stay inside the safe area, and
+                    // the last scrolls in as far as the first stands.
+                    .padding(start = (CONTENT_START + startRoom(reach)).tvDp, end = room + RING_REACH.tvDp),
                 horizontalArrangement = Arrangement.spacedBy(Tokens.sysSpaceGutter.tvDp),
             ) {
-                state.page.seasons[season].episodes.forEachIndexed { index, facts ->
-                    EpisodeTile(state, EpisodeAt(season, index), facts)
+                episodes.forEachIndexed { index, facts ->
+                    val at = EpisodeAt(season, index)
+                    if (stills) StillCard(state, at, facts) else EpisodeTile(state, at, facts)
                 }
             }
         }
@@ -147,4 +180,77 @@ private fun tileFoot(facts: SampleEpisodeFacts): String? {
 private fun tileTitle(facts: SampleEpisodeFacts): String {
     val name = facts.title ?: return episodeTitle(facts)
     return factPair(facts.number.toString(), name)
+}
+
+// The episode's still, then its number and name, two lines at most, its running time and its description, two lines at
+// most, each where reported. The still lifts 1.08 with the ring, as a picture does; the words stay. Select plays it; one
+// not ready yet reads so and doesn't play.
+@Composable
+private fun StillCard(state: ShowPageState, at: EpisodeAt, facts: SampleEpisodeFacts) {
+    var focused by remember { mutableStateOf(false) }
+    val title = tileTitle(facts)
+    val length = tileFoot(facts)
+    val named = sharedWords(SharedR.string.format_episode_untitled, "episode" to facts.number.toString())
+    val about = listOfNotNull(facts.title, length).joinToString(", ")
+    val spoken = if (about.isEmpty()) named else stringResource(R.string.a11y_episode_card, named, about)
+    Column(
+        Modifier
+            .drawnOnlyWhole()
+            .width(STILL_WIDTH.tvDp)
+            .focusRequester(state.episode(at))
+            .onFocusChanged {
+                focused = it.isFocused
+                if (it.isFocused) state.focused(ShowSpot.Episode(at))
+            }
+            .semantics { contentDescription = spoken }
+            .clickable(interactionSource = null, indication = null, role = Role.Button) { state.playEpisode(at) },
+    ) {
+        Still(
+            facts,
+            Modifier
+                .focusLift(focused, PICTURE_LIFT)
+                .focusRing(focused, OctaveColors.focusRing, corner = STILL_CORNER.tvDp),
+        )
+        val wordsColor = if (facts.ready) OctaveColors.textPrimary else OctaveColors.textSecondary
+        Column(Modifier.padding(top = Tokens.sysSpaceL.tvDp)) {
+            OctaveText(title, OctaveType.body.copy(fontWeight = FontWeight.SemiBold), color = wordsColor, maxLines = TITLE_LINES)
+            length?.let { OctaveText(it, OctaveType.meta, color = OctaveColors.textSecondary) }
+            facts.note?.let { OctaveText(it, OctaveType.meta, color = OctaveColors.textSecondary, maxLines = NOTE_LINES) }
+        }
+    }
+}
+
+// The still, or where the episode has none or it can't be shown, a quiet tile in its place that names the episode:
+// never a broken picture.
+@Composable
+private fun Still(facts: SampleEpisodeFacts, modifier: Modifier) {
+    val (width, height) = with(LocalDensity.current) { STILL_WIDTH.tvDp.roundToPx() to STILL_HEIGHT.tvDp.roundToPx() }
+    val state = rememberPictureState(facts.still?.let { DrawnPicture(it, width, height) })
+    val shape = cornerShape(STILL_CORNER.tvDp)
+    val slot = modifier
+        .size(STILL_WIDTH.tvDp, STILL_HEIGHT.tvDp)
+        .clip(shape)
+        .semantics { testTag = PICTURE_TAG }
+    when (state) {
+        is PictureState.Shown -> Image(state.picture, null, slot, contentScale = ContentScale.Crop)
+        PictureState.Loading -> Box(slot.background(OctaveColors.placeholder))
+        PictureState.Missing -> StillInPlace(facts, slot.border(FALLBACK_LINE.tvDp, OctaveColors.textPrimary.copy(alpha = FALLBACK_EDGE), shape))
+    }
+}
+
+// "Episode 4" in quiet words at the foot of a tile tinted by the page's own ground.
+@Composable
+private fun StillInPlace(facts: SampleEpisodeFacts, modifier: Modifier) {
+    Box(
+        modifier
+            .background(OctaveColors.textPrimary.copy(alpha = FALLBACK_FILL))
+            .padding(FALLBACK_PADDING.tvDp),
+        contentAlignment = Alignment.BottomStart,
+    ) {
+        OctaveText(
+            sharedWords(SharedR.string.format_episode_untitled, "episode" to facts.number.toString()),
+            OctaveType.meta,
+            color = OctaveColors.textSecondary,
+        )
+    }
 }

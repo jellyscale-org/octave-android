@@ -32,8 +32,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 // A film's page with the remote, on the evening the Finish by tests are set in: 21:40. Nine Winters North has two
-// versions, and its genres and people in the debug build's Sample features. The first release shows no place, so
-// the page offers Play, never Resume.
+// versions, and the facts a server takes from TMDB: its genres, rating, director, studio and people. The first release
+// shows no place, so the page offers Play, never Resume.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P)
@@ -64,14 +64,17 @@ class FilmPageTest {
     }
 
     // The page opens on Play, which says how long the film runs and when it ends; the fact line names the kind, the
-    // genre, the year and the running time. No watched control, no track choice, no Resume.
+    // year and the running time, with TMDB's rating beside it and the genres under it. No watched control, no track
+    // choice, no Resume.
     @Test
     fun aFilmOpensOnPlayWithItsRunningTimeAndWhenItEnds() {
         compose.openNineWintersNorth()
 
         assertEquals(PLAY, compose.focusedName())
         compose.onNode(hasText("2 h 28 min, ends at 00:08")).assertIsDisplayed()
-        compose.onNode(hasText("Film · Drama · 2021 · 2 h 28 min")).assertIsDisplayed()
+        compose.onNode(hasText("Film · 2021 · 2 h 28 min")).assertIsDisplayed()
+        compose.onNode(hasContentDescription("TMDB rating 7.6 out of 10")).assertIsDisplayed()
+        listOf("Drama", "Adventure").forEach { compose.onNode(hasText(it)).assertIsDisplayed() }
         compose.assertRingAroundControl(lift = BUTTON_LIFT)
         listOf("Resume", "Audio", "Subtitles", "Quality", "Cast").forEach { compose.onNode(hasText(it)).assertDoesNotExist() }
         compose.onNode(hasContentDescription("Watched")).assertDoesNotExist()
@@ -98,10 +101,10 @@ class FilmPageTest {
         assertEquals(0L, players.last().position)
     }
 
-    // Down from the buttons shows the description whole under them, once, with the facts and the cast; the
-    // description takes focus. Up returns to Play and the page as it was.
+    // Down from the buttons shows the description whole under them, once, then Cast & Crew, the Details strip and
+    // where the facts come from; the description takes focus. Up returns to Play and the page as it was.
     @Test
-    fun downShowsTheDescriptionFactsAndCastAndUpReturnsToPlay() {
+    fun downShowsTheDescriptionCastAndDetailsAndUpReturnsToPlay() {
         compose.openNineWintersNorth()
 
         compose.press(KEYCODE_DPAD_DOWN)
@@ -109,27 +112,32 @@ class FilmPageTest {
         assertEquals(DESCRIPTION, compose.focusedName())
         compose.assertRingAroundControl()
         compose.onAllNodes(hasText(DESCRIPTION_START, substring = true)).assertCountEquals(1)
-        listOf("Released", "Running time", "Drama, Adventure").forEach { compose.onNode(hasText(it)).assertIsDisplayed() }
-        listOf("Cast", "Ingrid Hale", "Maren Voss").forEach { compose.onNode(hasText(it)).assertExists() }
+        listOf("Cast & Crew", "Petra Lind", "Ingrid Hale", "Maren Voss", "DIRECTED BY", "STUDIO", "Northlight Pictures")
+            .forEach { assertTrue(it, compose.hasWords(it)) }
+        compose.onNode(hasText(SOURCES)).assertExists()
         compose.press(KEYCODE_DPAD_UP)
         assertEquals(PLAY, compose.focusedName())
-        compose.onNode(hasText("Released")).assertDoesNotExist()
+        compose.onNode(hasText("Cast & Crew")).assertDoesNotExist()
         compose.onAllNodes(hasText(DESCRIPTION_START, substring = true)).assertCountEquals(1)
     }
 
-    // Down moves the page on through the facts and the cast, which the long description leaves below the screen;
-    // nothing there takes focus. Up returns to Play.
+    // Down moves the page on through Cast & Crew and the Details strip, which the long description leaves below the
+    // screen; nothing there takes focus. Up returns to Play.
     @Test
     fun downFromTheDescriptionMovesThePageOnAndKeepsFocus() {
         compose.openNineWintersNorth()
         compose.press(KEYCODE_DPAD_DOWN)
-        val factsBefore = top("Released")
+        val castBefore = top("Cast & Crew")
 
         compose.press(KEYCODE_DPAD_DOWN)
 
         assertEquals(DESCRIPTION, compose.focusedName())
-        assertTrue("the page moved on: ${top("Released")} from $factsBefore", top("Released") < factsBefore)
+        assertTrue("the page moved on: ${top("Cast & Crew")} from $castBefore", top("Cast & Crew") < castBefore)
         compose.onNode(hasText("Ingrid Hale")).assertIsDisplayed()
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertEquals(DESCRIPTION, compose.focusedName())
+        compose.onNode(hasText(SOURCES)).assertIsDisplayed()
         compose.press(KEYCODE_DPAD_UP)
         assertEquals(PLAY, compose.focusedName())
         compose.onNode(hasText("Ingrid Hale")).assertDoesNotExist()
@@ -229,15 +237,12 @@ class FilmPageTest {
     }
 
     // With only a poster, the poster stands whole against the trailing safe edge, and no word or control reaches
-    // its place, whatever has focus.
+    // its place.
     @Test
     fun withOnlyAPosterNothingCoversItsPlace() {
         compose.openFilmCalled("Paper Lanterns")
         assertTrue(compose.focusedName(), compose.focusedName().startsWith("Play, "))
 
-        assertNothingIn(POSTER_PLACE)
-        compose.press(KEYCODE_DPAD_DOWN)
-        compose.assertFocusedInsideTheSafeArea("the description")
         assertNothingIn(POSTER_PLACE)
     }
 
@@ -271,16 +276,18 @@ class FilmPageTest {
         compose.assertFocusedInsideTheSafeAreaAt4k(DESCRIPTION)
     }
 
-    // A film whose server names no cast shows the description and its facts, and no Cast.
+    // A film with no facts from TMDB, whose description shows whole at rest, has nothing below its buttons: no rating,
+    // genres, cast or source, and Down stays on Play.
     @Test
-    fun aFilmWithNoCastShowsNoCast() {
+    fun aFilmWithNothingBelowStaysOnPlay() {
         compose.openFilmCalled("Midnight Laundromat")
 
         compose.press(KEYCODE_DPAD_DOWN)
 
-        assertEquals("Midnight Laundromat: description", compose.focusedName())
-        compose.onNode(hasText("Released")).assertIsDisplayed()
-        compose.onNode(hasText("Cast")).assertDoesNotExist()
+        assertTrue(compose.focusedName(), compose.focusedName().startsWith("Play, 1 hour 34 minutes"))
+        compose.onNode(hasText("Film · 2021 · 1 h 34 min")).assertIsDisplayed()
+        listOf("Cast", "Cast & Crew", "DIRECTED BY").forEach { compose.onNode(hasText(it)).assertDoesNotExist() }
+        compose.onNode(hasText("TMDB", substring = true)).assertDoesNotExist()
     }
 
     // A film with one version has no More: Right from Play stays on Play.
@@ -315,6 +322,7 @@ class FilmPageTest {
         const val DESCRIPTION = "Nine Winters North: description"
         const val DESCRIPTION_START = "A surveyor sent to map"
         const val FOUR_K = "4K HDR, 2160p · HDR10 · 62 GB"
+        const val SOURCES = "Facts and pictures come from media.example.com, which may take them from TMDB."
         const val MINUTE = 60_000L
         val POSTER_PLACE = Rect(1255f, 54f, 1824f, 908f)
     }

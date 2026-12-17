@@ -42,10 +42,12 @@ private const val MINUTE_MS = 60_000
 
 // The server's titles, through the Catalog library and so through the one client the app shell gives it, and their
 // pictures from `posters`. Only what the server reports is shown: it serves no notes, watched state or running times in
-// its lists.
+// its lists. `address` is the signed-in server's, as a viewer reads it, which a page names under the facts it takes
+// from TMDB; without one the page shows none of them.
 internal class CatalogLibrary(
     private val catalog: Catalog,
     override val plays: Plays = Plays.Nothing,
+    private val address: () -> String? = { null },
     private val posters: PictureSource = NoPictures,
 ) : Library {
     override val atHand = false
@@ -72,7 +74,7 @@ internal class CatalogLibrary(
 
     override fun title(id: String): Loaded<TitleData> = catalog.getTitle(id).loaded { details ->
         when (details) {
-            is TitleDetails.Film -> TitleData.Film(filmPage(details.details))
+            is TitleDetails.Film -> TitleData.Film(filmPage(details.details, address()))
             is TitleDetails.Show -> TitleData.Show(showPage(details.details))
             // Lists open films and shows only.
             is TitleDetails.Season, is TitleDetails.Episode -> return Loaded.Problem(GENERAL_REASON, Action.RETRY)
@@ -134,8 +136,9 @@ internal fun readyVersionIds(details: TitleDetails): List<String> = when (detail
 private fun List<Version>.readyIds(): List<String> =
     filter { it.state == "ready" && it.picture != null }.map { it.id }
 
-// The first version that can play gives the running time and the tracks; every version ready to play is offered.
-private fun filmPage(details: FilmDetails): SampleFilmPage {
+// The first version that can play gives the running time and the tracks; every version ready to play is offered. The
+// description and the other facts from TMDB show with the address they come from.
+private fun filmPage(details: FilmDetails, from: String?): SampleFilmPage {
     val version = details.versions.firstOrNull { it.state == "ready" } ?: details.versions.firstOrNull()
     val minutes = version?.lengthMs?.let { (it + MINUTE_MS / 2) / MINUTE_MS }
     val film = SampleTitle.Film(details.name, details.year, minutes, poster = details.poster, id = details.id)
@@ -143,10 +146,11 @@ private fun filmPage(details: FilmDetails): SampleFilmPage {
     val versions = details.versions.filter { it.state == "ready" }.mapNotNull(::versionOf)
     return SampleFilmPage(
         film,
-        note = null,
+        note = filmDescription(details, from),
         art = art,
         tracks = version?.let(::tracksOf),
         versions = versions,
+        facts = filmFacts(details, from),
         playable = details.ready,
     )
 }

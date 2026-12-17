@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.style.TextOverflow
@@ -232,11 +233,13 @@ fun OctaveText(
     modifier: Modifier = Modifier,
     color: Color = OctaveColors.textPrimary,
     maxLines: Int = Int.MAX_VALUE,
+    onTextLayout: (TextLayoutResult) -> Unit = {},
 ) {
     BasicText(
         text = text,
         modifier = modifier.wordsMark(color),
         style = style.copy(color = color),
+        onTextLayout = onTextLayout,
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
     )

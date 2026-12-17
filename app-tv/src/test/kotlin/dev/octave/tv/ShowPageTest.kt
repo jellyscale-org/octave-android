@@ -1,5 +1,7 @@
 package dev.octave.tv
 
+import android.app.Application
+import android.content.res.AssetManager
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
@@ -13,6 +15,11 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import dev.octave.tv.library.Library
+import dev.octave.tv.library.SampleLibrary
+import dev.octave.tv.pictures.AssetPictures
+import dev.octave.tv.pictures.Fetched
+import dev.octave.tv.pictures.PictureSource
 import dev.octave.tv.player.Players
 import dev.octave.tv.ui.theme.BUTTON_LIFT
 import kotlinx.coroutines.Dispatchers
@@ -195,8 +202,8 @@ class ShowPageTest {
         }
     }
 
-    // Down goes from Play to the tabs, to the episodes, to the description, facts and cast; Up comes back the same
-    // way, and from the description straight to Play.
+    // Down goes from Play to the tabs, to the episodes, to the description, cast and details; Up comes back the same
+    // way, from the description to the episode it was left from.
     @Test
     fun downRunsFromPlayThroughTheSeasonsAndEpisodesToTheDescription() {
         compose.openSaltmarshRadio()
@@ -207,20 +214,47 @@ class ShowPageTest {
         assertEquals(FIRST_EPISODE, compose.focusedName())
         compose.assertRingAroundControl(lift = BUTTON_LIFT)
         compose.press(KEYCODE_DPAD_RIGHT)
-        assertEquals("2, The Shipping Forecast, 49 min", compose.focusedName())
+        assertEquals(SECOND_EPISODE, compose.focusedName())
         compose.press(KEYCODE_DPAD_DOWN)
         assertEquals("Saltmarsh Radio: description", compose.focusedName())
-        compose.onNode(hasText("Released")).assertIsDisplayed()
+        listOf("Cast", "Nell Garrow", "STUDIO", "Tidewater Television").forEach { compose.onNode(hasText(it)).assertExists() }
 
         compose.press(KEYCODE_DPAD_UP)
-        assertEquals(PLAY, compose.focusedName())
-        compose.press(KEYCODE_DPAD_DOWN)
-        compose.press(KEYCODE_DPAD_DOWN)
-        assertEquals("the row keeps its place", "2, The Shipping Forecast, 49 min", compose.focusedName())
+        assertEquals("the row keeps its place", SECOND_EPISODE, compose.focusedName())
         compose.press(KEYCODE_DPAD_UP)
         compose.assertFocused("Season 1")
         compose.press(KEYCODE_DPAD_UP)
         assertEquals(PLAY, compose.focusedName())
+    }
+
+    // The show's TMDB rating stands beside its fact line.
+    @Test
+    fun theShowsRatingStandsBesideItsFacts() {
+        compose.openSaltmarshRadio()
+
+        compose.onNode(hasContentDescription("TMDB rating 8.1 out of 10")).assertIsDisplayed()
+    }
+
+    // A season whose episodes have stills shows them as cards, each reached whole with its ring round its still; an
+    // episode with no still has a quiet tile in its place that names it. Season 1, with none, keeps its text tiles.
+    @Test
+    fun aSeasonWithStillsShowsThemAsCardsReachedWhole() {
+        compose.openSaltmarshRadio()
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertEquals(SEASON_2_FIRST, compose.focusedName())
+
+        val reached = mutableListOf<String>()
+        while (compose.focusedName() !in reached) {
+            reached += compose.focusedName()
+            compose.assertRingAroundFocus()
+            compose.assertFocusedInsideTheSafeArea(reached.last())
+            compose.press(KEYCODE_DPAD_RIGHT)
+        }
+        assertEquals(7, reached.size)
+        listOf("Episode 6", "Episode 7").forEach { compose.onNode(hasText(it), useUnmergedTree = true).assertExists() }
+        compose.onNode(hasText("Episode 5"), useUnmergedTree = true).assertDoesNotExist()
     }
 
     // Select on an episode plays it from its start. Back from the player returns to that episode, its season open.
@@ -231,14 +265,14 @@ class ShowPageTest {
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_RIGHT)
-        assertEquals("2, Spring Tide, 53 min", compose.focusedName())
+        assertEquals(SPRING_TIDE, compose.focusedName())
 
         compose.press(KEYCODE_DPAD_CENTER)
         assertEquals(1, players.size)
         assertEquals(0L, players.last().position)
         compose.press(KEYCODE_BACK)
 
-        assertEquals("2, Spring Tide, 53 min", compose.focusedName())
+        assertEquals(SPRING_TIDE, compose.focusedName())
         compose.card("Season 2").assertIsSelected()
     }
 
@@ -321,6 +355,47 @@ class ShowPageTest {
     private companion object {
         const val PLAY = "Play episode 1, Season 1, episode 1 · 52 min"
         const val FIRST_EPISODE = "1, Dead Air, 52 min"
-        const val SEASON_2_FIRST = "1, Back on Air, 51 min"
+        const val SECOND_EPISODE = "2, The Shipping Forecast, 49 min"
+        const val SEASON_2_FIRST = "Episode 1: Back on Air, 51 min"
+        const val SPRING_TIDE = "Episode 2: Spring Tide, 53 min"
+    }
+}
+
+// The sample, but no episode's still can be read: each card's still gives way to the quiet tile that names it.
+internal class StillsFailApp : Application(), LibraryOwner {
+    override val library: Library = object : Library by SampleLibrary {
+        override fun pictures(assets: AssetManager): PictureSource = object : PictureSource {
+            private val art = AssetPictures(assets)
+
+            override val server = "stills-fail"
+
+            override suspend fun fetch(name: String): Fetched =
+                if (name.startsWith("e-")) Fetched.Missing else art.fetch(name)
+        }
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = TV_1080P, application = StillsFailApp::class)
+class StillsFailTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<MainActivity>()
+
+    @Before
+    fun open() = compose.openWithRemote(compose.activityRule.scenario)
+
+    @Test
+    fun aStillThatCannotBeReadGivesWayToItsNamedTile() {
+        compose.openSaltmarshRadio()
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.press(KEYCODE_DPAD_DOWN)
+
+        assertEquals("Episode 1: Back on Air, 51 min", compose.focusedName())
+        compose.waitUntil(TIMEOUT) {
+            compose.onAllNodes(hasText("Episode 1"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.assertRingAroundFocus()
     }
 }

@@ -8,16 +8,13 @@ import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -34,13 +31,11 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import dev.octave.tv.CONTENT_START
 import dev.octave.tv.R
 import dev.octave.tv.sample.SampleArt
-import dev.octave.tv.sample.SamplePerson
+import dev.octave.tv.sample.SampleFacts
 import dev.octave.tv.title.stage.OnStage
 import dev.octave.tv.title.stage.STAGE_WIDTH
 import dev.octave.tv.title.stage.Stage
@@ -80,11 +75,8 @@ private const val FACTS_TO_DESCRIPTION = 14
 private const val DESCRIPTION_TO_BUTTONS = 44
 private const val ABOUT_FACTS_TO_BUTTONS = 32
 private const val BUTTONS_TO_ABOUT = 48
-private const val DESCRIPTION_TO_FACTS = 40
-private const val FACTS_TO_CAST = 48
-private const val CAST_HEADING_GAP = 24
-private const val CAST_GAP = 72
-private const val CAST_LINE_GAP = 32
+private const val ABOUT_SECTION_GAP = 48
+private const val FACTS_TO_RATING = 16
 
 // Inside the description's ring, so its words line up with the facts and the cast under it.
 private const val ABOUT_INSET = 24
@@ -107,10 +99,9 @@ internal fun wordsTop(fontScale: Float, about: Boolean): Int = when {
     else -> REST_TOP
 }
 
-// What a page tells about its title below its buttons: the whole description, the facts, and the cast.
-internal class PageAbout(val note: String?, val facts: List<Fact>, val cast: List<SamplePerson>) {
-    val isEmpty: Boolean get() = note == null && facts.isEmpty() && cast.isEmpty()
-}
+// What a page tells about its title below its buttons: the whole description, then Cast & Crew, the Details strip and
+// the address the facts come from, where the server gives facts from TMDB.
+internal class PageAbout(val note: String?, val facts: SampleFacts?)
 
 // The page's picture and its words over it. Below 130% the title's wide picture fills the screen under a scrim that
 // reaches past the words; from 130% it gives way to the title's ground. The page is a column that scrolls, from where
@@ -183,10 +174,16 @@ internal fun TitleBackdrop(
 @Composable
 internal fun wordsWidth(): Int = if (isLargeText()) LARGE_WORDS_WIDTH else REST_WORDS_WIDTH
 
-// The title, then the fact line: "Film · Drama · 2022 · 1 h 43 min". With the description, facts and cast shown the
-// title is set at 80.
+// The title, then the fact line, "Film · 2022 · 1 h 43 min", with TMDB's rating beside it and the genres under it where
+// the server gives them. With the description, facts and cast shown the title is set at 80.
 @Composable
-internal fun PageHeading(title: String, facts: String?, about: Boolean) {
+internal fun PageHeading(
+    title: String,
+    facts: String?,
+    about: Boolean,
+    rating: Double? = null,
+    genres: List<String> = emptyList(),
+) {
     // From 130% the title is measured against the wider column, so it keeps the size the larger text gives it.
     val measure = if (isLargeText()) LARGE_WORDS_WIDTH else TITLE_WIDTH
     val set = if (about) {
@@ -197,13 +194,24 @@ internal fun PageHeading(title: String, facts: String?, about: Boolean) {
     StageTitle(title, Modifier.drawnOnlyWhole(), set, measure)
     val gap = if (about) ABOUT_TITLE_TO_FACTS else TITLE_TO_FACTS
     facts?.let {
-        OctaveText(it, OctaveType.meta, Modifier.padding(top = gap.tvDp).drawnOnlyWhole(), OctaveColors.textSecondary)
+        Row(
+            Modifier
+                .padding(top = gap.tvDp)
+                .drawnOnlyWhole(),
+            horizontalArrangement = Arrangement.spacedBy(FACTS_TO_RATING.tvDp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OctaveText(it, OctaveType.meta, color = OctaveColors.textSecondary)
+            rating?.let { score -> RatingPill(score) }
+        }
     }
+    GenreChips(genres)
 }
 
 // The description at rest, under the fact line: three lines at most, cut with an ellipsis. Down shows it whole.
+// `onCut` hears whether the three lines cut it, so the page knows whether more of it waits below.
 @Composable
-internal fun RestingDescription(note: String?) {
+internal fun RestingDescription(note: String?, onCut: (Boolean) -> Unit = {}) {
     if (note == null) return
     OctaveText(
         note,
@@ -213,6 +221,7 @@ internal fun RestingDescription(note: String?) {
             .widthIn(max = descriptionWidth().tvDp)
             .drawnOnlyWhole(),
         maxLines = DESCRIPTION_LINES,
+        onTextLayout = { onCut(it.hasVisualOverflow) },
     )
 }
 
@@ -236,10 +245,10 @@ internal fun PageButtons(about: Boolean, hasDescriptionAbove: Boolean, content: 
     ) { content() }
 }
 
-// Under the buttons, once Down reaches it: the whole description, taking focus with the ring alone so the remote can
-// move through it, then the facts the server reports, then the cast as text. Without a description the facts take
-// focus in its place. `onStops` hears where each section starts in the page's column, in pixels, for Down to move
-// the page on by.
+// Under the buttons, once Down reaches it: the whole description, then Cast & Crew and the Details strip, each a
+// section Down moves the page on to, and the address the facts come from at the foot. The first section takes focus
+// with the ring alone, so the remote can move through what follows; nothing else does. `onStops` hears where each
+// later section starts in the page's column, in pixels.
 @Composable
 internal fun AboutSection(
     title: String,
@@ -249,46 +258,65 @@ internal fun AboutSection(
     onStops: (List<Int>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var top by remember { mutableStateOf(0) }
-    var factsAt by remember { mutableStateOf<Int?>(null) }
-    var castAt by remember { mutableStateOf<Int?>(null) }
-    SideEffect { onStops(listOfNotNull(factsAt?.plus(top), castAt?.plus(top))) }
+    val placed = remember { PlacedSections() }
+    val report = { onStops(placed.starts.toSortedMap().values.drop(1).map { it + placed.top }) }
     Column(
         modifier
             .padding(top = BUTTONS_TO_ABOUT.tvDp)
-            .onPlaced { top = it.positionInParent().y.roundToInt() },
+            .onPlaced {
+                placed.top = it.positionInParent().y.roundToInt()
+                report()
+            },
+        verticalArrangement = Arrangement.spacedBy(ABOUT_SECTION_GAP.tvDp),
     ) {
-        val focusTakenByFacts = about.note == null
-        about.note?.let { AboutFocus(title, requester, onFocused) { OctaveText(it, OctaveType.body) } }
-        if (about.facts.isNotEmpty()) {
-            val place = Modifier
-                .padding(top = if (focusTakenByFacts) 0.tvDp else DESCRIPTION_TO_FACTS.tvDp)
-                .onPlaced { factsAt = it.positionInParent().y.roundToInt() }
-            if (focusTakenByFacts) {
-                Box(place) { AboutFocus(title, requester, onFocused) { Facts(about.facts) } }
+        aboutSections(about).forEachIndexed { index, section ->
+            val place = Modifier.onPlaced {
+                placed.starts[index] = it.positionInParent().y.roundToInt()
+                report()
+            }
+            if (index == 0) {
+                AboutFocus(title, requester, onFocused, place) { section() }
             } else {
-                Box(place.padding(horizontal = ABOUT_INSET.tvDp)) { Facts(about.facts) }
+                Box(place.padding(horizontal = ABOUT_INSET.tvDp)) { section() }
             }
         }
-        if (about.cast.isNotEmpty()) {
-            Cast(
-                about.cast,
-                Modifier
-                    .padding(top = FACTS_TO_CAST.tvDp, start = ABOUT_INSET.tvDp)
-                    .onPlaced { castAt = it.positionInParent().y.roundToInt() },
-            )
-        }
+        about.facts?.let { SourcesNote(it.from, Modifier.padding(horizontal = ABOUT_INSET.tvDp)) }
     }
+}
+
+// Where the section and each of its parts were last placed, in pixels down its column.
+private class PlacedSections {
+    var top = 0
+    val starts = mutableMapOf<Int, Int>()
+}
+
+private fun aboutSections(about: PageAbout): List<@Composable () -> Unit> {
+    val facts = about.facts
+    return listOfNotNull(
+        about.note?.let { note -> { WholeDescription(note) } },
+        facts?.people?.takeIf { it.isNotEmpty() }?.let { people -> { CastAndCrew(people) } },
+        facts?.takeIf { it.director != null || it.studio != null }?.let { strip -> { DetailsStrip(strip) } },
+    )
+}
+
+@Composable
+private fun WholeDescription(note: String) {
+    OctaveText(note, OctaveType.body, Modifier.widthIn(max = descriptionWidth().tvDp))
 }
 
 // The part of the section that takes focus: the ring alone round it, inset so its words line up with what follows.
 @Composable
-private fun AboutFocus(title: String, requester: FocusRequester, onFocused: () -> Unit, content: @Composable () -> Unit) {
+private fun AboutFocus(
+    title: String,
+    requester: FocusRequester,
+    onFocused: () -> Unit,
+    modifier: Modifier,
+    content: @Composable () -> Unit,
+) {
     var focused by remember { mutableStateOf(false) }
     val name = stringResource(R.string.a11y_title_description, title)
     Box(
-        Modifier
-            .widthIn(max = (descriptionWidth() + 2 * ABOUT_INSET).tvDp)
+        modifier
             .focusRequester(requester)
             .onFocusChanged {
                 focused = it.isFocused
@@ -300,35 +328,6 @@ private fun AboutFocus(title: String, requester: FocusRequester, onFocused: () -
             .focusRing(focused, OctaveColors.focusRing)
             .padding(ABOUT_INSET.tvDp),
     ) { content() }
-}
-
-// "Cast", then each person's name over their role, in a row that wraps where it must. Nobody takes focus: there is no
-// person page.
-@Composable
-private fun Cast(people: List<SamplePerson>, modifier: Modifier) {
-    Column(modifier) {
-        OctaveText(
-            stringResource(R.string.heading_cast),
-            OctaveType.label,
-            Modifier
-                .semantics { heading() }
-                .drawnOnlyWhole(),
-        )
-        FlowRow(
-            Modifier
-                .fillMaxWidth()
-                .padding(top = CAST_HEADING_GAP.tvDp),
-            horizontalArrangement = Arrangement.spacedBy(CAST_GAP.tvDp),
-            verticalArrangement = Arrangement.spacedBy(CAST_LINE_GAP.tvDp),
-        ) {
-            people.forEach { person ->
-                Column(Modifier.drawnOnlyWhole()) {
-                    OctaveText(person.name, OctaveType.body.copy(fontWeight = FontWeight.SemiBold))
-                    OctaveText(person.roles.joinToString(", "), OctaveType.meta, color = OctaveColors.textSecondary)
-                }
-            }
-        }
-    }
 }
 
 // What to add to a section's start in the words' column for the scroll that brings it to the top safe edge.

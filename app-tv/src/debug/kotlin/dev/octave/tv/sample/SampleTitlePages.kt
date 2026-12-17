@@ -14,6 +14,44 @@ internal fun homeCard(title: String) = homeCards.firstOrNull { it.title == title
 
 private fun still(number: Int) = "e-saltmarsh-$number.webp"
 
+// The address the sample's facts and stills are said to come from: the design's example, never a real server.
+private const val SAMPLE_ADDRESS = "media.example.com"
+
+// Saltmarsh Radio's facts, names alone, as the server gives a cast; nobody is named for directing a show. No genres:
+// their chips would push the seasons down, so focus reaching the episodes would move the page.
+private val saltmarshFacts = SampleFacts(
+    from = SAMPLE_ADDRESS,
+    rating = 8.1,
+    studio = "Tidewater Television",
+    people = listOf(
+        SamplePerson("Nell Garrow"),
+        SamplePerson("Idris Vane"),
+        SamplePerson("Marta Kowal"),
+        SamplePerson("Oskar Bell"),
+        SamplePerson("Ruth Ellery"),
+    ),
+)
+
+// Nine Winters North's facts, as a server's TMDB facts would give them, with the headshots and roles the server doesn't
+// serve yet. Every person is invented, and their headshots are generated (README).
+private val nineWintersFacts = SampleFacts(
+    from = SAMPLE_ADDRESS,
+    genres = listOf("Drama", "Adventure"),
+    rating = 7.6,
+    director = "Petra Lind",
+    studio = "Northlight Pictures",
+    people = listOf(
+        SamplePerson("Petra Lind", photo = "h-3.webp", directs = true),
+        SamplePerson("Ingrid Hale", listOf("Maren Voss"), "h-1.webp"),
+        SamplePerson("Tomas Reyes", listOf("The pilot"), "h-2.webp"),
+        SamplePerson("Ama Owusu", listOf("Kari")),
+        SamplePerson("Lars Brekke", listOf("Her father"), "h-4.webp"),
+        SamplePerson("Sofia Marchetti", listOf("Radio operator"), "h-5.webp"),
+        SamplePerson("Jonah Nkemelu", listOf("Erik")),
+        SamplePerson("Ola Strand", listOf("Writer"), "h-6.webp"),
+    ),
+)
+
 private val saltmarshSeasons = listOf(
     SampleSeason(
         1,
@@ -85,6 +123,7 @@ private val filmDetails: Map<String, (SampleTitle.Film) -> SampleFilmPage> = map
             ),
             originalTitle = "Ni vintrar nord",
             note = NINE_WINTERS_NORTH,
+            facts = nineWintersFacts,
         )
     },
     "Tape 7" to { film ->
@@ -137,12 +176,12 @@ private fun filmPage(
     versions: List<SampleVersion> = emptyList(),
     originalTitle: String? = null,
     note: String? = null,
+    facts: SampleFacts? = null,
 ): SampleFilmPage {
     val card = homeCard(film.title)
     val art = SampleArt(wide = card?.art?.wide, poster = film.poster)
-    val extras = SampleFeatures.film(film.title)
     val qualities = SampleFeatures.qualities(film.title)
-    return SampleFilmPage(film, note ?: card?.note, art, tracks, versions, originalTitle, extras, qualities = qualities)
+    return SampleFilmPage(film, note ?: card?.note, art, tracks, versions, originalTitle, facts, qualities = qualities)
 }
 
 // A show the sample has no episodes written for: six to a season, each known by its number and running the show's
@@ -186,7 +225,7 @@ private fun showPage(show: SampleTitle.Show): SampleShowPage {
         val qualities = SampleFeatures.qualities(show.title)
         return SampleShowPage(
             show, card?.note, art, firstYear = 2023, lastYear = null, seasons = saltmarshSeasons,
-            tracks = SHOW_TRACKS, qualities = qualities,
+            tracks = SHOW_TRACKS, qualities = qualities, facts = saltmarshFacts,
             versions = listOf(
                 SampleVersion("1080p", "1080p · SDR · 3.1 GB"),
                 SampleVersion("720p", "720p · SDR · 1.4 GB"),

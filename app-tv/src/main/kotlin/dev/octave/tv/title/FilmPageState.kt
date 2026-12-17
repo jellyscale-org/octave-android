@@ -51,10 +51,12 @@ internal class FilmPageState(
     private fun choosingIndex(versionId: String?): Int =
         page.versions.indexOfFirst { it.id == versionId }.takeIf { it >= 0 } ?: 0
 
-    // Whether anything shows under the buttons: a description, a fact or a person.
-    val hasAbout: Boolean
-        get() = page.note != null || film.year != null || film.minutes != null ||
-            !page.extras?.genres.isNullOrEmpty() || !page.extras?.people.isNullOrEmpty()
+    // Whether the description at rest is cut short, which the page hears once it has laid the description out.
+    var descriptionCut by mutableStateOf(false)
+
+    // Whether anything waits under the buttons: more of the description than shows at rest, Cast & Crew or the Details
+    // strip. Without any, Down does nothing.
+    val hasAbout: Boolean get() = descriptionCut || page.facts?.showsBelow() == true
 
     var spot by mutableStateOf(FilmSpot.Play)
         private set
