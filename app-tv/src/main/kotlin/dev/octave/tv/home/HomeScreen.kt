@@ -35,6 +35,7 @@ import dev.octave.tv.NoChasing
 import dev.octave.tv.player.PlayAsk
 import dev.octave.tv.title.STAGE_WORDS_UNPLACED
 import dev.octave.tv.title.TitleColored
+import dev.octave.tv.title.TitleKind
 import dev.octave.tv.title.TitleSubject
 import dev.octave.tv.title.stage.OnStage
 import dev.octave.tv.title.stage.StageMarks
@@ -95,7 +96,7 @@ private fun ShrinkPicturesToFit(list: LazyListState, row: RowState, isFocusedRow
 @Composable
 internal fun HomeScreen(
     home: HomeState,
-    onOpen: (id: String, name: String) -> Unit,
+    onOpen: (id: String, name: String, kind: TitleKind?) -> Unit,
     onPlay: (PlayAsk) -> Unit,
     // Whether Home takes focus as it is drawn.
     takesFocus: () -> Boolean = { true },
@@ -113,7 +114,7 @@ internal fun HomeScreen(
 @Composable
 private fun HomePage(
     home: HomeState,
-    onOpen: (id: String, name: String) -> Unit,
+    onOpen: (id: String, name: String, kind: TitleKind?) -> Unit,
     onPlay: (PlayAsk) -> Unit,
     takesFocus: () -> Boolean,
 ) {
@@ -183,7 +184,7 @@ private fun HomeList(
     home: HomeState,
     large: Boolean,
     listHeight: Dp,
-    onOpen: (id: String, name: String) -> Unit,
+    onOpen: (id: String, name: String, kind: TitleKind?) -> Unit,
     onPlay: (PlayAsk) -> Unit,
     // Where the top of the first row's lifted ring is on the screen, in canvas pixels.
     onRingTopPlaced: (Float) -> Unit,

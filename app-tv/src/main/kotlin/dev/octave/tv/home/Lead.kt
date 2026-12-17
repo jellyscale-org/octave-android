@@ -41,12 +41,14 @@ import dev.octave.tv.title.PlayButton
 import dev.octave.tv.title.RoundButton
 import dev.octave.tv.title.StageTitle
 import dev.octave.tv.title.TITLE_WIDTH
+import dev.octave.tv.title.TitleKind
 import dev.octave.tv.title.currentMinute
 import dev.octave.tv.title.drawnOnlyWhole
 import dev.octave.tv.title.playEpisodeWords
 import dev.octave.tv.title.playWords
 import dev.octave.tv.title.rememberStageTitle
 import dev.octave.tv.title.spokenPlay
+import dev.octave.tv.title.titleKind
 import dev.octave.tv.title.stage.SAFE_STRENGTH
 import dev.octave.tv.title.stage.STAGE_HEIGHT
 import dev.octave.tv.title.stage.Stage
@@ -116,7 +118,7 @@ private fun RowsScrim(top: Float) {
 @Composable
 internal fun HomeHead(
     home: HomeState,
-    onOpen: (id: String, name: String) -> Unit,
+    onOpen: (id: String, name: String, kind: TitleKind?) -> Unit,
     onPlay: (PlayAsk) -> Unit,
     onWordsPlaced: (Rect) -> Unit,
 ) {
@@ -180,7 +182,7 @@ private fun leadFacts(lead: SampleCard): String {
 private fun LeadActions(
     home: HomeState,
     lead: SampleCard,
-    onOpen: (id: String, name: String) -> Unit,
+    onOpen: (id: String, name: String, kind: TitleKind?) -> Unit,
     onPlay: (PlayAsk) -> Unit,
     modifier: Modifier,
 ) {
@@ -223,7 +225,7 @@ private fun LeadActions(
             },
             onClick = {
                 val ask = leadPlayAsk(lead)
-                if (ask == null) onOpen(lead.id, lead.title) else onPlay(ask)
+                if (ask == null) onOpen(lead.id, lead.title, lead.kind.titleKind()) else onPlay(ask)
             },
         )
         RoundButton(
@@ -235,7 +237,7 @@ private fun LeadActions(
                 home.onDetails = true
                 home.showRow(ON_LEAD)
             },
-            onClick = { onOpen(lead.id, lead.title) },
+            onClick = { onOpen(lead.id, lead.title, lead.kind.titleKind()) },
             modifier = leadRingPlaced(home) { home.onDetails },
             drawsFocus = { focused -> home.drawsRing(ON_LEAD, isPlace = home.onDetails, focused) },
         )

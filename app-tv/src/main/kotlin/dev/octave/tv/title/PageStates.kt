@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import dev.octave.tv.Message
 import dev.octave.tv.MessageButton
 import dev.octave.tv.ProblemButton
@@ -51,12 +52,20 @@ private val pageInsets = Modifier
 // Play's place while a page loads, in canvas pixels, as wide as the loading board draws it.
 private const val PLAY_PLACE_WIDTH = 430
 
-// Loading: the title from the card and Play's place where the page puts them, so focus stays put as it fills in. The
-// meta line's room is kept empty, as nearly every page has one.
+// Loading: the title from the card and Play's place where a film's or a show's page puts them, so neither moves as it
+// fills in. The meta line's room is kept empty, as nearly every page has one. Where nothing said which the title is,
+// nothing shows until the page answers, so the words appear in place rather than slide there: Play's place keeps
+// focus unseen.
 @Composable
 internal fun LoadingTitle(state: LoadingPage) {
+    val kind = state.kind
+    if (kind == null) {
+        Box(pageInsets) { PlayPlace(state.play, modifier = Modifier.alpha(0f)) }
+        return
+    }
     val scroll = remember { ScrollState(0) }
-    TitleBackdrop(state.name, art = null, scroll, about = false) {
+    val foot = if (kind == TitleKind.Show) SHOW_FOOT else REST_FOOT
+    TitleBackdrop(state.name, art = null, scroll, about = false, footAt = foot) {
         PageHeading(state.name, meta = "", about = false)
         PageButtons(about = false) { PlayPlace(state.play) }
     }

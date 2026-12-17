@@ -41,6 +41,7 @@ import dev.octave.tv.moveToItem
 import dev.octave.tv.sample.SampleTitle
 import dev.octave.tv.sharedWords
 import dev.octave.tv.showsWhole
+import dev.octave.tv.title.TitleKind
 import dev.octave.tv.ui.theme.OctaveTokens
 import dev.octave.tv.ui.theme.isLargeText
 import dev.octave.tv.ui.theme.isReducedMotion
@@ -58,7 +59,7 @@ private val INDEX_GAP = 32.tvDp
 @Composable
 internal fun GridScreen(
     grid: GridState,
-    onOpen: (id: String, name: String) -> Unit,
+    onOpen: (id: String, name: String, kind: TitleKind?) -> Unit,
     takesFocus: () -> Boolean = { true },
 ) {
     val large = isLargeText()

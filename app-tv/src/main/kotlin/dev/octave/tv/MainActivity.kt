@@ -72,6 +72,7 @@ import dev.octave.tv.title.LoadingPage
 import dev.octave.tv.title.MessagePage
 import dev.octave.tv.title.PageRail
 import dev.octave.tv.title.TitleColored
+import dev.octave.tv.title.TitleKind
 import dev.octave.tv.title.TitlePage
 import dev.octave.tv.title.TitlePageState
 import dev.octave.tv.title.TitleSubject
@@ -242,12 +243,13 @@ internal fun AppShell(
             return
         }
         val titleName = if (request.kind == KIND_EPISODE) request.showName ?: request.title else request.title
+        val titleKind = if (request.kind == KIND_EPISODE) TitleKind.Show else TitleKind.Film
         val shown = page
         if (shown != null && shown.id == titleId && (choice == null || shown.openVersionChoice(choice))) {
             gate.close()
             return
         }
-        page = openingPage(titleId, titleName, library, gate, ::play, choice)
+        page = openingPage(titleId, titleName, titleKind, library, gate, ::play, choice)
         gate.close()
     }
 
@@ -270,8 +272,8 @@ internal fun AppShell(
     }
 
     // Presses wait until the page has its opening focus, or the screen left has its place back.
-    fun openPage(id: String, name: String) {
-        page = openingPage(id, name, library, gate, ::play)
+    fun openPage(id: String, name: String, kind: TitleKind?) {
+        page = openingPage(id, name, kind, library, gate, ::play)
         gate.close()
     }
 
@@ -280,14 +282,14 @@ internal fun AppShell(
     LaunchedEffect(waiting) {
         val opening = waiting ?: return@LaunchedEffect
         val loaded = withContext(Dispatchers.IO) { library.title(opening.id) }
-        page = loadedPage(opening.id, opening.name, loaded, gate, ::play, opening.versionChoice)
+        page = loadedPage(opening.id, opening.name, opening.kind, loaded, gate, ::play, opening.versionChoice)
         // Under a film, as when Android rebuilds Octave mid-film, the page takes no focus: presses stay the player's.
         if (playing == null) gate.close()
     }
 
     fun retryPage() {
         val shown = page as? MessagePage ?: return
-        page = LoadingPage(shown.id, shown.name)
+        page = LoadingPage(shown.id, shown.name, shown.kind)
         gate.close()
     }
 
@@ -640,7 +642,7 @@ private fun TabScreen(
     list: Loaded<*>,
     messageButton: FocusRequester,
     server: String?,
-    onOpen: (id: String, name: String) -> Unit,
+    onOpen: (id: String, name: String, kind: TitleKind?) -> Unit,
     onRetry: () -> Unit,
     takesFocus: () -> Boolean,
     onRest: () -> Unit,

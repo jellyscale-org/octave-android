@@ -25,6 +25,7 @@ internal class FilmPageState(
 ) : TitlePageState {
     override val id: String get() = page.film.id
     override val name: String get() = page.film.title
+    override val kind get() = TitleKind.Film
 
     private val film get() = page.film
 

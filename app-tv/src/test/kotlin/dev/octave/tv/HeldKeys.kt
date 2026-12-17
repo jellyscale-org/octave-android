@@ -53,7 +53,7 @@ internal fun AndroidComposeTestRule<*, ComponentActivity>.showToRemote(
     runOnUiThread {
         activity.setContent {
             OctaveTheme(higherContrast = false, reducedMotion = reducedMotion) {
-                HomeScreen(home, onOpen = { _, _ -> }, onPlay = {})
+                HomeScreen(home, onOpen = { _, _, _ -> }, onPlay = {})
             }
         }
     }

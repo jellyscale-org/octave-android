@@ -59,6 +59,8 @@ import dev.octave.tv.player.PlayAsk
 import dev.octave.tv.sample.SampleCard
 import dev.octave.tv.sharedWords
 import dev.octave.tv.showsWhole
+import dev.octave.tv.title.TitleKind
+import dev.octave.tv.title.titleKind
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
@@ -81,7 +83,7 @@ internal fun LazyItemScope.HomeRow(
     // The height a large card's words may take: from under the row's heading to the foot of the safe area.
     listHeight: Dp,
     onFocus: () -> Unit,
-    onOpen: (id: String, name: String) -> Unit,
+    onOpen: (id: String, name: String, kind: TitleKind?) -> Unit,
     onPlay: (PlayAsk) -> Unit,
     modifier: Modifier = Modifier,
     // Where the heading sits in the row's room.
@@ -193,7 +195,7 @@ internal fun LazyItemScope.HomeRow(
                             // Select resumes a card with a place, and opens any other's page.
                             .clickable(interactionSource = null, indication = null, onClickLabel = action) {
                                 if (card.progress == null) {
-                                    onOpen(card.id, card.title)
+                                    onOpen(card.id, card.title, card.kind.titleKind())
                                     return@clickable
                                 }
                                 onPlay(playAsk(card))

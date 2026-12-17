@@ -36,6 +36,9 @@ private const val SEASONS_AT = 780
 private const val TABS_TO_TILES = 28
 private const val WORDS_TO_SEASONS = 64
 
+// Where a show's words end at rest, above its season tabs; its loading page puts them there too.
+internal const val SHOW_FOOT = SEASONS_AT - WORDS_TO_SEASONS
+
 // A show's page: its picture, the title, the fact line and the description, then Play; the season tabs and the open
 // season's episodes under them; Down past them shows the description, facts and cast. The rail lies over the page.
 @Composable
@@ -51,7 +54,7 @@ internal fun ShowPage(state: ShowPageState, rail: @Composable () -> Unit) {
         state.scroll,
         about,
         // With no seasons the words end where a film's do.
-        footAt = if (state.noEpisodes) REST_FOOT else SEASONS_AT - WORDS_TO_SEASONS,
+        footAt = if (state.noEpisodes) REST_FOOT else SHOW_FOOT,
         belowAt = SEASONS_AT,
         below = { UnderTheButtons(state) },
     ) {

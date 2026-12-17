@@ -31,6 +31,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import dev.octave.tv.sample.SampleTitle
 import dev.octave.tv.showsWhole
+import dev.octave.tv.title.TitleKind
+import dev.octave.tv.title.titleKind
 import dev.octave.tv.ui.theme.PICTURE_LIFT
 import dev.octave.tv.ui.theme.liftedRingReach
 import dev.octave.tv.ui.theme.tvDp
@@ -49,7 +51,7 @@ internal fun LazyListScope.gridRows(
     controlItems: Int,
     scroller: RowScroller,
     posterWidth: Int,
-    onOpen: (id: String, name: String) -> Unit,
+    onOpen: (id: String, name: String, kind: TitleKind?) -> Unit,
 ) {
     val shown = rows()
     if (shown.isEmpty()) return
@@ -98,7 +100,7 @@ private fun GridRow(
     posterWidth: Int,
     showWords: () -> Boolean,
     onFocusRow: () -> Unit,
-    onOpen: (id: String, name: String) -> Unit,
+    onOpen: (id: String, name: String, kind: TitleKind?) -> Unit,
 ) {
     // The first poster's lifted ring reach: the row starts that far past the content's start, so a lifted first
     // poster and its whole ring stay clear of the rail.
@@ -112,7 +114,7 @@ private fun GridRow(
                 .focusGroup(),
         ) {
             GridCard(grid, titles.first(), rowIndex, 0, 0, columns, layout, posterWidth, showWords, onFocusRow) {
-                onOpen(titles.first().id, titles.first().title)
+                onOpen(titles.first().id, titles.first().title, titles.first().titleKind())
             }
         }
         return
@@ -133,7 +135,7 @@ private fun GridRow(
             // A card keeps its node, and so its focus, as titles move along the row.
             key(title.id) {
                 GridCard(grid, title, rowIndex, column, titles.lastIndex, columns, layout, posterWidth, showWords, onFocusRow) {
-                    onOpen(title.id, title.title)
+                    onOpen(title.id, title.title, title.titleKind())
                 }
             }
         }

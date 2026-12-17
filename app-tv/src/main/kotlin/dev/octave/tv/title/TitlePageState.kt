@@ -9,12 +9,32 @@ import dev.octave.tv.library.Library
 import dev.octave.tv.library.Loaded
 import dev.octave.tv.library.TitleData
 import dev.octave.tv.player.PlayAsk
+import dev.octave.tv.sample.SampleKind
+import dev.octave.tv.sample.SampleTitle
+
+// Whether a title is a film or a show, as the card or row that opens its page knows before the server answers.
+internal enum class TitleKind { Film, Show }
+
+// A card's kind as its page's: an episode's card says nothing of the page it opens.
+internal fun SampleKind.titleKind(): TitleKind? = when (this) {
+    is SampleKind.Film -> TitleKind.Film
+    is SampleKind.Show -> TitleKind.Show
+    is SampleKind.Episode -> null
+}
+
+internal fun SampleTitle.titleKind(): TitleKind = when (this) {
+    is SampleTitle.Film -> TitleKind.Film
+    is SampleTitle.Show -> TitleKind.Show
+}
 
 // An open film's or show's page: what has focus there, and how the remote moves it.
 internal sealed interface TitlePageState {
     // The server's id for the title, and its name, as the card that opened it gave them.
     val id: String
     val name: String
+
+    // A film or a show; none where nothing that opened the page said which.
+    val kind: TitleKind?
 
     // The page's opening focus: its primary action.
     fun focusOpening()
@@ -44,6 +64,7 @@ internal sealed interface TitlePageState {
 internal class LoadingPage(
     override val id: String,
     override val name: String,
+    override val kind: TitleKind?,
     val versionChoice: VersionChoice? = null,
 ) : TitlePageState {
     val play = FocusRequester()
@@ -61,6 +82,7 @@ internal class LoadingPage(
 internal class MessagePage(
     override val id: String,
     override val name: String,
+    override val kind: TitleKind?,
     val problem: Loaded.Problem,
 ) : TitlePageState {
     val button = FocusRequester()
@@ -78,25 +100,27 @@ internal class MessagePage(
 internal fun openingPage(
     id: String,
     name: String,
+    kind: TitleKind?,
     library: Library,
     gate: KeyGate,
     play: (PlayAsk) -> Unit,
     versionChoice: VersionChoice? = null,
 ): TitlePageState {
-    if (!library.atHand) return LoadingPage(id, name, versionChoice)
-    return loadedPage(id, name, library.title(id), gate, play, versionChoice)
+    if (!library.atHand) return LoadingPage(id, name, kind, versionChoice)
+    return loadedPage(id, name, kind, library.title(id), gate, play, versionChoice)
 }
 
 internal fun loadedPage(
     id: String,
     name: String,
+    kind: TitleKind?,
     loaded: Loaded<TitleData>,
     gate: KeyGate,
     play: (PlayAsk) -> Unit,
     versionChoice: VersionChoice? = null,
 ): TitlePageState = when (loaded) {
-    Loaded.Loading -> LoadingPage(id, name, versionChoice)
-    is Loaded.Problem -> problemPage(id, name, loaded)
+    Loaded.Loading -> LoadingPage(id, name, kind, versionChoice)
+    is Loaded.Problem -> problemPage(id, name, kind, loaded)
     is Loaded.Ready -> when (val title = loaded.value) {
         is TitleData.Film -> FilmPageState(title.page, gate, play, versionChoice)
         is TitleData.Show -> ShowPageState(title.page, gate, play, versionChoice)
@@ -105,15 +129,18 @@ internal fun loadedPage(
 
 // shortcut: a title gone stays in the lists until Octave opens again, where the reason's words ask that it leave them
 // until they refresh; remove it once lists refresh while Octave is open.
-private fun problemPage(id: String, name: String, problem: Loaded.Problem): TitlePageState =
-    MessagePage(id, name, problem)
+private fun problemPage(id: String, name: String, kind: TitleKind?, problem: Loaded.Problem): TitlePageState =
+    MessagePage(id, name, kind, problem)
 
-// Kept across Android rebuilding the screen: which title is open. The page opens again on its opening focus.
+// Kept across Android rebuilding the screen: which title is open, and whether a film or a show. The page opens again
+// on its opening focus.
 internal fun titlePageSaver(
     library: Library,
     gate: KeyGate,
     play: (PlayAsk) -> Unit,
 ): Saver<TitlePageState?, List<String>> = Saver(
-    save = { page -> page?.let { listOf(it.id, it.name) } },
-    restore = { (id, name) -> openingPage(id, name, library, gate, play) },
+    save = { page -> page?.let { listOf(it.id, it.name, it.kind?.name.orEmpty()) } },
+    restore = { (id, name, kind) ->
+        openingPage(id, name, TitleKind.entries.firstOrNull { it.name == kind }, library, gate, play)
+    },
 )

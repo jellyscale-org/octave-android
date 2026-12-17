@@ -45,6 +45,7 @@ internal class ShowPageState(
 ) : TitlePageState {
     override val id: String get() = page.show.id
     override val name: String get() = page.show.title
+    override val kind get() = TitleKind.Show
 
     // A show with nothing to play: no Play, no seasons, only its words and the words that say so.
     val noEpisodes: Boolean = page.seasons.isEmpty()
