@@ -51,6 +51,7 @@ internal fun trackName(row: TrackRow): String = when (row) {
     is TrackRow.Audio -> audioName(row.track)
     is TrackRow.ServerAudio -> serverAudioName(row.track)
     is TrackRow.ServerSubtitles -> serverSubtitleName(row.track)
+    TrackRow.TryAgain -> sharedWords(SharedR.string.action_try_again)
 }
 
 // "English", "English (signs and foreign words only)", "English, for deaf and hard of hearing": language, then purpose.

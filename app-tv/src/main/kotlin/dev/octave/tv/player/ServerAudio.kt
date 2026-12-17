@@ -32,16 +32,27 @@ private val PASSTHROUGH_CODECS = setOf("ac3", "eac3", "truehd", "dts")
 // Each version's tracks of one kind, by the version's id.
 internal typealias VersionTracks = Map<String, List<Track>>
 
-// The title's audio and subtitle tracks, each kind where the server's Play takes an exact track of it; none of a kind
-// where it takes none, and none at all where either answer doesn't come.
-internal class TitleTracks(val audio: VersionTracks?, val subtitles: VersionTracks?)
+// Which of the title's tracks the server takes a pick of but didn't send: the audio alone, or subtitles and audio.
+internal enum class UnloadedTracks { Audio, Both }
 
-// Asked once a viewing, off the main thread.
-internal fun titleTracks(signIns: SignIns, titleId: String): TitleTracks? {
+// The title's audio and subtitle tracks, each kind where the server's Play takes an exact track of it; none of a kind
+// where it takes none. `unloaded`: the kinds it takes whose tracks didn't come.
+internal class TitleTracks(
+    val audio: VersionTracks?,
+    val subtitles: VersionTracks?,
+    val unloaded: UnloadedTracks? = null,
+)
+
+// Asked once a viewing, and again at Try again, off the main thread. Identity that doesn't answer leaves both kinds
+// unloaded; one that answers without either pick leaves the columns to the player's own tracks.
+internal fun titleTracks(signIns: SignIns, titleId: String): TitleTracks {
     val call = SignedInCall(signIns)
-    val picks = startPlaybackPicks(call)
-    if (picks.none { it == AUDIO_PICK || it == SUBTITLE_PICK }) return null
-    val title = (Catalog(call).getTitle(titleId) as? CatalogResult.Ok)?.value ?: return null
+    val picks = startPlaybackPicks(call) ?: return TitleTracks(null, null, UnloadedTracks.Both)
+    val takesAudio = AUDIO_PICK in picks
+    val takesSubtitles = SUBTITLE_PICK in picks
+    if (!takesAudio && !takesSubtitles) return TitleTracks(null, null)
+    val title = (Catalog(call).getTitle(titleId) as? CatalogResult.Ok)?.value
+        ?: return TitleTracks(null, null, unloadedOf(takesAudio, takesSubtitles))
     fun ofKind(kind: String): VersionTracks =
         versionsOf(title).associate { version -> version.id to version.tracks.orEmpty().filter { it.kind == kind } }
     return TitleTracks(
@@ -53,9 +64,17 @@ internal fun titleTracks(signIns: SignIns, titleId: String): TitleTracks? {
 private const val AUDIO_PICK = "audioTrackId"
 private const val SUBTITLE_PICK = "subtitleTrackId"
 
-// An app sends audioTrackId or subtitleTrackId only when identity lists it under startPlayback.
-private fun startPlaybackPicks(call: SignedInCall): List<String> {
-    val answer = call.get(IDENTITY_PATH, emptyMap()) as? ServerAnswer.Answer ?: return emptyList()
+// shortcut: subtitles alone that didn't load have no designed message, so their column keeps the player's own tracks.
+private fun unloadedOf(audio: Boolean, subtitles: Boolean): UnloadedTracks? = when {
+    audio && subtitles -> UnloadedTracks.Both
+    audio -> UnloadedTracks.Audio
+    else -> null
+}
+
+// An app sends audioTrackId or subtitleTrackId only when identity lists it under startPlayback. None where identity
+// doesn't answer at all.
+private fun startPlaybackPicks(call: SignedInCall): List<String>? {
+    val answer = call.get(IDENTITY_PATH, emptyMap()) as? ServerAnswer.Answer ?: return null
     if (answer.status != 200) return emptyList()
     val identity = runCatching { decodeIdentity(answer.body) }.getOrNull() ?: return emptyList()
     val served = identity.versions.firstOrNull { it.version == CONTRACT_VERSION } ?: return emptyList()
@@ -71,12 +90,14 @@ private fun versionsOf(title: TitleDetails): List<Version> = when (title) {
 // What the column shows: the version's tracks, the playback playing, and the track last picked that the server
 // couldn't send. `restarting`: the server ended the playback and a new one is asked, so nothing is known to play.
 // `tvSound`: what this TV does with each format, for the notes before choosing; none until it is read.
+// `switchedInFile`: the viewer has switched tracks inside this playback's file since its Play answered.
 internal data class ServerAudio(
     val tracks: List<Track>,
     val playback: StartedPlayback,
     val refusedId: String? = null,
     val restarting: Boolean = false,
     val tvSound: TvSound? = null,
+    val switchedInFile: Boolean = false,
 ) {
     // Whether the track is in the file playing, for the player to switch to itself.
     fun inFile(trackId: String): Boolean =
@@ -110,6 +131,7 @@ internal data class ServerAudio(
 
 // Why a track's row carries a note.
 internal sealed interface AudioNote {
+    // The server refused the pick, or the player can't switch to it in the file.
     data object Unavailable : AudioNote
 
     // The TV's output doesn't take the track, so the TV decodes it here.
@@ -128,18 +150,37 @@ internal sealed interface AudioNote {
     data class Converted(val from: Track, val sound: HowSound, val fewerChannels: Boolean) : AudioNote
 }
 
-// The track that plays, read only from the player of this playback's link: with hls the one the stream carries, and
-// with a file the one the player has selected, matched to the file's tracks. None until that is known for sure.
+// The track that plays, once the player of this playback's link is open: the one the Play answer names, unless the
+// viewer has switched inside the file since. Where the answer names none, or the viewer switched, the player says: with
+// hls the one the stream carries, and with a file the one the player has selected, matched to the file's tracks. None
+// until that is known for sure.
 internal fun playingTrackId(audio: ServerAudio, playerLink: String?, playerTracks: List<AudioTrack>): String? {
     if (audio.restarting || playerLink != audio.playback.link.url) return null
+    val named = audio.playback.selectedAudioTrackId.takeUnless { audio.switchedInFile }
+    if (named != null) return named
     if (audio.playback.delivery == HLS) return audio.playback.audio.singleOrNull { it.delivery == IN_STREAM }?.trackId
     return audio.selectedInFile(playerTracks)
 }
 
-// `bitstream`: the player says it hands the sound playing to the output as it is, for a sound system to decode.
-internal fun serverAudioRows(audio: ServerAudio, playingId: String?, bitstream: Boolean): List<TrackRow> = audio.tracks.map { track ->
-    TrackRow.ServerAudio(track, inUse = track.id == playingId, note = noteFor(track, audio, playingId, bitstream))
+// `bitstream`: the player says it hands the sound playing to the output as it is, for a sound system to decode. A
+// track in the file that the player's own tracks can't be matched to can't be chosen: a new Play would send the same
+// file, and nothing would switch.
+internal fun serverAudioRows(
+    audio: ServerAudio,
+    playingId: String?,
+    bitstream: Boolean,
+    playerTracks: List<AudioTrack>,
+): List<TrackRow> = audio.tracks.map { track ->
+    val inUse = track.id == playingId
+    if (!inUse && cannotSwitch(audio, track.id, playerTracks)) {
+        return@map TrackRow.ServerAudio(track, inUse = false, note = AudioNote.Unavailable, choosable = false)
+    }
+    TrackRow.ServerAudio(track, inUse, note = noteFor(track, audio, playingId, bitstream))
 }
+
+// Only once the player has listed its tracks: before that, nothing is known either way.
+private fun cannotSwitch(audio: ServerAudio, trackId: String, playerTracks: List<AudioTrack>): Boolean =
+    playerTracks.isNotEmpty() && audio.inFile(trackId) && audio.playerTrack(trackId, playerTracks) == null
 
 private fun noteFor(track: Track, audio: ServerAudio, playingId: String?, bitstream: Boolean): AudioNote? {
     if (track.id == audio.refusedId) return AudioNote.Unavailable

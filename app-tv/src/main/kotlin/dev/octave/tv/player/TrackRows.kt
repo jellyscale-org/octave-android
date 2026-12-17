@@ -7,10 +7,12 @@ import dev.octave.player.SubtitleTrack
 import java.text.Collator
 import java.util.Locale
 
-// One row of Subtitles and audio. `key` tells its focus apart from every other row's.
+// One row of Subtitles and audio. `key` tells its focus apart from every other row's. A row that can't be chosen keeps
+// its focus, and Select does nothing on it.
 internal sealed interface TrackRow {
     val key: String
     val inUse: Boolean
+    val choosable: Boolean get() = true
 
     data class SubtitlesOff(override val inUse: Boolean) : TrackRow {
         override val key = "subtitles-off"
@@ -27,14 +29,25 @@ internal sealed interface TrackRow {
     }
 
     // A track of the version playing from the server, checked only once it is known to play.
-    data class ServerAudio(val track: Track, override val inUse: Boolean, val note: AudioNote?) : TrackRow {
+    data class ServerAudio(
+        val track: Track,
+        override val inUse: Boolean,
+        val note: AudioNote?,
+        override val choosable: Boolean = true,
+    ) : TrackRow {
         override val key = "server-audio-${track.id}"
     }
 
     // A subtitle track of the version playing from the server, checked only while it is known to show.
     data class ServerSubtitles(val track: Track, override val inUse: Boolean, val note: SubtitleNote?) : TrackRow {
         override val key = "server-subtitles-${track.id}"
-        val choosable get() = note?.choosable ?: true
+        override val choosable get() = note?.choosable ?: true
+    }
+
+    // The title's tracks didn't load: Try again, under the message, in place of the rows.
+    data object TryAgain : TrackRow {
+        override val key = "tracks-try-again"
+        override val inUse = false
     }
 }
 

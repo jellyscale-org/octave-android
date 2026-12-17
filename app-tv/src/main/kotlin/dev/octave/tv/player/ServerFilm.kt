@@ -76,6 +76,9 @@ internal class ServerFeed(
     private var playing: StartedPlayback? = null
     private var refusedAudio: String? = null
 
+    // The viewer switched tracks inside the file of the playback playing, so its Play answer no longer says what plays.
+    private var switchedAudio = false
+
     // For the Subtitles column: the pick a new Play is on its way with, the last pick the server didn't play, the last
     // whose text didn't load, and the pick whose text the player of the playback playing was handed.
     private var pendingSubtitles: String? = null
@@ -97,10 +100,19 @@ internal class ServerFeed(
     // The title's audio tracks are asked once, beside the first Play, never before it. What this TV does with sound is
     // asked with them, for the notes that say how a track plays before it is chosen.
     suspend fun lookUpSound() {
-        titleTracks = withContext(Dispatchers.IO) { titleTracks(source.signIns, source.titleId) }
+        lookUpTracks()
         tvSound = withContext(Dispatchers.IO) { readTvSound() }
         showAudio()
-        showSubtitles()
+    }
+
+    // The title's tracks, asked again at Try again. Until the answer comes, what shows stays as it is.
+    suspend fun lookUpTracks() {
+        val found = withContext(Dispatchers.IO) { titleTracks(source.signIns, source.titleId) }
+        controls.tracksLoaded(found.unloaded) {
+            titleTracks = found
+            showAudio()
+            showSubtitles()
+        }
     }
 
     // A sound system switched on or off: what this TV does with sound is read again, and the notes with it, as they
@@ -122,6 +134,7 @@ internal class ServerFeed(
     // The viewer switched to a track inside the file playing.
     fun keepAudio(trackId: String) {
         refusedAudio = null
+        switchedAudio = true
         showAudio()
         viewing.keepAudio(trackId)
     }
@@ -308,6 +321,7 @@ internal class ServerFeed(
         begun = true
         playing = started
         restarting = false
+        switchedAudio = false
         // Every Play of this viewing asks for the pick the session holds, and the answer names it.
         controls.pickedAudio = started.selectedAudioTrackId
         showAudio()
@@ -358,7 +372,11 @@ internal class ServerFeed(
             return
         }
         val tracks = titleTracks?.audio?.get(started.versionId).orEmpty()
-        controls.serverAudio = if (tracks.isEmpty()) null else ServerAudio(tracks, started, refusedAudio, restarting, tvSound)
+        controls.serverAudio = if (tracks.isEmpty()) {
+            null
+        } else {
+            ServerAudio(tracks, started, refusedAudio, restarting, tvSound, switchedAudio)
+        }
     }
 
     private fun showSubtitles() {
@@ -405,6 +423,9 @@ internal fun serverFeed(
     }
     LaunchedEffect(feed) { feed.follow() }
     LaunchedEffect(feed) { feed.lookUpSound() }
+    LaunchedEffect(feed, controls.tracksTries) {
+        if (controls.tracksTries > 0) feed.lookUpTracks()
+    }
     LaunchedEffect(feed) { feed.followSoundOutput() }
     LifecycleStartEffect(feed) {
         feed.inFront()
