@@ -25,6 +25,7 @@ import dev.octave.tv.ui.theme.BUTTON_LIFT
 import kotlinx.coroutines.Dispatchers
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -202,8 +203,8 @@ class ShowPageTest {
         }
     }
 
-    // Down goes from Play to the tabs, to the episodes, to the description, cast and details; Up comes back the same
-    // way, from the description to the episode it was left from.
+    // Down goes from Play to the tabs, to the episodes, to the description, the cast and the details, each whole with its
+    // ring; Up comes back the same way, from any of those to the episode it was left from.
     @Test
     fun downRunsFromPlayThroughTheSeasonsAndEpisodesToTheDescription() {
         compose.openSaltmarshRadio()
@@ -217,7 +218,15 @@ class ShowPageTest {
         assertEquals(SECOND_EPISODE, compose.focusedName())
         compose.press(KEYCODE_DPAD_DOWN)
         assertEquals("Saltmarsh Radio: description", compose.focusedName())
-        listOf("Cast", "Nell Garrow", "STUDIO", "Tidewater Television").forEach { compose.onNode(hasText(it)).assertExists() }
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertTrue(compose.focusedName(), compose.focusedName().startsWith("Cast"))
+        compose.assertFocusedInsideTheSafeArea("Cast")
+        compose.assertRingAroundControl()
+        compose.onNode(hasText("Nell Garrow")).assertIsDisplayed()
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertTrue(compose.focusedName(), compose.focusedName().startsWith("STUDIO, Tidewater Television"))
+        compose.assertFocusedInsideTheSafeArea("Details")
+        compose.assertRingAroundControl()
 
         compose.press(KEYCODE_DPAD_UP)
         assertEquals("the row keeps its place", SECOND_EPISODE, compose.focusedName())

@@ -26,8 +26,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -49,7 +47,6 @@ import dev.octave.tv.ui.theme.atTitleSize
 import dev.octave.tv.ui.theme.focusRing
 import dev.octave.tv.ui.theme.isLargeText
 import dev.octave.tv.ui.theme.tvDp
-import kotlin.math.roundToInt
 import dev.octave.design.OctaveTokensTvDark as Tokens
 
 // A title's page on the 1920 by 1080 canvas: its words from x 120, the title at 128 starting 220 down, the fact line,
@@ -78,7 +75,7 @@ private const val BUTTONS_TO_ABOUT = 48
 private const val ABOUT_SECTION_GAP = 48
 private const val FACTS_TO_RATING = 16
 
-// Inside the description's ring, so its words line up with the facts and the cast under it.
+// Inside each section's ring under the buttons, so their words line up; twice it is the gap between two.
 private const val ABOUT_INSET = 24
 
 // The whole picture behind the page, its scrim reaching past the words; a lone poster stands at the trailing safe edge.
@@ -245,50 +242,34 @@ internal fun PageButtons(about: Boolean, hasDescriptionAbove: Boolean, content: 
     ) { content() }
 }
 
-// Under the buttons, once Down reaches it: the whole description, then Cast & Crew and the Details strip, each a
-// section Down moves the page on to, and the address the facts come from at the foot. The first section takes focus
-// with the ring alone, so the remote can move through what follows; nothing else does. `onStops` hears where each
-// later section starts in the page's column, in pixels.
+// Under the buttons, once Down reaches it: the whole description, then Cast & Crew and the Details strip, and the
+// address the facts come from at the foot of the last. Each section takes focus in turn with the ring alone, Down
+// moving it on, so the page brings each whole into view; `requesters` holds one for each, as `aboutParts` counts them.
 @Composable
 internal fun AboutSection(
     title: String,
     about: PageAbout,
-    requester: FocusRequester,
-    onFocused: () -> Unit,
-    onStops: (List<Int>) -> Unit,
+    requesters: List<FocusRequester>,
+    onFocused: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val placed = remember { PlacedSections() }
-    val report = { onStops(placed.starts.toSortedMap().values.drop(1).map { it + placed.top }) }
-    Column(
-        modifier
-            .padding(top = BUTTONS_TO_ABOUT.tvDp)
-            .onPlaced {
-                placed.top = it.positionInParent().y.roundToInt()
-                report()
-            },
-        verticalArrangement = Arrangement.spacedBy(ABOUT_SECTION_GAP.tvDp),
-    ) {
-        aboutSections(about).forEachIndexed { index, section ->
-            val place = Modifier.onPlaced {
-                placed.starts[index] = it.positionInParent().y.roundToInt()
-                report()
-            }
-            if (index == 0) {
-                AboutFocus(title, requester, onFocused, place) { section() }
-            } else {
-                Box(place.padding(horizontal = ABOUT_INSET.tvDp)) { section() }
+    val sections = aboutSections(about)
+    val largeText = isLargeText()
+    // The sections' insets, round each, make the gap between them.
+    Column(modifier.padding(top = BUTTONS_TO_ABOUT.tvDp)) {
+        sections.forEachIndexed { index, section ->
+            // The description is named for screen readers; the others by their own words.
+            val name = if (index == 0 && about.note != null) stringResource(R.string.a11y_title_description, title) else null
+            AboutFocus(name, requesters[index], { onFocused(index) }, wholeOnly = name != null || largeText) {
+                section()
+                if (index == sections.lastIndex) about.facts?.let { SourcesNote(it.from) }
             }
         }
-        about.facts?.let { SourcesNote(it.from, Modifier.padding(horizontal = ABOUT_INSET.tvDp)) }
     }
 }
 
-// Where the section and each of its parts were last placed, in pixels down its column.
-private class PlacedSections {
-    var top = 0
-    val starts = mutableMapOf<Int, Int>()
-}
+// How many sections the page shows under its buttons, each taking focus in turn.
+internal fun aboutParts(about: PageAbout): Int = aboutSections(about).size
 
 private fun aboutSections(about: PageAbout): List<@Composable () -> Unit> {
     val facts = about.facts
@@ -304,42 +285,33 @@ private fun WholeDescription(note: String) {
     OctaveText(note, OctaveType.body, Modifier.widthIn(max = descriptionWidth().tvDp))
 }
 
-// The part of the section that takes focus: the ring alone round it, inset so its words line up with what follows.
+// A section with focus: the ring alone round it, inset so its words line up with the page's. Drawn only while whole
+// inside the safe area (`wholeOnly`): the description always, as the page's other words, and every section at large
+// text, where the page shows no item cut.
 @Composable
 private fun AboutFocus(
-    title: String,
+    name: String?,
     requester: FocusRequester,
     onFocused: () -> Unit,
-    modifier: Modifier,
+    wholeOnly: Boolean,
     content: @Composable () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val name = stringResource(R.string.a11y_title_description, title)
-    Box(
-        modifier
+    Column(
+        Modifier
             .focusRequester(requester)
             .onFocusChanged {
                 focused = it.isFocused
                 if (it.isFocused) onFocused()
             }
-            .semantics(mergeDescendants = true) { contentDescription = name }
+            .semantics(mergeDescendants = true) { if (name != null) contentDescription = name }
             .focusable()
-            .drawnOnlyWhole()
+            .then(if (wholeOnly) Modifier.drawnOnlyWhole() else Modifier)
             .focusRing(focused, OctaveColors.focusRing)
             .padding(ABOUT_INSET.tvDp),
+        verticalArrangement = Arrangement.spacedBy(ABOUT_SECTION_GAP.tvDp),
     ) { content() }
 }
-
-// What to add to a section's start in the words' column for the scroll that brings it to the top safe edge.
-@Composable
-internal fun aboutStopOffset(): Int {
-    val density = LocalDensity.current
-    return with(density) { (wordsTop(density.fontScale, about = true) - Tokens.sysSpaceInsetY).tvDp.roundToPx() }
-}
-
-// The section Down moves the page on to: the next one past what is scrolled, else the page's end.
-internal fun nextStop(stops: List<Int>, scrolled: Int, end: Int): Int =
-    (stops.firstOrNull { it > scrolled } ?: end).coerceAtMost(end)
 
 // Scrolls what has focus into view by as little as it takes for it, lifted, and its ring to be whole inside the safe
 // area: the lift grows a standalone button or tile by 2% of its size each way, and its ring, drawn with it, as much.

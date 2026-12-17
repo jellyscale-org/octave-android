@@ -256,8 +256,7 @@ internal fun DetailsStrip(facts: SampleFacts, modifier: Modifier = Modifier) {
                         start = if (index > 0) STRIP_COLUMN_GAP.tvDp else 0.tvDp,
                         end = STRIP_COLUMN_GAP.tvDp,
                     )
-                    .drawnOnlyWhole()
-                    .semantics(mergeDescendants = true) {},
+                    .drawnOnlyWhole(),
                 verticalArrangement = Arrangement.spacedBy(STRIP_LABEL_GAP.tvDp),
             ) {
                 OctaveText(label.uppercase(locale), OctaveType.meta, color = OctaveColors.textSecondary)

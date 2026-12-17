@@ -6,19 +6,27 @@ internal class FilmModel(
     val title: String,
     // Each version's name, the one in use first; with fewer than two there is no More.
     val versions: List<String> = emptyList(),
-    // The page has more to say under its buttons: its description cut at rest, or its cast or details.
-    val hasAbout: Boolean = false,
+    // What the page says under its buttons, each section as its name starts: the description, cut at rest, then its
+    // cast and details. With none, Down does nothing.
+    val about: List<String> = emptyList(),
 )
 
-private enum class FilmSpot { Play, More, About }
+private sealed interface FilmSpot {
+    data object Play : FilmSpot
+
+    data object More : FilmSpot
+
+    data class About(val section: Int) : FilmSpot
+}
 
 // A film's page: Play, then More where the film has two versions or more; where the page has more to say, Down from
-// them shows the description, which takes focus, and Up returns to Play. More's menu holds Version, a step deeper the versions: choosing one
-// closes the menu on More; Back steps out a level at a time. Back elsewhere closes the page. Play plays the film;
-// leaving the player returns to Play.
+// them shows the description, which takes focus, Down again moves focus through the sections under it, and Up from
+// any returns to Play. More's menu holds Version, a step deeper the versions: choosing one closes the menu on More;
+// Back steps out a level at a time. Back elsewhere closes the page. Play plays the film; leaving the player returns to
+// Play.
 internal class FilmOracle(private val film: FilmModel) : PageOracle {
     private val more = MoreModel(film.versions)
-    private var spot = FilmSpot.Play
+    private var spot: FilmSpot = FilmSpot.Play
     private var player: PlayerOracle? = null
 
     // Select on Play starts the film, which only the scripted walks do.
@@ -30,10 +38,10 @@ internal class FilmOracle(private val film: FilmModel) : PageOracle {
         get() {
             player?.let { return it.expected }
             if (more.open) return more.expected
-            return when (spot) {
+            return when (val at = spot) {
                 FilmSpot.Play -> Expected.Control("Play, ", height = PLAY_BUTTON_HEIGHT, named = Naming.Start, lift = LIFT_BUTTON)
                 FilmSpot.More -> Expected.Control("More", ROUND_BUTTON_SIZE, ROUND_BUTTON_SIZE, lift = LIFT_BUTTON)
-                FilmSpot.About -> Expected.Block("${film.title}: description")
+                is FilmSpot.About -> Expected.Block(film.about[at.section])
             }
         }
 
@@ -47,15 +55,15 @@ internal class FilmOracle(private val film: FilmModel) : PageOracle {
             return false
         }
         if (key == KeyEvent.KEYCODE_BACK) return true
-        when (spot) {
+        when (val at = spot) {
             FilmSpot.Play -> pressOnPlay(key)
             FilmSpot.More -> pressOnMore(key)
-            FilmSpot.About -> if (key == KeyEvent.KEYCODE_DPAD_UP) spot = FilmSpot.Play
+            is FilmSpot.About -> pressOnAbout(at.section, key)
         }
         return false
     }
 
-    // Play and the description have nothing to their left.
+    // Play and the sections under the buttons have nothing to their left.
     override fun leavesForRail(key: Int): Boolean {
         if (key != KeyEvent.KEYCODE_DPAD_LEFT || player != null || more.open) return false
         return spot != FilmSpot.More
@@ -64,7 +72,7 @@ internal class FilmOracle(private val film: FilmModel) : PageOracle {
     private fun pressOnPlay(key: Int) {
         when (key) {
             KeyEvent.KEYCODE_DPAD_RIGHT -> if (more.shows) spot = FilmSpot.More
-            KeyEvent.KEYCODE_DPAD_DOWN -> if (film.hasAbout) spot = FilmSpot.About
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (film.about.isNotEmpty()) spot = FilmSpot.About(0)
             KeyEvent.KEYCODE_DPAD_CENTER -> player = PlayerOracle(film.title)
         }
     }
@@ -72,8 +80,16 @@ internal class FilmOracle(private val film: FilmModel) : PageOracle {
     private fun pressOnMore(key: Int) {
         when (key) {
             KeyEvent.KEYCODE_DPAD_LEFT -> spot = FilmSpot.Play
-            KeyEvent.KEYCODE_DPAD_DOWN -> if (film.hasAbout) spot = FilmSpot.About
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (film.about.isNotEmpty()) spot = FilmSpot.About(0)
             KeyEvent.KEYCODE_DPAD_CENTER -> more.openMenu()
+        }
+    }
+
+    // Down to the next section, where there is one; Up to Play.
+    private fun pressOnAbout(section: Int, key: Int) {
+        when (key) {
+            KeyEvent.KEYCODE_DPAD_UP -> spot = FilmSpot.Play
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (section < film.about.lastIndex) spot = FilmSpot.About(section + 1)
         }
     }
 }

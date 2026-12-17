@@ -46,9 +46,9 @@ internal fun homePages(): List<Step> = buildList {
 }
 
 // From a film's page on Play: the player and back; More's Version and the versions, a version chosen, and Back out a
-// level at a time, where the film has More; Left from Play to the rail and Right back; Down to the description where
-// the page has more to say, the page moved on, Left to the rail and back, Select there, and Up to Play; quick pairs;
-// and Back to the card. Where nothing waits below, Down stays on Play, so Select, which would play, is left out.
+// level at a time, where the film has More; Left from Play to the rail and Right back; Down through the description
+// and the sections under it where the page has more to say, Left to the rail and back, Select there, and Up to Play;
+// quick pairs; and Back to the card. Where nothing waits below, Down stays on Play, so Select, which would play, is left out.
 private fun filmWalk(hasMore: Boolean, hasAbout: Boolean): List<Step> = buildList {
     addAll(playerWalk())
     if (hasMore) addAll(moreWalk()) else add(Step.Tap(KEYCODE_DPAD_RIGHT))
