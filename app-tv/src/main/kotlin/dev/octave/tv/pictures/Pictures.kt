@@ -166,14 +166,32 @@ object Pictures {
 
 // The picture once decoded; null until then, or for no picture.
 @Composable
-fun rememberPicture(picture: DrawnPicture?): ImageBitmap? {
+fun rememberPicture(picture: DrawnPicture?): ImageBitmap? = (rememberPictureState(picture) as? PictureState.Shown)?.picture
+
+// Where a picture's slot stands: waiting for it, showing it, or without it, for none named or none to be had, so the
+// slot can show what stands in for it.
+sealed interface PictureState {
+    data object Loading : PictureState
+
+    data class Shown(val picture: ImageBitmap) : PictureState
+
+    data object Missing : PictureState
+}
+
+@Composable
+fun rememberPictureState(picture: DrawnPicture?): PictureState {
     val source = LocalPictureSource.current
     // Keyed by the server and the picture, so a slot never shows the picture it showed before for a frame, nor one
     // server's picture for another's title.
-    val loaded = remember(source.server, picture) { mutableStateOf(picture?.let { Pictures.cached(source.server, it) }) }
+    val state = remember(source.server, picture) { mutableStateOf(startingState(source.server, picture)) }
     LaunchedEffect(source.server, picture) {
-        if (picture == null || loaded.value != null) return@LaunchedEffect
-        loaded.value = Pictures.load(source, picture)
+        if (picture == null || state.value != PictureState.Loading) return@LaunchedEffect
+        state.value = Pictures.load(source, picture)?.let { PictureState.Shown(it) } ?: PictureState.Missing
     }
-    return loaded.value
+    return state.value
+}
+
+private fun startingState(server: String, picture: DrawnPicture?): PictureState {
+    if (picture == null) return PictureState.Missing
+    return Pictures.cached(server, picture)?.let { PictureState.Shown(it) } ?: PictureState.Loading
 }

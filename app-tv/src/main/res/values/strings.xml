@@ -96,9 +96,17 @@
     <string name="account_add">Add an account</string>
     <!-- A title page's description, facts and cast, and More's menu. -->
     <string name="a11y_title_description">%1$s: description</string>
-    <string name="fact_released">Released</string>
-    <string name="fact_running_time">Running time</string>
     <string name="heading_cast">Cast</string>
+    <!-- A person's credit in Cast & Crew, and the Details strip's columns over their values. -->
+    <string name="fact_director">Director</string>
+    <string name="fact_directed_by">Directed by</string>
+    <string name="fact_studio">Studio</string>
+    <!-- The rating beside the fact line: "★ 8.4" then the source's name, which a screen reader reads whole. -->
+    <string name="rating_score">★ %1$s</string>
+    <string name="rating_source" translatable="false">TMDB</string>
+    <string name="a11y_rating">TMDB rating %1$s out of 10</string>
+    <!-- An episode's still card, as a screen reader names it: "Episode 4: The Night Ferry, 54 minutes". -->
+    <string name="a11y_episode_card">%1$s: %2$s</string>
     <string name="heading_version">Version</string>
     <!-- The account menu: the question before the address step, and a sign-out the server didn't hear. -->
     <string name="account_use_another_server_title">Use another server?</string>

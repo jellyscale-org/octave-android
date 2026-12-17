@@ -14,11 +14,9 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import dev.octave.tv.CONTENT_START
-import dev.octave.tv.R
 import dev.octave.tv.home.runningTime
 import dev.octave.tv.rememberOpenGate
 import dev.octave.tv.sample.SampleShowPage
@@ -42,6 +40,7 @@ private const val TABS_TO_TILES = 28
 @Composable
 internal fun ShowPage(state: ShowPageState, rail: @Composable () -> Unit) {
     AboutFocus(state)
+    PlayFocus(state)
     SeasonOpens(state)
     val about = state.aboutShown
     val page = state.page
@@ -53,8 +52,8 @@ internal fun ShowPage(state: ShowPageState, rail: @Composable () -> Unit) {
         belowAt = SEASONS_AT,
         below = { UnderTheButtons(state) },
     ) {
-        PageHeading(page.show.title, showFacts(page), about)
-        if (!about) RestingDescription(page.note)
+        PageHeading(page.show.title, showFacts(page), about, page.facts?.rating, page.facts?.genres.orEmpty())
+        if (!about) RestingDescription(page.note) { state.descriptionCut = it }
         if (state.noEpisodes) {
             NoEpisodes(state, Modifier.padding(top = Tokens.sysSpaceL.tvDp))
         } else {
@@ -80,7 +79,7 @@ private fun UnderTheButtons(state: ShowPageState) {
     Column(Modifier.padding(start = CONTENT_START.tvDp)) {
         AboutSection(
             state.page.show.title,
-            showAbout(state.page),
+            PageAbout(state.page.note, state.page.facts),
             state.about,
             onFocused = { state.focused(ShowSpot.About) },
             onStops = { stops -> state.aboutStops = stops.map { it + offset } },
@@ -89,7 +88,7 @@ private fun UnderTheButtons(state: ShowPageState) {
 }
 
 // Once Down has drawn the description under the episodes, it takes focus, and once Up has drawn the page at rest
-// again, Play does; the presses held meanwhile go on to it.
+// again, the episode last focused does; the presses held meanwhile go on to it.
 @Composable
 private fun AboutFocus(state: ShowPageState) {
     val openGate = rememberOpenGate()
@@ -97,6 +96,18 @@ private fun AboutFocus(state: ShowPageState) {
         if (!state.aboutShown && !state.leavingAbout) return@LaunchedEffect
         withFrameNanos {}
         if (state.aboutShown) state.about.requestFocus() else state.focusAfterAbout()
+        openGate()
+    }
+}
+
+// Once Up has drawn the page at its top again, Play takes focus; the presses held meanwhile go on to it.
+@Composable
+private fun PlayFocus(state: ShowPageState) {
+    val openGate = rememberOpenGate()
+    LaunchedEffect(state.returningToPlay) {
+        if (!state.returningToPlay) return@LaunchedEffect
+        withFrameNanos {}
+        state.focusPlayAtTop()
         openGate()
     }
 }
@@ -153,13 +164,6 @@ private fun showFacts(page: SampleShowPage): String {
         page.seasons.size.takeIf { it > 0 }?.let { sharedWords(SharedR.string.format_season_count, "count" to it) },
     )
     return facts.reduce { first, rest -> factPair(first, rest) }
-}
-
-// Under the episodes: the whole description, then the year it was first released.
-@Composable
-private fun showAbout(page: SampleShowPage): PageAbout {
-    val released = page.firstYear?.let { Fact(stringResource(R.string.fact_released), it.toString()) }
-    return PageAbout(page.note, listOfNotNull(released), cast = emptyList())
 }
 
 // "No episodes yet", then what happens next, in Play's place, focused and read as one block.

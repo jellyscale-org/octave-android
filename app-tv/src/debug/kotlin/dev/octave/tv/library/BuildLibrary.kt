@@ -23,6 +23,9 @@ private const val SLOW = "slow"
 internal const val HOME_EXTRA = "dev.octave.tv.home"
 private const val EMPTY_HOME = "empty"
 
+// The address the examples' facts are said to come from: the design's example, never a real server.
+private const val EXAMPLE_ADDRESS = "media.example.com"
+
 // The contract, copied into the debug build's assets from `spec/contract/`.
 private const val CONTRACT_ASSET = "contract.json"
 
@@ -34,7 +37,7 @@ private const val REFUSED_BODY = """{"action":"retry","reason":"failed","service
 internal fun buildLibrary(context: Context, intent: Intent?): Library {
     val wanted = intent?.getStringExtra(LIBRARY_EXTRA)
     val library = when (wanted) {
-        EXAMPLES, EMPTY, REFUSED, SLOW -> CatalogLibrary(Catalog(answering(context, wanted)))
+        EXAMPLES, EMPTY, REFUSED, SLOW -> CatalogLibrary(Catalog(answering(context, wanted)), address = { EXAMPLE_ADDRESS })
         else -> SampleLibrary
     }
     if (intent?.getStringExtra(HOME_EXTRA) != EMPTY_HOME) return library

@@ -92,8 +92,12 @@ internal class ShowPageState(
     val scroll = ScrollState(0)
     var aboutStops: List<Int> = emptyList()
 
-    // Whether anything shows under the episodes: a description or a year.
-    val hasAbout: Boolean get() = page.note != null || page.firstYear != null
+    // Whether the description at rest is cut short, which the page hears once it has laid the description out.
+    var descriptionCut by mutableStateOf(false)
+
+    // Whether anything waits under the episodes: more of the description than shows at rest, Cast & Crew or the
+    // Details strip. Without any, Down does nothing.
+    val hasAbout: Boolean get() = descriptionCut || page.facts?.showsBelow() == true
 
     fun row(season: Int): ScrollState = rows.getOrPut(season) { ScrollState(0) }
 
@@ -134,8 +138,10 @@ internal class ShowPageState(
     var seasonOpening by mutableStateOf(false)
         private set
 
-    // A season's tab with focus opens its season at once.
+    // A season's tab with focus opens its season at once. While Up leaves the description, focus may pass through
+    // whatever stands first on the page as the description goes; that opens nothing.
     fun focused(at: ShowSpot) {
+        if (leavingAbout) return
         spot = at
         if (at is ShowSpot.Episode) lastInSeason[at.at.season] = at.at.episode
         if (at !is ShowSpot.Season || at.season == season) return
@@ -233,7 +239,7 @@ internal class ShowPageState(
         when (key) {
             Key.DirectionLeft -> seasons.getOrNull(index - 1)?.requestFocus() ?: return false
             Key.DirectionRight -> seasons.getOrNull(index + 1)?.requestFocus()
-            Key.DirectionUp -> playButton.requestFocus()
+            Key.DirectionUp -> focusPlay()
             Key.DirectionDown -> focusEpisodes(index)
         }
         return true
@@ -254,7 +260,7 @@ internal class ShowPageState(
                 episode(at.copy(episode = at.episode - 1)).requestFocus()
             }
             Key.DirectionRight -> if (at.episode < count - 1) episode(at.copy(episode = at.episode + 1)).requestFocus()
-            Key.DirectionUp -> if (seasons.size > 1) seasons[at.season].requestFocus() else playButton.requestFocus()
+            Key.DirectionUp -> if (seasons.size > 1) seasons[at.season].requestFocus() else focusPlay()
             Key.DirectionDown -> showAbout()
         }
         return true
@@ -267,7 +273,7 @@ internal class ShowPageState(
         gate.close()
     }
 
-    // Up returns to Play, the page scrolling back; Down moves the page on to the next section.
+    // Up returns to the episodes, the page scrolling back; Down moves the page on to the next section.
     private fun pressOnAbout(key: Key): Boolean {
         when (key) {
             Key.DirectionLeft -> return false
@@ -281,21 +287,42 @@ internal class ShowPageState(
         return true
     }
 
-    // Whether Up has left the description: Play, or the words that say there are no episodes, take focus once the
-    // page is drawn at rest again, so they are brought into view where they then stand. Presses wait meanwhile.
+    // Whether Up has left the description: the open season's episode last focused, or the words that say there are no
+    // episodes, take focus once the page is drawn at rest again, so they are brought into view where they then stand.
+    // Presses wait meanwhile.
     var leavingAbout = false
         private set
 
     private fun leaveAbout() {
         scroll.dispatchRawDelta(-scroll.value.toFloat())
-        spot = if (noEpisodes) ShowSpot.NoEpisodes else ShowSpot.Play
+        spot = if (noEpisodes) ShowSpot.NoEpisodes else ShowSpot.Episode(EpisodeAt(season, lastInSeason[season] ?: 0))
         leavingAbout = true
         gate.close()
     }
 
     fun focusAfterAbout() {
         leavingAbout = false
-        focusAtRest()
+        if (noEpisodes) focusAtRest() else focusEpisodes(season)
+    }
+
+    // Whether Up is taking focus back to Play on a page a still card's words scrolled: Play takes it once the page is
+    // drawn at its top again, so it is brought into view where it then stands. Presses wait meanwhile.
+    var returningToPlay by mutableStateOf(false)
+        private set
+
+    private fun focusPlay() {
+        if (scroll.value == 0) {
+            playButton.requestFocus()
+            return
+        }
+        scroll.dispatchRawDelta(-scroll.value.toFloat())
+        returningToPlay = true
+        gate.close()
+    }
+
+    fun focusPlayAtTop() {
+        returningToPlay = false
+        playButton.requestFocus()
     }
 
     // Back closes More's menu a level at a time; otherwise the page leaves.

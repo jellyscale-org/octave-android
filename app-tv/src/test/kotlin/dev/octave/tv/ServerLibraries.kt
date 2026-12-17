@@ -59,6 +59,30 @@ internal class ExamplesApp : Application(), LibraryOwner {
     override val library: Library = CatalogLibrary(Catalog(examples))
 }
 
+// The address the TVs in these tests are signed in to, which the title pages name as their facts' source.
+internal const val FACTS_ADDRESS = "media.example.com"
+
+// The contract's films and shows from a server signed in to at an address, so a film's page shows the facts it
+// reports.
+internal class FactsApp : Application(), LibraryOwner {
+    override val library: Library = CatalogLibrary(Catalog(examples), address = { FACTS_ADDRESS })
+}
+
+// As FactsApp, but the studio's name carries a control and a direction mark, and the director is blank.
+internal class MarkedFactsApp : Application(), LibraryOwner {
+    override val library: Library = CatalogLibrary(
+        Catalog { path, query ->
+            val answer = examples.get(path, query)
+            if (!isTitle(path) || answer !is ServerAnswer.Answer) return@Catalog answer
+            val marked = answer.body
+                .replace("\"Studio One\"", "\"Studio\\u202E One\\u0007\"")
+                .replace("\"Director A\"", "\"   \"")
+            ServerAnswer.Answer(answer.status, marked)
+        },
+        address = { FACTS_ADDRESS },
+    )
+}
+
 // The server refuses the lists until the test lets it answer. Counting requests would not do: Robolectric opens
 // Octave twice, and the first may ask too.
 internal class RefusesListsApp : Application(), LibraryOwner {

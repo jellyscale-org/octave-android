@@ -191,7 +191,8 @@ class EmptyShowWithNoteTest {
     }
 }
 
-// At the largest text the page keeps its words whole, down to the message, and the note under it.
+// At the largest text the page keeps its words whole, down to the message. The wider measure shows the whole note at
+// rest, so nothing more waits below and Down stays on the message.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P, fontScale = 2f, application = EmptyShowWithNoteApp::class)
@@ -213,9 +214,8 @@ class EmptyShowLargeTextTest {
         compose.onNode(hasContentDescription(NO_EPISODES)).assertIsDisplayed()
         compose.assertFocusedInsideTheSafeArea("the message at 200%")
         compose.press(KEYCODE_DPAD_DOWN)
-        compose.waitForFocus("The Harbour: description")
-        compose.press(KEYCODE_DPAD_UP)
         compose.waitForFocus("No episodes yet")
+        compose.onNode(hasText(NOTE)).assertIsDisplayed()
     }
 }
 

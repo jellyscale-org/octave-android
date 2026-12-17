@@ -85,7 +85,7 @@ class PageTextSizeTest(private val textScale: Float) {
         assertEquals("the title's height at ${textScale * 100}%", expected, title.height.toFloat(), 2f)
     }
 
-    // Play, each season's tab, the episodes along a row, then the description under them.
+    // Play, each season's tab, the episode cards along a row, then the description under them, and back up.
     @Test
     fun everyControlOnAShowsPageIsReachedWhole() {
         compose.openSaltmarshRadio()
@@ -98,15 +98,26 @@ class PageTextSizeTest(private val textScale: Float) {
         }
         compose.press(KEYCODE_DPAD_LEFT)
         compose.press(KEYCODE_DPAD_DOWN)
-        listOf("1, Back on Air", "2, Spring Tide", "3, The Lighthouse Keeper", "4, The Night Ferry", "5, Interference")
-            .forEachIndexed { index, episode ->
-                if (index > 0) compose.press(KEYCODE_DPAD_RIGHT)
-                assertFocusedWhole(episode, lift = BUTTON_LIFT)
-            }
+        val cards = listOf("Back on Air", "Spring Tide", "The Lighthouse Keeper", "The Night Ferry", "Interference")
+        cards.forEachIndexed { index, episode ->
+            if (index > 0) compose.press(KEYCODE_DPAD_RIGHT)
+            assertCardWhole("Episode ${index + 1}: $episode")
+        }
         compose.press(KEYCODE_DPAD_DOWN)
         assertFocusedWhole("Saltmarsh Radio: description")
         compose.press(KEYCODE_DPAD_UP)
+        assertCardWhole("Episode 5: Interference")
+        compose.press(KEYCODE_DPAD_UP)
+        compose.press(KEYCODE_DPAD_UP)
         assertFocusedWhole("Play episode 1", lift = BUTTON_LIFT)
+    }
+
+    // An episode card is reached whole inside the safe area, the ring round its lifted still.
+    private fun assertCardWhole(name: String) {
+        assertTrue("$name, focused ${compose.focusedName()}", compose.focusedName().startsWith(name))
+        compose.mainClock.advanceTimeBy(SETTLE)
+        compose.assertFocusedInsideTheSafeArea("$name at ${textScale * 100}%")
+        compose.assertRingAroundFocus()
     }
 
     private fun assertFocusedWhole(name: String, roomHangs: Boolean = false, lift: Float = 1f) {

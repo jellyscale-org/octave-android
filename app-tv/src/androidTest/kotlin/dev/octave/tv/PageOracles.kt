@@ -51,10 +51,13 @@ private fun numbered(vararg titles: String) = titles.mapIndexed { index, title -
 
 private fun numbersOnly(episodes: Int) = (1..episodes).map { "$it, Episode $it" }
 
+// A season with stills names each card "Episode 4: The Night Ferry".
+private fun carded(vararg titles: String) = titles.mapIndexed { index, title -> "Episode ${index + 1}: $title" }
+
 // The pages the gate opens, by the title on their card.
 internal val PAGES: Map<String, () -> PageOracle> = mapOf(
     "Nine Winters North" to {
-        FilmOracle(FilmModel("Nine Winters North", versions = listOf("4K HDR", "1080p")))
+        FilmOracle(FilmModel("Nine Winters North", versions = listOf("4K HDR", "1080p"), hasAbout = true))
     },
     "The Long Quiet" to { FilmOracle(FilmModel("The Long Quiet")) },
     "Saltmarsh Radio" to {
@@ -66,13 +69,15 @@ internal val PAGES: Map<String, () -> PageOracle> = mapOf(
                         "Dead Air", "The Shipping Forecast", "Long Wave", "Static on the Line", "High Water",
                         "Sign-off",
                     ),
-                    numbered(
+                    carded(
                         "Back on Air", "Spring Tide", "The Lighthouse Keeper", "The Night Ferry", "Interference",
                         "Last Request", "Low Pressure",
                     ),
                     numbered("New Frequency", "The Second Caller"),
                 ),
                 versions = listOf("1080p", "720p"),
+                stillSeasons = setOf(1),
+                hasAbout = true,
             ),
         )
     },
