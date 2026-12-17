@@ -220,6 +220,26 @@ class AudioNotesTest {
         )
     }
 
+    // More tracks than the panel holds, most with a note: the list scrolls so the focused row, its note under its
+    // name and its ring stay whole inside the safe area.
+    @Test
+    fun eachTrackAndItsNoteStayWholeInsideTheSafeAreaAsTheListScrolls() {
+        ServerPlaying.tvSound = { NOTES_SOUND }
+        jellyscale.title = NOTES_TITLE
+        jellyscale.sound = { file(ENGLISH, FRENCH, GERMAN, DUTCH, SPANISH, JAPANESE) }
+        Players.make = { _, _ -> FakePlayer(audio = playerSound(6)).also { players += it } }
+        playTheFilm()
+        openAudio()
+        compose.waitUntil(TIMEOUT) { said("so the server converts it") }
+
+        repeat(6) { step ->
+            if (step > 0) compose.press(KEYCODE_DPAD_DOWN)
+            compose.assertFocusedInsideTheSafeArea(compose.focusedName())
+            compose.assertRingAroundControl()
+        }
+        assertTrue(compose.focusedName(), compose.focusedName().startsWith("Japanese"))
+    }
+
     // The Dolby formats the output doesn't take are decoded here, and an Atmos track loses its height.
     @Test
     fun aDecodedAtmosTrackSaysWithoutAtmos() {

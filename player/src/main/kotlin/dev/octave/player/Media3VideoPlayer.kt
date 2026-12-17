@@ -174,6 +174,10 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         subtitles.look = look
     }
 
+    override fun setSubtitlesCovered(share: Float) {
+        subtitles.covered = share
+    }
+
     override fun selectAudio(id: String) {
         requestAudio(id)
         publish()

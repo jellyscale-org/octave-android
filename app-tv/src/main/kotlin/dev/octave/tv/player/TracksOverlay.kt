@@ -1,21 +1,28 @@
 package dev.octave.tv.player
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,14 +41,14 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.max
+import androidx.compose.ui.unit.sp
 import dev.octave.tv.grid.Icon
 import dev.octave.tv.sharedWords
 import dev.octave.tv.ui.theme.OctaveColors
-import dev.octave.tv.ui.theme.OctaveCorners
 import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
-import dev.octave.tv.ui.theme.cornerShape
 import dev.octave.tv.ui.theme.capLineBelow
 import dev.octave.tv.ui.theme.endsOnBaseline
 import dev.octave.tv.ui.theme.focusRing
@@ -50,68 +57,113 @@ import dev.octave.tv.ui.theme.tvDp
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 
-private val SHEET_PADDING = 56.tvDp
-private val COLUMN_GAP = 48.tvDp
-private val COLUMN_WIDTH = 560.tvDp
-private val LARGE_COLUMN_WIDTH = 760.tvDp
+private val PANEL_CORNER = 20.tvDp
+private val PANEL_PADDING_TOP = 36.tvDp
+private val PANEL_PADDING_X = 48.tvDp
+private val COLUMN_GAP = Tokens.sysSpaceXl.tvDp
 private val ROW_PADDING_X = 24.tvDp
 private val ROW_GAP = Tokens.sysSpaceXs.tvDp
 private val CHECK_GAP = 16.tvDp
 private const val NAME_LINES = 2
 
-// Subtitles and audio in the middle of the screen over the scrim: Subtitles at the left, Audio at the right, each
-// a list with a rose check on the track in use. Always composed, like the band, and drawn only while open.
+// A panel's heading is 40 SemiBold, a size no type role carries; its lists' headings take the label role, 24 SemiBold.
+private const val PANEL_HEADING_SIZE = 40
+private val PANEL_HEADING =
+    OctaveType.heading.copy(fontSize = (PANEL_HEADING_SIZE / 2f).sp, fontWeight = FontWeight.SemiBold)
+
+// The panel rises over the lower half of the screen, which is the lower half of the picture too, as the picture is
+// centered.
+private const val PANEL_SHARE = 0.5f
+
+// The focused row and its ring stay whole, and above the safe area's foot, which the panel reaches past.
+private val RING_REACH = (Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth).tvDp
+private val ROOM_BELOW = Tokens.sysSpaceInsetY.tvDp + RING_REACH
+
+// Subtitles and audio is open: shown, and the film can play.
+internal val PlayerControls.tracksOpen: Boolean get() = shown == Shown.Tracks && !failed
+
+// How much of the picture, from its foot, the panel covers while open, so the subtitles end above it.
+internal fun subtitlesCovered(open: Boolean): Float = if (open) PANEL_SHARE else 0f
+
+// Subtitles and audio rising over the lower half of the screen between the side margins, with no scrim, so the upper
+// half of the picture stays clear and the subtitles show above the panel: Subtitles at the left, Audio at the right,
+// each a list with a rose check on the track in use. The headings stay put; each list scrolls under its heading to
+// keep the focused row whole above the safe area's foot. Always composed, like the band, and drawn only while open.
 //
 // shortcut: the Size and Style columns and their sample line are not built; subtitles look as the TV's caption
 // settings say. Every track is listed: "Show only my languages" waits for Settings.
 @Composable
 internal fun BoxScope.TracksOverlay(controls: PlayerControls) {
-    val open = controls.shown == Shown.Tracks && !controls.failed
-    val colors = OctaveColors
-    Box(
+    val open = controls.tracksOpen
+    LaunchedEffect(open) { controls.player?.setSubtitlesCovered(subtitlesCovered(open)) }
+    Column(
         Modifier
-            .matchParentSize()
+            .align(Alignment.BottomCenter)
+            .fillMaxWidth()
+            .fillMaxHeight(PANEL_SHARE)
+            .padding(horizontal = Tokens.sysSpaceInsetX.tvDp)
             .drawWithContent { if (open) drawContent() }
             .then(if (open) Modifier else Modifier.clearAndSetSemantics {})
-            .background(colors.scrim),
-        contentAlignment = Alignment.Center,
+            .background(OctaveColors.sheetFill, RoundedCornerShape(topStart = PANEL_CORNER, topEnd = PANEL_CORNER))
+            .padding(start = PANEL_PADDING_X, top = PANEL_PADDING_TOP, end = PANEL_PADDING_X),
     ) {
-        Column(
-            Modifier
-                .padding(vertical = Tokens.sysSpaceInsetY.tvDp, horizontal = Tokens.sysSpaceInsetX.tvDp)
-                .background(colors.sheetFill, cornerShape(OctaveCorners.large))
-                .verticalScroll(rememberScrollState())
-                .padding(SHEET_PADDING),
-        ) {
-            OctaveText(
-                sharedWords(SharedR.string.heading_subtitles_and_audio),
-                OctaveType.heading,
-                Modifier.endsOnBaseline().semantics { heading() },
-                color = colors.textDisplay,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(COLUMN_GAP)) {
-                TrackColumn(controls, TrackColumn.Subtitles, sharedWords(SharedR.string.heading_subtitles))
-                TrackColumn(controls, TrackColumn.Audio, sharedWords(SharedR.string.heading_audio))
+        OctaveText(
+            sharedWords(SharedR.string.heading_subtitles_and_audio),
+            PANEL_HEADING,
+            Modifier.endsOnBaseline().semantics { heading() },
+            color = OctaveColors.textDisplay,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(COLUMN_GAP)) {
+            TrackColumn(controls, TrackColumn.Subtitles, sharedWords(SharedR.string.heading_subtitles))
+            TrackColumn(controls, TrackColumn.Audio, sharedWords(SharedR.string.heading_audio))
+        }
+    }
+}
+
+// Scrolls the focused row into view with its ring whole, and with room below it for the safe area's foot.
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun rememberWholeAboveTheFoot(): BringIntoViewSpec {
+    val density = LocalDensity.current
+    val above = with(density) { RING_REACH.toPx() }
+    val below = with(density) { ROOM_BELOW.toPx() }
+    return remember(above, below) {
+        object : BringIntoViewSpec {
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+                val pastTop = offset - above
+                val pastFoot = offset + size + below - containerSize
+                if (pastTop < 0f) return pastTop
+                if (pastFoot > 0f) return pastFoot.coerceAtMost(pastTop)
+                return 0f
             }
         }
     }
 }
 
+// A column's heading, and under it its rows, which scroll with room above for the first row's ring.
 @Composable
-private fun TrackColumn(controls: PlayerControls, column: TrackColumn, heading: String) {
-    val width = if (isLargeText()) LARGE_COLUMN_WIDTH else COLUMN_WIDTH
-    Column(Modifier.width(width), verticalArrangement = Arrangement.spacedBy(ROW_GAP)) {
+private fun RowScope.TrackColumn(controls: PlayerControls, column: TrackColumn, heading: String) {
+    Column(Modifier.weight(1f)) {
         OctaveText(
             heading,
-            OctaveType.subheading,
+            OctaveType.label,
             Modifier
-                .padding(start = ROW_PADDING_X, bottom = Tokens.sysSpaceM.tvDp - ROW_GAP)
-                .capLineBelow(Tokens.sysSpaceL.tvDp, OctaveType.subheading)
+                .padding(bottom = Tokens.sysSpaceM.tvDp - RING_REACH)
+                .capLineBelow(Tokens.sysSpaceL.tvDp, OctaveType.label)
                 .semantics { heading() },
             color = OctaveColors.textSecondary,
         )
-        controls.rows(column).forEachIndexed { index, row ->
-            TrackRowItem(controls, column, index, row)
+        CompositionLocalProvider(LocalBringIntoViewSpec provides rememberWholeAboveTheFoot()) {
+            Column(
+                Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(top = RING_REACH, bottom = ROOM_BELOW),
+                verticalArrangement = Arrangement.spacedBy(ROW_GAP),
+            ) {
+                controls.rows(column).forEachIndexed { index, row ->
+                    TrackRowItem(controls, column, index, row)
+                }
+            }
         }
     }
 }

@@ -103,8 +103,29 @@ class ServerSubtitlesTest {
         assertEquals(1, jellyscale.plays.size)
     }
 
+    // More rows than the panel holds: the list scrolls so the focused row, its note and its ring stay whole inside the
+    // safe area, down past the rows that can't be chosen and back up to Off.
+    @Test
+    fun theFocusedRowStaysWholeInsideTheSafeAreaAsThePanelScrolls() {
+        viewer.playTheFilm()
+        viewer.openSubtitles()
+
+        ROWS.drop(1).forEach { row ->
+            compose.press(KEYCODE_DPAD_DOWN)
+            assertEquals(row, compose.focusedName())
+            compose.assertFocusedInsideTheSafeArea(row)
+            compose.assertRingAroundControl()
+        }
+        ROWS.reversed().drop(1).forEach { row ->
+            compose.press(KEYCODE_DPAD_UP)
+            assertEquals(row, compose.focusedName())
+            compose.assertFocusedInsideTheSafeArea(row)
+            compose.assertRingAroundControl()
+        }
+    }
+
     // A track asks for a new Play from where the film is; its WebVTT loads with no credential, and the new player
-    // starts with it at the same place. The panel stays open on the track, now checked.
+    // starts with it at the same place. The panel stays open on the track, now checked, with the subtitles above it.
     @Test
     fun aTrackPlaysInANewPlaybackWithItsTextFromTheSamePlace() {
         viewer.playTheFilm()
@@ -126,6 +147,8 @@ class ServerSubtitlesTest {
         assertEquals("$PLAYBACKS/${jellyscale.playbackId(1)}", jellyscale.ends.single().path)
         assertEquals("English", compose.focusedName())
         assertEquals(listOf("English"), viewer.checked())
+        assertEquals(players.first().subtitlesCovered, player.subtitlesCovered)
+        assertTrue(player.subtitlesCovered > 0f)
     }
 
     // Off asks for no Play and keeps the playback; when the server later ends it, the next Play asks for no subtitles.
