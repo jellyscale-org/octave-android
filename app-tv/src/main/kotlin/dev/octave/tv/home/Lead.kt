@@ -37,12 +37,15 @@ import dev.octave.tv.player.PlayAsk
 import dev.octave.tv.sample.SampleCard
 import dev.octave.tv.sample.SampleKind
 import dev.octave.tv.title.LARGEST_TEXT
-import dev.octave.tv.title.PageHeading
 import dev.octave.tv.title.PlayButton
 import dev.octave.tv.title.RoundButton
+import dev.octave.tv.title.StageTitle
+import dev.octave.tv.title.TITLE_WIDTH
 import dev.octave.tv.title.currentMinute
+import dev.octave.tv.title.drawnOnlyWhole
 import dev.octave.tv.title.playEpisodeWords
 import dev.octave.tv.title.playWords
+import dev.octave.tv.title.rememberStageTitle
 import dev.octave.tv.title.spokenPlay
 import dev.octave.tv.title.stage.SAFE_STRENGTH
 import dev.octave.tv.title.stage.STAGE_HEIGHT
@@ -53,6 +56,8 @@ import dev.octave.tv.title.factPair
 import dev.octave.tv.title.wordsWidth
 import dev.octave.tv.ui.theme.BUTTON_LIFT
 import dev.octave.tv.ui.theme.OctaveColors
+import dev.octave.tv.ui.theme.OctaveText
+import dev.octave.tv.ui.theme.OctaveType
 import dev.octave.tv.ui.theme.isLargeText
 import dev.octave.tv.ui.theme.tvDp
 import dev.octave.design.OctaveTokensTvDark as Tokens
@@ -62,6 +67,7 @@ import dev.octave.design.R as SharedR
 // area; its buttons 40 under the fact line.
 private const val LEAD_TOP = 150
 internal const val FACTS_TO_BUTTONS = 40
+internal const val LEAD_TITLE_TO_FACTS = 18
 
 // How far above the top of the first row's lifted ring the scrim under the rows fades in, in canvas pixels.
 private const val ROWS_SCRIM_FADE = 160
@@ -131,10 +137,26 @@ internal fun HomeHead(
                     onWordsPlaced(Rect(at.x / unit, at.y / unit, (at.x + size.width) / unit, (at.y + size.height) / unit))
                 },
         ) {
-            PageHeading(lead.title, leadFacts(lead), about = false)
+            LeadHeading(lead.title, leadFacts(lead))
             LeadActions(home, lead, onOpen, onPlay, Modifier.padding(top = FACTS_TO_BUTTONS.tvDp))
         }
     }
+}
+
+// The lead's title, stepped down where it is long, then its kind and year.
+@Composable
+private fun LeadHeading(title: String, facts: String) {
+    // From 130% the title is measured against the wider column, so it keeps the size the larger text gives it.
+    val measure = if (isLargeText()) wordsWidth() else TITLE_WIDTH
+    StageTitle(title, Modifier.drawnOnlyWhole(), rememberStageTitle(title, measure, grows = isLargeText()), measure)
+    OctaveText(
+        facts,
+        OctaveType.meta,
+        Modifier
+            .padding(top = LEAD_TITLE_TO_FACTS.tvDp)
+            .drawnOnlyWhole(),
+        OctaveColors.textSecondary,
+    )
 }
 
 // Its kind and year, each where reported: "Film · 2022".

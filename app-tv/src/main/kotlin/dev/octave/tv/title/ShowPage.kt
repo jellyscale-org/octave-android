@@ -34,6 +34,7 @@ import dev.octave.design.R as SharedR
 // inside the safe area and nothing moves; the tiles stand 28 under the tabs, the page's spacing elsewhere.
 private const val SEASONS_AT = 780
 private const val TABS_TO_TILES = 28
+private const val WORDS_TO_SEASONS = 64
 
 // A show's page: its picture, the title, the fact line and the description, then Play; the season tabs and the open
 // season's episodes under them; Down past them shows the description, facts and cast. The rail lies over the page.
@@ -49,15 +50,17 @@ internal fun ShowPage(state: ShowPageState, rail: @Composable () -> Unit) {
         page.art,
         state.scroll,
         about,
+        // With no seasons the words end where a film's do.
+        footAt = if (state.noEpisodes) REST_FOOT else SEASONS_AT - WORDS_TO_SEASONS,
         belowAt = SEASONS_AT,
         below = { UnderTheButtons(state) },
     ) {
-        PageHeading(page.show.title, showFacts(page), about, page.facts?.rating, page.facts?.genres.orEmpty())
+        PageHeading(page.show.title, showMeta(page), about)
         if (!about) RestingDescription(page.note) { state.descriptionCut = it }
         if (state.noEpisodes) {
             NoEpisodes(state, Modifier.padding(top = Tokens.sysSpaceL.tvDp))
         } else {
-            PageButtons(about, hasDescriptionAbove = page.note != null) {
+            PageButtons(about) {
                 ShowPlayButton(state)
                 if (state.hasMore) MoreButton(state.more, state.moreButton) { state.focused(ShowSpot.More) }
             }
@@ -153,17 +156,15 @@ internal fun playEpisodeWords(season: Int, number: Int, minutes: Int?): Pair<Str
     return action to (minutes?.let { factPair(which, runningTime(it)) } ?: which)
 }
 
-// The fact line: kind, year, then seasons, each only where reported, "Show · 2023 · 3 seasons". The server gives no
-// genre for a show yet.
+// The meta line: genres, year, then seasons, each only where reported, "Drama · 2023 · 3 seasons".
 @Composable
-private fun showFacts(page: SampleShowPage): String {
-    val facts = listOfNotNull(
-        sharedWords(SharedR.string.kind_show),
+private fun showMeta(page: SampleShowPage): String? = metaLine(
+    listOfNotNull(
+        genreWords(page.facts?.genres),
         page.firstYear?.toString(),
         page.seasons.size.takeIf { it > 0 }?.let { sharedWords(SharedR.string.format_season_count, "count" to it) },
-    )
-    return facts.reduce { first, rest -> factPair(first, rest) }
-}
+    ),
+)
 
 // "No episodes yet", then what happens next, in Play's place, focused and read as one block.
 @Composable

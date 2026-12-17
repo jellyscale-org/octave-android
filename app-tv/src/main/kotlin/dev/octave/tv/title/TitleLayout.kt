@@ -30,12 +30,15 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import dev.octave.tv.CONTENT_START
 import dev.octave.tv.R
 import dev.octave.tv.sample.SampleArt
 import dev.octave.tv.sample.SampleFacts
 import dev.octave.tv.title.stage.OnStage
 import dev.octave.tv.title.stage.STAGE_WIDTH
+import dev.octave.tv.title.stage.ScrimShape
 import dev.octave.tv.title.stage.Stage
 import dev.octave.tv.title.stage.StageMarks
 import dev.octave.tv.title.stage.StageShape
@@ -49,31 +52,40 @@ import dev.octave.tv.ui.theme.isLargeText
 import dev.octave.tv.ui.theme.tvDp
 import dev.octave.design.OctaveTokensTvDark as Tokens
 
-// A title's page on the 1920 by 1080 canvas: its words from x 120, the title at 128 starting 220 down, the fact line,
-// the description in three lines at most, then the buttons; on a show, the seasons and episodes from y 788. Down to
-// the description shows it whole under the buttons, with the facts and the cast, the title at 80 starting 96 down.
-// From 130% the picture gives way to the title's ground and the words start higher and run wider.
-private const val REST_TOP = 220
+// A title's page on the 1920 by 1080 canvas: the picture first, its words one column from x 120 at the foot, growing
+// upward from 120 above the screen's foot: the title at 112 in two lines at most, the meta line, the description in two
+// lines at most, then the buttons. On a show the words end 64 above the seasons and episodes, which keep their place.
+// Down to the description shows it whole under the buttons, with the facts and the cast, the title at 80 starting 96
+// down. From 130% the picture gives way to the title's ground and the words start higher and run wider.
+internal const val REST_FOOT = 960
 private const val ABOUT_TOP = 96
 private const val LARGE_TOP = 150
 private const val LARGE_WORDS_WIDTH = 1704
 private const val REST_DESCRIPTION_WIDTH = 760
 private const val LARGE_DESCRIPTION_WIDTH = 1600
-private const val DESCRIPTION_LINES = 3
+private const val DESCRIPTION_LINES = 2
+private const val DESCRIPTION_LINE_HEIGHT = 1.45f
 private const val ABOUT_TITLE_SIZE = 80
 private const val ABOUT_TITLE_LINES = 2
 private const val TIGHT_LINES = 0.95f
+
+// The title at rest: 112, stepped down where a word is too wide for its column, in two lines at most; 3:1 over the
+// picture, as large display type.
+private val TITLE_STEPS = listOf(112, 96, 72)
+private const val TITLE_LINES = 2
+private const val TITLE_COLUMN = 860
+private const val TITLE_RATIO = 3f
+private const val META_SIZE = 26
 private const val LARGE_TEXT = 1.3f
 
 // The gaps between the words, in canvas pixels, as the boards draw them.
-internal const val TITLE_TO_FACTS = 18
+private const val TITLE_TO_FACTS = 24
 private const val ABOUT_TITLE_TO_FACTS = 14
-private const val FACTS_TO_DESCRIPTION = 14
-private const val DESCRIPTION_TO_BUTTONS = 44
+private const val FACTS_TO_DESCRIPTION = 16
+private const val WORDS_TO_BUTTONS = 40
 private const val ABOUT_FACTS_TO_BUTTONS = 32
 private const val BUTTONS_TO_ABOUT = 48
 private const val ABOUT_SECTION_GAP = 48
-private const val FACTS_TO_RATING = 16
 
 // Inside each section's ring under the buttons, so their words line up; twice it is the gap between two.
 private const val ABOUT_INSET = 24
@@ -86,24 +98,23 @@ private val PAGE_PICTURE = StageShape(1080, fadeIn = 0, POSTER_WIDTH, posterHeig
 private const val POSTER_GAP = 48
 private val REST_WORDS_WIDTH = STAGE_WIDTH - Tokens.sysSpaceInsetX - POSTER_WIDTH - POSTER_GAP - CONTENT_START
 
-// Where the words start, in canvas pixels: lower at rest, higher with the description, facts and cast shown, and
-// higher again as the text grows.
+// Where the words start, in canvas pixels, where they don't end at the foot: with the description, facts and cast
+// shown, and higher as the text grows.
 internal fun wordsTop(fontScale: Float, about: Boolean): Int = when {
     fontScale >= LARGEST_TEXT -> Tokens.sysSpaceInsetY
     about && fontScale >= LARGE_TEXT -> Tokens.sysSpaceInsetY
     about -> ABOUT_TOP
-    fontScale >= LARGE_TEXT -> LARGE_TOP
-    else -> REST_TOP
+    else -> LARGE_TOP
 }
 
 // What a page tells about its title below its buttons: the whole description, then Cast & Crew, the Details strip and
 // the address the facts come from, where the server gives facts from TMDB.
 internal class PageAbout(val note: String?, val facts: SampleFacts?)
 
-// The page's picture and its words over it. Below 130% the title's wide picture fills the screen under a scrim that
-// reaches past the words; from 130% it gives way to the title's ground. The page is a column that scrolls, from where
-// the words start: `words` in the words' width from x 120, then `below` across the whole screen, starting at y
-// `belowAt` on the canvas at rest where the words leave room.
+// The page's picture and its words over it. Below 130% the title's wide picture fills the screen under a scrim at the
+// foot and one shaped to the words; from 130% it gives way to the title's ground. The page is a column that scrolls:
+// `words` in the words' width from x 120, ending at y `footAt` on the canvas at rest, then `below` across the whole
+// screen, starting at y `belowAt` on the canvas at rest where the words leave room.
 @Composable
 internal fun TitleBackdrop(
     title: String,
@@ -111,6 +122,7 @@ internal fun TitleBackdrop(
     art: SampleArt?,
     scroll: ScrollState,
     about: Boolean,
+    footAt: Int = REST_FOOT,
     belowAt: Int? = null,
     below: @Composable () -> Unit = {},
     words: @Composable () -> Unit,
@@ -123,11 +135,16 @@ internal fun TitleBackdrop(
     // Scrolled at large text, the page draws only the items wholly inside the safe area, never one cut mid-line.
     val shown = remember { ShownArea() }
     val safeTop = with(LocalDensity.current) { Tokens.sysSpaceInsetY.tvDp.roundToPx() }
-    val top = wordsTop(LocalDensity.current.fontScale, about)
+    // At rest the words end at their foot, wherever they start; otherwise they start below the top.
+    val resting = !about && !isLargeText()
+    val top = if (resting) 0 else wordsTop(LocalDensity.current.fontScale, about)
     val unit = with(LocalDensity.current) { 1.tvDp.toPx() }
-    val belowTop = belowAt?.takeIf { !about && !isLargeText() }?.let { it - top }
     Box(Modifier.fillMaxSize()) {
-        if (art != null && !isLargeText()) Stage(title, art, placed, marks, PAGE_PICTURE)
+        if (art != null && !isLargeText()) {
+            // The scrim behind the words reaches the title's column, or past it where the words run wider.
+            val scrimmed = placed.copy(right = maxOf(placed.right, (CONTENT_START + TITLE_COLUMN).toFloat()))
+            Stage(title, art, scrimmed, marks, PAGE_PICTURE, ScrimShape.Stack)
+        }
         OnStage(marks) {
             CompositionLocalProvider(LocalBringIntoViewSpec provides ringInView, LocalShownArea provides shown) {
                 Layout(
@@ -153,13 +170,15 @@ internal fun TitleBackdrop(
                     val loose = constraints.copy(minWidth = 0, minHeight = 0)
                     val placedWords = wordsPart.single().measure(loose)
                     val placedBelow = belowPart.single().measure(loose)
-                    val after = placedWords.height + BUTTONS_TO_ABOUT.tvDp.roundToPx()
-                    val belowY = maxOf(after, belowTop?.tvDp?.roundToPx() ?: 0)
-                    val content = if (placedBelow.height == 0) placedWords.height else belowY + placedBelow.height
+                    val wordsY = if (resting) maxOf(footAt.tvDp.roundToPx() - placedWords.height, safeTop) else 0
+                    val after = wordsY + placedWords.height + BUTTONS_TO_ABOUT.tvDp.roundToPx()
+                    val belowTop = belowAt?.takeIf { resting }?.tvDp?.roundToPx() ?: 0
+                    val belowY = maxOf(after, belowTop)
+                    val content = if (placedBelow.height == 0) wordsY + placedWords.height else belowY + placedBelow.height
                     // At least the room it is given, so a short page starts at the top rather than being centered.
                     val height = maxOf(content, constraints.minHeight)
                     layout(constraints.maxWidth, height) {
-                        placedWords.place(0, 0)
+                        placedWords.place(0, wordsY)
                         placedBelow.place(0, belowY)
                     }
                 }
@@ -171,48 +190,47 @@ internal fun TitleBackdrop(
 @Composable
 internal fun wordsWidth(): Int = if (isLargeText()) LARGE_WORDS_WIDTH else REST_WORDS_WIDTH
 
-// The title, then the fact line, "Film · 2022 · 1 h 43 min", with TMDB's rating beside it and the genres under it where
-// the server gives them. With the description, facts and cast shown the title is set at 80.
+// The title, then the meta line, "Drama, Adventure · 2021", where it has any part. With the description, facts and
+// cast shown the title is set at 80.
 @Composable
-internal fun PageHeading(
-    title: String,
-    facts: String?,
-    about: Boolean,
-    rating: Double? = null,
-    genres: List<String> = emptyList(),
-) {
-    // From 130% the title is measured against the wider column, so it keeps the size the larger text gives it.
-    val measure = if (isLargeText()) LARGE_WORDS_WIDTH else TITLE_WIDTH
-    val set = if (about) {
-        StageTitleSet(OctaveType.display.atTitleSize(ABOUT_TITLE_SIZE, TIGHT_LINES), ABOUT_TITLE_LINES)
-    } else {
-        rememberStageTitle(title, measure, grows = isLargeText())
+internal fun PageHeading(title: String, meta: String?, about: Boolean) {
+    // From 130% the title is measured against the wider column and keeps the large-text boards' steps, the size the
+    // larger text gives it.
+    val largeText = isLargeText()
+    val measure = if (largeText) LARGE_WORDS_WIDTH else TITLE_COLUMN
+    val set = when {
+        about -> StageTitleSet(OctaveType.display.atTitleSize(ABOUT_TITLE_SIZE, TIGHT_LINES), ABOUT_TITLE_LINES)
+        largeText -> rememberStageTitle(title, measure, grows = true)
+        else -> rememberStageTitle(title, measure, steps = TITLE_STEPS, lastLines = TITLE_LINES)
     }
-    StageTitle(title, Modifier.drawnOnlyWhole(), set, measure)
+    StageTitle(title, Modifier.drawnOnlyWhole(), set, measure, TITLE_RATIO)
+    if (meta == null) return
     val gap = if (about) ABOUT_TITLE_TO_FACTS else TITLE_TO_FACTS
-    facts?.let {
-        Row(
-            Modifier
-                .padding(top = gap.tvDp)
-                .drawnOnlyWhole(),
-            horizontalArrangement = Arrangement.spacedBy(FACTS_TO_RATING.tvDp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            OctaveText(it, OctaveType.meta, color = OctaveColors.textSecondary)
-            rating?.let { score -> RatingPill(score) }
-        }
-    }
-    GenreChips(genres)
+    OctaveText(
+        meta,
+        OctaveType.meta.copy(fontSize = (META_SIZE / 2f).sp),
+        Modifier
+            .padding(top = gap.tvDp)
+            .drawnOnlyWhole(),
+        OctaveColors.textSecondary,
+    )
 }
 
-// The description at rest, under the fact line: three lines at most, cut with an ellipsis. Down shows it whole.
-// `onCut` hears whether the three lines cut it, so the page knows whether more of it waits below.
+// The genres as plain words, "Drama, Adventure"; none where there are none.
+internal fun genreWords(genres: List<String>?): String? = genres?.takeIf { it.isNotEmpty() }?.joinToString(", ")
+
+// The meta line's parts, joined with their separators; none where it has no part.
+@Composable
+internal fun metaLine(parts: List<String>): String? = parts.reduceOrNull { first, rest -> factPair(first, rest) }
+
+// The description at rest, under the meta line: two lines at most, cut with an ellipsis. Down shows it whole.
+// `onCut` hears whether the two lines cut it, so the page knows whether more of it waits below.
 @Composable
 internal fun RestingDescription(note: String?, onCut: (Boolean) -> Unit = {}) {
     if (note == null) return
     OctaveText(
         note,
-        OctaveType.body,
+        OctaveType.body.copy(lineHeight = DESCRIPTION_LINE_HEIGHT.em),
         Modifier
             .padding(top = FACTS_TO_DESCRIPTION.tvDp)
             .widthIn(max = descriptionWidth().tvDp)
@@ -227,12 +245,8 @@ private fun descriptionWidth(): Int = if (isLargeText()) LARGE_DESCRIPTION_WIDTH
 
 // Play, then More where it shows, side by side, their lifted rings clear of each other. Nothing moves with focus.
 @Composable
-internal fun PageButtons(about: Boolean, hasDescriptionAbove: Boolean, content: @Composable () -> Unit) {
-    val gap = when {
-        about -> ABOUT_FACTS_TO_BUTTONS
-        hasDescriptionAbove -> DESCRIPTION_TO_BUTTONS
-        else -> DESCRIPTION_TO_BUTTONS - FACTS_TO_DESCRIPTION
-    }
+internal fun PageButtons(about: Boolean, content: @Composable () -> Unit) {
+    val gap = if (about) ABOUT_FACTS_TO_BUTTONS else WORDS_TO_BUTTONS
     Row(
         Modifier
             .padding(top = gap.tvDp)
@@ -273,7 +287,7 @@ private fun aboutSections(about: PageAbout): List<@Composable () -> Unit> {
     return listOfNotNull(
         about.note?.let { note -> { WholeDescription(note) } },
         facts?.people?.takeIf { it.isNotEmpty() }?.let { people -> { CastAndCrew(people) } },
-        facts?.takeIf { it.director != null || it.studio != null }?.let { strip -> { DetailsStrip(strip) } },
+        facts?.takeIf(::hasDetails)?.let { strip -> { DetailsStrip(strip) } },
         facts?.let { shown -> { SourcesNote(shown.from) } },
     )
 }

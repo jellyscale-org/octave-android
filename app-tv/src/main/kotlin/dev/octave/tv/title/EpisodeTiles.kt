@@ -88,7 +88,7 @@ private const val FALLBACK_PADDING = 24
 internal fun EpisodeTiles(state: ShowPageState, modifier: Modifier) {
     val season = state.season
     val episodes = state.page.seasons[season].episodes
-    val stills = episodes.any { it.still != null }
+    val stills = episodes.any { !it.still.isNullOrBlank() }
     // The safe area's side, and the lift past an episode's edge; the ring's own reach is the spec's.
     val reach = if (stills) liftedRingReach(STILL_WIDTH, PICTURE_LIFT) else liftedRingReach(TILE_WIDTH, BUTTON_LIFT)
     val room = (Tokens.sysSpaceInsetX + reach).tvDp
@@ -224,7 +224,7 @@ private fun StillCard(state: ShowPageState, at: EpisodeAt, facts: SampleEpisodeF
 @Composable
 private fun Still(facts: SampleEpisodeFacts, modifier: Modifier) {
     val (width, height) = with(LocalDensity.current) { STILL_WIDTH.tvDp.roundToPx() to STILL_HEIGHT.tvDp.roundToPx() }
-    val state = rememberPictureState(facts.still?.let { DrawnPicture(it, width, height) })
+    val state = rememberPictureState(facts.still?.takeIf { it.isNotBlank() }?.let { DrawnPicture(it, width, height) })
     val shape = cornerShape(STILL_CORNER.tvDp)
     val slot = modifier
         .size(STILL_WIDTH.tvDp, STILL_HEIGHT.tvDp)

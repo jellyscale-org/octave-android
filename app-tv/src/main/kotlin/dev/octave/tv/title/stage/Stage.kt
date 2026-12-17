@@ -75,6 +75,10 @@ private const val FADE_ACROSS_SHARE = 0.45f
 private const val FADE_UP_SHARE = 0.5f
 private val RAMP = listOf(0f to 1f, 0.15f to 0.93f, 0.35f to 0.72f, 0.55f to 0.45f, 0.75f to 0.2f, 0.9f to 0.06f, 1f to 0f)
 
+// The scrim's shape: one soft corner from the bottom leading corner, as Home's lead draws it; or, on a title's page, one
+// at the foot and one shaped to the words.
+internal enum class ScrimShape { Corner, Stack }
+
 // What a title's stage shows: its wide picture under the scrim; only a poster, the poster whole beside the words with
 // no scrim; neither, its type card under the scrim.
 internal enum class StageForm { Wide, Poster, TypeCard }
@@ -86,7 +90,7 @@ internal fun stageForm(art: SampleArt, wideFailed: Boolean): StageForm = when {
 }
 
 // The stage behind a title's words. `words` is where the words are, in canvas pixels from the stage's top left; the
-// scrim reaches past them. `marks` are the words, icons, edges and rings laid over it, whose contrast sets the scrim's
+// scrim, of `scrim`'s shape, reaches past them. `marks` are the words, icons, edges and rings laid over it, whose contrast sets the scrim's
 // strength over a wide picture. `overPicture` is drawn over a wide picture or a type card; a lone poster, on the ground
 // alone, stays whole over everything. Decorative to a screen reader: the page's heading names the title.
 @Composable
@@ -96,6 +100,7 @@ internal fun Stage(
     words: Rect,
     marks: StageMarks,
     shape: StageShape = PAGE_STAGE,
+    scrim: ScrimShape = ScrimShape.Corner,
     overPicture: @Composable () -> Unit = {},
 ) {
     val wide = art.wide
@@ -103,10 +108,18 @@ internal fun Stage(
     val form = stageForm(art, wideFailed = load is StageLoad.Failed)
     val picture = (load as? StageLoad.Shown)?.picture
     val unit = with(LocalDensity.current) { 1.tvDp.toPx() }
+    val fades = StageFades(shape.height * unit, unit, shape.fadeIn * unit)
+    val stack = scrim == ScrimShape.Stack
+    // On a title's page the title, large, is read apart from the words under it, which need more.
     val strength = when (form) {
-        StageForm.Wide -> scrimStrength(picture?.source, marks, StageFades(shape.height * unit, unit, shape.fadeIn * unit))
+        StageForm.Wide -> scrimStrength(picture?.source, marks, fades, if (stack) ::underTitle else { all -> all })
         StageForm.TypeCard -> SAFE_STRENGTH
         StageForm.Poster -> null
+    }
+    val titleStrength = when {
+        !stack || form == StageForm.Poster -> null
+        form == StageForm.Wide -> scrimStrength(picture?.source, marks, fades, ::ofTitle)
+        else -> SAFE_STRENGTH
     }
     Box(
         Modifier
@@ -121,7 +134,9 @@ internal fun Stage(
                 TypeCard(title, STAGE_WIDTH.tvDp, shape.height.tvDp, corner = 0.dp, wordless = true)
             }
         }
-        strength?.let { Scrim(words, it, shape.height) }
+        strength?.let {
+            if (stack) StackScrims(words, marks, titleStrength ?: it, it) else Scrim(words, it, shape.height)
+        }
         if (form != StageForm.Poster) overPicture()
     }
 }

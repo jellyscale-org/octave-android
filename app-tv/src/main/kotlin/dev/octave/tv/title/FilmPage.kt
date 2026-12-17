@@ -7,7 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import dev.octave.tv.home.runningTime
 import dev.octave.tv.rememberOpenGate
-import dev.octave.tv.sharedWords
+import dev.octave.tv.sample.SampleFilmPage
 import dev.octave.design.R as SharedR
 
 // A film's page: its picture, the title, the fact line and the description, then Play and More;
@@ -19,10 +19,9 @@ internal fun FilmPage(state: FilmPageState, rail: @Composable () -> Unit) {
     val about = state.aboutShown
     val film = state.page.film
     TitleBackdrop(film.title, state.page.art, state.scroll, about) {
-        val facts = state.page.facts
-        PageHeading(film.title, filmFacts(state), about, facts?.rating, facts?.genres.orEmpty())
+        PageHeading(film.title, filmMeta(state.page), about)
         if (!about) RestingDescription(state.page.note) { state.descriptionCut = it }
-        PageButtons(about, hasDescriptionAbove = state.page.note != null) {
+        PageButtons(about) {
             FilmPlayButton(state)
             if (state.hasMore) MoreButton(state.more, state.moreButton) { state.focused(FilmSpot.More) }
         }
@@ -82,15 +81,9 @@ internal fun playWords(minutesLeft: Int?, minutes: Int?, now: Long, spoken: Bool
     return playLine(minutesLeft, minutes, now)
 }
 
-// "Film · 2022 · 1 h 43 min": the kind, the year and the running time, each where reported. The genres are the chips
-// under it.
+// The meta line, "Drama, Adventure · 2021": the genres, then the year, each where reported; none where neither is. Play
+// carries the running time.
 @Composable
-private fun filmFacts(state: FilmPageState): String {
-    val film = state.page.film
-    val facts = listOfNotNull(
-        sharedWords(SharedR.string.kind_film),
-        film.year?.toString(),
-        film.minutes?.let { runningTime(it) },
-    )
-    return facts.reduce { first, rest -> factPair(first, rest) }
-}
+private fun filmMeta(page: SampleFilmPage): String? = metaLine(
+    listOfNotNull(genreWords(page.facts?.genres), page.film.year?.toString()),
+)

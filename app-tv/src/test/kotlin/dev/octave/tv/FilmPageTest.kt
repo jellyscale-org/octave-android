@@ -7,6 +7,7 @@ import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -15,7 +16,9 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.text.TextLayoutResult
 import dev.octave.tv.player.Players
 import dev.octave.tv.ui.theme.BUTTON_LIFT
 import kotlinx.coroutines.Dispatchers
@@ -63,21 +66,49 @@ class FilmPageTest {
         restoreTheClock()
     }
 
-    // The page opens on Play, which says how long the film runs and when it ends; the fact line names the kind, the
-    // year and the running time, with TMDB's rating beside it and the genres under it. No watched control, no track
-    // choice, no Resume.
+    // The page opens on Play, which says how long the film runs and when it ends; the meta line names the genres and
+    // the year, and nothing marks the film new while the server can't say when it was added. TMDB's rating and
+    // everything else under the buttons waits for Down: nothing peeks in. No watched control, no track choice, no
+    // Resume.
     @Test
     fun aFilmOpensOnPlayWithItsRunningTimeAndWhenItEnds() {
         compose.openNineWintersNorth()
 
         assertEquals(PLAY, compose.focusedName())
         compose.onNode(hasText("2 h 28 min, ends at 00:08")).assertIsDisplayed()
-        compose.onNode(hasText("Film · 2021 · 2 h 28 min")).assertIsDisplayed()
-        compose.onNode(hasContentDescription("TMDB rating 7.6 out of 10")).assertIsDisplayed()
-        listOf("Drama", "Adventure").forEach { compose.onNode(hasText(it)).assertIsDisplayed() }
+        compose.onNode(hasText("Drama, Adventure · 2021")).assertIsDisplayed()
+        listOf("TMDB", "Cast & Crew", "DIRECTED BY", SOURCES)
+            .forEach { compose.onNode(hasText(it, substring = true)).assertDoesNotExist() }
         compose.assertRingAroundControl(lift = BUTTON_LIFT)
         listOf("Resume", "Audio", "Subtitles", "Quality", "Cast").forEach { compose.onNode(hasText(it)).assertDoesNotExist() }
         compose.onNode(hasContentDescription("Watched")).assertDoesNotExist()
+    }
+
+    // The words grow upward from above the screen's foot, so Play keeps its place from page to page: under a title in
+    // one line, and under one in two.
+    @Test
+    fun playKeepsItsPlaceWhateverTheTitlesLength() {
+        compose.openFilmCalled("Copper Sky")
+        assertEquals(1, titleLines("Copper Sky"))
+        val underOneLine = compose.focusedBounds()
+
+        compose.press(KEYCODE_BACK)
+        repeat(GRID_ROWS_TO_NINE_WINTERS) { compose.press(KEYCODE_DPAD_DOWN) }
+        compose.assertFocused("Nine Winters North")
+        compose.press(KEYCODE_DPAD_CENTER)
+
+        assertEquals(PLAY, compose.focusedName())
+        assertEquals(2, titleLines("Nine Winters North"))
+        val underTwoLines = compose.focusedBounds()
+        assertEquals(underOneLine.left, underTwoLines.left, 0.5f)
+        assertEquals(underOneLine.bottom, underTwoLines.bottom, 0.5f)
+    }
+
+    private fun titleLines(title: String): Int {
+        val node = compose.onNode(hasText(title) and isHeading()).fetchSemanticsNode()
+        val layouts = mutableListOf<TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        return layouts.single().lineCount
     }
 
     @Test
@@ -112,8 +143,10 @@ class FilmPageTest {
         assertEquals(DESCRIPTION, compose.focusedName())
         compose.assertRingAroundControl()
         compose.onAllNodes(hasText(DESCRIPTION_START, substring = true)).assertCountEquals(1)
-        listOf("Cast & Crew", "Petra Lind", "Ingrid Hale", "Maren Voss", "DIRECTED BY", "STUDIO", "Northlight Pictures")
-            .forEach { assertTrue(it, compose.hasWords(it)) }
+        listOf(
+            "Cast & Crew", "Petra Lind", "Ingrid Hale", "Maren Voss", "DIRECTED BY", "STUDIO", "Northlight Pictures",
+            "TMDB RATING", "7.6 / 10",
+        ).forEach { assertTrue(it, compose.hasWords(it)) }
         compose.onNode(hasText(SOURCES)).assertExists()
         compose.press(KEYCODE_DPAD_UP)
         assertEquals(PLAY, compose.focusedName())
@@ -307,7 +340,7 @@ class FilmPageTest {
         compose.press(KEYCODE_DPAD_DOWN)
 
         assertTrue(compose.focusedName(), compose.focusedName().startsWith("Play, 1 hour 34 minutes"))
-        compose.onNode(hasText("Film · 2021 · 1 h 34 min")).assertIsDisplayed()
+        compose.onNode(hasText("2021")).assertIsDisplayed()
         listOf("Cast", "Cast & Crew", "DIRECTED BY").forEach { compose.onNode(hasText(it)).assertDoesNotExist() }
         compose.onNode(hasText("TMDB", substring = true)).assertDoesNotExist()
     }
@@ -346,6 +379,9 @@ class FilmPageTest {
         const val FOUR_K = "4K HDR, 2160p · HDR10 · 62 GB"
         const val SOURCES = "Facts and pictures come from media.example.com, which may take them from TMDB."
         const val MINUTE = 60_000L
+
+        // Copper Sky to Nine Winters North, five posters a row.
+        const val GRID_ROWS_TO_NINE_WINTERS = 3
         val POSTER_PLACE = Rect(1255f, 54f, 1824f, 908f)
     }
 }
