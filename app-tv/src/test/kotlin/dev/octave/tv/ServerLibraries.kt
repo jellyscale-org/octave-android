@@ -250,6 +250,15 @@ internal class NoEpisodesApp : Application(), LibraryOwner {
     }
 }
 
+// The server knows no year for the film and gives no facts from TMDB: its page has no meta line and no description.
+internal class NoYearApp : Application(), LibraryOwner {
+    override val library = libraryOf { path, query ->
+        val answer = examples.get(path, query)
+        if (!isTitle(path) || answer !is ServerAnswer.Answer) return@libraryOf answer
+        ServerAnswer.Answer(answer.status, answer.body.replace(Regex("\"year\":\\d+"), "\"year\":null"))
+    }
+}
+
 // The server doesn't know how long the film is.
 internal class NoRunningTimeApp : Application(), LibraryOwner {
     override val library = libraryOf { path, query ->
