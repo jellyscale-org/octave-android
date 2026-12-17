@@ -98,6 +98,13 @@ data class Episode(
 
 @Serializable
 data class EpisodeDetails(
+    // TMDB's facts, each omitted when the server has none. A fact of the wrong type or out of range decodes as none.
+    val cast: List<String>? = null,
+    val description: String? = null,
+    val director: String? = null,
+    val genres: List<String>? = null,
+    val rating: Double? = null,
+    val studio: String? = null,
     val id: String,
     val kind: String,
     val lastNumber: Int?,
@@ -127,6 +134,13 @@ data class Film(
 
 @Serializable
 data class FilmDetails(
+    // TMDB's facts, each omitted when the server has none. A fact of the wrong type or out of range decodes as none.
+    val cast: List<String>? = null,
+    val description: String? = null,
+    val director: String? = null,
+    val genres: List<String>? = null,
+    val rating: Double? = null,
+    val studio: String? = null,
     val id: String,
     val kind: String,
     val label: String?,
@@ -206,6 +220,14 @@ data class LetterList(
 )
 
 @Serializable
+data class LanguagePreferences(
+    val audioMode: String,
+    val preferredAudioLanguage: String? = null,
+    val preferredSubtitleLanguage: String? = null,
+    val subtitleMode: String,
+)
+
+@Serializable
 data class Me(
     val isOperator: Boolean,
 )
@@ -219,9 +241,35 @@ data class Picture(
 )
 
 @Serializable
+data class PlayabilityAnswer(
+    val versions: List<PlayableVersion>,
+)
+
+@Serializable
+data class PlayabilityRequest(
+    val device: DeviceStatement,
+)
+
+// Playable, or not with the reason and action the contract names for it.
+@Serializable
+data class PlayableHere(
+    val action: String? = null,
+    val playable: Boolean,
+    val reason: String? = null,
+)
+
+@Serializable
+data class PlayableVersion(
+    val id: String,
+    val playableHere: PlayableHere,
+)
+
+@Serializable
 data class PlayRequest(
     val audioTrackId: String? = null,
     val device: DeviceStatement,
+    val preferredAudioLanguage: String? = null,
+    val preferredSubtitleLanguage: String? = null,
     val startMs: Int? = null,
     val subtitleTrackId: String? = null,
     val titleId: String,
@@ -254,6 +302,23 @@ data class Playback(
 data class PlaybackReport(
     val paused: Boolean? = null,
     val positionMs: Int,
+)
+
+@Serializable
+data class Profile(
+    val current: Boolean,
+    val id: String,
+    val name: String,
+)
+
+@Serializable
+data class ProfileList(
+    val profiles: List<Profile>,
+)
+
+@Serializable
+data class ProfileSelection(
+    val profileId: String,
 )
 
 @Serializable

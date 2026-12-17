@@ -7,8 +7,10 @@ import kotlinx.serialization.descriptors.StructureKind
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonObject
 import java.util.Locale
 
@@ -61,13 +63,55 @@ fun decodeLetterList(body: String): LetterList = Json.decodeFromJsonElement(Lett
 
 fun decodeContinueWatching(body: String): ContinueWatching = Json.decodeFromJsonElement(ContinueWatching.serializer(), Json.parseToJsonElement(body).withDeclaredNames(ContinueWatching.serializer().descriptor))
 
-fun decodeFilmDetails(body: String): FilmDetails = Json.decodeFromJsonElement(FilmDetails.serializer(), Json.parseToJsonElement(body).withDeclaredNames(FilmDetails.serializer().descriptor))
+fun decodeFilmDetails(body: String): FilmDetails = Json.decodeFromJsonElement(FilmDetails.serializer(), Json.parseToJsonElement(body).withDeclaredNames(FilmDetails.serializer().descriptor).withoutMalformedFacts())
 
 fun decodeShowDetails(body: String): ShowDetails = Json.decodeFromJsonElement(ShowDetails.serializer(), Json.parseToJsonElement(body).withDeclaredNames(ShowDetails.serializer().descriptor))
 
 fun decodeSeasonDetails(body: String): SeasonDetails = Json.decodeFromJsonElement(SeasonDetails.serializer(), Json.parseToJsonElement(body).withDeclaredNames(SeasonDetails.serializer().descriptor))
 
-fun decodeEpisodeDetails(body: String): EpisodeDetails = Json.decodeFromJsonElement(EpisodeDetails.serializer(), Json.parseToJsonElement(body).withDeclaredNames(EpisodeDetails.serializer().descriptor))
+fun decodeEpisodeDetails(body: String): EpisodeDetails = Json.decodeFromJsonElement(EpisodeDetails.serializer(), Json.parseToJsonElement(body).withDeclaredNames(EpisodeDetails.serializer().descriptor).withoutMalformedFacts())
+
+// TMDB's facts are extras on a title the server reads from its own files: one of the wrong type, or a rating outside
+// 0 to 10, is left out rather than refusing the whole title, and a list keeps only its words.
+private val wordFacts = setOf("description", "director", "studio", "still")
+private val listFacts = setOf("cast", "genres")
+private const val HIGHEST_RATING = 10.0
+
+private fun JsonElement.withoutMalformedFacts(): JsonElement {
+    if (this !is JsonObject) return this
+    return JsonObject(mapValues { (name, value) -> wellFormedFact(name, value) })
+}
+
+private fun wellFormedFact(name: String, value: JsonElement): JsonElement = when (name) {
+    in wordFacts -> value.takeIf { it.isWords() } ?: JsonNull
+    in listFacts -> (value as? JsonArray)?.let { list -> JsonArray(list.filter { it.isWords() }) } ?: JsonNull
+    "rating" -> value.takeIf { it.isRating() } ?: JsonNull
+    else -> value
+}
+
+private fun JsonElement.isWords(): Boolean = this is JsonPrimitive && isString
+
+private fun JsonElement.isRating(): Boolean {
+    if (this !is JsonPrimitive || isString) return false
+    val rating = doubleOrNull ?: return false
+    return rating in 0.0..HIGHEST_RATING
+}
+
+fun decodePlayabilityAnswer(body: String): PlayabilityAnswer {
+    val answer = Json.decodeFromJsonElement(PlayabilityAnswer.serializer(), Json.parseToJsonElement(body).withDeclaredNames(PlayabilityAnswer.serializer().descriptor))
+    answer.versions.forEach { require(it.playableHere.isAsPublished()) { "a version's playability is not as the contract gives it" } }
+    return answer
+}
+
+// Playable with no reason, or not playable with exactly the reason and action the contract names.
+private fun PlayableHere.isAsPublished(): Boolean {
+    if (playable) return reason == null && action == null
+    return reason == "device-cannot-play" && action == Action.CHOOSE_ANOTHER.wire
+}
+
+fun decodeProfileList(body: String): ProfileList = Json.decodeFromJsonElement(ProfileList.serializer(), Json.parseToJsonElement(body).withDeclaredNames(ProfileList.serializer().descriptor))
+
+fun decodeLanguagePreferences(body: String): LanguagePreferences = Json.decodeFromJsonElement(LanguagePreferences.serializer(), Json.parseToJsonElement(body).withDeclaredNames(LanguagePreferences.serializer().descriptor))
 
 fun decodePlayback(body: String): Playback = Json.decodeFromJsonElement(Playback.serializer(), Json.parseToJsonElement(body).withDeclaredNames(Playback.serializer().descriptor))
 
