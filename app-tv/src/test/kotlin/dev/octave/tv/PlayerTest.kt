@@ -210,8 +210,11 @@ class PlayerTest {
     @Test
     fun subtitlesAndAudioLeavesTheUpperHalfClearWithTheSubtitlesAboveIt() {
         playTheFilm()
+        val bare = compose.screen().upperHalf()
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
+
+        assertTrue("something is drawn over the upper half", bare.contentEquals(compose.screen().upperHalf()))
 
         val subtitlesEnd = compose.screen().height * (1 - player.subtitlesCovered)
         assertTrue(subtitlesEnd <= compose.screen().height / 2)
@@ -681,6 +684,10 @@ class PlayerTest {
         assertEquals(ShownColor(TitleColour.Neutral, 1f), shownColor())
     }
 }
+
+// The pixels of the screen's upper half.
+private fun Bitmap.upperHalf(): IntArray =
+    IntArray(width * (height / 2)).also { getPixels(it, 0, width, 0, 0, width, height / 2) }
 
 // What the band looked like, kept out of the repository for the design review.
 private fun saveCapture(screen: Bitmap, name: String) {
