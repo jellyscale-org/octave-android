@@ -71,8 +71,9 @@ fun decodeSeasonDetails(body: String): SeasonDetails = Json.decodeFromJsonElemen
 
 fun decodeEpisodeDetails(body: String): EpisodeDetails = Json.decodeFromJsonElement(EpisodeDetails.serializer(), Json.parseToJsonElement(body).withDeclaredNames(EpisodeDetails.serializer().descriptor).withoutMalformedFacts())
 
-// TMDB's facts are extras on a title the server reads from its own files: one of the wrong type, or a rating outside
-// 0 to 10, is left out rather than refusing the whole title, and a list keeps only its words.
+// TMDB's facts are extras on a title the server reads from its own files: one of the wrong type, one that holds no
+// words, or a rating outside 0 to 10, is left out rather than refusing the whole title, and a list keeps only its
+// words.
 private val wordFacts = setOf("description", "director", "studio", "still")
 private val listFacts = setOf("cast", "genres")
 private const val HIGHEST_RATING = 10.0
@@ -89,7 +90,7 @@ private fun wellFormedFact(name: String, value: JsonElement): JsonElement = when
     else -> value
 }
 
-private fun JsonElement.isWords(): Boolean = this is JsonPrimitive && isString
+private fun JsonElement.isWords(): Boolean = this is JsonPrimitive && isString && content.isNotBlank()
 
 private fun JsonElement.isRating(): Boolean {
     if (this !is JsonPrimitive || isString) return false
