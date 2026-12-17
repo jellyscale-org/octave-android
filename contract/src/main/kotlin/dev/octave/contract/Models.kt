@@ -256,6 +256,7 @@ data class PlayableHere(
     val action: String? = null,
     val playable: Boolean,
     val reason: String? = null,
+    val renditions: List<Rendition>? = null,
 )
 
 @Serializable
@@ -270,6 +271,7 @@ data class PlayRequest(
     val device: DeviceStatement,
     val preferredAudioLanguage: String? = null,
     val preferredSubtitleLanguage: String? = null,
+    val renditionId: String? = null,
     val startMs: Int? = null,
     val subtitleTrackId: String? = null,
     val titleId: String,
@@ -288,6 +290,7 @@ data class Playback(
     val lengthMs: Int,
     val link: String,
     val mimeType: String,
+    val rendition: Rendition? = null,
     val reportEveryMs: Int,
     val selectedAudioTrackId: String? = null,
     val selectedSubtitleTrackId: String? = null,
@@ -326,6 +329,26 @@ data class Refusal(
     val action: String,
     val reason: String,
     val service: String,
+)
+
+@Serializable
+data class Rendition(
+    val delivery: String,
+    val id: String,
+    val picture: RenditionPicture,
+)
+
+@Serializable
+data class RenditionPicture(
+    val codec: String,
+    val filmCodec: String? = null,
+    val filmHeight: Int? = null,
+    val filmWidth: Int? = null,
+    val hdr: String,
+    val height: Int,
+    val sent: String,
+    val shown: String,
+    val width: Int,
 )
 
 @Serializable
@@ -413,6 +436,18 @@ data class TrackDelivery(
     val link: String? = null,
     val reason: String?,
     val trackId: String,
+)
+
+@Serializable
+data class TrackPicks(
+    val audioTrackId: String?,
+    val subtitleTrackId: String?,
+)
+
+@Serializable
+data class TrackPicksRequest(
+    val audioTrackId: String? = null,
+    val subtitleTrackId: String? = null,
 )
 
 @Serializable

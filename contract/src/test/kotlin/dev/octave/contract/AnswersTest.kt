@@ -167,6 +167,10 @@ class AnswersTest {
                     val playback = decodePlayback(example.toString())
                     assertEquals(example, Json.encodeToJsonElement(Playback.serializer(), playback))
                 }
+                "#/components/schemas/TrackPicks" -> {
+                    val picks = decodeTrackPicks(example.toString())
+                    assertEquals(example, Json.encodeToJsonElement(TrackPicks.serializer(), picks))
+                }
                 "#/components/schemas/TvSignIn" -> {
                     val signIn = decodeTvSignIn(example.toString())
                     assertEquals(example, Json.encodeToJsonElement(TvSignIn.serializer(), signIn))
@@ -245,6 +249,7 @@ class AnswersTest {
             """{"playable":false}""",
             """{"playable":false,"reason":"device-cannot-play"}""",
             """{"playable":false,"reason":"other","action":"choose-another"}""",
+            """{"playable":false,"reason":"device-cannot-play","action":"choose-another","renditions":[]}""",
         )
         for (here in rejected) {
             assertThrows(here, IllegalArgumentException::class.java) {
