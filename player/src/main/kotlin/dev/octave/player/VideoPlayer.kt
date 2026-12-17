@@ -24,6 +24,13 @@ interface VideoPlayer {
     /** Applies at once, and to later loads. */
     fun setSubtitleLook(look: SubtitleLook)
 
+    /**
+     * Something covers this share of the picture's height, from its foot. Subtitle lines that have no place of their
+     * own end above it, as they would at the foot of a picture that tall; lines and pictures the file places stay
+     * where it put them. 0 until set. Applies at once, and to later loads.
+     */
+    fun setSubtitlesCovered(share: Float)
+
     /** Plays the sound track with this [AudioTrack.id]. An id the media does not offer leaves the player's own pick. */
     fun selectAudio(id: String)
 

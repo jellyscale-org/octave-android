@@ -205,6 +205,24 @@ class PlayerTest {
         assertTrue(player.state.isPlaying)
     }
 
+    // Subtitles and audio rises over the lower half only, so the upper half of the picture stays clear, and the
+    // subtitles end above it while it is open; closed, they return to the picture's foot.
+    @Test
+    fun subtitlesAndAudioLeavesTheUpperHalfClearWithTheSubtitlesAboveIt() {
+        playTheFilm()
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+
+        val subtitlesEnd = compose.screen().height * (1 - player.subtitlesCovered)
+        assertTrue(subtitlesEnd <= compose.screen().height / 2)
+        val heading = compose.onNode(hasText("Subtitles and audio")).fetchSemanticsNode().boundsInRoot
+        (compose.trackRowBounds() + heading).forEach { bounds -> assertTrue("$bounds", bounds.top >= subtitlesEnd) }
+
+        compose.press(KEYCODE_BACK)
+        assertEquals("Subtitles and audio", compose.focusedName())
+        assertEquals(0f, player.subtitlesCovered)
+    }
+
     // Off stays first, then the tracks read in order by name, whatever order the player gives them.
     @Test
     fun subtitleTracksListAlphabeticallyByName() {

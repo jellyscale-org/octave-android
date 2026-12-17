@@ -47,6 +47,10 @@ internal class FakePlayer(
     val subtitleChoices = mutableListOf<SubtitleChoice>()
     val audioChoices = mutableListOf<String>()
 
+    // How much of the picture, from its foot, subtitles were last told is covered.
+    var subtitlesCovered = 0f
+        private set
+
     fun publish(next: PlayerState) {
         state = next
         listener?.invoke(next)
@@ -83,6 +87,10 @@ internal class FakePlayer(
     override fun showSubtitles(container: ViewGroup?) = Unit
 
     override fun setSubtitleLook(look: SubtitleLook) = Unit
+
+    override fun setSubtitlesCovered(share: Float) {
+        subtitlesCovered = share
+    }
 
     override fun selectAudio(id: String) {
         audioChoices += id

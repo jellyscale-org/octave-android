@@ -59,6 +59,12 @@ internal class Subtitles(context: Context) {
             view?.setCues(styled(cues))
         }
 
+    var covered = 0f
+        set(value) {
+            field = value
+            view?.setBottomPaddingFraction(footShare(value))
+        }
+
     private val settingsListener = object : CaptioningManager.CaptioningChangeListener() {
         override fun onEnabledChanged(enabled: Boolean) = restyle()
 
@@ -76,6 +82,7 @@ internal class Subtitles(context: Context) {
         if (container == null) return
         val next = SubtitleView(container.context)
         next.apply(look)
+        next.setBottomPaddingFraction(footShare(covered))
         next.setCues(styled(cues))
         container.addView(next, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         captions.addCaptioningChangeListener(settingsListener)
@@ -121,6 +128,11 @@ private fun SubtitleView.apply(look: SubtitleLook) {
         SubtitleStyle.YELLOW_ON_BLACK -> setStyle(captionStyle(Color.YELLOW, Color.BLACK, CaptionStyleCompat.EDGE_TYPE_NONE))
     }
 }
+
+// Where lines with no place of their own end, as a share of the picture's height above its foot: Media3's usual
+// distance above the foot of the part left uncovered. Media3 moves only those lines by it, and the text keeps its size.
+@OptIn(UnstableApi::class)
+private fun footShare(covered: Float) = covered + SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION * (1 - covered)
 
 /** The text's height as a share of the picture's. */
 @OptIn(UnstableApi::class)
