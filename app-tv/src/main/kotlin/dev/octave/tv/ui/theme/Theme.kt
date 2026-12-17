@@ -77,6 +77,8 @@ class OctavePalette(tokens: TvDarkTokens, row: AmbientRow? = null, higherContras
     } else {
         tokenColor(tokens.sysColorTextSecondary)
     }
+    // The neutral warm gray on every ground, blue or not: a title page's meta line keeps it.
+    val textSecondaryNeutral = tokenColor(tokens.sysColorTextSecondary)
     val textDisplay = tokenColor(tokens.sysColorTextDisplay)
     val focusRing = tokenColor(tokens.sysColorFocusRing)
     val placeholder = row?.raised ?: tokenColor(tokens.sysColorSurfacePlaceholder)

@@ -214,7 +214,9 @@ private fun StillCard(state: ShowPageState, at: EpisodeAt, facts: SampleEpisodeF
         Column(Modifier.padding(top = Tokens.sysSpaceL.tvDp)) {
             OctaveText(title, OctaveType.body.copy(fontWeight = FontWeight.SemiBold), color = wordsColor, maxLines = TITLE_LINES)
             length?.let { OctaveText(it, OctaveType.meta, color = OctaveColors.textSecondary) }
-            facts.note?.let { OctaveText(it, OctaveType.meta, color = OctaveColors.textSecondary, maxLines = NOTE_LINES) }
+            facts.note?.let {
+                OctaveText(it, OctaveType.meta.unhyphenated(), color = OctaveColors.textSecondary, maxLines = NOTE_LINES)
+            }
         }
     }
 }

@@ -31,6 +31,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import dev.octave.tv.CONTENT_START
@@ -209,11 +211,11 @@ internal fun PageHeading(title: String, meta: String?, about: Boolean) {
     val gap = if (about) ABOUT_TITLE_TO_FACTS else TITLE_TO_FACTS
     OctaveText(
         meta,
-        OctaveType.meta.copy(fontSize = (META_SIZE / 2f).sp),
+        OctaveType.meta.copy(fontSize = (META_SIZE / 2f).sp).unhyphenated(),
         Modifier
             .padding(top = gap.tvDp)
             .drawnOnlyWhole(),
-        OctaveColors.textSecondary,
+        OctaveColors.textSecondaryNeutral,
     )
 }
 
@@ -223,6 +225,9 @@ internal fun genreWords(genres: List<String>?): String? = genres?.takeIf { it.is
 // The meta line's parts, joined with their separators; none where it has no part.
 @Composable
 internal fun metaLine(parts: List<String>): String? = parts.reduceOrNull { first, rest -> factPair(first, rest) }
+
+// TMDB's words, which break only between words: never hyphenated, as a word too long for its line still is elsewhere.
+internal fun TextStyle.unhyphenated(): TextStyle = copy(hyphens = Hyphens.None)
 
 // Room for the description while a film's page loads: two empty lines, as a TMDB synopsis nearly always fills both.
 @Composable
@@ -242,7 +247,7 @@ internal fun RestingDescription(note: String?, onCut: (Boolean) -> Unit = {}) {
     if (note == null) return
     OctaveText(
         note,
-        OctaveType.body.copy(lineHeight = DESCRIPTION_LINE_HEIGHT.em),
+        OctaveType.body.copy(lineHeight = DESCRIPTION_LINE_HEIGHT.em).unhyphenated(),
         Modifier
             .padding(top = FACTS_TO_DESCRIPTION.tvDp)
             .widthIn(max = descriptionWidth().tvDp)
@@ -306,7 +311,7 @@ private fun aboutSections(about: PageAbout): List<@Composable () -> Unit> {
 
 @Composable
 private fun WholeDescription(note: String) {
-    OctaveText(note, OctaveType.body, Modifier.widthIn(max = descriptionWidth().tvDp))
+    OctaveText(note, OctaveType.body.unhyphenated(), Modifier.widthIn(max = descriptionWidth().tvDp))
 }
 
 // A section with focus: the ring alone round it, inset so its words line up with the page's. Drawn only while whole
