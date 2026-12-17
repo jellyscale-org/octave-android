@@ -36,6 +36,12 @@ class PostersTest {
     }
 
     @Test
+    fun anEpisodeStillsPathLoadsFromTheSignedInServer() {
+        val still = "/api/stream/v1/pictures/9a1c2e4f-6b7d-4c88-9d3e-2f4a6b8c0d12/still/AtVrTl4sY_NAkBYy3mjM9dP9bzbVPE5mKYoKaSVyOro"
+        assertEquals("https://films.example.test:8443$still", pictureAddress(still, server))
+    }
+
+    @Test
     fun aTitleWithNoPictureHasNoAddress() {
         assertNull(pictureAddress(null, server))
     }
@@ -57,7 +63,8 @@ class PostersTest {
             "/api/stream/v1/pictures/id/$version?next=1",
             "/api/stream/v1/pictures/id/$version#part",
             "/api/stream/v1/pictures/id/$version\n",
-            "/api/stream/v1/pictures/id/still/$version",
+            "/api/stream/v1/pictures/id/thumbnail/$version",
+            "/api/stream/v1/pictures/id/wide/still/$version",
             "/api/stream/v1/pictures/id/wide/../$version",
         )
         for (picture in refused) assertNull(picture, pictureAddress(picture, server))

@@ -130,6 +130,7 @@ class AnswersTest {
                     assertEquals(example.getValue("versions").jsonArray.size, details.versions.size)
                     assertEquals("hevc", details.versions[0].picture?.codec)
                     assertEquals("truehd", details.versions[0].tracks?.first()?.codec)
+                    assertEquals(example["still"]?.jsonPrimitive?.content, details.still)
                 }
                 "#/components/schemas/ContinueWatching" -> {
                     val list = decodeContinueWatching(example.toString())
@@ -154,6 +155,17 @@ class AnswersTest {
                 else -> assertEquals("3.1.0", example.getValue("openapi").jsonPrimitive.content)
             }
         }
+    }
+
+    @Test
+    fun anEpisodeStillDecodesWhenTheServerSendsOneAndIsNullWhenItDoesNot() {
+        val still = "/api/stream/v1/pictures/9a1c2e4f-6b7d-4c88-9d3e-2f4a6b8c0d12/still/AtVrTl4sY_NAkBYy3mjM9dP9bzbVPE5mKYoKaSVyOro"
+        val fields = """"id":"episode-1","kind":"episode","lastNumber":null,"name":"Low Tide","number":2,"ready":true,""" +
+            """"seasonId":"season-1","seasonName":null,"seasonNumber":1,"seasonSpecials":false,"showId":"show-1",""" +
+            """"showName":"Harbour Lights","versions":[]"""
+        assertEquals(still, decodeEpisodeDetails("""{$fields,"still":"$still"}""").still)
+        assertNull(decodeEpisodeDetails("""{$fields,"still":null}""").still)
+        assertNull(decodeEpisodeDetails("{$fields}").still)
     }
 
     @Test

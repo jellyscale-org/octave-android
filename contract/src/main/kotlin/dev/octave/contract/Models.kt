@@ -110,6 +110,8 @@ data class EpisodeDetails(
     val seasonSpecials: Boolean,
     val showId: String,
     val showName: String,
+    // The episode's still picture path, omitted by the server when it has none cached.
+    val still: String? = null,
     val versions: List<Version>,
 )
 
