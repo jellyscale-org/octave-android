@@ -109,7 +109,7 @@ private fun PersonPill(person: SamplePerson) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Monogram(person.name, PERSON_DISC)
-        OctaveText(person.name, OctaveType.meta.copy(fontWeight = FontWeight.SemiBold))
+        OctaveText(person.name, OctaveType.meta.copy(fontWeight = FontWeight.SemiBold).unhyphenated())
         if (person.directs) {
             OctaveText(stringResource(R.string.fact_director), OctaveType.meta, color = OctaveColors.textSecondary)
         }
@@ -139,11 +139,11 @@ private fun Portrait(person: SamplePerson) {
         PortraitPicture(person)
         OctaveText(
             person.name,
-            OctaveType.meta.copy(fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center),
+            OctaveType.meta.copy(fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center).unhyphenated(),
             Modifier.padding(top = PORTRAIT_TO_NAME.tvDp),
         )
         credit(person)?.let {
-            OctaveText(it, OctaveType.meta.copy(textAlign = TextAlign.Center), color = OctaveColors.textSecondary)
+            OctaveText(it, OctaveType.meta.copy(textAlign = TextAlign.Center).unhyphenated(), color = OctaveColors.textSecondary)
         }
     }
 }
@@ -210,7 +210,7 @@ internal fun DetailsStrip(facts: SampleFacts, modifier: Modifier = Modifier) {
                 verticalArrangement = Arrangement.spacedBy(STRIP_LABEL_GAP.tvDp),
             ) {
                 OctaveText(column.label.uppercase(locale), OctaveType.meta, color = OctaveColors.textSecondary)
-                OctaveText(column.value, OctaveType.body)
+                OctaveText(column.value, OctaveType.body.unhyphenated())
             }
         }
     }
