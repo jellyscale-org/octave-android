@@ -32,7 +32,7 @@ internal fun times(count: Int, key: Int): List<Step> = List(count) { Step.Tap(ke
 // show of numbered episodes from Recently added. It ends where it began, on Play.
 internal fun homePages(): List<Step> = buildList {
     addAll(taps(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_CENTER))
-    addAll(filmWalk(hasMore = false))
+    addAll(filmWalk(hasMore = false, hasAbout = false))
     add(Step.Burst(listOf(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN)))
     add(Step.Burst(listOf(KEYCODE_BACK, KEYCODE_DPAD_LEFT)))
     add(Step.Tap(KEYCODE_DPAD_RIGHT))
@@ -47,14 +47,15 @@ internal fun homePages(): List<Step> = buildList {
 
 // From a film's page on Play: the player and back; More's Version and the versions, a version chosen, and Back out a
 // level at a time, where the film has More; Left from Play to the rail and Right back; Down to the description where
-// the page has more to say, the page moved on, Left to the rail and back, and Up to Play; quick pairs; and Back to the
-// card.
-private fun filmWalk(hasMore: Boolean): List<Step> = buildList {
+// the page has more to say, the page moved on, Left to the rail and back, Select there, and Up to Play; quick pairs;
+// and Back to the card. Where nothing waits below, Down stays on Play, so Select, which would play, is left out.
+private fun filmWalk(hasMore: Boolean, hasAbout: Boolean): List<Step> = buildList {
     addAll(playerWalk())
     if (hasMore) addAll(moreWalk()) else add(Step.Tap(KEYCODE_DPAD_RIGHT))
     addAll(taps(KEYCODE_DPAD_LEFT, KEYCODE_DPAD_RIGHT))
     addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_RIGHT))
-    addAll(taps(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_UP))
+    if (hasAbout) add(Step.Tap(KEYCODE_DPAD_CENTER))
+    add(Step.Tap(KEYCODE_DPAD_UP))
     add(Step.Burst(listOf(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_UP)))
     add(Step.Burst(listOf(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN)))
     add(Step.Burst(listOf(KEYCODE_DPAD_UP, KEYCODE_DPAD_UP)))
@@ -99,14 +100,14 @@ private fun soundSwitchWalk(): List<Step> = buildList {
 
 // From a show's page whose episodes are known by number, two seasons of six: the tabs, each opening its season as
 // it takes focus, and a season entered; the tiles to their end, which stops there; Down from a tab returning to the
-// tile last focused; Down from a tile, where nothing more is said, and Up; Left and Down together into the other
-// season; and Back out.
+// tile last focused; Down from a tile, where nothing more is said, and Up to its tab; Left and Down together into the
+// other season; and Back out.
 private fun numberedShowWalk(): List<Step> = buildList {
     addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_RIGHT))
     addAll(taps(KEYCODE_DPAD_UP, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_DOWN))
     add(Step.Hold(KEYCODE_DPAD_RIGHT, 8))
     addAll(taps(KEYCODE_DPAD_LEFT, KEYCODE_DPAD_UP, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN))
-    addAll(taps(KEYCODE_DPAD_UP, KEYCODE_DPAD_DOWN))
+    add(Step.Tap(KEYCODE_DPAD_UP))
     add(Step.Burst(listOf(KEYCODE_DPAD_LEFT, KEYCODE_DPAD_DOWN)))
     add(Step.Tap(KEYCODE_BACK))
 }
@@ -116,7 +117,7 @@ internal fun filmFromFilms(): List<Step> = buildList {
     addAll(times(3, KEYCODE_DPAD_DOWN))
     addAll(times(2, KEYCODE_DPAD_RIGHT))
     add(Step.Tap(KEYCODE_DPAD_CENTER))
-    addAll(filmWalk(hasMore = true))
+    addAll(filmWalk(hasMore = true, hasAbout = true))
     addAll(times(2, KEYCODE_DPAD_LEFT))
     addAll(times(3, KEYCODE_DPAD_UP))
 }
@@ -140,9 +141,9 @@ internal fun showsFromShows(): List<Step> = buildList {
 
 // More beside Play, its second version chosen, and Left to Play; along the three seasons' tabs to the last, which stops
 // there; its tiles to their end; a season of stills entered with Select and its cards to their end; the description,
-// the page moved on, and Up to the card last focused, its tab and Play; Down to the open season's tab, its card last
-// focused and the description, Left to the rail and Up there; Left and Down, and Right twice, together; Left to the
-// rail and back; and Back out.
+// the page moved on, and Up to the card last focused, its tab and Play; Down to the open season's tab and its card last
+// focused, Left along the cards and Up; Left and Down, and Right twice, together; Left to the rail and back; and Back
+// out.
 private fun showUnderWayWalk(): List<Step> = buildList {
     addAll(taps(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER))
     add(Step.Tap(KEYCODE_DPAD_LEFT))
@@ -150,7 +151,7 @@ private fun showUnderWayWalk(): List<Step> = buildList {
     addAll(taps(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_UP, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_CENTER))
     add(Step.Hold(KEYCODE_DPAD_RIGHT, 8))
     addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_UP, KEYCODE_DPAD_UP))
-    addAll(taps(KEYCODE_DPAD_UP, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN))
+    addAll(taps(KEYCODE_DPAD_UP, KEYCODE_DPAD_DOWN))
     addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_UP))
     add(Step.Burst(listOf(KEYCODE_DPAD_LEFT, KEYCODE_DPAD_DOWN)))
     add(Step.Burst(listOf(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_RIGHT)))
