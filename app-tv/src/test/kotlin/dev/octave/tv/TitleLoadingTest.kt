@@ -1,0 +1,88 @@
+package dev.octave.tv
+
+import android.view.KeyEvent.KEYCODE_DPAD_CENTER
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.test.core.app.ApplicationProvider
+import dev.octave.tv.title.LoadingPage
+import dev.octave.tv.title.LoadingTitle
+import dev.octave.tv.ui.theme.OctaveTheme
+import java.util.concurrent.TimeUnit
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+// A show's page opened from its card waits for the server with Play's place where the show puts Play, above its season
+// tabs, so nothing rises as the page fills in.
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = TV_1080P, application = SlowTitleApp::class)
+class ShowLoadingTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<MainActivity>()
+
+    private val app get() = ApplicationProvider.getApplicationContext<SlowTitleApp>()
+
+    @Before
+    fun open() = compose.openWithRemote(compose.activityRule.scenario)
+
+    @After
+    fun answer() = app.answerTitle.countDown()
+
+    @Test
+    fun playsPlaceStandsWherePlayWillOnAShow() {
+        compose.waitForLead("The Quiet Coast")
+        compose.openShows()
+        compose.waitForCard("The Harbour")
+        app.holds = true
+        compose.press(KEYCODE_DPAD_CENTER)
+        assertTrue("the server was asked", app.titleAsked.await(TIMEOUT, TimeUnit.MILLISECONDS))
+        compose.waitForFocus(PLAY_LOADING)
+        val place = compose.focusedBounds()
+
+        app.answerTitle.countDown()
+        compose.waitForFocus("Play episode 1")
+
+        assertEquals("Play moved up or down as the page filled in", place.top, compose.focusedBounds().top, 1f)
+    }
+
+    private companion object {
+        const val PLAY_LOADING = "Play, Loading"
+    }
+}
+
+// Where nothing said whether the title is a film or a show, the page shows no words while it waits, so they appear in
+// place once it answers rather than slide there; Play's place still holds focus.
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = TV_1080P)
+class UnknownKindLoadingTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val page = LoadingPage("harbour", "The Harbour", kind = null)
+
+    @Test
+    fun noWordsShowAndPlaysPlaceHoldsFocus() {
+        compose.setContent {
+            OctaveTheme(higherContrast = false, reducedMotion = false) { LoadingTitle(page) }
+        }
+        compose.runOnIdle { page.focusOpening() }
+
+        compose.onNode(hasContentDescription("Play, Loading", substring = true)).assertIsFocused()
+        assertTrue(
+            "the title shows before the page knows where it goes",
+            compose.onAllNodes(hasText("The Harbour")).fetchSemanticsNodes().isEmpty(),
+        )
+    }
+}
