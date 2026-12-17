@@ -121,8 +121,9 @@ class FilmPageTest {
         compose.onAllNodes(hasText(DESCRIPTION_START, substring = true)).assertCountEquals(1)
     }
 
-    // Down moves focus on, section by section, to Cast & Crew and the Details strip, which the long description leaves
-    // below the screen; each comes whole into the safe area with its ring. Up returns to Play.
+    // Down moves focus on, section by section, to Cast & Crew, the Details strip and the address the facts come from,
+    // which the long description leaves below the screen; each comes whole into the safe area with its ring. Up
+    // returns to Play.
     @Test
     fun downFromTheDescriptionMovesThroughEachSectionWithItsRing() {
         compose.openNineWintersNorth()
@@ -139,10 +140,14 @@ class FilmPageTest {
         assertTrue(compose.focusedName(), compose.focusedName().startsWith("DIRECTED BY"))
         compose.assertFocusedInsideTheSafeArea("Details")
         compose.assertRingAroundControl()
-        compose.onNode(hasText(SOURCES)).assertIsDisplayed()
 
         compose.press(KEYCODE_DPAD_DOWN)
-        assertTrue(compose.focusedName(), compose.focusedName().startsWith("DIRECTED BY"))
+        assertEquals(SOURCES, compose.focusedName())
+        compose.assertFocusedInsideTheSafeArea("the address")
+        compose.assertRingAroundControl()
+
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertEquals(SOURCES, compose.focusedName())
         compose.press(KEYCODE_DPAD_UP)
         assertEquals(PLAY, compose.focusedName())
         compose.onNode(hasText("Ingrid Hale")).assertDoesNotExist()
@@ -152,7 +157,7 @@ class FilmPageTest {
     @Test
     fun upFromASectionNeverLeavesThePageWithoutFocus() {
         compose.openNineWintersNorth()
-        listOf(1, 3).forEach { downs ->
+        listOf(1, 4).forEach { downs ->
             repeat(downs) { compose.press(KEYCODE_DPAD_DOWN) }
 
             val frames = compose.focusFrameByFrame(KEYCODE_DPAD_UP)

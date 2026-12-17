@@ -97,9 +97,9 @@ internal class ShowPageState(
     // Whether the description at rest is cut short, which the page hears once it has laid the description out.
     var descriptionCut by mutableStateOf(false)
 
-    // Whether anything waits under the episodes: more of the description than shows at rest, Cast & Crew or the
-    // Details strip. Without any, Down does nothing.
-    val hasAbout: Boolean get() = descriptionCut || page.facts?.showsBelow() == true
+    // Whether anything waits under the episodes: more of the description than shows at rest, or any fact from the
+    // server's source, whose address at least waits there. Without either, Down does nothing.
+    val hasAbout: Boolean get() = descriptionCut || page.facts != null
 
     fun row(season: Int): ScrollState = rows.getOrPut(season) { ScrollState(0) }
 

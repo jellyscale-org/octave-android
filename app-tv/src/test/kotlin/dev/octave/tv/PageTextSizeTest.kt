@@ -66,6 +66,8 @@ class PageTextSizeTest(private val textScale: Float) {
         assertFocusedWhole("Cast & Crew")
         compose.press(KEYCODE_DPAD_DOWN)
         assertFocusedWhole("DIRECTED BY")
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertFocusedWhole("Facts and pictures come from")
         compose.press(KEYCODE_DPAD_UP)
         assertFocusedWhole("Play", lift = BUTTON_LIFT)
         compose.press(KEYCODE_BACK)
@@ -89,8 +91,8 @@ class PageTextSizeTest(private val textScale: Float) {
         assertEquals("the title's height at ${textScale * 100}%", expected, title.height.toFloat(), 2f)
     }
 
-    // Play, each season's tab, the episode cards along a row, then the description, cast and details under them, and
-    // back up.
+    // Play, each season's tab, the episode cards along a row, then the description, cast, details and address under
+    // them, and back up.
     @Test
     fun everyControlOnAShowsPageIsReachedWhole() {
         compose.openSaltmarshRadio()
@@ -114,6 +116,8 @@ class PageTextSizeTest(private val textScale: Float) {
         assertFocusedWhole("Cast")
         compose.press(KEYCODE_DPAD_DOWN)
         assertFocusedWhole("STUDIO")
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertFocusedWhole("Facts and pictures come from")
         compose.press(KEYCODE_DPAD_UP)
         assertCardWhole("Episode 5: Interference")
         compose.press(KEYCODE_DPAD_UP)

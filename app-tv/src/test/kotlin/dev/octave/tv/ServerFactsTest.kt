@@ -44,6 +44,11 @@ class ServerFactsTest {
         assertEquals(DESCRIPTION, compose.focusedName())
         listOf("Cast & Crew", "Performer A", "Performer B", "DIRECTED BY", "Director A", "STUDIO", "Studio One", SOURCES)
             .forEach { assertTrue(it, compose.hasWords(it)) }
+        // Each section in turn, the address last.
+        listOf("Cast & Crew", "DIRECTED BY, Director A, STUDIO, Studio One", SOURCES).forEach { section ->
+            compose.press(KEYCODE_DPAD_DOWN)
+            assertTrue(compose.focusedName(), compose.focusedName().startsWith(section))
+        }
         compose.press(KEYCODE_DPAD_UP)
         assertTrue(compose.focusedName().startsWith("Play, 1 hour 35 minutes"))
     }
@@ -71,6 +76,36 @@ class MarkedFactsTest {
         compose.onNode(hasText("Studio One")).assertExists()
         compose.onNode(hasText("Cast")).assertExists()
         listOf("Cast & Crew", "DIRECTED BY").forEach { compose.onNode(hasText(it)).assertDoesNotExist() }
+    }
+}
+
+// A film whose server reports only its genres and rating still has the address they come from under its buttons:
+// Down reaches it, whole with its ring, and Up returns to Play.
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = TV_1080P, application = RatedOnlyApp::class)
+class RatedOnlyFactsTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<MainActivity>()
+
+    @Before
+    fun open() = compose.openWithRemote(compose.activityRule.scenario)
+
+    @Test
+    fun downReachesTheAddressTheFactsComeFrom() {
+        compose.openTheQuietCoast()
+        compose.onNode(hasContentDescription("TMDB rating 7.8 out of 10")).assertExists()
+
+        compose.press(KEYCODE_DPAD_DOWN)
+
+        assertEquals(SOURCES, compose.focusedName())
+        compose.assertFocusedInsideTheSafeArea("the address")
+        compose.assertRingAroundControl()
+        compose.onNode(hasText("Cast & Crew")).assertDoesNotExist()
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertEquals(SOURCES, compose.focusedName())
+        compose.press(KEYCODE_DPAD_UP)
+        assertTrue(compose.focusedName().startsWith("Play, 1 hour 35 minutes"))
     }
 }
 

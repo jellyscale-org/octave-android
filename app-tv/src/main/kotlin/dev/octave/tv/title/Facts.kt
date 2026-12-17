@@ -272,6 +272,8 @@ private fun StripLine() {
         Modifier
             .fillMaxHeight()
             .width(EDGE.tvDp)
+            // Drawn with the words beside it, only while whole.
+            .drawnOnlyWhole()
             .background(OctaveColors.textPrimary.copy(alpha = STRIP_LINE_TONE)),
     )
 }
@@ -287,5 +289,3 @@ internal fun SourcesNote(from: String, modifier: Modifier = Modifier) {
     )
 }
 
-// Whether a page's facts hold anything shown under its buttons: Cast & Crew or the Details strip.
-internal fun SampleFacts.showsBelow(): Boolean = people.isNotEmpty() || director != null || studio != null

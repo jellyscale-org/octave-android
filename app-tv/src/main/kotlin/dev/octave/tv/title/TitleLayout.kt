@@ -242,8 +242,8 @@ internal fun PageButtons(about: Boolean, hasDescriptionAbove: Boolean, content: 
     ) { content() }
 }
 
-// Under the buttons, once Down reaches it: the whole description, then Cast & Crew and the Details strip, and the
-// address the facts come from at the foot of the last. Each section takes focus in turn with the ring alone, Down
+// Under the buttons, once Down reaches it: the whole description, then Cast & Crew, the Details strip and the address
+// the facts come from, wherever a fact from it shows. Each section takes focus in turn with the ring alone, Down
 // moving it on, so the page brings each whole into view; `requesters` holds one for each, as `aboutParts` counts them.
 @Composable
 internal fun AboutSection(
@@ -260,10 +260,7 @@ internal fun AboutSection(
         sections.forEachIndexed { index, section ->
             // The description is named for screen readers; the others by their own words.
             val name = if (index == 0 && about.note != null) stringResource(R.string.a11y_title_description, title) else null
-            AboutFocus(name, requesters[index], { onFocused(index) }, wholeOnly = name != null || largeText) {
-                section()
-                if (index == sections.lastIndex) about.facts?.let { SourcesNote(it.from) }
-            }
+            AboutFocus(name, requesters[index], { onFocused(index) }, wholeOnly = name != null || largeText) { section() }
         }
     }
 }
@@ -277,6 +274,7 @@ private fun aboutSections(about: PageAbout): List<@Composable () -> Unit> {
         about.note?.let { note -> { WholeDescription(note) } },
         facts?.people?.takeIf { it.isNotEmpty() }?.let { people -> { CastAndCrew(people) } },
         facts?.takeIf { it.director != null || it.studio != null }?.let { strip -> { DetailsStrip(strip) } },
+        facts?.let { shown -> { SourcesNote(shown.from) } },
     )
 }
 

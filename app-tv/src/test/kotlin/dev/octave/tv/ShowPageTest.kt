@@ -243,7 +243,7 @@ class ShowPageTest {
         compose.openSaltmarshRadio()
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_DOWN)
-        listOf(1, 3).forEach { downs ->
+        listOf(1, 4).forEach { downs ->
             repeat(downs) { compose.press(KEYCODE_DPAD_DOWN) }
 
             val frames = compose.focusFrameByFrame(KEYCODE_DPAD_UP)
