@@ -75,6 +75,19 @@ internal class PlayerControls(
     // that takes none, whose column lists the player's own tracks.
     var serverAudio by mutableStateOf<ServerAudio?>(null)
 
+    // The server's tracks didn't load: the message and Try again stand where the rows would be, until they do.
+    var tracksUnloaded by mutableStateOf<UnloadedTracks?>(null)
+        private set
+
+    // Counts each Try again, for the title's tracks to be asked for again.
+    var tracksTries by mutableIntStateOf(0)
+        private set
+
+    // Counts each time the rows and Try again replace each other under focus, for focus to go to the row in use, or to
+    // Try again, once they show.
+    var rowsReplaced by mutableIntStateOf(0)
+        private set
+
     // Hears the viewer pick a server's audio track that the player can't switch to itself: a new Play asks for it.
     var onPickAudio: (trackId: String) -> Unit = {}
 
@@ -186,18 +199,48 @@ internal class PlayerControls(
         spot = control
     }
 
-    fun rows(of: TrackColumn): List<TrackRow> = when (of) {
-        TrackColumn.Subtitles -> serverSubtitles
-            ?.let { serverSubtitleRows(it, playerLink, state.subtitleTracks, viewer, unknownLanguage) }
-            ?: subtitleRows(state, viewer, unknownLanguage)
-        TrackColumn.Audio -> serverAudio?.let(::serverAudioRows) ?: audioRows(state)
+    fun rows(of: TrackColumn): List<TrackRow> {
+        if (unloaded(of)) return listOf(TrackRow.TryAgain)
+        return when (of) {
+            TrackColumn.Subtitles -> serverSubtitles
+                ?.let { serverSubtitleRows(it, playerLink, state.subtitleTracks, viewer, unknownLanguage) }
+                ?: subtitleRows(state, viewer, unknownLanguage)
+            TrackColumn.Audio -> serverAudio?.let(::serverAudioRows) ?: audioRows(state)
+        }
     }
 
+    private fun unloaded(of: TrackColumn): Boolean = when (tracksUnloaded) {
+        null -> false
+        UnloadedTracks.Both -> true
+        UnloadedTracks.Audio -> of == TrackColumn.Audio
+    }
+
+    // Only the player of this playback's link says which of its tracks is which.
     private fun serverAudioRows(audio: ServerAudio): List<TrackRow> = serverAudioRows(
         audio,
         playingTrackId(audio, playerLink, state.audioTracks),
         bitstream = state.sound?.output == SoundOutput.PASSED_THROUGH,
+        playerTracks = state.audioTracks.takeIf { playerLink == audio.playback.link.url }.orEmpty(),
     )
+
+    // The title's tracks were asked for: `unloaded` says which didn't come, and `show` puts those that came in the
+    // columns. Where the rows replace Try again under focus, focus goes to the row in use once they show, and where Try
+    // again replaces the rows, to it; where nothing changes under focus, as when Try again fails again, focus stays.
+    fun tracksLoaded(unloaded: UnloadedTracks?, show: () -> Unit) {
+        val focusedKey = rows(column).getOrNull(row)?.key
+        show()
+        tracksUnloaded = unloaded
+        if (shown != Shown.Tracks) return
+        val rows = rows(column)
+        if (rows.getOrNull(row)?.key == focusedKey) return
+        row = rows.indexOfFirst { it.inUse }.coerceAtLeast(0)
+        rowsReplaced++
+    }
+
+    // The rows, or Try again, have shown in place of the other.
+    fun focusReplacedRow() {
+        if (shown == Shown.Tracks) focusRow(column, row)
+    }
 
     // A key pressed with no overlay of Octave's own over the player. Answers whether the player took it.
     fun press(key: Key): Boolean {
@@ -244,7 +287,7 @@ internal class PlayerControls(
         if (holding) ask(play = false)
         // A pick that plays in a new playback keeps the panel open on its row, whose track stays listed.
         val serverColumn = if (column == TrackColumn.Audio) serverAudio else serverSubtitles
-        val keepsTracks = !putAway && shown == Shown.Tracks && serverColumn != null
+        val keepsTracks = !putAway && shown == Shown.Tracks && (serverColumn != null || unloaded(column))
         if (returning) {
             ask(play = false)
             if (keepsTracks) focusRow(column, row) else showBand(BandControl.PlayPause)
@@ -384,6 +427,10 @@ internal class PlayerControls(
 
     // Applies at once; the panel stays open.
     fun choose(choice: TrackRow) {
+        if (choice == TrackRow.TryAgain) {
+            tracksTries++
+            return
+        }
         val open = player ?: return
         when (choice) {
             is TrackRow.SubtitlesOff -> subtitlesOff(open)
@@ -391,6 +438,7 @@ internal class PlayerControls(
             is TrackRow.Audio -> open.selectAudio(choice.track.id)
             is TrackRow.ServerAudio -> pickAudio(open, choice)
             is TrackRow.ServerSubtitles -> pickSubtitles(open, choice)
+            TrackRow.TryAgain -> Unit
         }
     }
 
@@ -420,9 +468,10 @@ internal class PlayerControls(
         player?.selectSubtitles(SubtitleChoice.Track(wanted.id))
     }
 
-    // A track in the file playing, the player switches to itself; any other plays in a new playback.
+    // A track in the file playing, the player switches to itself; any other plays in a new playback. A track that can't
+    // be chosen says so under its row.
     private fun pickAudio(open: VideoPlayer, choice: TrackRow.ServerAudio) {
-        if (choice.inUse) return
+        if (choice.inUse || !choice.choosable) return
         val trackId = choice.track.id
         val audio = serverAudio ?: return
         if (!audio.inFile(trackId)) return onPickAudio(trackId)

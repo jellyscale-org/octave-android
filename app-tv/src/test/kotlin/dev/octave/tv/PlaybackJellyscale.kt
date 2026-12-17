@@ -76,6 +76,10 @@ internal class PlaybackJellyscale : Dispatcher() {
     // How each started playback sends its sound, from what its Play asked; null sends `delivery` with no audio list.
     @Volatile var sound: ((Sent) -> PlayedSound)? = null
 
+    // The audio track an answer names where its Play asked for none, as a server that names its own choice does; null
+    // names none, as the pinned contract allows.
+    @Volatile var namesAudio: ((Sent) -> String?)? = null
+
     // Whether identity lists audioTrackId under startPlayback, so Play takes an exact audio track.
     @Volatile var takesAudioPick = false
 
@@ -189,7 +193,8 @@ internal class PlaybackJellyscale : Dispatcher() {
         val titleId = asked.json.getString("titleId")
         val played = sound?.invoke(asked) ?: PlayedSound(delivery, "[]")
         val how = if (played.delivery == "hls") "converted" else "as-it-is"
-        val picked = asked.audioTrackId?.let { ""","selectedAudioTrackId":"$it"""" }.orEmpty() +
+        val named = asked.audioTrackId ?: namesAudio?.invoke(asked)
+        val picked = named?.let { ""","selectedAudioTrackId":"$it"""" }.orEmpty() +
             asked.subtitleTrackId?.let { ""","selectedSubtitleTrackId":"$it"""" }.orEmpty()
         return """{"audio":${played.audio},"chosen":null,"delivery":"${played.delivery}","endsAfterSilenceMs":120000,""" +
             """"fileStartMs":0,"how":{"as":"$how","container":{"sent":"$how"},"picture":{"codec":"h264","hdr":"sdr",""" +

@@ -193,7 +193,8 @@ internal enum class ButtonLook { Primary, Secondary, Busy }
 // A pill-shaped button as the frames draw it: the primary filled in the words' colour, the others on the control
 // tone; a busy one can take focus but does nothing. Focus is the ring outside.
 // `roomForLift` is for a button standing on the safe area's edge, where its lifted ring needs room at its start; a
-// button further in takes none, so its words line up with what is above it.
+// button further in takes none, so its words line up with what is above it. `spoken` is what a screen reader says, where
+// the words alone don't say what the button does.
 @Composable
 internal fun SignInButton(
     label: String,
@@ -201,6 +202,7 @@ internal fun SignInButton(
     look: ButtonLook,
     modifier: Modifier = Modifier,
     roomForLift: Boolean = true,
+    spoken: String = label,
     onClick: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -223,7 +225,7 @@ internal fun SignInButton(
             .focusRequester(requester)
             .onFocusChanged { focused = it.isFocused }
             .semantics {
-                contentDescription = label
+                contentDescription = spoken
                 if (look == ButtonLook.Busy) disabled()
             }
             .clickable(interactionSource = null, indication = null, role = Role.Button) {

@@ -4,9 +4,12 @@ import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
@@ -39,6 +42,10 @@ private const val DESCRIBED = "sound.2"
 private const val ENGLISH_ROW = "English 7.1, Dolby TrueHD, original"
 private const val FRENCH_ROW = "French 5.1, DTS"
 private const val UNAVAILABLE = "Not available right now"
+private const val AUDIO_NOT_LOADED = "Couldn’t load the audio tracks."
+private const val TRY_AGAIN_AUDIO = "Try again: load the audio tracks"
+private const val NEITHER_LOADED = "Couldn’t load subtitles and audio."
+private const val TRY_AGAIN_BOTH = "Try again: load subtitles and audio"
 
 private const val TRACK_UNAVAILABLE = """{"action":"choose-another","reason":"track-unavailable","service":"jellyscale"}"""
 
@@ -76,6 +83,9 @@ private val SOUNDS = listOf(
     audio("1", "fr", fileId = "2"),
     audio("2", "en", fileId = "3", supported = false),
 )
+
+// The player left the French track out, as Media3 does one it can't read, and plays the audio description.
+private val LEFT_ONE_OUT = listOf(audio("0", "en", fileId = "1"), audio("1", "en", selected = true, fileId = "3"))
 
 // The default track converted to Dolby Digital Plus 5.1 in a stream, the server's own choice.
 private val ENGLISH_CONVERTED = PlayedSound(
@@ -215,23 +225,109 @@ class ServerAudioTest {
 
     // The player left a sound track of the file out, as Media3 does one it can't read, and plays the last one: which
     // of the server's tracks that is isn't known for sure, so none is checked, and a track in the file isn't switched
-    // to by a guess.
+    // to by a guess. Its row says it isn't available and can't be chosen, and the film plays on as it was.
     @Test
-    fun aTrackThePlayerLeftOutLeavesNothingChecked() {
-        Players.make = { _, _ ->
-            FakePlayer(audio = listOf(audio("0", "en", fileId = "1"), audio("1", "en", selected = true, fileId = "3")))
-                .also { players += it }
-        }
+    fun aTrackThePlayerLeftOutLeavesNothingCheckedAndItsRowsSaySo() {
+        Players.make = { _, _ -> FakePlayer(audio = LEFT_ONE_OUT).also { players += it } }
         playTheFilm()
         openAudio()
         assertTrue(checkedAudio().isEmpty())
 
-        // French, in the file: nothing to switch to for sure.
         compose.press(KEYCODE_DPAD_DOWN)
+        assertEquals("$FRENCH_ROW $UNAVAILABLE", compose.focusedName())
+        assertTrue(focusedIsDisabled())
         compose.press(KEYCODE_DPAD_CENTER)
         sent()
         assertTrue(player.audioChoices.isEmpty())
         assertEquals(1, jellyscale.plays.size)
+        assertFalse(player.released)
+    }
+
+    // A server that names the track its unpicked Play chose: that row is checked, even where the player left a track
+    // out and plays one Octave can't match; a track in the file the player can't be matched to still says so.
+    @Test
+    fun theTrackThePlayAnswerNamesIsChecked() {
+        jellyscale.namesAudio = { ENGLISH }
+        Players.make = { _, _ -> FakePlayer(audio = LEFT_ONE_OUT).also { players += it } }
+        playTheFilm()
+        openAudio()
+
+        assertNull(jellyscale.plays.single().audioTrackId)
+        assertEquals(listOf(ENGLISH_ROW), checkedAudio())
+        assertEquals(ENGLISH_ROW, compose.focusedName())
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertEquals("$FRENCH_ROW $UNAVAILABLE", compose.focusedName())
+    }
+
+    // The Play answer names the track the server chose, which the player switches to in the file; once the viewer
+    // switches to another there, the check follows the player, not the answer.
+    @Test
+    fun switchingInTheFileMovesTheCheckFromTheTrackTheAnswerNamed() {
+        jellyscale.namesAudio = { ENGLISH }
+        playTheFilm()
+        openAudio()
+        assertEquals(listOf(ENGLISH_ROW), checkedAudio())
+
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+
+        assertEquals("1", player.audioChoices.last())
+        assertEquals(listOf(FRENCH_ROW), checkedAudio())
+        compose.press(KEYCODE_DPAD_UP)
+        compose.press(KEYCODE_DPAD_CENTER)
+        assertEquals("0", player.audioChoices.last())
+        assertEquals(listOf(ENGLISH_ROW), checkedAudio())
+        assertEquals(1, jellyscale.plays.size)
+    }
+
+    // The title's tracks didn't load: the Audio column says so with Try again, never the player's own tracks, and the
+    // film plays on. Try again that fails keeps focus on it; one that loads shows the rows with focus on the track
+    // playing.
+    @Test
+    fun audioTracksThatDidntLoadOfferTryAgain() {
+        playTheFilm(beforePlay = { jellyscale.titleAnswer = { answer(500, "") } })
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { shows(AUDIO_NOT_LOADED) }
+        compose.press(KEYCODE_DPAD_RIGHT)
+        assertEquals(TRY_AGAIN_AUDIO, compose.focusedName())
+        // No row under it: the player's own tracks aren't listed.
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertEquals(TRY_AGAIN_AUDIO, compose.focusedName())
+
+        val asked = titleRequests()
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { titleRequests() > asked }
+        compose.waitForIdle()
+        assertEquals(TRY_AGAIN_AUDIO, compose.focusedName())
+        assertTrue(shows(AUDIO_NOT_LOADED))
+
+        jellyscale.titleAnswer = null
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == ENGLISH_ROW }
+        assertEquals(listOf(ENGLISH_ROW), checkedAudio())
+        assertFalse(shows(AUDIO_NOT_LOADED))
+        assertEquals(1, players.size)
+        assertFalse(player.released)
+        assertTrue(player.state.playWhenReady)
+        assertEquals(1, jellyscale.plays.size)
+    }
+
+    // Subtitles and audio both didn't load from the same answer: one message for both, with one Try again, which takes
+    // focus as the panel opens; Back closes the panel on the bar's Subtitles and audio.
+    @Test
+    fun subtitlesAndAudioThatDidntLoadShareOneMessage() {
+        jellyscale.takesSubtitlePick = true
+        playTheFilm(beforePlay = { jellyscale.titleAnswer = { answer(500, "") } })
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { shows(NEITHER_LOADED) }
+        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == TRY_AGAIN_BOTH }
+        assertFalse(shows(AUDIO_NOT_LOADED))
+
+        compose.press(KEYCODE_BACK)
+        assertEquals("Subtitles and audio", compose.focusedName())
+        assertTrue(player.state.playWhenReady)
     }
 
     // The server ended the playback and the film plays again: until the new playback comes, no track is known to play,
@@ -324,9 +420,11 @@ class ServerAudioTest {
         assertTrue(player.audioChoices.isEmpty())
     }
 
-    private fun playTheFilm() {
+    // `beforePlay` sets up the server once the title's page has loaded.
+    private fun playTheFilm(beforePlay: () -> Unit = {}) {
         compose.openTheLead()
         compose.waitForPagePlay()
+        beforePlay()
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitUntil(TIMEOUT) { players.isNotEmpty() && player.media != null }
         compose.waitForIdle()
@@ -343,6 +441,14 @@ class ServerAudioTest {
         }
         compose.press(KEYCODE_DPAD_RIGHT)
     }
+
+    private fun shows(words: String): Boolean =
+        compose.onAllNodes(hasText(words, substring = true)).fetchSemanticsNodes().isNotEmpty()
+
+    private fun focusedIsDisabled(): Boolean =
+        SemanticsProperties.Disabled in compose.onNode(isFocused()).fetchSemanticsNode().config
+
+    private fun titleRequests(): Int = jellyscale.requests.count { it.path == "/api/v1/titles/$FILM_ID" }
 
     // The rows of Audio checked as playing, by what a screen reader says of them.
     private fun checkedAudio(): List<String> = compose.onAllNodes(isSelected()).fetchSemanticsNodes()

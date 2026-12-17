@@ -90,8 +90,9 @@ internal fun subtitlesCovered(open: Boolean): Float = if (open) PANEL_SHARE else
 
 // Subtitles and audio rising over the lower half of the screen between the side margins, with no scrim, so the upper
 // half of the picture stays clear and the subtitles show above the panel: Subtitles at the left, Audio at the right,
-// each a list with a rose check on the track in use. The headings stay put; each list scrolls under its heading to
-// keep the focused row whole above the safe area's foot. Always composed, like the band, and drawn only while open.
+// each a list with a check on the track in use. The headings stay put; each list scrolls under its heading to keep the
+// focused row whole above the safe area's foot. Always composed, like the band, and drawn only while open. Where the
+// title's subtitles and audio both didn't load, one message spans both columns.
 //
 // shortcut: the Size and Style columns and their sample line are not built; subtitles look as the TV's caption
 // settings say. Every track is listed: "Show only my languages" waits for Settings.
@@ -99,6 +100,7 @@ internal fun subtitlesCovered(open: Boolean): Float = if (open) PANEL_SHARE else
 internal fun BoxScope.TracksOverlay(controls: PlayerControls) {
     val open = controls.tracksOpen
     LaunchedEffect(open) { controls.player?.setSubtitlesCovered(subtitlesCovered(open)) }
+    LaunchedEffect(controls.rowsReplaced) { if (controls.rowsReplaced > 0) controls.focusReplacedRow() }
     Column(
         Modifier
             .align(Alignment.BottomCenter)
@@ -116,11 +118,40 @@ internal fun BoxScope.TracksOverlay(controls: PlayerControls) {
             Modifier.endsOnBaseline().semantics { heading() },
             color = OctaveColors.textDisplay,
         )
+        if (controls.tracksUnloaded == UnloadedTracks.Both) {
+            NeitherLoaded(controls)
+            return@Column
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(COLUMN_GAP)) {
             TrackColumn(controls, TrackColumn.Subtitles, sharedWords(SharedR.string.heading_subtitles))
             TrackColumn(controls, TrackColumn.Audio, sharedWords(SharedR.string.heading_audio))
         }
     }
+}
+
+// Both headings, and under them the one message and Try again, across both columns.
+@Composable
+private fun NeitherLoaded(controls: PlayerControls) {
+    Row(horizontalArrangement = Arrangement.spacedBy(COLUMN_GAP)) {
+        ColumnHeading(sharedWords(SharedR.string.heading_subtitles), Modifier.weight(1f))
+        ColumnHeading(sharedWords(SharedR.string.heading_audio), Modifier.weight(1f))
+    }
+    Box(Modifier.padding(top = RING_REACH)) {
+        TracksError(controls, TrackColumn.Subtitles, both = true)
+    }
+}
+
+@Composable
+private fun ColumnHeading(heading: String, modifier: Modifier = Modifier) {
+    OctaveText(
+        heading,
+        OctaveType.label,
+        modifier
+            .padding(bottom = UNDER_LIST_HEADING - RING_REACH)
+            .capLineBelow(Tokens.sysSpaceL.tvDp, OctaveType.label)
+            .semantics { heading() },
+        color = OctaveColors.textSecondary,
+    )
 }
 
 // Scrolls the focused row into view with its ring whole, and with room below it for the safe area's foot.
@@ -147,15 +178,7 @@ private fun rememberWholeAboveTheFoot(): BringIntoViewSpec {
 @Composable
 private fun RowScope.TrackColumn(controls: PlayerControls, column: TrackColumn, heading: String) {
     Column(Modifier.weight(1f)) {
-        OctaveText(
-            heading,
-            OctaveType.label,
-            Modifier
-                .padding(bottom = UNDER_LIST_HEADING - RING_REACH)
-                .capLineBelow(Tokens.sysSpaceL.tvDp, OctaveType.label)
-                .semantics { heading() },
-            color = OctaveColors.textSecondary,
-        )
+        ColumnHeading(heading)
         CompositionLocalProvider(LocalBringIntoViewSpec provides rememberWholeAboveTheFoot()) {
             Column(
                 Modifier
@@ -164,14 +187,19 @@ private fun RowScope.TrackColumn(controls: PlayerControls, column: TrackColumn, 
                 verticalArrangement = Arrangement.spacedBy(ROW_GAP),
             ) {
                 controls.rows(column).forEachIndexed { index, row ->
-                    TrackRowItem(controls, column, index, row)
+                    if (row == TrackRow.TryAgain) {
+                        TracksError(controls, column, both = false)
+                    } else {
+                        TrackRowItem(controls, column, index, row)
+                    }
                 }
             }
         }
     }
 }
 
-// A track's name and, on the one in use, the rose check. Focus is the ring, never a fill. Every row keeps room for
+// A track's name and, on the one in use, the check in the text tone, with its name in SemiBold. Focus is the ring,
+// never a fill. Every row keeps room for
 // the check, and below large text for two lines of name, cut after two, so the rows keep one pitch and nothing moves
 // as focus or the choice moves. At large text a name is never cut: its row grows to hold it. A note shows under the
 // name, in secondary text, and is read with it; its row grows to hold it. A track that can't be chosen keeps its focus,
@@ -182,8 +210,8 @@ private fun TrackRowItem(controls: PlayerControls, column: TrackColumn, index: I
     val colors = OctaveColors
     val name = trackName(row)
     val note = noteWords(row)
-    val choosable = (row as? TrackRow.ServerSubtitles)?.choosable ?: true
-    val label = OctaveType.label
+    val choosable = row.choosable
+    val label = if (row.inUse) OctaveType.label else OctaveType.label.copy(fontWeight = FontWeight.Normal)
     val large = isLargeText()
     val twoLines = with(LocalDensity.current) { (label.fontSize * label.lineHeight.value * NAME_LINES).toDp() }
     val height = when {
@@ -223,7 +251,7 @@ private fun TrackRowItem(controls: PlayerControls, column: TrackColumn, index: I
             note?.let { OctaveText(it, OctaveType.meta, color = colors.textSecondary) }
         }
         Box(Modifier.size(check)) {
-            if (row.inUse) Icon(SharedR.drawable.ic_check, check, colors.accentMark)
+            if (row.inUse) Icon(SharedR.drawable.ic_check, check, colors.textPrimary)
         }
     }
 }
@@ -232,5 +260,5 @@ private fun TrackRowItem(controls: PlayerControls, column: TrackColumn, index: I
 private fun noteWords(row: TrackRow): String? = when (row) {
     is TrackRow.ServerAudio -> row.note?.let { audioNoteWords(it) }
     is TrackRow.ServerSubtitles -> row.note?.let { subtitleNoteWords(it) }
-    is TrackRow.SubtitlesOff, is TrackRow.Subtitles, is TrackRow.Audio -> null
+    is TrackRow.SubtitlesOff, is TrackRow.Subtitles, is TrackRow.Audio, TrackRow.TryAgain -> null
 }

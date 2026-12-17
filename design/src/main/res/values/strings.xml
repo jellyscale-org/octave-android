@@ -540,6 +540,10 @@
   <string name="tracks_plays_in">Plays in {channels}</string>
   <string name="tracks_plays_without_atmos">Plays without Atmos</string>
   <string name="tracks_no_sound_try_another_track">No sound? Try another track.</string>
+  <string name="tracks_audio_not_loaded">Couldn’t load the audio tracks.</string>
+  <string name="tracks_not_loaded">Couldn’t load subtitles and audio.</string>
+  <string name="tracks_try_again_audio">Try again: load the audio tracks</string>
+  <string name="tracks_try_again_both">Try again: load subtitles and audio</string>
   <string name="title_not_ready">Not ready to play yet.</string>
   <string name="title_kind_film">Film</string>
   <string name="title_kind_show">Show</string>
