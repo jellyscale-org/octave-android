@@ -2,6 +2,7 @@ package dev.octave.contract
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -101,6 +102,12 @@ class AnswersTest {
                     assertEquals("unreadable", details.versions[1].reason)
                     assertNull(details.versions[1].picture)
                     assertNull(details.versions[1].tracks)
+                    assertEquals(example["description"]?.jsonPrimitive?.content, details.description)
+                    assertEquals(example["genres"]?.jsonArray?.map { it.jsonPrimitive.content }, details.genres)
+                    assertEquals(example["cast"]?.jsonArray?.size, details.cast?.size)
+                    assertEquals(example["director"]?.jsonPrimitive?.content, details.director)
+                    assertEquals(example["studio"]?.jsonPrimitive?.content, details.studio)
+                    assertEquals(example["rating"]?.jsonPrimitive?.content?.toDouble(), details.rating)
                 }
                 "#/components/schemas/ShowDetails" -> {
                     val details = decodeShowDetails(example.toString())
@@ -131,6 +138,26 @@ class AnswersTest {
                     assertEquals("hevc", details.versions[0].picture?.codec)
                     assertEquals("truehd", details.versions[0].tracks?.first()?.codec)
                     assertEquals(example["still"]?.jsonPrimitive?.content, details.still)
+                    assertEquals(example["description"]?.jsonPrimitive?.content, details.description)
+                    assertEquals(example["cast"]?.jsonArray?.size, details.cast?.size)
+                    assertEquals(example["rating"]?.jsonPrimitive?.content?.toDouble(), details.rating)
+                }
+                "#/components/schemas/PlayabilityAnswer" -> {
+                    val answer = decodePlayabilityAnswer(example.toString())
+                    assertEquals(example, Json.encodeToJsonElement(PlayabilityAnswer.serializer(), answer))
+                }
+                "#/components/schemas/ProfileList" -> {
+                    val list = decodeProfileList(example.toString())
+                    assertEquals(example, Json.encodeToJsonElement(ProfileList.serializer(), list))
+                }
+                "#/components/schemas/LanguagePreferences" -> {
+                    val preferences = decodeLanguagePreferences(example.toString())
+                    assertEquals(example.getValue("audioMode").jsonPrimitive.content, preferences.audioMode)
+                    assertEquals(example.getValue("subtitleMode").jsonPrimitive.content, preferences.subtitleMode)
+                    assertEquals(
+                        example["preferredAudioLanguage"]?.jsonPrimitive?.contentOrNull,
+                        preferences.preferredAudioLanguage,
+                    )
                 }
                 "#/components/schemas/ContinueWatching" -> {
                     val list = decodeContinueWatching(example.toString())
@@ -166,6 +193,46 @@ class AnswersTest {
         assertEquals(still, decodeEpisodeDetails("""{$fields,"still":"$still"}""").still)
         assertNull(decodeEpisodeDetails("""{$fields,"still":null}""").still)
         assertNull(decodeEpisodeDetails("{$fields}").still)
+    }
+
+    // A title's TMDB facts of the wrong type, or a rating outside 0 to 10, are left out, and the title still opens with
+    // the facts that are well formed; a list keeps only its words.
+    @Test
+    fun malformedFactsAreLeftOutAndTheTitleStillDecodes() {
+        val fields = """"id":"film-1","kind":"film","label":null,"name":"Low Tide","poster":null,"ready":true,""" +
+            """"versions":[],"widePicture":null,"year":2020"""
+        val film = decodeFilmDetails(
+            """{$fields,"description":42,"genres":["Drama",7,null],"director":["Director A"],"cast":"Performer A",""" +
+                """"rating":11.5,"studio":"Studio One"}""",
+        )
+        assertNull(film.description)
+        assertEquals(listOf("Drama"), film.genres)
+        assertNull(film.director)
+        assertNull(film.cast)
+        assertNull(film.rating)
+        assertEquals("Studio One", film.studio)
+        for (rating in listOf("\"8.4\"", "-0.1", "true")) {
+            assertNull(rating, decodeFilmDetails("""{$fields,"rating":$rating}""").rating)
+        }
+        assertEquals(10.0, decodeFilmDetails("""{$fields,"rating":10}""").rating)
+    }
+
+    // A version is playable with no reason, or not playable with exactly the reason and action the contract names.
+    @Test
+    fun aPlayabilityAnswerMustBeAsTheContractGivesIt() {
+        val playable = """{"versions":[{"id":"version-1","playableHere":{"playable":true}}]}"""
+        assertTrue(decodePlayabilityAnswer(playable).versions.single().playableHere.playable)
+        val rejected = listOf(
+            """{"playable":true,"reason":"device-cannot-play","action":"choose-another"}""",
+            """{"playable":false}""",
+            """{"playable":false,"reason":"device-cannot-play"}""",
+            """{"playable":false,"reason":"other","action":"choose-another"}""",
+        )
+        for (here in rejected) {
+            assertThrows(here, IllegalArgumentException::class.java) {
+                decodePlayabilityAnswer("""{"versions":[{"id":"version-1","playableHere":$here}]}""")
+            }
+        }
     }
 
     @Test
