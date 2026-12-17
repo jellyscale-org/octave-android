@@ -193,6 +193,7 @@ class AnswersTest {
         assertEquals(still, decodeEpisodeDetails("""{$fields,"still":"$still"}""").still)
         assertNull(decodeEpisodeDetails("""{$fields,"still":null}""").still)
         assertNull(decodeEpisodeDetails("{$fields}").still)
+        assertNull(decodeEpisodeDetails("""{$fields,"still":"  "}""").still)
     }
 
     // A title's TMDB facts of the wrong type, or a rating outside 0 to 10, are left out, and the title still opens with
@@ -215,6 +216,23 @@ class AnswersTest {
             assertNull(rating, decodeFilmDetails("""{$fields,"rating":$rating}""").rating)
         }
         assertEquals(10.0, decodeFilmDetails("""{$fields,"rating":10}""").rating)
+    }
+
+    // A fact that holds no words, blank or only spaces, is left out as if the server never sent it; so is such a word
+    // in a list, and an episode's blank still.
+    @Test
+    fun blankFactsAreLeftOut() {
+        val fields = """"id":"film-1","kind":"film","label":null,"name":"Low Tide","poster":null,"ready":true,""" +
+            """"versions":[],"widePicture":null,"year":2020"""
+        val film = decodeFilmDetails(
+            """{$fields,"description":"   ","genres":["Drama","","  "],"director":"\t","cast":[" ","Performer A"],""" +
+                """"studio":""}""",
+        )
+        assertNull(film.description)
+        assertEquals(listOf("Drama"), film.genres)
+        assertNull(film.director)
+        assertEquals(listOf("Performer A"), film.cast)
+        assertNull(film.studio)
     }
 
     // A version is playable with no reason, or not playable with exactly the reason and action the contract names.
