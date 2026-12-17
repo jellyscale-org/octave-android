@@ -71,7 +71,9 @@ class ShowPageTest {
 
         assertEquals(PLAY, compose.focusedName())
         compose.assertRingAroundControl(lift = BUTTON_LIFT)
-        compose.onNode(hasText("Show · 2023 · 3 seasons")).assertIsDisplayed()
+        compose.onNode(hasText("Drama · 2023 · 3 seasons")).assertIsDisplayed()
+        // The words end above the seasons, which keep their place.
+        assertTrue("Play reaches the seasons", compose.focusedBounds().bottom < compose.card("Season 1").fetchSemanticsNode().boundsInRoot.top)
         compose.card("Season 1").assertIsSelected()
         compose.onNode(hasContentDescription(FIRST_EPISODE)).assertIsDisplayed()
         listOf("Resume", "Audio", "Subtitles", "Quality").forEach { compose.onNode(hasText(it)).assertDoesNotExist() }
@@ -253,12 +255,16 @@ class ShowPageTest {
         }
     }
 
-    // The show's TMDB rating stands beside its fact line.
+    // The show's TMDB rating is a column of its Details strip, under the episodes; none of it is over them.
     @Test
-    fun theShowsRatingStandsBesideItsFacts() {
+    fun theShowsRatingIsInItsDetails() {
         compose.openSaltmarshRadio()
+        compose.onNode(hasText("TMDB", substring = true)).assertDoesNotExist()
 
-        compose.onNode(hasContentDescription("TMDB rating 8.1 out of 10")).assertIsDisplayed()
+        repeat(DOWNS_TO_THE_DETAILS) { compose.press(KEYCODE_DPAD_DOWN) }
+
+        assertEquals("STUDIO, Tidewater Television, TMDB RATING, 8.1 / 10", compose.focusedName())
+        compose.assertFocusedInsideTheSafeArea("Details")
     }
 
     // A season whose episodes have stills shows them as cards, each reached whole with its ring round its still; an
@@ -337,7 +343,7 @@ class ShowPageTest {
     fun withOneSeasonItsHeadingStandsAlone() {
         compose.openShowCalled("Signal Fires")
 
-        compose.onNode(hasText("Show · 2025 · 1 season")).assertIsDisplayed()
+        compose.onNode(hasText("2025 · 1 season")).assertIsDisplayed()
         compose.onNode(hasText("Season 1") and isHeading()).assertHasNoClickAction()
         compose.press(KEYCODE_DPAD_DOWN)
         assertEquals("1", compose.focusedName().substringBefore(","))
@@ -384,6 +390,9 @@ class ShowPageTest {
         const val SECOND_EPISODE = "2, The Shipping Forecast, 49 min"
         const val SEASON_2_FIRST = "Episode 1: Back on Air, 51 min"
         const val SPRING_TIDE = "Episode 2: Spring Tide, 53 min"
+
+        // The seasons, the first episode, the description, the cast, then the details.
+        const val DOWNS_TO_THE_DETAILS = 5
     }
 }
 

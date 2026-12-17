@@ -71,9 +71,15 @@ internal suspend fun strengthFor(
 
 // The scrim's strength over a wide picture: 94% until the picture is read, then eased down to what the marks need.
 // When the marks move, it rises to 94% at once and is read again once they have held still for `duration.dwell`.
-// With more contrast, and while there is nothing to read, it stays at 94%. With reduced motion it jumps.
+// With more contrast, and while there is nothing to read, it stays at 94%. With reduced motion it jumps. `pick` takes
+// the marks this scrim lies under, every one unless it says.
 @Composable
-internal fun scrimStrength(source: StageSource?, marks: StageMarks, fades: StageFades): Float {
+internal fun scrimStrength(
+    source: StageSource?,
+    marks: StageMarks,
+    fades: StageFades,
+    pick: (List<Mark>) -> List<Mark> = { it },
+): Float {
     val strength = remember { Animatable(SAFE_STRENGTH) }
     val tokens = OctaveTokens
     val tones = remember(tokens) { toneBounds(tokens) }
@@ -81,7 +87,7 @@ internal fun scrimStrength(source: StageSource?, marks: StageMarks, fades: Stage
     LaunchedEffect(source, higherContrast, tokens, fades) {
         strength.snapTo(SAFE_STRENGTH)
         if (source == null || higherContrast) return@LaunchedEffect
-        snapshotFlow { marks.onStage() }
+        snapshotFlow { pick(marks.onStage()) }
             .distinctUntilChanged()
             .collectLatest { placed ->
                 strength.snapTo(SAFE_STRENGTH)

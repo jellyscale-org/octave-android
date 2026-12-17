@@ -92,8 +92,8 @@ class PageTryAgainTest {
         ApplicationProvider.getApplicationContext<RefusesTitlesApp>().answering = true
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitForPagePlay()
-        // The year, the running time and when it ends from now.
-        compose.onNode(hasText("Film · 1961 · 1 h 35 min")).assertExists()
+        // The year; Play carries the running time and when it ends.
+        compose.onNode(hasText("1961")).assertExists()
     }
 }
 

@@ -20,7 +20,6 @@ import dev.octave.tv.LOADING_TITLE_TAG
 import dev.octave.tv.PictureBlock
 import dev.octave.tv.Placeholders
 import dev.octave.tv.WordsBlock
-import dev.octave.tv.title.TITLE_TO_FACTS
 import dev.octave.tv.title.playButtonHeightWithLine
 import dev.octave.tv.ui.theme.OctaveType
 import dev.octave.tv.ui.theme.isLargeText
@@ -82,7 +81,7 @@ private fun LeadBlocks(choosingLead: Boolean, takesFocus: () -> Boolean) {
     val title = rememberStageTitle(ONE_LINE_TITLE, grows = isLargeText()).style
     Column(Modifier.padding(start = CONTENT_START.tvDp, top = leadTop().tvDp)) {
         LineBlock(title, TITLE_BLOCK_WIDTH.tvDp, tight = true, tag = LOADING_TITLE_TAG)
-        LineBlock(OctaveType.meta, FACTS_BLOCK_WIDTH.tvDp, tight = false, Modifier.padding(top = TITLE_TO_FACTS.tvDp))
+        LineBlock(OctaveType.meta, FACTS_BLOCK_WIDTH.tvDp, tight = false, Modifier.padding(top = LEAD_TITLE_TO_FACTS.tvDp))
         Row(
             Modifier.padding(top = FACTS_TO_BUTTONS.tvDp),
             horizontalArrangement = Arrangement.spacedBy(Tokens.sysSpaceGutter.tvDp),

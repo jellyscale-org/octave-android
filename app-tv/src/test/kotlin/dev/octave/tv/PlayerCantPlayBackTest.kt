@@ -23,7 +23,7 @@ import org.robolectric.annotation.GraphicsMode
 
 private const val TOO_SLOW_REFUSAL = """{"action":"choose-another","reason":"machines-too-slow","service":"jellyscale"}"""
 private const val GENERIC_REFUSAL = """{"action":"choose-another","reason":"device-cannot-play","service":"jellyscale"}"""
-private const val FILM_PAGE_FACTS = "Film · 1961 · 1 h 35 min"
+private const val FILM_PAGE_FACTS = "1961"
 
 // Back from Can't play: only the too-slow Back to the title button opens the title's page; other refusals and remote
 // Back return to where the play came from.

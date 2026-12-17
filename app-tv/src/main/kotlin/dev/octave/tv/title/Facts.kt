@@ -44,8 +44,6 @@ import java.util.Locale
 import dev.octave.design.R as SharedR
 
 // The quiet fills and edges the facts sit in, as shares of the text tone over the title's own ground.
-private const val RATING_FILL = 0.12f
-private const val CHIP_FILL = 0.09f
 private const val PERSON_FILL = 0.08f
 private const val EDGE_TONE = 0.14f
 private const val STRIP_LINE_TONE = 0.10f
@@ -53,10 +51,7 @@ private const val MONOGRAM_FILL = 0.12f
 
 // Sizes in canvas pixels at the default text size.
 private const val EDGE = 1
-private const val PILL_PADDING_X = 16
-private const val PILL_PADDING_Y = 4
 private const val PILL_GAP = 12
-private const val CHIPS_TOP = 16
 private const val PERSON_DISC = 48
 private const val PERSON_PADDING_START = 8
 private const val PERSON_PADDING_END = 24
@@ -69,48 +64,6 @@ private const val PORTRAIT_TO_NAME = 16
 private const val HEADING_GAP = 24
 private const val STRIP_COLUMN_GAP = 40
 private const val STRIP_LABEL_GAP = 8
-
-// "★ 8.4" then "TMDB", in a quiet round pill beside the fact line, never rose, read whole: "TMDB rating 8.4 out of 10".
-@Composable
-internal fun RatingPill(rating: Double, modifier: Modifier = Modifier) {
-    val score = String.format(LocalConfiguration.current.locales[0], "%.1f", rating)
-    val spoken = stringResource(R.string.a11y_rating, score)
-    Row(
-        modifier
-            .clearAndSetSemantics { contentDescription = spoken }
-            .background(OctaveColors.textPrimary.copy(alpha = RATING_FILL), CircleShape)
-            .padding(horizontal = PILL_PADDING_X.tvDp, vertical = PILL_PADDING_Y.tvDp),
-        horizontalArrangement = Arrangement.spacedBy(PILL_GAP.tvDp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        OctaveText(stringResource(R.string.rating_score, score), OctaveType.meta.copy(fontWeight = FontWeight.SemiBold))
-        OctaveText(stringResource(R.string.rating_source), OctaveType.meta, color = OctaveColors.textSecondary)
-    }
-}
-
-// The genres as quiet round chips under the fact line; words, not controls.
-@Composable
-internal fun GenreChips(genres: List<String>) {
-    if (genres.isEmpty()) return
-    FlowRow(
-        Modifier
-            .padding(top = CHIPS_TOP.tvDp)
-            .drawnOnlyWhole(),
-        horizontalArrangement = Arrangement.spacedBy(PILL_GAP.tvDp),
-        verticalArrangement = Arrangement.spacedBy(PILL_GAP.tvDp),
-    ) {
-        genres.forEach { genre ->
-            OctaveText(
-                genre,
-                OctaveType.meta,
-                Modifier
-                    .background(OctaveColors.textPrimary.copy(alpha = CHIP_FILL), CircleShape)
-                    .border(EDGE.tvDp, OctaveColors.textPrimary.copy(alpha = EDGE_TONE), CircleShape)
-                    .padding(horizontal = PILL_PADDING_X.tvDp, vertical = PILL_PADDING_Y.tvDp),
-            )
-        }
-    }
-}
 
 // "Cast & Crew", or "Cast" where nobody is named for directing it, then each person: a portrait over their name and
 // credit where the server has a photo of anyone, else a quiet pill with their initials. Nobody takes focus: there is
@@ -241,14 +194,11 @@ internal fun initials(name: String, locale: Locale): String = name.split(' ')
 // reported; nothing where neither is.
 @Composable
 internal fun DetailsStrip(facts: SampleFacts, modifier: Modifier = Modifier) {
-    val columns = listOfNotNull(
-        facts.director?.let { stringResource(R.string.fact_directed_by) to it },
-        facts.studio?.let { stringResource(R.string.fact_studio) to it },
-    )
-    if (columns.isEmpty()) return
     val locale = LocalConfiguration.current.locales[0]
+    val columns = stripColumns(facts, locale)
+    if (columns.isEmpty()) return
     Row(modifier.height(IntrinsicSize.Min)) {
-        columns.forEachIndexed { index, (label, value) ->
+        columns.forEachIndexed { index, column ->
             if (index > 0) StripLine()
             Column(
                 Modifier
@@ -259,11 +209,28 @@ internal fun DetailsStrip(facts: SampleFacts, modifier: Modifier = Modifier) {
                     .drawnOnlyWhole(),
                 verticalArrangement = Arrangement.spacedBy(STRIP_LABEL_GAP.tvDp),
             ) {
-                OctaveText(label.uppercase(locale), OctaveType.meta, color = OctaveColors.textSecondary)
-                OctaveText(value, OctaveType.body)
+                OctaveText(column.label.uppercase(locale), OctaveType.meta, color = OctaveColors.textSecondary)
+                OctaveText(column.value, OctaveType.body)
             }
         }
     }
+}
+
+// Whether the Details strip has a column to show.
+internal fun hasDetails(facts: SampleFacts): Boolean = facts.director != null || facts.studio != null || facts.rating != null
+
+// One column of the strip: its label over its value.
+private class StripColumn(val label: String, val value: String)
+
+// Who directed it, the studio, then TMDB's rating, "7.6 / 10", each only where the server gives it.
+@Composable
+private fun stripColumns(facts: SampleFacts, locale: Locale): List<StripColumn> {
+    val score = facts.rating?.let { String.format(locale, "%.1f", it) }
+    return listOfNotNull(
+        facts.director?.let { StripColumn(stringResource(R.string.fact_directed_by), it) },
+        facts.studio?.let { StripColumn(stringResource(R.string.fact_studio), it) },
+        score?.let { StripColumn(stringResource(R.string.fact_tmdb_rating), stringResource(R.string.format_rating, it)) },
+    )
 }
 
 @Composable

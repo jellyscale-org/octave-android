@@ -17,10 +17,10 @@ private fun still(number: Int) = "e-saltmarsh-$number.webp"
 // The address the sample's facts and stills are said to come from: the design's example, never a real server.
 private const val SAMPLE_ADDRESS = "media.example.com"
 
-// Saltmarsh Radio's facts, names alone, as the server gives a cast; nobody is named for directing a show. No genres:
-// their chips would push the seasons down, so focus reaching the episodes would move the page.
+// Saltmarsh Radio's facts, names alone, as the server gives a cast; nobody is named for directing a show.
 private val saltmarshFacts = SampleFacts(
     from = SAMPLE_ADDRESS,
+    genres = listOf("Drama"),
     rating = 8.1,
     studio = "Tidewater Television",
     people = listOf(

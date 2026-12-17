@@ -101,10 +101,9 @@
     <string name="fact_director">Director</string>
     <string name="fact_directed_by">Directed by</string>
     <string name="fact_studio">Studio</string>
-    <!-- The rating beside the fact line: "★ 8.4" then the source's name, which a screen reader reads whole. -->
-    <string name="rating_score">★ %1$s</string>
-    <string name="rating_source" translatable="false">TMDB</string>
-    <string name="a11y_rating">TMDB rating %1$s out of 10</string>
+    <!-- TMDB's rating, a column of the Details strip: "7.6 / 10". -->
+    <string name="fact_tmdb_rating">TMDB rating</string>
+    <string name="format_rating">%1$s / 10</string>
     <!-- An episode's still card, as a screen reader names it: "Episode 4: The Night Ferry, 54 minutes". -->
     <string name="a11y_episode_card">%1$s: %2$s</string>
     <string name="heading_version">Version</string>

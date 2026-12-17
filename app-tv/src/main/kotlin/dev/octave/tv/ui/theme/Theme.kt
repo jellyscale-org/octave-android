@@ -35,6 +35,7 @@ import dev.octave.design.OctaveTokensTvDarkMoreContrastReducedMotion
 import dev.octave.design.OctaveTokensTvDarkReducedMotion
 import dev.octave.design.TvDarkTokens
 import dev.octave.tv.title.stage.EDGE_RATIO
+import dev.octave.tv.title.stage.WORDS_RATIO
 import dev.octave.tv.title.stage.stageMark
 import dev.octave.tv.title.stage.wordsMark
 import dev.octave.design.OctaveTokensTvDark as Tokens
@@ -259,12 +260,14 @@ fun TightText(
     modifier: Modifier = Modifier,
     color: Color = OctaveColors.textPrimary,
     maxLines: Int = Int.MAX_VALUE,
+    // The contrast the words keep over a stage's picture.
+    ratio: Float = WORDS_RATIO,
 ) {
     val lineHeight = with(LocalDensity.current) { style.fontSize.toPx() * style.lineHeight.value }
     val lines = remember { intArrayOf(1) }
     BasicText(
         text = text,
-        modifier = modifier.wordsMark(color).layout { measurable, constraints ->
+        modifier = modifier.wordsMark(color, ratio).layout { measurable, constraints ->
             val placeable = measurable.measure(constraints)
             val height = min(placeable.height, ceil(lines[0] * lineHeight).toInt())
             layout(placeable.width, height) { placeable.place(0, (height - placeable.height) / 2) }

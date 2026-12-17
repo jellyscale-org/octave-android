@@ -90,8 +90,9 @@ internal fun OnFill(color: Color, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalStageMarks provides inside, content = content)
 }
 
-// Words in `color`, held to 4.5:1 over the picture where they lie on a stage. Elsewhere it does nothing.
-internal fun Modifier.wordsMark(color: Color): Modifier = stageMark(color, WORDS_RATIO, WORD_ROOM.tvDp)
+// Words in `color`, held to `ratio` (4.5:1 unless large) over the picture where they lie on a stage. Elsewhere it does
+// nothing.
+internal fun Modifier.wordsMark(color: Color, ratio: Float = WORDS_RATIO): Modifier = stageMark(color, ratio, WORD_ROOM.tvDp)
 
 // A mark of `color` needing `ratio`, its box grown by `outset` (a ring lies outside its control).
 internal fun Modifier.stageMark(color: Color, ratio: Float, outset: Dp = 0.dp): Modifier =

@@ -56,8 +56,8 @@ class ServerTitlesTest {
 
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull()?.startsWith("Play, 1 hour 35 minutes") == true }
-        // The year, the running time and when it ends from now.
-        compose.onNode(hasText("Film · 1961 · 1 h 35 min")).assertExists()
+        // The year; Play carries the running time and when it ends.
+        compose.onNode(hasText("1961")).assertExists()
         // What the server doesn't report is hidden, never "Unknown".
         compose.onNode(hasText("Unknown", substring = true)).assertDoesNotExist()
 
@@ -77,7 +77,7 @@ class ServerTitlesTest {
 
         compose.press(KEYCODE_DPAD_CENTER)
         assertTrue(compose.focusedNameOrNull().orEmpty().startsWith("Play, 1 hour 35 minutes"))
-        compose.onNode(hasText("Film · 1961 · 1 h 35 min")).assertExists()
+        compose.onNode(hasText("1961")).assertExists()
     }
 
     @Test
@@ -92,7 +92,7 @@ class ServerTitlesTest {
 }
 
 // A film whose running time the server doesn't know: Play has no second line, since when it ends can't be known, and
-// the fact line gives only the year.
+// the meta line gives only the year.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P, application = NoRunningTimeApp::class)
@@ -112,7 +112,7 @@ class NoRunningTimeTest {
         assertEquals("Play", compose.focusedName())
 
         compose.onNode(hasText("Ends at", substring = true)).assertDoesNotExist()
-        compose.onNode(hasText("Film · 1961")).assertExists()
+        compose.onNode(hasText("1961")).assertExists()
     }
 }
 

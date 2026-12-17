@@ -160,7 +160,7 @@ class TooSlowTest {
 
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitForPagePlay()
-        compose.onNode(hasText("Film · 1961 · 1 h 35 min")).assertIsDisplayed()
+        compose.onNode(hasText("1961")).assertIsDisplayed()
     }
 
     // An episode whose title page offers no version choice takes the no-other-version form, with its show and place

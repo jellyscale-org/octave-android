@@ -52,13 +52,13 @@ private val pageInsets = Modifier
 private const val PLAY_PLACE_WIDTH = 430
 
 // Loading: the title from the card and Play's place where the page puts them, so focus stays put as it fills in. The
-// fact line's room is kept empty, as every page has one.
+// meta line's room is kept empty, as nearly every page has one.
 @Composable
 internal fun LoadingTitle(state: LoadingPage) {
     val scroll = remember { ScrollState(0) }
     TitleBackdrop(state.name, art = null, scroll, about = false) {
-        PageHeading(state.name, facts = "", about = false)
-        PageButtons(about = false, hasDescriptionAbove = false) { PlayPlace(state.play) }
+        PageHeading(state.name, meta = "", about = false)
+        PageButtons(about = false) { PlayPlace(state.play) }
     }
 }
 
