@@ -148,6 +148,20 @@ class FilmPageTest {
         compose.onNode(hasText("Ingrid Hale")).assertDoesNotExist()
     }
 
+    // Up from any section under the buttons hands focus straight back to Play: no frame is drawn with nothing focused.
+    @Test
+    fun upFromASectionNeverLeavesThePageWithoutFocus() {
+        compose.openNineWintersNorth()
+        listOf(1, 3).forEach { downs ->
+            repeat(downs) { compose.press(KEYCODE_DPAD_DOWN) }
+
+            val frames = compose.focusFrameByFrame(KEYCODE_DPAD_UP)
+
+            assertTrue("after $downs Down: $frames", frames.none { it == null })
+            assertEquals(PLAY, frames.last())
+        }
+    }
+
     // More holds Version, its value the version in use; Version lists each by its name over what it holds, the one
     // in use chosen. Choosing one closes the menu on More, which then names it, and Play plays the film. (That Play
     // asks the server for the version chosen is ServerPlaybackTest's: the sample plays one test film.)
