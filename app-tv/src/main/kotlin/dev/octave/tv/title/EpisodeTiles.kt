@@ -184,7 +184,8 @@ private fun tileTitle(facts: SampleEpisodeFacts): String {
 
 // The episode's still, then its number and name, two lines at most, its running time and its description, two lines at
 // most, each where reported. The still lifts 1.08 with the ring, as a picture does; the words stay. Select plays it; one
-// not ready yet reads so and doesn't play.
+// not ready yet reads so and doesn't play. At rest the row stands cut at the safe area's foot, as the boards draw it;
+// focus moves the page until the card and its words are whole.
 @Composable
 private fun StillCard(state: ShowPageState, at: EpisodeAt, facts: SampleEpisodeFacts) {
     var focused by remember { mutableStateOf(false) }
@@ -195,7 +196,6 @@ private fun StillCard(state: ShowPageState, at: EpisodeAt, facts: SampleEpisodeF
     val spoken = if (about.isEmpty()) named else stringResource(R.string.a11y_episode_card, named, about)
     Column(
         Modifier
-            .drawnOnlyWhole()
             .width(STILL_WIDTH.tvDp)
             .focusRequester(state.episode(at))
             .onFocusChanged {
