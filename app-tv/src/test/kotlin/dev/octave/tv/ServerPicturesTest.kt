@@ -51,6 +51,7 @@ import org.robolectric.annotation.GraphicsMode
 
 private const val POSTER = "/api/stream/v1/pictures/5eb97db7-0e14-4f7e-a883-38f7173f875f/q8bVb0d2mJx4Lk1nT7pZcA3sR9yE6uWf0hG2jK5oN1M"
 private const val WIDE = "/api/stream/v1/pictures/5eb97db7-0e14-4f7e-a883-38f7173f875f/wide/M1No5Kj2Gh0fWu6Ey9Rs3AcZp7Tn1kL4xJm2d0bVb8q"
+private const val STILL = "/api/stream/v1/pictures/9a1c2e4f-6b7d-4c88-9d3e-2f4a6b8c0d12/still/AtVrTl4sY_NAkBYy3mjM9dP9bzbVPE5mKYoKaSVyOro"
 private const val OTHER_POSTER = "/api/stream/v1/pictures/0d8c3a52-7b1e-4a4c-9c2f-6f1b2a9d4e11/Vn3Kp8sQ1xD7cF0bH4mJ2wL9tR6yA5eG1uZ3iO8kN0E"
 private const val WAIT_SECONDS = 10L
 private const val BLUE = 0xff2f6fd0.toInt()
@@ -184,6 +185,41 @@ class ServerPicturesTest {
         assertNull(asked.authorization)
     }
 
+    // An episode still's path loads as a wide picture's does, without the credential.
+    @Test
+    fun aStillsPathLoadsFromTheSignedInServer() {
+        signIn()
+
+        val fetched = fetch(STILL)
+
+        assertTrue((fetched as Fetched.Bytes).bytes.isNotEmpty())
+        val asked = jellyscale.posters.single()
+        assertEquals(STILL, asked.path)
+        assertNull(asked.authorization)
+    }
+
+    // A still is drawn at the size its tile gives it, never larger: the contract publishes no still dimensions.
+    @Test
+    fun aStillDrawsNoLargerThanTheEpisodeTile() {
+        signIn()
+
+        val drawn = checkNotNull(runBlocking { Pictures.load(pictures, DrawnPicture(STILL, 400, 152)) })
+
+        assertTrue("drew ${drawn.width} by ${drawn.height}", drawn.width <= 400 && drawn.height <= 152)
+    }
+
+    // A still past the largest picture is not kept, as any picture.
+    @Test
+    fun aStillTooLargeToHoldIsNotKept() {
+        signIn()
+        jellyscale.answer = { _ ->
+            MockResponse.Builder().code(200).addHeader("Content-Type", "image/jpeg")
+                .chunkedBody(Buffer().write(ByteArray(LARGEST_PICTURE_BYTES + 1)), CHUNK_BYTES).build()
+        }
+
+        assertEquals(Fetched.Missing, fetch(STILL))
+    }
+
     // Only a picture's path is ever asked for, and only on the signed-in server.
     @Test
     fun anythingButAPicturesPathIsNeverAsked() {
@@ -193,7 +229,7 @@ class ServerPicturesTest {
             "https://elsewhere.example/api/stream/v1/pictures/5eb97db7/q8bVb0d2mJx4Lk1nT7pZcA3sR9yE6uWf0hG2jK5oN1M",
             "//elsewhere.example$POSTER",
             "/api/stream/v1/pictures/../../v1/films/q8bVb0d2mJx4Lk1nT7pZcA3sR9yE6uWf0hG2jK5oN1M",
-            "/api/stream/v1/pictures/5eb97db7/still/q8bVb0d2mJx4Lk1nT7pZcA3sR9yE6uWf0hG2jK5oN1M",
+            "/api/stream/v1/pictures/5eb97db7/thumbnail/q8bVb0d2mJx4Lk1nT7pZcA3sR9yE6uWf0hG2jK5oN1M",
             "$POSTER?download=1",
         )
 
