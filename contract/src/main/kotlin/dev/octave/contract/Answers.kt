@@ -107,7 +107,7 @@ fun decodePlayabilityAnswer(body: String): PlayabilityAnswer {
 // Playable with no reason, or not playable with exactly the reason and action the contract names.
 private fun PlayableHere.isAsPublished(): Boolean {
     if (playable) return reason == null && action == null
-    return reason == "device-cannot-play" && action == Action.CHOOSE_ANOTHER.wire
+    return reason == "device-cannot-play" && action == Action.CHOOSE_ANOTHER.wire && renditions == null
 }
 
 fun decodeProfileList(body: String): ProfileList = Json.decodeFromJsonElement(ProfileList.serializer(), Json.parseToJsonElement(body).withDeclaredNames(ProfileList.serializer().descriptor))
@@ -115,6 +115,8 @@ fun decodeProfileList(body: String): ProfileList = Json.decodeFromJsonElement(Pr
 fun decodeLanguagePreferences(body: String): LanguagePreferences = Json.decodeFromJsonElement(LanguagePreferences.serializer(), Json.parseToJsonElement(body).withDeclaredNames(LanguagePreferences.serializer().descriptor))
 
 fun decodePlayback(body: String): Playback = Json.decodeFromJsonElement(Playback.serializer(), Json.parseToJsonElement(body).withDeclaredNames(Playback.serializer().descriptor))
+
+fun decodeTrackPicks(body: String): TrackPicks = Json.decodeFromJsonElement(TrackPicks.serializer(), Json.parseToJsonElement(body).withDeclaredNames(TrackPicks.serializer().descriptor))
 
 fun decodeTvSignIn(body: String): TvSignIn = Json.decodeFromJsonElement(TvSignIn.serializer(), Json.parseToJsonElement(body).withDeclaredNames(TvSignIn.serializer().descriptor))
 
