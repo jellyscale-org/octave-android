@@ -66,6 +66,9 @@ private val ROW_GAP = Tokens.sysSpaceXs.tvDp
 private val CHECK_GAP = 16.tvDp
 private const val NAME_LINES = 2
 
+// From a list's heading's baseline to its first row: 12 under the heading's line.
+private val UNDER_LIST_HEADING = 20.tvDp
+
 // A panel's heading is 40 SemiBold, a size no type role carries; its lists' headings take the label role, 24 SemiBold.
 private const val PANEL_HEADING_SIZE = 40
 private val PANEL_HEADING =
@@ -148,7 +151,7 @@ private fun RowScope.TrackColumn(controls: PlayerControls, column: TrackColumn, 
             heading,
             OctaveType.label,
             Modifier
-                .padding(bottom = Tokens.sysSpaceM.tvDp - RING_REACH)
+                .padding(bottom = UNDER_LIST_HEADING - RING_REACH)
                 .capLineBelow(Tokens.sysSpaceL.tvDp, OctaveType.label)
                 .semantics { heading() },
             color = OctaveColors.textSecondary,
