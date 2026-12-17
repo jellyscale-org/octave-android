@@ -169,13 +169,15 @@ internal class FilmPageState(
         }
     }
 
-    // Whether Up has left the description: Play takes focus once the page is drawn at rest again, so it is brought
-    // into view where it then stands. Presses wait meanwhile.
+    // Whether Up has left the sections under the buttons: presses wait until the page is drawn at rest again, Play
+    // focused where it then stands.
     var leavingAbout = false
         private set
 
+    // Play takes focus at once, before the sections leave, so no frame is drawn with nothing focused.
     private fun leaveAbout() {
         scroll.dispatchRawDelta(-scroll.value.toFloat())
+        playButton.requestFocus()
         spot = FilmSpot.Play
         leavingAbout = true
         gate.close()

@@ -75,3 +75,20 @@ internal fun AndroidComposeTestRule<*, MainActivity>.pressTogether(vararg keys: 
     }
     waitForIdle()
 }
+
+// One press, then what has focus after each of the `frames` drawn frames that follow: null where nothing has.
+internal fun AndroidComposeTestRule<*, MainActivity>.focusFrameByFrame(key: Int, frames: Int = 6): List<String?> {
+    waitForIdle()
+    mainClock.autoAdvance = false
+    runOnUiThread {
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key))
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key))
+    }
+    val focused = List(frames) {
+        mainClock.advanceTimeByFrame()
+        focusedNameOrNull()
+    }
+    mainClock.autoAdvance = true
+    waitForIdle()
+    return focused
+}

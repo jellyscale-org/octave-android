@@ -236,6 +236,23 @@ class ShowPageTest {
         assertEquals(PLAY, compose.focusedName())
     }
 
+    // Up from any section under the episodes hands focus straight back to the episode: no frame is drawn with nothing
+    // focused.
+    @Test
+    fun upFromASectionNeverLeavesThePageWithoutFocus() {
+        compose.openSaltmarshRadio()
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_DOWN)
+        listOf(1, 3).forEach { downs ->
+            repeat(downs) { compose.press(KEYCODE_DPAD_DOWN) }
+
+            val frames = compose.focusFrameByFrame(KEYCODE_DPAD_UP)
+
+            assertTrue("after $downs Down: $frames", frames.none { it == null })
+            assertEquals(FIRST_EPISODE, frames.last())
+        }
+    }
+
     // The show's TMDB rating stands beside its fact line.
     @Test
     fun theShowsRatingStandsBesideItsFacts() {
