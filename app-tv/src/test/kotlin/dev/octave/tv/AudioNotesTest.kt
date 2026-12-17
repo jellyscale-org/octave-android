@@ -22,6 +22,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -72,7 +73,7 @@ private val NOTES_TITLE = title(
         sound(FRENCH, "fra", 6, "dts", profile = "DTS"),
         sound(GERMAN, "deu", 8, "dts", profile = "DTS-HD MA"),
         sound(DUTCH, "nld", 8, "dts", profile = "DTS-HD MA + DTS:X"),
-        sound(SPANISH, "spa", 6, "aac"),
+        sound(SPANISH, "spa", 6, "aac", atmos = true),
         sound(JAPANESE, "jpn", 6, "flac"),
     ),
 )
@@ -192,11 +193,11 @@ class AudioNotesTest {
         assertNull(jellyscale.plays.single().audioTrackId)
     }
 
-    // Before choosing, a track the TV doesn't take as it is says what Octave does with it: decode it here, naming
-    // DTS-HD MA apart from DTS, or have the server convert a format it has no decoder for. One that goes as it is, or
-    // that the TV's own decoders play, says nothing.
+    // Before choosing, only lost sound is said: the Spanish Atmos track, which the server must convert here, plays
+    // without Atmos. A track passed to the output as it is, decoded here without loss, or played by the TV's own
+    // decoders says nothing.
     @Test
-    fun aTrackThatWontGoOutAsItIsSaysHowItPlays() {
+    fun beforeChoosingOnlyLostSoundIsSaid() {
         ServerPlaying.tvSound = { NOTES_SOUND }
         jellyscale.title = NOTES_TITLE
         jellyscale.sound = { file(ENGLISH, FRENCH, GERMAN, DUTCH, SPANISH, JAPANESE) }
@@ -204,24 +205,22 @@ class AudioNotesTest {
         playTheFilm()
         openAudio()
 
-        compose.waitUntil(TIMEOUT) { said("so the server converts it") }
+        compose.waitUntil(TIMEOUT) { said("Plays without Atmos") }
         assertEquals(
             listOf(
-                // Passed to the output as it is, the playing track says nothing before it plays as a bitstream.
                 "English 7.1, Dolby TrueHD Atmos, original",
                 "French 5.1, DTS",
-                // The player never passes DTS-HD, so the note says what Octave does and claims nothing of the TV.
-                "German 7.1, DTS-HD MA Octave decodes DTS-HD MA here.",
-                "Dutch 7.1, DTS-HD MA Octave decodes DTS-HD MA here.",
-                "Spanish 5.1, AAC This TV doesn’t list AAC, so the server converts it.",
+                "German 7.1, DTS-HD MA",
+                "Dutch 7.1, DTS-HD MA",
+                "Spanish 5.1, AAC Atmos Plays without Atmos",
                 "Japanese 5.1",
             ),
             audioRows(),
         )
     }
 
-    // More tracks than the panel holds, most with a note: the list scrolls so the focused row, its note under its
-    // name and its ring stay whole inside the safe area.
+    // More tracks than the panel holds: the list scrolls so the focused row, its note under its name and its ring
+    // stay whole inside the safe area.
     @Test
     fun eachTrackAndItsNoteStayWholeInsideTheSafeAreaAsTheListScrolls() {
         ServerPlaying.tvSound = { NOTES_SOUND }
@@ -230,7 +229,7 @@ class AudioNotesTest {
         Players.make = { _, _ -> FakePlayer(audio = playerSound(6)).also { players += it } }
         playTheFilm()
         openAudio()
-        compose.waitUntil(TIMEOUT) { said("so the server converts it") }
+        compose.waitUntil(TIMEOUT) { said("Plays without Atmos") }
 
         repeat(6) { step ->
             if (step > 0) compose.press(KEYCODE_DPAD_DOWN)
@@ -240,7 +239,8 @@ class AudioNotesTest {
         assertTrue(compose.focusedName(), compose.focusedName().startsWith("Japanese"))
     }
 
-    // The Dolby formats the output doesn't take are decoded here, and an Atmos track loses its height.
+    // The Dolby formats the output doesn't take are decoded here, and an Atmos track loses its height; a decoded
+    // track with no Atmos loses nothing and says nothing.
     @Test
     fun aDecodedAtmosTrackSaysWithoutAtmos() {
         ServerPlaying.tvSound = { TvSound(passedThrough = emptySet(), plays = PASSED_THROUGH.plays) }
@@ -250,14 +250,11 @@ class AudioNotesTest {
         playTheFilm()
         openAudio()
 
-        compose.waitUntil(TIMEOUT) { said("without Atmos") }
+        compose.waitUntil(TIMEOUT) { said("Plays without Atmos") }
         val rows = audioRows()
-        assertEquals(
-            "English 7.1, Dolby TrueHD Atmos, original " +
-                "This TV doesn’t list Dolby TrueHD, so Octave decodes it here, without Atmos.",
-            rows[0],
-        )
-        assertEquals("French 5.1, DTS This TV doesn’t list DTS, so Octave decodes it here.", rows[1])
+        assertEquals("English 7.1, Dolby TrueHD Atmos, original Plays without Atmos", rows[0])
+        assertEquals("French 5.1, DTS", rows[1])
+        assertEquals("German 7.1, DTS-HD MA", rows[2])
     }
 
     // A surround track the TV passes to its output as it is says, once it plays, what may go wrong. Decoded here, the
@@ -270,44 +267,89 @@ class AudioNotesTest {
         assertEquals("English 7.1, Dolby TrueHD Atmos, original", compose.focusedName())
 
         player.publish(player.state.copy(sound = playedThrough()))
-        val heard = "English 7.1, Dolby TrueHD Atmos, original " +
-            "Sent as it is. If you hear nothing, your TV or sound system may not play Dolby TrueHD: choose another track."
+        val heard = "English 7.1, Dolby TrueHD Atmos, original No sound? Try another track."
         compose.waitUntil(TIMEOUT) { compose.focusedName() == heard }
 
         player.publish(player.state.copy(sound = decodedHere()))
         compose.waitUntil(TIMEOUT) { compose.focusedName() == "English 7.1, Dolby TrueHD Atmos, original" }
     }
 
-    // The converted note ends ", without Atmos" only when the film's own track carried it.
+    // A stereo, mono, audio-description or decoded-format track passed through carries no hint: only a surround
+    // Dolby or DTS track the TV hands to its output as a bitstream does.
     @Test
-    fun theConvertedNoteSaysWithoutAtmosForAnAtmosTrack() {
+    fun passthroughCarriesNoHintForStereoMonoAudioDescriptionOrDecodedFormats() {
+        playOneTrack(sound(ENGLISH, "eng", 2, "ac3", default = true), "English, Dolby Digital, original")
+        player.publish(player.state.copy(sound = playedThrough()))
+        compose.waitForIdle()
+        assertEquals("English, Dolby Digital, original", compose.focusedName())
+        assertFalse(said("No sound? Try another track."))
+    }
+
+    @Test
+    fun passthroughCarriesNoHintForMono() {
+        playOneTrack(sound(ENGLISH, "eng", 1, "ac3", default = true), "English, Dolby Digital, original")
+        player.publish(player.state.copy(sound = playedThrough()))
+        compose.waitForIdle()
+        assertEquals("English, Dolby Digital, original", compose.focusedName())
+        assertFalse(said("No sound? Try another track."))
+    }
+
+    @Test
+    fun passthroughCarriesNoHintForAudioDescription() {
+        val described = sound(ENGLISH, "eng", 6, "ac3", default = true)
+            .replace(""""audioDescription":false""", """"audioDescription":true""")
+        playOneTrack(described, "English, audio description, Dolby Digital, original")
+        player.publish(player.state.copy(sound = playedThrough()))
+        compose.waitForIdle()
+        assertEquals("English, audio description, Dolby Digital, original", compose.focusedName())
+        assertFalse(said("No sound? Try another track."))
+    }
+
+    @Test
+    fun passthroughCarriesNoHintForDecodedFormats() {
+        playOneTrack(sound(ENGLISH, "eng", 6, "flac", default = true), "English 5.1, original")
+        player.publish(player.state.copy(sound = playedThrough()))
+        compose.waitForIdle()
+        assertEquals("English 5.1, original", compose.focusedName())
+        assertFalse(said("No sound? Try another track."))
+    }
+
+    // Converted with fewer channels, the note names what plays; the channel drop is said even where Atmos is lost too.
+    @Test
+    fun theConvertedNotePlaysInFewerChannels() {
         jellyscale.sound = { ENGLISH_CONVERTED }
         playTheFilm()
         openAudio()
 
-        val expected = "English 7.1, Dolby TrueHD Atmos, original " +
-            "Converted by the server from Dolby TrueHD 7.1 to Dolby Digital Plus 5.1, without Atmos."
+        val expected = "English 7.1, Dolby TrueHD Atmos, original Plays in 5.1"
         compose.waitUntil(TIMEOUT) { compose.focusedName() == expected }
         assertEquals(listOf(expected), checkedAudio())
     }
 
-    // The same conversion of a track whose Atmos the server does not report claims none.
+    // The same conversion of a track whose Atmos the server does not report claims none, and names the channels.
     @Test
     fun theConvertedNoteClaimsNoAtmosWhereTheServerSaysNone() {
-        jellyscale.title = title(listOf(sound(ENGLISH, "eng", 8, "truehd", profile = "Dolby TrueHD", default = true)))
-        Players.make = { _, _ -> FakePlayer(audio = playerSound(1)).also { players += it } }
-        jellyscale.sound = {
-            PlayedSound(
-                "hls",
-                "[${inStream(ENGLISH)}]",
-                """{"sent":"converted","codec":"ac3","channels":6,"filmCodec":"truehd","filmChannels":8}""",
-            )
-        }
-        playTheFilm()
-        openAudio()
+        playConverted(channels = 6, atmos = false)
 
-        val expected = "English 7.1, Dolby TrueHD, original " +
-            "Converted by the server from Dolby TrueHD 7.1 to Dolby Digital 5.1."
+        val expected = "English 7.1, Dolby TrueHD, original Plays in 5.1"
+        compose.waitUntil(TIMEOUT) { compose.focusedName() == expected }
+    }
+
+    // Converted to stereo from 7.1, the note says stereo.
+    @Test
+    fun theConvertedNotePlaysInStereo() {
+        playConverted(channels = 2, atmos = true)
+
+        val expected = "English 7.1, Dolby TrueHD Atmos, original Plays in stereo"
+        compose.waitUntil(TIMEOUT) { compose.focusedName() == expected }
+    }
+
+    // Converted with the same channels, only Atmos lost, the note says so.
+    @Test
+    fun theConvertedNotePlaysWithoutAtmosWhenOnlyAtmosIsLost() {
+        playConverted(channels = 8, atmos = true)
+
+        val expected = "English 7.1, Dolby TrueHD Atmos, original Plays without Atmos"
         compose.waitUntil(TIMEOUT) { compose.focusedName() == expected }
     }
 
@@ -343,7 +385,7 @@ class AudioNotesTest {
     }
 
     // The player says the sound output changed, as when a sound system is switched on: what this TV does with sound is
-    // read again, and the notes with it, as decision 106 has them follow what the player actually does.
+    // read again, and the notes with it.
     @Test
     fun theNotesAreReadAgainWhenTheSoundOutputChanges() {
         var sound = TvSound(passedThrough = setOf("dts", "truehd"), plays = PASSED_THROUGH.plays)
@@ -354,21 +396,47 @@ class AudioNotesTest {
         playTheFilm()
         openAudio()
 
-        // French DTS goes to the output as it is, so it has no note.
-        compose.press(KEYCODE_DPAD_DOWN)
-        assertEquals("French 5.1, DTS", compose.focusedName())
+        // English Dolby TrueHD goes to the output as it is, so its Atmos is not lost and it has no note.
+        assertEquals("English 7.1, Dolby TrueHD Atmos, original", compose.focusedName())
 
-        sound = TvSound(passedThrough = setOf("truehd"), plays = PASSED_THROUGH.plays)
+        sound = TvSound(passedThrough = setOf("dts"), plays = PASSED_THROUGH.plays)
         player.publish(player.state.copy(soundOutputChanges = player.state.soundOutputChanges + 1))
 
         compose.waitUntil(TIMEOUT) {
-            compose.focusedName() == "French 5.1, DTS This TV doesn’t list DTS, so Octave decodes it here."
+            compose.focusedName() == "English 7.1, Dolby TrueHD Atmos, original Plays without Atmos"
         }
     }
 
     // The audio tracks the player offers, numbered in the file as Media3 reports them: one per sound of the title.
     private fun playerSound(count: Int): List<AudioTrack> = (0 until count).map { index ->
         audio("$index", "en", selected = index == 0, fileId = "${index + 1}")
+    }
+
+    // One track, playing in the file, its row focused in the open Audio column.
+    private fun playOneTrack(track: String, label: String) {
+        jellyscale.title = title(listOf(track))
+        jellyscale.sound = { file(ENGLISH) }
+        Players.make = { _, _ -> FakePlayer(audio = playerSound(1)).also { players += it } }
+        playTheFilm()
+        openAudio()
+        compose.waitUntil(TIMEOUT) { compose.focusedName() == label }
+    }
+
+    // English 7.1 Dolby TrueHD converted by the server to the given channel count, playing in a stream.
+    private fun playConverted(channels: Int, atmos: Boolean) {
+        jellyscale.title = title(
+            listOf(sound(ENGLISH, "eng", 8, "truehd", profile = "Dolby TrueHD", atmos = atmos, default = true)),
+        )
+        Players.make = { _, _ -> FakePlayer(audio = playerSound(1)).also { players += it } }
+        jellyscale.sound = {
+            PlayedSound(
+                "hls",
+                "[${inStream(ENGLISH)}]",
+                """{"sent":"converted","codec":"eac3","channels":$channels,"filmCodec":"truehd","filmChannels":8}""",
+            )
+        }
+        playTheFilm()
+        openAudio()
     }
 
     private fun playTheFilm() {

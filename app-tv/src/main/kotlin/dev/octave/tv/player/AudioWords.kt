@@ -1,7 +1,6 @@
 package dev.octave.tv.player
 
 import androidx.compose.runtime.Composable
-import dev.octave.contract.HowSound
 import dev.octave.contract.Track
 import dev.octave.tv.sharedWords
 import dev.octave.design.R as SharedR
@@ -50,60 +49,33 @@ internal fun serverAudioName(track: Track): String {
     return sharedWords(SharedR.string.tracks_original, "name" to named)
 }
 
-// None where the track's format has no name here: the app then claims nothing rather than show a codec's own name.
+// A terse outcome only: a note where sound is lost, the passthrough hint once chosen, or a refused track. Nothing
+// where nothing is lost, and nothing where a fact is unknown.
 @Composable
 internal fun audioNoteWords(note: AudioNote): String? = when (note) {
     AudioNote.Unavailable -> sharedWords(SharedR.string.tracks_unavailable)
-    is AudioNote.Decoded -> decodedWords(note.track)
-    is AudioNote.DecodedByOctave ->
-        formatName(note.track)?.let { sharedWords(SharedR.string.tracks_decoded_by_octave, "format" to it) }
-    is AudioNote.ServerConverts ->
-        formatName(note.track)?.let { sharedWords(SharedR.string.tracks_server_converts, "format" to it) }
-    is AudioNote.SentAsItIs ->
-        formatName(note.track)?.let { sharedWords(SharedR.string.tracks_sent_as_it_is, "format" to it) }
+    is AudioNote.Decoded -> lostAtmosWords(note.track)
+    is AudioNote.DecodedByOctave -> lostAtmosWords(note.track)
+    is AudioNote.ServerConverts -> lostAtmosWords(note.track)
+    is AudioNote.SentAsItIs -> sharedWords(SharedR.string.tracks_no_sound_try_another_track)
     is AudioNote.Converted -> convertedWords(note)
 }
 
-// The TV decodes a track its output doesn't list, losing the height an Atmos track carries.
+// Decoded here or converted by the server, an Atmos track plays without Atmos; no Atmos, no note.
 @Composable
-private fun decodedWords(track: Track): String? {
-    val format = formatName(track) ?: return null
-    if (track.atmos == true) return sharedWords(SharedR.string.tracks_decoded_by_tv_without_atmos, "format" to format)
-    return sharedWords(SharedR.string.tracks_decoded_by_tv, "format" to format)
-}
+private fun lostAtmosWords(track: Track): String? =
+    if (track.atmos == true) sharedWords(SharedR.string.tracks_plays_without_atmos) else null
 
-// From the film's own track and the Play answer's result. The film's sound is named only by a format the design
-// names; without both sides, the general wording.
+// From the film's own track and the Play answer's result: fewer channels names what plays, only Atmos lost names
+// that, and no loss is silent. The converted sound carries no Atmos, so a film's own Atmos is lost there too.
 @Composable
 private fun convertedWords(note: AudioNote.Converted): String? {
-    val from = formatName(note.from)?.let { soundName(it, note.from.channels) }
-    val to = sentSound(note.sound)
-    if (from != null && to != null) {
-        // The server's converted sound carries no Atmos, so a film's own Atmos is lost.
-        if (note.from.atmos != true) return sharedWords(SharedR.string.tracks_converted_from_to, "from" to from, "to" to to)
-        return sharedWords(SharedR.string.tracks_converted_from_to_without_atmos, "from" to from, "to" to to)
+    val delivered = note.sound.channels ?: return null
+    val original = note.from.channels ?: note.sound.filmChannels ?: return null
+    if (delivered < original) {
+        return sharedWords(SharedR.string.tracks_plays_in, "channels" to channelWords(delivered))
     }
-    if (note.fewerChannels) return sharedWords(SharedR.string.tracks_converted_fewer_channels)
-    return sharedWords(SharedR.string.tracks_converted_to_play)
-}
-
-// What the device gets: "stereo" or "mono" alone, else the format and its channels.
-@Composable
-private fun sentSound(sound: HowSound): String? {
-    val codec = sound.codec ?: return null
-    val channels = sound.channels
-    if (channels == MONO || channels == STEREO) return channelWords(channels)
-    return soundName(formatName(codec), channels)
-}
-
-// "Dolby TrueHD 7.1"; a format with no name here goes by its channels alone.
-@Composable
-private fun soundName(format: String?, channels: Int?): String? {
-    val layout = channels?.let { channelWords(it) }
-    if (format != null && layout != null) {
-        return sharedWords(SharedR.string.tracks_format_with_channels, "format" to format, "channels" to layout)
-    }
-    return format ?: layout
+    return lostAtmosWords(note.from)
 }
 
 // The track's label format: "Dolby TrueHD Atmos" where the server says the track carries Atmos, and nothing about
@@ -120,9 +92,6 @@ private fun spokenFormat(track: Track): String? {
 private fun formatName(track: Track): String? = formatName(PROFILES[track.profile] ?: FORMATS[track.codec])
 
 @Composable
-private fun formatName(codec: String): String? = formatName(FORMATS[codec])
-
-@Composable
 private fun formatName(id: Int?): String? = id?.let { sharedWords(it) }
 
 @Composable
@@ -130,6 +99,7 @@ private fun channelWords(channels: Int): String = when (channels) {
     MONO -> sharedWords(SharedR.string.tracks_mono)
     STEREO -> sharedWords(SharedR.string.tracks_stereo)
     6 -> "5.1"
+    7 -> "6.1"
     8 -> "7.1"
     else -> sharedWords(SharedR.string.tracks_channel_count, "count" to channels)
 }
