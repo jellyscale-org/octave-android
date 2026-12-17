@@ -33,7 +33,10 @@ internal class FilmPageState(
 
     val playButton = FocusRequester()
     val moreButton = FocusRequester()
-    val about = FocusRequester()
+    // One for each section under the buttons, which take focus in turn.
+    val aboutRequesters = List(aboutParts(PageAbout(page.note, page.facts))) { FocusRequester() }
+    var aboutAt = 0
+        private set
 
     // More holds Version, and shows only where there are two versions or more.
     val more = MoreMenu(
@@ -64,9 +67,8 @@ internal class FilmPageState(
     // With the description, facts and cast shown, the title shrinks and the description moves under the buttons.
     val aboutShown: Boolean get() = spot == FilmSpot.About
 
-    // The page's column, and where its sections start in it, which Down moves the page on by.
+    // The page's column.
     val scroll = ScrollState(0)
-    var aboutStops: List<Int> = emptyList()
 
     override fun focusOpening() {
         playButton.requestFocus()
@@ -80,7 +82,7 @@ internal class FilmPageState(
         when (spot) {
             FilmSpot.Play -> playButton.requestFocus()
             FilmSpot.More -> moreButton.requestFocus()
-            FilmSpot.About -> about.requestFocus()
+            FilmSpot.About -> aboutRequesters[aboutAt].requestFocus()
         }
     }
 
@@ -94,6 +96,11 @@ internal class FilmPageState(
 
     fun focused(at: FilmSpot) {
         spot = at
+    }
+
+    fun focusedAbout(section: Int) {
+        aboutAt = section
+        spot = FilmSpot.About
     }
 
     // Plays from the start; Resume from the place once the release that shows places comes. A film the server says
@@ -144,21 +151,20 @@ internal class FilmPageState(
         }
     }
 
-    // The description takes focus once the page has drawn it under the buttons; presses wait meanwhile.
+    // The first section takes focus once the page has drawn it under the buttons; presses wait meanwhile.
     private fun showAbout() {
         if (!hasAbout) return
+        aboutAt = 0
         spot = FilmSpot.About
         gate.close()
     }
 
-    // Up returns to Play, the page scrolling back; Down moves the page on to the next section.
+    // Up returns to Play, the page scrolling back; Down moves focus on to the next section, the page bringing it into
+    // view.
     private fun pressOnAbout(key: Key) {
         when (key) {
             Key.DirectionUp -> leaveAbout()
-            Key.DirectionDown -> {
-                val target = nextStop(aboutStops, scroll.value, scroll.maxValue)
-                scroll.dispatchRawDelta((target - scroll.value).toFloat())
-            }
+            Key.DirectionDown -> aboutRequesters.getOrNull(aboutAt + 1)?.requestFocus()
             else -> Unit
         }
     }

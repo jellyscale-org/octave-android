@@ -27,13 +27,11 @@ internal fun FilmPage(state: FilmPageState, rail: @Composable () -> Unit) {
             if (state.hasMore) MoreButton(state.more, state.moreButton) { state.focused(FilmSpot.More) }
         }
         if (about) {
-            val offset = aboutStopOffset()
             AboutSection(
                 film.title,
                 PageAbout(state.page.note, state.page.facts),
-                state.about,
-                onFocused = { state.focused(FilmSpot.About) },
-                onStops = { stops -> state.aboutStops = stops.map { it + offset } },
+                state.aboutRequesters,
+                onFocused = state::focusedAbout,
             )
         }
     }
@@ -49,7 +47,7 @@ private fun AboutFocus(state: FilmPageState) {
     LaunchedEffect(state.aboutShown) {
         if (!state.aboutShown && !state.leavingAbout) return@LaunchedEffect
         withFrameNanos {}
-        if (state.aboutShown) state.about.requestFocus() else state.focusAfterAbout()
+        if (state.aboutShown) state.aboutRequesters.first().requestFocus() else state.focusAfterAbout()
         openGate()
     }
 }

@@ -75,14 +75,13 @@ private fun UnderTheButtons(state: ShowPageState) {
         EpisodeTiles(state, Modifier.padding(top = TABS_TO_TILES.tvDp))
     }
     if (!state.aboutShown) return
-    val offset = aboutStopOffset()
-    Column(Modifier.padding(start = CONTENT_START.tvDp)) {
+    // In the words' width, as on a film's page, so no section runs past the safe area.
+    Column(Modifier.padding(start = CONTENT_START.tvDp).widthIn(max = wordsWidth().tvDp)) {
         AboutSection(
             state.page.show.title,
             PageAbout(state.page.note, state.page.facts),
-            state.about,
-            onFocused = { state.focused(ShowSpot.About) },
-            onStops = { stops -> state.aboutStops = stops.map { it + offset } },
+            state.aboutRequesters,
+            onFocused = state::focusedAbout,
         )
     }
 }
@@ -95,7 +94,7 @@ private fun AboutFocus(state: ShowPageState) {
     LaunchedEffect(state.aboutShown) {
         if (!state.aboutShown && !state.leavingAbout) return@LaunchedEffect
         withFrameNanos {}
-        if (state.aboutShown) state.about.requestFocus() else state.focusAfterAbout()
+        if (state.aboutShown) state.aboutRequesters.first().requestFocus() else state.focusAfterAbout()
         openGate()
     }
 }

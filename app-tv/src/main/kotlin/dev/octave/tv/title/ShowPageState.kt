@@ -80,7 +80,10 @@ internal class ShowPageState(
     private fun choosingIndex(versionId: String?): Int =
         page.versions.indexOfFirst { it.id == versionId }.takeIf { it >= 0 } ?: 0
     val noEpisodesWords = FocusRequester()
-    val about = FocusRequester()
+    // One for each section under the episodes, which take focus in turn.
+    val aboutRequesters = List(aboutParts(PageAbout(page.note, page.facts))) { FocusRequester() }
+    var aboutAt = 0
+        private set
     val seasons = List(page.seasons.size) { FocusRequester() }
     private val episodes = mutableMapOf<EpisodeAt, FocusRequester>()
 
@@ -88,9 +91,8 @@ internal class ShowPageState(
     private val rows = mutableMapOf<Int, ScrollState>()
     private val lastInSeason = mutableMapOf<Int, Int>()
 
-    // The page's column, and where the sections under the episodes start in it, which Down moves the page on by.
+    // The page's column.
     val scroll = ScrollState(0)
-    var aboutStops: List<Int> = emptyList()
 
     // Whether the description at rest is cut short, which the page hears once it has laid the description out.
     var descriptionCut by mutableStateOf(false)
@@ -120,7 +122,7 @@ internal class ShowPageState(
         when (val at = spot) {
             ShowSpot.Play, ShowSpot.NoEpisodes -> focusAtRest()
             ShowSpot.More -> moreButton.requestFocus()
-            ShowSpot.About -> about.requestFocus()
+            ShowSpot.About -> aboutRequesters[aboutAt].requestFocus()
             is ShowSpot.Season -> seasons[at.season].requestFocus()
             is ShowSpot.Episode -> episode(at.at).requestFocus()
         }
@@ -148,6 +150,12 @@ internal class ShowPageState(
         season = at.season
         seasonOpening = true
         gate.close()
+    }
+
+    fun focusedAbout(section: Int) {
+        if (leavingAbout) return
+        aboutAt = section
+        spot = ShowSpot.About
     }
 
     fun seasonOpened() {
@@ -266,22 +274,21 @@ internal class ShowPageState(
         return true
     }
 
-    // The description takes focus once the page has drawn it; presses wait meanwhile.
+    // The first section takes focus once the page has drawn it; presses wait meanwhile.
     private fun showAbout() {
         if (!hasAbout) return
+        aboutAt = 0
         spot = ShowSpot.About
         gate.close()
     }
 
-    // Up returns to the episodes, the page scrolling back; Down moves the page on to the next section.
+    // Up returns to the episodes, the page scrolling back; Down moves focus on to the next section, the page bringing
+    // it into view.
     private fun pressOnAbout(key: Key): Boolean {
         when (key) {
             Key.DirectionLeft -> return false
             Key.DirectionUp -> leaveAbout()
-            Key.DirectionDown -> {
-                val target = nextStop(aboutStops, scroll.value, scroll.maxValue)
-                scroll.dispatchRawDelta((target - scroll.value).toFloat())
-            }
+            Key.DirectionDown -> aboutRequesters.getOrNull(aboutAt + 1)?.requestFocus()
             else -> Unit
         }
         return true

@@ -57,7 +57,13 @@ private fun carded(vararg titles: String) = titles.mapIndexed { index, title -> 
 // The pages the gate opens, by the title on their card.
 internal val PAGES: Map<String, () -> PageOracle> = mapOf(
     "Nine Winters North" to {
-        FilmOracle(FilmModel("Nine Winters North", versions = listOf("4K HDR", "1080p"), hasAbout = true))
+        FilmOracle(
+            FilmModel(
+                "Nine Winters North",
+                versions = listOf("4K HDR", "1080p"),
+                about = listOf("Nine Winters North: description", "Cast & Crew", "DIRECTED BY"),
+            ),
+        )
     },
     "The Long Quiet" to { FilmOracle(FilmModel("The Long Quiet")) },
     "Saltmarsh Radio" to {
@@ -77,7 +83,7 @@ internal val PAGES: Map<String, () -> PageOracle> = mapOf(
                 ),
                 versions = listOf("1080p", "720p"),
                 stillSeasons = setOf(1),
-                hasAbout = true,
+                about = listOf("Saltmarsh Radio: description", "Cast", "STUDIO"),
             ),
         )
     },

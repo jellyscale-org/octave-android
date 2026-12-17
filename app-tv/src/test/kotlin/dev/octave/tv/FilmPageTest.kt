@@ -121,29 +121,32 @@ class FilmPageTest {
         compose.onAllNodes(hasText(DESCRIPTION_START, substring = true)).assertCountEquals(1)
     }
 
-    // Down moves the page on through Cast & Crew and the Details strip, which the long description leaves below the
-    // screen; nothing there takes focus. Up returns to Play.
+    // Down moves focus on, section by section, to Cast & Crew and the Details strip, which the long description leaves
+    // below the screen; each comes whole into the safe area with its ring. Up returns to Play.
     @Test
-    fun downFromTheDescriptionMovesThePageOnAndKeepsFocus() {
+    fun downFromTheDescriptionMovesThroughEachSectionWithItsRing() {
         compose.openNineWintersNorth()
         compose.press(KEYCODE_DPAD_DOWN)
-        val castBefore = top("Cast & Crew")
+        assertEquals(DESCRIPTION, compose.focusedName())
 
         compose.press(KEYCODE_DPAD_DOWN)
-
-        assertEquals(DESCRIPTION, compose.focusedName())
-        assertTrue("the page moved on: ${top("Cast & Crew")} from $castBefore", top("Cast & Crew") < castBefore)
+        assertTrue(compose.focusedName(), compose.focusedName().startsWith("Cast & Crew"))
+        compose.assertFocusedInsideTheSafeArea("Cast & Crew")
+        compose.assertRingAroundControl()
         compose.onNode(hasText("Ingrid Hale")).assertIsDisplayed()
+
         compose.press(KEYCODE_DPAD_DOWN)
-        compose.press(KEYCODE_DPAD_DOWN)
-        assertEquals(DESCRIPTION, compose.focusedName())
+        assertTrue(compose.focusedName(), compose.focusedName().startsWith("DIRECTED BY"))
+        compose.assertFocusedInsideTheSafeArea("Details")
+        compose.assertRingAroundControl()
         compose.onNode(hasText(SOURCES)).assertIsDisplayed()
+
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertTrue(compose.focusedName(), compose.focusedName().startsWith("DIRECTED BY"))
         compose.press(KEYCODE_DPAD_UP)
         assertEquals(PLAY, compose.focusedName())
         compose.onNode(hasText("Ingrid Hale")).assertDoesNotExist()
     }
-
-    private fun top(words: String): Float = compose.onNode(hasText(words)).fetchSemanticsNode().boundsInRoot.top
 
     // More holds Version, its value the version in use; Version lists each by its name over what it holds, the one
     // in use chosen. Choosing one closes the menu on More, which then names it, and Play plays the film. (That Play
