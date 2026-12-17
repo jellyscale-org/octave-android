@@ -203,7 +203,10 @@ internal class RefusesTitlesApp : Application(), LibraryOwner {
 
 // A title's answer waits until the test lets it through, once the test says it holds: Home asks for its lead's page
 // before it shows, and that answer comes at once.
-internal class SlowTitleApp : Application(), LibraryOwner {
+internal open class SlowTitleApp(
+    address: String? = null,
+    private val edit: (String) -> String = { it },
+) : Application(), LibraryOwner {
     @Volatile var holds = false
 
     // Counted down once the title's request has reached the server. Octave asks from a background thread, which a
@@ -215,13 +218,26 @@ internal class SlowTitleApp : Application(), LibraryOwner {
     // Counted down once the title's answer has left the server.
     val titleAnswered = CountDownLatch(1)
 
-    override val library = libraryOf { path, query ->
-        if (!isTitle(path) || !holds) return@libraryOf examples.get(path, query)
-        titleAsked.countDown()
-        answerTitle.await(TITLE_WAIT_SECONDS, TimeUnit.SECONDS)
-        examples.get(path, query).also { titleAnswered.countDown() }
-    }
+    override val library: Library = CatalogLibrary(
+        Catalog { path, query ->
+            if (!isTitle(path) || !holds) return@Catalog examples.get(path, query)
+            titleAsked.countDown()
+            answerTitle.await(TITLE_WAIT_SECONDS, TimeUnit.SECONDS)
+            val answer = examples.get(path, query)
+            titleAnswered.countDown()
+            if (answer !is ServerAnswer.Answer) return@Catalog answer
+            ServerAnswer.Answer(answer.status, edit(answer.body))
+        },
+        address = { address },
+    )
 }
+
+// As SlowTitleApp, with the facts TMDB gives: a film's page fills in with its description, two lines long as most are.
+internal class SlowFactsApp : SlowTitleApp(FACTS_ADDRESS, { it.replace(SHORT_SYNOPSIS, LONG_SYNOPSIS) })
+
+private const val SHORT_SYNOPSIS = "A keeper returns to a coast lashed by storms."
+private const val LONG_SYNOPSIS = "A lighthouse keeper returns to the coast he left as a boy, where the storms that " +
+    "took his father have begun again, and the village below the light has stopped answering its radio."
 
 private const val TITLE_WAIT_SECONDS = 10L
 
