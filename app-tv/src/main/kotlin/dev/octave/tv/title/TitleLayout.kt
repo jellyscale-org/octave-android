@@ -28,6 +28,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.em
@@ -222,6 +223,17 @@ internal fun genreWords(genres: List<String>?): String? = genres?.takeIf { it.is
 // The meta line's parts, joined with their separators; none where it has no part.
 @Composable
 internal fun metaLine(parts: List<String>): String? = parts.reduceOrNull { first, rest -> factPair(first, rest) }
+
+// Room for the description while a film's page loads: two empty lines, as a TMDB synopsis nearly always fills both.
+@Composable
+internal fun DescriptionRoom() {
+    OctaveText(
+        "\n",
+        OctaveType.body.copy(lineHeight = DESCRIPTION_LINE_HEIGHT.em),
+        Modifier.padding(top = FACTS_TO_DESCRIPTION.tvDp).clearAndSetSemantics {},
+        maxLines = DESCRIPTION_LINES,
+    )
+}
 
 // The description at rest, under the meta line: two lines at most, cut with an ellipsis. Down shows it whole.
 // `onCut` hears whether the two lines cut it, so the page knows whether more of it waits below.

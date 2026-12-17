@@ -15,11 +15,10 @@ import dev.octave.tv.sample.SampleTitle
 // Whether a title is a film or a show, as the card or row that opens its page knows before the server answers.
 internal enum class TitleKind { Film, Show }
 
-// A card's kind as its page's: an episode's card says nothing of the page it opens.
-internal fun SampleKind.titleKind(): TitleKind? = when (this) {
+// A card's kind as its page's: an episode's card opens its show's page.
+internal fun SampleKind.titleKind(): TitleKind = when (this) {
     is SampleKind.Film -> TitleKind.Film
-    is SampleKind.Show -> TitleKind.Show
-    is SampleKind.Episode -> null
+    is SampleKind.Show, is SampleKind.Episode -> TitleKind.Show
 }
 
 internal fun SampleTitle.titleKind(): TitleKind = when (this) {
