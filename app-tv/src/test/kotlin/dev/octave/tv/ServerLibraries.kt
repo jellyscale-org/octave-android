@@ -83,6 +83,20 @@ internal class MarkedFactsApp : Application(), LibraryOwner {
     )
 }
 
+// As FactsApp, but the film's description, director, studio and cast are blank: only its genres and rating show.
+internal class RatedOnlyApp : Application(), LibraryOwner {
+    override val library: Library = CatalogLibrary(
+        Catalog { path, query ->
+            val answer = examples.get(path, query)
+            if (!isTitle(path) || answer !is ServerAnswer.Answer) return@Catalog answer
+            val blank = listOf("A keeper returns to a coast lashed by storms.", "Director A", "Studio One", "Performer A", "Performer B")
+                .fold(answer.body) { body, words -> body.replace("\"$words\"", "\"   \"") }
+            ServerAnswer.Answer(answer.status, blank)
+        },
+        address = { FACTS_ADDRESS },
+    )
+}
+
 // The server refuses the lists until the test lets it answer. Counting requests would not do: Robolectric opens
 // Octave twice, and the first may ask too.
 internal class RefusesListsApp : Application(), LibraryOwner {

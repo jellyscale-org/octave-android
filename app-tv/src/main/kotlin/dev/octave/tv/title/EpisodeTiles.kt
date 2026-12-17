@@ -77,7 +77,6 @@ private const val STILL_WIDTH = 480
 private const val STILL_HEIGHT = 270
 private const val STILL_CORNER = 12
 private const val NOTE_LINES = 2
-private const val FALLBACK_FILL = 0.08f
 private const val FALLBACK_EDGE = 0.14f
 private const val FALLBACK_LINE = 1
 private const val FALLBACK_PADDING = 24
@@ -238,19 +237,23 @@ private fun Still(facts: SampleEpisodeFacts, modifier: Modifier) {
     }
 }
 
-// "Episode 4" in quiet words at the foot of a tile tinted by the page's own ground.
+// "Episode 4" in quiet words at the foot of a tile on the words-only tiles' own ground, which nothing shows through,
+// so it never reads as a picture.
 @Composable
 private fun StillInPlace(facts: SampleEpisodeFacts, modifier: Modifier) {
+    val fill = OctaveColors.surfaceControl
     Box(
         modifier
-            .background(OctaveColors.textPrimary.copy(alpha = FALLBACK_FILL))
+            .background(fill)
             .padding(FALLBACK_PADDING.tvDp),
         contentAlignment = Alignment.BottomStart,
     ) {
-        OctaveText(
-            sharedWords(SharedR.string.format_episode_untitled, "episode" to facts.number.toString()),
-            OctaveType.meta,
-            color = OctaveColors.textSecondary,
-        )
+        OnFill(fill) {
+            OctaveText(
+                sharedWords(SharedR.string.format_episode_untitled, "episode" to facts.number.toString()),
+                OctaveType.meta,
+                color = OctaveColors.textSecondary,
+            )
+        }
     }
 }
