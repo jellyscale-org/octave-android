@@ -1,14 +1,18 @@
 package dev.octave.tv
 
+import androidx.compose.ui.geometry.Rect
 import dev.octave.tv.title.stage.BrightestUnder
 import dev.octave.tv.title.stage.Fill
+import dev.octave.tv.title.stage.Mark
 import dev.octave.tv.title.stage.Need
 import dev.octave.tv.title.stage.Rgb
 import dev.octave.tv.title.stage.SourceBox
 import dev.octave.tv.title.stage.leastStrength
 import dev.octave.tv.title.stage.luminance
+import dev.octave.tv.title.stage.ofTitle
 import dev.octave.tv.title.stage.over
 import dev.octave.tv.title.stage.pictureShare
+import dev.octave.tv.title.stage.underTitle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -20,6 +24,7 @@ class ScrimContrastTest {
     private val white = Rgb(255f, 255f, 255f)
     private val black = Rgb(0f, 0f, 0f)
     private val secondary = Rgb(170f, 165f, 157f)
+    private val primary = Rgb(236f, 232f, 225f)
     private val ring = Rgb(242f, 154f, 192f)
 
     @Test
@@ -31,6 +36,27 @@ class ScrimContrastTest {
         assertTrue(contrast(secondary, over(ground, white, strength)) >= 4.5 * 1.05)
         assertTrue(contrast(ring, over(ground, white, strength)) >= 3 * 1.05)
         assertTrue(contrast(secondary, over(ground, white, strength - 0.01f)) < 4.5 * 1.05)
+    }
+
+    // On a title's page the title, large display type, needs 3:1 and is read apart from the meta line and the rest
+    // under it, which need 4.5:1: over white on the decision's blue ground the title's scrim is the lighter.
+    @Test
+    fun onATitlesPageTheTitleIsReadApartFromTheWordsUnderIt() {
+        val blueGround = Rgb(8f, 21f, 36f)
+        val title = Mark(Rect(120f, 560f, 980f, 760f), primary, 3f, null)
+        val meta = Mark(Rect(120f, 790f, 700f, 826f), secondary, 4.5f, null)
+        val marks = listOf(title, meta)
+        fun strength(picked: List<Mark>) =
+            leastStrength(picked.map { Need(white, it.color, it.ratio) }, blueGround, 0.4f, 0.94f)
+
+        assertEquals(listOf(title), ofTitle(marks))
+        assertEquals(listOf(meta), underTitle(marks))
+        val titleStrength = strength(ofTitle(marks))
+        val rest = strength(underTitle(marks))
+
+        assertTrue("title $titleStrength, the rest $rest", titleStrength < rest)
+        assertTrue(contrast(primary, over(blueGround, white, titleStrength)) >= 3)
+        assertTrue(contrast(secondary, over(blueGround, white, rest)) >= 4.5)
     }
 
     @Test
