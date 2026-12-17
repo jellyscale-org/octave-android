@@ -79,10 +79,11 @@ private val TITLE_STYLE = OctaveType.subheading.copy(fontSize = 24.sp, fontWeigh
 // clear above them: the title, a line saying what is happening, the timeline, then the icon buttons. It is always
 // composed, so that a key can focus a control in the same step as the bar appears; hidden, it draws nothing and
 // nothing in it can take focus. With only the timeline asked for, the buttons take no room. A wait never shows it: the
-// O does.
+// O does. Under Subtitles and audio it keeps its place, to take focus back on Back, but draws nothing, so its scrim
+// never reaches above the panel.
 @Composable
 internal fun BoxScope.Band(title: String, controls: PlayerControls) {
-    val visible = controls.shown != Shown.Nothing && !controls.failed
+    val visible = controls.shown != Shown.Nothing && controls.shown != Shown.Tracks && !controls.failed
     val colors = OctaveColors
     // The right edge takes the lifted ring's reach, so the timeline's ring stays inside the safe area there. At the
     // foot, the focused button's name and its gap reach further than any ring.
