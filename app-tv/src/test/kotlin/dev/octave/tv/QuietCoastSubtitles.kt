@@ -14,10 +14,10 @@ internal object QuietCoastSubtitles {
     const val ENGLISH_SOUND = "sound.0"
     const val FRENCH_SOUND = "sound.1"
 
-    const val UNAVAILABLE = "This track isn’t available right now."
-    const val CANNOT_SHOW = "This TV can’t show these subtitles."
-    const val NOT_YET = "These subtitles aren’t available yet."
-    const val NOT_LOADED = "Couldn’t load these subtitles."
+    const val UNAVAILABLE = "Not available right now"
+    const val CANNOT_SHOW = "Not supported"
+    const val NOT_YET = "Not available yet"
+    const val NOT_LOADED = "Couldn’t load"
 
     val NOTES = listOf(UNAVAILABLE, CANNOT_SHOW, NOT_YET, NOT_LOADED)
 

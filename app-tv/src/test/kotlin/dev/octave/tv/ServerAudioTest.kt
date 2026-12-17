@@ -38,7 +38,7 @@ private const val DESCRIBED = "sound.2"
 
 private const val ENGLISH_ROW = "English 7.1, Dolby TrueHD, original"
 private const val FRENCH_ROW = "French 5.1, DTS"
-private const val UNAVAILABLE = "This track isn’t available right now."
+private const val UNAVAILABLE = "Not available right now"
 
 private const val TRACK_UNAVAILABLE = """{"action":"choose-another","reason":"track-unavailable","service":"jellyscale"}"""
 
@@ -135,14 +135,14 @@ class ServerAudioTest {
         app.server.close()
     }
 
-    // With hls the stream's one track is the one playing, and the server's conversion is said under it.
+    // With hls the stream's one track is the one playing, and what plays after the conversion is said under it.
     @Test
-    fun theStreamsTrackIsCheckedWithHowTheServerConvertedIt() {
+    fun theStreamsTrackIsCheckedWithWhatPlaysAfterTheConversion() {
         jellyscale.sound = { ENGLISH_CONVERTED }
         playTheFilm()
         openAudio()
 
-        val english = "$ENGLISH_ROW Converted by the server from Dolby TrueHD 7.1 to Dolby Digital Plus 5.1."
+        val english = "$ENGLISH_ROW Plays in 5.1"
         assertEquals(listOf(english), checkedAudio())
         assertEquals(english, compose.focusedName())
         // No pick until the viewer makes one: the server chose.
@@ -209,7 +209,8 @@ class ServerAudioTest {
 
         assertEquals(DESCRIBED, jellyscale.plays.last().audioTrackId)
         assertFalse(player.state.playWhenReady)
-        assertTrue(compose.focusedName().startsWith("English, audio description, AAC Converted by the server"))
+        // Converted with no channel or Atmos loss, the row carries no note.
+        assertEquals("English, audio description, AAC", compose.focusedName())
     }
 
     // The player left a sound track of the file out, as Media3 does one it can't read, and plays the last one: which
@@ -260,7 +261,7 @@ class ServerAudioTest {
     }
 
     // A track the TV can't play plays in a new playback the server converts, from where the film is. The panel stays
-    // open on it, now checked, with how the server converted it.
+    // open on it, now checked; converted with no loss, it carries no note.
     @Test
     fun aPickTheTvCantPlayPlaysConvertedInANewPlayback() {
         jellyscale.sound = { asked -> if (asked.audioTrackId == DESCRIBED) DESCRIBED_CONVERTED else FILE }
@@ -276,7 +277,7 @@ class ServerAudioTest {
         assertEquals(SERVER_PLACE_MS, pick.json.getLong("startMs"))
         assertEquals("$PLAYBACKS/${jellyscale.playbackId(1)}", jellyscale.ends.single().path)
         assertEquals(app.origin + jellyscale.linkPath(2, "hls"), player.media?.link)
-        val described = "English, audio description, AAC Converted by the server from AAC stereo to Dolby Digital Plus 5.1."
+        val described = "English, audio description, AAC"
         assertEquals(described, compose.focusedName())
         assertEquals(listOf(described), checkedAudio())
     }

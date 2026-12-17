@@ -14,7 +14,7 @@ import dev.octave.session.SignIns
 import dev.octave.tv.library.SignedInCall
 
 // The Audio column of a film from the server: every audio track of the version playing, as getTitle lists them, the
-// one known to play checked, and under a track that won't go out as it is, a note saying what the server does.
+// one known to play checked, and under a track that loses sound, a terse note saying what plays.
 
 private const val IDENTITY_PATH = "/api"
 private const val CONTRACT_VERSION = "v1"
@@ -25,6 +25,9 @@ private const val IN_FILE = "in-file"
 private const val AS_IT_IS = "as-it-is"
 private const val FEWER_CHANNELS = "fewer-channels"
 private const val STEREO = 2
+
+// The Dolby and DTS formats the TV passes to its output as a bitstream.
+private val PASSTHROUGH_CODECS = setOf("ac3", "eac3", "truehd", "dts")
 
 // Each version's tracks of one kind, by the version's id.
 internal typealias VersionTracks = Map<String, List<Track>>
@@ -109,7 +112,7 @@ internal data class ServerAudio(
 internal sealed interface AudioNote {
     data object Unavailable : AudioNote
 
-    // The TV's output doesn't take the track, so the TV decodes it here, losing the height an Atmos track carries.
+    // The TV's output doesn't take the track, so the TV decodes it here.
     data class Decoded(val track: Track) : AudioNote
 
     // The player never passes the track to the output, whatever the output takes, so Octave decodes it here.
@@ -145,19 +148,21 @@ private fun noteFor(track: Track, audio: ServerAudio, playingId: String?, bitstr
     return playingNote(track, audio, bitstream) ?: before
 }
 
-// The playing track says how it plays: converted by the server, or, where the TV passes it to the output as it is, that
-// a sound system may not play it. A track the TV decodes itself has no such line: the sound leaves the TV decoded.
+// The playing track says its outcome: converted, with what is lost, or, where the TV passes a Dolby or DTS track
+// to the output as a bitstream, that it may not be heard. Stereo, mono, audio-description and decoded tracks carry
+// no passthrough hint: decoded sound leaves the TV as sound.
 private fun playingNote(track: Track, audio: ServerAudio, bitstream: Boolean): AudioNote? {
     val how = audio.playback.how
     if (how.sound.sent != AS_IT_IS) return AudioNote.Converted(track, how.sound, FEWER_CHANNELS in how.why)
     if (!bitstream) return null
+    if (track.codec !in PASSTHROUGH_CODECS) return null
     if (track.audioDescription) return null
     if ((track.channels ?: 0) <= STEREO) return null
     return AudioNote.SentAsItIs(track)
 }
 
-// Before choosing, a note says what Octave does with a track that won't go out as it is, and nothing for one that
-// does. None until this TV's sound output is read: the app then claims nothing.
+// Before choosing, a note says only an outcome already known, and nothing for a track that goes out as it is or
+// plays here without loss. None until this TV's sound output is read: the app then claims nothing.
 private fun beforeChoosing(track: Track, tvSound: TvSound?): AudioNote? {
     tvSound ?: return null
     if (tvSound.passesThrough(track)) return null
