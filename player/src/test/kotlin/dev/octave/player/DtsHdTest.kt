@@ -6,6 +6,7 @@ import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
 import android.net.Uri
+import android.os.Looper
 import androidx.annotation.OptIn
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
@@ -23,6 +24,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
@@ -47,12 +49,24 @@ class DtsHdTest {
     fun start() {
         listOf(AudioFormat.ENCODING_AC3, AudioFormat.ENCODING_DTS, AudioFormat.ENCODING_DTS_HD)
             .forEach(ShadowAudioTrack::addAllowedNonPcmEncoding)
+        soundSystemTakes(AudioFormat.ENCODING_AC3, AudioFormat.ENCODING_DTS, AudioFormat.ENCODING_DTS_HD)
+    }
+
+    private fun soundSystemTakes(vararg encodings: Int) {
         val plug = Intent(AudioManager.ACTION_HDMI_AUDIO_PLUG)
             .putExtra(AudioManager.EXTRA_AUDIO_PLUG_STATE, 1)
-            .putExtra(AudioManager.EXTRA_ENCODINGS, intArrayOf(AudioFormat.ENCODING_AC3, AudioFormat.ENCODING_DTS, AudioFormat.ENCODING_DTS_HD))
+            .putExtra(AudioManager.EXTRA_ENCODINGS, encodings)
             .putExtra(AudioManager.EXTRA_MAX_CHANNEL_COUNT, 8)
         context.sendStickyBroadcast(plug)
     }
+
+    private fun sinkOf(output: AudioSink, notSentAsIs: Set<SoundFormat>, onlyReported: Boolean) =
+        SurroundSink(output, { reportedSoundFormats(context) }) {}.also {
+            it.notSentAsIs = notSentAsIs
+            it.onlyReported = onlyReported
+        }
+
+    private fun SurroundSink.passes(mime: String) = getFormatSupport(sound(mime)) == AudioSink.SINK_FORMAT_SUPPORTED_DIRECTLY
 
     @After
     fun stop() {
@@ -63,7 +77,7 @@ class DtsHdTest {
     @Test
     fun decodesDtsHdThoughTheSoundSystemSaysItTakesItAndPassesTheRestThrough() {
         val output = DefaultAudioSink.Builder(context).build()
-        val sink = SurroundSink(output) {}
+        val sink = sinkOf(output, DECODED_UNLESS_CHOSEN, onlyReported = false)
 
         assertEquals("the sound system says so", AudioSink.SINK_FORMAT_SUPPORTED_DIRECTLY, output.getFormatSupport(sound(MimeTypes.AUDIO_DTS_HD)))
         assertEquals(AudioSink.SINK_FORMAT_UNSUPPORTED, sink.getFormatSupport(sound(MimeTypes.AUDIO_DTS_HD)))
@@ -74,15 +88,73 @@ class DtsHdTest {
     }
 
     @Test
-    fun passesDtsHdAsItIsOnlyOnceTheViewerChoosesIt() {
+    fun passesDtsHdAsItIsOnlyOnceTheViewerChoosesItAndTheSoundSystemReportsIt() {
         val output = DefaultAudioSink.Builder(context).build()
-        val sink = SurroundSink(output) {}
+        val sink = sinkOf(output, setOf(SoundFormat.DTS), onlyReported = true)
 
-        sink.refused = SoundFormat.DTS.mimeTypes
-        assertEquals(AudioSink.SINK_FORMAT_SUPPORTED_DIRECTLY, sink.getFormatSupport(sound(MimeTypes.AUDIO_DTS_HD)))
+        assertTrue(sink.passes(MimeTypes.AUDIO_DTS_HD))
         assertEquals(true, sink.passesThrough(MimeTypes.AUDIO_DTS_HD))
-        assertEquals(AudioSink.SINK_FORMAT_UNSUPPORTED, sink.getFormatSupport(sound(MimeTypes.AUDIO_DTS)))
+        assertFalse(sink.passes(MimeTypes.AUDIO_DTS))
         output.release()
+    }
+
+    // Media3 hands DTS-HD to a sound system that takes the DTS core as that core, which is what a Shield's soundbar
+    // never started; a format the sound system doesn't report is decoded here, and the core stays untouched.
+    @Test
+    fun decodesDtsHdWhereTheSoundSystemReportsOnlyDtsEvenThoughMedia3WouldSendItsCore() {
+        soundSystemTakes(AudioFormat.ENCODING_AC3, AudioFormat.ENCODING_DTS)
+        val output = DefaultAudioSink.Builder(context).build()
+        val sink = sinkOf(output, notSentAsIs = emptySet(), onlyReported = true)
+
+        assertEquals("Media3's fallback", AudioSink.SINK_FORMAT_SUPPORTED_DIRECTLY, output.getFormatSupport(sound(MimeTypes.AUDIO_DTS_HD)))
+        assertFalse(sink.passes(MimeTypes.AUDIO_DTS_HD))
+        assertFalse(sink.passes(MimeTypes.AUDIO_DTS_EXPRESS))
+        assertTrue(sink.passes(MimeTypes.AUDIO_DTS))
+        assertTrue(sink.passes(MimeTypes.AUDIO_AC3))
+        output.release()
+    }
+
+    @Test
+    fun passesDtsHdAndTheCoreWhereTheSoundSystemReportsBothAndTheViewerLeavesThemOn() {
+        val output = DefaultAudioSink.Builder(context).build()
+        val sink = sinkOf(output, notSentAsIs = emptySet(), onlyReported = true)
+
+        assertTrue(sink.passes(MimeTypes.AUDIO_DTS_HD))
+        assertTrue(sink.passes(MimeTypes.AUDIO_DTS))
+        output.release()
+    }
+
+    // With DTS off, no stream may reach the DTS core by falling back, whether or not DTS-HD is reported.
+    @Test
+    fun decodesEveryDtsStreamThatWouldFallBackToTheCoreOnceTheViewerTurnsDtsOff() {
+        val output = DefaultAudioSink.Builder(context).build()
+        val sink = sinkOf(output, setOf(SoundFormat.DTS), onlyReported = true)
+
+        assertFalse(sink.passes(MimeTypes.AUDIO_DTS))
+        assertFalse(sink.passes(MimeTypes.AUDIO_DTS_UHD_P2))
+        assertTrue("DTS-HD is its own format, reported and on", sink.passes(MimeTypes.AUDIO_DTS_HD))
+
+        soundSystemTakes(AudioFormat.ENCODING_AC3, AudioFormat.ENCODING_DTS)
+        assertFalse(sink.passes(MimeTypes.AUDIO_DTS_HD))
+        assertFalse(sink.passes(MimeTypes.AUDIO_DTS_EXPRESS))
+        output.release()
+    }
+
+    // A receiver switched on or off while Settings shows must change what Settings reads.
+    @Test
+    fun saysWhenTheSoundOutputChangesUntilItIsClosed() {
+        var changes = 0
+        val watch = watchSoundOutput(context) { changes++ }
+
+        soundSystemTakes(AudioFormat.ENCODING_AC3)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("$changes", changes > 0)
+
+        val heard = changes
+        watch.close()
+        soundSystemTakes(AudioFormat.ENCODING_AC3, AudioFormat.ENCODING_DTS)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(heard, changes)
     }
 
     // Media3 stops a film whose sound never moves; passed through, that is the sound output failing.

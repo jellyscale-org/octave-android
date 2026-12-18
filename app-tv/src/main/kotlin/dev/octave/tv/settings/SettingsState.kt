@@ -12,6 +12,7 @@ import dev.octave.player.SoundFormat
 import dev.octave.session.SignedInServer
 import dev.octave.tv.Account
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -22,13 +23,15 @@ private val SELECT = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
 // Where focus is on the Settings page, and how the remote moves it. `account` holds the sign-ins Shared screen can open
 // straight to, where the build signs in; without one there is no Shared screen or Signed-in devices. `holdPresses`
 // makes presses wait for a new pane's focus; `onLeft` takes focus to the rail. `readReported` answers which sound formats
-// this TV's sound output takes as they are, off the main thread; `openTvSoundSettings` opens the TV's own sound settings.
+// this TV's sound output takes as they are, off the main thread, and `soundOutputChanges` says when that may have changed;
+// `openTvSoundSettings` opens the TV's own sound settings.
 internal class SettingsState(
     private val store: KeptSettings,
     private val scope: CoroutineScope,
     private val choices: () -> KeptChoices,
     private val account: Account?,
     private val readReported: () -> Set<SoundFormat>,
+    private val soundOutputChanges: Flow<Unit>,
     private val openTvSoundSettings: () -> Unit,
     private val holdPresses: () -> Unit,
     private val onLeft: () -> Unit,
@@ -89,10 +92,21 @@ internal class SettingsState(
 
     internal val activeAccount: SignedInServer? get() = account?.inUse
 
-    // Reads again each time Octave comes back to the front, as a format may be turned on in the TV's own settings. Same
-    // place as the kept settings: off the main thread.
+    // Reads what the sound output takes, as a format may be turned on in the TV's own settings. Same place as the kept
+    // settings: off the main thread.
     suspend fun readReport() {
         reported = withContext(KeptSettings.storeContext) { readReported() }
+    }
+
+    // Reads again each time the sound output changes, for as long as this runs.
+    suspend fun readReportAsOutputChanges() = soundOutputChanges.collect { readReport() }
+
+    // The rows under the focus changed, as a format took or lost its switch or Automatic took the formats away: the row
+    // stays within the list, and focus is given to it again, as the one it was on may be gone.
+    internal fun keepFocusOnRow() {
+        if (section != Section.Sound || !inChoices || pane != Pane.Choices) return
+        row = row.coerceIn(0, (choicesOf(section).size - 1).coerceAtLeast(0))
+        refocus()
     }
 
     fun choicesOf(section: Section): List<Choice> = when (section) {

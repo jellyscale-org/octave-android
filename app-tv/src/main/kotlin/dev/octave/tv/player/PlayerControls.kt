@@ -42,7 +42,8 @@ internal enum class TrackColumn { Subtitles, Audio }
 // What shows over the picture, where focus is, and how the remote moves it.
 // `player` is the one open now, none while Octave is put away. `skipMs` is the skip step chosen in Settings,
 // read at each press, `matchFrameRate` the Match frame rate chosen there, and `soundNotSent` the sound formats chosen
-// there to decode here rather than send as they are, both read as each film loads. `viewer` is the language the track names are shown in, and `unknownLanguage` the word a track with neither a language nor a name
+// there to decode here rather than send as they are, with `soundChosen` whether the viewer chose them, so that a format
+// the TV doesn't report is decoded too; all read as each film loads. `viewer` is the language the track names are shown in, and `unknownLanguage` the word a track with neither a language nor a name
 // shows.
 internal class PlayerControls(
     startedAtMs: Long,
@@ -50,6 +51,7 @@ internal class PlayerControls(
     private val unknownLanguage: String,
     val matchFrameRate: () -> Boolean = { false },
     val soundNotSent: () -> Set<SoundFormat> = { DECODED_UNLESS_CHOSEN },
+    val soundChosen: () -> Boolean = { false },
     val skipMs: () -> Long,
 ) {
     var player: VideoPlayer? = null

@@ -11,12 +11,16 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
@@ -206,10 +210,18 @@ internal fun SwitchRow(
     modifier: Modifier = Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
+    val inView = remember { BringIntoViewRequester() }
+    // A line beneath the name makes the row taller where it stands: bring the whole of it into view again.
+    LaunchedEffect(help != null) {
+        if (!focused) return@LaunchedEffect
+        withFrameNanos {}
+        inView.bringIntoView()
+    }
     val word = sharedWords(if (on) SharedR.string.state_on else SharedR.string.state_off)
     val spoken = listOfNotNull(name, word, help).joinToString(", ")
     Row(
         modifier
+            .bringIntoViewRequester(inView)
             .settingsRow(state, choice.key, spoken, Role.Switch, null, CORNER, { focused = it }, focused)
             .heightIn(min = CHOICE_MIN)
             .padding(horizontal = ROW_PADDING_X, vertical = SWITCH_PADDING_Y),

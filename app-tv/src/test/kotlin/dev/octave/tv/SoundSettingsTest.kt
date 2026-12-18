@@ -1,9 +1,11 @@
 package dev.octave.tv
 
 import android.provider.Settings
+import android.view.KeyEvent
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
+import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.ui.test.assertIsNotSelected
@@ -11,17 +13,23 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.lifecycle.Lifecycle
+import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
 import dev.octave.player.DECODED_UNLESS_CHOSEN
 import dev.octave.player.SoundFormat
 import dev.octave.tv.player.Players
 import dev.octave.tv.player.ServerPlaying
 import dev.octave.tv.player.TvSound
 import dev.octave.tv.settings.KeptSettings
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -57,6 +65,8 @@ class SoundSettingsTest {
     private val linkedBefore = Players.linkContext
     private val soundBefore = ServerPlaying.tvSound
     private val storedBefore = KeptSettings.storeContext
+    private var tvReports = REPORTING
+    private var reopened: ActivityScenario<MainActivity>? = null
 
     // Choices are kept in step with the screen. Set here, before the rule opens Octave and its settings.
     init {
@@ -67,13 +77,14 @@ class SoundSettingsTest {
     fun open() {
         Players.make = { _, _ -> FakePlayer().also { players += it } }
         Players.linkContext = Dispatchers.Main
-        ServerPlaying.tvSound = { REPORTING }
+        ServerPlaying.tvSound = { tvReports }
         compose.openWithRemote(compose.activityRule.scenario)
         compose.setTheEvening()
     }
 
     @After
     fun restore() {
+        reopened?.close()
         Players.make = madeBefore
         Players.linkContext = linkedBefore
         ServerPlaying.tvSound = soundBefore
@@ -146,6 +157,7 @@ class SoundSettingsTest {
     fun underAutomaticTheFilmDecodesWhatItAlwaysDid() {
         playTheFilm()
         assertEquals(DECODED_UNLESS_CHOSEN, players.last().media?.notSentAsIs)
+        assertFalse(players.last().media?.onlyReported == true)
     }
 
     // The film decodes the format the viewer turned off, and only that one.
@@ -159,6 +171,7 @@ class SoundSettingsTest {
         playTheFilm()
 
         assertEquals(setOf(SoundFormat.DOLBY_TRUEHD), players.last().media?.notSentAsIs)
+        assertTrue("only what the TV reports is sent", players.last().media?.onlyReported == true)
     }
 
     // A TV that reports four of the five formats: DTS-HD MA turned off says so beneath its name, and the one it doesn't
@@ -170,14 +183,17 @@ class SoundSettingsTest {
             TvSound(passedThrough = emptySet(), plays = emptySet(), reported = reported)
         }
         chooseThemMyself()
+        compose.saveDeviceShot("tv-Settings-Sound-Choose.png")
         repeat(5) { compose.press(KEYCODE_DPAD_DOWN) }
         assertEquals("DTS-HD MA, On", compose.focusedName())
         compose.press(KEYCODE_DPAD_CENTER)
         assertEquals("DTS-HD MA, Off, $TURNED_OFF", compose.focusedName())
+        compose.assertFocusedInsideTheSafeArea("the last format")
+        compose.assertRingAroundControl()
+        compose.saveDeviceShot("tv-Settings-Sound.png")
 
         repeat(2) { compose.press(KEYCODE_DPAD_UP) }
         assertEquals("Dolby TrueHD, with Atmos, $OFF_IN_TV", compose.focusedName())
-        compose.saveDeviceShot("tv-Settings-Sound.png")
     }
 
     // A format the TV doesn't report has no switch: Select opens the TV's sound settings.
@@ -189,6 +205,89 @@ class SoundSettingsTest {
         compose.press(KEYCODE_DPAD_CENTER)
 
         assertEquals(Settings.ACTION_SOUND_SETTINGS, shadowOf(compose.activity).nextStartedActivity.action)
+    }
+
+    // The TV's sound output changes while Octave is paused behind the TV's own sound settings: on coming back, the row
+    // that was a way into those settings is a switch, and focus stays on it.
+    @Test
+    fun aFormatTheTvStartsReportingBecomesASwitchWithFocusKept() {
+        chooseThemMyself()
+        repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
+        assertEquals("Dolby Digital Plus, with Atmos, $OFF_IN_TV", compose.focusedName())
+
+        tvReports = REPORTING.copy(reported = REPORTING.reported + SoundFormat.DOLBY_DIGITAL_PLUS)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+
+        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == "Dolby Digital Plus, with Atmos, On" }
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertEquals("Dolby TrueHD, with Atmos, On", compose.focusedName())
+    }
+
+    // The same, the other way: a switch that goes away becomes a way into the TV's settings, focus kept.
+    @Test
+    fun aFormatTheTvStopsReportingBecomesAWayIntoItsSettingsWithFocusKept() {
+        chooseThemMyself()
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertEquals("Dolby Digital, On", compose.focusedName())
+
+        tvReports = REPORTING.copy(reported = REPORTING.reported - SoundFormat.DOLBY_DIGITAL)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+
+        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == "Dolby Digital, $OFF_IN_TV" }
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertEquals("Dolby Digital Plus, with Atmos, $OFF_IN_TV", compose.focusedName())
+    }
+
+    // The formats' rows go when what is kept changes to Automatic from outside the screen, under focus on one of them:
+    // focus lands on the choice that is left in reach, and keys act from it.
+    @Test
+    fun focusStaysInReachWhenAutomaticTakesTheFormatRowUnderIt() {
+        chooseThemMyself()
+        repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
+        assertEquals("Dolby TrueHD, with Atmos, On", compose.focusedName())
+
+        CoroutineScope(Dispatchers.Main).launch { KeptSettings.of(app).chooseSound(false) }
+        compose.waitUntil(TIMEOUT) { !compose.hasWords(SEND_AS_IT_IS) }
+
+        assertTrue(compose.focusedName().startsWith("Choose them myself"))
+        compose.press(KEYCODE_DPAD_UP)
+        assertTrue(compose.focusedName().startsWith("Automatic"))
+    }
+
+    // What was chosen, and the format turned off, are there when Octave opens again.
+    @Test
+    fun whatIsChosenAndTurnedOffIsThereWhenOctaveOpensAgain() {
+        chooseThemMyself()
+        repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { keptFile().contains(SoundFormat.DOLBY_TRUEHD.name) }
+
+        compose.activityRule.scenario.close()
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        val again = ActivityScenario.launch(MainActivity::class.java).also { reopened = it }
+        compose.waitUntil(TIMEOUT) { opened(again) }
+        compose.waitForIdle()
+        again.press(KEYCODE_DPAD_LEFT)
+        repeat(3) { again.press(KEYCODE_DPAD_DOWN) }
+        again.press(KEYCODE_DPAD_CENTER)
+        again.press(KEYCODE_DPAD_DOWN)
+        compose.onNode(hasContentDescription("Sound, Chosen by you")).assertExists()
+
+        again.press(KEYCODE_DPAD_RIGHT)
+        compose.waitUntil(TIMEOUT) { compose.hasWords(SEND_AS_IT_IS) }
+        repeat(3) { again.press(KEYCODE_DPAD_DOWN) }
+        assertEquals("Dolby TrueHD, with Atmos, Off, $TURNED_OFF", compose.focusedName())
+    }
+
+    private fun ActivityScenario<MainActivity>.press(key: Int) {
+        compose.waitForIdle()
+        onActivity { activity ->
+            activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key))
+            activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key))
+        }
+        compose.waitForIdle()
     }
 
     private fun keptFile(): String =

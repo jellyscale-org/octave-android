@@ -1,6 +1,7 @@
 package dev.octave.tv.settings
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.BringIntoViewSpec
@@ -50,10 +51,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.repeatOnLifecycle
 import dev.octave.tv.Account
 import dev.octave.tv.CONTENT_START
 import dev.octave.tv.R
@@ -129,12 +127,7 @@ internal fun SettingsPage(state: SettingsState, kept: () -> KeptChoices, account
         snapshotFlow { state.section }.first { it == Section.About }
         value = account?.serverRelease()?.let(ServerRelease::Known) ?: ServerRelease.Unknown
     }
-    // What the TV reports of its sound, asked as Settings opens and again each time Octave comes back to the front, as
-    // the viewer may have changed the TV's sound settings meanwhile.
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(state, lifecycle) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { state.readReport() }
-    }
+    ReadsTvSound(state)
     val version = versionName()
     // Opaque, over the tab's screen, which keeps its place underneath.
     Box(
@@ -351,11 +344,14 @@ private fun rememberNextInView(): BringIntoViewSpec {
 private val NEXT_ROOM = (Tokens.sysSpaceM + Tokens.sysSpaceL).tvDp
 
 // A list of rows, scrolled to keep the focused one whole, with its ring, showing only whole rows, with a chevron
-// while more follow.
+// below where more lies beyond it. A list that shows its own cue for more above takes its `scroll` in.
 @Composable
-internal fun ColumnScope.Rows(gap: Dp, content: @Composable ColumnScope.() -> Unit) {
+internal fun ColumnScope.Rows(
+    gap: Dp,
+    scroll: ScrollState = rememberScrollState(),
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val shown = remember { ShownArea() }
-    val scroll = rememberScrollState()
     CompositionLocalProvider(LocalBringIntoViewSpec provides rememberNextInView(), LocalShownArea provides shown) {
         Column(
             Modifier

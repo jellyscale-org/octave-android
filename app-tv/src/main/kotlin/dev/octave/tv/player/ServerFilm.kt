@@ -412,7 +412,7 @@ internal fun serverFeed(
             source,
             controls,
             { ServerPlaying.device(context) },
-            { ServerPlaying.tvSound(context).copy(notSentAsIs = controls.soundNotSent()) },
+            { ServerPlaying.tvSound(context).decodingFor(controls.soundNotSent(), controls.soundChosen()) },
         )
     }
     val signInEnded by rememberUpdatedState(onSignInEnded)

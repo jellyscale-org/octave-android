@@ -49,6 +49,12 @@ internal data class TvSound(
     // Whether the TV plays the track at all, decoded here or passed through; otherwise the server converts it.
     fun plays(track: Track): Boolean = passesThrough(track) || track.codec in plays
 
+    // What this TV does once the viewer's choice is in: where they chose, a format the TV doesn't report is decoded here too.
+    fun decodingFor(notSent: Set<SoundFormat>, chosen: Boolean): TvSound {
+        if (!chosen) return copy(notSentAsIs = notSent)
+        return copy(notSentAsIs = notSent + (SoundFormat.entries - reported))
+    }
+
     private fun decodedHere(track: Track): Boolean = soundFormatOf(track) in notSentAsIs
 }
 
