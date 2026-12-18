@@ -85,6 +85,18 @@ class SurroundTest {
     }
 
     @Test
+    fun decodesASoundFormatTheViewerWillNotSendAsItIsAndPassesItThroughOtherwise() {
+        addAc3Decoder()
+        player.load(Media(film("surround.mkv"), notSentAsIs = setOf(SoundFormat.DOLBY_DIGITAL)))
+        waitUntil(player) { player.state.sound?.output == SoundOutput.DECODED && !player.state.switchingTrack }
+
+        assertEquals(AC3_DECODER, player.state.sound?.decoder)
+
+        player.load(Media(film("surround.mkv", copy = "surround-again.mkv"), notSentAsIs = setOf(SoundFormat.DTS)))
+        waitUntil(player) { player.state.sound?.output == SoundOutput.PASSED_THROUGH && !player.state.switchingTrack }
+    }
+
+    @Test
     fun keepsNormalSpeedWhereThisDeviceCannotDecodeTheSound() {
         play()
 

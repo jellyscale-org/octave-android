@@ -170,7 +170,7 @@ class SharedScreenTest {
         compose.press(KEYCODE_BACK)
         first.signOut()
         openSettingsFromTheAccountButton()
-        compose.press(KEYCODE_DPAD_DOWN)
+        repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
         assertEquals("Shared screen, $ASK", compose.focusedName())
 
         compose.press(KEYCODE_DPAD_RIGHT)
@@ -211,12 +211,12 @@ class SharedScreenTest {
         compose.onNode(hasText("v1")).assertIsDisplayed()
     }
 
-    // From Home: the account menu, Settings, then Down to Shared screen.
+    // From Home: the account menu, Settings, then Down past Sound to Shared screen.
     private fun openSharedScreen() {
         compose.press(KEYCODE_DPAD_LEFT)
         repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
         openSettingsFromTheAccountButton()
-        compose.press(KEYCODE_DPAD_DOWN)
+        repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
         assertEquals("Shared screen, $ASK", compose.focusedName())
     }
 
@@ -247,7 +247,7 @@ class SharedScreenTest {
         assertNotEquals(fingerprintOf(first), fingerprintOf(second))
         compose.waitForIdle()
         openSettingsFromTheAccountButton()
-        compose.press(KEYCODE_DPAD_DOWN)
+        repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
         assertEquals("Shared screen, $ANOTHER", compose.focusedName())
         return first
     }

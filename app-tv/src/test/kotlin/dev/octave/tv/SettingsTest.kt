@@ -74,7 +74,7 @@ class SettingsTest {
         restoreTheClock()
     }
 
-    // The page opens on Playback, its choices already beside it; Up goes nowhere, and Down opens About.
+    // The page opens on Playback, its choices already beside it; Up goes nowhere, and Down opens Sound, then About.
     @Test
     fun theAccountButtonOpensThePageOnPlaybackWithItsChoicesBeside() {
         compose.openSettings()
@@ -90,6 +90,8 @@ class SettingsTest {
         compose.press(KEYCODE_DPAD_UP)
         assertEquals(PLAYBACK, compose.focusedName())
 
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertEquals("Sound, Automatic", compose.focusedName())
         compose.press(KEYCODE_DPAD_DOWN)
         assertEquals(ABOUT, compose.focusedName())
         compose.onNode(hasContentDescription("Licenses")).assertIsDisplayed()
@@ -154,7 +156,7 @@ class SettingsTest {
     @Test
     fun leftGoesBackToTheSectionsThenToTheRail() {
         compose.openSettings()
-        compose.press(KEYCODE_DPAD_DOWN)
+        repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
         compose.press(KEYCODE_DPAD_RIGHT)
         assertEquals("Licenses", compose.focusedName())
 
@@ -234,7 +236,7 @@ class SettingsTest {
     @Test
     fun aboutShowsTheVersionsAsTextWithNoCopyButton() {
         compose.openSettings()
-        compose.press(KEYCODE_DPAD_DOWN)
+        repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
 
         listOf("Octave", "0.1.0", "Server", "Unknown", "Contract", "v1").forEach { words ->
             compose.onNode(hasText(words)).assertIsDisplayed()
@@ -251,7 +253,7 @@ class SettingsTest {
     @Test
     fun creditsOpensTheNotice() {
         compose.openSettings()
-        compose.press(KEYCODE_DPAD_DOWN)
+        repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_DOWN)
         assertEquals("Credits", compose.focusedName())
@@ -335,7 +337,7 @@ class SettingsTest {
 
     private fun AndroidComposeTestRule<*, MainActivity>.openLicences() {
         openSettings()
-        press(KEYCODE_DPAD_DOWN)
+        repeat(2) { press(KEYCODE_DPAD_DOWN) }
         press(KEYCODE_DPAD_RIGHT)
         press(KEYCODE_DPAD_CENTER)
         onNode(hasText("Licenses")).assertIsDisplayed()

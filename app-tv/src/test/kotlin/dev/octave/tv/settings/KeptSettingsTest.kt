@@ -1,6 +1,8 @@
 package dev.octave.tv.settings
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import dev.octave.player.DECODED_UNLESS_CHOSEN
+import dev.octave.player.SoundFormat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -38,5 +40,24 @@ class KeptSettingsTest {
             kept.openStraightTo(garbled)
             assertNull(garbled, kept.choices.first().straightTo)
         }
+    }
+
+    // The TV's own settings decide until the viewer chooses; the formats they turned off are kept while it does, and
+    // apply again when they choose again.
+    @Test
+    fun turnedOffSoundFormatsAreKeptWhileTheTvDecidesAndApplyWhenChosenAgain() = runBlocking {
+        assertEquals(DECODED_UNLESS_CHOSEN, kept.choices.first().soundNotSent)
+
+        kept.toggleSoundFormat(SoundFormat.DOLBY_TRUEHD)
+        kept.chooseSound(true)
+        assertEquals(setOf(SoundFormat.DOLBY_TRUEHD), kept.choices.first().soundNotSent)
+
+        kept.chooseSound(false)
+        assertEquals(DECODED_UNLESS_CHOSEN, kept.choices.first().soundNotSent)
+        kept.chooseSound(true)
+        assertEquals(setOf(SoundFormat.DOLBY_TRUEHD), kept.choices.first().soundNotSent)
+
+        kept.toggleSoundFormat(SoundFormat.DOLBY_TRUEHD)
+        assertEquals(emptySet<SoundFormat>(), kept.choices.first().soundNotSent)
     }
 }

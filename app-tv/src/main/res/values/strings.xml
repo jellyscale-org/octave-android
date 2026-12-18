@@ -17,6 +17,19 @@
     <!-- Settings, Playback: the switch that lets the TV change its display mode for a film, offered before Android 12. -->
     <string name="settings_match_frame_rate">Match frame rate</string>
     <string name="settings_match_frame_rate_help">Switches the TV to the frame rate of what you play, for smoother motion. The screen may go dark, and playback starts a few seconds later. When off, the TV’s own settings decide.</string>
+    <!-- Settings, Sound: Sound formats, Automatic or Choose them myself; under the second, each format to send as it is or decode on this TV. -->
+    <string name="settings_sound">Sound</string>
+    <string name="settings_sound_automatic">Automatic</string>
+    <string name="settings_sound_chosen">Chosen by you</string>
+    <string name="settings_sound_formats">Sound formats</string>
+    <string name="settings_sound_follows_tv">Follows this TV’s sound settings</string>
+    <string name="settings_sound_choose">Choose them myself</string>
+    <string name="settings_sound_send_as_is">Send as it is</string>
+    <string name="settings_sound_dolby_digital_plus">Dolby Digital Plus, with Atmos</string>
+    <string name="settings_sound_dolby_truehd">Dolby TrueHD, with Atmos</string>
+    <string name="settings_sound_turned_off">Turned off by you: decoded on this TV</string>
+    <string name="settings_sound_off_in_tv">Off in this TV’s sound settings</string>
+    <string name="settings_sound_help">Off: decoded on this TV, and Atmos is lost. A silent film? Turn its format off.</string>
     <!-- The Settings page's sections, and the values beneath them. ICU patterns, filled by sharedWords. -->
     <string name="settings_shared_screen">Shared screen</string>
     <string name="settings_about">About</string>

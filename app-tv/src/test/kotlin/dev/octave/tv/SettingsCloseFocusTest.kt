@@ -79,7 +79,7 @@ class SettingsCloseFocusTest {
         compose.press(KEYCODE_DPAD_LEFT)
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.press(KEYCODE_DPAD_DOWN)
+        repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
         assertEquals("About, Octave 0.1.0", compose.focusedName())
 
         compose.onNode(isFocused()).performClick()

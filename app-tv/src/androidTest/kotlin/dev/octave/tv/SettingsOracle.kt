@@ -12,10 +12,20 @@ import android.view.KeyEvent.KEYCODE_DPAD_UP
 // What a viewer expects to have focus on the Settings page. Written from the intended behavior, with its own copy of
 // the names: it shares nothing with the app.
 private const val PLAYBACK = 0
-private const val SHARED_SCREEN = 1
-private const val SIGNED_IN_DEVICES = 2
-private const val ABOUT = 3
+private const val SOUND = 1
+private const val SHARED_SCREEN = 2
+private const val SIGNED_IN_DEVICES = 3
+private const val ABOUT = 4
 private val STEPS = listOf(5, 10, 30)
+private const val AUTOMATIC = "Automatic"
+private const val CHOOSE_SOUND = "Choose them myself"
+private val SOUND_FORMATS = listOf(
+    "Dolby Digital",
+    "Dolby Digital Plus, with Atmos",
+    "Dolby TrueHD, with Atmos",
+    "DTS",
+    "DTS-HD MA",
+)
 private const val ASK = "Ask each time"
 private const val STRAIGHT = "Go straight to this account"
 private const val STRAIGHT_HERE = "Straight to this account"
@@ -76,20 +86,30 @@ internal class SettingsOracle {
 
     // Select on Go straight to this account would open the next run straight to the account, past the Choose an
     // account the gate opens on: only the scripted walk chooses it, and Ask each time again after.
-    val maySelect: Boolean get() = !(inChoices && pane == SettingsPane.Choices && choices()[row] == STRAIGHT)
+    // A format's row on a TV that doesn't report it opens the TV's own settings, leaving Octave: only Automatic and
+    // Choose them myself are selected.
+    val maySelect: Boolean
+        get() {
+            if (!inChoices || pane != SettingsPane.Choices) return true
+            return choices()[row] != STRAIGHT && choices()[row] !in SOUND_FORMATS
+        }
 
     // The section's name, then its value. About's value, Octave's version, changes from build to build.
     private fun sectionExpected(): Expected = when (section) {
         PLAYBACK -> Expected.Control("Playback, Skip by $step seconds", height = SECTION_HEIGHT)
+        SOUND -> Expected.Control("Sound, ${soundValue()}", height = SECTION_HEIGHT)
         SHARED_SCREEN -> Expected.Control("Shared screen, ${sharedScreenValue()}", height = SECTION_HEIGHT)
         SIGNED_IN_DEVICES -> Expected.Control("$SIGNED_IN_DEVICES_NAME, Unknown", height = SECTION_HEIGHT)
         else -> Expected.Control("About, Octave ", height = SECTION_HEIGHT, named = Naming.Start)
     }
 
+    private fun soundValue(): String = if (soundChosen) "Chosen by you" else AUTOMATIC
+
     private fun sharedScreenValue(): String = if (straight) STRAIGHT_HERE else ASK
 
     private fun choices(): List<String> = when (section) {
         PLAYBACK -> STEPS.map { "$it seconds" } + listOfNotNull("Match frame rate".takeIf { MATCHES_FRAME_RATE })
+        SOUND -> listOf(AUTOMATIC, CHOOSE_SOUND) + SOUND_FORMATS.takeIf { soundChosen }.orEmpty()
         SHARED_SCREEN -> listOf(ASK, STRAIGHT)
         SIGNED_IN_DEVICES -> listOf(TRY_AGAIN)
         else -> ABOUT_ROWS
@@ -99,6 +119,8 @@ internal class SettingsOracle {
     private fun choiceExpected(): Expected {
         val name = choices()[row]
         if (name == "Match frame rate") return Expected.Block("$name, ")
+        // Automatic has a line beneath it, and a format a line or a switch, so each is as tall as its words.
+        if (name == AUTOMATIC || name in SOUND_FORMATS) return Expected.Block("$name, ")
         if (name == TRY_AGAIN) return Expected.Control(name, height = TRY_AGAIN_HEIGHT, lift = LIFT_BUTTON)
         return Expected.Control(name, height = ROW_HEIGHT)
     }
@@ -145,6 +167,7 @@ internal class SettingsOracle {
     private fun enterChoices() {
         row = when (section) {
             PLAYBACK -> STEPS.indexOf(step)
+            SOUND -> if (soundChosen) 1 else 0
             SHARED_SCREEN -> if (straight) 1 else 0
             else -> 0
         }
@@ -164,6 +187,9 @@ internal class SettingsOracle {
 
     private fun choose(name: String) {
         when (name) {
+            AUTOMATIC -> soundChosen = false
+            CHOOSE_SOUND -> soundChosen = true
+            in SOUND_FORMATS -> Unit
             ASK -> straight = false
             STRAIGHT -> straight = true
             TRY_AGAIN -> Unit
@@ -205,18 +231,21 @@ internal class SettingsOracle {
         // defaults.
         private var step = 10
         private var straight = false
+        private var soundChosen = false
     }
 }
 
 // From Settings' first section: Up going nowhere, the sections down and back, Signed-in devices failing and Try again
 // retried and Back out; Right into the skip step, 5, 30 and 10 seconds chosen, the ends going nowhere and Left out;
-// Shared screen, Go straight to this account chosen and Ask each time again; About, Credits' text and Back, every
+// Sound, Choose them myself chosen, every format reached and Automatic again; Shared screen, Go straight to this
+// account chosen and Ask each time again; About, Credits' text and Back, every
 // licence, the last one's text scrolled, FFmpeg's text, Left out of it; Left from the sections to the rail and Right
 // back; then Back a step at a time until Settings closes on the account button.
 internal fun settingsWalk(): List<Step> = buildList {
     addAll(
         taps(
             KEYCODE_DPAD_UP,
+            KEYCODE_DPAD_DOWN,
             KEYCODE_DPAD_DOWN,
             KEYCODE_DPAD_DOWN,
             KEYCODE_DPAD_DOWN,
@@ -231,11 +260,24 @@ internal fun settingsWalk(): List<Step> = buildList {
             KEYCODE_DPAD_LEFT,
             KEYCODE_DPAD_UP,
             KEYCODE_DPAD_UP,
+            KEYCODE_DPAD_UP,
         ),
     )
     addAll(taps(KEYCODE_DPAD_RIGHT))
     addAll(taps(KEYCODE_DPAD_UP, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER))
     addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_UP, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_LEFT))
+    addAll(
+        taps(
+            KEYCODE_DPAD_DOWN,
+            KEYCODE_DPAD_RIGHT,
+            KEYCODE_DPAD_DOWN,
+            KEYCODE_DPAD_CENTER,
+            *IntArray(6) { KEYCODE_DPAD_DOWN },
+            *IntArray(7) { KEYCODE_DPAD_UP },
+            KEYCODE_DPAD_CENTER,
+            KEYCODE_DPAD_LEFT,
+        ),
+    )
     addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER))
     add(Step.Burst(listOf(KEYCODE_DPAD_UP, KEYCODE_DPAD_CENTER)))
     addAll(taps(KEYCODE_BACK, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_DOWN))

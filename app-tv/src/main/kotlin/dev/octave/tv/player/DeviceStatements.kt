@@ -9,10 +9,13 @@ import dev.octave.contract.DeviceStatement
 import dev.octave.contract.DeviceStatementFile
 import dev.octave.contract.Track
 import dev.octave.contract.VideoCapability
+import dev.octave.player.DECODED_UNLESS_CHOSEN
 import dev.octave.player.DeviceCapabilities
 import dev.octave.player.DynamicRange
+import dev.octave.player.SoundFormat
 import dev.octave.player.VideoDecoder
 import dev.octave.player.deviceCapabilities
+import dev.octave.player.reportedSoundFormats
 
 // What this TV plays, as jellyscale's device statement says it: what its decoders, display and sound output report
 // when asked, in ffprobe's names, as the contract asks. Slow: call it off the main thread.
@@ -23,14 +26,21 @@ internal fun deviceStatement(context: Context): DeviceStatement =
 
 // What this TV does with sound, by ffprobe's codec names: the formats its sound output takes as a bitstream, for a
 // sound system to decode, and every format it plays itself, its own decoders and the player's bundled one together.
-internal data class TvSound(val passedThrough: Set<String>, val plays: Set<String>) {
+// `reported`: the formats the sound output says it takes as they are, by the design's names. `notSentAsIs`: the
+// formats Octave decodes instead of sending them as they are, whatever the output says.
+internal data class TvSound(
+    val passedThrough: Set<String>,
+    val plays: Set<String>,
+    val reported: Set<SoundFormat> = emptySet(),
+    val notSentAsIs: Set<SoundFormat> = DECODED_UNLESS_CHOSEN,
+) {
     // Whether the TV hands the track to its output as a bitstream.
-    fun passesThrough(track: Track): Boolean = track.codec in passedThrough && !isDtsHd(track.profile)
+    fun passesThrough(track: Track): Boolean = track.codec in passedThrough && !decodedHere(track)
 
-    // Whether the player decodes the track here whatever the output takes: it never passes DTS-HD, so nothing is
-    // claimed about what this TV lists. The output's own facts are not the reason, and the note says only what Octave
-    // does.
-    fun needsOctavesDecoder(track: Track): Boolean = isDtsHd(track.profile)
+    // Whether the player decodes the track here whatever the output takes, because DTS-HD is never sent as it is unless
+    // the viewer chooses it: nothing is claimed about what this TV lists. The output's own facts are not the reason, and
+    // the note says only what Octave does.
+    fun needsOctavesDecoder(track: Track): Boolean = soundFormatOf(track) == SoundFormat.DTS_HD_MA && decodedHere(track)
 
     // Whether Octave's own decoder plays a track the output doesn't take as it is, as it does the Dolby and DTS formats.
     // The TV's platform decoders play the rest, which need no note.
@@ -38,10 +48,21 @@ internal data class TvSound(val passedThrough: Set<String>, val plays: Set<Strin
 
     // Whether the TV plays the track at all, decoded here or passed through; otherwise the server converts it.
     fun plays(track: Track): Boolean = passesThrough(track) || track.codec in plays
+
+    private fun decodedHere(track: Track): Boolean = soundFormatOf(track) in notSentAsIs
 }
 
-// A DTS-HD track by ffprobe's profile name. The player never passes the DTS-HD sample type, its high-resolution
-// profiles included, whatever the output takes.
+// A track's sound format among those a viewer can send as it is, by ffprobe's codec and profile; none for any other. The
+// player never sends the DTS-HD sample type, its high-resolution profiles included, unless the viewer chooses.
+private fun soundFormatOf(track: Track): SoundFormat? = when (track.codec) {
+    "ac3" -> SoundFormat.DOLBY_DIGITAL
+    "eac3" -> SoundFormat.DOLBY_DIGITAL_PLUS
+    "truehd" -> SoundFormat.DOLBY_TRUEHD
+    "dts" -> if (isDtsHd(track.profile)) SoundFormat.DTS_HD_MA else SoundFormat.DTS
+    else -> null
+}
+
+// A DTS-HD track by ffprobe's profile name.
 private fun isDtsHd(profile: String?): Boolean = profile?.contains("DTS-HD", ignoreCase = true) == true
 
 // Reads the sound output and this device's decoders now. Slow: call it off the main thread.
@@ -52,6 +73,7 @@ internal fun readTvSound(context: Context): TvSound {
     return TvSound(
         passedThrough = device.passthrough.mapNotNull(AUDIO_CODECS::get).toSet(),
         plays = (device.audioDecoders + device.passthrough + BUNDLED_AUDIO).mapNotNull(AUDIO_CODECS::get).toSet(),
+        reported = reportedSoundFormats(device.passthrough),
     )
 }
 

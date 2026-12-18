@@ -46,8 +46,7 @@ internal fun AndroidComposeTestRule<*, MainActivity>.openSettingsFromHome() {
 
 internal fun AndroidComposeTestRule<*, MainActivity>.openSignedInDevices() {
     openSettingsFromHome()
-    press(KEYCODE_DPAD_DOWN)
-    press(KEYCODE_DPAD_DOWN)
+    repeat(3) { press(KEYCODE_DPAD_DOWN) }
 }
 
 internal fun AndroidComposeTestRule<*, MainActivity>.waitForSectionValue(value: String, timeout: Long = TIMEOUT) {

@@ -205,6 +205,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         facts.reset()
         frameRate.clear()
         frameRate.forced = media.matchFrameRate
+        renderers.sink?.refused = media.notSentAsIs.flatMapTo(mutableSetOf()) { it.mimeTypes }
         filmFps = null
         reopeningSound = false
         endSwitch()

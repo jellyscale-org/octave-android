@@ -1,0 +1,195 @@
+package dev.octave.tv
+
+import android.provider.Settings
+import android.view.KeyEvent.KEYCODE_BACK
+import android.view.KeyEvent.KEYCODE_DPAD_CENTER
+import android.view.KeyEvent.KEYCODE_DPAD_DOWN
+import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+import android.view.KeyEvent.KEYCODE_DPAD_UP
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.test.core.app.ApplicationProvider
+import dev.octave.player.DECODED_UNLESS_CHOSEN
+import dev.octave.player.SoundFormat
+import dev.octave.tv.player.Players
+import dev.octave.tv.player.ServerPlaying
+import dev.octave.tv.player.TvSound
+import dev.octave.tv.settings.KeptSettings
+import kotlinx.coroutines.Dispatchers
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+private const val OFF_IN_TV = "Off in this TV’s sound settings"
+private const val TURNED_OFF = "Turned off by you: decoded on this TV"
+private const val SEND_AS_IT_IS = "Send as it is"
+
+// A TV whose sound output takes Dolby Digital and Dolby TrueHD as they are, and no other format.
+private val REPORTING = TvSound(
+    passedThrough = setOf("ac3", "truehd"),
+    plays = emptySet(),
+    reported = setOf(SoundFormat.DOLBY_DIGITAL, SoundFormat.DOLBY_TRUEHD),
+)
+
+// Settings' Sound section: Automatic follows the TV, and Choose them myself lists each format as a switch where the TV
+// reports it, or a way into the TV's own sound settings where it doesn't. What is chosen is kept, and tells the film.
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = TV_1080P)
+class SoundSettingsTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<MainActivity>()
+
+    private val app get() = ApplicationProvider.getApplicationContext<android.app.Application>()
+    private val players = mutableListOf<FakePlayer>()
+    private val madeBefore = Players.make
+    private val linkedBefore = Players.linkContext
+    private val soundBefore = ServerPlaying.tvSound
+    private val storedBefore = KeptSettings.storeContext
+
+    // Choices are kept in step with the screen. Set here, before the rule opens Octave and its settings.
+    init {
+        KeptSettings.storeContext = Dispatchers.Main
+    }
+
+    @Before
+    fun open() {
+        Players.make = { _, _ -> FakePlayer().also { players += it } }
+        Players.linkContext = Dispatchers.Main
+        ServerPlaying.tvSound = { REPORTING }
+        compose.openWithRemote(compose.activityRule.scenario)
+        compose.setTheEvening()
+    }
+
+    @After
+    fun restore() {
+        Players.make = madeBefore
+        Players.linkContext = linkedBefore
+        ServerPlaying.tvSound = soundBefore
+        KeptSettings.storeContext = storedBefore
+        restoreTheClock()
+    }
+
+    // Automatic is in use until changed, follows the TV, and shows nothing below the two choices.
+    @Test
+    fun automaticFollowsTheTvAndShowsNothingBelowTheTwoChoices() {
+        openSound()
+        assertEquals("Sound, Automatic", compose.focusedName())
+        compose.press(KEYCODE_DPAD_RIGHT)
+
+        assertEquals("Automatic, Follows this TV’s sound settings", compose.focusedName())
+        compose.onNode(isFocused()).assertIsSelected()
+        compose.onNode(hasContentDescription("Choose them myself")).assertIsNotSelected()
+        assertFalse(compose.hasWords(SEND_AS_IT_IS))
+    }
+
+    // Choose them myself lists the five formats in order: a switch, on, where the TV reports the format, and a row into
+    // the TV's sound settings where it doesn't.
+    @Test
+    fun chooseThemMyselfListsEachFormatFromWhatTheTvReports() {
+        chooseThemMyself()
+
+        compose.onNode(hasContentDescription("Sound, Chosen by you")).assertExists()
+        val rows = (1..5).map {
+            compose.press(KEYCODE_DPAD_DOWN)
+            compose.focusedName()
+        }
+        assertEquals(
+            listOf(
+                "Dolby Digital, On",
+                "Dolby Digital Plus, with Atmos, $OFF_IN_TV",
+                "Dolby TrueHD, with Atmos, On",
+                "DTS, $OFF_IN_TV",
+                "DTS-HD MA, $OFF_IN_TV",
+            ),
+            rows,
+        )
+    }
+
+    // A switch turned off says so beneath its name and is kept. Back to Automatic shows nothing below again; the
+    // switches come back when Choose them myself does.
+    @Test
+    fun aSwitchTurnedOffIsKeptWhileAutomaticFollowsTheTv() {
+        chooseThemMyself()
+        repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
+        assertEquals("Dolby TrueHD, with Atmos, On", compose.focusedName())
+        compose.press(KEYCODE_DPAD_CENTER)
+        assertEquals("Dolby TrueHD, with Atmos, Off, $TURNED_OFF", compose.focusedName())
+        compose.waitUntil(TIMEOUT) { keptFile().contains(SoundFormat.DOLBY_TRUEHD.name) }
+
+        repeat(4) { compose.press(KEYCODE_DPAD_UP) }
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.onNode(hasContentDescription("Sound, Automatic")).assertExists()
+        assertFalse(compose.hasWords(SEND_AS_IT_IS))
+
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { compose.hasWords(SEND_AS_IT_IS) }
+        repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
+        assertEquals("Dolby TrueHD, with Atmos, Off, $TURNED_OFF", compose.focusedName())
+    }
+
+    // Under Automatic the film decodes only what Octave always decoded.
+    @Test
+    fun underAutomaticTheFilmDecodesWhatItAlwaysDid() {
+        playTheFilm()
+        assertEquals(DECODED_UNLESS_CHOSEN, players.last().media?.notSentAsIs)
+    }
+
+    // The film decodes the format the viewer turned off, and only that one.
+    @Test
+    fun theFilmDecodesTheFormatTheViewerTurnedOff() {
+        chooseThemMyself()
+        repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
+        compose.press(KEYCODE_DPAD_CENTER)
+        repeat(2) { compose.press(KEYCODE_BACK) }
+        compose.press(KEYCODE_DPAD_RIGHT)
+        playTheFilm()
+
+        assertEquals(setOf(SoundFormat.DOLBY_TRUEHD), players.last().media?.notSentAsIs)
+    }
+
+    // A format the TV doesn't report has no switch: Select opens the TV's sound settings.
+    @Test
+    fun aFormatTheTvDoesNotReportOpensTheTvSoundSettings() {
+        chooseThemMyself()
+        repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
+        assertEquals("Dolby Digital Plus, with Atmos, $OFF_IN_TV", compose.focusedName())
+        compose.press(KEYCODE_DPAD_CENTER)
+
+        assertEquals(Settings.ACTION_SOUND_SETTINGS, shadowOf(compose.activity).nextStartedActivity.action)
+    }
+
+    private fun keptFile(): String =
+        app.filesDir.resolve("datastore/playback.preferences_pb").takeIf { it.exists() }?.readText(Charsets.ISO_8859_1).orEmpty()
+
+    private fun openSound() {
+        compose.openSettings()
+        compose.press(KEYCODE_DPAD_DOWN)
+    }
+
+    // On Choose them myself, once the TV's formats are listed.
+    private fun chooseThemMyself() {
+        openSound()
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { compose.hasWords(SEND_AS_IT_IS) }
+    }
+
+    private fun playTheFilm() {
+        compose.openNineWintersNorth()
+        compose.press(KEYCODE_DPAD_CENTER)
+    }
+}

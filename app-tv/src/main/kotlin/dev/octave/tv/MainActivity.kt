@@ -59,6 +59,7 @@ import dev.octave.tv.player.PlayAsk
 import dev.octave.tv.player.PlayRequest
 import dev.octave.tv.player.PlayerControls
 import dev.octave.tv.player.PlayerScreen
+import dev.octave.tv.player.ServerPlaying
 import dev.octave.tv.player.Unplayable
 import dev.octave.tv.player.playRequestSaver
 import dev.octave.tv.player.request
@@ -67,6 +68,7 @@ import dev.octave.tv.settings.KeptChoices
 import dev.octave.tv.settings.KeptSettings
 import dev.octave.tv.settings.SettingsPage
 import dev.octave.tv.settings.SettingsState
+import dev.octave.tv.settings.openTvSoundSettings
 import dev.octave.tv.settings.openingWithKeptChoices
 import dev.octave.tv.title.LoadingPage
 import dev.octave.tv.title.MessagePage
@@ -211,6 +213,7 @@ internal fun AppShell(
                 viewer = viewer,
                 unknownLanguage = unknownLanguage,
                 matchFrameRate = { latestChoices().matchFrameRate },
+                soundNotSent = { latestChoices().soundNotSent },
             ) { latestChoices().skipMs }
         }
     }
@@ -322,6 +325,8 @@ internal fun AppShell(
             scope,
             latestChoices,
             shown,
+            readReported = { ServerPlaying.tvSound(context).reported },
+            openTvSoundSettings = { openTvSoundSettings(context) },
             holdPresses = gate::close,
             onLeft = { rail.focus(null) },
             onSignInEnded = { signInEnded?.invoke() },

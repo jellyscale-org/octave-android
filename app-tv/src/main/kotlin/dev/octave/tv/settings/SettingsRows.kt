@@ -127,18 +127,23 @@ internal fun SectionRow(state: SettingsState, section: Section, name: String, va
     }
 }
 
-// One of several choices: the one in use in SemiBold with a check at the right.
+// One of several choices: the one in use in SemiBold with a check at the right, and where it has one, what it does
+// beneath.
 @Composable
-internal fun ChoiceRow(state: SettingsState, choice: Choice, name: String, chosen: Boolean) {
+internal fun ChoiceRow(state: SettingsState, choice: Choice, name: String, chosen: Boolean, under: String? = null) {
     var focused by remember { mutableStateOf(false) }
+    val spoken = listOfNotNull(name, under).joinToString(", ")
     Row(
         Modifier
-            .settingsRow(state, choice.key, name, Role.RadioButton, chosen, CORNER, { focused = it }, focused)
+            .settingsRow(state, choice.key, spoken, Role.RadioButton, chosen, CORNER, { focused = it }, focused)
             .heightIn(min = CHOICE_MIN)
-            .padding(horizontal = ROW_PADDING_X),
+            .padding(horizontal = ROW_PADDING_X, vertical = if (under == null) 0.dp else SECTION_PADDING_Y),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        OctaveText(name, if (chosen) CHOSEN else OctaveType.body, Modifier.weight(1f), OctaveColors.textPrimary)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(WORDS_GAP)) {
+            OctaveText(name, if (chosen) CHOSEN else OctaveType.body, color = OctaveColors.textPrimary)
+            under?.let { OctaveText(it, OctaveType.meta, color = OctaveColors.textSecondary) }
+        }
         if (!chosen) return@Row
         Icon(SharedR.drawable.ic_check, scaled(ICON), OctaveColors.textPrimary, Modifier.padding(start = TRAILING_GAP))
     }
@@ -189,27 +194,30 @@ internal fun OpensRow(state: SettingsState, key: String, name: String, under: St
     }
 }
 
-// A switch row: the name over what it does at the left, the switch at the right. It says On or Off after its name.
+// A switch row: the name over what it does at the left, if it says anything, the switch at the right. It says On or Off
+// after its name.
 @Composable
 internal fun SwitchRow(
     state: SettingsState,
     choice: Choice,
     name: String,
-    help: String,
+    help: String?,
     on: Boolean,
     modifier: Modifier = Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
     val word = sharedWords(if (on) SharedR.string.state_on else SharedR.string.state_off)
+    val spoken = listOfNotNull(name, word, help).joinToString(", ")
     Row(
         modifier
-            .settingsRow(state, choice.key, "$name, $word, $help", Role.Switch, null, CORNER, { focused = it }, focused)
+            .settingsRow(state, choice.key, spoken, Role.Switch, null, CORNER, { focused = it }, focused)
+            .heightIn(min = CHOICE_MIN)
             .padding(horizontal = ROW_PADDING_X, vertical = SWITCH_PADDING_Y),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(WORDS_GAP)) {
             OctaveText(name, OctaveType.body, color = OctaveColors.textPrimary)
-            OctaveText(help, OctaveType.meta, color = OctaveColors.textSecondary)
+            help?.let { OctaveText(it, OctaveType.meta, color = OctaveColors.textSecondary) }
         }
         Switch(on, Modifier.padding(start = TRAILING_GAP))
     }

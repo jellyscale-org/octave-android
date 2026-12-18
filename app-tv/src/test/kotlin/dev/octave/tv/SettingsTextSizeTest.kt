@@ -51,6 +51,20 @@ class SettingsTextSizeTest(private val textScale: Float) {
         compose.press(KEYCODE_BACK)
 
         compose.press(KEYCODE_DPAD_DOWN)
+        assertFocusedWhole("Sound")
+        compose.press(KEYCODE_DPAD_RIGHT)
+        assertFocusedWhole("Automatic")
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertFocusedWhole("Choose them myself")
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { compose.hasWords("Send as it is") }
+        listOf("Dolby Digital", "Dolby Digital Plus", "Dolby TrueHD", "DTS", "DTS-HD MA").forEach { format ->
+            compose.press(KEYCODE_DPAD_DOWN)
+            assertFocusedWhole(format)
+        }
+        compose.press(KEYCODE_BACK)
+
+        compose.press(KEYCODE_DPAD_DOWN)
         assertFocusedWhole("About")
         compose.press(KEYCODE_DPAD_RIGHT)
         assertFocusedWhole("Licenses")

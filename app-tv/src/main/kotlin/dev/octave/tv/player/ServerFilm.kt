@@ -407,7 +407,13 @@ internal fun serverFeed(
 ): FilmFeed {
     val context = LocalContext.current.applicationContext
     val feed = remember(request) {
-        ServerFeed(request, source, controls, { ServerPlaying.device(context) }, { ServerPlaying.tvSound(context) })
+        ServerFeed(
+            request,
+            source,
+            controls,
+            { ServerPlaying.device(context) },
+            { ServerPlaying.tvSound(context).copy(notSentAsIs = controls.soundNotSent()) },
+        )
     }
     val signInEnded by rememberUpdatedState(onSignInEnded)
     DisposableEffect(feed) {

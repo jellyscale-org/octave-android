@@ -8,10 +8,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.key.Key
+import dev.octave.player.SoundFormat
 import dev.octave.session.SignedInServer
 import dev.octave.tv.Account
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val KEY_TEXT = "text"
 
@@ -19,12 +21,15 @@ private val SELECT = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
 
 // Where focus is on the Settings page, and how the remote moves it. `account` holds the sign-ins Shared screen can open
 // straight to, where the build signs in; without one there is no Shared screen or Signed-in devices. `holdPresses`
-// makes presses wait for a new pane's focus; `onLeft` takes focus to the rail.
+// makes presses wait for a new pane's focus; `onLeft` takes focus to the rail. `readReported` answers which sound formats
+// this TV's sound output takes as they are, off the main thread; `openTvSoundSettings` opens the TV's own sound settings.
 internal class SettingsState(
     private val store: KeptSettings,
     private val scope: CoroutineScope,
     private val choices: () -> KeptChoices,
     private val account: Account?,
+    private val readReported: () -> Set<SoundFormat>,
+    private val openTvSoundSettings: () -> Unit,
     private val holdPresses: () -> Unit,
     private val onLeft: () -> Unit,
     onSignInEnded: () -> Unit = {},
@@ -50,6 +55,10 @@ internal class SettingsState(
 
     // Counts the panes opened, the first included: each one's row takes focus once drawn, and presses wait until then.
     var panesOpened by mutableIntStateOf(1)
+        private set
+
+    // The sound formats this TV's sound output takes as they are, as last read; none until the first read.
+    var reported by mutableStateOf<Set<SoundFormat>?>(null)
         private set
 
     // A choice that couldn't be kept, until the next one is.
@@ -80,8 +89,15 @@ internal class SettingsState(
 
     internal val activeAccount: SignedInServer? get() = account?.inUse
 
+    // Reads again each time Octave comes back to the front, as a format may be turned on in the TV's own settings. Same
+    // place as the kept settings: off the main thread.
+    suspend fun readReport() {
+        reported = withContext(KeptSettings.storeContext) { readReported() }
+    }
+
     fun choicesOf(section: Section): List<Choice> = when (section) {
         Section.Playback -> playbackChoices
+        Section.Sound -> soundChoices()
         Section.SharedScreen -> listOfNotNull(
             Choice.AskEachTime,
             Choice.GoStraight,
@@ -190,8 +206,16 @@ internal class SettingsState(
         focusHere()
     }
 
+    // Under Choose them myself, the formats, once this TV's report is read; under Automatic, nothing below the two.
+    private fun soundChoices(): List<Choice> {
+        val modes = listOf(Choice.SoundAutomatic, Choice.SoundChosen)
+        if (!choices().soundChosen || reported == null) return modes
+        return modes + SoundFormat.entries.map(Choice::Sound)
+    }
+
     private fun choiceInUse(): Choice? = when (section) {
         Section.Playback -> Choice.Step(choices().skipStep)
+        Section.Sound -> if (choices().soundChosen) Choice.SoundChosen else Choice.SoundAutomatic
         Section.SharedScreen -> sharedScreenInUse()
         Section.SignedInDevices -> null
         Section.About -> null
@@ -208,6 +232,9 @@ internal class SettingsState(
         when (choice) {
             is Choice.Step -> save { chooseSkipStep(choice.seconds) }
             Choice.MatchFrameRate -> save { toggleMatchFrameRate() }
+            Choice.SoundAutomatic -> save { chooseSound(false) }
+            Choice.SoundChosen -> save { chooseSound(true) }
+            is Choice.Sound -> chooseFormat(choice.format)
             Choice.AskEachTime -> save { openStraightTo(null) }
             Choice.GoStraight -> {
                 val signedIn = account?.inUse ?: return
@@ -222,6 +249,12 @@ internal class SettingsState(
             is Choice.Device -> openConfirm(choice.id)
             Choice.DevicesRetry -> retryDevices()
         }
+    }
+
+    // A format this TV reports is switched on or off; one it doesn't opens the TV's own sound settings.
+    private fun chooseFormat(format: SoundFormat) {
+        if (format !in reported.orEmpty()) return openTvSoundSettings()
+        save { toggleSoundFormat(format) }
     }
 
     // Back to the section's choices, on the row that opened the pane.
