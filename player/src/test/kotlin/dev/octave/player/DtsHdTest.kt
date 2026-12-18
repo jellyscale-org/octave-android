@@ -61,7 +61,7 @@ class DtsHdTest {
     }
 
     private fun sinkOf(output: AudioSink, notSentAsIs: Set<SoundFormat>, onlyReported: Boolean) =
-        SurroundSink(output, { reportedSoundFormats(context) }) {}.also {
+        SurroundSink(output, { reportedSound(context) }) {}.also {
             it.notSentAsIs = notSentAsIs
             it.onlyReported = onlyReported
         }
@@ -109,6 +109,7 @@ class DtsHdTest {
         assertEquals("Media3's fallback", AudioSink.SINK_FORMAT_SUPPORTED_DIRECTLY, output.getFormatSupport(sound(MimeTypes.AUDIO_DTS_HD)))
         assertFalse(sink.passes(MimeTypes.AUDIO_DTS_HD))
         assertFalse(sink.passes(MimeTypes.AUDIO_DTS_EXPRESS))
+        assertFalse("DTS:X would be sent as its core", sink.passes(MimeTypes.AUDIO_DTS_UHD_P2))
         assertTrue(sink.passes(MimeTypes.AUDIO_DTS))
         assertTrue(sink.passes(MimeTypes.AUDIO_AC3))
         output.release()
@@ -121,6 +122,19 @@ class DtsHdTest {
 
         assertTrue(sink.passes(MimeTypes.AUDIO_DTS_HD))
         assertTrue(sink.passes(MimeTypes.AUDIO_DTS))
+        assertFalse("DTS:X is not reported, though its core is", sink.passes(MimeTypes.AUDIO_DTS_UHD_P2))
+        output.release()
+    }
+
+    // DTS:X has no switch: it is sent as it is only where the sound system reports it and DTS is left on.
+    @Test
+    fun passesDtsXOnlyWhereTheSoundSystemReportsItAndTheViewerLeavesDtsOn() {
+        ShadowAudioTrack.addAllowedNonPcmEncoding(AudioFormat.ENCODING_DTS_UHD_P2)
+        soundSystemTakes(AudioFormat.ENCODING_DTS, AudioFormat.ENCODING_DTS_HD, AudioFormat.ENCODING_DTS_UHD_P2)
+        val output = DefaultAudioSink.Builder(context).build()
+
+        assertTrue(sinkOf(output, notSentAsIs = emptySet(), onlyReported = true).passes(MimeTypes.AUDIO_DTS_UHD_P2))
+        assertFalse(sinkOf(output, setOf(SoundFormat.DTS), onlyReported = true).passes(MimeTypes.AUDIO_DTS_UHD_P2))
         output.release()
     }
 

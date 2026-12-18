@@ -29,7 +29,7 @@ import java.util.concurrent.ConcurrentHashMap
 @OptIn(UnstableApi::class)
 internal class SurroundSink(
     sink: AudioSink,
-    private val reported: () -> Set<SoundFormat>,
+    private val reported: () -> ReportedSound,
     private val onOutputChanged: () -> Unit,
 ) : ForwardingAudioSink(sink) {
     @Volatile
@@ -174,6 +174,6 @@ internal class SurroundRenderers(
 
     override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioOutputPlaybackParams: Boolean): AudioSink? {
         val built = super.buildAudioSink(context, enableFloatOutput, enableAudioOutputPlaybackParams) ?: return null
-        return SurroundSink(built, { reportedSoundFormats(context) }, onOutputChanged).also { sink = it }
+        return SurroundSink(built, { reportedSound(context) }, onOutputChanged).also { sink = it }
     }
 }

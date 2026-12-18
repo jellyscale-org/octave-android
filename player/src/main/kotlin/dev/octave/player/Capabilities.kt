@@ -89,8 +89,11 @@ private fun videoDecoder(format: String, decoder: MediaCodecInfo): VideoDecoder 
 }
 
 // Media3's own reading of the output, for film sound on the route in use.
-/** The formats among [SoundFormat] this device's sound output takes as they are, as it says now. */
-internal fun reportedSoundFormats(context: Context): Set<SoundFormat> = reportedSoundFormats(passthroughFormats(context))
+/** What this device's sound output takes as it is, as it says now. */
+internal fun reportedSound(context: Context): ReportedSound {
+    val passthrough = passthroughFormats(context)
+    return ReportedSound(reportedSoundFormats(passthrough), MimeTypes.AUDIO_DTS_UHD_P2 in passthrough)
+}
 
 private fun passthroughFormats(context: Context): List<String> {
     val movie = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build()
