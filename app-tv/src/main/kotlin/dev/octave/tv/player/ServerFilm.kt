@@ -287,6 +287,16 @@ internal class ServerFeed(
         return LoadedText(subtitle.trackId, SubtitleText(text, subtitle.shiftMs))
     }
 
+    // The film isn't given up on while only the subtitle's text is awaited: its load has a bound of its own.
+    private suspend fun awaitingSubtitle(load: suspend () -> LoadedText?): LoadedText? {
+        controls.subtitleLoads += 1
+        try {
+            return load()
+        } finally {
+            controls.subtitleLoads -= 1
+        }
+    }
+
     // Nothing shows now, so the check is on Off, and the pick's row says why: the server didn't play it, or its text
     // didn't load. Choosing it again asks again.
     private fun nothingShows(refused: String? = null, notLoaded: String? = null) {
@@ -320,7 +330,7 @@ internal class ServerFeed(
         val ready = readyText?.takeIf { it.first == started.link.url }?.second
         readyText = null
         // A playback that shows no subtitle, as one the viewer turned off while it loaded, takes no text.
-        val text = (ready ?: loadText(started)).takeIf { started.subtitle is PickedSubtitle.Text }
+        val text = (ready ?: awaitingSubtitle { loadText(started) }).takeIf { started.subtitle is PickedSubtitle.Text }
         if (halted) return
         subtitlesPlaying(started, text)
         // "Resumed at" only as the film first starts.

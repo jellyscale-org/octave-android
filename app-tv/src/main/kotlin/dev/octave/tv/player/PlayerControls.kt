@@ -181,6 +181,10 @@ internal class PlayerControls(
     // From the server, a player that stops with an error is the server's to judge: it may start the film afresh.
     var serverJudges = false
 
+    // How many first-playback subtitles are loading before the player opens (a cancelled load finishes after the next
+    // begins). A load has its own bound, so the film's wait isn't counted meanwhile.
+    var subtitleLoads = 0
+
     // Hears the viewer pause, play or move the film, as soon as the player is asked, with whether it is now paused. The
     // player's state says so only once it has acted, a moment later.
     var onMoved: (paused: Boolean) -> Unit = {}
