@@ -86,6 +86,9 @@ internal class PlaybackJellyscale : Dispatcher() {
     // Whether identity answers, as it does when the server takes either pick.
     @Volatile var servesIdentity = false
 
+    // Identity's whole answer as the test sets it, before anything else answers it; null leaves it to the rest.
+    @Volatile var identityAnswer: (() -> MockResponse)? = null
+
     // The release identity names.
     @Volatile var release = "1.0.0"
 
@@ -142,6 +145,7 @@ internal class PlaybackJellyscale : Dispatcher() {
         requests.add(asked)
         val isTitle = asked.method == "GET" && path.startsWith("/api/v1/titles/")
         titleAnswer?.takeIf { isTitle }?.invoke(path)?.let { return it }
+        identityAnswer?.takeIf { asked.method == "GET" && path == "/api" }?.let { return it() }
         return when {
             asked.method == "GET" && path == "/api" && (takesAudioPick || takesSubtitlePick || servesIdentity) -> answer(200, identity())
             asked.method == "GET" && path == "/api/v1/devices" -> deviceListAnswer?.invoke(asked) ?: answer(200, DEFAULT_DEVICES)

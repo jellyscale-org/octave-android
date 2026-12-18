@@ -101,6 +101,7 @@ internal fun BoxScope.TracksOverlay(controls: PlayerControls) {
     val open = controls.tracksOpen
     LaunchedEffect(open) { controls.player?.setSubtitlesCovered(subtitlesCovered(open)) }
     LaunchedEffect(controls.rowsReplaced) { if (controls.rowsReplaced > 0) controls.focusReplacedRow() }
+    LaunchedEffect(controls.audioUnmatched) { controls.audioMatchChanged() }
     Column(
         Modifier
             .align(Alignment.BottomCenter)

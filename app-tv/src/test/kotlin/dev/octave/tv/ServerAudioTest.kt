@@ -8,13 +8,24 @@ import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import dev.octave.contract.DeviceStatement
 import dev.octave.playback.Clock
+import dev.octave.tv.QuietCoastSound.ATMOS_TITLE
+import dev.octave.tv.QuietCoastSound.DESCRIBED
+import dev.octave.tv.QuietCoastSound.ENGLISH
+import dev.octave.tv.QuietCoastSound.ENGLISH_ROW
+import dev.octave.tv.QuietCoastSound.FILE
+import dev.octave.tv.QuietCoastSound.FRENCH
+import dev.octave.tv.QuietCoastSound.FRENCH_ROW
+import dev.octave.tv.QuietCoastSound.LEFT_ONE_OUT
+import dev.octave.tv.QuietCoastSound.SOUNDS
+import dev.octave.tv.QuietCoastSound.TITLE
+import dev.octave.tv.QuietCoastSound.inStream
+import dev.octave.tv.QuietCoastSound.unavailable
 import dev.octave.tv.player.Players
 import dev.octave.tv.player.ServerPlaying
 import dev.octave.tv.player.TvSound
@@ -34,58 +45,18 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-private const val FILM_ID = "5eb97db7-0e14-4f7e-a883-38f7173f875f"
-private const val ENGLISH = "sound.0"
-private const val FRENCH = "sound.1"
-private const val DESCRIBED = "sound.2"
-
-private const val ENGLISH_ROW = "English 7.1, Dolby TrueHD, original"
-private const val FRENCH_ROW = "French 5.1, DTS"
 private const val UNAVAILABLE = "Not available right now"
-private const val AUDIO_NOT_LOADED = "Couldn’t load the audio tracks."
-private const val TRY_AGAIN_AUDIO = "Try again: load the audio tracks"
-private const val NEITHER_LOADED = "Couldn’t load subtitles and audio."
-private const val TRY_AGAIN_BOTH = "Try again: load subtitles and audio"
 
 private const val TRACK_UNAVAILABLE = """{"action":"choose-another","reason":"track-unavailable","service":"jellyscale"}"""
 
-// The Quiet Coast with three sound tracks: English 7.1 TrueHD (the default), French 5.1 DTS and English audio
-// description in AAC stereo.
-private val TITLE = """{"id":"$FILM_ID","kind":"film","label":null,"name":"The Quiet Coast","poster":null,"ready":true,""" +
-    """"versions":[{"chapters":null,"id":"7d2a4f10-5c3e-4b9a-8f61-0e2d3c4b5a69","lengthMs":5712000,""" +
-    """"picture":{"codec":"hevc","hdr":"sdr","height":1080,"width":1920},"state":"ready","tracks":[""" +
-    listOf(sound(ENGLISH, "eng", 8, "truehd", default = true), sound(FRENCH, "fre", 6, "dts"), described()).joinToString(",") +
-    """]}],"widePicture":null,"year":1961}"""
-
-private fun sound(id: String, language: String, channels: Int, codec: String, default: Boolean = false) =
-    """{"audioDescription":false,"beside":false,"channels":$channels,"codec":"$codec","commentary":false,""" +
-        """"default":$default,"forced":false,"hearingImpaired":false,"id":"$id","image":false,"kind":"audio",""" +
-        """"language":"$language","text":false,"title":null}"""
-
-private fun described() = sound(DESCRIBED, "eng", 2, "aac").replace(""""audioDescription":false""", """"audioDescription":true""")
-
-private fun inFile(id: String, order: Int) = """{"delivery":"in-file","fileOrder":$order,"reason":null,"trackId":"$id"}"""
-
-private fun inStream(id: String) = """{"delivery":"in-stream","fileOrder":null,"reason":null,"trackId":"$id"}"""
-
-private fun unavailable(id: String, reason: String, fileOrder: Int? = null) =
-    """{"delivery":"unavailable","fileOrder":$fileOrder,"reason":"$reason","trackId":"$id"}"""
-
-// The file as the TV takes it: the default track and French in the file, which the player plays itself; the audio
-// description in a sound the TV can't play.
-private val FILE =
-    PlayedSound("file", "[${inFile(ENGLISH, 0)},${inFile(FRENCH, 1)},${unavailable(DESCRIBED, "player-cannot-play", 2)}]")
-
-// The file's three sound tracks as the Player library lists them, each with its number in the file; it can't play the
-// audio description.
-private val SOUNDS = listOf(
-    audio("0", "en", selected = true, fileId = "1"),
-    audio("1", "fr", fileId = "2"),
-    audio("2", "en", fileId = "3", supported = false),
+// The file with English in its place in it, French in it with no place given, and the audio description the TV
+// can't play.
+private val FRENCH_WITH_NO_PLACE = PlayedSound(
+    "file",
+    """[{"delivery":"in-file","fileOrder":0,"reason":null,"trackId":"$ENGLISH"},""" +
+        """{"delivery":"in-file","fileOrder":null,"reason":null,"trackId":"$FRENCH"},""" +
+        "${unavailable(DESCRIBED, "player-cannot-play")}]",
 )
-
-// The player left the French track out, as Media3 does one it can't read, and plays the audio description.
-private val LEFT_ONE_OUT = listOf(audio("0", "en", fileId = "1"), audio("1", "en", selected = true, fileId = "3"))
 
 // The default track converted to Dolby Digital Plus 5.1 in a stream, the server's own choice.
 private val ENGLISH_CONVERTED = PlayedSound(
@@ -223,15 +194,18 @@ class ServerAudioTest {
         assertEquals("English, audio description, AAC", compose.focusedName())
     }
 
-    // The player left a sound track of the file out, as Media3 does one it can't read, and plays the last one: which
-    // of the server's tracks that is isn't known for sure, so none is checked, and a track in the file isn't switched
-    // to by a guess. Its row says it isn't available and can't be chosen, and the film plays on as it was.
+    // The server lists the French track in the file without its place there, so the player's own can't be matched to
+    // it: its row says it isn't available and can't be chosen, while the English track, matched, plays checked and
+    // choosable, and the film plays on as it was.
     @Test
-    fun aTrackThePlayerLeftOutLeavesNothingCheckedAndItsRowsSaySo() {
-        Players.make = { _, _ -> FakePlayer(audio = LEFT_ONE_OUT).also { players += it } }
+    fun aTrackInTheFileWithNoPlaceThereSaysItIsNotAvailable() {
+        jellyscale.sound = { FRENCH_WITH_NO_PLACE }
+        Players.make = { _, _ -> FakePlayer(audio = SOUNDS.take(1)).also { players += it } }
         playTheFilm()
         openAudio()
-        assertTrue(checkedAudio().isEmpty())
+        assertEquals(listOf(ENGLISH_ROW), checkedAudio())
+        assertEquals(ENGLISH_ROW, compose.focusedName())
+        assertFalse(focusedIsDisabled())
 
         compose.press(KEYCODE_DPAD_DOWN)
         assertEquals("$FRENCH_ROW $UNAVAILABLE", compose.focusedName())
@@ -259,6 +233,36 @@ class ServerAudioTest {
         assertEquals("$FRENCH_ROW $UNAVAILABLE", compose.focusedName())
     }
 
+    // The Play answer names a track other than the one the player's own selection matches: the answer wins.
+    @Test
+    fun theTrackTheAnswerNamesWinsOverThePlayersSelection() {
+        jellyscale.namesAudio = { FRENCH }
+        playTheFilm()
+        openAudio()
+
+        assertEquals(listOf(FRENCH_ROW), checkedAudio())
+        assertEquals(FRENCH_ROW, compose.focusedName())
+    }
+
+    // The named track plays though the player's tracks can't be matched: its row stays checked and choosable, with
+    // the note of what this TV does with it, while the other track in the file says it can't be switched to.
+    @Test
+    fun theNamedTrackKeepsItsOutcomeNoteWhereThePlayerCantBeMatched() {
+        jellyscale.title = ATMOS_TITLE
+        jellyscale.namesAudio = { ENGLISH }
+        ServerPlaying.tvSound = { TvSound(passedThrough = setOf("dts", "aac"), plays = setOf("truehd", "dts", "aac")) }
+        Players.make = { _, _ -> FakePlayer(audio = LEFT_ONE_OUT).also { players += it } }
+        playTheFilm()
+        openAudio()
+
+        val english = compose.focusedName()
+        assertTrue(english, english.startsWith("English 7.1") && english.endsWith("Plays without Atmos"))
+        assertEquals(listOf(english), checkedAudio())
+        assertFalse(focusedIsDisabled())
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertEquals("$FRENCH_ROW $UNAVAILABLE", compose.focusedName())
+    }
+
     // The Play answer names the track the server chose, which the player switches to in the file; once the viewer
     // switches to another there, the check follows the player, not the answer.
     @Test
@@ -278,56 +282,6 @@ class ServerAudioTest {
         assertEquals("0", player.audioChoices.last())
         assertEquals(listOf(ENGLISH_ROW), checkedAudio())
         assertEquals(1, jellyscale.plays.size)
-    }
-
-    // The title's tracks didn't load: the Audio column says so with Try again, never the player's own tracks, and the
-    // film plays on. Try again that fails keeps focus on it; one that loads shows the rows with focus on the track
-    // playing.
-    @Test
-    fun audioTracksThatDidntLoadOfferTryAgain() {
-        playTheFilm(beforePlay = { jellyscale.titleAnswer = { answer(500, "") } })
-        compose.press(KEYCODE_DPAD_DOWN)
-        compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitUntil(TIMEOUT) { shows(AUDIO_NOT_LOADED) }
-        compose.press(KEYCODE_DPAD_RIGHT)
-        assertEquals(TRY_AGAIN_AUDIO, compose.focusedName())
-        // No row under it: the player's own tracks aren't listed.
-        compose.press(KEYCODE_DPAD_DOWN)
-        assertEquals(TRY_AGAIN_AUDIO, compose.focusedName())
-
-        val asked = titleRequests()
-        compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitUntil(TIMEOUT) { titleRequests() > asked }
-        compose.waitForIdle()
-        assertEquals(TRY_AGAIN_AUDIO, compose.focusedName())
-        assertTrue(shows(AUDIO_NOT_LOADED))
-
-        jellyscale.titleAnswer = null
-        compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == ENGLISH_ROW }
-        assertEquals(listOf(ENGLISH_ROW), checkedAudio())
-        assertFalse(shows(AUDIO_NOT_LOADED))
-        assertEquals(1, players.size)
-        assertFalse(player.released)
-        assertTrue(player.state.playWhenReady)
-        assertEquals(1, jellyscale.plays.size)
-    }
-
-    // Subtitles and audio both didn't load from the same answer: one message for both, with one Try again, which takes
-    // focus as the panel opens; Back closes the panel on the bar's Subtitles and audio.
-    @Test
-    fun subtitlesAndAudioThatDidntLoadShareOneMessage() {
-        jellyscale.takesSubtitlePick = true
-        playTheFilm(beforePlay = { jellyscale.titleAnswer = { answer(500, "") } })
-        compose.press(KEYCODE_DPAD_DOWN)
-        compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitUntil(TIMEOUT) { shows(NEITHER_LOADED) }
-        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == TRY_AGAIN_BOTH }
-        assertFalse(shows(AUDIO_NOT_LOADED))
-
-        compose.press(KEYCODE_BACK)
-        assertEquals("Subtitles and audio", compose.focusedName())
-        assertTrue(player.state.playWhenReady)
     }
 
     // The server ended the playback and the film plays again: until the new playback comes, no track is known to play,
@@ -442,13 +396,8 @@ class ServerAudioTest {
         compose.press(KEYCODE_DPAD_RIGHT)
     }
 
-    private fun shows(words: String): Boolean =
-        compose.onAllNodes(hasText(words, substring = true)).fetchSemanticsNodes().isNotEmpty()
-
     private fun focusedIsDisabled(): Boolean =
         SemanticsProperties.Disabled in compose.onNode(isFocused()).fetchSemanticsNode().config
-
-    private fun titleRequests(): Int = jellyscale.requests.count { it.path == "/api/v1/titles/$FILM_ID" }
 
     // The rows of Audio checked as playing, by what a screen reader says of them.
     private fun checkedAudio(): List<String> = compose.onAllNodes(isSelected()).fetchSemanticsNodes()
