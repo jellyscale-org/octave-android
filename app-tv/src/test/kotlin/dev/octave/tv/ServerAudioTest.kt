@@ -49,15 +49,6 @@ private const val UNAVAILABLE = "Not available right now"
 
 private const val TRACK_UNAVAILABLE = """{"action":"choose-another","reason":"track-unavailable","service":"jellyscale"}"""
 
-// The file with English in its place in it, French in it with no place given, and the audio description the TV
-// can't play.
-private val FRENCH_WITH_NO_PLACE = PlayedSound(
-    "file",
-    """[{"delivery":"in-file","fileOrder":0,"reason":null,"trackId":"$ENGLISH"},""" +
-        """{"delivery":"in-file","fileOrder":null,"reason":null,"trackId":"$FRENCH"},""" +
-        "${unavailable(DESCRIBED, "player-cannot-play")}]",
-)
-
 // The default track converted to Dolby Digital Plus 5.1 in a stream, the server's own choice.
 private val ENGLISH_CONVERTED = PlayedSound(
     "hls",
@@ -194,31 +185,9 @@ class ServerAudioTest {
         assertEquals("English, audio description, AAC", compose.focusedName())
     }
 
-    // The server lists the French track in the file without its place there, so the player's own can't be matched to
-    // it: its row says it isn't available and can't be chosen, while the English track, matched, plays checked and
-    // choosable, and the film plays on as it was.
-    @Test
-    fun aTrackInTheFileWithNoPlaceThereSaysItIsNotAvailable() {
-        jellyscale.sound = { FRENCH_WITH_NO_PLACE }
-        Players.make = { _, _ -> FakePlayer(audio = SOUNDS.take(1)).also { players += it } }
-        playTheFilm()
-        openAudio()
-        assertEquals(listOf(ENGLISH_ROW), checkedAudio())
-        assertEquals(ENGLISH_ROW, compose.focusedName())
-        assertFalse(focusedIsDisabled())
-
-        compose.press(KEYCODE_DPAD_DOWN)
-        assertEquals("$FRENCH_ROW $UNAVAILABLE", compose.focusedName())
-        assertTrue(focusedIsDisabled())
-        compose.press(KEYCODE_DPAD_CENTER)
-        sent()
-        assertTrue(player.audioChoices.isEmpty())
-        assertEquals(1, jellyscale.plays.size)
-        assertFalse(player.released)
-    }
-
-    // A server that names the track its unpicked Play chose: that row is checked, even where the player left a track
-    // out and plays one Octave can't match; a track in the file the player can't be matched to still says so.
+    // A server that names the track its unpicked Play chose: that row is checked and choosable, even where the player
+    // left a track out and plays one Octave can't match. Another track in the file the player can't be matched to says
+    // it isn't available and can't be chosen, and the film plays on as it was.
     @Test
     fun theTrackThePlayAnswerNamesIsChecked() {
         jellyscale.namesAudio = { ENGLISH }
@@ -229,8 +198,15 @@ class ServerAudioTest {
         assertNull(jellyscale.plays.single().audioTrackId)
         assertEquals(listOf(ENGLISH_ROW), checkedAudio())
         assertEquals(ENGLISH_ROW, compose.focusedName())
+        assertFalse(focusedIsDisabled())
         compose.press(KEYCODE_DPAD_DOWN)
         assertEquals("$FRENCH_ROW $UNAVAILABLE", compose.focusedName())
+        assertTrue(focusedIsDisabled())
+        compose.press(KEYCODE_DPAD_CENTER)
+        sent()
+        assertTrue(player.audioChoices.isEmpty())
+        assertEquals(1, jellyscale.plays.size)
+        assertFalse(player.released)
     }
 
     // The Play answer names a track other than the one the player's own selection matches: the answer wins.
