@@ -239,7 +239,7 @@ class ShowPageTest {
     }
 
     // Up from any section under the episodes hands focus straight back to the episode: no frame is drawn with nothing
-    // focused.
+    // focused, and none with focus passing through whatever stands first on the page.
     @Test
     fun upFromASectionNeverLeavesThePageWithoutFocus() {
         compose.openSaltmarshRadio()
@@ -250,8 +250,7 @@ class ShowPageTest {
 
             val frames = compose.focusFrameByFrame(KEYCODE_DPAD_UP)
 
-            assertTrue("after $downs Down: $frames", frames.none { it == null })
-            assertEquals(FIRST_EPISODE, frames.last())
+            assertTrue("after $downs Down: $frames", frames.all { it == FIRST_EPISODE })
         }
     }
 
