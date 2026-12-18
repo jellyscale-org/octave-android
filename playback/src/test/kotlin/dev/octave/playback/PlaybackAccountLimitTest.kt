@@ -92,18 +92,114 @@ class PlaybackAccountLimitTest {
     @Test
     fun aSubtitleSwitchFromAPausedFilmPlaysTheChosenTrackPaused() = switchSubtitles(paused = true)
 
-    // The switch holds when the server ends the playback after it: the next Play asks for the same track.
+    // The switch holds when the server ends the playback after it: the next Play asks for the same tracks.
     @Test
-    fun theChosenTrackIsAskedForAgainAfterTheServerEndsThePlayback() {
+    fun theChosenTracksAreAskedForAgainAfterTheServerEndsThePlayback() {
         limitOfOne()
         server.reportAnswer = { FakeServer.refusal(reportsContract, "post", "410", "playback-ended") }
         val session = session()
         session.start()
+        session.chooseSubtitles(ENGLISH, PlayerPoint(20_000, paused = false))
         session.chooseAudio(FRENCH, PlayerPoint(30_000, paused = false))
-        clock.now += 1_000
+        clock.now += 10_000
         session.tick(PlayerPoint(31_000, paused = false))
 
+        // Start, two switches, each asked twice, and the restart after the report the server refused.
+        assertEquals(6, server.startRequests.size)
+        assertEquals(1, server.reportCalls.size)
         assertEquals(FRENCH, asked("audioTrackId").last())
+        assertEquals(ENGLISH, asked("subtitleTrackId").last())
+    }
+
+    // The playback couldn't be ended: it stays the one playing, nothing is asked again, and the pick says it isn't
+    // available. Leaving still ends it.
+    @Test
+    fun aPlaybackThatCouldNotBeEndedStaysTheOnePlaying() {
+        limitOfOne()
+        server.deleteAnswer = { ServerAnswer.NoAnswer }
+        val session = session()
+        session.start()
+        session.chooseAudio(FRENCH, PlayerPoint(30_000, paused = false))
+
+        assertEquals(PlaybackState.AudioRefused(FRENCH), states.last())
+        assertEquals(2, server.startRequests.size)
+        clock.now += 10_000
+        session.tick(PlayerPoint(40_000, paused = false))
+        assertEquals("/api/v1/playbacks/p1/reports", server.reportCalls.last().path)
+        session.stop(41_000)
+        assertEquals(listOf("p1", "p1"), server.ended)
+    }
+
+    @Test
+    fun aSubtitlePickWhoseOldPlaybackCouldNotBeEndedSaysSoAndKeepsTheFilm() {
+        limitOfOne()
+        server.deleteAnswer = { refusal(503, "unavailable", "retry") }
+        val session = session()
+        session.start()
+        session.chooseSubtitles(ENGLISH, PlayerPoint(30_000, paused = false))
+
+        assertEquals(PlaybackState.SubtitlesRefused(ENGLISH), states.last())
+        assertEquals(2, server.startRequests.size)
+    }
+
+    // The server says the TV is signed out: that is the answer, not a failed Play.
+    @Test
+    fun aSignedOutAnswerWhileEndingTheOldPlaybackFollowsTheSignInPath() {
+        limitOfOne()
+        server.deleteAnswer = { refusal(401, "not-signed-in", "sign-in") }
+        val session = session()
+        session.start()
+        session.chooseAudio(FRENCH, PlayerPoint(30_000, paused = false))
+
+        assertEquals(PlaybackState.Refused("not-signed-in", Action.SIGN_IN), states.last())
+        assertEquals(2, server.startRequests.size)
+    }
+
+    // The player gave up waiting while the first ask was out: nothing ends and nothing is asked again.
+    @Test
+    fun aSwitchOvertakenByTheWatchdogAsksNothingMore() {
+        limitOfOne()
+        val session = session()
+        session.start()
+        server.duringStart = { session.halt() }
+        session.chooseAudio(FRENCH, PlayerPoint(30_000, paused = false))
+
+        assertEquals(2, server.startRequests.size)
+        assertTrue(server.ended.isEmpty())
+    }
+
+    // The viewer left while the old playback was ending: the replacement is never asked for.
+    @Test
+    fun leavingWhileTheOldPlaybackEndsAsksNothingMore() {
+        limitOfOne()
+        val session = session()
+        session.start()
+        server.deleteAnswer = {
+            session.leave()
+            ServerAnswer.Answer(204, "")
+        }
+        session.chooseSubtitles(ENGLISH, PlayerPoint(30_000, paused = false))
+
+        assertEquals(2, server.startRequests.size)
+    }
+
+    // The track went away between the two asks: the film plays again with the server's own choice, and the pick says so.
+    @Test
+    fun aPickTheServerCantPlayOnTheSecondAskGivesWayToTheServersChoice() {
+        server.startAnswer = { count, request ->
+            when {
+                count == 1 -> refusal(409, "account-stream-limit", "retry")
+                request["audioTrackId"] != null -> refusal(422, "track-unavailable", "choose-another")
+                else -> FakeServer.started(count, request)
+            }
+        }
+        val session = session()
+        session.start()
+        session.chooseAudio(FRENCH, PlayerPoint(30_000, paused = false))
+
+        assertEquals(listOf(null, FRENCH, FRENCH, null), asked("audioTrackId"))
+        assertTrue(states.contains(PlaybackState.AudioRefused(FRENCH)))
+        assertTrue(states.last() is PlaybackState.Playing)
     }
 
     // Another device took the room meanwhile: the film has ended, and Try again asks for the chosen track.

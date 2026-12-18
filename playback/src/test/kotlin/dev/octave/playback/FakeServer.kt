@@ -57,6 +57,7 @@ class FakeServer(private val clock: FakeClock) : PlaybackCalls {
     var startAnswer: (count: Int, request: JsonObject) -> ServerAnswer = { count, request -> started(count, request) }
     var reportAnswer: (count: Int) -> ServerAnswer = { ServerAnswer.Answer(204, "") }
     var duringStart: () -> Unit = {}
+    var deleteAnswer: () -> ServerAnswer = { ServerAnswer.Answer(204, "") }
     private var starts = 0
     private var reports = 0
 
@@ -82,7 +83,7 @@ class FakeServer(private val clock: FakeClock) : PlaybackCalls {
 
     override fun delete(path: String): ServerAnswer {
         calls.add(Call("DELETE", path, null, clock.now))
-        return ServerAnswer.Answer(204, "")
+        return deleteAnswer()
     }
 
     companion object {
