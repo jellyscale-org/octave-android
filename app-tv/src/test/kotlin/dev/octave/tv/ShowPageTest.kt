@@ -254,6 +254,26 @@ class ShowPageTest {
         }
     }
 
+    // A season of tall still cards is left whole too: Up from any section brings the card back inside the safe area
+    // with its ring, once the page is drawn at rest again, and no frame before is drawn with focus anywhere else.
+    @Test
+    fun upFromASectionBringsAStillCardBackWhole() {
+        compose.openSaltmarshRadio()
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertEquals(SEASON_2_FIRST, compose.focusedName())
+        (1..4).forEach { downs ->
+            repeat(downs) { compose.press(KEYCODE_DPAD_DOWN) }
+
+            val frames = compose.focusFrameByFrame(KEYCODE_DPAD_UP)
+
+            assertTrue("after $downs Down: $frames", frames.all { it == SEASON_2_FIRST })
+            compose.assertFocusedInsideTheSafeArea("the first episode after $downs Down")
+            compose.assertRingAroundFocus()
+        }
+    }
+
     // The show's TMDB rating is a column of its Details strip, under the episodes; none of it is over them.
     @Test
     fun theShowsRatingIsInItsDetails() {
