@@ -1,6 +1,8 @@
 package dev.octave.tv
 
+import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
+import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -21,6 +23,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -47,6 +50,7 @@ class SubtitleHoldsTest {
     private val madeBefore = Players.make
     private val clockBefore = ServerPlaying.clock
     private val deviceBefore = ServerPlaying.device
+    private val subtitleWaitBefore = ServerPlaying.subtitleWaitMs
     private val viewer = SubtitleViewer(compose, players, now)
 
     @Before
@@ -66,6 +70,7 @@ class SubtitleHoldsTest {
         Players.make = madeBefore
         ServerPlaying.clock = clockBefore
         ServerPlaying.device = deviceBefore
+        ServerPlaying.subtitleWaitMs = subtitleWaitBefore
         app.server.close()
     }
 
@@ -233,6 +238,54 @@ class SubtitleHoldsTest {
         assertEquals(SubtitleChoice.Text, player.media?.subtitles)
     }
 
+    // The first Play of a viewing that carries a pick has no player yet while its text loads. The server ends that
+    // playback meanwhile: no player is made on the ended link, and the Play that replaces it starts once its own text
+    // is in.
+    @Test
+    fun aFirstPlayEndedWhileItsSubtitleLoadsNeverReachesThePlayer() {
+        pickEnglish()
+        val held = CountDownLatch(1)
+        jellyscale.subtitleTextWaitsFor = held
+        val ended = jellyscale.playbackId(3)
+        jellyscale.report = { sent -> if (ended in sent.path) answer(410, PLAYBACK_ENDED) else empty(204) }
+
+        compose.activityRule.scenario.recreate()
+        compose.waitUntil(TIMEOUT) { jellyscale.plays.size == 3 && jellyscale.subtitleTexts.size == 2 }
+        viewer.moveOn(10_000)
+        compose.waitUntil(TIMEOUT) { jellyscale.plays.size == 4 }
+        assertEquals(2, players.size)
+
+        held.countDown()
+        compose.waitUntil(TIMEOUT) { players.size == 3 && player.media != null }
+        compose.waitForIdle()
+        assertEquals(3, players.size)
+        assertTrue(player.media?.link.orEmpty().contains(jellyscale.folderPath(4)))
+        assertEquals(SubtitleChoice.Text, player.media?.subtitles)
+    }
+
+    // The first Play's text doesn't load: the film plays with subtitles off, and the row says so.
+    @Test
+    fun aFirstPlayWhoseSubtitleFailsPlaysWithSubtitlesOff() {
+        pickEnglish()
+        jellyscale.subtitleText = { refusal(500, "failed") }
+
+        rebuildAndOpenSubtitles()
+        assertOffWithTheNote()
+    }
+
+    // The first Play's text takes longer than the wait allows: the same.
+    @Test
+    fun aFirstPlayWhoseSubtitleTimesOutPlaysWithSubtitlesOff() {
+        pickEnglish()
+        val held = CountDownLatch(1)
+        jellyscale.subtitleTextWaitsFor = held
+        ServerPlaying.subtitleWaitMs = 500
+
+        rebuildAndOpenSubtitles()
+        assertOffWithTheNote()
+        held.countDown()
+    }
+
     // The wait for a subtitle doesn't push back the new playback's reports: the first is due as often as Play asked,
     // counted from Play's answer.
     @Test
@@ -265,5 +318,24 @@ class SubtitleHoldsTest {
         viewer.chooseRow(1)
         compose.waitUntil(TIMEOUT) { players.size == 2 }
         compose.waitForIdle()
+    }
+
+    // Android rebuilds the app, so the pick is asked again as the first Play, and Subtitles and audio opens from the
+    // band it waits on.
+    private fun rebuildAndOpenSubtitles() {
+        compose.activityRule.scenario.recreate()
+        compose.waitUntil(TIMEOUT) { players.size == 3 && player.media != null }
+        compose.waitForIdle()
+        repeat(2) { compose.press(KEYCODE_DPAD_RIGHT) }
+        compose.press(KEYCODE_DPAD_CENTER)
+        viewer.waitForTracks()
+    }
+
+    private fun assertOffWithTheNote() {
+        assertEquals(SubtitleChoice.Off, player.media?.subtitles)
+        assertNull(player.media?.subtitleText)
+        assertEquals(listOf("Off"), viewer.checked())
+        compose.onNode(hasContentDescription("English $NOT_LOADED")).assertExists()
+        assertFalse(compose.hasWords("This device couldn’t play this film"))
     }
 }
