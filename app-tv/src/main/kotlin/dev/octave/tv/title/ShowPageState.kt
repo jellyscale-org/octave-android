@@ -1,6 +1,7 @@
 package dev.octave.tv.title
 
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -87,6 +88,7 @@ internal class ShowPageState(
         private set
     val seasons = List(page.seasons.size) { FocusRequester() }
     private val episodes = mutableMapOf<EpisodeAt, FocusRequester>()
+    private val episodesInView = mutableMapOf<EpisodeAt, BringIntoViewRequester>()
 
     // Each season's row of episodes, scrolled along, and the episode last focused in it.
     private val rows = mutableMapOf<Int, ScrollState>()
@@ -105,6 +107,8 @@ internal class ShowPageState(
     fun row(season: Int): ScrollState = rows.getOrPut(season) { ScrollState(0) }
 
     fun episode(at: EpisodeAt): FocusRequester = episodes.getOrPut(at) { FocusRequester() }
+
+    fun episodeInView(at: EpisodeAt): BringIntoViewRequester = episodesInView.getOrPut(at) { BringIntoViewRequester() }
 
     override fun focusOpening() {
         focusAtRest()
@@ -297,7 +301,7 @@ internal class ShowPageState(
 
     // Whether Up has left the description: presses wait until the page is drawn at rest again. The open season's
     // episode last focused, or the words that say there are no episodes, take focus at once, before the description
-    // leaves, so no frame is drawn with nothing focused.
+    // leaves, so no frame is drawn with nothing focused; the episode is then brought into view where it stands at rest.
     var leavingAbout = false
         private set
 
@@ -309,8 +313,10 @@ internal class ShowPageState(
         if (noEpisodes) focusAtRest() else focusEpisodes(season)
     }
 
-    fun leftAbout() {
+    suspend fun leftAbout() {
         leavingAbout = false
+        if (noEpisodes) return
+        episodeInView(EpisodeAt(season, lastInSeason[season] ?: 0)).bringIntoView()
     }
 
     // Whether Up is taking focus back to Play on a page a still card's words scrolled: Play takes it once the page is
