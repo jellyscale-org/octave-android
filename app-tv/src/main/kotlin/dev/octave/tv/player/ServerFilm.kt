@@ -26,9 +26,13 @@ import dev.octave.session.serverClient
 import dev.octave.tv.library.GENERAL_REASON
 import dev.octave.tv.library.Loaded
 import dev.octave.tv.signin.shownAddress
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 
@@ -170,9 +174,15 @@ internal class ServerFeed(
         showSubtitles()
     }
 
-    // Follows what the server says plays, on the screen's own thread.
-    suspend fun follow() {
-        for (state in viewing.states) heard(state)
+    // Follows what the server says plays, on the screen's own thread. What the server says next overtakes a state still
+    // loading its subtitle, so a playback the server has since ended never reaches the player.
+    suspend fun follow() = coroutineScope {
+        var hearing: Job? = null
+        for (state in viewing.states) {
+            hearing?.cancel()
+            // Undispatched, so a state that doesn't wait is heard before the next one is taken.
+            hearing = launch(start = CoroutineStart.UNDISPATCHED) { heard(state) }
+        }
     }
 
     fun stop() {
