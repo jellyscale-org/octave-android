@@ -179,7 +179,9 @@ internal fun PlayerScreen(
                     feed.tryAgain()
                 },
                 onBack = {
-                    if (why is Unplayable.TooSlow) onBackToTitle(request) else leave()
+                    val toTitle = why is Unplayable.TooSlow ||
+                        (why is Unplayable.Refused && why.isAccountStreamLimit())
+                    if (toTitle) onBackToTitle(request) else leave()
                 },
                 onChooseAnotherVersion = { choice -> onChooseAnotherVersion(request, choice) },
             )
