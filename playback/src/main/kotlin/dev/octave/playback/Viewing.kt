@@ -81,8 +81,9 @@ sealed interface PlaybackState {
     data class Playing(val playback: StartedPlayback, val startPaused: Boolean) : PlaybackState
 
     /**
-     * The server ended the playback while the film played, and Play is asked again from where the viewer is. The
-     * player plays on what it has until a new [Playing] replaces it; which track plays is not known meanwhile.
+     * The server ended the playback while the film played, or the app did to make room for a new audio or subtitle
+     * pick at the account's limit, and Play is asked again from where the viewer is. The player plays on what it has
+     * until a new [Playing] replaces it; which track plays is not known meanwhile.
      */
     data object Restarting : PlaybackState
 

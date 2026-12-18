@@ -131,7 +131,9 @@ class PlaybackSession(
     /**
      * The viewer picked the audio track [trackId]: it plays from where the viewer is, in a playback of its own. The
      * one playing goes on until the server answers, and plays on if the server can't send the track now, which
-     * [PlaybackState.AudioRefused] says.
+     * [PlaybackState.AudioRefused] says. Where the account is at its limit of live playbacks, the one playing ends
+     * first and the pick is asked again, as [PlaybackState.Restarting] says; if that is refused too, the film has
+     * ended and [PlaybackState.Refused] says why, with the pick kept for [retry].
      */
     fun chooseAudio(trackId: String, point: PlayerPoint) {
         synchronized(lock) {
@@ -140,9 +142,11 @@ class PlaybackSession(
             dropWaiting()
             note(playback, point)
             val answer = ask(positionMs, trackId, subtitlePick)
-            if (stopped) return endOrphan(answer)
+            if (stopped || halted) return endOrphan(answer)
             if (unavailable(answer)) return refusePick(trackId)
-            if (atAccountLimit(answer)) return replaceAtLimit(playback, point.paused, trackId, subtitlePick)
+            if (atAccountLimit(answer)) {
+                return replaceAtLimit(playback, point.paused, trackId, subtitlePick) { refusePick(trackId) }
+            }
             // Any other answer replaces the playback; a refusal keeps the pick for Try again.
             pick = trackId
             if (holdsForText(answer, shown = playback, onlySubtitles = false)) return
@@ -162,7 +166,9 @@ class PlaybackSession(
      * the viewer is. The one playing goes on, and reports, while the app loads the new playback's subtitle, as
      * [PlaybackState.SubtitlesReady] asks, and hands it over with [takeOver]. Any answer that doesn't play the pick, a
      * refusal for any reason included, leaves the one playing as it is and drops the pick, as
-     * [PlaybackState.SubtitlesRefused] says.
+     * [PlaybackState.SubtitlesRefused] says. The exception is an account at its limit of live playbacks: the one
+     * playing ends first and the pick is asked again, as [PlaybackState.Restarting] says, and a second refusal ends
+     * the film, as [PlaybackState.Refused] says.
      */
     fun chooseSubtitles(trackId: String, point: PlayerPoint) {
         synchronized(lock) {
@@ -172,7 +178,12 @@ class PlaybackSession(
             note(playback, point)
             val answer = ask(positionMs, pick, trackId)
             if (stopped || halted) return endOrphan(answer)
-            if (atAccountLimit(answer)) return replaceAtLimit(playback, point.paused, pick, trackId)
+            if (atAccountLimit(answer)) {
+                return replaceAtLimit(playback, point.paused, pick, trackId) {
+                    subtitlePick = null
+                    tell(PlaybackState.SubtitlesRefused(trackId))
+                }
+            }
             val started = (answer as? StartAnswer.Started)?.playback
             val link = started?.let { linkOf(it, server) }
             val picked = link?.let { pickedSubtitleOf(started, server, it) }
@@ -335,17 +346,21 @@ class PlaybackSession(
     }
 
     // The account is at its limit of live playbacks, and the one being replaced counts: it ends first, then its
-    // replacement is asked once more. The server judges a track before the limit, so a pick it can't play is refused
-    // as such and the playback goes on; only here does the film wait for the new one.
-    private fun replaceAtLimit(old: Playback, paused: Boolean, audioTrackId: String?, subtitleTrackId: String?) {
+    // replacement is asked once more, as a restart asks it. The server judges a track before the limit, so a pick it
+    // can't play is refused as such and the playback goes on; only here does the film wait for the new one. A playback
+    // that couldn't be ended stays the one playing, and `refuse` says the pick isn't available; one the server says
+    // is signed out follows the sign-in path.
+    private fun replaceAtLimit(old: Playback, paused: Boolean, audioTrackId: String?, subtitleTrackId: String?, refuse: () -> Unit) {
+        if (stopped || halted) return
+        val ended = reportAnswerOf(calls.delete(endPath(old.id)))
+        if (ended is ReportAnswer.Refused && ended.action == Action.SIGN_IN) return refused(ended, paused)
+        if (ended != ReportAnswer.Live) return refuse()
+        if (stopped || halted) return
         current = null
-        calls.delete(endPath(old.id))
         tell(PlaybackState.Restarting)
         pick = audioTrackId
         subtitlePick = subtitleTrackId
-        val answer = ask(positionMs, audioTrackId, subtitleTrackId)
-        if (stopped || halted) return endOrphan(answer)
-        answered(answer, paused)
+        begin(positionMs, paused, shown = old)
     }
 
     private fun answered(answer: StartAnswer, paused: Boolean) {
