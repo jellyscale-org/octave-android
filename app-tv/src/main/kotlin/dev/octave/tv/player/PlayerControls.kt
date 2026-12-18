@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.key.Key
+import dev.octave.player.AudioTrack
 import dev.octave.player.PlayerPhase
 import dev.octave.player.PlayerState
 import dev.octave.player.SoundOutput
@@ -210,29 +211,46 @@ internal class PlayerControls(
     }
 
     private fun unloaded(of: TrackColumn): Boolean = when (tracksUnloaded) {
-        null -> false
+        null -> of == TrackColumn.Audio && audioUnmatched
         UnloadedTracks.Both -> true
         UnloadedTracks.Audio -> of == TrackColumn.Audio
     }
 
-    // Only the player of this playback's link says which of its tracks is which.
+    // The title's audio tracks came, but none of the file's can be matched to the player's own and the Play answer names
+    // none: Audio says its tracks didn't load, as when they don't come, and Try again asks for them and matches again.
+    val audioUnmatched: Boolean
+        get() = serverAudio?.let { it.unmatched(playerTracks(it)) } == true
+
+    // Try again took the place of Audio's rows, or they took its place, under focus: focus goes to the row in use.
+    fun audioMatchChanged() {
+        if (shown != Shown.Tracks || column != TrackColumn.Audio) return
+        focusRow(column, rows(column).indexOfFirst { it.inUse }.coerceAtLeast(0))
+    }
+
     private fun serverAudioRows(audio: ServerAudio): List<TrackRow> = serverAudioRows(
         audio,
         playingTrackId(audio, playerLink, state.audioTracks),
         bitstream = state.sound?.output == SoundOutput.PASSED_THROUGH,
-        playerTracks = state.audioTracks.takeIf { playerLink == audio.playback.link.url }.orEmpty(),
+        playerTracks = playerTracks(audio),
     )
+
+    // Only the player of this playback's link says which of its tracks is which.
+    private fun playerTracks(audio: ServerAudio): List<AudioTrack> =
+        state.audioTracks.takeIf { playerLink == audio.playback.link.url }.orEmpty()
 
     // The title's tracks were asked for: `unloaded` says which didn't come, and `show` puts those that came in the
     // columns. Where the rows replace Try again under focus, focus goes to the row in use once they show, and where Try
     // again replaces the rows, to it; where nothing changes under focus, as when Try again fails again, focus stays.
+    // One message across both columns is drawn apart from the columns, so moving to or from it moves focus too.
     fun tracksLoaded(unloaded: UnloadedTracks?, show: () -> Unit) {
         val focusedKey = rows(column).getOrNull(row)?.key
+        val spannedBoth = tracksUnloaded == UnloadedTracks.Both
         show()
         tracksUnloaded = unloaded
         if (shown != Shown.Tracks) return
         val rows = rows(column)
-        if (rows.getOrNull(row)?.key == focusedKey) return
+        val sameLayout = spannedBoth == (unloaded == UnloadedTracks.Both)
+        if (sameLayout && rows.getOrNull(row)?.key == focusedKey) return
         row = rows.indexOfFirst { it.inUse }.coerceAtLeast(0)
         rowsReplaced++
     }
@@ -412,13 +430,15 @@ internal class PlayerControls(
 
     // Up and Down stay in the column; Right reaches Audio and Left returns, each on its track in use; Select applies
     // the row at once, and the panel stays open.
+    // One message across both columns has one Try again, so Left and Right have nowhere to go.
     private fun pressInTracks(key: Key): Boolean {
         val rows = rows(column)
+        val oneColumn = tracksUnloaded == UnloadedTracks.Both
         when (key) {
             Key.DirectionUp -> focusRow(column, (row - 1).coerceAtLeast(0))
             Key.DirectionDown -> focusRow(column, (row + 1).coerceAtMost(rows.lastIndex))
-            Key.DirectionRight -> if (column == TrackColumn.Subtitles) openColumn(TrackColumn.Audio)
-            Key.DirectionLeft -> if (column == TrackColumn.Audio) openColumn(TrackColumn.Subtitles)
+            Key.DirectionRight -> if (column == TrackColumn.Subtitles && !oneColumn) openColumn(TrackColumn.Audio)
+            Key.DirectionLeft -> if (column == TrackColumn.Audio && !oneColumn) openColumn(TrackColumn.Subtitles)
             Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> rows.getOrNull(row)?.let(::choose)
             else -> return false
         }
