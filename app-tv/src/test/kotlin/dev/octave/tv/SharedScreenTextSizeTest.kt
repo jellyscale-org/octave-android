@@ -50,7 +50,7 @@ class SharedScreenTextSizeTest(private val textScale: Float) {
         repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
         compose.press(KEYCODE_DPAD_CENTER)
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.press(KEYCODE_DPAD_DOWN)
+        repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
         assertFocusedWhole("Shared screen")
         compose.press(KEYCODE_DPAD_RIGHT)
         assertFocusedWhole("Ask each time")

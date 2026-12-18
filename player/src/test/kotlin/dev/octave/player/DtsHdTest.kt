@@ -73,6 +73,18 @@ class DtsHdTest {
         output.release()
     }
 
+    @Test
+    fun passesDtsHdAsItIsOnlyOnceTheViewerChoosesIt() {
+        val output = DefaultAudioSink.Builder(context).build()
+        val sink = SurroundSink(output) {}
+
+        sink.refused = SoundFormat.DTS.mimeTypes
+        assertEquals(AudioSink.SINK_FORMAT_SUPPORTED_DIRECTLY, sink.getFormatSupport(sound(MimeTypes.AUDIO_DTS_HD)))
+        assertEquals(true, sink.passesThrough(MimeTypes.AUDIO_DTS_HD))
+        assertEquals(AudioSink.SINK_FORMAT_UNSUPPORTED, sink.getFormatSupport(sound(MimeTypes.AUDIO_DTS)))
+        output.release()
+    }
+
     // Media3 stops a film whose sound never moves; passed through, that is the sound output failing.
     @Test
     fun aFilmWhosePassedThroughSoundNeverPlaysStopsAsTheSoundOutputAndSaysSoWithoutItsLink() {

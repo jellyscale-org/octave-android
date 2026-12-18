@@ -1,5 +1,6 @@
 package dev.octave.tv
 
+import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
@@ -12,11 +13,14 @@ import androidx.test.core.app.ApplicationProvider
 import dev.octave.contract.DeviceStatement
 import dev.octave.player.AudioTrack
 import dev.octave.player.SoundFacts
+import dev.octave.player.SoundFormat
 import dev.octave.player.SoundOutput
 import dev.octave.playback.Clock
 import dev.octave.tv.player.Players
 import dev.octave.tv.player.ServerPlaying
 import dev.octave.tv.player.TvSound
+import dev.octave.tv.settings.KeptSettings
+import kotlinx.coroutines.Dispatchers
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
@@ -149,6 +153,12 @@ class AudioNotesTest {
     private val clockBefore = ServerPlaying.clock
     private val deviceBefore = ServerPlaying.device
     private val soundBefore = ServerPlaying.tvSound
+    private val storedBefore = KeptSettings.storeContext
+
+    // Choices are kept in step with the screen. Set here, before the rule opens Octave and its settings.
+    init {
+        KeptSettings.storeContext = Dispatchers.Main
+    }
 
     @Before
     fun open() {
@@ -169,6 +179,7 @@ class AudioNotesTest {
         ServerPlaying.clock = clockBefore
         ServerPlaying.device = deviceBefore
         ServerPlaying.tvSound = soundBefore
+        KeptSettings.storeContext = storedBefore
         app.server.close()
     }
 
@@ -272,6 +283,24 @@ class AudioNotesTest {
 
         player.publish(player.state.copy(sound = decodedHere()))
         compose.waitUntil(TIMEOUT) { compose.focusedName() == "English 7.1, Dolby TrueHD Atmos, original" }
+    }
+
+    // A format the viewer turned off in Sound is decoded here whatever the TV reports, so a Dolby TrueHD Atmos track
+    // says it plays without Atmos, and not that it may not be heard.
+    @Test
+    fun aFormatTheViewerTurnedOffPlaysWithoutAtmosAndNeverSaysItMayNotBeHeard() {
+        ServerPlaying.tvSound = { TvSound(passedThrough = setOf("truehd"), plays = PASSED_THROUGH.plays, reported = setOf(SoundFormat.DOLBY_TRUEHD)) }
+        turnOffDolbyTrueHd()
+        playTheFilm()
+        openAudio()
+
+        val rows = "English 7.1, Dolby TrueHD Atmos, original Plays without Atmos"
+        compose.waitUntil(TIMEOUT) { compose.focusedName() == rows }
+        // Decoded here, as the player now does for that format, the sound leaves the TV as sound.
+        player.publish(player.state.copy(sound = decodedHere()))
+        compose.waitForIdle()
+        assertEquals(rows, compose.focusedName())
+        assertFalse(said("No sound? Try another track."))
     }
 
     // A stereo, mono, audio-description or decoded-format track passed through carries no hint: only a surround
@@ -437,6 +466,21 @@ class AudioNotesTest {
         }
         playTheFilm()
         openAudio()
+    }
+
+    // Settings' Sound, Choose them myself, Dolby TrueHD off; Back twice to the account button on Home, then Right to Play.
+    private fun turnOffDolbyTrueHd() {
+        compose.openSettings()
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { compose.hasWords("Send as it is") }
+        repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
+        compose.press(KEYCODE_DPAD_CENTER)
+        assertEquals("Dolby TrueHD, with Atmos, Off, Turned off by you: decoded on this TV", compose.focusedName())
+        repeat(2) { compose.press(KEYCODE_BACK) }
+        compose.press(KEYCODE_DPAD_RIGHT)
     }
 
     private fun playTheFilm() {

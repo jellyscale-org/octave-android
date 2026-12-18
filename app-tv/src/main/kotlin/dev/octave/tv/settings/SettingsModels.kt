@@ -1,9 +1,10 @@
 package dev.octave.tv.settings
 
 import android.os.Build
+import dev.octave.player.SoundFormat
 
 // The sections down the left of the page, in the design's order.
-internal enum class Section { Playback, SharedScreen, SignedInDevices, About }
+internal enum class Section { Playback, Sound, SharedScreen, SignedInDevices, About }
 
 // What the right of the page shows for the open section: its choices, or About's licences, a licence's text, or the
 // credits.
@@ -19,6 +20,19 @@ internal sealed interface Choice {
 
     data object MatchFrameRate : Choice {
         override val key = "match-frame-rate"
+    }
+
+    data object SoundAutomatic : Choice {
+        override val key = "sound-automatic"
+    }
+
+    data object SoundChosen : Choice {
+        override val key = "sound-chosen"
+    }
+
+    // A format under Send as it is: a switch where this TV reports it, a row that opens the TV's sound settings where not.
+    data class Sound(val format: SoundFormat) : Choice {
+        override val key: String get() = "sound-${format.name}"
     }
 
     data object AskEachTime : Choice {

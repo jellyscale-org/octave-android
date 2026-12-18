@@ -34,7 +34,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.IntSize
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
@@ -51,6 +50,10 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import dev.octave.tv.Account
 import dev.octave.tv.CONTENT_START
 import dev.octave.tv.R
@@ -126,6 +129,12 @@ internal fun SettingsPage(state: SettingsState, kept: () -> KeptChoices, account
         snapshotFlow { state.section }.first { it == Section.About }
         value = account?.serverRelease()?.let(ServerRelease::Known) ?: ServerRelease.Unknown
     }
+    // What the TV reports of its sound, asked as Settings opens and again each time Octave comes back to the front, as
+    // the viewer may have changed the TV's sound settings meanwhile.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(state, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { state.readReport() }
+    }
     val version = versionName()
     // Opaque, over the tab's screen, which keeps its place underneath.
     Box(
@@ -180,12 +189,14 @@ private val KEYS = setOf(
 private fun Section(state: SettingsState, section: Section, choices: KeptChoices, version: String) {
     val name = when (section) {
         Section.Playback -> stringResource(SharedR.string.heading_playback)
+        Section.Sound -> stringResource(R.string.settings_sound)
         Section.SharedScreen -> stringResource(R.string.settings_shared_screen)
         Section.SignedInDevices -> stringResource(R.string.settings_signed_in_devices)
         Section.About -> stringResource(R.string.settings_about)
     }
     val value = when (section) {
         Section.Playback -> sharedWords(R.string.settings_skip_by, "count" to choices.skipStep)
+        Section.Sound -> stringResource(soundValue(choices))
         Section.SharedScreen -> sharedScreenWords(state)
         Section.SignedInDevices -> signedInDevicesWords(state)
         Section.About -> sharedWords(R.string.settings_octave_version, "version" to version)
@@ -215,6 +226,7 @@ private fun ColumnScope.Pane(state: SettingsState, choices: KeptChoices, release
     when (state.pane) {
         Pane.Choices -> when (state.section) {
             Section.Playback -> PlaybackChoices(state, choices)
+            Section.Sound -> SoundChoices(state, choices)
             Section.SharedScreen -> SharedScreenChoices(state)
             Section.SignedInDevices -> SignedInDevicesChoices(state)
             Section.About -> AboutChoices(state, release, version)

@@ -21,7 +21,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * The sound output. Sound passed through to a sound system cannot change speed, so while [decodeOnly]
- * it takes no sound as it is and the player decodes it. The formats [refused] it never takes as they are: the
+ * it takes no sound as it is and the player decodes it. The formats [refused] it does not take as they are: the
  * player decodes them to PCM. It remembers which formats the output itself would take as they are, and says when
  * the output changes, as when a receiver is switched on or off.
  */
@@ -30,11 +30,9 @@ internal class SurroundSink(sink: AudioSink, private val onOutputChanged: () -> 
     @Volatile
     var decodeOnly = false
 
-    /**
-     * Sample MIME types never passed through, whatever the output says. A Shield sent DTS-HD toward a soundbar that
-     * takes the DTS core at most, and its sound never started. Any thread.
-     */
-    val refused: MutableSet<String> = ConcurrentHashMap.newKeySet<String>().apply { add(MimeTypes.AUDIO_DTS_HD) }
+    /** Sample MIME types not passed through, whatever the output says. Any thread. */
+    @Volatile
+    var refused: Set<String> = DECODED_UNLESS_CHOSEN.flatMapTo(mutableSetOf()) { it.mimeTypes }
 
     private val direct = ConcurrentHashMap<String, Boolean>()
     private val main = Handler(Looper.getMainLooper())

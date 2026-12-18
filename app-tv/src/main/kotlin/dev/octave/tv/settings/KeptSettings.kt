@@ -11,7 +11,10 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
+import dev.octave.player.DECODED_UNLESS_CHOSEN
+import dev.octave.player.SoundFormat
 import dev.octave.tv.grid.Collection
 import dev.octave.tv.grid.Sort
 import kotlinx.coroutines.CoroutineScope
@@ -28,15 +31,22 @@ internal val SKIP_STEPS = listOf(5, 10, 30)
 private const val DEFAULT_SKIP_STEP = 10
 
 // What this TV keeps of the viewer's choices: the playback settings, each grid's order, and the sign-in Octave opens
-// straight to, by its fingerprint only. `matchFrameRate` lets the TV change its display mode for a film.
+// straight to, by its fingerprint only. `matchFrameRate` lets the TV change its display mode for a film. `soundChosen`:
+// the viewer chooses which sound formats go to the sound system as they are, rather than the TV's own settings
+// deciding; `soundOff` holds the formats they turned off, which stay kept while the TV decides.
 internal data class KeptChoices(
     val skipStep: Int = DEFAULT_SKIP_STEP,
     val matchFrameRate: Boolean = false,
     val filmsSort: Sort = Sort.TitleAscending,
     val showsSort: Sort = Sort.TitleAscending,
     val straightTo: String? = null,
+    val soundChosen: Boolean = false,
+    val soundOff: Set<SoundFormat> = emptySet(),
 ) {
     val skipMs: Long get() = skipStep * 1000L
+
+    // The formats the player decodes instead of sending them as they are.
+    val soundNotSent: Set<SoundFormat> get() = if (soundChosen) soundOff else DECODED_UNLESS_CHOSEN
 
     fun sortOf(collection: Collection): Sort = when (collection) {
         Collection.Films -> filmsSort
@@ -49,6 +59,8 @@ private val MATCH_FRAME_RATE = booleanPreferencesKey("matchFrameRate")
 private val FILMS_SORT = stringPreferencesKey("filmsSort")
 private val SHOWS_SORT = stringPreferencesKey("showsSort")
 private val STRAIGHT_TO = stringPreferencesKey("straightTo")
+private val SOUND_CHOSEN = booleanPreferencesKey("soundChosen")
+private val SOUND_OFF = stringSetPreferencesKey("soundOff")
 
 // A fingerprint is a SHA-256 in hexadecimal; anything else stored there opens nothing.
 private val FINGERPRINT = Regex("^[0-9a-f]{64}$")
@@ -70,6 +82,8 @@ internal class KeptSettings(private val store: DataStore<Preferences>) {
                 filmsSort = sortOr(stored[FILMS_SORT]),
                 showsSort = sortOr(stored[SHOWS_SORT]),
                 straightTo = stored[STRAIGHT_TO]?.takeIf { FINGERPRINT.matches(it) },
+                soundChosen = stored[SOUND_CHOSEN] ?: false,
+                soundOff = soundOffOf(stored[SOUND_OFF]),
             )
         }
         .catch { problem ->
@@ -83,6 +97,15 @@ internal class KeptSettings(private val store: DataStore<Preferences>) {
     suspend fun chooseSkipStep(seconds: Int): Boolean {
         if (seconds !in SKIP_STEPS) return false
         return save { it[SKIP_STEP] = seconds }
+    }
+
+    suspend fun chooseSound(chosen: Boolean): Boolean = save { it[SOUND_CHOSEN] = chosen }
+
+    // A format is on until turned off; turning it off or on again keeps the rest as they are.
+    suspend fun toggleSoundFormat(format: SoundFormat): Boolean = save { kept ->
+        val off = soundOffOf(kept[SOUND_OFF])
+        val next = if (format in off) off - format else off + format
+        kept[SOUND_OFF] = next.mapTo(mutableSetOf()) { it.name }
     }
 
     suspend fun keepSort(collection: Collection, sort: Sort): Boolean = save { it[sortKey(collection)] = sort.name }
@@ -119,5 +142,8 @@ internal class KeptSettings(private val store: DataStore<Preferences>) {
         }
     }
 }
+
+// Only the formats the design lists count; any other name stored is ignored.
+private fun soundOffOf(names: Set<String>?): Set<SoundFormat> = SoundFormat.entries.filterTo(mutableSetOf()) { it.name in names.orEmpty() }
 
 private fun sortOr(name: String?): Sort = Sort.entries.firstOrNull { it.name == name } ?: Sort.TitleAscending
