@@ -21,17 +21,22 @@ private val GROUP_ABOVE = 40.tvDp
 // to the sound system as it is, or to decode on this TV. Nothing shows below the two choices under Automatic.
 @Composable
 internal fun ColumnScope.SoundChoices(state: SettingsState, choices: KeptChoices) {
+    val listed = choices.soundChosen && state.reported != null
     GroupLabel(stringResource(R.string.settings_sound_formats))
     Rows(ROW_GAP) {
-        val chosen = choices.soundChosen
-        ChoiceRow(state, Choice.SoundAutomatic, stringResource(R.string.settings_sound_automatic), !chosen, stringResource(R.string.settings_sound_follows_tv))
-        ChoiceRow(state, Choice.SoundChosen, stringResource(R.string.settings_sound_choose), chosen)
-        if (chosen && state.reported != null) {
-            Box(Modifier.padding(top = GROUP_ABOVE - ROW_GAP)) { GroupLabel(stringResource(R.string.settings_sound_send_as_is)) }
-            SoundFormat.entries.forEach { SoundFormatRow(state, choices, it) }
-            Note(stringResource(R.string.settings_sound_help), Modifier.padding(top = NOTE_ABOVE - ROW_GAP))
-        }
+        ChoiceRow(
+            state,
+            Choice.SoundAutomatic,
+            stringResource(R.string.settings_sound_automatic),
+            !choices.soundChosen,
+            stringResource(R.string.settings_sound_follows_tv),
+        )
+        ChoiceRow(state, Choice.SoundChosen, stringResource(R.string.settings_sound_choose), choices.soundChosen)
+        if (!listed) return@Rows
+        Box(Modifier.padding(top = GROUP_ABOVE - ROW_GAP)) { GroupLabel(stringResource(R.string.settings_sound_send_as_is)) }
+        SoundFormat.entries.forEach { SoundFormatRow(state, choices, it) }
     }
+    if (listed) Note(stringResource(R.string.settings_sound_help), Modifier.padding(top = NOTE_ABOVE - RING_ROOM))
 }
 
 // A format this TV reports is a switch, with a line beneath once turned off; one it doesn't has no switch, and says where
