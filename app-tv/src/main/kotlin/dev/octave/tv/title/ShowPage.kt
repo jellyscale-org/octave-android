@@ -92,15 +92,15 @@ private fun UnderTheButtons(state: ShowPageState) {
     }
 }
 
-// Once Down has drawn the description under the episodes, it takes focus, and once Up has drawn the page at rest
-// again, the episode last focused does; the presses held meanwhile go on to it.
+// Once Down has drawn the description under the episodes, it takes focus; once Up has drawn the page at rest again,
+// the presses held meanwhile go on to the episode last focused.
 @Composable
 private fun AboutFocus(state: ShowPageState) {
     val openGate = rememberOpenGate()
     LaunchedEffect(state.aboutShown) {
         if (!state.aboutShown && !state.leavingAbout) return@LaunchedEffect
         withFrameNanos {}
-        if (state.aboutShown) state.aboutRequesters.first().requestFocus() else state.focusAfterAbout()
+        if (state.aboutShown) state.aboutRequesters.first().requestFocus() else state.leftAbout()
         openGate()
     }
 }

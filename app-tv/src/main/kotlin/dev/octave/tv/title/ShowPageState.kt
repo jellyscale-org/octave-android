@@ -295,9 +295,9 @@ internal class ShowPageState(
         return true
     }
 
-    // Whether Up has left the description: the open season's episode last focused, or the words that say there are no
-    // episodes, take focus once the page is drawn at rest again, so they are brought into view where they then stand.
-    // Presses wait meanwhile.
+    // Whether Up has left the description: presses wait until the page is drawn at rest again. The open season's
+    // episode last focused, or the words that say there are no episodes, take focus at once, before the description
+    // leaves, so no frame is drawn with nothing focused.
     var leavingAbout = false
         private set
 
@@ -306,11 +306,11 @@ internal class ShowPageState(
         spot = if (noEpisodes) ShowSpot.NoEpisodes else ShowSpot.Episode(EpisodeAt(season, lastInSeason[season] ?: 0))
         leavingAbout = true
         gate.close()
+        if (noEpisodes) focusAtRest() else focusEpisodes(season)
     }
 
-    fun focusAfterAbout() {
+    fun leftAbout() {
         leavingAbout = false
-        if (noEpisodes) focusAtRest() else focusEpisodes(season)
     }
 
     // Whether Up is taking focus back to Play on a page a still card's words scrolled: Play takes it once the page is
