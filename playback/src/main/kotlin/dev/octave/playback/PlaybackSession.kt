@@ -26,6 +26,7 @@ private const val steadyMs = 30_000L
 
 private const val invalidRequest = "invalid-request"
 private const val trackUnavailable = "track-unavailable"
+private const val accountStreamLimit = "account-stream-limit"
 
 /**
  * One viewing from Play to stop: Play, reports while it plays and while paused, Play again from the viewer's place
@@ -141,6 +142,7 @@ class PlaybackSession(
             val answer = ask(positionMs, trackId, subtitlePick)
             if (stopped) return endOrphan(answer)
             if (unavailable(answer)) return refusePick(trackId)
+            if (atAccountLimit(answer)) return replaceAtLimit(playback, point.paused, trackId, subtitlePick)
             // Any other answer replaces the playback; a refusal keeps the pick for Try again.
             pick = trackId
             if (holdsForText(answer, shown = playback, onlySubtitles = false)) return
@@ -170,6 +172,7 @@ class PlaybackSession(
             note(playback, point)
             val answer = ask(positionMs, pick, trackId)
             if (stopped || halted) return endOrphan(answer)
+            if (atAccountLimit(answer)) return replaceAtLimit(playback, point.paused, pick, trackId)
             val started = (answer as? StartAnswer.Started)?.playback
             val link = started?.let { linkOf(it, server) }
             val picked = link?.let { pickedSubtitleOf(started, server, it) }
@@ -331,6 +334,20 @@ class PlaybackSession(
         return startAnswerOf(calls.post(startPath, Json.encodeToString(PlayRequest.serializer(), request)))
     }
 
+    // The account is at its limit of live playbacks, and the one being replaced counts: it ends first, then its
+    // replacement is asked once more. The server judges a track before the limit, so a pick it can't play is refused
+    // as such and the playback goes on; only here does the film wait for the new one.
+    private fun replaceAtLimit(old: Playback, paused: Boolean, audioTrackId: String?, subtitleTrackId: String?) {
+        current = null
+        calls.delete(endPath(old.id))
+        tell(PlaybackState.Restarting)
+        pick = audioTrackId
+        subtitlePick = subtitleTrackId
+        val answer = ask(positionMs, audioTrackId, subtitleTrackId)
+        if (stopped || halted) return endOrphan(answer)
+        answered(answer, paused)
+    }
+
     private fun answered(answer: StartAnswer, paused: Boolean) {
         when (answer) {
             is StartAnswer.Started -> play(answer.playback, paused)
@@ -463,6 +480,9 @@ class PlaybackSession(
 
 private fun unavailable(answer: StartAnswer): Boolean =
     answer is StartAnswer.Refused && answer.reason == trackUnavailable
+
+private fun atAccountLimit(answer: StartAnswer): Boolean =
+    answer is StartAnswer.Refused && answer.reason == accountStreamLimit
 
 // The refusal that stops the film, if the answer is one. A report the server couldn't read changes nothing the viewer
 // sees, and one it may take later is sent again when due.
