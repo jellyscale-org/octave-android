@@ -253,6 +253,8 @@ class SubtitleHoldsTest {
         compose.waitUntil(TIMEOUT) { jellyscale.plays.size == 3 && jellyscale.subtitleTexts.size == 2 }
         viewer.moveOn(10_000)
         compose.waitUntil(TIMEOUT) { jellyscale.plays.size == 4 }
+        // The replacement is heard while the first load is still out.
+        compose.waitUntil(TIMEOUT) { jellyscale.subtitleTexts.size == 3 }
         assertEquals(2, players.size)
 
         held.countDown()
@@ -260,7 +262,36 @@ class SubtitleHoldsTest {
         compose.waitForIdle()
         assertEquals(3, players.size)
         assertTrue(player.media?.link.orEmpty().contains(jellyscale.folderPath(4)))
+        // Where the film was is kept: the replacement is asked for it and starts there.
+        assertEquals(SERVER_PLACE_MS, jellyscale.plays.last().json.getLong("startMs"))
+        assertEquals(SERVER_PLACE_MS, player.media?.startPositionMs)
         assertEquals(SubtitleChoice.Text, player.media?.subtitles)
+    }
+
+    // The first Play's text is still loading when the film's own wait for a first picture would have run out: the film
+    // is not given up on while only the subtitle is awaited, so its playback is not ended and no message stops it. It
+    // starts on that same playback when the text is in.
+    @Test
+    fun aFirstPlayIsNotGivenUpOnWhileOnlyItsSubtitleIsAwaited() {
+        pickEnglish()
+        val held = CountDownLatch(1)
+        jellyscale.subtitleTextWaitsFor = held
+        compose.activityRule.scenario.recreate()
+        compose.waitUntil(TIMEOUT) { jellyscale.plays.size == 3 && jellyscale.subtitleTexts.size == 2 }
+        val endedBefore = jellyscale.ends.size
+
+        compose.mainClock.advanceTimeBy(20_000)
+        compose.waitForIdle()
+        viewer.sent()
+        assertEquals(endedBefore, jellyscale.ends.size)
+        assertEquals(2, players.size)
+
+        held.countDown()
+        compose.waitUntil(TIMEOUT) { players.size == 3 && player.media != null }
+        compose.waitForIdle()
+        assertTrue(player.media?.link.orEmpty().contains(jellyscale.folderPath(3)))
+        assertEquals(SubtitleChoice.Text, player.media?.subtitles)
+        assertEquals(endedBefore, jellyscale.ends.size)
     }
 
     // The first Play's text doesn't load: the film plays with subtitles off, and the row says so.

@@ -303,8 +303,8 @@ private fun PlayerTimers(request: PlayRequest, controls: PlayerControls, opened:
 }
 
 // A wait that passes its bound stops the film where it is, and says why as far as Octave saw. Each attempt, from Play
-// or Try again, is watched afresh, as the message goes; the watch rests while Octave is put away, and while the server
-// judges a player's error, which is its own to answer.
+// or Try again, is watched afresh, as the message goes; the watch rests while Octave is put away, while the server
+// judges a player's error, which is its own to answer, and while a subtitle loads within its own bound.
 @Composable
 private fun Watch(controls: PlayerControls, feed: FilmFeed) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -315,7 +315,7 @@ private fun Watch(controls: PlayerControls, feed: FilmFeed) {
             watchdog.rest()
             while (true) {
                 delay(WATCH_EVERY_MS)
-                if (controls.judging) {
+                if (controls.judging || controls.subtitleLoads > 0) {
                     watchdog.rest()
                     continue
                 }
