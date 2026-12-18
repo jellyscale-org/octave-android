@@ -257,6 +257,7 @@ private fun PlayerLifecycle(
             subtitleText = link.text?.text,
             matchFrameRate = controls.matchFrameRate(),
             notSentAsIs = controls.soundNotSent(),
+            onlyReported = controls.soundChosen(),
         )
         player.load(media)
         val returning = request.returning || (first && link.startPaused)

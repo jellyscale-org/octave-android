@@ -26,3 +26,21 @@ val DECODED_UNLESS_CHOSEN: Set<SoundFormat> = setOf(SoundFormat.DTS_HD_MA)
 /** The formats among [SoundFormat] that a sound output taking [passthrough] (see [DeviceCapabilities]) takes as they are. */
 fun reportedSoundFormats(passthrough: List<String>): Set<SoundFormat> =
     SoundFormat.entries.filterTo(mutableSetOf()) { format -> format.mimeTypes.any { it in passthrough } }
+
+/**
+ * The sample types to decode rather than pass through. Where the viewer chose, [reported] is what the sound output
+ * takes as it is, and a format it doesn't report is decoded too. Media3 sends a DTS-HD stream as its DTS core where the
+ * output takes no DTS-HD, and DTS:X as its core where it takes no DTS:X, so a stream whose format is decoded here is
+ * refused along with the types that would fall back to the core (see `AudioCapabilities.getEncodingAndChannelConfigForPassthrough`
+ * at https://github.com/androidx/media/blob/1.11.1/libraries/exoplayer/src/main/java/androidx/media3/exoplayer/audio/AudioCapabilities.java#L395-L402).
+ * Without [reported], the sound output decides, as it always did: only the formats in [notSentAsIs] are refused.
+ */
+internal fun refusedMimeTypes(notSentAsIs: Set<SoundFormat>, reported: Set<SoundFormat>?): Set<String> {
+    val mimes = notSentAsIs.flatMapTo(mutableSetOf()) { it.mimeTypes }
+    if (reported == null) return mimes
+    val decoded = notSentAsIs + (SoundFormat.entries - reported)
+    mimes += (decoded - notSentAsIs).flatMap { it.mimeTypes }
+    if (SoundFormat.DTS_HD_MA in decoded) mimes += MimeTypes.AUDIO_DTS_EXPRESS
+    if (SoundFormat.DTS in decoded) mimes += MimeTypes.AUDIO_DTS_UHD_P2
+    return mimes
+}

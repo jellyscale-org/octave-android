@@ -78,6 +78,19 @@ internal fun rememberRingInView(inset: Dp = 0.tvDp): BringIntoViewSpec {
     }
 }
 
+// The up chevron in secondary text, where more lies above; as MoreBelow, it takes its room either way.
+@Composable
+internal fun MoreAbove(shown: Boolean, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .alpha(if (shown) 1f else 0f)
+            .graphicsLayer { rotationZ = 180f }
+            .clearAndSetSemantics {},
+    ) {
+        Icon(SharedR.drawable.ic_down, CHEVRON, OctaveColors.textSecondary)
+    }
+}
+
 // The down chevron in secondary text, where more follows below. It takes its room either way, so nothing moves as
 // it comes and goes; it takes no focus.
 @Composable

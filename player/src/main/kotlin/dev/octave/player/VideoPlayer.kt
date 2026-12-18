@@ -72,7 +72,8 @@ interface VideoPlayer {
  * that blanks the screen, the film waiting for it. Only Android 11 and before heed it; from Android 12 the system's
  * own "match content frame rate" setting decides.
  * [notSentAsIs] are the sound formats the player decodes however the sound output answers; the others pass to it as
- * they are where it takes them.
+ * they are where it takes them. With [onlyReported], the viewer chose which formats to send, and a format the sound
+ * output does not report is decoded too.
  */
 class Media(
     val link: String,
@@ -83,6 +84,7 @@ class Media(
     val subtitleText: SubtitleText? = null,
     val matchFrameRate: Boolean = false,
     val notSentAsIs: Set<SoundFormat> = DECODED_UNLESS_CHOSEN,
+    val onlyReported: Boolean = false,
 ) {
     /** In order of their start. */
     val chapters = chapters.sortedBy { it.startMs }

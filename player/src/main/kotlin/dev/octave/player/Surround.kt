@@ -21,18 +21,27 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * The sound output. Sound passed through to a sound system cannot change speed, so while [decodeOnly]
- * it takes no sound as it is and the player decodes it. The formats [refused] it does not take as they are: the
- * player decodes them to PCM. It remembers which formats the output itself would take as they are, and says when
- * the output changes, as when a receiver is switched on or off.
+ * it takes no sound as it is and the player decodes it. The formats in [notSentAsIs] it does not take as they are: the
+ * player decodes them to PCM. Where the viewer chose ([onlyReported]), nor does it take a format [reported] says the
+ * output lacks, whatever Media3 would fall back to. It remembers which formats the output itself would take as they
+ * are, and says when the output changes, as when a receiver is switched on or off.
  */
 @OptIn(UnstableApi::class)
-internal class SurroundSink(sink: AudioSink, private val onOutputChanged: () -> Unit) : ForwardingAudioSink(sink) {
+internal class SurroundSink(
+    sink: AudioSink,
+    private val reported: () -> Set<SoundFormat>,
+    private val onOutputChanged: () -> Unit,
+) : ForwardingAudioSink(sink) {
     @Volatile
     var decodeOnly = false
 
-    /** Sample MIME types not passed through, whatever the output says. Any thread. */
+    /** The formats not passed through, whatever the output says. Any thread. */
     @Volatile
-    var refused: Set<String> = DECODED_UNLESS_CHOSEN.flatMapTo(mutableSetOf()) { it.mimeTypes }
+    var notSentAsIs: Set<SoundFormat> = DECODED_UNLESS_CHOSEN
+
+    /** Whether only the formats the output reports pass through. Any thread. */
+    @Volatile
+    var onlyReported = false
 
     private val direct = ConcurrentHashMap<String, Boolean>()
     private val main = Handler(Looper.getMainLooper())
@@ -44,7 +53,7 @@ internal class SurroundSink(sink: AudioSink, private val onOutputChanged: () -> 
         val support = super.getFormatSupport(format)
         val mime = format.sampleMimeType
         if (mime == null || mime == MimeTypes.AUDIO_RAW) return support
-        val passes = mime !in refused
+        val passes = mime !in refusedMimeTypes(notSentAsIs, reported().takeIf { onlyReported })
         direct[mime] = passes && support == AudioSink.SINK_FORMAT_SUPPORTED_DIRECTLY
         if (decodeOnly || !passes) return AudioSink.SINK_FORMAT_UNSUPPORTED
         return support
@@ -165,6 +174,6 @@ internal class SurroundRenderers(
 
     override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioOutputPlaybackParams: Boolean): AudioSink? {
         val built = super.buildAudioSink(context, enableFloatOutput, enableAudioOutputPlaybackParams) ?: return null
-        return SurroundSink(built, onOutputChanged).also { sink = it }
+        return SurroundSink(built, { reportedSoundFormats(context) }, onOutputChanged).also { sink = it }
     }
 }
