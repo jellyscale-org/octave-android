@@ -14,6 +14,8 @@ import dev.octave.tv.Account
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 private const val KEY_TEXT = "text"
@@ -93,8 +95,10 @@ internal class SettingsState(
     internal val activeAccount: SignedInServer? get() = account?.inUse
 
     // Reads what the sound output takes, as a format may be turned on in the TV's own settings. Same place as the kept
-    // settings: off the main thread.
-    suspend fun readReport() {
+    // settings: off the main thread. One read at a time, in the order asked, so the last one asked is the last kept.
+    private val reading = Mutex()
+
+    suspend fun readReport() = reading.withLock {
         reported = withContext(KeptSettings.storeContext) { readReported() }
     }
 
