@@ -2,7 +2,10 @@ package dev.octave.tv.settings
 
 import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Context.CONTEXT_IGNORE_SECURITY
+import android.content.Context.CONTEXT_INCLUDE_CODE
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.provider.Settings
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
@@ -109,15 +112,37 @@ private fun formatName(format: SoundFormat): Int = when (format) {
 internal fun soundValue(choices: KeptChoices): Int =
     if (choices.soundChosen) R.string.settings_sound_chosen else R.string.settings_sound_automatic
 
-// The TV's own sound settings, or its settings where it has no page for sound. Where neither opens, nothing happens.
+// The TV's own sound settings, or its settings where it has no page for sound or the page can't open. Where neither
+// opens, nothing happens.
 // shortcut: a press that opens nothing says nothing; upgrade when a TV is found that offers neither.
 internal fun openTvSoundSettings(context: Context) {
-    listOf(Settings.ACTION_SOUND_SETTINGS, Settings.ACTION_SETTINGS).any { action ->
+    listOf(Settings.ACTION_SOUND_SETTINGS, Settings.ACTION_SETTINGS).map(::Intent).any { page ->
+        if (!opens(context, page)) return@any false
         try {
-            context.startActivity(Intent(action))
+            context.startActivity(page)
             true
         } catch (_: ActivityNotFoundException) {
             false
         }
+    }
+}
+
+// Whether the activity that answers the page can be loaded. One that can't, such as a TV's sound page missing from its
+// Settings app, crashes that app as it starts, and Android then closes the activity beneath it: Octave. Where the
+// answer can't be told, the page is tried.
+private fun opens(context: Context, page: Intent): Boolean {
+    val activity = page.resolveActivity(context.packageManager) ?: return true
+    val code = CONTEXT_INCLUDE_CODE or CONTEXT_IGNORE_SECURITY
+    return try {
+        Class.forName(activity.className, false, context.createPackageContext(activity.packageName, code).classLoader)
+        true
+    } catch (_: ClassNotFoundException) {
+        false
+    } catch (_: LinkageError) {
+        false
+    } catch (_: PackageManager.NameNotFoundException) {
+        true
+    } catch (_: SecurityException) {
+        true
     }
 }
