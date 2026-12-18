@@ -140,6 +140,24 @@ class ServerAudioTest {
         assertEquals(1, jellyscale.plays.size)
     }
 
+    // Media3 lists the tracks by the renderer that plays them: a track the bundled decoder plays, as the TrueHD does
+    // where the TV takes none as it is, comes after the ones the device plays, and one nothing plays comes last. The
+    // file's own order still holds the match: English is checked and French is switched to.
+    @Test
+    fun aTrackTheBundledDecoderPlaysDoesNotBreakTheMatchToTheFile() {
+        val byRenderer = listOf(SOUNDS[1], SOUNDS[2], SOUNDS[0])
+        Players.make = { _, _ -> FakePlayer(audio = byRenderer).also { players += it } }
+        playTheFilm()
+        openAudio()
+        assertEquals(listOf(ENGLISH_ROW), checkedAudio())
+
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+
+        assertEquals(listOf("1"), player.audioChoices)
+        assertEquals(listOf(FRENCH_ROW), checkedAudio())
+    }
+
     // The pick that plays holds for this visit, whatever pick the server refused since: when the server ends the
     // playback, the next Play asks for it, and the new player switches to it in the file.
     @Test
