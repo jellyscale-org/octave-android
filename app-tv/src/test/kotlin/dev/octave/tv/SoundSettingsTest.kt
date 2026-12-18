@@ -92,6 +92,7 @@ class SoundSettingsTest {
         compose.onNode(isFocused()).assertIsSelected()
         compose.onNode(hasContentDescription("Choose them myself")).assertIsNotSelected()
         assertFalse(compose.hasWords(SEND_AS_IT_IS))
+        compose.saveDeviceShot("tv-Settings-Sound-Automatic.png")
     }
 
     // Choose them myself lists the five formats in order: a switch, on, where the TV reports the format, and a row into
@@ -158,6 +159,25 @@ class SoundSettingsTest {
         playTheFilm()
 
         assertEquals(setOf(SoundFormat.DOLBY_TRUEHD), players.last().media?.notSentAsIs)
+    }
+
+    // A TV that reports four of the five formats: DTS-HD MA turned off says so beneath its name, and the one it doesn't
+    // report, between the switches, is a row into the TV's sound settings.
+    @Test
+    fun switchesAndRowsIntoTheTvSettingsStandTogether() {
+        ServerPlaying.tvSound = {
+            val reported = SoundFormat.entries.toSet() - SoundFormat.DOLBY_TRUEHD
+            TvSound(passedThrough = emptySet(), plays = emptySet(), reported = reported)
+        }
+        chooseThemMyself()
+        repeat(5) { compose.press(KEYCODE_DPAD_DOWN) }
+        assertEquals("DTS-HD MA, On", compose.focusedName())
+        compose.press(KEYCODE_DPAD_CENTER)
+        assertEquals("DTS-HD MA, Off, $TURNED_OFF", compose.focusedName())
+
+        repeat(2) { compose.press(KEYCODE_DPAD_UP) }
+        assertEquals("Dolby TrueHD, with Atmos, $OFF_IN_TV", compose.focusedName())
+        compose.saveDeviceShot("tv-Settings-Sound.png")
     }
 
     // A format the TV doesn't report has no switch: Select opens the TV's sound settings.
