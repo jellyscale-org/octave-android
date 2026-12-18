@@ -2,7 +2,7 @@
 
 ## Needs
 
-- JDK 21 or later (Robolectric needs it for API 36)
+- The tools `mise.toml` pins, including Temurin 25 (Robolectric needs Java 21 or later for API 36); see the root README
 - Android SDK platform `android-37.1` and build tools 36.0.0, found through `ANDROID_HOME`
 
 `.github/workflows/android.yml` runs the lint, unit tests, builds and release APK check.
