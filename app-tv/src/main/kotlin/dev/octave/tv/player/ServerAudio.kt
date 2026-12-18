@@ -121,15 +121,16 @@ internal data class ServerAudio(
     }
 
     // The player's sound tracks in the file's order, matched one to one with the sound tracks the server lists in the
-    // file. Media3 lists a file's tracks in its order and leaves out one it can't read, so the match holds only when
-    // the player lists as many as the server and each carries its number in the file, rising as the list goes. A
-    // track left out, or numbers out of order, leave the match unknown.
+    // file. Media3 leaves out a track it can't read and lists the rest by the renderer that plays them, not by the
+    // file: a track the bundled decoder plays comes after the ones the device plays. So the match holds only when the
+    // player lists as many as the server and each carries its own number in the file, and it sorts them by that number.
+    // A track left out, or one without a number or sharing one, leaves the match unknown.
     private fun fileTracks(playerTracks: List<AudioTrack>): List<AudioTrack>? {
         if (playback.delivery != FILE) return null
         if (playerTracks.size != playback.audio.count { it.fileOrder != null }) return null
-        val numbers = playerTracks.map { it.fileId?.toIntOrNull() ?: return null }
-        if (numbers.zipWithNext().any { (one, next) -> next <= one }) return null
-        return playerTracks
+        val numbered = playerTracks.map { (it.fileId?.toIntOrNull() ?: return null) to it }.sortedBy { it.first }
+        if (numbered.zipWithNext().any { (one, next) -> next.first == one.first }) return null
+        return numbered.map { it.second }
     }
 
     // The server's track the player has selected in the file.
