@@ -19,16 +19,6 @@
         android:name="android.permission.WAKE_LOCK"
         tools:node="remove" />
 
-    <!-- Octave opens the TV's own sound settings, or its settings, and first checks that the page can load. -->
-    <queries>
-        <intent>
-            <action android:name="android.settings.SOUND_SETTINGS" />
-        </intent>
-        <intent>
-            <action android:name="android.settings.SETTINGS" />
-        </intent>
-    </queries>
-
     <application
         android:allowBackup="false"
         android:banner="@mipmap/tv_banner"

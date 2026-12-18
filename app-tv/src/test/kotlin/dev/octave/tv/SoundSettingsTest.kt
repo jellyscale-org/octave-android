@@ -196,15 +196,15 @@ class SoundSettingsTest {
         assertEquals("Dolby TrueHD, with Atmos, $OFF_IN_TV", compose.focusedName())
     }
 
-    // A format the TV doesn't report has no switch: Select opens the TV's sound settings.
+    // A format the TV doesn't report has no switch: Select opens the TV's settings.
     @Test
-    fun aFormatTheTvDoesNotReportOpensTheTvSoundSettings() {
+    fun aFormatTheTvDoesNotReportOpensTheTvSettings() {
         chooseThemMyself()
         repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
         assertEquals("Dolby Digital Plus, with Atmos, $OFF_IN_TV", compose.focusedName())
         compose.press(KEYCODE_DPAD_CENTER)
 
-        assertEquals(Settings.ACTION_SOUND_SETTINGS, shadowOf(compose.activity).nextStartedActivity.action)
+        assertEquals(Settings.ACTION_SETTINGS, shadowOf(compose.activity).nextStartedActivity.action)
     }
 
     // The TV's sound output changes while Octave is paused behind the TV's own sound settings: on coming back, the row

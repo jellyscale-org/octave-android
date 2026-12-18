@@ -26,7 +26,7 @@ private val SELECT = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
 // straight to, where the build signs in; without one there is no Shared screen or Signed-in devices. `holdPresses`
 // makes presses wait for a new pane's focus; `onLeft` takes focus to the rail. `readReported` answers which sound formats
 // this TV's sound output takes as they are, off the main thread, and `soundOutputChanges` says when that may have changed;
-// `openTvSoundSettings` opens the TV's own sound settings.
+// `openTvSoundSettings` opens the TV's settings, to find its sound settings in.
 internal class SettingsState(
     private val store: KeptSettings,
     private val scope: CoroutineScope,
@@ -269,7 +269,7 @@ internal class SettingsState(
         }
     }
 
-    // A format this TV reports is switched on or off; one it doesn't opens the TV's own sound settings.
+    // A format this TV reports is switched on or off; one it doesn't opens the TV's settings.
     private fun chooseFormat(format: SoundFormat) {
         if (format !in reported.orEmpty()) return openTvSoundSettings()
         save { toggleSoundFormat(format) }

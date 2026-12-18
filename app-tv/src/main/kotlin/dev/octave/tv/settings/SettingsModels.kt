@@ -30,7 +30,7 @@ internal sealed interface Choice {
         override val key = "sound-chosen"
     }
 
-    // A format under Send as it is: a switch where this TV reports it, a row that opens the TV's sound settings where not.
+    // A format under Send as it is: a switch where this TV reports it, a row that opens the TV's settings where not.
     data class Sound(val format: SoundFormat) : Choice {
         override val key: String get() = "sound-${format.name}"
     }
