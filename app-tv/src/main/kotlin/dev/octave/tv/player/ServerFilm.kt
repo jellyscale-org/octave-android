@@ -353,7 +353,7 @@ internal class ServerFeed(
             controls.unplayable = Unplayable.TooSlow(address, tried, other, current)
             return
         }
-        controls.unplayable = Unplayable.Refused(Loaded.Problem(state.reason, state.action))
+        controls.unplayable = Unplayable.Refused(Loaded.Problem(state.reason, state.action), address)
     }
 
     // The picture stops: nothing plays until the server says what does.

@@ -53,8 +53,9 @@ internal sealed interface Unplayable {
     // This device couldn't play it, or the server answered as something else, or not at all.
     data object OnThisDevice : Unplayable
 
-    // The server refused, with its reason and what the viewer may do.
-    data class Refused(val problem: Loaded.Problem) : Unplayable
+    // The server refused, with its reason and what the viewer may do. `address` is the server's, for a refusal that
+    // names it.
+    data class Refused(val problem: Loaded.Problem, val address: String? = null) : Unplayable
 
     // The server's machines can't convert the film fast enough: the title's page may offer another version this play
     // hasn't tried, named by `otherVersionId`; `triedVersionIds` travel to that page and its next Play.
@@ -69,6 +70,12 @@ internal sealed interface Unplayable {
     // Octave saw, and no more. `address` is the server's, for a lost connection.
     data class Stopped(val started: Boolean, val cause: StopCause, val address: String? = null) : Unplayable
 }
+
+// The server's reason when the account already plays on as many screens as it allows.
+internal const val ACCOUNT_STREAM_LIMIT = "account-stream-limit"
+
+// Whether this refusal is the account reaching its screen limit.
+internal fun Unplayable.Refused.isAccountStreamLimit(): Boolean = problem.reason == ACCOUNT_STREAM_LIMIT
 
 // What Octave saw stop the film. Only what an answer, or its absence, says outright: a cause it can't see is Unknown.
 internal enum class StopCause { NotReady, LostConnection, Unknown }
@@ -89,7 +96,8 @@ internal fun stoppedBy(gaveUp: GaveUp, address: String?): Unplayable.Stopped {
 // answering as something else or not at all, get the player's words with Try again, and Back to details beside it. A
 // refusal gets the server's words and the button its action names: Try again for retry, play-again and any action
 // Octave doesn't know, again with Back to details; Back for choose-another and a title gone; OK for the rest, which
-// return to the page. A film that stopped waiting says why as far as Octave knows, with Try again, which carries on
+// return to the page. The account at its screen limit instead names the title, with Try again and Back to it beside
+// it. A film that stopped waiting says why as far as Octave knows, with Try again, which carries on
 // from the same place, and Back to the title beside it: the show's, for an episode.
 @Composable
 internal fun CantPlay(
@@ -203,7 +211,9 @@ private fun wordsFor(why: Unplayable, kind: String, title: String): Words = when
         sharedWords(SharedR.string.reason_octave_player_failed_title, "kind" to kind),
         sharedWords(SharedR.string.reason_octave_player_failed_body),
     )
-    is Unplayable.Refused -> Words(reasonHeading(why.problem, kind), reasonBody(why.problem, kind))
+    is Unplayable.Refused ->
+        if (why.isAccountStreamLimit()) accountStreamLimitWords(why, title)
+        else Words(reasonHeading(why.problem, kind), reasonBody(why.problem, kind))
     is Unplayable.TooSlow -> tooSlowWords(why, title)
     is Unplayable.Stopped -> stoppedWords(why, title)
 }
@@ -219,6 +229,20 @@ private fun tooSlowWords(why: Unplayable.TooSlow, title: String): Words {
         "address" to knownAddress.orEmpty(),
         "addressKnown" to if (knownAddress == null) "other" else "yes",
         "another" to if (why.otherVersionId != null) "yes" else "other",
+    )
+    return Words(heading, body)
+}
+
+// The account already plays on as many screens as the server allows: the heading names the title, never the device,
+// and the line names the server by its address, or as "this address" where its address isn't known.
+@Composable
+private fun accountStreamLimitWords(why: Unplayable.Refused, title: String): Words {
+    val heading = sharedWords(SharedR.string.reason_server_account_stream_limit_title, "title" to title)
+    val knownAddress = why.address?.takeIf { it.isNotBlank() }
+    val body = sharedWords(
+        SharedR.string.reason_server_account_stream_limit_body,
+        "address" to knownAddress.orEmpty(),
+        "addressKnown" to if (knownAddress == null) "other" else "yes",
     )
     return Words(heading, body)
 }
@@ -244,6 +268,9 @@ private fun stoppedWords(why: Unplayable.Stopped, title: String): Words {
 @Composable
 private fun backWords(why: Unplayable, backTo: String): String {
     if (why is Unplayable.Stopped || why is Unplayable.TooSlow) {
+        return sharedWords(SharedR.string.action_back_to_title, "title" to backTo)
+    }
+    if (why is Unplayable.Refused && why.isAccountStreamLimit()) {
         return sharedWords(SharedR.string.action_back_to_title, "title" to backTo)
     }
     return sharedWords(SharedR.string.action_back_to_details)
