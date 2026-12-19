@@ -33,3 +33,6 @@ keystore.properties
 .tmp/
 .build-tmp/
 .captures/
+
+# The reports a failed CI job uploads
+failure-reports/
