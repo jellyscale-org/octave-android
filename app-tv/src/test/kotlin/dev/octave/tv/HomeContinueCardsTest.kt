@@ -5,7 +5,9 @@ import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasContentDescription
@@ -51,19 +53,25 @@ class HomeContinueCardsTest {
         compose.waitForFocus(RESUME_EPISODE)
     }
 
-    // A card shows how far in the viewer is; one whose length isn't known shows no place.
+    // A card shows how far in the viewer is; one whose length isn't known shows no place. Select resumes it, and
+    // plays one still at its start, which has no place either.
     @Test
     fun aCardShowsThePlaceOnlyWhereTheLengthIsKnown() {
         compose.waitForFocus("Resume")
         val place = SemanticsProperties.ProgressBarRangeInfo
         compose.onNode(hasContentDescription("Nine Winters North", substring = true))
             .assert(SemanticsMatcher.expectValue(place, ProgressBarRangeInfo(0.51f, 0f..1f)))
+            .assert(hasClickLabel("Resume"))
         compose.onNode(hasContentDescription("Velvet Static", substring = true))
             .assert(SemanticsMatcher.keyNotDefined(place))
+        compose.onNode(hasContentDescription("Signal Fires", substring = true))
+            .assert(SemanticsMatcher.keyNotDefined(place))
+            .assert(hasClickLabel("Play"))
     }
 
-    // The show's page puts Resume in Play's place, focused, naming the same episode, and opens on its season. The
-    // versions More offers are the first episode's, so beside Resume, which plays another, there is no More.
+    // The show's page puts Resume in Play's place, focused, naming the same episode, and opens on its season, where
+    // Down reaches that episode. The versions More offers are the first episode's, so beside Resume, which plays
+    // another, there is no More.
     @Test
     fun theShowsPageResumesTheSameEpisode() {
         compose.waitForFocus("Resume")
@@ -76,5 +84,10 @@ class HomeContinueCardsTest {
         compose.onNodeWithContentDescription("More").assertDoesNotExist()
         compose.press(KEYCODE_DPAD_DOWN)
         compose.waitForFocus("Season 2")
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull()?.contains("The Night Ferry") == true }
     }
 }
+
+private fun hasClickLabel(label: String) =
+    SemanticsMatcher("clicked as $label") { it.config.getOrNull(SemanticsActions.OnClick)?.label == label }

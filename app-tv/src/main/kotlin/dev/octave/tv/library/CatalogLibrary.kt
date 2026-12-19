@@ -73,7 +73,7 @@ internal class CatalogLibrary(
     // shortcut: only the first page, of at most 60, is asked for, so a title past it shows Play on its page; ask for
     // the next pages once viewers carry on with more.
     override fun continueWatching(): Loaded<List<SampleCard>> =
-        catalog.continueWatchingPage().loaded { page -> page.entries.mapNotNull(::continueCard) }
+        catalog.continueWatchingPage().loaded { page -> page.entries.map(::continueCard) }
 
     // shortcut: every page of the list is asked for before it shows; load pages as the grid scrolls once a library
     // is large enough for the wait to show.

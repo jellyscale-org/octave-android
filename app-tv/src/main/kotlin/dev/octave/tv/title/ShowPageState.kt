@@ -99,9 +99,10 @@ internal class ShowPageState(
     private val episodes = mutableMapOf<EpisodeAt, FocusRequester>()
     private val episodesInView = mutableMapOf<EpisodeAt, BringIntoViewRequester>()
 
-    // Each season's row of episodes, scrolled along, and the episode last focused in it.
+    // Each season's row of episodes, scrolled along, and the episode last focused in it: at first, in the resumed
+    // season, the episode Resume plays.
     private val rows = mutableMapOf<Int, ScrollState>()
-    private val lastInSeason = mutableMapOf<Int, Int>()
+    private val lastInSeason = resumeAt?.let { mutableMapOf(it.season to it.episode) } ?: mutableMapOf()
 
     // The page's column.
     val scroll = ScrollState(0)

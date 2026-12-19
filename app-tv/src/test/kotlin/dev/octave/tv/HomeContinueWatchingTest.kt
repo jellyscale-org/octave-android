@@ -6,6 +6,8 @@ import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -22,6 +24,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 private const val FILM_ID = "5eb97db7-0e14-4f7e-a883-38f7173f875f"
 private const val EPISODE_ID = "9a1c2e4f-6b7d-4c88-9d3e-2f4a6b8c0d12"
@@ -35,6 +39,14 @@ private const val ONLY_THE_EPISODE = """{"entries":[{"episode":{"id":"$EPISODE_I
     """"number":4,"ready":true,"seasonName":null,"seasonNumber":2,"seasonSpecials":false,"showName":"The Harbour"},""" +
     """"lengthMs":null,"positionMs":0,"show":{"id":"0d8c3a52-7b1e-4a4c-9c2f-6f1b2a9d4e11","name":"The Harbour",""" +
     """"poster":null,"widePicture":null,"year":2012}}],"next":null}"""
+
+// One episode of The Harbour, as Continue watching gives it, with its own number, season, name, place and length.
+private fun onlyAnEpisode(number: String, specials: Boolean, name: String, positionMs: Int, lengthMs: String) =
+    """{"entries":[{"episode":{"id":"$EPISODE_ID","lastNumber":null,"name":$name,"number":$number,"ready":true,""" +
+        """"seasonName":null,"seasonNumber":${if (specials) 0 else 2},"seasonSpecials":$specials,""" +
+        """"showName":"The Harbour"},"lengthMs":$lengthMs,"positionMs":$positionMs,"show":{"id":""" +
+        """"0d8c3a52-7b1e-4a4c-9c2f-6f1b2a9d4e11","name":"The Harbour","poster":null,"widePicture":null,""" +
+        """"year":2012}}],"next":null}"""
 
 private const val UNAVAILABLE = """{"action":"retry","reason":"unavailable","service":"jellyscale"}"""
 
@@ -93,13 +105,15 @@ class HomeContinueWatchingTest {
         assertFalse(play.has("startMs"))
     }
 
-    // An episode the server gives no length for: Resume names it by its number with no time left, and plays the
-    // episode, never the show.
+    // An episode still at its start, whose length the server doesn't give: it has no place to resume, so Play names
+    // it by its number with no time, shows no place, and plays the episode, never the show.
     @Test
-    fun resumeOnAnEpisodeWithNoLengthNamesItAndPlaysTheEpisode() {
+    fun anEpisodeAtItsStartSaysPlayAndPlaysTheEpisode() {
         jellyscale.continueWatching = { answer(200, ONLY_THE_EPISODE) }
         openHome()
-        compose.waitForFocus("Resume episode 4, Season 2, episode 4")
+        compose.waitForFocus("Play episode 4, Season 2, episode 4")
+        val places = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
+        assertEquals(0, places.fetchSemanticsNodes().size)
 
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitUntil(TIMEOUT) { players.isNotEmpty() }
@@ -109,8 +123,53 @@ class HomeContinueWatchingTest {
         assertFalse(play.has("startMs"))
     }
 
+    // A special at its start reads among the specials, never as season 0, with when it ends if started now.
+    @Test
+    fun aSpecialAtItsStartSaysPlayAndWhenItEnds() {
+        val special = onlyAnEpisode("3", specials = true, "null", positionMs = 0, lengthMs = "3000000")
+        jellyscale.continueWatching = { answer(200, special) }
+        openHome()
+
+        compose.waitForFocus("Play Specials, episode 3, Specials, episode 3 · Ends at ")
+    }
+
+    // A special part-way through resumes by its place among the specials, with the time left.
+    @Test
+    fun aSpecialPartWayThroughResumesAmongTheSpecials() {
+        val special = onlyAnEpisode("3", specials = true, "null", positionMs = 600_000, lengthMs = "3000000")
+        jellyscale.continueWatching = { answer(200, special) }
+        openHome()
+
+        compose.waitForFocus("Resume Specials, episode 3, Specials, episode 3 · 40 minutes left, ends at ")
+    }
+
+    // An episode the server gives no number stays in Continue watching, named the unnumbered episode of its season,
+    // and resumes the episode.
+    @Test
+    fun anUnnumberedEpisodeStaysAndResumes() {
+        val unnumbered = onlyAnEpisode("null", specials = false, "null", positionMs = 600_000, lengthMs = "null")
+        jellyscale.continueWatching = { answer(200, unnumbered) }
+        openHome()
+        compose.waitForFocus("Resume the unnumbered episode, Season 2")
+
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { players.isNotEmpty() }
+
+        assertEquals(EPISODE_ID, jellyscale.plays.single().json.getString("titleId"))
+    }
+
+    // A named episode at its start is played by its name.
+    @Test
+    fun aNamedEpisodeAtItsStartIsPlayedByItsName() {
+        val named = onlyAnEpisode("5", specials = false, "\"The Night Ferry\"", positionMs = 0, lengthMs = "3000000")
+        jellyscale.continueWatching = { answer(200, named) }
+        openHome()
+
+        compose.waitForFocus("Play “The Night Ferry”, Season 2, episode 5 · Ends at ")
+    }
+
     // Continue watching that didn't load leaves Home as it is without it, saying so under the lead; Try again, a
-    // press Down, brings it.
+    // press Down, brings it, and focus moves to the first card of its row.
     @Test
     fun continueWatchingThatFailsSaysSoAndTryAgainBringsIt() {
         jellyscale.continueWatching = { answer(503, UNAVAILABLE) }
@@ -123,8 +182,36 @@ class HomeContinueWatchingTest {
         compose.waitForFocus("Try again")
         compose.press(KEYCODE_DPAD_CENTER)
 
-        compose.waitForFocus(RESUME_FILM)
+        compose.waitForFocus("The Harbour, ")
         compose.onNodeWithText("Couldn’t load Continue watching.").assertDoesNotExist()
+        compose.onNodeWithText("Continue watching").assertIsDisplayed()
+    }
+
+    // Try again keeps focus while it asks, and a press meanwhile asks nothing more; failing again, the message stays
+    // and focus stays on Try again.
+    @Test
+    fun tryAgainThatFailsAgainKeepsFocusAndAsksOnceAPress() {
+        jellyscale.continueWatching = { answer(503, UNAVAILABLE) }
+        openHome()
+        compose.waitForFocus(PLAY_LEAD)
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.waitForFocus("Try again")
+
+        val answers = CountDownLatch(1)
+        jellyscale.continueWatching = {
+            answers.await(TIMEOUT, TimeUnit.MILLISECONDS)
+            answer(503, UNAVAILABLE)
+        }
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { jellyscale.continueWatchingAsks.size == 2 }
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.assertFocused("Try again")
+        answers.countDown()
+
+        compose.waitForIdle()
+        compose.waitForFocus("Try again")
+        compose.onNodeWithText("Couldn’t load Continue watching.").assertIsDisplayed()
+        assertEquals(2, jellyscale.continueWatchingAsks.size)
     }
 
     // Where Continue watching didn't load, Try again stands between the lead and the rows: Down from it reaches the

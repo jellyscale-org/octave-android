@@ -22,6 +22,13 @@ internal class LibraryLists(private val library: Library, private val scope: Cor
     var shows by mutableStateOf(firstAnswer(library::shows))
         private set
 
+    // Whether Continue watching's Try again is asking, which meanwhile does nothing more.
+    private var retrying = false
+
+    // Whether Home, as it is next built, opens on its first row: Try again brought Continue watching while it still
+    // had focus.
+    private var opensOnRows = false
+
     init {
         if (!library.atHand) {
             loadHome()
@@ -42,14 +49,30 @@ internal class LibraryLists(private val library: Library, private val scope: Cor
 
     fun loadShows() = load(library::shows) { shows = it }
 
-    // Continue watching asked again with Home still showing what it had, which the answer replaces: after a play, and
-    // on its own Try again. `after` runs first, off the main thread, for what must reach the server before it is asked.
+    // Continue watching asked again after a play, with Home still showing what it had, which the answer replaces.
+    // `after` runs first, off the main thread, for what must reach the server before it is asked.
     fun refreshContinuing(after: CoroutineDispatcher = Dispatchers.IO) {
         scope.launch {
             withContext(after) {}
             continuing = withContext(Dispatchers.IO) { library.continueWatching() }
         }
     }
+
+    // Continue watching's Try again: Home keeps what it has until the answer. Once it comes, `focusWaits` says whether
+    // Try again still has focus, which then moves to the first row's first card.
+    fun retryContinuing(focusWaits: () -> Boolean) {
+        if (retrying) return
+        retrying = true
+        scope.launch {
+            val answer = withContext(Dispatchers.IO) { library.continueWatching() }
+            retrying = false
+            opensOnRows = answer is Loaded.Ready && focusWaits()
+            continuing = answer
+        }
+    }
+
+    // Whether Home opens on its first row, asked once as it is built.
+    fun takeOpensOnRows(): Boolean = opensOnRows.also { opensOnRows = false }
 
     private fun <T> load(ask: () -> Loaded<T>, answered: (Loaded<T>) -> Unit) {
         answered(Loaded.Loading)

@@ -43,12 +43,12 @@ import dev.octave.tv.title.RoundButton
 import dev.octave.tv.title.StageTitle
 import dev.octave.tv.title.TITLE_WIDTH
 import dev.octave.tv.title.TitleKind
+import dev.octave.tv.title.continueEpisodeWords
 import dev.octave.tv.title.currentMinute
 import dev.octave.tv.title.drawnOnlyWhole
 import dev.octave.tv.title.playEpisodeWords
 import dev.octave.tv.title.playWords
 import dev.octave.tv.title.rememberStageTitle
-import dev.octave.tv.title.resumeEpisodeWords
 import dev.octave.tv.title.resumeFilmWords
 import dev.octave.tv.title.spokenPlay
 import dev.octave.tv.title.titleKind
@@ -124,7 +124,7 @@ internal fun HomeHead(
     onOpen: (id: String, name: String, kind: TitleKind?) -> Unit,
     onPlay: (PlayAsk) -> Unit,
     // Try again on Continue watching, where it didn't load; none where it did.
-    onRetryContinue: (() -> Unit)?,
+    onRetryContinue: RetryContinue?,
     onWordsPlaced: (Rect) -> Unit,
 ) {
     val lead = home.lead
@@ -144,7 +144,7 @@ internal fun HomeHead(
                     onWordsPlaced(Rect(at.x / unit, at.y / unit, (at.x + size.width) / unit, (at.y + size.height) / unit))
                 },
         ) {
-            // A lead from Continue watching has no fact line: Resume says what plays.
+            // A lead from Continue watching has no fact line: its Play or Resume says what plays.
             LeadHeading(lead.title, if (lead.progress == null) leadFacts(lead) else null)
             LeadActions(home, lead, onOpen, onPlay, onRetryContinue != null, Modifier.padding(top = FACTS_TO_BUTTONS.tvDp))
             onRetryContinue?.let { ContinueProblem(home, it, Modifier.padding(top = sectionGap())) }
@@ -262,21 +262,17 @@ private fun LeadActions(
 
 // A film's "Play" with "1 h 43 min, ends at 10:12 PM", or a show's "Play episode 1" with "Season 1, episode 1 · 51
 // min", as its title page words them; a show whose episodes aren't known says "Play" alone. A lead from Continue
-// watching says Resume, as its title page does.
+// watching words its episode as Continue watching does, and resumes a film the viewer has started, as its title page
+// does.
 @Composable
 private fun leadPlayWords(lead: SampleCard): PlayWords {
     val episode = lead.firstEpisode
     val progress = lead.progress
-    if (progress != null && episode != null) {
-        return resumeEpisodeWords(episode.season, episode.number, episode.name, progress.minutesLeft)
-    }
-    if (progress != null) return resumeFilmWords(progress.minutesLeft)
-    if (episode != null) {
-        val (action, line) = playEpisodeWords(episode.season, episode.number, episode.minutes)
-        return PlayWords(action, line, spokenPlay(action, line))
-    }
+    if (progress != null && episode != null) return continueEpisodeWords(episode, progress)
+    if (progress?.started == true) return resumeFilmWords(progress.minutesLeft)
+    if (episode != null) return playEpisodeWords(episode.season, episode.number, episode.minutes)
     val action = stringResource(SharedR.string.action_play)
-    val minutes = (lead.kind as? SampleKind.Film)?.minutes
+    val minutes = (lead.kind as? SampleKind.Film)?.minutes ?: progress?.minutesLeft
     val now = currentMinute()
     val line = playWords(null, minutes, now, spoken = false)
     return PlayWords(action, line, spokenPlay(action, playWords(null, minutes, now, spoken = true)))

@@ -178,8 +178,8 @@ internal fun LazyItemScope.HomeRow(
                     // Keyed by the row's state: choosing Home again brings a new one to the same item.
                     val whole by remember(state) { derivedStateOf { state.scroll.showsWhole(index) } }
                     val name = cardName(card, wide, withNote = layout == CardLayout.Large)
-                    // On Continue watching, Select resumes.
-                    val action = card.progress?.let { stringResource(SharedR.string.action_resume) }
+                    // On Continue watching, Select resumes, or plays a title not yet started.
+                    val action = card.progress?.let { stringResource(continueAction(it)) }
                     // One focus target for the card whatever its layout, so focus stays on it as the layout changes.
                     val size = if (layout == CardLayout.Large) Modifier.fillParentMaxWidth() else Modifier
                     Box(
