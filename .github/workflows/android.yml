@@ -35,7 +35,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-provider: basic
-          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+          cache-read-only: false
           # The wrapper is validated above.
           validate-wrappers: false
       - name: Install the compile SDK and build tools
@@ -206,11 +206,17 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+  probe-skipped:
+    if: false
+    runs-on: ubuntu-22.04
+    steps:
+      - run: echo never runs
+
   # The check to require. A job that needs a failed job is skipped, and GitHub counts a skipped required check as
   # passing, so this runs unless the run was cancelled and passes only when every job it needs succeeded or was skipped.
   # Add each new job above to needs.
   ci-gate:
-    needs: [android-build, android-unit-tests, android-check, android-tv-release-apk, android-tv-test-fixtures]
+    needs: [android-build, android-unit-tests, android-check, android-tv-release-apk, android-tv-test-fixtures, probe-skipped]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-22.04
     timeout-minutes: 5
