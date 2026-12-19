@@ -1,5 +1,6 @@
 package dev.octave.tv
 
+import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
@@ -11,6 +12,8 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import dev.octave.contract.Action
 import dev.octave.tv.library.Loaded
 import dev.octave.tv.sample.SampleTitle
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit.SECONDS
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -123,9 +126,10 @@ class SearchTest {
         assertFalse(compose.hasWords("Couldn’t search right now."))
     }
 
-    // A search that fails says so, with Try again focused, which searches again.
+    // A search that fails says so, with Try again focused. Try again keeps focus while it asks, and pressing it again
+    // meanwhile asks nothing more; a second failure leaves focus there, and results take it to the first.
     @Test
-    fun aFailedSearchSaysSoAndTryAgainSearchesAgain() {
+    fun tryAgainKeepsFocusUntilResultsCome() {
         var failing = true
         val library = SearchingLibrary { _, _ -> if (failing) Loaded.Problem("failed", Action.RETRY) else found(hum) }
         compose.openSearch(library)
@@ -138,10 +142,49 @@ class SearchTest {
         compose.focusResults()
         compose.assertFocused("Try again")
 
+        compose.typeKey(KeyEvent.KEYCODE_ENTER, alphabeticKeyboard())
+        compose.waitUntil(TIMEOUT) { library.asked.size == 2 }
+        compose.assertFocused("Try again")
+
         failing = false
+        library.hold("hum")
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitForCard("Hum")
-        compose.assertFocused("f")
+        compose.waitUntil(TIMEOUT) { library.asked.size == 3 }
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.assertFocused("Try again")
+        assertTrue("the failure gave way while asking", compose.hasWords("Couldn’t search right now."))
+        assertFalse(compose.hasWords("No matches for “hum”"))
+        assertFalse(compose.announced("No matches for hum"))
+        library.letGo("hum")
+        compose.waitForFocus("Hum")
+        assertEquals("a press while asking asked again", 3, library.asked.size)
+    }
+
+    // A silent search again from the start that finds fewer titles than before takes focus from a result that has
+    // gone back to the keys.
+    @Test
+    fun aResultGoneInASilentSearchAgainReturnsFocusToTheKeys() {
+        var firstPages = 0
+        val pageTwo = CountDownLatch(1)
+        val library = SearchingLibrary { _, from ->
+            when {
+                from == null && firstPages++ == 0 -> found(*List(6) { film("First $it") }.toTypedArray(), next = "page-2")
+                from == null -> found(film("First 0"))
+                else -> Loaded.Problem("list-changed", Action.RELOAD).also { pageTwo.await(HOLD_SECONDS, SECONDS) }
+            }
+        }
+        compose.openSearch(library)
+        compose.type("film")
+        compose.waitForCard("First 5")
+        compose.focusResults()
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.assertFocused("First 3")
+
+        // The next page finds the list changed, and the search again from the start finds one title.
+        pageTwo.countDown()
+        compose.waitUntil(TIMEOUT) { library.asked.size == 3 }
+        compose.waitForFocus("a")
+        assertFalse(compose.hasWords("First 3"))
     }
 
     // Typing on a keyboard while a result has focus searches again, and focus goes back to the keys rather than being
@@ -208,6 +251,31 @@ class SearchTest {
         compose.waitUntil(TIMEOUT) { ended }
     }
 
+    // The server signing the TV out while more results load ends the TV's sign-in too.
+    @Test
+    fun signInEndedOnALaterPageEndsTheSignIn() {
+        var ended = false
+        val library = SearchingLibrary { _, from ->
+            if (from == null) found(hum, next = "page-2") else Loaded.Problem("not-signed-in", Action.SIGN_IN)
+        }
+        compose.openSearch(library) { ended = true }
+        compose.type("hum")
+
+        compose.waitUntil(TIMEOUT) { ended }
+    }
+
+    // A dead key on a keyboard, an accent waiting for its letter, types nothing by itself.
+    @Test
+    fun aDeadKeyTypesNothingByItself() {
+        compose.openSearch(SearchingLibrary())
+        compose.type("e")
+        compose.runOnUiThread { compose.activity.dispatchKeyEvent(DeadKey()) }
+        compose.waitForIdle()
+
+        assertTrue(compose.hasWords("e"))
+        compose.assertFocused("a")
+    }
+
     // The field takes at most 100 characters.
     @Test
     fun theFieldTakesAHundredCharacters() {
@@ -222,7 +290,11 @@ class SearchTest {
 
 private const val SETTLING_MS = 300L
 
-// Long enough for an answer let go to land, were it going to.
-private const val ANSWER_MS = 200L
+// A keyboard's dead key for an acute accent, as Android reports it before the letter it goes on.
+private class DeadKey : KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_APOSTROPHE) {
+    override fun getUnicodeChar(): Int = KeyCharacterMap.COMBINING_ACCENT or ACUTE_ACCENT
+}
+
+private const val ACUTE_ACCENT = 0x0301
 
 private fun film(name: String) = SampleTitle.Film(name, 2020, minutes = null, id = name)

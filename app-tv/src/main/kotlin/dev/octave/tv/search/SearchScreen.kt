@@ -1,12 +1,16 @@
 package dev.octave.tv.search
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.speech.RecognizerIntent
 import android.view.InputDevice
+import android.view.KeyCharacterMap
 import android.view.KeyEvent.KEYCODE_DEL
 import android.view.KeyEvent.KEYCODE_ENTER
 import android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -24,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
@@ -66,6 +71,7 @@ internal fun SearchScreen(
     onFocused: () -> Unit,
 ) {
     val tryAgain = remember { FocusRequester() }
+    val beside = remember { FocusRequester() }
     val voice = rememberVoice(search::replace)
     LaunchedEffect(Unit) {
         // Results are laid out a frame after they are composed.
@@ -81,9 +87,13 @@ internal fun SearchScreen(
         Column(Modifier.padding(start = CONTENT_START.tvDp, top = FIELD_TOP.tvDp)) {
             Field(search.field)
             Box(Modifier.height((KEYS_TOP - FIELD_LINE_Y - LINE_WIDTH).tvDp))
-            SearchKeyboard(search, onLeft, voice)
+            SearchKeyboard(search, onLeft, voice, beside)
         }
-        Box(Modifier.onFocusChanged { if (it.hasFocus) search.enteredResults() }) {
+        Box(
+            Modifier
+                .focusRequester(beside)
+                .onFocusChanged { if (it.hasFocus) search.enteredResults() },
+        ) {
             SearchResults(search, server, tryAgain, onOpen)
         }
     }
@@ -130,13 +140,16 @@ private fun typed(event: KeyEvent, search: SearchState): Boolean {
     }
     val enter = native.keyCode == KEYCODE_ENTER || native.keyCode == KEYCODE_NUMPAD_ENTER
     val keyboard = InputDevice.getDevice(native.deviceId)?.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC
-    if (enter && keyboard) {
+    // Enter on a result or Try again does what select does there.
+    if (enter && keyboard && !search.inResults) {
         search.searchNow()
         return true
     }
     if (native.isCtrlPressed || native.isAltPressed || native.isMetaPressed) return false
     val character = native.unicodeChar
-    if (character == 0 || Character.isISOControl(character)) return false
+    // A dead key's accent waits for the next key, which Android combines it with.
+    if (character == 0 || character and KeyCharacterMap.COMBINING_ACCENT != 0) return false
+    if (Character.isISOControl(character)) return false
     search.type(String(Character.toChars(character)))
     return true
 }
@@ -147,10 +160,20 @@ private fun rememberVoice(onHeard: (String) -> Unit): (() -> Unit)? {
     val context = LocalContext.current
     val available = remember(context) { context.packageManager.queryIntentActivities(listening(), 0).isNotEmpty() }
     val launcher = rememberLauncherForActivityResult(StartActivityForResult()) { result ->
+        if (result.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult
         result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let(onHeard)
     }
     if (!available) return null
-    return { launcher.launch(listening()) }
+    return { listen(launcher) }
+}
+
+// A recognizer turned off or kept from Octave since the screen was drawn leaves the field as it was.
+private fun listen(launcher: ActivityResultLauncher<Intent>) {
+    try {
+        launcher.launch(listening())
+    } catch (_: ActivityNotFoundException) {
+    } catch (_: SecurityException) {
+    }
 }
 
 private fun listening() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)

@@ -90,10 +90,14 @@ internal class SearchLoader(
         if (titles.isNotEmpty()) retry()
     }
 
+    // A later page's placeholders come back while it is asked for again. A failed first page stays in view, its Try
+    // again focused, until the answer comes; pressing it again meanwhile does nothing.
     fun retry() {
-        if (problem == null) return
-        problem = null
-        publish()
+        if (problem == null || loading) return
+        if (titles.isNotEmpty()) {
+            problem = null
+            publish()
+        }
         load(resume)
     }
 
@@ -137,6 +141,7 @@ internal class SearchLoader(
             publish()
             return
         }
+        problem = null
         // The first page of a start takes the place of anything shown before it.
         val before = if (from == null) emptyList() else titles
         titles = before + answer.value.titles
@@ -148,7 +153,9 @@ internal class SearchLoader(
 
     private fun publish() {
         val failed = problem
-        shown = if (failed != null && titles.isEmpty()) {
+        // A server that has signed the TV out shows nothing more, so sign-in ends whichever page it answered.
+        val ends = failed != null && (titles.isEmpty() || failed.action == Action.SIGN_IN)
+        shown = if (ends) {
             SearchList.Problem(failed)
         } else {
             SearchList.Ready(titles, complete = next == null && failed == null, pageFailed = failed != null)

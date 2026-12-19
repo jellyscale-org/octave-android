@@ -514,8 +514,13 @@ internal fun AppShell(
         accountMenuOpen = false
         rightWaiting = false
         railHolds = false
-        if (page != null) closePage()
         search.leaveResults()
+        // Search already drawn, under Settings or the menu at most, takes focus at once: it is not drawn again.
+        if (searchOpen && page == null) {
+            search.focusLast()
+            return
+        }
+        if (page != null) closePage()
         searchOpen = true
         gate.close()
     }

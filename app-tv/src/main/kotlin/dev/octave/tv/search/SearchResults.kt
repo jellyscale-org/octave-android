@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -32,8 +33,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import dev.octave.tv.CaptionBlocks
-import dev.octave.tv.Message
-import dev.octave.tv.MessageButton
 import dev.octave.tv.NoChasing
 import dev.octave.tv.PictureBlock
 import dev.octave.tv.Placeholders
@@ -42,6 +41,8 @@ import dev.octave.tv.grid.PosterCard
 import dev.octave.tv.grid.RowScroller
 import dev.octave.tv.grid.isVerticalPress
 import dev.octave.tv.showsWhole
+import dev.octave.tv.signin.ButtonLook
+import dev.octave.tv.signin.SignInButton
 import dev.octave.tv.ui.theme.PICTURE_LIFT
 import dev.octave.tv.ui.theme.isReducedMotion
 import dev.octave.tv.ui.theme.liftedRingReach
@@ -82,7 +83,7 @@ internal fun SearchResults(
         SearchShown.Hint -> InPlace {
             OctaveText(sharedWords(SharedR.string.search_hint), OctaveType.body, color = OctaveColors.textSecondary)
         }
-        is SearchShown.NoMatch -> NoMatch(shown.query)
+        is SearchShown.NoMatch -> NoMatch(search, shown.query)
         is SearchShown.Searched -> Searched(search, shown.loader, server, tryAgain, onOpen)
     }
 }
@@ -98,20 +99,23 @@ private fun Searched(
     when (val list = loader.shown) {
         is SearchList.Loading -> {
             if (list.earlier.isEmpty()) {
-                InPlace { Placeholders(loading = true) { PlaceholderRow() } }
+                // Where the first row's posters will stand.
+                Box(Modifier.padding(start = RESULTS_START.tvDp, top = (Tokens.sysSpaceInsetY + ringReach).tvDp)) {
+                    Placeholders(loading = true) { PlaceholderRow() }
+                }
                 return
             }
             ResultList(search, loader, list.earlier, more = false, onOpen)
         }
         is SearchList.Ready -> {
             if (list.titles.isEmpty() && list.complete) {
-                NoMatch(loader.query)
+                NoMatch(search, loader.query)
                 return
             }
             ResultList(search, loader, list.titles, more = !list.complete && !list.pageFailed, onOpen)
             Announce(sharedWords(SharedR.string.search_results_for, "query" to loader.query))
         }
-        is SearchList.Problem -> Failed(list.problem, server, tryAgain, onRetry = search::retry)
+        is SearchList.Problem -> Failed(search, list.problem, server, tryAgain)
     }
 }
 
@@ -133,6 +137,16 @@ private fun ResultList(
     val reducedMotion = isReducedMotion()
     val focusedRow = (search.lastResult ?: 0) / ACROSS
     LaunchedEffect(scroller, scroller.moves) { scroller.follow(focusedRow, reducedMotion, this) }
+    // A result that had focus has gone with a shorter list.
+    LaunchedEffect(titles.size) {
+        if ((search.lastResult ?: 0) >= titles.size) search.back()
+    }
+    // Results that came after Try again take focus at the first.
+    LaunchedEffect(loader) {
+        if (!search.takeFirstResultFocus()) return@LaunchedEffect
+        withFrameNanos {}
+        search.result(0).requestFocus()
+    }
     LaunchedEffect(loader, list) {
         snapshotFlow { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index }
             .collect { row -> row?.let { loader.reach(it * ACROSS + ACROSS - 1) } }
@@ -209,7 +223,9 @@ private fun PlaceholderRow() {
 
 // "No matches for “zzqx”", and what to try.
 @Composable
-private fun NoMatch(query: String) {
+private fun NoMatch(search: SearchState, query: String) {
+    // A result that had focus has gone.
+    LaunchedEffect(query) { search.back() }
     InPlace {
         Column(verticalArrangement = Arrangement.spacedBy(Tokens.sysSpaceS.tvDp)) {
             OctaveText(
@@ -227,13 +243,31 @@ private fun NoMatch(query: String) {
     Announce(sharedWords(SharedR.string.search_no_matches_for, "query" to query))
 }
 
-// "Couldn't search right now.", then what the server's action asks; Try again, focused, where asking again may help.
+// "Couldn't search right now." as quietly as no match: the heading, then what the server's action asks, or Try again,
+// focused, where asking again may help.
 @Composable
-private fun Failed(problem: Loaded.Problem, server: String?, tryAgain: FocusRequester, onRetry: () -> Unit) {
+private fun Failed(search: SearchState, problem: Loaded.Problem, server: String?, tryAgain: FocusRequester) {
     val sentence = actionSentence(problem, server)
-    val button = MessageButton(SharedR.string.action_try_again, tryAgain, onRetry).takeIf { sentence == null }
-    if (button != null) LaunchedEffect(problem) { tryAgain.requestFocus() }
-    InPlace { Message(sharedWords(SharedR.string.search_failed), sentence, button) }
+    LaunchedEffect(problem) {
+        if (sentence == null) tryAgain.requestFocus() else search.back()
+    }
+    InPlace {
+        Column(verticalArrangement = Arrangement.spacedBy(Tokens.sysSpaceS.tvDp)) {
+            OctaveText(sharedWords(SharedR.string.search_failed), OctaveType.cardTitle, Modifier.semantics { heading() })
+            if (sentence != null) {
+                OctaveText(sentence, OctaveType.body, color = OctaveColors.textSecondary)
+                return@Column
+            }
+            SignInButton(
+                sharedWords(SharedR.string.action_try_again),
+                tryAgain,
+                ButtonLook.Primary,
+                Modifier.padding(top = Tokens.sysSpaceM.tvDp),
+                roomForLift = false,
+                onClick = search::retry,
+            )
+        }
+    }
 }
 
 // Words where the results go.
