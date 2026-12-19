@@ -174,14 +174,19 @@ internal class ServerFeed(
         showSubtitles()
     }
 
-    // Follows what the server says plays, on the screen's own thread. What the server says next overtakes a state still
-    // loading its subtitle, so a playback the server has since ended never reaches the player.
+    // Follows what the server says plays, on the screen's own thread. A playback still loading its subtitle before
+    // the player opens is overtaken by whatever the server says next, so one it has since ended never reaches the
+    // player. Every other state is heard to its end, in order.
     suspend fun follow() = coroutineScope {
-        var hearing: Job? = null
+        var starting: Job? = null
         for (state in viewing.states) {
-            hearing?.cancel()
+            starting?.cancel()
             // Undispatched, so a state that doesn't wait is heard before the next one is taken.
-            hearing = launch(start = CoroutineStart.UNDISPATCHED) { heard(state) }
+            if (state is PlaybackState.Playing) {
+                starting = launch(start = CoroutineStart.UNDISPATCHED) { heard(state) }
+            } else {
+                heard(state)
+            }
         }
     }
 
