@@ -320,6 +320,11 @@ data class ProfileList(
 )
 
 @Serializable
+data class ProfileName(
+    val name: String,
+)
+
+@Serializable
 data class ProfileSelection(
     val profileId: String,
 )
@@ -349,6 +354,19 @@ data class RenditionPicture(
     val sent: String,
     val shown: String,
     val width: Int,
+)
+
+// Exactly one of film and show.
+@Serializable
+data class SearchEntry(
+    val film: Film? = null,
+    val show: Show? = null,
+)
+
+@Serializable
+data class SearchResults(
+    val entries: List<SearchEntry>,
+    val next: String?,
 )
 
 @Serializable

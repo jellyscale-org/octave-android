@@ -1,8 +1,11 @@
 package dev.octave.contract
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -91,17 +94,7 @@ class AnswersTest {
                     assertEquals(example.getValue("id").jsonPrimitive.content, details.id)
                     assertEquals(example.getValue("name").jsonPrimitive.content, details.name)
                     assertEquals(example.getValue("versions").jsonArray.size, details.versions.size)
-                    assertEquals("hevc", details.versions[0].picture?.codec)
-                    assertEquals("truehd", details.versions[0].tracks?.first()?.codec)
-                    // The profile and Atmos come from ffprobe, and an absent Atmos says nothing.
-                    assertEquals("Dolby TrueHD + Dolby Atmos", details.versions[0].tracks?.first()?.profile)
-                    assertEquals(true, details.versions[0].tracks?.first()?.atmos)
-                    assertNull(details.versions[0].tracks?.get(2)?.profile)
-                    assertNull(details.versions[0].tracks?.get(2)?.atmos)
-                    assertEquals(2000, details.versions[0].chapters?.first()?.startMs)
-                    assertEquals("unreadable", details.versions[1].reason)
-                    assertNull(details.versions[1].picture)
-                    assertNull(details.versions[1].tracks)
+                    assertVersionsAsPublished(example.getValue("versions").jsonArray, details.versions)
                     assertEquals(example["description"]?.jsonPrimitive?.content, details.description)
                     assertEquals(example["genres"]?.jsonArray?.map { it.jsonPrimitive.content }, details.genres)
                     assertEquals(example["cast"]?.jsonArray?.size, details.cast?.size)
@@ -158,6 +151,14 @@ class AnswersTest {
                         example["preferredAudioLanguage"]?.jsonPrimitive?.contentOrNull,
                         preferences.preferredAudioLanguage,
                     )
+                }
+                "#/components/schemas/Profile" -> assertEquals(
+                    example,
+                    Json.encodeToJsonElement(Profile.serializer(), Json.decodeFromJsonElement(Profile.serializer(), example)),
+                )
+                "#/components/schemas/SearchResults" -> {
+                    val results = decodeSearchResults(example.toString())
+                    assertEquals(example, Json.encodeToJsonElement(SearchResults.serializer(), results))
                 }
                 "#/components/schemas/ContinueWatching" -> {
                     val list = decodeContinueWatching(example.toString())
@@ -308,6 +309,23 @@ class AnswersTest {
 
     private fun vectors(group: String): List<Pair<String, JsonObject>> =
         cases.getValue(group).jsonArray.map { it.jsonObject.getValue("name").jsonPrimitive.content to it.jsonObject }
+
+    // Each version as the example gives it: its picture, why it can't play, and each track's codec. The profile and
+    // Atmos come from ffprobe, and an absent Atmos says nothing.
+    private fun assertVersionsAsPublished(published: JsonArray, versions: List<Version>) {
+        published.forEachIndexed { index, element ->
+            val example = element.jsonObject
+            val version = versions[index]
+            assertEquals((example["picture"] as? JsonObject)?.get("codec")?.jsonPrimitive?.content, version.picture?.codec)
+            assertEquals(example["reason"]?.jsonPrimitive?.contentOrNull, version.reason)
+            val tracks = (example["tracks"] as? JsonArray)?.map { it.jsonObject }
+            assertEquals(tracks?.map { it.getValue("codec").jsonPrimitive.content }, version.tracks?.map { it.codec })
+            assertEquals(tracks?.map { it["profile"]?.jsonPrimitive?.contentOrNull }, version.tracks?.map { it.profile })
+            assertEquals(tracks?.map { it["atmos"]?.jsonPrimitive?.booleanOrNull }, version.tracks?.map { it.atmos })
+            val chapters = (example["chapters"] as? JsonArray)?.map { it.jsonObject.getValue("startMs").jsonPrimitive.int }
+            assertEquals(chapters, version.chapters?.map { it.startMs })
+        }
+    }
 
     private fun collectExamples(item: JsonObject, into: MutableList<Pair<String?, JsonObject>>) {
         for (operation in item.values) {
