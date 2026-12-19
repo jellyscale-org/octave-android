@@ -9,6 +9,8 @@ internal class FilmModel(
     // What the page says under its buttons, each section as its name starts: the description, cut at rest, then its
     // cast and details. With none, Down does nothing.
     val about: List<String> = emptyList(),
+    // Whether the viewer is part-way through it, so Resume stands in Play's place.
+    val resumes: Boolean = false,
 )
 
 private sealed interface FilmSpot {
@@ -34,12 +36,15 @@ internal class FilmOracle(private val film: FilmModel) : PageOracle {
 
     override val playing get() = player != null
 
+    // Play's name goes on with the time left, or the running time, and when it ends.
+    private val playName = if (film.resumes) "Resume, " else "Play, "
+
     override val expected: Expected
         get() {
             player?.let { return it.expected }
             if (more.open) return more.expected
             return when (val at = spot) {
-                FilmSpot.Play -> Expected.Control("Play, ", height = PLAY_BUTTON_HEIGHT, named = Naming.Start, lift = LIFT_BUTTON)
+                FilmSpot.Play -> Expected.Control(playName, height = PLAY_BUTTON_HEIGHT, named = Naming.Start, lift = LIFT_BUTTON)
                 FilmSpot.More -> Expected.Control("More", ROUND_BUTTON_SIZE, ROUND_BUTTON_SIZE, lift = LIFT_BUTTON)
                 is FilmSpot.About -> Expected.Block(film.about[at.section])
             }

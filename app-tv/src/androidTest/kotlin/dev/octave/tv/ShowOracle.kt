@@ -18,15 +18,20 @@ private const val STILL_HEIGHT = 135
 
 // A show's seasons, each a list of its episodes' names as a tile starts its name: "4, The Night Ferry", or in a
 // season with stills (`stillSeasons`, counted from 0) as a card starts it: "Episode 4: The Night Ferry". `versions`
-// are those of the episode Play plays; with two or more, More shows beside Play. `about`: what the page says under the
-// episodes, each section as its name starts: the description, cut at rest, then its cast and details.
+// are those of the first episode, which Play plays; with two or more, More shows beside Play. `about`: what the page
+// says under the episodes, each section as its name starts: the description, cut at rest, then its cast and details.
+// `resume`: the episode the viewer is part-way through, where there is one.
 internal class ShowModel(
     val title: String,
     val seasons: List<List<String>>,
     val versions: List<String> = emptyList(),
     val stillSeasons: Set<Int> = emptySet(),
     val about: List<String> = emptyList(),
+    val resume: ResumeAt? = null,
 )
+
+// An episode part-way through: its season, counted from 0, and its name.
+internal class ResumeAt(val season: Int, val name: String)
 
 private sealed interface ShowSpot {
     data object Play : ShowSpot
@@ -40,15 +45,20 @@ private sealed interface ShowSpot {
     data class About(val section: Int) : ShowSpot
 }
 
-// Play, for the first episode, and More beside it where the episode has two versions or more; the season tabs, with one
+// Play, for the first episode, and More beside it where the episode has two versions or more; or, where the viewer is
+// part-way through an episode, Resume for it in Play's place, with no More, and its season open; the season tabs, with one
 // season its heading alone; the open season's tiles or cards; then, where the page has more to say, the description
 // and the sections under it. A tab with focus opens its season at once. Down runs from Play to the tabs, the episodes
 // and each section; Up from any section returns to the episode last focused. Back closes the page from anywhere on it.
 internal class ShowOracle(private val show: ShowModel) : PageOracle {
     private val oneSeason = show.seasons.size == 1
     private var spot: ShowSpot = ShowSpot.Play
-    private var open = 0
-    private val more = MoreModel(show.versions)
+    private var open = show.resume?.season ?: 0
+
+    // More's versions are the first episode's, so Resume, which plays another, has none beside it.
+    private val more = MoreModel(if (show.resume == null) show.versions else emptyList())
+
+    private val playName = show.resume?.let { "Resume “${it.name}”, " } ?: "Play episode 1, "
 
     // The episode last focused in each season, where Down from its tab returns.
     private val last = mutableMapOf<Int, Int>()
@@ -63,7 +73,7 @@ internal class ShowOracle(private val show: ShowModel) : PageOracle {
     private fun spotExpected(at: ShowSpot): Expected =
         when (at) {
             ShowSpot.More -> Expected.Control("More", ROUND_BUTTON_SIZE, ROUND_BUTTON_SIZE, lift = LIFT_BUTTON)
-            ShowSpot.Play -> Expected.Control("Play episode 1, ", height = PLAY_BUTTON_HEIGHT, named = Naming.Start, lift = LIFT_BUTTON)
+            ShowSpot.Play -> Expected.Control(playName, height = PLAY_BUTTON_HEIGHT, named = Naming.Start, lift = LIFT_BUTTON)
             is ShowSpot.Tab -> Expected.Control("Season ${at.season + 1}", height = TAB_ROOM_HEIGHT, hangs = TAB_HANG)
             is ShowSpot.Tile -> tileExpected(at)
             is ShowSpot.About -> Expected.Block(show.about[at.section])

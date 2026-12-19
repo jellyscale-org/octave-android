@@ -149,9 +149,9 @@ class FocusTest {
     }
 
     // The sample with one account this TV holds, chosen from Choose an account: the account menu is reachable, and its
-    // sign-outs meet a server that never answers, as an offline TV's do.
+    // sign-outs meet a server that never answers, as an offline TV's do. Its Home has titles to continue.
     private fun openSampleHome(seed: Int) {
-        openOctave(mapOf("dev.octave.tv.signin" to "sample"))
+        openOctave(mapOf("dev.octave.tv.signin" to "sample", "dev.octave.tv.home" to "continue"))
         val deadline = SystemClock.uptimeMillis() + PLAYER_WAIT_MILLIS
         while (SystemClock.uptimeMillis() < deadline) {
             val focused = remote.focusNow()
@@ -204,8 +204,9 @@ class FocusTest {
         instrumentation.sendStringSync(words)
     }
 
-    // Every run first opens a film's page and a show's from Home, then visits each row to its end, the whole rail,
-    // every screen, a page from each grid and the risky key pairs, then goes at random.
+    // Every run first opens a show's page, plays a Continue watching card, and opens a film's page and a show's from
+    // Home, then visits each row to its end, the whole rail, every screen, a page from each grid and the risky key
+    // pairs, then goes at random.
     private fun tour(): List<Step> = buildList {
         addAll(homePages())
         HomeOracle.ROW_SIZES.forEach { size ->

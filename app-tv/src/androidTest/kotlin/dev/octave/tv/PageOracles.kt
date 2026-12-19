@@ -65,6 +65,7 @@ internal val PAGES: Map<String, () -> PageOracle> = mapOf(
                 "Nine Winters North",
                 versions = listOf("4K HDR", "1080p"),
                 about = listOf("Nine Winters North: description", "Cast & Crew", "DIRECTED BY", SOURCES),
+                resumes = true,
             ),
         )
     },
@@ -87,9 +88,12 @@ internal val PAGES: Map<String, () -> PageOracle> = mapOf(
                 versions = listOf("1080p", "720p"),
                 stillSeasons = setOf(1),
                 about = listOf("Saltmarsh Radio: description", "Cast", "STUDIO", SOURCES),
+                resume = ResumeAt(season = 1, name = "The Night Ferry"),
             ),
         )
     },
-    "The Understudies" to { ShowOracle(ShowModel("The Understudies", List(2) { numbersOnly(6) })) },
+    "The Understudies" to {
+        ShowOracle(ShowModel("The Understudies", List(2) { numbersOnly(6) }, versions = listOf("1080p", "720p")))
+    },
     "Orrery Lane" to { ShowOracle(ShowModel("Orrery Lane", List(7) { numbersOnly(6) })) },
 )
