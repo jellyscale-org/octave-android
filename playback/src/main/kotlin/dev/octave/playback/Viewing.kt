@@ -113,6 +113,12 @@ sealed interface PlaybackState {
 
     /** The server answered as something else, or not at all, or the player could not go on. */
     data object Failed : PlaybackState
+
+    /**
+     * The player's decoder failed on the picture of [versionId], sent as [picture] (the contract's `how.picture.sent`),
+     * and the server says the playback was live. The playback has been ended. The device cannot play that version that way.
+     */
+    data class PictureFailed(val versionId: String, val picture: String) : PlaybackState
 }
 
 // The link is a path on the server's own address, inside one playback's folder; anything else is never played.

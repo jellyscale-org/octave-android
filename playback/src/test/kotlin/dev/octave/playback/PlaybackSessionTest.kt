@@ -850,6 +850,36 @@ class PlaybackSessionTest {
     }
 
     @Test
+    fun aPictureDecoderErrorOnALivePlaybackNamesTheVersionAndHowItsPictureWasSent() {
+        val session = session()
+        session.start()
+        session.playerFailed(PlayerPoint(20_000, paused = false), onPicture = true)
+
+        assertEquals(PlaybackState.PictureFailed(versionId = "7d2a4f10-5c3e-4b9a-8f61-0e2d3c4b5a69", picture = "as-it-is"), states.last())
+        assertEquals(listOf("p1"), server.ended)
+    }
+
+    @Test
+    fun aPictureDecoderErrorOnAPlaybackTheServerEndedIsNotHeldAgainstTheDevice() {
+        server.reportAnswer = { FakeServer.refusal(reportsContract, "post", "410", "playback-ended") }
+        val session = session()
+        session.start()
+        session.playerFailed(PlayerPoint(20_000, paused = false), onPicture = true)
+
+        assertEquals(listOf(PlaybackState.Restarting), states.filterNot { it is PlaybackState.Playing })
+    }
+
+    @Test
+    fun aPictureDecoderErrorTheServerDidNotAnswerForIsNotHeldAgainstTheDevice() {
+        server.reportAnswer = { ServerAnswer.NoAnswer }
+        val session = session()
+        session.start()
+        session.playerFailed(PlayerPoint(20_000, paused = false), onPicture = true)
+
+        assertEquals(PlaybackState.Failed, states.last())
+    }
+
+    @Test
     fun theServersFileClockCountsInEveryPlace() {
         server.startAnswer = { count, request ->
             val answer = FakeServer.started(count, request) as ServerAnswer.Answer

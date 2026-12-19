@@ -27,6 +27,9 @@ internal object ServerPlaying {
     // What this TV plays, asked afresh for each Play, on the reporting thread.
     var device: (Context) -> DeviceStatement = ::deviceStatement
 
+    // What this TV confirmed it cannot play, for the statement of every Play.
+    var failed = FailedPaths()
+
     // What this TV does with sound, asked once for the Audio column, off the main thread.
     var tvSound: (Context) -> TvSound = ::readTvSound
 
@@ -109,8 +112,9 @@ internal class ServerViewing(
 
     fun clearSubtitles() = send { it.clearSubtitles() }
 
-    // The point names its link, so the session drops a failure of a playback it has since replaced.
-    fun playerFailed(point: PlayerPoint) = send { it.playerFailed(point) }
+    // The point names its link, so the session drops a failure of a playback it has since replaced. `onPicture`: the
+    // player's decoder of the picture is what failed.
+    fun playerFailed(point: PlayerPoint, onPicture: Boolean) = send { it.playerFailed(point, onPicture) }
 
     // The film waited past its bound and stops where the sample says. Heard at once, ahead of a Play or a report still on
     // the wire, whose answer could otherwise start the film again behind the message.

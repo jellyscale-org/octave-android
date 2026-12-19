@@ -245,8 +245,13 @@ class PlaybackSession(
         }
     }
 
-    /** The player stopped with an error: the server says whether the playback lives, and it plays again if it ended. */
-    fun playerFailed(point: PlayerPoint) {
+    /**
+     * The player stopped with an error: the server says whether the playback lives, and it plays again if it ended.
+     * [onPicture] says the player's decoder failed on the picture; the server's word that the playback lives makes it
+     * [PlaybackState.PictureFailed], which names what to hold against this device, and any other answer leaves it
+     * [PlaybackState.Failed].
+     */
+    fun playerFailed(point: PlayerPoint, onPicture: Boolean = false) {
         synchronized(lock) {
             val playback = current ?: return
             if (fromElsewhere(playback, point.link)) return
@@ -256,7 +261,7 @@ class PlaybackSession(
             interrupting(answer)?.let { return refused(it, point.paused) }
             current = null
             calls.delete(endPath(playback.id))
-            show(PlaybackState.Failed)
+            show(failedAs(playback, live = answer == ReportAnswer.Live, onPicture))
         }
     }
 
@@ -498,6 +503,13 @@ private fun unavailable(answer: StartAnswer): Boolean =
 
 private fun atAccountLimit(answer: StartAnswer): Boolean =
     answer is StartAnswer.Refused && answer.reason == accountStreamLimit
+
+// A picture's decoder failing is confirmed only on a playback the server says lives: one that ended, or that the server
+// didn't answer for, says nothing of this device.
+private fun failedAs(playback: Playback, live: Boolean, onPicture: Boolean): PlaybackState {
+    if (!live || !onPicture) return PlaybackState.Failed
+    return PlaybackState.PictureFailed(playback.versionId, playback.how.picture.sent)
+}
 
 // The refusal that stops the film, if the answer is one. A report the server couldn't read changes nothing the viewer
 // sees, and one it may take later is sent again when due.

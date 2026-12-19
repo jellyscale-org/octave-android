@@ -14,6 +14,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.octave.contract.DeviceStatement
 import dev.octave.playback.Clock
 import dev.octave.player.Media
+import dev.octave.tv.player.FailedPaths
 import dev.octave.tv.player.KIND_FILM
 import dev.octave.tv.player.PlayRequest
 import dev.octave.tv.player.PlaySource
@@ -548,6 +549,7 @@ class ServerPlaybackTest {
             controls,
             { DeviceStatement(delivery = listOf("file")) },
             { TvSound(passedThrough = emptySet(), plays = emptySet()) },
+            FailedPaths(),
         )
         val following = CoroutineScope(Dispatchers.Default).launch { feed.follow() }
         try {

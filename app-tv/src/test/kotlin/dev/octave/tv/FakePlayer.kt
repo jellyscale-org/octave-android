@@ -56,7 +56,8 @@ internal class FakePlayer(
         listener?.invoke(next)
     }
 
-    fun fail() = publish(state.copy(phase = PlayerPhase.FAILED, failure = PlayerFailure.DECODER_FAILED, playWhenReady = false))
+    fun fail(failure: PlayerFailure = PlayerFailure.DECODER_FAILED) =
+        publish(state.copy(phase = PlayerPhase.FAILED, failure = failure, playWhenReady = false))
 
     fun end() = publish(state.copy(phase = PlayerPhase.ENDED))
 
