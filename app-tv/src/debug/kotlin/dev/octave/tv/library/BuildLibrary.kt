@@ -90,7 +90,14 @@ private class SampleContinue(library: Library) : Library by library {
     override fun continueWatching(): Loaded<List<SampleCard>> = Loaded.Ready(SampleHomeData.continuing)
 }
 
-// The same library, whose Continue watching never loads.
+// The same library, whose Continue watching doesn't load as Octave opens, then brings the sample's titles on Try
+// again.
 private class FailedContinue(library: Library) : Library by library {
-    override fun continueWatching(): Loaded<List<SampleCard>> = Loaded.Problem(GENERAL_REASON, Action.RETRY)
+    private var asked = false
+
+    override fun continueWatching(): Loaded<List<SampleCard>> {
+        if (asked) return Loaded.Ready(SampleHomeData.continuing)
+        asked = true
+        return Loaded.Problem(GENERAL_REASON, Action.RETRY)
+    }
 }
