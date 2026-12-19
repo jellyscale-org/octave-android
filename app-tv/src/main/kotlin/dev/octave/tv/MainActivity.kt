@@ -191,10 +191,12 @@ internal fun AppShell(
     // Continue watching or its newest titles' pages, so that its Play or Resume says and does what it will.
     val homeRows = lists.homeRows()
     val lead = homeRows?.let { rememberHomeLead(library, lists, it) }
+    // Continue watching brought by its Try again builds Home anew, even with nothing in it, to open on the first row.
+    val continueFailed = lists.continuing is Loaded.Problem
     val home = homeRows?.let { rows ->
         (lead as? Loaded.Ready)?.let { chosen ->
-            rememberSaveable(rows, chosen.value, saver = HomeState.saver(rows, chosen.value)) {
-                HomeState.of(rows, chosen.value)
+            rememberSaveable(rows, chosen.value, continueFailed, saver = HomeState.saver(rows, chosen.value)) {
+                HomeState.of(rows, chosen.value, onRows = lists.takeOpensOnRows())
             }
         }
     }

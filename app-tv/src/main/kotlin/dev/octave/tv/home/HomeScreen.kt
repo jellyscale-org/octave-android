@@ -101,7 +101,7 @@ internal fun HomeScreen(
     // Whether Home takes focus as it is drawn.
     takesFocus: () -> Boolean = { true },
     // Try again on Continue watching, where it didn't load; none where it did.
-    onRetryContinue: (() -> Unit)? = null,
+    onRetryContinue: RetryContinue? = null,
 ) {
     val lead = home.lead
     if (lead == null) {
@@ -119,7 +119,7 @@ private fun HomePage(
     onOpen: (id: String, name: String, kind: TitleKind?) -> Unit,
     onPlay: (PlayAsk) -> Unit,
     takesFocus: () -> Boolean,
-    onRetryContinue: (() -> Unit)?,
+    onRetryContinue: RetryContinue?,
 ) {
     val large = isLargeText()
     val reducedMotion by rememberUpdatedState(isReducedMotion())
@@ -190,7 +190,7 @@ private fun HomeList(
     listHeight: Dp,
     onOpen: (id: String, name: String, kind: TitleKind?) -> Unit,
     onPlay: (PlayAsk) -> Unit,
-    onRetryContinue: (() -> Unit)?,
+    onRetryContinue: RetryContinue?,
     // Where the top of the first row's lifted ring is on the screen, in canvas pixels.
     onRingTopPlaced: (Float) -> Unit,
     onWordsPlaced: (Rect) -> Unit,

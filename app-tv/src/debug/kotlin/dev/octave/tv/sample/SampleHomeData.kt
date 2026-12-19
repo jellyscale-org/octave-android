@@ -21,7 +21,7 @@ private fun showAt(title: String, seasons: Int, episode: SampleFirstEpisode, not
     SampleCard(title, SampleKind.Show(seasons), note, place, art, firstEpisode = episode)
 
 // Continue watching, newest first: each card with the viewer's place. Velvet Static's length isn't known, so it shows
-// no place line and Resume says no time left.
+// no place line and Resume says no time left. Signal Fires' episode is at its very start, so it has no place and plays.
 private val continueWatching = listOf(
     showAt(
         "Saltmarsh Radio", 3,
@@ -65,7 +65,7 @@ private val continueWatching = listOf(
         SampleFirstEpisode(1, 6, 45, id = null, name = "The Last Beacon"),
         "When every network on the island goes dark, a schoolteacher relights the old beacon chain to find out who " +
             "is still out there.",
-        SampleProgress(0.1f, 40),
+        SampleProgress(watched = null, minutesLeft = 45, started = false),
         wideOnly("signal-fires"),
     ),
 )

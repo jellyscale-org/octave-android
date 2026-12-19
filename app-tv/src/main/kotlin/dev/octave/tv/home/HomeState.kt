@@ -225,8 +225,10 @@ internal class HomeState(
     }
 
     companion object {
-        fun of(shown: List<SampleRow>, lead: SampleCard? = leadOf(shown)): HomeState {
+        // `onRows` opens Home on its first row's first card, rather than on the lead.
+        fun of(shown: List<SampleRow>, lead: SampleCard? = leadOf(shown), onRows: Boolean = false): HomeState {
             val rows = rowsUnder(lead, shown).map { RowState(it) }
+            if (onRows && rows.isNotEmpty()) return HomeState(lead, rows, topRow = 0)
             return HomeState(lead, rows)
         }
 

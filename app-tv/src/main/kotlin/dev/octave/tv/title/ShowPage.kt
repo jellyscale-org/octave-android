@@ -17,7 +17,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import dev.octave.tv.CONTENT_START
-import dev.octave.tv.home.runningTime
 import dev.octave.tv.rememberOpenGate
 import dev.octave.tv.sample.SampleShowPage
 import dev.octave.tv.sample.episode
@@ -129,44 +128,30 @@ private fun SeasonOpens(state: ShowPageState) {
     }
 }
 
-// "Play episode 1" with "Season 1, episode 1 · 51 min" under it; where Continue watching has the show, Resume naming
-// its episode.
+// "Play episode 1" with "Season 1, episode 1 · 51 min" under it; where Continue watching has the show, its episode
+// as Continue watching words it, by the page's name for it where the page has one.
 @Composable
 private fun ShowPlayButton(state: ShowPageState) {
     val page = state.page
-    val resume = state.resume
     val at = state.resumeAt ?: state.first
     val facts = page.episode(at)
-    val season = page.seasons[at.season].number
-    val words = if (resume != null) {
-        val name = facts.title ?: resume.firstEpisode?.name
-        resumeEpisodeWords(season, facts.number, name, resume.progress?.minutesLeft)
+    val episode = state.resume?.firstEpisode
+    val progress = state.resume?.progress
+    val words = if (episode != null && progress != null) {
+        continueEpisodeWords(episode.copy(name = facts.title ?: episode.name), progress)
     } else {
-        val (action, line) = playEpisodeWords(season, facts.number, facts.minutes)
-        PlayWords(action, line, spokenPlay(action, line))
+        playEpisodeWords(page.seasons[at.season].number, facts.number, facts.minutes)
     }
     PlayButton(
         words.action,
         words.line,
         words.spoken,
-        watched = resume?.progress?.watched,
+        watched = progress?.watched,
         state.playButton,
         Modifier,
         onFocused = { state.focused(ShowSpot.Play) },
         onClick = state::playFirst,
     )
-}
-
-// A show's Play: "Play episode 1", and under it "Season 1, episode 1 · 51 min", the running time where reported.
-@Composable
-internal fun playEpisodeWords(season: Int, number: Int, minutes: Int?): Pair<String, String> {
-    val action = sharedWords(SharedR.string.action_play_episode_number, "episode" to number.toString())
-    val which = sharedWords(
-        SharedR.string.format_season_episode,
-        "season" to season.toString(),
-        "episode" to number.toString(),
-    )
-    return action to (minutes?.let { factPair(which, runningTime(it)) } ?: which)
 }
 
 // The meta line: genres, year, then seasons, each only where reported, "Drama · 2023 · 3 seasons".

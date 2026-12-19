@@ -16,6 +16,7 @@ import dev.octave.tv.R
 import dev.octave.tv.sample.SampleArt
 import dev.octave.tv.sample.SampleCard
 import dev.octave.tv.sample.SampleKind
+import dev.octave.tv.sample.SampleProgress
 import dev.octave.tv.sharedWords
 import kotlinx.coroutines.delay
 import java.util.Date
@@ -54,7 +55,8 @@ internal fun clockTime(at: Long): String = DateFormat.getTimeFormat(LocalContext
 @Composable
 internal fun endsAtLine(card: SampleCard): String? {
     val progress = card.progress
-    if (progress != null) return progress.minutesLeft?.let { endsAt(timeLeft(it), it) }
+    if (progress?.started == true) return progress.minutesLeft?.let { endsAt(timeLeft(it), it) }
+    if (progress != null) return progress.minutesLeft?.let { endsAt(runningTime(it), it) }
     val minutes = (card.kind as? SampleKind.Film)?.minutes ?: return null
     return endsAt(runningTime(minutes), minutes)
 }
@@ -109,7 +111,7 @@ private fun hasNoPicture(art: SampleArt, wide: Boolean): Boolean {
     return !wide || art.wide == null
 }
 
-// What a screen reader says for a card, in full words: the title, what it is and the time left.
+// What a screen reader says for a card, in full words: the title, what it is and the time left from a place.
 @Composable
 internal fun spokenName(card: SampleCard, wide: Boolean): String {
     val title = if (hasNoPicture(card.art, wide)) {
@@ -123,7 +125,8 @@ internal fun spokenName(card: SampleCard, wide: Boolean): String {
         is SampleKind.Film -> kind.year?.toString()
         is SampleKind.Show -> seasons(kind)
     }
-    val facts = listOfNotNull(title, kind, card.progress?.minutesLeft?.let { spokenTimeLeft(it) })
+    val left = card.progress?.takeIf { it.started }?.minutesLeft?.let { spokenTimeLeft(it) }
+    val facts = listOfNotNull(title, kind, left)
     return facts.joinToString(", ")
 }
 
@@ -134,3 +137,8 @@ internal fun metaLine(card: SampleCard): String = when (val kind = card.kind) {
     is SampleKind.Show -> seasons(kind).orEmpty()
     is SampleKind.Episode -> leadLine(card)
 }
+
+// What Select does on a Continue watching card: resumes from the place, or plays a title not yet started.
+@StringRes
+internal fun continueAction(progress: SampleProgress): Int =
+    if (progress.started) SharedR.string.action_resume else SharedR.string.action_play

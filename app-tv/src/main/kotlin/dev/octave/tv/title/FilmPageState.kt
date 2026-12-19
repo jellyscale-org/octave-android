@@ -37,7 +37,7 @@ internal class FilmPageState(
     val hasPlace: Boolean get() = WATCH_CONTROLS_OFFERED && film.place != null && !film.watched
 
     // Where Continue watching has the film: Resume, in Play's place, starts there.
-    val resume: SampleProgress? get() = continuing(id)?.progress
+    val resume: SampleProgress? get() = continuing(id)?.progress?.takeIf { it.started }
 
     val playButton = FocusRequester()
     val moreButton = FocusRequester()

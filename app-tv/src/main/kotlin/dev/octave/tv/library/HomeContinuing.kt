@@ -3,6 +3,7 @@ package dev.octave.tv.library
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import dev.octave.tv.home.RetryContinue
 import dev.octave.tv.player.ServerPlaying
 import dev.octave.tv.sample.SampleCard
 import dev.octave.tv.sample.SampleRow
@@ -28,9 +29,9 @@ internal fun rememberHomeLead(library: Library, lists: LibraryLists, rows: List<
 }
 
 // Try again on Continue watching, where it didn't load.
-internal fun LibraryLists.continueRetry(): (() -> Unit)? {
+internal fun LibraryLists.continueRetry(): RetryContinue? {
     if (continuing !is Loaded.Problem) return null
-    return { refreshContinuing() }
+    return ::retryContinuing
 }
 
 // Once a play ends, Continue watching is asked again, after the player's last report has gone, so it has the place

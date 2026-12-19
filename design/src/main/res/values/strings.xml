@@ -171,6 +171,7 @@
   <string name="format_episode_untitled">Episode {episode}</string>
   <string name="format_chapter_untitled">Chapter {number}</string>
   <string name="format_season_episode">Season {season}, episode {episode}</string>
+  <string name="format_specials_episode">Specials, episode {episode}</string>
   <string name="format_new_with_duration">New, {duration}</string>
   <string name="format_season">Season {season}</string>
   <string name="format_specials">Specials</string>
