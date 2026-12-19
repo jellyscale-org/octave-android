@@ -13,6 +13,9 @@ concurrency:
 permissions:
   contents: read
 
+# Every Gradle job restores the Gradle cache (the Gradle distribution, the dependencies and the build cache), and a
+# failed job uploads its reports. Basic caching keeps one entry for all jobs, and the first job to save it keeps it
+# until a build file changes, so only android-build saves it, and only on main: a pull request never writes the cache.
 jobs:
   android-build:
     runs-on: ubuntu-22.04
@@ -29,11 +32,31 @@ jobs:
           # The mise release's SHASUMS256.txt holds this checksum for its linux-x64 binary.
           sha256: c2857f0ac537563ddd883127d8f7f8278d9cce7bf3705559eb4bf19ff7116b1d
           cache: false
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-provider: basic
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+          # The wrapper is validated above.
+          validate-wrappers: false
       - name: Install the compile SDK and build tools
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0"'
       # Everything `check` runs except the Android TV unit tests, which run in their own job.
       # The format lab is built unsigned so that it does not rot.
       - run: ./gradlew check -x :app-tv:testDebugUnitTest assembleDebug :app-tv:assembleLab
+      - name: Collect the failure reports
+        id: reports
+        if: failure()
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: .github/scripts/collect-failure-reports.py "android-build" "mise exec -- ./gradlew check -x :app-tv:testDebugUnitTest assembleDebug :app-tv:assembleLab"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure() && steps.reports.outcome == 'success'
+        with:
+          name: failure-reports-android-build-${{ github.run_attempt }}
+          path: failure-reports
+          retention-days: 7
+          if-no-files-found: error
 
   android-unit-tests:
     name: android-unit-tests (${{ matrix.shard }})
@@ -56,12 +79,33 @@ jobs:
           # The mise release's SHASUMS256.txt holds this checksum for its linux-x64 binary.
           sha256: c2857f0ac537563ddd883127d8f7f8278d9cce7bf3705559eb4bf19ff7116b1d
           cache: false
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-provider: basic
+          cache-read-only: true
+          # The wrapper is validated above.
+          validate-wrappers: false
       - name: Install the compile SDK and build tools
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0"'
       # The Android TV unit tests are most of the check's time, so three runners share them.
       - run: ./gradlew :app-tv:testDebugUnitTest -PtestShard=${{ matrix.shard }}
+      - name: Collect the failure reports
+        id: reports
+        if: failure()
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          SHARD: ${{ matrix.shard }}
+        run: .github/scripts/collect-failure-reports.py "android-unit-tests ($SHARD)" "mise exec -- ./gradlew :app-tv:testDebugUnitTest -PtestShard=$SHARD"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure() && steps.reports.outcome == 'success'
+        with:
+          name: failure-reports-android-unit-tests-shard-${{ strategy.job-index }}-${{ github.run_attempt }}
+          path: failure-reports
+          retention-days: 7
+          if-no-files-found: error
 
-  # The required check: it passes only when both halves of the old single job pass.
+  # The check the build and the unit tests have to pass, kept as it is; the one to require is ci-gate.
   android-check:
     needs: [android-build, android-unit-tests]
     if: ${{ always() }}
@@ -96,10 +140,30 @@ jobs:
         with:
           distribution: temurin
           java-version: ${{ steps.java.outputs.version }}
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-provider: basic
+          cache-read-only: true
+          # The wrapper is validated above.
+          validate-wrappers: false
       - name: Install the compile SDK and build tools
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0"'
       - run: ./gradlew assembleRelease
       - run: app-tv/scripts/check-release-apk.sh
+      - name: Collect the failure reports
+        id: reports
+        if: failure()
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: .github/scripts/collect-failure-reports.py "android-tv-release-apk" "mise exec -- ./gradlew assembleRelease && app-tv/scripts/check-release-apk.sh"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure() && steps.reports.outcome == 'success'
+        with:
+          name: failure-reports-android-tv-release-apk-${{ github.run_attempt }}
+          path: failure-reports
+          retention-days: 7
+          if-no-files-found: error
 
   android-tv-test-fixtures:
     runs-on: ubuntu-22.04
@@ -116,8 +180,44 @@ jobs:
           # The mise release's SHASUMS256.txt holds this checksum for its linux-x64 binary.
           sha256: c2857f0ac537563ddd883127d8f7f8278d9cce7bf3705559eb4bf19ff7116b1d
           cache: false
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-provider: basic
+          cache-read-only: true
+          # The wrapper is validated above.
+          validate-wrappers: false
       - name: Install the compile SDK and build tools
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0"'
       # The focus gate and benchmarks compile here; they run on an emulator by hand. Every module's instrumented
       # sources compile here too, so one that no longer builds is caught without an emulator.
       - run: ./gradlew :app-tv:assembleDebugAndroidTest :player:assembleDebugAndroidTest :session:assembleDebugAndroidTest :app-tv:baselineprofile:assembleBenchmarkRelease
+      - name: Collect the failure reports
+        id: reports
+        if: failure()
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: .github/scripts/collect-failure-reports.py "android-tv-test-fixtures" "mise exec -- ./gradlew :app-tv:assembleDebugAndroidTest :player:assembleDebugAndroidTest :session:assembleDebugAndroidTest :app-tv:baselineprofile:assembleBenchmarkRelease"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure() && steps.reports.outcome == 'success'
+        with:
+          name: failure-reports-android-tv-test-fixtures-${{ github.run_attempt }}
+          path: failure-reports
+          retention-days: 7
+          if-no-files-found: error
+
+  # The check to require. A job that needs a failed job is skipped, and GitHub counts a skipped required check as
+  # passing, so this runs unless the run was cancelled and passes only when every job it needs succeeded or was skipped.
+  # Add each new job above to needs.
+  ci-gate:
+    needs: [android-build, android-unit-tests, android-check, android-tv-release-apk, android-tv-test-fixtures]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every job to have succeeded or been skipped
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$NEEDS" | jq -e 'all(.[]; .result == "success" or .result == "skipped")' > /dev/null
