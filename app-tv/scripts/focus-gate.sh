@@ -60,7 +60,7 @@ if [[ $fast_mode == true ]]; then
   fi
 fi
 
-"$android/gradlew" -p "$android" :app-tv:assembleDebug :app-tv:assembleDebugAndroidTest
+mise exec -C "$android" -- "$android/gradlew" -p "$android" :app-tv:assembleDebug :app-tv:assembleDebugAndroidTest
 "$adb" -s "$serial" install -r -t "$outputs/debug/app-tv-debug.apk"
 "$adb" -s "$serial" install -r -t "$outputs/androidTest/debug/app-tv-debug-androidTest.apk"
 

@@ -11,7 +11,7 @@ Octave is a client for [jellyscale](https://github.com/jellyscale-org/jellyscale
 
 ## Commands
 
-Install the tools `mise.toml` pins (Temurin 25, Node 24 and Python 3) with `MISE_LOCKED_SCOPES=project mise install --locked`, and run each command below through `mise exec --`, or in a shell with mise activated, so that `JAVA_HOME` points at the pinned Java; Gradle looks for its JDK there. mise does not manage the Android SDK, found through `ANDROID_HOME`, or the system tools the scripts in `app-tv/scripts/` call (`ffmpeg`, `ffprobe`, `rsvg-convert` and ImageMagick). Run from the repository root:
+Install the tools `mise.toml` pins (Temurin 25, Node 24 and Python 3) with `mise trust` (once for each checkout) and then `MISE_LOCKED_SCOPES=project mise install --locked`, and run each command below through `mise exec --`, or in a shell with mise activated, so that `JAVA_HOME` points at the pinned Java; Gradle looks for its JDK there. mise does not manage the Android SDK, found through `ANDROID_HOME`, or the system tools the scripts in `app-tv/scripts/` call (`ffmpeg`, `ffprobe`, `rsvg-convert` and ImageMagick). Run from the repository root:
 
 - `mise exec -- ./gradlew check`: lint and unit tests
 - `mise exec -- ./gradlew assembleDebug`: debug builds
