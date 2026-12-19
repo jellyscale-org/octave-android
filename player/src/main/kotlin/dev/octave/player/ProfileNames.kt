@@ -7,10 +7,12 @@ import androidx.annotation.OptIn
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 
-// Names are ffprobe's, as most servers report them. A profile not listed is left unnamed.
-private fun named(name: String) = VideoProfile(name)
+// Names are ffprobe's, as most servers report them. A profile not listed is left unnamed. A profile the platform lists
+// for HDR names that range too: HDR10+ carries HDR10 under it.
+private fun named(name: String, vararg ranges: DynamicRange) = VideoProfile(name, ranges = ranges.toSet())
 
-private fun deep(name: String, bitDepth: Int) = VideoProfile(name, bitDepth)
+private fun deep(name: String, bitDepth: Int, vararg ranges: DynamicRange) =
+    VideoProfile(name, bitDepth, ranges = ranges.toSet())
 
 private fun dolbyVision(profile: Int) = VideoProfile(profile.toString())
 
@@ -28,25 +30,25 @@ private val PROFILES: Map<String, Map<Int, VideoProfile>> = mapOf(
     MimeTypes.VIDEO_H265 to mapOf(
         CodecProfileLevel.HEVCProfileMain to named("Main"),
         CodecProfileLevel.HEVCProfileMain10 to named("Main 10"),
-        CodecProfileLevel.HEVCProfileMain10HDR10 to named("Main 10"),
-        CodecProfileLevel.HEVCProfileMain10HDR10Plus to named("Main 10"),
+        CodecProfileLevel.HEVCProfileMain10HDR10 to named("Main 10", DynamicRange.HDR10),
+        CodecProfileLevel.HEVCProfileMain10HDR10Plus to named("Main 10", DynamicRange.HDR10, DynamicRange.HDR10_PLUS),
         CodecProfileLevel.HEVCProfileMainStill to named("Main Still Picture"),
     ),
     MimeTypes.VIDEO_AV1 to mapOf(
         CodecProfileLevel.AV1ProfileMain8 to deep("Main", 8),
         CodecProfileLevel.AV1ProfileMain10 to deep("Main", 10),
-        CodecProfileLevel.AV1ProfileMain10HDR10 to deep("Main", 10),
-        CodecProfileLevel.AV1ProfileMain10HDR10Plus to deep("Main", 10),
+        CodecProfileLevel.AV1ProfileMain10HDR10 to deep("Main", 10, DynamicRange.HDR10),
+        CodecProfileLevel.AV1ProfileMain10HDR10Plus to deep("Main", 10, DynamicRange.HDR10, DynamicRange.HDR10_PLUS),
     ),
     MimeTypes.VIDEO_VP9 to mapOf(
         CodecProfileLevel.VP9Profile0 to deep("Profile 0", 8),
         CodecProfileLevel.VP9Profile1 to deep("Profile 1", 8),
         CodecProfileLevel.VP9Profile2 to deep("Profile 2", 10),
-        CodecProfileLevel.VP9Profile2HDR to deep("Profile 2", 10),
-        CodecProfileLevel.VP9Profile2HDR10Plus to deep("Profile 2", 10),
+        CodecProfileLevel.VP9Profile2HDR to deep("Profile 2", 10, DynamicRange.HDR10),
+        CodecProfileLevel.VP9Profile2HDR10Plus to deep("Profile 2", 10, DynamicRange.HDR10, DynamicRange.HDR10_PLUS),
         CodecProfileLevel.VP9Profile3 to deep("Profile 3", 10),
-        CodecProfileLevel.VP9Profile3HDR to deep("Profile 3", 10),
-        CodecProfileLevel.VP9Profile3HDR10Plus to deep("Profile 3", 10),
+        CodecProfileLevel.VP9Profile3HDR to deep("Profile 3", 10, DynamicRange.HDR10),
+        CodecProfileLevel.VP9Profile3HDR10Plus to deep("Profile 3", 10, DynamicRange.HDR10, DynamicRange.HDR10_PLUS),
     ),
     MimeTypes.VIDEO_DOLBY_VISION to mapOf(
         CodecProfileLevel.DolbyVisionProfileDvheDtr to dolbyVision(4),

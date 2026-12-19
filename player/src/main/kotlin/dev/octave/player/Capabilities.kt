@@ -3,6 +3,7 @@
 package dev.octave.player
 
 import android.content.Context
+import android.media.MediaCodecInfo.CodecProfileLevel
 import android.os.Build
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
@@ -36,8 +37,17 @@ data class VideoDecoder(
     val maxHeight: Int?,
 )
 
-/** [bitDepth] is set where the name does not fix it (AV1 and VP9). Dolby Vision profiles are named by number. */
-data class VideoProfile(val name: String, val bitDepth: Int? = null)
+/**
+ * [bitDepth] is set where the name does not fix it (AV1 and VP9). Dolby Vision profiles are named by number.
+ * [level] is the highest the decoder lists for the profile, as the platform's constant; null where it lists none.
+ * [ranges] are the HDR ranges the decoder lists for the profile by name, such as HDR10+ for Main 10 HDR10+.
+ */
+data class VideoProfile(
+    val name: String,
+    val bitDepth: Int? = null,
+    val level: Int? = null,
+    val ranges: Set<DynamicRange> = emptySet(),
+)
 
 private val VIDEO_FORMATS = listOf(
     MimeTypes.VIDEO_H264, MimeTypes.VIDEO_H265, MimeTypes.VIDEO_AV1, MimeTypes.VIDEO_VP9, MimeTypes.VIDEO_VP8,
@@ -82,11 +92,21 @@ private fun videoDecoder(format: String, decoder: MediaCodecInfo): VideoDecoder 
         format = format,
         name = decoder.name,
         hardware = hardware.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q },
-        profiles = decoder.profileLevels.mapNotNull { videoProfile(format, it.profile) }.distinct(),
+        profiles = merged(decoder.profileLevels.mapNotNull { named(format, it) }),
         maxWidth = sizes?.supportedWidths?.upper,
         maxHeight = sizes?.supportedHeights?.upper,
     )
 }
+
+private fun named(format: String, listed: CodecProfileLevel): VideoProfile? =
+    videoProfile(format, listed.profile)?.copy(level = listed.level.takeIf { it > 0 })
+
+// The platform lists a profile once for each level and for each HDR variant: one profile has the highest level and all
+// the ranges.
+private fun merged(profiles: List<VideoProfile>): List<VideoProfile> =
+    profiles.groupBy { it.name to it.bitDepth }.values.map { same ->
+        same.first().copy(level = same.mapNotNull { it.level }.maxOrNull(), ranges = same.flatMap { it.ranges }.toSet())
+    }
 
 // Media3's own reading of the output, for film sound on the route in use.
 /** What this device's sound output takes as it is, as it says now. */
