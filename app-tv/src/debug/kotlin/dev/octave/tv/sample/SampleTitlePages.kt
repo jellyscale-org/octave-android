@@ -237,8 +237,15 @@ private fun showPage(show: SampleTitle.Show): SampleShowPage {
     val firstYear = LATEST_YEAR - show.seasonCount
     // A show with a new episode is still running.
     val lastYear = if (show.newEpisode) null else firstYear + show.seasonCount - 1
-    return SampleShowPage(show, card?.note, art, firstYear, lastYear, seasons, tracks = SHOW_TRACKS)
+    val versions = if (show.title == "The Understudies") understudiesVersions else emptyList()
+    return SampleShowPage(show, card?.note, art, firstYear, lastYear, seasons, tracks = SHOW_TRACKS, versions = versions)
 }
+
+// A show with nothing under way, in two versions: More stands beside its Play.
+private val understudiesVersions = listOf(
+    SampleVersion("1080p", "1080p · SDR · 2.2 GB"),
+    SampleVersion("720p", "720p · SDR · 1.0 GB"),
+)
 
 // Every sample show says how many seasons it has.
 private val SampleTitle.Show.seasonCount: Int get() = seasons ?: 0
