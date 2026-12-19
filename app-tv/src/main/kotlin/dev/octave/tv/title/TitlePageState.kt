@@ -9,6 +9,7 @@ import dev.octave.tv.library.Library
 import dev.octave.tv.library.Loaded
 import dev.octave.tv.library.TitleData
 import dev.octave.tv.player.PlayAsk
+import dev.octave.tv.sample.SampleCard
 import dev.octave.tv.sample.SampleKind
 import dev.octave.tv.sample.SampleTitle
 
@@ -104,9 +105,10 @@ internal fun openingPage(
     gate: KeyGate,
     play: (PlayAsk) -> Unit,
     versionChoice: VersionChoice? = null,
+    continuing: (String) -> SampleCard? = { null },
 ): TitlePageState {
     if (!library.atHand) return LoadingPage(id, name, kind, versionChoice)
-    return loadedPage(id, name, kind, library.title(id), gate, play, versionChoice)
+    return loadedPage(id, name, kind, library.title(id), gate, play, versionChoice, continuing)
 }
 
 internal fun loadedPage(
@@ -117,12 +119,14 @@ internal fun loadedPage(
     gate: KeyGate,
     play: (PlayAsk) -> Unit,
     versionChoice: VersionChoice? = null,
+    // The title's card in Continue watching, by its id: a page shows Resume where there is one.
+    continuing: (String) -> SampleCard? = { null },
 ): TitlePageState = when (loaded) {
     Loaded.Loading -> LoadingPage(id, name, kind, versionChoice)
     is Loaded.Problem -> problemPage(id, name, kind, loaded)
     is Loaded.Ready -> when (val title = loaded.value) {
-        is TitleData.Film -> FilmPageState(title.page, gate, play, versionChoice)
-        is TitleData.Show -> ShowPageState(title.page, gate, play, versionChoice)
+        is TitleData.Film -> FilmPageState(title.page, gate, play, versionChoice, continuing)
+        is TitleData.Show -> ShowPageState(title.page, gate, play, versionChoice, continuing)
     }
 }
 
@@ -137,9 +141,11 @@ internal fun titlePageSaver(
     library: Library,
     gate: KeyGate,
     play: (PlayAsk) -> Unit,
+    continuing: (String) -> SampleCard? = { null },
 ): Saver<TitlePageState?, List<String>> = Saver(
     save = { page -> page?.let { listOf(it.id, it.name, it.kind?.name.orEmpty()) } },
     restore = { (id, name, kind) ->
-        openingPage(id, name, TitleKind.entries.firstOrNull { it.name == kind }, library, gate, play)
+        val opened = TitleKind.entries.firstOrNull { it.name == kind }
+        openingPage(id, name, opened, library, gate, play, continuing = continuing)
     },
 )

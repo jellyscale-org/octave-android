@@ -5,11 +5,20 @@ import androidx.annotation.StringRes
 // What Home's cards and rows hold, whether a server's titles or the debug build's invented sample.
 data class SampleEpisode(val season: Int, val number: Int, val title: String? = null)
 
-data class SampleProgress(val watched: Float, val minutesLeft: Int)
+// The viewer's place in a title: how much of it is watched, from 0 to 1, and the minutes left. Both are none where the
+// server doesn't give the length, and then nothing draws the place, though Resume still starts there.
+data class SampleProgress(val watched: Float?, val minutesLeft: Int?)
 
-// What Play on a show's card plays: its first episode ready to play, by its season's and its own number, with its
-// running time where reported and the server's id, none for a sample episode.
-data class SampleFirstEpisode(val season: Int, val number: Int, val minutes: Int?, val id: String?)
+// What Play on a show's card plays: its first episode ready to play, or the one Continue watching names, by its
+// season's and its own number, with its running time where reported, the server's id, none for a sample episode, and
+// its name where it has one.
+data class SampleFirstEpisode(
+    val season: Int,
+    val number: Int,
+    val minutes: Int?,
+    val id: String?,
+    val name: String? = null,
+)
 
 sealed interface SampleKind {
     data class Film(val year: Int?, val minutes: Int? = null) : SampleKind

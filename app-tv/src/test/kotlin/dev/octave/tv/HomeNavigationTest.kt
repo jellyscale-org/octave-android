@@ -38,8 +38,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-// What a viewer with a remote sees on Home: the newest title leads on its picture, Play focused, Details beside it,
-// then Recently added. The first release shows no Continue watching, no Resume, no watched state and no place line.
+// What a viewer with a remote and nothing to continue sees on Home: the newest title leads on its picture, Play
+// focused, Details beside it, then Recently added. No Continue watching, no Resume, no watched state, no place line.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P)
@@ -62,7 +62,7 @@ class HomeNavigationTest {
         compose.card("East of the Orchard").assertIsDisplayed()
     }
 
-    // Nothing on Home says where the viewer is in a title, or that they have watched it.
+    // With nothing to continue, nothing on Home says where the viewer is in a title, or that they have watched it.
     @Test
     fun noContinueWatchingResumeWatchedStateOrPlaceLineShows() {
         listOf("Continue watching", "Resume", "Mark as watched", "Watched").forEach { words ->

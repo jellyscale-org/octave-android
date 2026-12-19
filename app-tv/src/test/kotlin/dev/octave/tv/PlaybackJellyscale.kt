@@ -35,6 +35,8 @@ import org.json.JSONObject
 // examples do, and starts, keeps and ends playbacks as each test says. Every request but sign-in's is kept.
 
 internal const val PLAYBACKS = "/api/v1/playbacks"
+internal const val CONTINUE_WATCHING = "/api/v1/continue-watching"
+internal const val NOTHING_TO_CONTINUE = """{"entries":[],"next":null}"""
 
 // The viewer's place on the server, 45:12 into the film, where Play without a start begins.
 internal const val SERVER_PLACE_MS = 2_712_000L
@@ -126,6 +128,10 @@ internal class PlaybackJellyscale : Dispatcher() {
     // The shows list's answer, in place of the contract's example.
     @Volatile var shows: String? = null
 
+    // Continue watching's whole answer; null leaves it to the examples. Home without it, as most tests know it, unless
+    // a test says otherwise.
+    @Volatile var continueWatching: ((Sent) -> MockResponse)? = { answer(200, NOTHING_TO_CONTINUE) }
+
     // A title's whole answer by its path, before anything else answers it; null leaves it to the rest. It may wait.
     @Volatile var titleAnswer: ((String) -> MockResponse?)? = null
 
@@ -137,6 +143,7 @@ internal class PlaybackJellyscale : Dispatcher() {
     val reports get() = requests.filter { it.path.endsWith("/reports") }
     val ends get() = requests.filter { it.method == "DELETE" }
     val signOuts get() = requests.filter { it.path == "/api/v1/sign-out" }
+    val continueWatchingAsks get() = requests.filter { it.path == CONTINUE_WATCHING }
     val deviceLists get() = requests.filter { it.method == "GET" && it.path == "/api/v1/devices" }
     val deviceSignOuts get() = requests.filter { it.method == "DELETE" && it.path.startsWith("/api/v1/devices/") }
     val subtitleTexts get() = requests.filter { it.path.endsWith("/subtitles/selected.vtt") }
@@ -161,6 +168,7 @@ internal class PlaybackJellyscale : Dispatcher() {
                 subtitleText?.invoke(asked) ?: MockResponse.Builder().code(200).body(ONE_CUE).build()
             }
             asked.method == "GET" && path.startsWith("/api/v1/titles/") && title != null -> answer(200, title!!)
+            asked.method == "GET" && path == CONTINUE_WATCHING && continueWatching != null -> continueWatching!!(asked)
             asked.method == "GET" -> catalog(path, queryOf(request))
             asked.path == PLAYBACKS -> {
                 playWaitsFor?.await(10, TimeUnit.SECONDS)

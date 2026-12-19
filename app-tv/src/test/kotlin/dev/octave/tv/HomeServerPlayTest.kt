@@ -6,7 +6,6 @@ import androidx.test.core.app.ApplicationProvider
 import dev.octave.tv.player.Players
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -19,9 +18,8 @@ private const val FILM_ID = "5eb97db7-0e14-4f7e-a883-38f7173f875f"
 private const val EPISODE_ID = "9a1c2e4f-6b7d-4c88-9d3e-2f4a6b8c0d12"
 private const val NO_FILMS = """{"films":[],"next":null}"""
 
-// What Home's lead asks a real server to play with one press from opening: the newest film from its start, or a
-// show's first episode, since the server takes a film's or an episode's id, never a show's. The first release shows
-// no Continue watching, so Home never asks for the viewer's places.
+// What Home's lead asks a real server to play with one press from opening, with nothing to continue: the newest film
+// from its start, or a show's first episode, since the server takes a film's or an episode's id, never a show's.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P, application = ServerPlaybackApp::class)
@@ -58,7 +56,6 @@ class HomeServerPlayTest {
         val play = jellyscale.plays.single().json
         assertEquals(FILM_ID, play.getString("titleId"))
         assertEquals(0L, play.getLong("startMs"))
-        assertNeverAskedForPlaces()
     }
 
     // With no films, The Harbour leads: Play names and plays its first episode, never the show.
@@ -72,16 +69,11 @@ class HomeServerPlayTest {
         compose.waitUntil(TIMEOUT) { players.isNotEmpty() }
 
         assertEquals(EPISODE_ID, jellyscale.plays.single().json.getString("titleId"))
-        assertNeverAskedForPlaces()
     }
 
     private fun openHome() {
         compose.openWithRemote(compose.activityRule.scenario)
         compose.waitForAnAccountRow()
         compose.press(KEYCODE_DPAD_CENTER)
-    }
-
-    private fun assertNeverAskedForPlaces() {
-        assertTrue(jellyscale.requests.none { it.path == "/api/v1/continue-watching" })
     }
 }

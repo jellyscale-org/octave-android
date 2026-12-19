@@ -58,6 +58,7 @@ private fun whiteLibrary(lead: String): CatalogLibrary {
         when (path) {
             "/api/v1/films" -> ServerAnswer.Answer(200, """{"films":[$lead,$NEXT_FILM],"next":null}""")
             "/api/v1/shows" -> ServerAnswer.Answer(200, """{"next":null,"shows":[]}""")
+            CONTINUE_WATCHING -> ServerAnswer.Answer(200, NOTHING_TO_CONTINUE)
             else -> ServerAnswer.Answer(404, NOT_FOUND)
         }
     }

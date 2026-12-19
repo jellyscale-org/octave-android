@@ -38,6 +38,7 @@ import dev.octave.tv.sample.SampleCard
 import dev.octave.tv.sample.SampleKind
 import dev.octave.tv.title.LARGEST_TEXT
 import dev.octave.tv.title.PlayButton
+import dev.octave.tv.title.PlayWords
 import dev.octave.tv.title.RoundButton
 import dev.octave.tv.title.StageTitle
 import dev.octave.tv.title.TITLE_WIDTH
@@ -47,6 +48,8 @@ import dev.octave.tv.title.drawnOnlyWhole
 import dev.octave.tv.title.playEpisodeWords
 import dev.octave.tv.title.playWords
 import dev.octave.tv.title.rememberStageTitle
+import dev.octave.tv.title.resumeEpisodeWords
+import dev.octave.tv.title.resumeFilmWords
 import dev.octave.tv.title.spokenPlay
 import dev.octave.tv.title.titleKind
 import dev.octave.tv.title.stage.SAFE_STRENGTH
@@ -120,6 +123,8 @@ internal fun HomeHead(
     home: HomeState,
     onOpen: (id: String, name: String, kind: TitleKind?) -> Unit,
     onPlay: (PlayAsk) -> Unit,
+    // Try again on Continue watching, where it didn't load; none where it did.
+    onRetryContinue: (() -> Unit)?,
     onWordsPlaced: (Rect) -> Unit,
 ) {
     val lead = home.lead
@@ -139,18 +144,21 @@ internal fun HomeHead(
                     onWordsPlaced(Rect(at.x / unit, at.y / unit, (at.x + size.width) / unit, (at.y + size.height) / unit))
                 },
         ) {
-            LeadHeading(lead.title, leadFacts(lead))
-            LeadActions(home, lead, onOpen, onPlay, Modifier.padding(top = FACTS_TO_BUTTONS.tvDp))
+            // A lead from Continue watching has no fact line: Resume says what plays.
+            LeadHeading(lead.title, if (lead.progress == null) leadFacts(lead) else null)
+            LeadActions(home, lead, onOpen, onPlay, onRetryContinue != null, Modifier.padding(top = FACTS_TO_BUTTONS.tvDp))
+            onRetryContinue?.let { ContinueProblem(home, it, Modifier.padding(top = sectionGap())) }
         }
     }
 }
 
-// The lead's title, stepped down where it is long, then its kind and year.
+// The lead's title, stepped down where it is long, then its kind and year, where it has a fact line.
 @Composable
-private fun LeadHeading(title: String, facts: String) {
+private fun LeadHeading(title: String, facts: String?) {
     // From 130% the title is measured against the wider column, so it keeps the size the larger text gives it.
     val measure = if (isLargeText()) wordsWidth() else TITLE_WIDTH
     StageTitle(title, Modifier.drawnOnlyWhole(), rememberStageTitle(title, measure, grows = isLargeText()), measure)
+    if (facts == null) return
     OctaveText(
         facts,
         OctaveType.meta,
@@ -175,7 +183,7 @@ private fun leadFacts(lead: SampleCard): String {
     return factPair(name, year.toString())
 }
 
-// Play and Details. Down leaves for the first row's place, wherever it is drawn.
+// Play or Resume, and Details. Down leaves for the first row's place, wherever it is drawn.
 // shortcut: holding Select or Menu on Play opens nothing, as on a card; wire both when Home's cards have their title
 // menu.
 @Composable
@@ -184,6 +192,7 @@ private fun LeadActions(
     lead: SampleCard,
     onOpen: (id: String, name: String, kind: TitleKind?) -> Unit,
     onPlay: (PlayAsk) -> Unit,
+    continueFailed: Boolean,
     modifier: Modifier,
 ) {
     val railEntry = LocalRailEntry.current
@@ -203,7 +212,12 @@ private fun LeadActions(
             .focusGroup()
             .onPreviewKeyEvent {
                 val down = it.nativeKeyEvent.keyCode == AndroidKeyEvent.KEYCODE_DPAD_DOWN
-                if (!down || home.rows.isEmpty()) return@onPreviewKeyEvent false
+                if (!down) return@onPreviewKeyEvent false
+                if (continueFailed) {
+                    if (it.type == KeyEventType.KeyDown) home.tryAgain.requestFocus()
+                    return@onPreviewKeyEvent true
+                }
+                if (home.rows.isEmpty()) return@onPreviewKeyEvent false
                 if (it.type == KeyEventType.KeyDown) home.focusFirstRow()
                 true
             },
@@ -215,12 +229,13 @@ private fun LeadActions(
             play.action,
             play.line,
             play.spoken,
-            watched = null,
+            watched = lead.progress?.watched,
             home.play,
             modifier = leadRingPlaced(home) { !home.onDetails },
             drawsFocus = { focused -> home.drawsRing(ON_LEAD, isPlace = !home.onDetails, focused) },
             onFocused = {
                 home.onDetails = false
+                home.onTryAgain = false
                 home.showRow(ON_LEAD)
             },
             onClick = {
@@ -235,6 +250,7 @@ private fun LeadActions(
             home.details,
             onFocused = {
                 home.onDetails = true
+                home.onTryAgain = false
                 home.showRow(ON_LEAD)
             },
             onClick = { onOpen(lead.id, lead.title, lead.kind.titleKind()) },
@@ -244,13 +260,17 @@ private fun LeadActions(
     }
 }
 
-private class PlayWords(val action: String, val line: String?, val spoken: String)
-
 // A film's "Play" with "1 h 43 min, ends at 10:12 PM", or a show's "Play episode 1" with "Season 1, episode 1 · 51
-// min", as its title page words them; a show whose episodes aren't known says "Play" alone.
+// min", as its title page words them; a show whose episodes aren't known says "Play" alone. A lead from Continue
+// watching says Resume, as its title page does.
 @Composable
 private fun leadPlayWords(lead: SampleCard): PlayWords {
     val episode = lead.firstEpisode
+    val progress = lead.progress
+    if (progress != null && episode != null) {
+        return resumeEpisodeWords(episode.season, episode.number, episode.name, progress.minutesLeft)
+    }
+    if (progress != null) return resumeFilmWords(progress.minutesLeft)
     if (episode != null) {
         val (action, line) = playEpisodeWords(episode.season, episode.number, episode.minutes)
         return PlayWords(action, line, spokenPlay(action, line))

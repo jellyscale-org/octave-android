@@ -51,9 +51,24 @@ private fun AboutFocus(state: FilmPageState) {
     }
 }
 
-// "Play" with "1 h 43 min, ends at 10:12 PM"; Resume with its place once the release that shows places comes.
+// "Play" with "1 h 43 min, ends at 10:12 PM"; Resume where Continue watching has the film.
 @Composable
 private fun FilmPlayButton(state: FilmPageState) {
+    val resume = state.resume
+    if (resume != null) {
+        val words = resumeFilmWords(resume.minutesLeft)
+        PlayButton(
+            words.action,
+            words.line,
+            words.spoken,
+            resume.watched,
+            state.playButton,
+            Modifier,
+            onFocused = { state.focused(FilmSpot.Play) },
+            onClick = state::playFromPlay,
+        )
+        return
+    }
     val film = state.page.film
     val place = film.place?.takeIf { state.hasPlace }
     val now = currentMinute()

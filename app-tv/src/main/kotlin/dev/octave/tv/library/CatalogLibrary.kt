@@ -56,8 +56,7 @@ internal class CatalogLibrary(
 ) : Library {
     override val atHand = false
 
-    // Recently added: the newest films, then the newest shows. The first release shows no Continue watching, so the
-    // viewer's places are never asked for.
+    // Recently added: the newest films, then the newest shows.
     // shortcut: the lists don't say when each title was added, so films and shows can't share one order, and the row
     // says no order; merge them once the server gives one.
     override fun home(): Loaded<List<SampleRow>> {
@@ -69,6 +68,12 @@ internal class CatalogLibrary(
         if (recent.isEmpty()) return Loaded.Ready(emptyList())
         return Loaded.Ready(listOf(SampleRow(SharedR.string.heading_recently_added, wide = false, cards = recent)))
     }
+
+    // The first page of the viewer's Continue watching.
+    // shortcut: only the first page, of at most 60, is asked for, so a title past it shows Play on its page; ask for
+    // the next pages once viewers carry on with more.
+    override fun continueWatching(): Loaded<List<SampleCard>> =
+        catalog.continueWatchingPage().loaded { page -> page.entries.mapNotNull(::continueCard) }
 
     // shortcut: every page of the list is asked for before it shows; load pages as the grid scrolls once a library
     // is large enough for the wait to show.
@@ -191,7 +196,7 @@ private val RANGES = mapOf(
 
 // The wide picture the TV can show: none whose file carries the title's lettering, since the TV has no rule yet for a
 // name printed beside it, and none with more pixels than the decoder holds. Either way the title keeps its poster.
-private fun wideName(picture: WidePicture?): String? {
+internal fun wideName(picture: WidePicture?): String? {
     val shown = picture ?: return null
     if (shown.lettering) return null
     if (shown.width.toLong() * shown.height > LARGEST_PICTURE_PIXELS) return null

@@ -82,6 +82,10 @@ internal class HomeState(
     // Whether Details was the lead's button last focused, so that Back from the lead's page returns to it.
     var onDetails = false
 
+    // Try again under the lead, where Continue watching didn't load, and whether it has focus.
+    val tryAgain = FocusRequester()
+    var onTryAgain = false
+
     // The drawn height of what sits above the rows: the band, and the lead or the empty message.
     var headHeight by mutableIntStateOf(0)
 
@@ -106,7 +110,9 @@ internal class HomeState(
     fun showRow(index: Int) {
         if (index == topRow) return
         if (ringKept == index) ringKept = null
-        if (ringKept == null && !reducedMotion) keepRing(topRow)
+        // Try again draws its own ring, which no row or lead button can keep.
+        val keeps = !(topRow == ON_LEAD && onTryAgain)
+        if (ringKept == null && !reducedMotion && keeps) keepRing(topRow)
         topRow = index
         rowMoves++
         if (!reducedMotion) return
@@ -194,10 +200,12 @@ internal class HomeState(
         else -> measures.rowGap + rows[item - 1].height
     }
 
-    // Opening, or coming back from a page or after Android rebuilt the screen: the lead's button last focused, or the
-    // card of the row with focus. Rebuilt at another text size, the row's saved scroll may not reach that card: the
-    // row is brought to it and asked again in the same step, so that nothing the viewer has done since is undone.
+    // Opening, or coming back from a page, from the rail or after Android rebuilt the screen: Try again or the lead's
+    // button last focused, or the card of the row with focus. Try again gone since, the lead's button takes focus.
+    // Rebuilt at another text size, the row's saved scroll may not reach that card: the row is brought to it and asked
+    // again in the same step, so that nothing the viewer has done since is undone.
     fun focusTopRow() {
+        if (topRow == ON_LEAD && onTryAgain && tryAgain.requestFocus()) return
         if (topRow == ON_LEAD && onDetails) {
             details.requestFocus()
             return

@@ -18,11 +18,9 @@ import dev.octave.catalog.Catalog
 import dev.octave.catalog.ServerAnswer
 import dev.octave.catalog.ServerCall
 import dev.octave.tv.library.CatalogLibrary
-import dev.octave.tv.library.ContractExamples
 import dev.octave.tv.pictures.Fetched
 import dev.octave.tv.pictures.PictureSource
 import java.io.ByteArrayOutputStream
-import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.awaitCancellation
 import org.junit.Assert.assertEquals
@@ -62,7 +60,6 @@ private const val HARBOUR_SHOW =
 
 private val HANGING_HARBOUR = posterPath("hangingharbour")
 
-private val examples by lazy { ContractExamples(File("../spec/contract/contract.json").readText()) }
 
 // The server's lists with The Quiet Coast's poster at `poster`, after a newer film; its title pages as the contract's
 // examples give them.

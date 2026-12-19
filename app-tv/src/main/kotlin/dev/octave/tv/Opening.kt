@@ -136,6 +136,6 @@ private fun firstStage(opening: Opening, holdsNone: Boolean): Stage {
 // Answers whether the server has said the TV must sign in again, for a list or the page shown.
 internal fun hasSignInEnded(lists: LibraryLists, page: TitlePageState?): Boolean {
     val pageProblem = (page as? MessagePage)?.problem
-    val answers = listOf(lists.home, lists.films, lists.shows, pageProblem)
+    val answers = listOf(lists.home, lists.continuing, lists.films, lists.shows, pageProblem)
     return answers.any { it is Loaded.Problem && it.action == Action.SIGN_IN }
 }

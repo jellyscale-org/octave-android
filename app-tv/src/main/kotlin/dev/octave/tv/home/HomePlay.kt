@@ -29,8 +29,9 @@ internal fun playAsk(card: SampleCard): PlayAsk {
 
 // What Play on Home's lead plays, from its start: the film, or a show's first episode ready to play. A sample episode,
 // which has no id, is asked for by its show's. None for a show whose page couldn't be had or has no episode ready:
-// its Play opens the show's page, which says why.
+// its Play opens the show's page, which says why. A lead from Continue watching resumes where its card is.
 internal fun leadPlayAsk(lead: SampleCard): PlayAsk? {
+    if (lead.progress != null) return playAsk(lead).copy(art = lead.art)
     if (lead.kind is SampleKind.Film) return PlayAsk(lead.title, lead.id, KIND_FILM, fromStart = true, art = lead.art)
     val episode = lead.firstEpisode ?: return null
     return PlayAsk(

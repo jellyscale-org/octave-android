@@ -13,6 +13,7 @@ import dev.octave.tv.grid.WATCH_CONTROLS_OFFERED
 import dev.octave.tv.player.KIND_EPISODE
 import dev.octave.tv.player.PlayAsk
 import dev.octave.tv.sample.EpisodeAt
+import dev.octave.tv.sample.SampleCard
 import dev.octave.tv.sample.SampleShowPage
 import dev.octave.tv.sample.episode
 import dev.octave.tv.sample.firstReady
@@ -43,6 +44,8 @@ internal class ShowPageState(
     private val gate: KeyGate,
     val play: (PlayAsk) -> Unit,
     versionChoice: VersionChoice? = null,
+    // The title's card in Continue watching, by its id, read as the page is drawn; none where it isn't there.
+    private val continuing: (String) -> SampleCard? = { null },
 ) : TitlePageState {
     override val id: String get() = page.show.id
     override val name: String get() = page.show.title
@@ -54,9 +57,14 @@ internal class ShowPageState(
     // The episode Play plays: the first ready to play, until the release that shows places names the next one.
     val first: EpisodeAt = if (WATCH_CONTROLS_OFFERED && !noEpisodes) page.nextEpisode() else page.firstReady() ?: EpisodeAt(0, 0)
 
-    // The season whose episodes are listed: Play's as the page opens, then the tab with focus.
-    var season by mutableIntStateOf(first.season)
+    // The season whose episodes are listed: Play's or Resume's as the page opens, then the tab with focus.
+    var season by mutableIntStateOf((resumeAt ?: first).season)
         private set
+
+    // Where Continue watching has the show: the place in its episode, and that episode, which Resume plays in Play's
+    // place. None where it hasn't, or this page doesn't list the episode.
+    val resume: SampleCard? get() = continuing(page.show.id)?.takeIf { resumeAt != null }
+    val resumeAt: EpisodeAt? get() = continuing(page.show.id)?.firstEpisode?.let(page::resumeEpisode)
 
     var spot: ShowSpot by mutableStateOf(if (noEpisodes) ShowSpot.NoEpisodes else ShowSpot.Play)
         private set
@@ -74,7 +82,8 @@ internal class ShowPageState(
         initialPicked = versionChoice?.currentVersionId?.let { id -> page.versions.firstOrNull { it.id == id } },
         openAt = choosingIndex(versionChoice?.focusVersionId).takeIf { versionChoice?.focusVersionId != null },
     )
-    val hasMore: Boolean get() = page.versions.size > 1
+    // The versions are the first ready episode's, so More shows only where Play plays that one.
+    val hasMore: Boolean get() = page.versions.size > 1 && (resumeAt ?: first) == first
 
     // The versions this play has tried, while the page was opened by Choose another version.
     private var tried by mutableStateOf(versionChoice?.triedVersionIds.orEmpty())
@@ -168,7 +177,11 @@ internal class ShowPageState(
     }
 
     // Play plays its episode in the version chosen in More, where one was chosen.
-    fun playFirst() = playEpisode(first, more.picked?.id)
+    // Resume plays Continue watching's episode from its place.
+    fun playFirst() {
+        val at = resumeAt ?: first
+        playEpisode(at, more.picked?.id?.takeIf { at == first })
+    }
 
     // Plays an episode from its start, from its place once the release that shows places comes; `versionId` none lets
     // the server choose. More's Version belongs only to the episode Play plays, so only that one offers a version
@@ -178,14 +191,15 @@ internal class ShowPageState(
         // An episode not ready yet doesn't play.
         if (!facts.ready) return
         val place = facts.place?.takeIf { WATCH_CONTROLS_OFFERED && !facts.watched }
+        val resuming = at == resumeAt
         val offersChoice = at == first && hasMore
         val ask = PlayAsk(
             facts.title ?: page.show.title,
             // The server's id, or for a sample episode one made from where it is.
             facts.id ?: "${page.show.id}/${at.season}/${at.episode}",
             KIND_EPISODE,
-            place?.watched,
-            fromStart = place == null,
+            resume?.progress?.watched?.takeIf { resuming } ?: place?.watched,
+            fromStart = !resuming && place == null,
             art = page.art,
             showName = page.show.title,
             versionId = versionId,

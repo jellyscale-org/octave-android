@@ -150,12 +150,13 @@ private fun CardPicture(
 ) {
     Box(modifier) {
         val ring = Modifier.focusLift(focused, PICTURE_LIFT).focusRing(focused, OctaveColors.focusRing, corner = OctaveCorners.poster)
-        Artwork(card.title, card.art, wide, width, pictureHeight(width, wide), ring, showTitle = showTitle)
+        val place = card.progress?.watched
+        Artwork(card.title, card.art, wide, width, pictureHeight(width, wide), ring, showTitle = showTitle, place = place)
     }
 }
 
-// A card in a row: the picture, the place line on Continue watching, then its caption. Focus changes only the ring;
-// `captioned` is false in the rows below the focused one, which show pictures only.
+// A card in a row: the picture, with the place line inside it on Continue watching, then its caption. Focus changes
+// only the ring; `captioned` is false in the rows below the focused one, which show pictures only.
 @Composable
 internal fun HomeCard(
     card: SampleCard,
@@ -166,16 +167,10 @@ internal fun HomeCard(
     pictureModifier: Modifier = Modifier,
 ) {
     val shown = shownPictureWidth(wide, shrinkSteps)
-    val placeGap = placeGapCanvas(pictureHeight(shown, wide))
     Column(Modifier.width(pictureWidth(wide))) {
         // A shrunk picture's type card keeps its name where it fits, and its first letter where it doesn't.
         CardPicture(card, wide, shown, focused, pictureModifier) { captioned() }
-        card.progress?.let { PlaceLine(it.watched, shown, Modifier.padding(top = placeGap.tvDp)) }
-        val meta = if (card.progress != null) OctaveType.time else OctaveType.meta
-        // The caption sits `l` under the picture: with a place line between, its gap gives back the line's room.
-        // A place's line names the episode and the time left; at the card's width that takes two lines whole.
-        val gapAbove = if (card.progress != null) Tokens.sysSpaceL - placeGap - Tokens.sysSizeProgress else Tokens.sysSpaceL
-        CardCaption(card.title, metaLine(card), captioned, meta, metaLines = if (card.progress != null) 2 else 1, gapAboveCanvas = gapAbove)
+        CardCaption(card.title, metaLine(card), captioned)
     }
 }
 
@@ -236,12 +231,7 @@ internal fun LargeHomeCard(
         Modifier.padding(start = pictureRoom),
         horizontalArrangement = Arrangement.spacedBy(Tokens.sysSpaceGutter.tvDp),
     ) {
-        Column {
-            CardPicture(card, wide, width, focused, pictureModifier) { true }
-            card.progress?.let {
-                PlaceLine(it.watched, width, Modifier.padding(top = placeGapCanvas(pictureHeight(width, wide)).tvDp))
-            }
-        }
+        CardPicture(card, wide, width, focused, pictureModifier) { true }
         LargeCardWords(
             card,
             Modifier
