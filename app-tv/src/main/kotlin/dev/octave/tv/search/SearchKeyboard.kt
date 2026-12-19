@@ -15,6 +15,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key as RemoteKey
@@ -28,6 +30,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
+import dev.octave.tv.grid.Icon
 import dev.octave.tv.sharedWords
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
@@ -56,13 +59,17 @@ internal fun rowEnd(key: String, voiceShown: Boolean): String {
 }
 private const val KEY_CORNER = 12
 
+// A wide key's icon, as tall as its words.
+private const val KEY_ICON = 24
+
 private val keySize = Tokens.sysSizeControl.tvDp
 private val keyGap = Tokens.sysSpaceXs.tvDp
 
 // Octave's own keyboard, so the system's never covers the results: the characters, then Space, Delete and, where the
-// TV recognizes speech, Voice. Left from its first column goes to the rail (`onLeft`).
+// TV recognizes speech, Voice. Left from its first column goes to the rail (`onLeft`); Right from Delete, when it ends
+// the last row, goes to what stands beside the keyboard (`beside`), not up to the row above.
 @Composable
-internal fun SearchKeyboard(search: SearchState, onLeft: () -> Unit, onVoice: (() -> Unit)?) {
+internal fun SearchKeyboard(search: SearchState, onLeft: () -> Unit, onVoice: (() -> Unit)?, beside: FocusRequester) {
     search.voiceShown = onVoice != null
     Column(verticalArrangement = Arrangement.spacedBy(keyGap)) {
         CHARACTER_KEYS.chunked(ACROSS).forEach { row ->
@@ -78,9 +85,11 @@ internal fun SearchKeyboard(search: SearchState, onLeft: () -> Unit, onVoice: ((
             val space = sharedWords(SharedR.string.action_space)
             Key(search, SPACE_KEY, space, OctaveType.label, wide, onLeft) { search.type(" ") }
             val delete = sharedWords(SharedR.string.action_delete)
-            Key(search, DELETE_KEY, delete, OctaveType.label, wide, left = null, onPress = search::delete)
+            val right = beside.takeIf { onVoice == null }
+            Key(search, DELETE_KEY, delete, OctaveType.label, wide, left = null, right = right, onPress = search::delete)
             onVoice?.let {
-                Key(search, VOICE_KEY, sharedWords(SharedR.string.action_voice), OctaveType.label, wide, null, it)
+                val voice = sharedWords(SharedR.string.action_voice)
+                Key(search, VOICE_KEY, voice, OctaveType.label, wide, null, icon = SharedR.drawable.ic_microphone, onPress = it)
             }
         }
     }
@@ -95,12 +104,15 @@ private fun Key(
     style: TextStyle,
     width: Dp,
     left: (() -> Unit)?,
+    icon: Int? = null,
+    right: FocusRequester? = null,
     onPress: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
     val corner = KEY_CORNER.tvDp
     Box(
         Modifier
+            .focusProperties { right?.let { this.right = it } }
             .focusRequester(search.keys.getValue(key))
             .onPreviewKeyEvent { event ->
                 if (left == null || !leftPressed(event)) return@onPreviewKeyEvent false
@@ -118,7 +130,10 @@ private fun Key(
             .size(width, keySize),
         contentAlignment = Alignment.Center,
     ) {
-        OctaveText(words, style)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(keyGap)) {
+            icon?.let { Icon(it, KEY_ICON.tvDp, OctaveColors.textPrimary) }
+            OctaveText(words, style)
+        }
     }
 }
 

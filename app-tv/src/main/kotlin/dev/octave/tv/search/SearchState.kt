@@ -47,7 +47,11 @@ internal class SearchState(private val library: Library, private val scope: Coro
     private var lastKey = KEYS.first()
     var lastResult: Int? by mutableStateOf(null)
         private set
-    private var inResults = false
+    var inResults = false
+        private set
+
+    // Try again was pressed: the results it brings take focus at the first.
+    private var firstResultFocus = false
 
     // Whether the keyboard holds Voice, which ends its last row.
     var voiceShown = false
@@ -93,11 +97,19 @@ internal class SearchState(private val library: Library, private val scope: Coro
     // Opening Search, Right from the rail, or Back from a title's page: where focus was last, else the first key.
     fun focusLast() {
         val index = lastResult
-        if (inResults && index != null) {
+        // The result may have gone while a title's page covered Search, with a shorter list or none.
+        if (inResults && index != null && index < resultCount()) {
             result(index).requestFocus()
             return
         }
+        inResults = false
         keys.getValue(lastKey).requestFocus()
+    }
+
+    private fun resultCount(): Int = when (val list = (shown as? SearchShown.Searched)?.loader?.shown) {
+        is SearchList.Ready -> list.titles.size
+        is SearchList.Loading -> list.earlier.size
+        is SearchList.Problem, null -> 0
     }
 
     // Focus is somewhere beside the keyboard: on a result, or on Try again.
@@ -127,10 +139,18 @@ internal class SearchState(private val library: Library, private val scope: Coro
         return true
     }
 
-    // Try again goes as the search starts again, so focus moves to the keys first.
+    // Try again keeps focus while Octave asks again; the results it brings take focus at the first.
     fun retry() {
-        back()
-        (shown as? SearchShown.Searched)?.loader?.retry()
+        val loader = (shown as? SearchShown.Searched)?.loader ?: return
+        firstResultFocus = true
+        loader.retry()
+    }
+
+    // Once, as results arrive after Try again.
+    fun takeFirstResultFocus(): Boolean {
+        if (!firstResultFocus) return false
+        firstResultFocus = false
+        return true
     }
 
     // An emptied field is empty at once; anything else waits for the keys to settle.
@@ -153,6 +173,7 @@ internal class SearchState(private val library: Library, private val scope: Coro
         searched = query
         // The result focus was on goes with the results it was among.
         back()
+        firstResultFocus = false
         val earlier = (shown as? SearchShown.Searched)?.loader
         earlier?.stop()
         lastResult = null

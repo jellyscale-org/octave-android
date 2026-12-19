@@ -77,7 +77,10 @@ internal class SearchingLibrary(
     }
 }
 
-private const val HOLD_SECONDS = 10L
+internal const val HOLD_SECONDS = 10L
+
+// Long enough for an answer let go to land, were it going to.
+internal const val ANSWER_MS = 200L
 
 internal fun found(vararg titles: SampleTitle, next: String? = null): Loaded<SearchPage> =
     Loaded.Ready(SearchPage(titles.toList(), next))

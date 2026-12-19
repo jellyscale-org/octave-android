@@ -9,11 +9,16 @@ import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+import android.view.KeyEvent.KEYCODE_ENTER
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import dev.octave.tv.sample.SampleGridData
 import dev.octave.tv.sample.SampleTitle
+import dev.octave.contract.Action
+import dev.octave.tv.library.Loaded
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit.SECONDS
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -109,6 +114,112 @@ class SearchNavigationTest {
         assertTrue(compose.hasWords("the"))
     }
 
+    // Enter on a connected keyboard opens the focused result's page, as Select does.
+    @Test
+    fun enterOnAKeyboardOpensTheFocusedResult() {
+        val library = SearchingLibrary { _, _ -> found(*films.toTypedArray()) }
+        compose.openSearch(library)
+        compose.type("the")
+        compose.waitForCard(films.first().title)
+        compose.focusResults()
+
+        compose.typeKey(KEYCODE_ENTER, alphabeticKeyboard())
+        compose.waitForPagePlay()
+        assertEquals(listOf("the" to null), library.asked)
+    }
+
+    // Keys typed just before a result is opened settle under its page: the page stays, and Back closes it onto
+    // Search with focus on a control.
+    @Test
+    fun aSearchSettlingUnderAnOpenPageKeepsThePage() {
+        val library = SearchingLibrary { _, _ -> found(*films.toTypedArray()) }
+        compose.openSearch(library)
+        compose.type("the")
+        compose.waitForCard(films.first().title)
+        compose.focusResults()
+
+        compose.mainClock.autoAdvance = false
+        compose.type("x")
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.mainClock.autoAdvance = true
+        compose.waitForPagePlay()
+        compose.waitUntil(TIMEOUT) { library.asked.size == 2 }
+        compose.waitForIdle()
+        // The settling search leaves focus on the page's Play.
+        compose.waitForPagePlay()
+
+        compose.press(KEYCODE_BACK)
+        compose.waitUntil(TIMEOUT) { compose.hasWords("thex") }
+        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() != null }
+    }
+
+    // A result gone while its page was open, the list having changed under the search, leaves Back on the keys.
+    @Test
+    fun aResultGoneUnderItsPageLeavesBackOnTheKeys() {
+        var firstPages = 0
+        val pageTwo = CountDownLatch(1)
+        val library = SearchingLibrary { _, from ->
+            when {
+                from == null && firstPages++ == 0 -> found(*films.toTypedArray(), next = "page-2")
+                from == null -> found(films.first())
+                else -> Loaded.Problem("list-changed", Action.RELOAD).also { pageTwo.await(HOLD_SECONDS, SECONDS) }
+            }
+        }
+        compose.openSearch(library)
+        compose.type("the")
+        compose.waitForCard(films[3].title)
+        compose.focusResults()
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.assertFocused(films[3].title)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitForPagePlay()
+
+        pageTwo.countDown()
+        compose.waitUntil(TIMEOUT) { library.asked.size == 3 }
+        Thread.sleep(ANSWER_MS)
+        compose.press(KEYCODE_BACK)
+
+        compose.waitForFocus("f")
+        assertFalse(compose.hasWords(films[3].title))
+    }
+
+    // Search opened again, over itself or over Settings, takes focus and the remote at once.
+    @Test
+    fun searchOpenedAgainTakesTheRemote() {
+        val routes = compose.openSearch(SearchingLibrary())
+        compose.runOnUiThread { routes.openSearch() }
+        compose.waitForIdle()
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.assertFocused("b")
+
+        compose.press(KEYCODE_DPAD_LEFT)
+        compose.press(KEYCODE_DPAD_LEFT)
+        repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { compose.hasWords("Settings") }
+        compose.runOnUiThread { routes.openSearch() }
+        compose.waitForIdle()
+        compose.assertFocused("a")
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.assertFocused("g")
+    }
+
+    // Without Voice, Delete ends the last row: Right from it goes to the results, and with none stays put.
+    @Test
+    fun rightFromDeleteGoesToTheResults() {
+        compose.openSearch(SearchingLibrary { _, _ -> found(*films.toTypedArray()) })
+        repeat(6) { compose.press(KEYCODE_DPAD_DOWN) }
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.assertFocused("Delete")
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.assertFocused("Delete")
+
+        compose.type("the")
+        compose.waitForCard(films.first().title)
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.assertFocused(films.first().title)
+    }
+
     // Right from the rail returns to what had focus in Search.
     @Test
     fun rightFromTheRailReturnsToSearch() {
@@ -158,6 +269,15 @@ class SearchNavigationTest {
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.assertFocused("Voice")
+
+        compose.press(KEYCODE_DPAD_CENTER)
+        val cancelled = shadowOf(compose.activity).nextStartedActivityForResult
+        val partly = Intent().putStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS, arrayListOf("iro"))
+        compose.runOnUiThread {
+            shadowOf(compose.activity).receiveResult(cancelled.intent, Activity.RESULT_CANCELED, partly)
+        }
+        compose.waitForIdle()
+        assertFalse("a cancelled listen filled the field", compose.hasWords("iro"))
 
         compose.press(KEYCODE_DPAD_CENTER)
         val asked = shadowOf(compose.activity).nextStartedActivityForResult
