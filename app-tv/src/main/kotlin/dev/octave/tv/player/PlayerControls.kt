@@ -79,7 +79,15 @@ internal class PlayerControls(
 
     // The server's audio tracks for the Audio column, where its Play takes a pick; none for the test film, or a server
     // that takes none, whose column lists the player's own tracks.
-    var serverAudio by mutableStateOf<ServerAudio?>(null)
+    var serverAudio: ServerAudio?
+        get() = shownAudio
+        set(value) {
+            shownAudio = value
+            // Tracks that come after the player opened: the pick waiting for them is switched to now, before the viewer
+            // can switch, never by the state that follows their switch.
+            selectWantedAudio(heard)
+        }
+    private var shownAudio by mutableStateOf<ServerAudio?>(null)
 
     // The server's tracks didn't load: the message and Try again stand where the rows would be, until they do.
     var tracksUnloaded by mutableStateOf<UnloadedTracks?>(null)
