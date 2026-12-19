@@ -71,11 +71,14 @@ import dev.octave.tv.settings.SettingsState
 import dev.octave.tv.settings.openTvSoundSettings
 import dev.octave.tv.settings.openingWithKeptChoices
 import dev.octave.tv.settings.soundOutputChanges
+import dev.octave.tv.search.SearchScreen
+import dev.octave.tv.search.SearchState
 import dev.octave.tv.title.LoadingPage
 import dev.octave.tv.title.MessagePage
 import dev.octave.tv.title.PageRail
 import dev.octave.tv.title.TitleColored
 import dev.octave.tv.title.TitleKind
+import dev.octave.tv.title.titleKind
 import dev.octave.tv.title.TitlePage
 import dev.octave.tv.title.TitlePageState
 import dev.octave.tv.title.TitleSubject
@@ -172,6 +175,7 @@ internal fun AppShell(
     account: AccountChoices? = null,
     server: String? = null,
     kept: KeptChoices = KeptChoices(),
+    routes: ShellRoutes = remember { ShellRoutes() },
 ) {
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
     // The tab chosen now, for a screen's focus to read when an answer lands late.
@@ -200,6 +204,10 @@ internal fun AppShell(
     // The button of whichever list's refusal shows.
     val messageButton = remember { FocusRequester() }
     val rail = remember { RailState() }
+    // Search, in place of the tab's screen: its query, results and focus stay while Octave runs, and go with the
+    // shell on a sign-out or a change of account.
+    val search = remember(library) { SearchState(library, scope) }
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
     val gate = LocalKeyGate.current
     val openGate = rememberOpenGate()
     // A film playing, over everything else. The page it was played from keeps its place underneath.
@@ -432,7 +440,7 @@ internal fun AppShell(
 
     // The screen last composed. Presses can arrive after a tab is chosen and before its screen replaces this.
     val composed = remember { AtomicReference<Any>() }
-    val screen = playing ?: page ?: screenOn(tab)
+    val screen = playing ?: page ?: search.takeIf { searchOpen } ?: screenOn(tab)
     SideEffect { composed.set(screen) }
 
     fun isComposed(shown: Tab) = composed.get() === screenOn(shown)
@@ -454,6 +462,10 @@ internal fun AppShell(
             if (composed.get() === shownPage) shownPage.focusLast()
             return
         }
+        if (searchOpen) {
+            search.focusLast()
+            return
+        }
         if (tab == Tab.Home && home != null) {
             home.focusTopRow()
             return
@@ -464,7 +476,7 @@ internal fun AppShell(
     // Right from the rail, to what the screen or the page had focused last. It waits for the chosen screen: moving
     // before then would enter the one before, and change its place.
     fun goRight() {
-        if (settings == null && page == null && !isComposed(tab)) {
+        if (settings == null && page == null && !searchOpen && !isComposed(tab)) {
             rightWaiting = true
             return
         }
@@ -478,6 +490,7 @@ internal fun AppShell(
     fun choose(selected: Tab) {
         settingsOpen = false
         accountMenuOpen = false
+        searchOpen = false
         rightWaiting = false
         railHolds = page != null || !isComposed(selected)
         if (page != null) closePage()
@@ -493,6 +506,34 @@ internal fun AppShell(
         if (rail.hasFocus) rail.focus(Tab.Home)
         return true
     }
+
+    // Search in place of the screen or page, with focus on the key last used, else the first. The side menu's Search
+    // row opens it.
+    fun openSearch() {
+        settingsOpen = false
+        accountMenuOpen = false
+        rightWaiting = false
+        railHolds = false
+        if (page != null) closePage()
+        search.leaveResults()
+        searchOpen = true
+        gate.close()
+    }
+    SideEffect { routes.openSearch = ::openSearch }
+
+    // Back on the rail beside Search opens Home, with focus kept on Home's button.
+    fun closeSearch(): Boolean {
+        if (!searchOpen) return false
+        searchOpen = false
+        rightWaiting = false
+        railHolds = true
+        tab = Tab.Home
+        rail.focus(Tab.Home)
+        return true
+    }
+
+    // Search's, or a grid's, own steps back.
+    fun screenBack(): Boolean = if (searchOpen) search.back() else gridOn(tab)?.back() == true
 
     // Whether a screen takes focus as it is drawn: from a page or the player, where Right was pressed before it was
     // drawn, or where its titles arrive while the viewer waits on its button; never otherwise after it was chosen,
@@ -522,11 +563,11 @@ internal fun AppShell(
         gate,
         rail,
         stays = {
-            swallowReturnedBack() || playerBack() || accountMenuBack() || settingsBack() || pageBack() ||
-                gridOn(tab)?.back() == true
+            swallowReturnedBack() || playerBack() || accountMenuBack() || settingsBack() || pageBack() || screenBack()
         },
         leavesRail = {
-            swallowReturnedBack() || closeAccountMenu() || closeSettings() || closeShownPage() || backToHome()
+            swallowReturnedBack() || closeAccountMenu() || closeSettings() || closeShownPage() || closeSearch() ||
+                backToHome()
         },
     ) {
         // A ring kept on a card while the page glides is let go, so the rail's is the only one.
@@ -535,9 +576,9 @@ internal fun AppShell(
         true
     }
 
-    val shownGrid = gridOn(tab)
+    val shownGrid = gridOn(tab)?.takeIf { !searchOpen }
     val shownPage = page
-    val ended = signInEnded != null && (playbackSignedOut || hasSignInEnded(lists, shownPage))
+    val ended = signInEnded != null && (playbackSignedOut || hasSignInEnded(lists, shownPage) || search.endedSignIn())
     if (ended) LaunchedEffect(Unit) { signInEnded?.invoke() }
     OpenGateOnReturn(playing ?: shownPage)
     BackOnTheAccountButton(returnedToAccount, rail) { returnedToAccount = false; swallowBackOnReturn = false }
@@ -562,8 +603,9 @@ internal fun AppShell(
             }
             // The rail on every screen but the player's, the current tab marked.
             val shownRail: @Composable () -> Unit = {
-                // Settings, opened from the account button, has no current button.
-                val current = tab.takeIf { !settingsOpen }
+                // Settings, opened from the account button, has no current button; nor has Search until the rail
+                // holds its button.
+                val current = tab.takeIf { !settingsOpen && !searchOpen }
                 Rail(
                     rail,
                     current = current,
@@ -588,9 +630,27 @@ internal fun AppShell(
                 val choosingLead = homeRows != null && home == null
                 val homeLoading = tab == Tab.Home && (choosingLead || home == null && lists.home == Loaded.Loading)
                 val covered = if (settings != null) Modifier.clearAndSetSemantics {} else Modifier
+                // While Settings or the account menu is open or closing, focus falling from it as it changes or
+                // closes never lands on the screen, which would take that for where the viewer left it; the account
+                // button takes it.
+                val keptFromAway = Modifier.focusProperties {
+                    onEnter = {
+                        val away = accountMenuOpen || settingsOpen || returnedToAccount
+                        if (away) cancelFocusChange()
+                    }
+                }
                 TitleColored(subject) {
                     if (shownPage == null) Box(Modifier.fillMaxSize().then(covered)) {
                         when {
+                            searchOpen -> Box(Modifier.fillMaxSize().then(keptFromAway).focusGroup()) {
+                                SearchScreen(
+                                    search,
+                                    server,
+                                    onLeft = { rail.focus(tab) },
+                                    onOpen = { openPage(it.id, it.title, it.titleKind()) },
+                                    onFocused = openGate,
+                                )
+                            }
                             shownHome != null ->
                                 HomeScreen(shownHome, ::openPage, ::play) { takesFocus(Tab.Home) }
                             // Focus rests on the rail while Home's rows load, as it does while any list loads, and
@@ -599,19 +659,11 @@ internal fun AppShell(
                                 LaunchedEffect(tab) { restOnRail() }
                                 HomeLoading(loading = true, choosingLead) { takesFocus(Tab.Home) }
                             }
-                            // While Settings or the account menu is open or closing, focus falling from it as it
-                            // changes or closes never lands on the grid, which would take that for where the viewer
-                            // left it; the account button takes it.
                             else -> Box(
                                 Modifier
                                     .fillMaxSize()
                                     .padding(top = Tokens.sysSpaceInsetY.tvDp)
-                                    .focusProperties {
-                                        onEnter = {
-                                            val away = accountMenuOpen || settingsOpen || returnedToAccount
-                                            if (away) cancelFocusChange()
-                                        }
-                                    }
+                                    .then(keptFromAway)
                                     .focusGroup(),
                             ) {
                                 TabScreen(

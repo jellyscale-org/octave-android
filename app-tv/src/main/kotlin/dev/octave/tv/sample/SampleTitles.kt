@@ -40,6 +40,8 @@ sealed interface SampleTitle {
         override val id: String = title,
         override val wide: String? = null,
         override val note: String? = null,
+        // What tells it from another film of the same name and year, "The Final Cut"; shown in search results.
+        val label: String? = null,
     ) : SampleTitle {
         override val inProgress get() = place != null && !watched
         override val minutesToGo get() = place?.minutesLeft ?: minutes

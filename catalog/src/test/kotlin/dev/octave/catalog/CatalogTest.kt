@@ -51,6 +51,25 @@ class CatalogTest {
     }
 
     @Test
+    fun aSearchAsksForItsQueryCursorAndLimitAndKeepsTheServersOrder() {
+        server.answer(200, publishedAnswer("/api/{version}/search", "200"))
+        val page = catalog.searchPage("quiet co", from = "cursor-1", limit = 60)
+        val (path, query) = server.asked[0]
+        assertEquals("/api/v1/search", path)
+        assertEquals(mapOf("q" to "quiet co", "from" to "cursor-1", "limit" to "60"), query)
+        val entries = (page as CatalogResult.Ok).value.entries
+        assertEquals(listOf("The Quiet Coast", null), entries.map { it.film?.name })
+        assertEquals(listOf(null, "The Harbour"), entries.map { it.show?.name })
+    }
+
+    @Test
+    fun aSearchWhoseListChangedIsRefusedWithReload() {
+        server.answer(400, publishedExample("/api/{version}/search", "400", "list-changed"))
+        val page = catalog.searchPage("quiet", from = "cursor-1")
+        assertEquals(CatalogResult.Refused("list-changed", Action.RELOAD), page)
+    }
+
+    @Test
     fun thePagesFollowTheServersCursorUntilTheListEnds() {
         server.answer(200, """{"films":[{"id":"one","name":"A Film","label":null,"year":1961,"poster":null,"widePicture":null}],"next":"cursor-2"}""")
         server.answer(200, """{"films":[{"id":"two","name":"Another Film","label":"Part 2","year":null,"poster":null,"widePicture":null}],"next":null}""")

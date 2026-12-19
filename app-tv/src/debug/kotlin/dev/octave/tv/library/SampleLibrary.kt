@@ -28,5 +28,11 @@ internal object SampleLibrary : Library {
         return Loaded.Ready(TitleData.Show(show))
     }
 
+    // The sample's films, then its shows, whose name holds the query; one page.
+    override fun search(query: String, from: String?): Loaded<SearchPage> {
+        val found = (SampleGridData.films + SampleGridData.shows).filter { it.title.contains(query, ignoreCase = true) }
+        return Loaded.Ready(SearchPage(found, next = null))
+    }
+
     override fun pictures(assets: AssetManager): PictureSource = AssetPictures(assets)
 }

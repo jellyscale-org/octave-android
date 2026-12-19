@@ -246,6 +246,12 @@
   <string name="search_field_label">Search films and shows</string>
   <string name="search_recent_hint">Right from the letters reaches these.</string>
   <string name="search_films_and_shows">Films and shows</string>
+  <string name="search_hint">Search by title, director or cast.</string>
+  <string name="search_no_matches">No matches for “{query}”</string>
+  <string name="search_no_matches_body">Try part of a title, or a director’s or actor’s name.</string>
+  <string name="search_no_matches_for">No matches for {query}</string>
+  <string name="search_results_for">Results for {query}</string>
+  <string name="search_failed">Couldn’t search right now.</string>
   <string name="kind_film">Film</string>
   <string name="kind_show">Show</string>
   <string name="sign_in_where_is_server">Where is your server?</string>

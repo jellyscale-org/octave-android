@@ -19,6 +19,14 @@
         android:name="android.permission.WAKE_LOCK"
         tools:node="remove" />
 
+    <!-- Search's Voice key shows only where the TV has a speech recognizer, which Octave can see only if it names the
+         action here. The recognizer listens itself; Octave asks for no microphone. -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
+    </queries>
+
     <application
         android:allowBackup="false"
         android:banner="@mipmap/tv_banner"

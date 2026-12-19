@@ -99,6 +99,13 @@ private val actionSentences = mapOf(
     Action.UPDATE_APP to SharedR.string.reason_action_update_app_sentence,
 )
 
+// The sentence an action adds after a screen's own words for what failed; none where the action asks again.
+@Composable
+internal fun actionSentence(problem: Loaded.Problem, address: String? = null): String? {
+    val sentence = actionSentences[problem.action] ?: return null
+    return sharedWords(sentence, *wordArguments(address, "other"))
+}
+
 // The server is named by its address where the TV knows it, and as "the server" otherwise. `kind` is film, show or
 // other.
 private fun wordArguments(address: String?, kind: String): Array<Pair<String, Any>> = arrayOf(
