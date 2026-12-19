@@ -146,13 +146,15 @@ internal fun showsFromShows(): List<Step> = buildList {
 }
 
 // From Resume, opened on the resumed episode's season, the second of three: Right, with no More beside Resume, going
-// nowhere; along the tabs to the last, which stops there; its tiles to their end; the season of stills entered with
-// Select and its cards to their end; the description, the page moved on, and Up to the card last focused, its tab and
-// Resume; Down to the open season's tab and its card last focused, Left along the cards and Up; Left and Down, and
-// Right twice, together; Left to the rail and back; and Back out.
+// nowhere; Down to that season's tab and Down again to the resumed episode, then Up to the tab; along the tabs to the
+// last, which stops there; its tiles to their end; the season of stills entered with Select, at the resumed episode,
+// and its cards to their end; the description, the page moved on, and Up to the card last focused, its tab and Resume;
+// Down to the open season's tab and its card last focused, Left along the cards and Up; Left and Down, and Right twice,
+// together; Left to the rail and back; and Back out.
 private fun resumingShowWalk(): List<Step> = buildList {
     add(Step.Tap(KEYCODE_DPAD_RIGHT))
-    addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_DOWN))
+    addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_UP))
+    addAll(taps(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_DOWN))
     addAll(taps(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_UP, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_CENTER))
     add(Step.Hold(KEYCODE_DPAD_RIGHT, 8))
     addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_UP, KEYCODE_DPAD_UP))
