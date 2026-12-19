@@ -22,11 +22,11 @@ REPORTS = [
 TEXT_SUFFIXES = {".xml", ".html", ".txt", ".css", ".js", ".json", ".sarif"}
 REMOVED = "[removed]"
 
-# Standard output and error: a JUnit XML element, and the section of Gradle's HTML class page.
+# Standard output and error: a JUnit XML element, and the output blocks of Gradle's HTML test page.
 PRINTED_OUTPUT = [
     (re.compile(r"<system-(out|err)>.*?</system-\1>", re.DOTALL), rf"<system-\1>{REMOVED}</system-\1>"),
     (
-        re.compile(r'(<h2>Standard (?:output|error)</h2>\s*<span class="code">\s*<pre>).*?(</pre>)', re.DOTALL),
+        re.compile(r'(<pre id="[^"]*-test-(?:stdout|stderr)-[^"]*">).*?(</pre>)', re.DOTALL),
         rf"\1{REMOVED}\2",
     ),
 ]
