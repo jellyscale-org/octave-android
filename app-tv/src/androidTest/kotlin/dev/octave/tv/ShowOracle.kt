@@ -30,8 +30,8 @@ internal class ShowModel(
     val resume: ResumeAt? = null,
 )
 
-// An episode part-way through: its season, counted from 0, and its name.
-internal class ResumeAt(val season: Int, val name: String)
+// An episode part-way through: its season and its place in it, each counted from 0, and its name.
+internal class ResumeAt(val season: Int, val episode: Int, val name: String)
 
 private sealed interface ShowSpot {
     data object Play : ShowSpot
@@ -60,8 +60,9 @@ internal class ShowOracle(private val show: ShowModel) : PageOracle {
 
     private val playName = show.resume?.let { "Resume “${it.name}”, " } ?: "Play episode 1, "
 
-    // The episode last focused in each season, where Down from its tab returns.
-    private val last = mutableMapOf<Int, Int>()
+    // The episode last focused in each season, where Down from its tab returns: at first, in the resumed season, the
+    // episode Resume plays.
+    private val last = show.resume?.let { mutableMapOf(it.season to it.episode) } ?: mutableMapOf()
 
     // Select on Play or a tile plays, which only a scripted walk might do; the gate's walks don't.
     override val maySelect: Boolean

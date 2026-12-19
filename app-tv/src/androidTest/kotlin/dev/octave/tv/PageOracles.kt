@@ -88,7 +88,7 @@ internal val PAGES: Map<String, () -> PageOracle> = mapOf(
                 versions = listOf("1080p", "720p"),
                 stillSeasons = setOf(1),
                 about = listOf("Saltmarsh Radio: description", "Cast", "STUDIO", SOURCES),
-                resume = ResumeAt(season = 1, name = "The Night Ferry"),
+                resume = ResumeAt(season = 1, episode = 3, name = "The Night Ferry"),
             ),
         )
     },
