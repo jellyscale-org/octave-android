@@ -9,16 +9,16 @@
 
 ## Commands
 
-Run from the repository root:
+Run from the repository root, each command through `mise exec --` so that it uses the pinned tools:
 
-- `./gradlew check`: lint and unit tests
-- `./gradlew assembleDebug`: debug APK, in `app-tv/build/outputs/apk/debug/`
-- `./gradlew assembleRelease`: unsigned release APK, ARM only
+- `mise exec -- ./gradlew check`: lint and unit tests
+- `mise exec -- ./gradlew assembleDebug`: debug APK, in `app-tv/build/outputs/apk/debug/`
+- `mise exec -- ./gradlew assembleRelease`: unsigned release APK, ARM only
 
 After a dependency change, refresh the checksums, review the diff, and commit it:
 
 ```sh
-./gradlew --write-verification-metadata sha256 clean check assembleDebug assembleRelease assembleLab assembleDebugAndroidTest assembleNonMinifiedRelease assembleBenchmarkRelease
+mise exec -- ./gradlew --write-verification-metadata sha256 clean check assembleDebug assembleRelease assembleLab assembleDebugAndroidTest assembleNonMinifiedRelease assembleBenchmarkRelease
 ```
 
 The checksums cover Linux's `aapt2` only: a macOS or Windows build needs its own added.
@@ -50,7 +50,7 @@ A developer tool for the picture and sound tests: the `lab` build type (`src/lab
 
 To sign it, set `OCTAVE_SIGNING_PROPERTIES` to the absolute path of a Java properties file outside every checkout that holds `storeFile` (absolute, or relative to the file), `storePassword`, `keyAlias` and `keyPassword`. Then, from the repository root:
 
-- `./gradlew --no-configuration-cache :app-tv:assembleLab`: APK in `app-tv/build/outputs/apk/lab/`. Without the variable it is unsigned (`app-tv-lab-unsigned.apk`), which no device installs; `install.sh` refuses it on a physical TV. With the variable set, the lab is not packaged if the flag is missing (Gradle's configuration cache, in the checkout, would hold the passwords), if the file is incomplete, or if it or the key is inside a checkout. A wrong password or alias fails with Gradle's own message, which names the key file, so do not post that log.
+- `mise exec -- ./gradlew --no-configuration-cache :app-tv:assembleLab`: APK in `app-tv/build/outputs/apk/lab/`. Without the variable it is unsigned (`app-tv-lab-unsigned.apk`), which no device installs; `install.sh` refuses it on a physical TV. With the variable set, the lab is not packaged if the flag is missing (Gradle's configuration cache, in the checkout, would hold the passwords), if the file is incomplete, or if it or the key is inside a checkout. A wrong password or alias fails with Gradle's own message, which names the key file, so do not post that log.
 - `app-tv/scripts/install.sh <serial> app-tv/build/outputs/apk/lab/app-tv-lab.apk`
 
 The launcher shows it as "Octave lab", with a LAB banner.
@@ -63,7 +63,7 @@ While a file plays, the lab shows what the `:player` library reports, updated as
 
 ## Test media
 
-`app-tv/scripts/generate-samples.sh` (from the repository root) builds the picture, sound and subtitle samples and checks them with `ffprobe`. It needs Python 3, and `ffmpeg` with libx264, libx265, libsvtav1 and the experimental `dca` encoder. The output, `app-tv/build/test-media/` (about 500 MB), replaced only after a run passes its checks, is ignored by git, and Gradle's `clean` removes it. Never commit these samples; the only media committed is the debug build's small test film (The player).
+`mise exec -- app-tv/scripts/generate-samples.sh` (from the repository root) builds the picture, sound and subtitle samples and checks them with `ffprobe`. It needs Python 3, and `ffmpeg` with libx264, libx265, libsvtav1 and the experimental `dca` encoder. The output, `app-tv/build/test-media/` (about 500 MB), replaced only after a run passes its checks, is ignored by git, and Gradle's `clean` removes it. Never commit these samples; the only media committed is the debug build's small test film (The player).
 
 ## Sample artwork
 
@@ -75,7 +75,7 @@ The debug build's invented titles have invented pictures and headshots, in `src/
 
 ## Tests
 
-The unit tests run on the debug build, so Home, Films and Shows, and the film and show pages they open, show the debug build's invented content (`src/debug/kotlin/dev/octave/tv/sample/`) unless a test's application names its library or sign-in (`LibraryOwner`, `SignInOwner`). `./gradlew check` runs their remote-control tests on a simulated 1080p TV (Robolectric), which read the drawn pixels where words and focus must be seen.
+The unit tests run on the debug build, so Home, Films and Shows, and the film and show pages they open, show the debug build's invented content (`src/debug/kotlin/dev/octave/tv/sample/`) unless a test's application names its library or sign-in (`LibraryOwner`, `SignInOwner`). `mise exec -- ./gradlew check` runs their remote-control tests on a simulated 1080p TV (Robolectric), which read the drawn pixels where words and focus must be seen.
 
 ### Focus gate
 
@@ -95,8 +95,8 @@ The expected focus comes from `HomeOracle`, `GridOracle` and `PageOracles`, whic
 
 The code is in `app-tv/baselineprofile/`. With only your own emulator attached (these tasks install on every attached device):
 
-- `ANDROID_SERIAL=emulator-NNNN ./gradlew :app-tv:generateReleaseBaselineProfile`: writes `app-tv/src/release/generated/baselineProfiles/`.
-- `ANDROID_SERIAL=emulator-NNNN ./gradlew :app-tv:baselineprofile:connectedBenchmarkReleaseAndroidTest -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.enabledRules=Macrobenchmark`: cold start and frame times.
+- `ANDROID_SERIAL=emulator-NNNN mise exec -- ./gradlew :app-tv:generateReleaseBaselineProfile`: writes `app-tv/src/release/generated/baselineProfiles/`.
+- `ANDROID_SERIAL=emulator-NNNN mise exec -- ./gradlew :app-tv:baselineprofile:connectedBenchmarkReleaseAndroidTest -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.enabledRules=Macrobenchmark`: cold start and frame times.
 
 An emulator needs `-Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR`, and its numbers prove nothing about a device.
 
