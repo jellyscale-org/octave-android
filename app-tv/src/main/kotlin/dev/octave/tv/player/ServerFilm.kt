@@ -18,6 +18,7 @@ import dev.octave.playback.PickedSubtitle
 import dev.octave.playback.PlaybackState
 import dev.octave.playback.StartedPlayback
 import dev.octave.playback.PlayerPoint
+import dev.octave.player.PlayerFailure
 import dev.octave.player.PlayerPhase
 import dev.octave.player.PlayerState
 import dev.octave.player.SubtitleChoice
@@ -48,8 +49,9 @@ internal class ServerFeed(
     private val request: PlayRequest,
     private val source: PlaySource.Server,
     private val controls: PlayerControls,
-    device: () -> DeviceStatement,
+    private val device: () -> DeviceStatement,
     private val readTvSound: () -> TvSound,
+    private val failed: FailedPaths,
 ) : FilmFeed {
     override var link by mutableStateOf<FilmLink?>(null)
         private set
@@ -58,7 +60,14 @@ internal class ServerFeed(
     var signInEnded by mutableStateOf(false)
         private set
 
-    private val viewing = ServerViewing(source, request.positionMs, request.subtitleTrackId, device)
+    // What failed on this TV is kept for the server the viewing is with, and every Play of the viewing states it.
+    private val serverUrl = source.signIns.active.value?.server?.url
+
+    private val viewing = ServerViewing(
+        source,
+        request.positionMs,
+        request.subtitleTrackId,
+    ) { failed.stated(serverUrl, device()) }
 
     override val address: String? = viewing.server?.let(::shownAddress)
 
@@ -214,8 +223,18 @@ internal class ServerFeed(
         front = true
     }
 
-    // The player stopped with an error.
-    fun playerFailed() = viewing.playerFailed(point(paused = true))
+    // The player stopped with an error; the session says whether it was a confirmed failure of the picture's decoder.
+    fun playerFailed() =
+        viewing.playerFailed(point(paused = true), onPicture = controls.state.failure == PlayerFailure.PICTURE_DECODER_FAILED)
+
+    // The picture of the playback playing showed its first frame, so the way it was sent works: a failure kept for that
+    // version and way is forgotten. The player may still hold the playback before, so its link has to be this one's.
+    fun picturePlays() {
+        val started = playing ?: return
+        val url = serverUrl ?: return
+        if (controls.playerLink != started.link.url) return
+        failed.played(url, started.versionId, started.how.picture.sent)
+    }
 
     // A sample bound to the link of the player it was read from, so the session drops it once a new playback has
     // replaced that player's. A new link can be heard before the screen replaces the player, so it is never the
@@ -261,10 +280,26 @@ internal class ServerFeed(
                 drop()
                 controls.unplayable = Unplayable.Refused(Loaded.Problem(GENERAL_REASON, Action.CHOOSE_ANOTHER))
             }
-            PlaybackState.Failed -> {
-                drop()
-                controls.unplayable = Unplayable.OnThisDevice
+            PlaybackState.Failed -> couldNotPlay()
+            is PlaybackState.PictureFailed -> {
+                holdAgainstDevice(state)
+                couldNotPlay()
             }
+        }
+    }
+
+    private fun couldNotPlay() {
+        drop()
+        controls.unplayable = Unplayable.OnThisDevice
+    }
+
+    // Kept before Try again can show, so the Play it sends already states it. Reading the entry may ask the server and
+    // reading the device is slow, so both are off the main thread.
+    private suspend fun holdAgainstDevice(failure: PlaybackState.PictureFailed) {
+        val url = serverUrl ?: return
+        withContext(Dispatchers.IO) {
+            val entry = failedPictureEntry(source.signIns, failure.versionId, failure.picture) ?: return@withContext
+            failed.failed(url, entry, device())
         }
     }
 
@@ -438,6 +473,7 @@ internal fun serverFeed(
             controls,
             { ServerPlaying.device(context) },
             { ServerPlaying.tvSound(context).decodingFor(controls.soundNotSent(), controls.soundChosen()) },
+            ServerPlaying.failed,
         )
     }
     val signInEnded by rememberUpdatedState(onSignInEnded)
@@ -472,6 +508,9 @@ internal fun serverFeed(
     }
     LaunchedEffect(feed, controls.state.phase) {
         if (controls.state.phase == PlayerPhase.FAILED) feed.playerFailed()
+    }
+    LaunchedEffect(feed, controls.state.firstFrameShown) {
+        if (controls.state.firstFrameShown) feed.picturePlays()
     }
     LaunchedEffect(feed.signInEnded) {
         if (feed.signInEnded) signInEnded()

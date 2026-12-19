@@ -178,7 +178,12 @@ enum class PlayerFailure {
 
     /** This device cannot play the file's picture or sound. */
     DECODER_UNAVAILABLE,
+
+    /** A decoder failed, but not the picture's, or not for certain: sound's, or one whose resources were taken away. */
     DECODER_FAILED,
+
+    /** The decoder of the film's picture failed to start, or stopped on it. */
+    PICTURE_DECODER_FAILED,
     AUDIO_OUTPUT_FAILED,
     UNSUPPORTED,
     UNKNOWN,

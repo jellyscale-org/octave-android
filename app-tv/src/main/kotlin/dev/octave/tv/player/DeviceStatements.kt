@@ -19,8 +19,9 @@ import dev.octave.player.reportedSoundFormats
 
 // What this TV plays, as jellyscale's device statement says it: what its decoders, display and sound output report
 // when asked, in ffprobe's names, as the contract asks. Slow: call it off the main thread.
-// shortcut: no Dolby Vision, interlaced picture or HDR10+ of its own is stated, and no version that failed here is
-// listed as one it cannot play; each needs reading or keeping that the Player and Playback libraries don't offer yet.
+// What failed here is added to the statement where the viewing is made, not here.
+// shortcut: no Dolby Vision, interlaced picture or HDR10+ of its own is stated; each needs reading that the Player
+// library doesn't offer yet.
 internal fun deviceStatement(context: Context): DeviceStatement =
     statementOf(deviceCapabilities(context), PlatformCodecs)
 

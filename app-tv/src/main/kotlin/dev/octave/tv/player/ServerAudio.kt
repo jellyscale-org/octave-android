@@ -74,7 +74,7 @@ private fun unloadedOf(audio: Boolean, subtitles: Boolean): UnloadedTracks? = wh
 
 // An app sends audioTrackId or subtitleTrackId only when identity lists it under startPlayback. A server with no
 // identity at all takes neither. None where identity doesn't answer, fails, or answers in a way that can't be read.
-private fun startPlaybackPicks(call: SignedInCall): List<String>? {
+internal fun startPlaybackPicks(call: SignedInCall): List<String>? {
     val answer = call.get(IDENTITY_PATH, emptyMap()) as? ServerAnswer.Answer ?: return null
     if (answer.status == NOT_FOUND) return emptyList()
     if (answer.status != 200) return null

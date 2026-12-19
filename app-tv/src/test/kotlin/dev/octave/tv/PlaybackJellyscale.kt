@@ -83,6 +83,12 @@ internal class PlaybackJellyscale : Dispatcher() {
     // Whether identity lists audioTrackId under startPlayback, so Play takes an exact audio track.
     @Volatile var takesAudioPick = false
 
+    // Whether identity lists device.cannotPlay.picture under startPlayback, so Play takes a failed picture's way.
+    @Volatile var takesPicturePick = false
+
+    // How each started playback sends its picture, from the nth Play's request; null sends it as it is.
+    @Volatile var pictureSent: ((Sent) -> String)? = null
+
     // Whether identity answers, as it does when the server takes either pick.
     @Volatile var servesIdentity = false
 
@@ -147,7 +153,7 @@ internal class PlaybackJellyscale : Dispatcher() {
         titleAnswer?.takeIf { isTitle }?.invoke(path)?.let { return it }
         identityAnswer?.takeIf { asked.method == "GET" && path == "/api" }?.let { return it() }
         return when {
-            asked.method == "GET" && path == "/api" && (takesAudioPick || takesSubtitlePick || servesIdentity) -> answer(200, identity())
+            asked.method == "GET" && path == "/api" && (takesAudioPick || takesSubtitlePick || takesPicturePick || servesIdentity) -> answer(200, identity())
             asked.method == "GET" && path == "/api/v1/devices" -> deviceListAnswer?.invoke(asked) ?: answer(200, DEFAULT_DEVICES)
             asked.method == "DELETE" && path.startsWith("/api/v1/devices/") -> deviceSignOutAnswer?.invoke(asked) ?: empty(204)
             asked.method == "GET" && path.endsWith("/subtitles/selected.vtt") -> {
@@ -176,7 +182,11 @@ internal class PlaybackJellyscale : Dispatcher() {
     fun folderPath(number: Int) = "/api/stream/v1/playbacks/${"q".repeat(41)}${"%02d".format(number)}/"
 
     private fun identity(): String {
-        val fields = listOfNotNull("\"audioTrackId\"".takeIf { takesAudioPick }, "\"subtitleTrackId\"".takeIf { takesSubtitlePick })
+        val fields = listOfNotNull(
+            "\"audioTrackId\"".takeIf { takesAudioPick },
+            "\"subtitleTrackId\"".takeIf { takesSubtitlePick },
+            "\"device.cannotPlay.picture\"".takeIf { takesPicturePick },
+        )
         return """{"release":"$release","service":"jellyscale","versions":[{"operations":["identity","contract"],""" +
             """"optionalFields":{"startPlayback":[${fields.joinToString(",")}]},"version":"v1"}]}"""
     }
@@ -197,12 +207,13 @@ internal class PlaybackJellyscale : Dispatcher() {
         val titleId = asked.json.getString("titleId")
         val played = sound?.invoke(asked) ?: PlayedSound(delivery, "[]")
         val how = if (played.delivery == "hls") "converted" else "as-it-is"
+        val pictureWay = pictureSent?.invoke(asked) ?: "as-it-is"
         val named = asked.audioTrackId ?: namesAudio?.invoke(asked)
         val picked = named?.let { ""","selectedAudioTrackId":"$it"""" }.orEmpty() +
             asked.subtitleTrackId?.let { ""","selectedSubtitleTrackId":"$it"""" }.orEmpty()
         return """{"audio":${played.audio},"chosen":null,"delivery":"${played.delivery}","endsAfterSilenceMs":120000,""" +
             """"fileStartMs":0,"how":{"as":"$how","container":{"sent":"$how"},"picture":{"codec":"h264","hdr":"sdr",""" +
-            """"height":1080,"sent":"as-it-is","shown":"sdr","width":1920},"sound":${played.sound},"why":[]},""" +
+            """"height":1080,"sent":"$pictureWay","shown":"sdr","width":1920},"sound":${played.sound},"why":[]},""" +
             """"id":"${playbackId(number)}","lengthMs":5712000,"link":"${linkPath(number, played.delivery)}",""" +
             """"mimeType":"video/x-matroska","reportEveryMs":$reportEveryMs,"startMs":$startMs,""" +
             """"subtitles":${subtitlesOf(asked, folderPath(number))},""" +

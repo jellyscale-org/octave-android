@@ -2,11 +2,13 @@ package dev.octave.player
 
 import androidx.annotation.OptIn
 import androidx.media3.common.C
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.StuckPlayerException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSourceException
 import androidx.media3.datasource.HttpDataSource
+import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.source.MediaLoadData
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
@@ -129,7 +131,21 @@ private fun httpDateMs(value: String): Long? {
 internal fun failureOf(error: PlaybackException, soundPassedThrough: Boolean): PlayerFailure {
     val stuck = (error.cause as? StuckPlayerException)?.stuckType == StuckPlayerException.STUCK_PLAYING_NO_PROGRESS
     if (stuck && soundPassedThrough) return PlayerFailure.AUDIO_OUTPUT_FAILED
+    if (failedOnPicture(error)) return PlayerFailure.PICTURE_DECODER_FAILED
     return failureFor(error.errorCode)
+}
+
+/**
+ * Whether the decoder of the film's picture failed to start or stopped on it. Reclaimed resources, a failed query and a
+ * format the device lists as unsupported are not it: the decoder did not fail on this film.
+ */
+@OptIn(UnstableApi::class)
+private fun failedOnPicture(error: PlaybackException): Boolean {
+    val decoderFailed = error.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ||
+        error.errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED
+    if (!decoderFailed) return false
+    val failedFormat = (error as? ExoPlaybackException)?.rendererFormat ?: return false
+    return MimeTypes.isVideo(failedFormat.sampleMimeType)
 }
 
 /**
