@@ -4,6 +4,7 @@ import android.content.res.AssetManager
 import dev.octave.contract.Action
 import dev.octave.session.SignIns
 import dev.octave.tv.pictures.PictureSource
+import dev.octave.tv.sample.SampleCard
 import dev.octave.tv.sample.SampleFilmPage
 import dev.octave.tv.sample.SampleRow
 import dev.octave.tv.sample.SampleShowPage
@@ -59,6 +60,10 @@ internal interface Library {
     val plays: Plays
 
     fun home(): Loaded<List<SampleRow>>
+
+    // What the viewer can carry on with, newest first, each card with its place: a film, or a show with the episode
+    // to play. None from a library that keeps no viewer's places.
+    fun continueWatching(): Loaded<List<SampleCard>> = Loaded.Ready(emptyList())
 
     // Newest added first, as the grids expect.
     fun films(): Loaded<List<SampleTitle>>

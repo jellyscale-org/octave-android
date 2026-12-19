@@ -16,12 +16,16 @@ private fun posterOnly(name: String) = SampleArt(poster = "p-$name.webp")
 
 private fun wideOnly(name: String) = SampleArt(wide = "b-$name.webp")
 
-// Titles the first release's Home leaves out, with no Continue watching: their pages still take their notes and
-// pictures from here.
-private val notOnHome = listOf(
-    SampleCard(
-        "Saltmarsh Radio",
-        SampleKind.Episode(SampleEpisode(2, 4, "The Night Ferry")),
+// A show part-way through an episode: the show's card, carrying the episode Resume plays.
+private fun showAt(title: String, seasons: Int, episode: SampleFirstEpisode, note: String, place: SampleProgress, art: SampleArt) =
+    SampleCard(title, SampleKind.Show(seasons), note, place, art, firstEpisode = episode)
+
+// Continue watching, newest first: each card with the viewer's place. Velvet Static's length isn't known, so it shows
+// no place line and Resume says no time left.
+private val continueWatching = listOf(
+    showAt(
+        "Saltmarsh Radio", 3,
+        SampleFirstEpisode(2, 4, 54, id = null, name = "The Night Ferry"),
         "A late-night presenter on a coastal station keeps a cut-off village company through the worst storm in " +
             "a century, and starts receiving calls from someone who should not be alive.",
         SampleProgress(0.6f, 22),
@@ -46,19 +50,19 @@ private val notOnHome = listOf(
         "Velvet Static",
         SampleKind.Film(1987, 96),
         "A night-shift cab driver picks up a fare who knows the route home a little too well.",
-        SampleProgress(0.4f, 58),
+        SampleProgress(watched = null, minutesLeft = null),
         wideOnly("velvet-static"),
     ),
-    SampleCard(
-        "Harbour Lights",
-        SampleKind.Episode(SampleEpisode(1, 3, "Slack Water")),
+    showAt(
+        "Harbour Lights", 2,
+        SampleFirstEpisode(1, 3, 48, id = null, name = "Slack Water"),
         "Two detectives who cannot stand each other work the night docks of a port city that never quite sleeps.",
         SampleProgress(0.8f, 12),
         wideOnly("harbour-lights"),
     ),
-    SampleCard(
-        "Signal Fires",
-        SampleKind.Episode(SampleEpisode(1, 6, "The Last Beacon")),
+    showAt(
+        "Signal Fires", 1,
+        SampleFirstEpisode(1, 6, 45, id = null, name = "The Last Beacon"),
         "When every network on the island goes dark, a schoolteacher relights the old beacon chain to find out who " +
             "is still out there.",
         SampleProgress(0.1f, 40),
@@ -159,6 +163,9 @@ private val recentlyAdded = listOf(
 object SampleHomeData {
     val rows: List<SampleRow> = listOf(SampleRow(SharedR.string.heading_recently_added, wide = false, cards = recentlyAdded))
 
+    // What the sample viewer can carry on with, newest first.
+    val continuing: List<SampleCard> = continueWatching
+
     // Every card a title's page may take its note and pictures from.
-    val cards: List<SampleCard> = notOnHome + recentlyAdded
+    val cards: List<SampleCard> = continueWatching + recentlyAdded
 }

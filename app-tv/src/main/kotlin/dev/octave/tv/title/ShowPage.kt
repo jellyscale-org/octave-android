@@ -129,17 +129,27 @@ private fun SeasonOpens(state: ShowPageState) {
     }
 }
 
-// "Play episode 1" with "Season 1, episode 1 · 51 min" under it.
+// "Play episode 1" with "Season 1, episode 1 · 51 min" under it; where Continue watching has the show, Resume naming
+// its episode.
 @Composable
 private fun ShowPlayButton(state: ShowPageState) {
     val page = state.page
-    val facts = page.episode(state.first)
-    val (action, line) = playEpisodeWords(page.seasons[state.first.season].number, facts.number, facts.minutes)
+    val resume = state.resume
+    val at = state.resumeAt ?: state.first
+    val facts = page.episode(at)
+    val season = page.seasons[at.season].number
+    val words = if (resume != null) {
+        val name = facts.title ?: resume.firstEpisode?.name
+        resumeEpisodeWords(season, facts.number, name, resume.progress?.minutesLeft)
+    } else {
+        val (action, line) = playEpisodeWords(season, facts.number, facts.minutes)
+        PlayWords(action, line, spokenPlay(action, line))
+    }
     PlayButton(
-        action,
-        line,
-        spokenPlay(action, line),
-        watched = null,
+        words.action,
+        words.line,
+        words.spoken,
+        watched = resume?.progress?.watched,
         state.playButton,
         Modifier,
         onFocused = { state.focused(ShowSpot.Play) },

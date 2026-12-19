@@ -56,6 +56,7 @@ private fun server(wide: String) = ServerCall { path, _ ->
     when (path) {
         "/api/v1/films" -> ServerAnswer.Answer(200, """{"films":[${film(wide)}],"next":null}""")
         "/api/v1/shows" -> ServerAnswer.Answer(200, """{"next":null,"shows":[]}""")
+        CONTINUE_WATCHING -> ServerAnswer.Answer(200, NOTHING_TO_CONTINUE)
         "/api/v1/titles/$FILM_ID" -> ServerAnswer.Answer(200, filmDetails(wide))
         else -> ServerAnswer.Answer(404, NOT_FOUND)
     }

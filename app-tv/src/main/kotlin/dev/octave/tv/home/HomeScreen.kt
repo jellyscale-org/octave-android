@@ -100,14 +100,16 @@ internal fun HomeScreen(
     onPlay: (PlayAsk) -> Unit,
     // Whether Home takes focus as it is drawn.
     takesFocus: () -> Boolean = { true },
+    // Try again on Continue watching, where it didn't load; none where it did.
+    onRetryContinue: (() -> Unit)? = null,
 ) {
     val lead = home.lead
     if (lead == null) {
-        HomePage(home, onOpen, onPlay, takesFocus)
+        HomePage(home, onOpen, onPlay, takesFocus, onRetryContinue)
         return
     }
     key(lead.id) {
-        TitleColored(TitleSubject(lead.title, lead.art)) { HomePage(home, onOpen, onPlay, takesFocus) }
+        TitleColored(TitleSubject(lead.title, lead.art)) { HomePage(home, onOpen, onPlay, takesFocus, onRetryContinue) }
     }
 }
 
@@ -117,6 +119,7 @@ private fun HomePage(
     onOpen: (id: String, name: String, kind: TitleKind?) -> Unit,
     onPlay: (PlayAsk) -> Unit,
     takesFocus: () -> Boolean,
+    onRetryContinue: (() -> Unit)?,
 ) {
     val large = isLargeText()
     val reducedMotion by rememberUpdatedState(isReducedMotion())
@@ -171,6 +174,7 @@ private fun HomePage(
                 listHeight = maxHeight - Tokens.sysSpaceInsetY.tvDp,
                 onOpen,
                 onPlay,
+                onRetryContinue,
                 onRingTopPlaced = { ringTop = it },
             ) { words = it }
         }
@@ -186,6 +190,7 @@ private fun HomeList(
     listHeight: Dp,
     onOpen: (id: String, name: String, kind: TitleKind?) -> Unit,
     onPlay: (PlayAsk) -> Unit,
+    onRetryContinue: (() -> Unit)?,
     // Where the top of the first row's lifted ring is on the screen, in canvas pixels.
     onRingTopPlaced: (Float) -> Unit,
     onWordsPlaced: (Rect) -> Unit,
@@ -197,7 +202,7 @@ private fun HomeList(
             item {
                 // Right from the rail reaches Play, drawn or not.
                 KeepComposed()
-                HomeHead(home, onOpen, onPlay, onWordsPlaced)
+                HomeHead(home, onOpen, onPlay, onRetryContinue, onWordsPlaced)
             }
             itemsIndexed(home.rows) { rowIndex, rowState ->
                 val first = rowIndex == 0

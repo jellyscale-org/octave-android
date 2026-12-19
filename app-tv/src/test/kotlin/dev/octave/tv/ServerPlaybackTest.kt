@@ -266,7 +266,7 @@ class ServerPlaybackTest {
         compose.press(KEYCODE_BACK)
         compose.waitUntil(TIMEOUT) { jellyscale.ends.size == 1 }
 
-        val (last, end) = jellyscale.requests.takeLast(2)
+        val (last, end) = jellyscale.requests.filter { it.path.startsWith(PLAYBACKS) }.takeLast(2)
         assertTrue(last.json.getBoolean("paused"))
         assertEquals(SERVER_PLACE_MS + 3_000, last.json.getLong("positionMs"))
         assertEquals("$PLAYBACKS/${jellyscale.playbackId(1)}", end.path)
@@ -294,7 +294,7 @@ class ServerPlaybackTest {
         }
         compose.waitUntil(TIMEOUT) { jellyscale.ends.size == 1 }
 
-        val (last, end) = jellyscale.requests.takeLast(2)
+        val (last, end) = jellyscale.requests.filter { it.path.startsWith(PLAYBACKS) }.takeLast(2)
         assertEquals(FILM_LENGTH_MS, last.json.getLong("positionMs"))
         assertEquals("DELETE", end.method)
         compose.waitForPagePlay()

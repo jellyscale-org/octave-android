@@ -10,7 +10,9 @@ import dev.octave.tv.KeyGate
 import dev.octave.tv.grid.WATCH_CONTROLS_OFFERED
 import dev.octave.tv.player.KIND_FILM
 import dev.octave.tv.player.PlayAsk
+import dev.octave.tv.sample.SampleCard
 import dev.octave.tv.sample.SampleFilmPage
+import dev.octave.tv.sample.SampleProgress
 
 // Where focus is on a film's page, outside More's menu: Play, More, or the description, facts and cast under them.
 internal enum class FilmSpot { Play, More, About }
@@ -22,6 +24,8 @@ internal class FilmPageState(
     private val gate: KeyGate,
     private val play: (PlayAsk) -> Unit,
     versionChoice: VersionChoice? = null,
+    // The title's card in Continue watching, by its id, read as the page is drawn; none where it isn't there.
+    private val continuing: (String) -> SampleCard? = { null },
 ) : TitlePageState {
     override val id: String get() = page.film.id
     override val name: String get() = page.film.title
@@ -31,6 +35,9 @@ internal class FilmPageState(
 
     // A place in a film not yet watched to the end; the first release shows none.
     val hasPlace: Boolean get() = WATCH_CONTROLS_OFFERED && film.place != null && !film.watched
+
+    // Where Continue watching has the film: Resume, in Play's place, starts there.
+    val resume: SampleProgress? get() = continuing(id)?.progress
 
     val playButton = FocusRequester()
     val moreButton = FocusRequester()
@@ -111,7 +118,7 @@ internal class FilmPageState(
     // The version chosen in More is the one asked for; with none chosen the server picks.
     fun playFromPlay() {
         if (!page.playable) return
-        val watched = film.place?.watched?.takeIf { hasPlace }
+        val watched = resume?.watched ?: film.place?.watched?.takeIf { hasPlace }
         val ask = PlayAsk(
             name,
             id,

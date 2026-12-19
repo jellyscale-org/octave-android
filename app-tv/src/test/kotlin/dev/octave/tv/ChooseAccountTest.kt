@@ -21,12 +21,10 @@ import dev.octave.session.SignIns
 import dev.octave.tv.accounts.accountHue
 import dev.octave.tv.accounts.signedInOn
 import dev.octave.tv.library.CatalogLibrary
-import dev.octave.tv.library.ContractExamples
 import dev.octave.tv.library.Library
 import dev.octave.tv.signin.RememberedServer
 import dev.octave.tv.signin.shownAddress
 import dev.octave.tv.ui.theme.BUTTON_LIFT
-import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -221,10 +219,9 @@ internal class TwoAccountsApp : Application(), SignInOwner, LibraryOwner {
 
 private const val NOT_SIGNED_IN = """{"action":"sign-in","reason":"not-signed-in","service":"jellyscale"}"""
 
-private val examples by lazy { ContractExamples(File("../spec/contract/contract.json").readText()) }
 
 // The second account's server: the same answers, with its own film's name.
-private fun secondServer(examples: ContractExamples) = object : ServerCall {
+private fun secondServer(examples: ServerCall) = object : ServerCall {
     override fun get(path: String, query: Map<String, String>): ServerAnswer {
         val answer = examples.get(path, query)
         if (answer !is ServerAnswer.Answer) return answer

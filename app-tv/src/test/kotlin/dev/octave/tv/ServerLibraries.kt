@@ -24,7 +24,13 @@ import org.json.JSONObject
 // Octave as a server would fill it: the Catalog library, asking a server made of the pinned contract's example
 // answers, changed where a test needs another answer. Nothing is sent anywhere.
 
-private val examples by lazy { ContractExamples(File("../spec/contract/contract.json").readText()) }
+private val contractExamples by lazy { ContractExamples(File("../spec/contract/contract.json").readText()) }
+
+// The examples with nothing to continue, so Home is the one the server tests look at; Continue watching's own tests
+// serve the contract's example of it.
+internal val examples = ServerCall { path, query ->
+    if (path == CONTINUE_WATCHING) ServerAnswer.Answer(200, NOTHING_TO_CONTINUE) else contractExamples.get(path, query)
+}
 
 private const val UNAVAILABLE = """{"action":"retry","reason":"unavailable","service":"jellyscale"}"""
 private const val NOT_FOUND = """{"action":"reload","reason":"title-not-found","service":"jellyscale"}"""
@@ -129,7 +135,11 @@ private const val EMPTY_FILMS = """{"films":[],"next":null}"""
 private const val EMPTY_SHOWS = """{"next":null,"shows":[]}"""
 // A server with nothing on it.
 internal val emptyServer = ServerCall { path, _ ->
-    val body = if (path.startsWith("/api/v1/shows")) EMPTY_SHOWS else EMPTY_FILMS
+    val body = when {
+        path.startsWith("/api/v1/shows") -> EMPTY_SHOWS
+        path == CONTINUE_WATCHING -> NOTHING_TO_CONTINUE
+        else -> EMPTY_FILMS
+    }
     ServerAnswer.Answer(200, body)
 }
 

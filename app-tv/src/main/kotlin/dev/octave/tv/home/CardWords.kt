@@ -50,13 +50,17 @@ private fun currentMinute(): Long {
 internal fun clockTime(at: Long): String = DateFormat.getTimeFormat(LocalContext.current).format(Date(at))
 
 // The time left from the viewer's place, or the running time from the start, and when it ends if started now.
-// Nothing where the running time is not known.
+// Nothing where the time left or the running time is not known.
 @Composable
 internal fun endsAtLine(card: SampleCard): String? {
     val progress = card.progress
-    val film = card.kind as? SampleKind.Film
-    val minutes = progress?.minutesLeft ?: film?.minutes ?: return null
-    val length = if (progress != null) timeLeft(minutes) else runningTime(minutes)
+    if (progress != null) return progress.minutesLeft?.let { endsAt(timeLeft(it), it) }
+    val minutes = (card.kind as? SampleKind.Film)?.minutes ?: return null
+    return endsAt(runningTime(minutes), minutes)
+}
+
+@Composable
+private fun endsAt(length: String, minutes: Int): String {
     val ends = clockTime(currentMinute() + minutes * MINUTE_MILLIS)
     return sharedWords(SharedR.string.format_ends_at, "length" to length, "time" to ends)
 }
@@ -119,24 +123,14 @@ internal fun spokenName(card: SampleCard, wide: Boolean): String {
         is SampleKind.Film -> kind.year?.toString()
         is SampleKind.Show -> seasons(kind)
     }
-    val facts = listOfNotNull(title, kind, card.progress?.let { spokenTimeLeft(it.minutesLeft) })
+    val facts = listOfNotNull(title, kind, card.progress?.minutesLeft?.let { spokenTimeLeft(it) })
     return facts.joinToString(", ")
 }
 
-// A card's one line of meta: time left once started, else a film's year or a show's seasons.
+// A card's one line of meta, with a place or without: a film's year or a show's seasons.
 @Composable
-internal fun metaLine(card: SampleCard): String {
-    val progress = card.progress
-    val kind = card.kind
-    if (progress == null && kind is SampleKind.Film) return kind.year?.toString().orEmpty()
-    if (progress == null && kind is SampleKind.Show) return seasons(kind).orEmpty()
-    if (progress == null) return leadLine(card)
-    val left = timeLeft(progress.minutesLeft)
-    val episode = (kind as? SampleKind.Episode)?.episode ?: return left
-    val short = sharedWords(
-        SharedR.string.format_season_episode,
-        "season" to episode.season.toString(),
-        "episode" to episode.number.toString(),
-    )
-    return stringResource(R.string.format_episode_time_left, short, left)
+internal fun metaLine(card: SampleCard): String = when (val kind = card.kind) {
+    is SampleKind.Film -> kind.year?.toString().orEmpty()
+    is SampleKind.Show -> seasons(kind).orEmpty()
+    is SampleKind.Episode -> leadLine(card)
 }

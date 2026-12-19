@@ -51,7 +51,11 @@ import dev.octave.tv.home.HomeScreen
 import dev.octave.tv.home.HomeState
 import dev.octave.tv.library.Library
 import dev.octave.tv.library.LibraryLists
-import dev.octave.tv.library.rememberLead
+import dev.octave.tv.library.RefreshAfterPlaying
+import dev.octave.tv.library.continueRetry
+import dev.octave.tv.library.placeIn
+import dev.octave.tv.library.homeRows
+import dev.octave.tv.library.rememberHomeLead
 import dev.octave.tv.library.Loaded
 import dev.octave.tv.library.readyValue
 import dev.octave.tv.player.KIND_EPISODE
@@ -64,6 +68,7 @@ import dev.octave.tv.player.Unplayable
 import dev.octave.tv.player.playRequestSaver
 import dev.octave.tv.player.request
 import dev.octave.tv.sample.SampleArt
+import dev.octave.tv.sample.SampleCard
 import dev.octave.tv.settings.KeptChoices
 import dev.octave.tv.settings.KeptSettings
 import dev.octave.tv.settings.SettingsPage
@@ -183,9 +188,9 @@ internal fun AppShell(
     val scope = rememberCoroutineScope()
     val lists = remember(library) { LibraryLists(library, scope) }
     // Home and each grid exist once their titles have come, and there are some; Home once its lead is chosen too, from
-    // its newest titles' pages, so that its Play says and does what it will.
-    val homeRows = lists.home.readyValue()?.takeIf { it.isNotEmpty() }
-    val lead = homeRows?.let { rememberLead(library, it.first().cards) }
+    // Continue watching or its newest titles' pages, so that its Play or Resume says and does what it will.
+    val homeRows = lists.homeRows()
+    val lead = homeRows?.let { rememberHomeLead(library, lists, it) }
     val home = homeRows?.let { rows ->
         (lead as? Loaded.Ready)?.let { chosen ->
             rememberSaveable(rows, chosen.value, saver = HomeState.saver(rows, chosen.value)) {
@@ -212,6 +217,7 @@ internal fun AppShell(
     val openGate = rememberOpenGate()
     // A film playing, over everything else. The page it was played from keeps its place underneath.
     var playing by rememberSaveable(stateSaver = playRequestSaver(library.plays)) { mutableStateOf<PlayRequest?>(null) }
+    RefreshAfterPlaying(playing, lists)
     // The language the player's track names are shown in, and the word a track with no name shows.
     val viewer = LocalConfiguration.current.locales[0]
     val unknownLanguage = stringResource(SharedR.string.info_unknown)
@@ -243,7 +249,9 @@ internal fun AppShell(
     }
 
     // A film's or show's page, over everything else. The screen it was opened from keeps its place underneath.
-    var page by rememberSaveable(stateSaver = titlePageSaver(library, gate, ::play)) {
+    // A page shows Resume where Continue watching has its title, as it stands when the page is drawn.
+    val continuing: (String) -> SampleCard? = { lists.continuing.placeIn(it) }
+    var page by rememberSaveable(stateSaver = titlePageSaver(library, gate, ::play, continuing)) {
         mutableStateOf<TitlePageState?>(null)
     }
 
@@ -262,7 +270,7 @@ internal fun AppShell(
             gate.close()
             return
         }
-        page = openingPage(titleId, titleName, titleKind, library, gate, ::play, choice)
+        page = openingPage(titleId, titleName, titleKind, library, gate, ::play, choice, continuing)
         gate.close()
     }
 
@@ -286,7 +294,7 @@ internal fun AppShell(
 
     // Presses wait until the page has its opening focus, or the screen left has its place back.
     fun openPage(id: String, name: String, kind: TitleKind?) {
-        page = openingPage(id, name, kind, library, gate, ::play)
+        page = openingPage(id, name, kind, library, gate, ::play, continuing = continuing)
         gate.close()
     }
 
@@ -295,7 +303,7 @@ internal fun AppShell(
     LaunchedEffect(waiting) {
         val opening = waiting ?: return@LaunchedEffect
         val loaded = withContext(Dispatchers.IO) { library.title(opening.id) }
-        page = loadedPage(opening.id, opening.name, opening.kind, loaded, gate, ::play, opening.versionChoice)
+        page = loadedPage(opening.id, opening.name, opening.kind, loaded, gate, ::play, opening.versionChoice, continuing)
         // Under a film, as when Android rebuilds Octave mid-film, the page takes no focus: presses stay the player's.
         if (playing == null) gate.close()
     }
@@ -633,7 +641,8 @@ internal fun AppShell(
                 val shownHome = home?.takeIf { tab == Tab.Home }
                 // Home's placeholders stand in Home's own shapes, so that nothing moves as its rows and lead arrive.
                 val choosingLead = homeRows != null && home == null
-                val homeLoading = tab == Tab.Home && (choosingLead || home == null && lists.home == Loaded.Loading)
+                val listsLoading = lists.home == Loaded.Loading || lists.continuing == Loaded.Loading
+                val homeLoading = tab == Tab.Home && (choosingLead || home == null && listsLoading)
                 val covered = if (settings != null) Modifier.clearAndSetSemantics {} else Modifier
                 // While Settings or the account menu is open or closing, focus falling from it as it changes or
                 // closes never lands on the screen, which would take that for where the viewer left it; the account
@@ -657,7 +666,7 @@ internal fun AppShell(
                                 )
                             }
                             shownHome != null ->
-                                HomeScreen(shownHome, ::openPage, ::play) { takesFocus(Tab.Home) }
+                                HomeScreen(shownHome, ::openPage, ::play, { takesFocus(Tab.Home) }, lists.continueRetry())
                             // Focus rests on the rail while Home's rows load, as it does while any list loads, and
                             // on Play's place while its lead is chosen.
                             homeLoading -> {

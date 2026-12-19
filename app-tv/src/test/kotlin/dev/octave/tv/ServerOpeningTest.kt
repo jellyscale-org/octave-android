@@ -6,7 +6,6 @@ import dev.octave.catalog.ServerAnswer
 import dev.octave.session.ParsedAddress
 import dev.octave.session.ServerAddress
 import dev.octave.session.SignInState
-import dev.octave.tv.library.ContractExamples
 import dev.octave.tv.library.Loaded
 import dev.octave.tv.pictures.Fetched
 import dev.octave.tv.player.KIND_FILM
@@ -14,7 +13,6 @@ import dev.octave.tv.player.PlayAsk
 import dev.octave.tv.player.PlaySource
 import dev.octave.tv.player.request
 import dev.octave.tv.signin.serverOpening
-import java.io.File
 import java.net.InetAddress
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
@@ -117,7 +115,6 @@ class ServerOpeningTest {
 
 // Starts a code and approves it at once; answers everything else as the contract's examples do.
 private class ApprovingServer : Dispatcher() {
-    private val examples = ContractExamples(File("../spec/contract/contract.json").readText())
 
     val listsAskedWith = CopyOnWriteArrayList<String>()
     val postersAskedWith = CopyOnWriteArrayList<String>()

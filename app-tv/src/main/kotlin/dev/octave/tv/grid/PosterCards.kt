@@ -74,9 +74,9 @@ internal fun PosterCard(
     ) {
         Poster(title, width, focused, showWords)
         // The caption sits `l` under the picture; with a place line between, its gap gives back the line's room.
-        val place = title.place?.takeIf { WATCH_CONTROLS_OFFERED }
+        val place = title.place?.takeIf { WATCH_CONTROLS_OFFERED }?.watched
         val placeGap = placeGapCanvas(pictureHeight(width, wide = false))
-        place?.let { PlaceLine(it.watched, width, Modifier.padding(top = placeGap.tvDp)) }
+        place?.let { PlaceLine(it, width, Modifier.padding(top = placeGap.tvDp)) }
         val gapAbove = if (place != null) Tokens.sysSpaceL - placeGap - Tokens.sysSizeProgress else Tokens.sysSpaceL
         CardCaption(title.title, meta, showWords, OctaveType.meta, 1, gapAbove, titleLines = CAPTION_LINES)
     }

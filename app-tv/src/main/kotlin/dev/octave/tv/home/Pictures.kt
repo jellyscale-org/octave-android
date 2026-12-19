@@ -5,6 +5,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -16,6 +18,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -63,8 +66,16 @@ private const val INITIAL_SHARE = 0.48f
 internal const val NAME_TAG = "type-card-name"
 internal const val LETTER_TAG = "type-card-letter"
 
-// A type card's words sit this far above its foot, in canvas pixels.
+// A type card's words sit this far above its foot, in canvas pixels, or, with a place line under them, 16 above it.
 internal const val WORDS_FOOT = 16
+private const val WORDS_FOOT_OVER_PLACE = 34
+
+// A place line on a picture: 14 px up from its foot, over a shade black at 80%, solid for the bottom 32 px so the
+// line always sits on it, then fading to clear 72 px up. Canvas pixels.
+private const val PLACE_FOOT = 14
+private const val SHADE_SOLID = 32
+private const val SHADE_HEIGHT = 72
+private val shade = Color.Black.copy(alpha = 0.8f)
 
 // A type card's title in Geist Serif, never below the serif's 36 px minimum on the TV, at most three lines.
 private const val TYPE_CARD_TITLE_SIZE = 36
@@ -76,8 +87,8 @@ internal val typeCardTitle =
 
 // The room a type card's words have inside the card's inset, in pixels: 16 px in from either side, and up from the
 // card's own foot.
-internal fun titleRoom(width: Dp, height: Dp, density: Density): IntSize = with(density) {
-    IntSize((width - Tokens.sysSpaceS.tvDp * 2).roundToPx(), (height - WORDS_FOOT.tvDp).roundToPx())
+internal fun titleRoom(width: Dp, height: Dp, density: Density, foot: Int = WORDS_FOOT): IntSize = with(density) {
+    IntSize((width - Tokens.sysSpaceS.tvDp * 2).roundToPx(), (height - foot.tvDp).roundToPx())
 }
 
 // Whether the title fits its card whole: the whole name in three lines at most, as the text lays them out, broken
@@ -104,8 +115,8 @@ internal fun drawnPicture(art: SampleArt, wide: Boolean, width: Int, height: Int
 internal fun drawnPicture(art: SampleArt, wide: Boolean, width: Dp, height: Dp): DrawnPicture? =
     with(LocalDensity.current) { drawnPicture(art, wide, width.roundToPx(), height.roundToPx()) }
 
-// A title's artwork in its slot, with the slot's corners. Nothing is drawn on a picture. Without one, a type card,
-// which shows its title where `showTitle` says so, else its initial alone.
+// A title's artwork in its slot, with the slot's corners. Nothing is drawn on a picture but the viewer's `place`, on
+// Continue watching. Without one, a type card, which shows its title where `showTitle` says so, else its initial alone.
 @Composable
 internal fun Artwork(
     title: String,
@@ -116,10 +127,11 @@ internal fun Artwork(
     modifier: Modifier = Modifier,
     corner: Dp = OctaveCorners.poster,
     showTitle: () -> Boolean = { false },
+    place: Float? = null,
 ) {
     val drawn = drawnPicture(art, wide, width, height)
     if (drawn == null) {
-        TypeCard(title, width, height, modifier, corner, showTitle)
+        TypeCard(title, width, height, modifier, corner, showTitle, place = place)
         return
     }
     val picture = rememberPicture(drawn)
@@ -129,13 +141,33 @@ internal fun Artwork(
             .size(width, height)
             .clip(cornerShape(corner))
             .background(OctaveColors.placeholder)
-            .clearAndSetSemantics { testTag = PICTURE_TAG },
+            .clearAndSetSemantics {
+                testTag = PICTURE_TAG
+                place?.let { progressBarRangeInfo = ProgressBarRangeInfo(it, 0f..1f) }
+            },
         contentAlignment = Alignment.Center,
     ) {
-        if (picture == null) return@Box
-        val size = with(LocalDensity.current) { Modifier.size(drawn.width.toDp(), drawn.height.toDp()) }
-        Image(picture, contentDescription = null, modifier = size, contentScale = ContentScale.Fit)
+        if (picture != null) {
+            val size = with(LocalDensity.current) { Modifier.size(drawn.width.toDp(), drawn.height.toDp()) }
+            Image(picture, contentDescription = null, modifier = size, contentScale = ContentScale.Fit)
+        }
+        place?.let { PlaceAtFoot(it, width, shaded = true) }
     }
+}
+
+// The viewer's place inside a picture's foot, 16 px in from its sides, over the shade on a picture.
+@Composable
+private fun BoxScope.PlaceAtFoot(watched: Float, width: Dp, shaded: Boolean) {
+    if (shaded) {
+        val solidFrom = (SHADE_HEIGHT - SHADE_SOLID).toFloat() / SHADE_HEIGHT
+        val fade = Brush.verticalGradient(0f to Color.Transparent, solidFrom to shade, 1f to shade)
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(SHADE_HEIGHT.tvDp).background(fade))
+    }
+    PlaceLine(
+        watched,
+        width - Tokens.sysSpaceS.tvDp * 2,
+        Modifier.align(Alignment.BottomCenter).padding(bottom = PLACE_FOOT.tvDp),
+    )
 }
 
 // A poster once drawn gives the color store its title's color, so the title's page usually knows it as it opens.
@@ -157,9 +189,11 @@ internal fun TypeCard(
     corner: Dp = OctaveCorners.poster,
     showTitle: () -> Boolean = { false },
     wordless: Boolean = false,
+    place: Float? = null,
 ) {
     val measurer = rememberTextMeasurer()
-    val room = with(LocalDensity.current) { titleRoom(width, height, this) }
+    val foot = if (place == null) WORDS_FOOT else WORDS_FOOT_OVER_PLACE
+    val room = with(LocalDensity.current) { titleRoom(width, height, this, foot) }
     // A card that cannot show its name, now or at all, is not measured for it.
     val named = showTitle() && !wordless
     val fits = remember(title, room, measurer, named) { named && titleFits(title, room, measurer) }
@@ -171,13 +205,15 @@ internal fun TypeCard(
             .background(OctaveColors.typeCardTint.withHue(hue))
             .semantics { testTag = PICTURE_TAG },
     ) {
+        // The place sits on the card's hue, with no shade.
+        place?.let { PlaceAtFoot(it, width, shaded = false) }
         if (wordless) return@Box
         if (!named || !fits) {
             val letter = firstLetter(title)
-            Words(letter, LETTER_TAG, letterStyle(letter, width, room, measurer))
+            Words(letter, LETTER_TAG, letterStyle(letter, width, room, measurer), foot)
             return@Box
         }
-        Words(title, NAME_TAG, typeCardTitle, TYPE_CARD_TITLE_LINES)
+        Words(title, NAME_TAG, typeCardTitle, foot, TYPE_CARD_TITLE_LINES)
     }
 }
 
@@ -212,13 +248,13 @@ private fun letterStyle(letter: String, width: Dp, room: IntSize, measurer: Text
 // A type card's words, the name or the letter it falls back to: in Geist Serif at the card's bottom left, as the name
 // is set, and silent to a screen reader, which is given the whole name by the card.
 @Composable
-private fun BoxScope.Words(words: String, tag: String, style: TextStyle, lines: Int = 1) {
+private fun BoxScope.Words(words: String, tag: String, style: TextStyle, foot: Int, lines: Int = 1) {
     OctaveText(
         words,
         style,
         Modifier
             .align(Alignment.BottomStart)
-            .padding(start = Tokens.sysSpaceS.tvDp, end = Tokens.sysSpaceS.tvDp, bottom = WORDS_FOOT.tvDp)
+            .padding(start = Tokens.sysSpaceS.tvDp, end = Tokens.sysSpaceS.tvDp, bottom = foot.tvDp)
             .semantics {
                 testTag = tag
                 invisibleToUser()

@@ -5,8 +5,9 @@ import android.content.Intent
 import dev.octave.catalog.Catalog
 import dev.octave.catalog.ServerAnswer
 import dev.octave.catalog.ServerCall
-import dev.octave.tv.sample.SampleRow
-import dev.octave.design.R as SharedR
+import dev.octave.contract.Action
+import dev.octave.tv.sample.SampleCard
+import dev.octave.tv.sample.SampleHomeData
 
 // Opened with this extra set to "examples", a debug build shows the server the pinned contract's example answers
 // describe, through the Catalog library. Otherwise, the sample (README, Server titles). "empty" shows a server with
@@ -18,10 +19,13 @@ private const val EMPTY = "empty"
 private const val REFUSED = "refused"
 private const val SLOW = "slow"
 
-// Opened with this extra set to "empty", a debug build's Home has nothing to continue, for looking at and
-// photographing that screen.
+// Opened with this extra set to "continue", the sample's Home has titles to continue; set to "empty", a server's Home
+// has nothing to continue; set to "failed", Continue watching doesn't load: for looking at and photographing each.
+// Without it the sample has nothing to continue, and a server what its examples give.
 internal const val HOME_EXTRA = "dev.octave.tv.home"
 private const val EMPTY_HOME = "empty"
+private const val CONTINUE_HOME = "continue"
+private const val FAILED_HOME = "failed"
 
 // The address the examples' facts are said to come from: the design's example, never a real server.
 private const val EXAMPLE_ADDRESS = "media.example.com"
@@ -40,8 +44,12 @@ internal fun buildLibrary(context: Context, intent: Intent?): Library {
         EXAMPLES, EMPTY, REFUSED, SLOW -> CatalogLibrary(Catalog(answering(context, wanted)), address = { EXAMPLE_ADDRESS })
         else -> SampleLibrary
     }
-    if (intent?.getStringExtra(HOME_EXTRA) != EMPTY_HOME) return library
-    return NoContinue(library)
+    return when (intent?.getStringExtra(HOME_EXTRA)) {
+        EMPTY_HOME -> NoContinue(library)
+        CONTINUE_HOME -> SampleContinue(library)
+        FAILED_HOME -> FailedContinue(library)
+        else -> library
+    }
 }
 
 // What the server does with a request: answers as the contract's examples describe, answers with nothing, refuses, or
@@ -72,11 +80,17 @@ private fun nothingOf(path: String): String = when {
     else -> EMPTY_CONTINUE
 }
 
-// The same library with Continue watching taken out, as a server with nothing to continue answers.
-private class NoContinue(private val library: Library) : Library by library {
-    override fun home(): Loaded<List<SampleRow>> {
-        val rows = library.home()
-        if (rows !is Loaded.Ready) return rows
-        return Loaded.Ready(rows.value.filterNot { it.heading == SharedR.string.heading_continue_watching })
-    }
+// The same library with nothing to continue, as a server with nothing to continue answers.
+private class NoContinue(library: Library) : Library by library {
+    override fun continueWatching(): Loaded<List<SampleCard>> = Loaded.Ready(emptyList())
+}
+
+// The same library with the sample's titles to continue.
+private class SampleContinue(library: Library) : Library by library {
+    override fun continueWatching(): Loaded<List<SampleCard>> = Loaded.Ready(SampleHomeData.continuing)
+}
+
+// The same library, whose Continue watching never loads.
+private class FailedContinue(library: Library) : Library by library {
+    override fun continueWatching(): Loaded<List<SampleCard>> = Loaded.Problem(GENERAL_REASON, Action.RETRY)
 }

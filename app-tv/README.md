@@ -39,6 +39,7 @@ The release APK is unsigned. Keep the signing key outside every checkout and sig
 The debug build shows invented sample titles (`src/debug/`) and plays a small invented test film. Only it reads these extras; `check-release-apk.sh` fails if any of them reaches release.
 
 - `--es dev.octave.tv.library examples`: titles from a stand-in server made of the pinned contract's example answers (`spec/contract/contract.json`, copied into the debug build's assets). Nothing is sent anywhere.
+- `--es dev.octave.tv.home continue`: the sample titles with a Continue watching row and a Resume lead; the sample alone has nothing to continue. `--es dev.octave.tv.home empty` takes Continue watching away from the stand-in server's examples, and `--es dev.octave.tv.home failed` shows Continue watching failing to load.
 - `--es dev.octave.tv.signin fake`: opens on the sign-in, against a stand-in (`src/debug/kotlin/dev/octave/tv/signin/FakeTvSignIn.kt`) that sends nothing anywhere; each address's first label chooses what it does (its comment lists them).
 - `--es dev.octave.tv.signin server`: signs in by approval to a server at `localhost` or `127.0.0.1` only, such as jellyscale's development server, and plays its films. On the emulator, run `adb -s <serial> reverse tcp:8420 tcp:8420`, type `http://localhost:8420` and continue past the plain http warning. Approve the code at Octave Web's `/tv`.
 
