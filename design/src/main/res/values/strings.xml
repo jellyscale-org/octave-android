@@ -688,6 +688,11 @@
   <string name="reason_server_cannot_approve_title">{serverNamed, select, yes {{serverName} couldn’t do that} other {The server couldn’t do that}}</string>
   <string name="reason_server_code_ended_title">{serverNamed, select, yes {{serverName} couldn’t do that} other {The server couldn’t do that}}</string>
   <string name="reason_server_list_changed_title">{serverNamed, select, yes {{serverName} couldn’t do that} other {The server couldn’t do that}}</string>
+  <string name="reason_server_last_person_title">{serverNamed, select, yes {{serverName} couldn’t do that} other {The server couldn’t do that}}</string>
+  <string name="reason_server_name_not_valid_title">{serverNamed, select, yes {{serverName} couldn’t do that} other {The server couldn’t do that}}</string>
+  <string name="reason_server_name_taken_title">{serverNamed, select, yes {{serverName} couldn’t do that} other {The server couldn’t do that}}</string>
+  <string name="reason_server_not_allowed_title">{serverNamed, select, yes {{serverName} couldn’t do that} other {The server couldn’t do that}}</string>
+  <string name="reason_server_too_many_people_title">{serverNamed, select, yes {{serverName} couldn’t do that} other {The server couldn’t do that}}</string>
   <string name="reason_server_proof_other_person_title">{serverNamed, select, yes {{serverName} couldn’t do that} other {The server couldn’t do that}}</string>
   <string name="reason_server_too_many_codes_title">{serverNamed, select, yes {{serverName} couldn’t do that} other {The server couldn’t do that}}</string>
   <string name="reason_server_account_stream_limit_title">{title} can’t play right now</string>
