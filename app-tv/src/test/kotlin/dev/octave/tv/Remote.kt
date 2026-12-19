@@ -27,7 +27,8 @@ internal fun AndroidComposeTestRule<*, MainActivity>.openWithRemote(scenario: Ac
     waitForIdle()
 }
 
-private const val OPENING_MILLIS = 5_000L
+// The first screen of a test run's first test waits on a JVM still warming up, with a core shared among its siblings.
+private const val OPENING_MILLIS = 30_000L
 
 // Whether the activity has what it opens on, as read before its first screen.
 internal fun opened(scenario: ActivityScenario<MainActivity>): Boolean {
