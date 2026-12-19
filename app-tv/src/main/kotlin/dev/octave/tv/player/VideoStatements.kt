@@ -10,10 +10,12 @@ import dev.octave.player.VideoProfile
 private val VIDEO_CODECS = mapOf(
     "video/avc" to "h264",
     "video/hevc" to "hevc",
+    "video/x-vnd.on2.vp8" to "vp8",
     "video/x-vnd.on2.vp9" to "vp9",
     "video/av01" to "av1",
 )
 
+private const val VP8_FORMAT = "video/x-vnd.on2.vp8"
 private const val DOLBY_VISION_FORMAT = "video/dolby-vision"
 
 // The codec that carries each Dolby Vision profile's base layer. Profile 9 is left out: its base layer is H.264 of 8
@@ -99,11 +101,14 @@ private fun sizesOf(decoder: VideoDecoder): List<Size> {
     return (PICTURE_SIZES + Size(width, height)).distinct()
 }
 
-private fun kindsOf(decoder: VideoDecoder, display: Set<DynamicRange>): Map<Kind, List<String>> =
-    decoder.profiles
+// VP8 has no profiles or levels: ffprobe gives its pictures neither, and the server reads a missing level as 0.
+private fun kindsOf(decoder: VideoDecoder, display: Set<DynamicRange>): Map<Kind, List<String>> {
+    if (decoder.format == VP8_FORMAT) return mapOf(Kind(0, listOf("sdr"), false) to emptyList())
+    return decoder.profiles
         .mapNotNull { profile -> kindOf(decoder.format, profile, display)?.let { it to profileName(profile.name) } }
         .groupBy({ it.first }, { it.second })
         .mapValues { (_, names) -> names.distinct() }
+}
 
 // A profile the decoder lists without a level this TV can name in ffprobe's numbers is not stated.
 private fun kindOf(format: String, profile: VideoProfile, display: Set<DynamicRange>): Kind? {
