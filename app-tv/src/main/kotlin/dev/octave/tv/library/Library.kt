@@ -34,6 +34,9 @@ internal sealed interface TitleData {
     data class Show(val page: SampleShowPage) : TitleData
 }
 
+// One page of a search's titles, in the server's order, and where the next page starts; none after the last.
+internal data class SearchPage(val titles: List<SampleTitle>, val next: String?)
+
 // What Play on one of the library's titles plays.
 internal sealed interface Plays {
     // The debug build's test film, for every sample title; nothing in a build without it.
@@ -63,6 +66,10 @@ internal interface Library {
     fun shows(): Loaded<List<SampleTitle>>
 
     fun title(id: String): Loaded<TitleData>
+
+    // The films and shows whose name, director or cast match the query, from where `from` says; the first page
+    // without one. The query is already cleaned and holds a letter or a digit.
+    fun search(query: String, from: String?): Loaded<SearchPage>
 
     // Where the pictures its titles name come from.
     fun pictures(assets: AssetManager): PictureSource

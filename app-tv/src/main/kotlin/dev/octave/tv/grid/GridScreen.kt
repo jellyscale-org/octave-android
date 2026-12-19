@@ -163,5 +163,5 @@ private fun Modifier.indexPlacement(large: Boolean): Modifier {
     return padding(end = INDEX_END, bottom = Tokens.sysSpaceInsetY.tvDp)
 }
 
-private fun KeyEvent.isVerticalPress(): Boolean = type == KeyEventType.KeyDown &&
+internal fun KeyEvent.isVerticalPress(): Boolean = type == KeyEventType.KeyDown &&
     (key == Key.DirectionUp || key == Key.DirectionDown)

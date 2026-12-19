@@ -11,6 +11,7 @@ import dev.octave.tv.library.GENERAL_REASON
 import dev.octave.tv.library.Library
 import dev.octave.tv.library.Loaded
 import dev.octave.tv.library.Plays
+import dev.octave.tv.library.SearchPage
 import dev.octave.tv.library.TitleData
 import dev.octave.tv.pictures.NoPictures
 import dev.octave.tv.pictures.PictureSource
@@ -109,6 +110,8 @@ private object LongLeadTitleLibrary : Library {
     override fun shows(): Loaded<List<SampleTitle>> = Loaded.Ready(emptyList())
 
     override fun title(id: String): Loaded<TitleData> = Loaded.Problem(GENERAL_REASON, Action.RETRY)
+
+    override fun search(query: String, from: String?): Loaded<SearchPage> = Loaded.Ready(SearchPage(emptyList(), null))
 
     override fun pictures(assets: AssetManager): PictureSource = NoPictures
 }

@@ -50,8 +50,8 @@ private fun Poster(title: SampleTitle, width: Dp, focused: Boolean, showTitle: (
     )
 }
 
-// A card in the grid: the poster, the viewer's place where they have one, then its caption. `showWords` is false
-// where the words would be cut. Select opens the title's page.
+// A card in the grid: the poster, the viewer's place where they have one, then its caption, whose second line is
+// `meta`. `showWords` is false where the words would be cut. Select opens the title's page.
 @Composable
 internal fun PosterCard(
     title: SampleTitle,
@@ -59,10 +59,12 @@ internal fun PosterCard(
     showWords: () -> Boolean,
     onSelect: () -> Unit,
     modifier: Modifier = Modifier,
+    meta: String = metaLine(title),
+    spoken: String = spokenName(title),
 ) {
     var focused by remember { mutableStateOf(false) }
     val width = posterWidth.tvDp
-    val name = spokenName(title)
+    val name = spoken
     Column(
         modifier
             .width(width)
@@ -76,7 +78,7 @@ internal fun PosterCard(
         val placeGap = placeGapCanvas(pictureHeight(width, wide = false))
         place?.let { PlaceLine(it.watched, width, Modifier.padding(top = placeGap.tvDp)) }
         val gapAbove = if (place != null) Tokens.sysSpaceL - placeGap - Tokens.sysSizeProgress else Tokens.sysSpaceL
-        CardCaption(title.title, metaLine(title), showWords, OctaveType.meta, 1, gapAbove, titleLines = CAPTION_LINES)
+        CardCaption(title.title, meta, showWords, OctaveType.meta, 1, gapAbove, titleLines = CAPTION_LINES)
     }
 }
 

@@ -5,11 +5,13 @@ import dev.octave.contract.Film
 import dev.octave.contract.FilmList
 import dev.octave.contract.LetterListLetter
 import dev.octave.contract.Refusal
+import dev.octave.contract.SearchResults
 import dev.octave.contract.Show
 import dev.octave.contract.ShowList
 import dev.octave.contract.decodeFilmList
 import dev.octave.contract.decodeLetterList
 import dev.octave.contract.decodeRefusal
+import dev.octave.contract.decodeSearchResults
 import dev.octave.contract.decodeShowList
 import dev.octave.contract.nextAction
 
@@ -21,6 +23,7 @@ private const val filmLettersPath = "/api/v1/films/letters"
 private const val showLettersPath = "/api/v1/shows/letters"
 private const val titlesPath = "/api/v1/titles"
 private const val continueWatchingPath = "/api/v1/continue-watching"
+private const val searchPath = "/api/v1/search"
 
 /** How a list is ordered. */
 enum class CatalogSort(val wire: String) {
@@ -95,6 +98,16 @@ class Catalog(private val server: ServerCall) {
     fun continueWatchingPage(from: String? = null, limit: Int? = null): CatalogResult<ContinuePage> {
         val query = listQuery(CatalogRequest(from = from, limit = limit))
         return decoded(server.get(continueWatchingPath, query), ::decodeContinuePage)
+    }
+
+    /**
+     * One page of the films and shows [query] finds, best match first; [from] is the page before's cursor. The query
+     * goes as it is: the caller keeps it to 1 to 100 characters, as the server takes it.
+     */
+    fun searchPage(query: String, from: String? = null, limit: Int? = null): CatalogResult<SearchResults> {
+        val asked = linkedMapOf("q" to query)
+        asked.putAll(listQuery(CatalogRequest(from = from, limit = limit)))
+        return decoded(server.get(searchPath, asked), ::decodeSearchResults)
     }
 
     /** Every film, page by page: the server's cursor goes back as from until the list ends. */

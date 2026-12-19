@@ -13,6 +13,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import dev.octave.tv.library.Library
 import dev.octave.tv.library.Loaded
 import dev.octave.tv.library.Plays
+import dev.octave.tv.library.SearchPage
 import dev.octave.tv.library.TitleData
 import dev.octave.tv.pictures.NoPictures
 import dev.octave.tv.pictures.PictureSource
@@ -90,6 +91,8 @@ private class EmptyShowLibrary(title: String) : Library {
     override fun shows(): Loaded<List<SampleTitle>> = Loaded.Ready(listOf(show))
 
     override fun title(id: String): Loaded<TitleData> = Loaded.Ready(TitleData.Show(page))
+
+    override fun search(query: String, from: String?): Loaded<SearchPage> = Loaded.Ready(SearchPage(emptyList(), null))
 
     override fun pictures(assets: AssetManager): PictureSource = NoPictures
 }

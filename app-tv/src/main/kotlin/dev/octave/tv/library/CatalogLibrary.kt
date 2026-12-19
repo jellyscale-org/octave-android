@@ -10,6 +10,7 @@ import dev.octave.catalog.TitleDetails
 import dev.octave.contract.Action
 import dev.octave.contract.Film
 import dev.octave.contract.FilmDetails
+import dev.octave.contract.SearchEntry
 import dev.octave.contract.Season
 import dev.octave.contract.Show
 import dev.octave.contract.ShowDetails
@@ -39,6 +40,9 @@ private val newestFirst = CatalogRequest(sort = CatalogSort.ADDED, order = Catal
 private const val RECENTLY_ADDED_EACH = 12
 
 private const val MINUTE_MS = 60_000
+
+// How many titles one page of a search asks for.
+private const val SEARCH_PAGE_SIZE = 60
 
 // The server's titles, through the Catalog library and so through the one client the app shell gives it, and their
 // pictures from `posters`. Only what the server reports is shown: it serves no notes, watched state or running times in
@@ -81,8 +85,16 @@ internal class CatalogLibrary(
         }
     }
 
+    override fun search(query: String, from: String?): Loaded<SearchPage> =
+        catalog.searchPage(query, from, SEARCH_PAGE_SIZE).loaded { page ->
+            SearchPage(page.entries.mapNotNull(::searchTitle), page.next)
+        }
+
     override fun pictures(assets: AssetManager): PictureSource = posters
 }
+
+// An entry holds a film or a show; one with neither is left out.
+private fun searchTitle(entry: SearchEntry): SampleTitle? = entry.film?.let(::filmTitle) ?: entry.show?.let(::showTitle)
 
 private inline fun <T, R> CatalogResult<T>.loaded(transform: (T) -> R): Loaded<R> = when (this) {
     is CatalogResult.Ok -> Loaded.Ready(transform(value))
@@ -98,6 +110,7 @@ private fun filmTitle(film: Film) = SampleTitle.Film(
     poster = film.poster,
     id = film.id,
     wide = wideName(film.widePicture),
+    label = film.label,
 )
 
 private fun showTitle(show: Show) = SampleTitle.Show(

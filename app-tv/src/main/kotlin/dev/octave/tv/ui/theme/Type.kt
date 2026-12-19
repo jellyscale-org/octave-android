@@ -26,6 +26,7 @@ private const val GEIST_FEATURES = "ss05"
 
 // Resume's name in canvas pixels, which the design tokens do not carry.
 private const val RESUME_NAME = 30
+private const val KEY_LETTER = 30
 
 // Token sizes are canvas pixels: half an sp on Android TV.
 private fun role(family: FontFamily, size: Int, lineHeight: Double, weight: Int, letterSpacing: Number) = TextStyle(
@@ -127,6 +128,8 @@ object OctaveType {
     )
     // Resume's (or Play's) name on a title's play button: the design's own role, larger than a button's words.
     val resume = label.copy(fontSize = (RESUME_NAME / 2f).sp)
+    // A letter or digit on Search's keyboard: the design's own role, larger than a button's words.
+    val key = label.copy(fontSize = (KEY_LETTER / 2f).sp)
     val meta = role(
         geist,
         Tokens.sysTypeMetaFontSize,
