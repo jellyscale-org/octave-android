@@ -166,6 +166,20 @@ class VideoStatementTest {
         assertFalse(video.plays("hevc", "main-10", 153, 3840, 2160, 60.0, "dolby-vision"))
     }
 
+    // VP8 names no profile or level, so no picture's level or profile can be held against the decoder.
+    @Test
+    fun vp8IsStatedAtTheSizesItsDecoderConfirmsWithNoProfileOrLevel() {
+        val vp8 = decoder("vp8", format = "video/x-vnd.on2.vp8", width = 1920, height = 1080)
+
+        val video = statedBy(listOf(vp8), mapOf("vp8" to listOf(Step(1920, 1080, 60.0))))
+
+        val entry = video.single()
+        assertEquals("vp8", entry.codec)
+        assertEquals(emptyList<String>(), entry.profiles)
+        assertEquals(0, entry.maxLevel)
+        assertEquals(listOf(1920, 1080, 60.0), listOf(entry.maxWidth, entry.maxHeight, entry.maxFrameRate))
+    }
+
     @Test
     fun aDecoderWithoutAKnownLevelIsLeftOut() {
         val unleveled = VideoProfile("Main 10", level = null)

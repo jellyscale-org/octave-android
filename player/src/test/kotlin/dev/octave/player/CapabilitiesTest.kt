@@ -55,12 +55,33 @@ class CapabilitiesTest {
         assertEquals(listOf(MimeTypes.VIDEO_H265, "test.hevc.decoder"), listOf(hevc.format, hevc.name))
         // Main 10 is listed twice, plain and as HDR10: it is one profile that names HDR10.
         val level = CodecProfileLevel.HEVCMainTierLevel51
-        val profiles = listOf(VideoProfile("Main", level = level), VideoProfile("Main 10", level = level, ranges = setOf(DynamicRange.HDR10)))
+        val profiles = listOf(
+            VideoProfile("Main", level = level),
+            VideoProfile("Main 10", level = level, ranges = setOf(DynamicRange.HDR10)),
+        )
         assertEquals(profiles, hevc.profiles)
         val hardwareKnown = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
         assertEquals(true.takeIf { hardwareKnown }, hevc.hardware)
         assertEquals(listOf(DynamicRange.HDR10, DynamicRange.HLG), capabilities.displayRanges)
         assertEquals(listOf(MimeTypes.AUDIO_AC3, MimeTypes.AUDIO_DTS), capabilities.passthrough)
+    }
+
+    // The Dolby Vision decoder is a decoder of its own: its profiles are named by number, as the statement reads them.
+    @Test
+    @Config(sdk = [36])
+    fun reportsADolbyVisionDecoderByTheNumbersOfItsProfiles() {
+        addDecoder(
+            "test.dolby.decoder",
+            MimeTypes.VIDEO_DOLBY_VISION,
+            CodecProfileLevel.DolbyVisionLevelUhd60,
+            CodecProfileLevel.DolbyVisionProfileDvheStn,
+            CodecProfileLevel.DolbyVisionProfileDvheSt,
+        )
+
+        val dolby = deviceCapabilities(context).videoDecoders.single()
+
+        assertEquals(MimeTypes.VIDEO_DOLBY_VISION, dolby.format)
+        assertEquals(listOf("5", "8"), dolby.profiles.map { it.name })
     }
 
     @Test
@@ -96,16 +117,26 @@ class CapabilitiesTest {
         shadowOf(Looper.getMainLooper()).idle()
     }
 
-    private fun addHevcDecoder() {
-        val profiles = listOf(CodecProfileLevel.HEVCProfileMain, CodecProfileLevel.HEVCProfileMain10, CodecProfileLevel.HEVCProfileMain10HDR10)
-            .map { profile -> CodecProfileLevel().apply { this.profile = profile; level = CodecProfileLevel.HEVCMainTierLevel51 } }
+    private fun addHevcDecoder() = addDecoder(
+        "test.hevc.decoder",
+        MimeTypes.VIDEO_H265,
+        CodecProfileLevel.HEVCMainTierLevel51,
+        CodecProfileLevel.HEVCProfileMain,
+        CodecProfileLevel.HEVCProfileMain10,
+        CodecProfileLevel.HEVCProfileMain10HDR10,
+    )
+
+    private fun addDecoder(name: String, format: String, level: Int, vararg profiles: Int) {
+        val profileLevels = profiles.map { profile ->
+            CodecProfileLevel().apply { this.profile = profile; this.level = level }
+        }
         val capabilities = MediaCodecInfoBuilder.CodecCapabilitiesBuilder.newBuilder()
-            .setMediaFormat(MediaFormat.createVideoFormat(MimeTypes.VIDEO_H265, 3840, 2160))
-            .setProfileLevels(profiles.toTypedArray())
+            .setMediaFormat(MediaFormat.createVideoFormat(format, 3840, 2160))
+            .setProfileLevels(profileLevels.toTypedArray())
             .setColorFormats(intArrayOf(CodecCapabilities.COLOR_FormatYUV420Flexible))
             .build()
         val decoder = MediaCodecInfoBuilder.newBuilder()
-            .setName("test.hevc.decoder")
+            .setName(name)
             .setIsHardwareAccelerated(true)
             .setCapabilities(capabilities)
             .build()
