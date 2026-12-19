@@ -195,9 +195,13 @@ class PictureDecodeFailureTest {
     }
 
     private fun tryAgain() {
-        val before = jellyscale.plays.size
+        val playsBefore = jellyscale.plays.size
+        val playersBefore = players.size
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitUntil(TIMEOUT) { jellyscale.plays.size == before + 1 && player.media != null }
+        // The new player is the one on screen, which the film's next failure and place belong to.
+        compose.waitUntil(TIMEOUT) {
+            jellyscale.plays.size == playsBefore + 1 && players.size == playersBefore + 1 && player.media != null
+        }
         compose.waitForIdle()
         reportsSent()
     }
