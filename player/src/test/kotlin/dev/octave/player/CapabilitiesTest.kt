@@ -53,7 +53,10 @@ class CapabilitiesTest {
 
         val hevc = capabilities.videoDecoders.single()
         assertEquals(listOf(MimeTypes.VIDEO_H265, "test.hevc.decoder"), listOf(hevc.format, hevc.name))
-        assertEquals(listOf(VideoProfile("Main"), VideoProfile("Main 10")), hevc.profiles)
+        // Main 10 is listed twice, plain and as HDR10: it is one profile that names HDR10.
+        val level = CodecProfileLevel.HEVCMainTierLevel51
+        val profiles = listOf(VideoProfile("Main", level = level), VideoProfile("Main 10", level = level, ranges = setOf(DynamicRange.HDR10)))
+        assertEquals(profiles, hevc.profiles)
         val hardwareKnown = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
         assertEquals(true.takeIf { hardwareKnown }, hevc.hardware)
         assertEquals(listOf(DynamicRange.HDR10, DynamicRange.HLG), capabilities.displayRanges)
