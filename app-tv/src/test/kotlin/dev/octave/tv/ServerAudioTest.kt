@@ -278,6 +278,31 @@ class ServerAudioTest {
         assertEquals(1, jellyscale.plays.size)
     }
 
+    // The title's tracks come after the player has opened: the track the answer named is switched to as they arrive,
+    // and the viewer's switch after it stays.
+    @Test
+    fun aSwitchInTheFileStaysWhereTheTitlesTracksComeAfterThePlayerOpens() {
+        val tracksCome = CountDownLatch(1)
+        jellyscale.namesAudio = { ENGLISH }
+        playTheFilm {
+            jellyscale.titleAnswer = {
+                tracksCome.await(TIMEOUT, TimeUnit.MILLISECONDS)
+                null
+            }
+        }
+        assertTrue(player.audioChoices.isEmpty())
+        tracksCome.countDown()
+        openAudio()
+        assertEquals(listOf("0"), player.audioChoices)
+
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+
+        assertEquals(listOf("0", "1"), player.audioChoices)
+        assertEquals(listOf(FRENCH_ROW), checkedAudio())
+        assertEquals(1, jellyscale.plays.size)
+    }
+
     // The server ended the playback and the film plays again: until the new playback comes, no track is known to play,
     // so none is checked; the rows stay, and focus with them.
     @Test
