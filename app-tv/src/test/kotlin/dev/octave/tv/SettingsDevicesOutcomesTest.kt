@@ -264,7 +264,7 @@ class SettingsDevicesOutcomesTest {
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() != failedRow && !compose.hasWords(SIGN_OUT_FAILED) }
         compose.onNode(hasContentDescription(failedRow)).assertDoesNotExist()
-        assertTrue(app.jellyscale.deviceLists.size >= listsBefore + 1)
+        compose.waitUntil(TIMEOUT) { app.jellyscale.deviceLists.size >= listsBefore + 1 }
     }
 
     @Test
