@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
@@ -314,7 +315,7 @@ private fun railKey(state: RailState, event: KeyEvent, onRight: () -> Unit): Boo
 // A row of the menu: closed, a round button showing its icon alone; open, a full round row with its name. Current,
 // it sits on the 12% fill; focused, the ring and the lift. The row is named by its name, which it reads alone.
 @Composable
-private fun MenuButton(
+internal fun MenuButton(
     row: MenuRow,
     name: String,
     top: Int,
@@ -349,9 +350,13 @@ private fun MenuButton(
             .clipToBounds(),
         contentAlignment = Alignment.CenterStart,
     ) {
-        // The name keeps its own width, cut by the row's edge while the menu opens.
+        // The row's content keeps the open row's width, cut by the row's edge while the menu opens; a name too long for
+        // it ends in an ellipsis.
         Row(
-            Modifier.wrapContentWidth(Alignment.Start, unbounded = true).clearAndSetSemantics {},
+            Modifier
+                .wrapContentWidth(Alignment.Start, unbounded = true)
+                .requiredWidth(ROW_WIDTH.tvDp)
+                .clearAndSetSemantics {},
             verticalAlignment = Alignment.CenterVertically,
         ) {
             leading()
