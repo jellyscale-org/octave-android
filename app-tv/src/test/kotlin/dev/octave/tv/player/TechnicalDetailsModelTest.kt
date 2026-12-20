@@ -70,7 +70,7 @@ class TechnicalDetailsModelTest {
                 "Video",
                 TechnicalCell("HEVC · 3840 × 2160", "HDR10"),
                 TechnicalCell("HEVC · 3840 × 2160", "Standard range · As it is"),
-                differs = true,
+                differs = false,
             ),
             techRowOf(decoded, "Video"),
         )

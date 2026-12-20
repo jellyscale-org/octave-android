@@ -159,8 +159,7 @@ private fun videoRow(input: HowItPlaysInput, words: TechnicalDetailsWords): Tech
     if (original.isEmpty && delivered.isEmpty) return null
     val differs = !picAsItIs ||
         differsIfKnown(origCodec, delivCodec) ||
-        differsIfKnown(origDims, delivDims) ||
-        differsIfKnown(origRange, delivRange)
+        differsIfKnown(origDims, delivDims)
     return TechnicalRow(words.video, original, delivered, differs)
 }
 
