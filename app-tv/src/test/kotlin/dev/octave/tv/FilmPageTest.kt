@@ -84,6 +84,18 @@ class FilmPageTest {
         compose.onNode(hasContentDescription("Watched")).assertDoesNotExist()
     }
 
+    // Android rebuilding the app leaves the film's page open, and it opens again on Play.
+    @Test
+    fun aFilmPageStaysOpenWhenAndroidRebuildsTheApp() {
+        compose.openNineWintersNorth()
+
+        compose.activityRule.scenario.recreate()
+        compose.waitForIdle()
+
+        compose.onNode(hasText("Drama, Adventure · 2021")).assertIsDisplayed()
+        assertEquals(PLAY, compose.focusedName())
+    }
+
     // The words grow upward from above the screen's foot, so Play keeps its place from page to page: under a title in
     // one line, and under one in two.
     @Test

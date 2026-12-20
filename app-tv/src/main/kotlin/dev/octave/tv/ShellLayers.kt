@@ -1,0 +1,162 @@
+package dev.octave.tv
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import dev.octave.tv.library.Library
+import dev.octave.tv.library.LibraryLists
+import dev.octave.tv.library.placeIn
+import dev.octave.tv.player.KIND_EPISODE
+import dev.octave.tv.player.PlayAsk
+import dev.octave.tv.player.PlayRequest
+import dev.octave.tv.player.Unplayable
+import dev.octave.tv.player.playRequestSaver
+import dev.octave.tv.player.request
+import dev.octave.tv.sample.SampleCard
+import dev.octave.tv.title.LoadingPage
+import dev.octave.tv.title.MessagePage
+import dev.octave.tv.title.TitleKind
+import dev.octave.tv.title.TitlePageState
+import dev.octave.tv.title.VersionChoice
+import dev.octave.tv.title.loadedPage
+import dev.octave.tv.title.openingPage
+import dev.octave.tv.title.titlePageSaver
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+// What lies over every other screen: a film playing, and a film's or show's page. Each keeps the screen it was opened
+// from where it was, underneath. Presses wait in the gate while one replaces another.
+internal class ShellLayers(
+    private val library: Library,
+    private val gate: KeyGate,
+    private val lists: LibraryLists,
+) {
+    // A film playing, over everything else. The page it was played from keeps its place underneath.
+    var playing by mutableStateOf<PlayRequest?>(null)
+        private set
+
+    // A film's or show's page, over everything else. The screen it was opened from keeps its place underneath.
+    var page by mutableStateOf<TitlePageState?>(null)
+        private set
+
+    // A page shows Resume where Continue watching has its title, as it stands when the page is drawn.
+    private val continuing: (String) -> SampleCard? = { lists.continuing.placeIn(it) }
+
+    // Presses wait until the player, or the page it closes to, has its opening focus. A library that plays nothing
+    // leaves the page as it is.
+    fun play(ask: PlayAsk) {
+        playing = ask.request(library.plays) ?: return
+        gate.close()
+    }
+
+    fun stopPlaying() {
+        playing = null
+        gate.close()
+    }
+
+    // Shows the title's page for a play: the page underneath it stays where it was, updated for `choice` when Choose
+    // another version asked for it; otherwise a fresh page opens for the play's title.
+    private fun showTitleOf(request: PlayRequest, choice: VersionChoice? = null) {
+        val titleId = if (request.kind == KIND_EPISODE) request.showId else request.titleId
+        if (titleId == null) {
+            gate.close()
+            return
+        }
+        val titleName = if (request.kind == KIND_EPISODE) request.showName ?: request.title else request.title
+        val titleKind = if (request.kind == KIND_EPISODE) TitleKind.Show else TitleKind.Film
+        val shown = page
+        if (shown != null && shown.id == titleId && (choice == null || shown.openVersionChoice(choice))) {
+            gate.close()
+            return
+        }
+        page = openingPage(titleId, titleName, titleKind, library, gate, ::play, choice, continuing)
+        gate.close()
+    }
+
+    fun leavePlayerToTitle(request: PlayRequest) {
+        playing = null
+        showTitleOf(request)
+    }
+
+    fun chooseAnotherVersion(request: PlayRequest, choice: Unplayable.TooSlow) {
+        val versionChoice = VersionChoice(choice.triedVersionIds, choice.otherVersionId, choice.currentVersionId)
+        playing = null
+        showTitleOf(request, versionChoice)
+    }
+
+    // Presses wait until the page has its opening focus, or the screen left has its place back.
+    fun openPage(id: String, name: String, kind: TitleKind?) {
+        page = openingPage(id, name, kind, library, gate, ::play, continuing = continuing)
+        gate.close()
+    }
+
+    // A page waiting for the server is filled once it answers. Back meanwhile closes it, and the answer is dropped.
+    @Composable
+    fun FillWaitingPage() {
+        val waiting = page as? LoadingPage
+        LaunchedEffect(waiting) {
+            val opening = waiting ?: return@LaunchedEffect
+            val loaded = withContext(Dispatchers.IO) { library.title(opening.id) }
+            page = loadedPage(opening.id, opening.name, opening.kind, loaded, gate, ::play, opening.versionChoice, continuing)
+            // Under a film, as when Android rebuilds Octave mid-film, the page takes no focus: presses stay the player's.
+            if (playing == null) gate.close()
+        }
+    }
+
+    fun retryPage() {
+        val shown = page as? MessagePage ?: return
+        page = LoadingPage(shown.id, shown.name, shown.kind)
+        gate.close()
+    }
+
+    fun closePage() {
+        page = null
+        gate.close()
+    }
+
+    fun closeShownPage(): Boolean {
+        if (page == null) return false
+        closePage()
+        return true
+    }
+
+    // Back on a page steps out a part at a time, then closes it.
+    fun pageBack(): Boolean {
+        val shown = page ?: return false
+        if (!shown.back()) closePage()
+        return true
+    }
+
+    internal companion object {
+        // Kept across Android rebuilding the screen: the film playing and the page open, each as its own saver keeps it.
+        fun saver(library: Library, gate: KeyGate, lists: LibraryLists): Saver<ShellLayers, Any> {
+            val playingSaver = playRequestSaver(library.plays)
+            return Saver(
+                save = { layers ->
+                    val playing = with(playingSaver) { save(layers.playing) }
+                    val page = with(titlePageSaver(library, gate, layers::play, layers.continuing)) { save(layers.page) }
+                    listOf(playing, page)
+                },
+                restore = { saved ->
+                    val (playing, page) = saved as List<*>
+                    ShellLayers(library, gate, lists).also { layers ->
+                        val pageSaver = titlePageSaver(library, gate, layers::play, layers.continuing)
+                        layers.playing = playing?.let(playingSaver::restore)
+                        // The page saver saved a list of strings, as it is given back.
+                        @Suppress("UNCHECKED_CAST")
+                        val savedPage = page as List<String>?
+                        layers.page = savedPage?.let(pageSaver::restore)
+                    }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+internal fun rememberShellLayers(library: Library, gate: KeyGate, lists: LibraryLists): ShellLayers =
+    rememberSaveable(saver = ShellLayers.saver(library, gate, lists)) { ShellLayers(library, gate, lists) }
