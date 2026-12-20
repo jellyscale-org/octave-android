@@ -62,9 +62,10 @@ internal class ShowPageState(
         private set
 
     // Where Continue watching has the show: the place in its episode, and that episode, which Resume plays in Play's
-    // place. None where it hasn't, or this page doesn't list the episode.
+    // place. None where it hasn't, or this page doesn't list the episode or lists it as not ready to play.
     val resume: SampleCard? get() = continuing(page.show.id)?.takeIf { resumeAt != null }
-    val resumeAt: EpisodeAt? get() = continuing(page.show.id)?.firstEpisode?.let(page::resumeEpisode)
+    val resumeAt: EpisodeAt?
+        get() = continuing(page.show.id)?.firstEpisode?.let(page::resumeEpisode)?.takeIf { page.episode(it).ready }
 
     var spot: ShowSpot by mutableStateOf(if (noEpisodes) ShowSpot.NoEpisodes else ShowSpot.Play)
         private set

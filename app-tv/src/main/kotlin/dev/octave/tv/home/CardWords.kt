@@ -106,10 +106,7 @@ internal fun spokenTimeLeft(minutes: Int): String {
 }
 
 // Whether a card in a row of this shape shows a type card, which a screen reader is told.
-private fun hasNoPicture(art: SampleArt, wide: Boolean): Boolean {
-    if (art.poster != null) return false
-    return !wide || art.wide == null
-}
+private fun hasNoPicture(art: SampleArt, wide: Boolean): Boolean = if (wide) art.wide == null else art.poster == null
 
 // What a screen reader says for a card, in full words: the title, what it is and the time left from a place.
 @Composable

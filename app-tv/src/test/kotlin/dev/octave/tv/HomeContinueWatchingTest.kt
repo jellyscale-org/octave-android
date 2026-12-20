@@ -187,6 +187,21 @@ class HomeContinueWatchingTest {
         compose.onNodeWithText("Continue watching").assertIsDisplayed()
     }
 
+    // Try again that brings a single title makes it the lead, with no row of its own under it: focus moves to its Play.
+    @Test
+    fun tryAgainThatBringsOneTitleFocusesTheLead() {
+        jellyscale.continueWatching = { answer(503, UNAVAILABLE) }
+        openHome()
+        compose.waitForFocus(PLAY_LEAD)
+
+        jellyscale.continueWatching = { answer(200, ONLY_THE_EPISODE) }
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.waitForFocus("Try again")
+        compose.press(KEYCODE_DPAD_CENTER)
+
+        compose.waitForFocus("Play episode 4, Season 2, episode 4")
+    }
+
     // Try again keeps focus while it asks, and a press meanwhile asks nothing more; failing again, the message stays
     // and focus stays on Try again.
     @Test

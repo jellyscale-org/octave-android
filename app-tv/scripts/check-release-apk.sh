@@ -134,7 +134,7 @@ check_sign_in() {
   if grep -aqF 'BDFG-HJKL' "$scratch/dex"; then
     fail "the stand-in sign-in's codes are in the APK"
   fi
-  if grep -aqE 'dev\.octave\.tv\.(signin|library)' "$scratch/dex"; then
+  if grep -aqE 'dev\.octave\.tv\.(signin|library|home)' "$scratch/dex"; then
     fail "the debug build's ways to open are in the APK"
   fi
   if [[ -f $mapping ]] && ! grep -qE '^dev\.octave\.session\.ApprovalSignIn ->' "$mapping"; then

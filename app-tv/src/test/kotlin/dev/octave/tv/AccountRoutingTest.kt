@@ -1,14 +1,18 @@
 package dev.octave.tv
 
+import dev.octave.catalog.Catalog
 import dev.octave.catalog.ServerAnswer
 import dev.octave.contract.DeviceStatement
 import dev.octave.session.ParsedAddress
 import dev.octave.session.ServerAddress
 import dev.octave.session.SignedInServer
 import dev.octave.session.SignIns
+import dev.octave.tv.library.CatalogLibrary
 import dev.octave.tv.library.ServerPictures
 import dev.octave.tv.library.SignedInCall
+import dev.octave.tv.library.readyValue
 import dev.octave.tv.player.PlaySource
+import dev.octave.tv.sample.SampleCard
 import dev.octave.tv.player.ServerPlaying
 import dev.octave.tv.player.ServerViewing
 import java.net.InetAddress
@@ -75,6 +79,24 @@ class AccountRoutingTest {
         assertEquals(200, (calls.get("/api/v1/films", emptyMap()) as ServerAnswer.Answer).status)
         assertEquals(listOf("Bearer newer-credential"), newerServer.requests.map { it.authorization })
         assertEquals(1, olderServer.requests.size)
+    }
+
+    // Continue watching is the account in use's own: each account's list comes from its server, with its credential,
+    // and holds nothing of the other's.
+    @Test
+    fun continueWatchingIsTheAccountInUsesOwn() {
+        olderServer.continueWatching = null
+        val library = CatalogLibrary(Catalog(SignedInCall(signIns)))
+
+        signIns.choose(olderSignIn)
+        assertEquals(TITLE_ID, library.continueWatching().readyValue()?.first()?.id)
+        signIns.choose(newerSignIn)
+        assertEquals(emptyList<SampleCard>(), library.continueWatching().readyValue())
+
+        val askedOlder = olderServer.requests.filter { it.path == CONTINUE_WATCHING }.map { it.authorization }
+        val askedNewer = newerServer.requests.filter { it.path == CONTINUE_WATCHING }.map { it.authorization }
+        assertEquals(listOf("Bearer older-credential"), askedOlder)
+        assertEquals(listOf("Bearer newer-credential"), askedNewer)
     }
 
     // A picture loads from the account in use's server, with no credential.

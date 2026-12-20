@@ -8,7 +8,7 @@ import dev.octave.tv.sample.SampleKind
 
 // What Select on a card asks to play: the title's own film or episode, at the place the card carries, so playback
 // starts where the viewer left it. A card without a place asks the server for it, as a page's Play does. A show's card
-// plays its episode: the server takes a film's or an episode's id, never a show's.
+// plays its episode, named as the show's page names it: the server takes a film's or an episode's id, never a show's.
 internal fun playAsk(card: SampleCard): PlayAsk {
     val episode = card.firstEpisode
     // An episode's own card says where it sits, as a show's says where its first episode does.
@@ -16,10 +16,12 @@ internal fun playAsk(card: SampleCard): PlayAsk {
     val film = card.kind is SampleKind.Film
     val show = card.kind as? SampleKind.Show
     return PlayAsk(
-        title = card.title,
+        title = episode?.name ?: card.title,
         titleId = episode?.id ?: card.id,
         kind = if (film) KIND_FILM else KIND_EPISODE,
         place = card.progress?.watched,
+        art = card.art,
+        showName = if (show != null) card.title else null,
         seasonNumber = episode?.season ?: sits?.season,
         episodeNumber = episode?.number ?: sits?.number,
         showId = if (show != null) card.id else null,
@@ -31,7 +33,7 @@ internal fun playAsk(card: SampleCard): PlayAsk {
 // which has no id, is asked for by its show's. None for a show whose page couldn't be had or has no episode ready:
 // its Play opens the show's page, which says why. A lead from Continue watching resumes where its card is.
 internal fun leadPlayAsk(lead: SampleCard): PlayAsk? {
-    if (lead.progress != null) return playAsk(lead).copy(art = lead.art)
+    if (lead.progress != null) return playAsk(lead)
     if (lead.kind is SampleKind.Film) return PlayAsk(lead.title, lead.id, KIND_FILM, fromStart = true, art = lead.art)
     val episode = lead.firstEpisode ?: return null
     return PlayAsk(
