@@ -201,8 +201,6 @@ internal fun AppShell(
             }
         }
     }
-    val homeFocus = remember { HomeFocus() }
-    homeFocus.built(home)
     // The choices kept on this device, as read when Octave opened until they are read again; the grids open in the
     // order the viewer left them. Read only where they are used: a choice kept redraws nothing else.
     val context = LocalContext.current
@@ -218,6 +216,8 @@ internal fun AppShell(
     // shell on a sign-out or a change of account.
     val search = remember(library) { SearchState(library, scope) }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
+    val homeFocus = remember { HomeFocus() }
+    homeFocus.built(home) { rail.hasFocus }
     val gate = LocalKeyGate.current
     val openGate = rememberOpenGate()
     // A film playing, over everything else. The page it was played from keeps its place underneath.
@@ -670,15 +670,21 @@ internal fun AppShell(
                                     onFocused = openGate,
                                 )
                             }
-                            shownHome != null -> homeFocus.Shown {
-                                val takes = { homeFocus.handsOn() ?: takesFocus(Tab.Home) }
-                                HomeScreen(shownHome, ::openPage, ::play, takes, lists.continueRetry())
-                            }
-                            // Focus rests on the rail while Home's rows load, as it does while any list loads, and
-                            // on Play's place while its lead is chosen.
-                            homeLoading -> {
-                                LaunchedEffect(tab) { restOnRail() }
-                                HomeLoading(loading = true, choosingLead) { takesFocus(Tab.Home) }
+                            // Home, and its placeholders while it chooses its lead, never take focus from Settings or
+                            // the account menu, open or closing, nor from the rail where it was rebuilt under it.
+                            shownHome != null || homeLoading -> homeFocus.Shown {
+                                val mayTake = {
+                                    !(accountMenuOpen || settingsOpen || returnedToAccount) && homeFocus.mayTake()
+                                }
+                                if (shownHome != null) {
+                                    val takes = { mayTake() && takesFocus(Tab.Home) }
+                                    HomeScreen(shownHome, ::openPage, ::play, takes, lists.continueRetry())
+                                } else {
+                                    // Focus rests on the rail while Home's rows load, as it does while any list loads,
+                                    // and on Play's place while its lead is chosen.
+                                    LaunchedEffect(tab) { if (mayTake()) restOnRail() }
+                                    HomeLoading(loading = true, choosingLead) { mayTake() && takesFocus(Tab.Home) }
+                                }
                             }
                             else -> Box(
                                 Modifier

@@ -7,11 +7,16 @@ import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
+import dev.octave.tv.home.LETTER_TAG
+import dev.octave.tv.home.NAME_TAG
 import dev.octave.tv.player.Players
 import org.json.JSONArray
 import org.json.JSONObject
@@ -127,6 +132,8 @@ class HomeContinueAnswersTest {
 
         compose.press(KEYCODE_DPAD_DOWN)
         compose.waitForFocus("The Harbour, no picture, ")
+        val typeWords = (hasTestTag(LETTER_TAG) or hasTestTag(NAME_TAG)) and hasAnyAncestor(isFocused())
+        assertTrue(compose.onAllNodes(typeWords, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
     }
 
     // The show's page never offers to resume an episode that isn't ready: Play plays the first one that is.
@@ -171,6 +178,83 @@ class HomeContinueAnswersTest {
 
         compose.waitForFocus("Add an account")
         assertFalse(compose.hasWords("Recently added"))
+    }
+
+    // A play that changes Continue watching brings its new lead, and focus, still on Home, moves to its Resume.
+    @Test
+    fun aChangedAnswerAfterAPlayFocusesTheNewLead() {
+        val asks = AtomicInteger()
+        jellyscale.continueWatching = {
+            val first = asks.incrementAndGet() == 1
+            answer(200, if (first) entries(COAST_ENTRY, harbourEntry(HARBOUR_EPISODE_ID, 4, false)) else HARBOUR_AND_COAST)
+        }
+        openHome()
+        compose.waitForFocus(COAST_RESUME)
+
+        playTheLeadAndLeave()
+
+        compose.waitForFocus(HARBOUR_RESUME)
+    }
+
+    // A play that changes Continue watching while the viewer has gone to the rail leaves focus on the rail.
+    @Test
+    fun aChangedAnswerAfterAPlayLeavesFocusOnTheRail() {
+        val asks = AtomicInteger()
+        val answers = CountDownLatch(1)
+        jellyscale.continueWatching = {
+            if (asks.incrementAndGet() == 1) {
+                answer(200, entries(COAST_ENTRY, harbourEntry(HARBOUR_EPISODE_ID, 4, false)))
+            } else {
+                answers.await(TIMEOUT, TimeUnit.MILLISECONDS)
+                answer(200, HARBOUR_AND_COAST)
+            }
+        }
+        openHome()
+        compose.waitForFocus(COAST_RESUME)
+        playTheLeadAndLeave()
+        compose.waitForFocus(COAST_RESUME)
+        compose.press(KEYCODE_DPAD_LEFT)
+        compose.waitForFocus("Home")
+
+        answers.countDown()
+        compose.waitUntil(TIMEOUT) { shows(HARBOUR_RESUME) }
+        compose.waitForIdle()
+
+        compose.assertFocused("Home")
+    }
+
+    // A play that empties Continue watching while the viewer is in Settings leaves focus there, while Home chooses its
+    // lead again underneath.
+    @Test
+    fun anEmptiedAnswerWhileInSettingsLeavesFocusThere() {
+        val asks = AtomicInteger()
+        val answers = CountDownLatch(1)
+        jellyscale.continueWatching = {
+            if (asks.incrementAndGet() == 1) {
+                answer(200, entries(COAST_ENTRY))
+            } else {
+                answers.await(TIMEOUT, TimeUnit.MILLISECONDS)
+                served = true
+                answer(200, entries())
+            }
+        }
+        openHome()
+        compose.waitForFocus(COAST_RESUME)
+        playTheLeadAndLeave()
+        compose.waitForFocus(COAST_RESUME)
+        compose.press(KEYCODE_DPAD_LEFT)
+        repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
+        compose.assertFocused("Account")
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull().let { it != null && it != "Account" } }
+        val inSettings = compose.focusedNameOrNull()!!
+
+        answers.countDown()
+        compose.waitUntil(TIMEOUT) { served }
+
+        assertFalse(focusLeaves(inSettings))
+        compose.press(KEYCODE_BACK)
+        compose.waitUntil(TIMEOUT) { shows(COAST_PLAY) }
     }
 
     // Continue watching brought by Try again while the viewer has gone to the rail leaves focus on the rail.
