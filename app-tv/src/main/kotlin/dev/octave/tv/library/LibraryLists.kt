@@ -25,6 +25,9 @@ internal class LibraryLists(private val library: Library, private val scope: Cor
     // Whether Continue watching's Try again is asking, which meanwhile does nothing more.
     private var retrying = false
 
+    // Continue watching's asks, counted: only the newest one's answer is kept, whatever order the answers come in.
+    private var continuingAsks = 0
+
     // Whether Home, as it is next built, opens on its first row: Try again brought Continue watching while it still
     // had focus.
     private var opensOnRows = false
@@ -42,7 +45,8 @@ internal class LibraryLists(private val library: Library, private val scope: Cor
     // Home shows Continue watching, so its Try again asks for both.
     fun loadHome() {
         load(library::home) { home = it }
-        load(library::continueWatching) { continuing = it }
+        continuing = Loaded.Loading
+        askContinuing { continuing = it }
     }
 
     fun loadFilms() = load(library::films) { films = it }
@@ -51,28 +55,39 @@ internal class LibraryLists(private val library: Library, private val scope: Cor
 
     // Continue watching asked again after a play, with Home still showing what it had, which the answer replaces.
     // `after` runs first, off the main thread, for what must reach the server before it is asked.
-    fun refreshContinuing(after: CoroutineDispatcher = Dispatchers.IO) {
-        scope.launch {
-            withContext(after) {}
-            continuing = withContext(Dispatchers.IO) { library.continueWatching() }
-        }
-    }
+    fun refreshContinuing(after: CoroutineDispatcher = Dispatchers.IO) = askContinuing(after) { continuing = it }
 
     // Continue watching's Try again: Home keeps what it has until the answer. Once it comes, `focusWaits` says whether
-    // Try again still has focus, which then moves to the first row's first card.
+    // Try again still has focus, which then moves to the first row's first card; to the lead's Play where the answer
+    // holds a single title, which leads with no row of its own.
     fun retryContinuing(focusWaits: () -> Boolean) {
         if (retrying) return
-        retrying = true
-        scope.launch {
-            val answer = withContext(Dispatchers.IO) { library.continueWatching() }
-            retrying = false
-            opensOnRows = answer is Loaded.Ready && focusWaits()
+        askContinuing { answer ->
+            opensOnRows = answer is Loaded.Ready && answer.value.size != 1 && focusWaits()
             continuing = answer
         }
+        retrying = true
     }
 
     // Whether Home opens on its first row, asked once as it is built.
     fun takeOpensOnRows(): Boolean = opensOnRows.also { opensOnRows = false }
+
+    // Asks for Continue watching, `after` first, off the main thread, for what must reach the server before it is
+    // asked. A newer ask makes this one's answer stale, and ends a Try again still asking.
+    private fun askContinuing(
+        after: CoroutineDispatcher = Dispatchers.IO,
+        answered: (Loaded<List<SampleCard>>) -> Unit,
+    ) {
+        val asked = ++continuingAsks
+        retrying = false
+        scope.launch {
+            withContext(after) {}
+            val answer = withContext(Dispatchers.IO) { library.continueWatching() }
+            if (asked != continuingAsks) return@launch
+            retrying = false
+            answered(answer)
+        }
+    }
 
     private fun <T> load(ask: () -> Loaded<T>, answered: (Loaded<T>) -> Unit) {
         answered(Loaded.Loading)

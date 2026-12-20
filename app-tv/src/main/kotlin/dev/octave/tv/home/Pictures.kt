@@ -103,12 +103,11 @@ internal fun titleFits(title: String, room: IntSize, measurer: TextMeasurer): Bo
     return (0 until layout.lineCount - 1).all { line -> breaks.isBoundary(layout.getLineEnd(line)) }
 }
 
-// What a slot of this size draws for a title: its own picture, a poster whole in a 16:9 slot, or nothing, for a
-// type card. Sizes are in pixels.
+// What a slot of this size draws for a title: the picture of its shape, or nothing, for a type card; a wide slot
+// never draws a poster. Sizes are in pixels.
 internal fun drawnPicture(art: SampleArt, wide: Boolean, width: Int, height: Int): DrawnPicture? {
-    if (!wide) return art.poster?.let { DrawnPicture(it, width, height) }
-    art.wide?.let { return DrawnPicture(it, width, height) }
-    return art.poster?.let { DrawnPicture(it, height * 2 / 3, height) }
+    val picture = if (wide) art.wide else art.poster
+    return picture?.let { DrawnPicture(it, width, height) }
 }
 
 @Composable

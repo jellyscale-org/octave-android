@@ -257,10 +257,13 @@ private fun firstItem(topRow: Int): Int = if (topRow <= 0) 0 else itemOf(topRow)
 
 private fun leadOf(rows: List<SampleRow>): SampleCard? = rows.firstOrNull()?.cards?.firstOrNull()
 
-// The rows without the lead's title; a row hides itself while it holds only that.
+// The rows without the lead's card, the first with its title: Continue watching can hold a show twice, for an
+// episode and a special. A row hides itself while it holds only the lead.
 private fun rowsUnder(lead: SampleCard?, rows: List<SampleRow>): List<SampleRow> {
     if (lead == null) return rows
-    val rest = rows.first().cards.filterNot { it.id == lead.id }
+    val cards = rows.first().cards
+    val leads = cards.indexOfFirst { it.id == lead.id }
+    val rest = cards.filterIndexed { index, _ -> index != leads }
     if (rest.isEmpty()) return rows.drop(1)
     return listOf(rows.first().copy(cards = rest)) + rows.drop(1)
 }

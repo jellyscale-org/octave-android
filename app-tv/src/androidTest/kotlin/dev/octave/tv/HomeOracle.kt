@@ -68,6 +68,9 @@ private const val LEAD = "Saltmarsh Radio"
 // The lead's Resume names the episode it plays, then goes on with the time left and when it ends.
 private const val RESUME = "Resume “The Night Ferry”, "
 
+// The player names a show's episode by its own name.
+private val EPISODES = mapOf(LEAD to "The Night Ferry", "Harbour Lights" to "Slack Water", "Signal Fires" to "The Last Beacon")
+
 private val ROWS = listOf(
     // Continue watching: wide cards, 352 by 198 px, without the lead's title.
     Row(
@@ -275,9 +278,9 @@ internal class HomeOracle {
         }
     }
 
-    // The player over Home, showing the lead's title; Back returns to Resume.
+    // The player over Home, showing the lead's episode; Back returns to Resume.
     private fun playLead() {
-        player = PlayerOracle(LEAD)
+        player = PlayerOracle(EPISODES.getValue(LEAD))
     }
 
     private fun enterRows() {
@@ -305,7 +308,7 @@ internal class HomeOracle {
 
     private fun selectCard(shown: Row, title: String) {
         if (shown.plays) {
-            player = PlayerOracle(title)
+            player = PlayerOracle(EPISODES[title] ?: title)
             return
         }
         openPage(title)
