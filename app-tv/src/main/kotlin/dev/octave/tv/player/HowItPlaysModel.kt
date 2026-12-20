@@ -1,0 +1,299 @@
+package dev.octave.tv.player
+
+import dev.octave.contract.How
+import dev.octave.contract.Track
+import dev.octave.player.DynamicRange
+import dev.octave.player.PictureFacts
+import dev.octave.player.SoundFacts
+import dev.octave.player.SoundFormat
+import dev.octave.player.SoundOutput
+import java.util.Locale
+
+// How it plays: the film beside this TV, from the Play answer's how and the player's own facts. Any fact the app
+// doesn't have is left out, never shown as Unknown, and nothing is judged from missing data.
+
+internal data class HowRow(
+    val part: String,
+    val film: String? = null,
+    val here: String? = null,
+    // True only when both values are known and they differ.
+    val differs: Boolean = false,
+    // The reasons for this row, in the server's order, joined as one paragraph.
+    val why: String? = null,
+    // Additional facts about the row's part, each on its own line beneath it.
+    val facts: List<String> = emptyList(),
+)
+
+internal data class HowItPlaysView(
+    val summary: String? = null,
+    // Reasons about the file rather than a row, then which version plays: directly under the summary.
+    val notes: List<String> = emptyList(),
+    val rows: List<HowRow> = emptyList(),
+)
+
+internal data class HowItPlaysInput(
+    val how: How? = null,
+    val delivery: String? = null,
+    // The film's playing audio track, when known.
+    val soundTrack: Track? = null,
+    // The subtitles currently showing, or Off; null when unknown.
+    val subtitleLabel: String? = null,
+    // The playing server subtitle track, when known (for Technical details).
+    val subtitleTrack: Track? = null,
+    // How the playing subtitle track is delivered ("webvtt", "in-file"), when known (for Technical details).
+    val subtitleDelivery: String? = null,
+    // True when subtitles are confirmed Off.
+    val subtitlesOff: Boolean = false,
+    // Why each picture subtitle track this TV cannot show isn't shown.
+    val pictureSubtitles: List<String> = emptyList(),
+    // Which version plays, when the server chose another.
+    val versionNote: String? = null,
+    val playerPicture: PictureFacts? = null,
+    val playerSound: SoundFacts? = null,
+    val tvSound: TvSound? = null,
+    val soundChosen: Boolean = false,
+    val soundNotSent: Set<SoundFormat> = emptySet(),
+    val locale: Locale = Locale.US,
+)
+
+private enum class ReasonPlace { Picture, Range, Sound, File }
+
+private data class PlacedReason(val place: ReasonPlace, val text: String)
+
+private val PICTURE_WAYS = setOf(
+    "size-not-played",
+    "interlaced-not-played",
+    "range-not-played",
+    "frame-rate-not-played",
+    "failed-on-device",
+)
+
+// The Dolby and DTS formats that this TV can pass through as a bitstream or decode with Octave's bundled decoder.
+private val DECODABLE_PASSTHROUGH_CODECS = setOf("ac3", "eac3", "truehd", "dts")
+
+// Combines the server's reported shown range with the player's own display-verified range. ColorInfo does not separate
+// HDR10+ from HDR10, so an HDR10+ shown range stays HDR10+ when the player reports HDR10.
+internal fun effectiveShownRange(how: How, playerPicture: PictureFacts?): String {
+    val serverShown = how.picture.shown
+    val playerRange = playerPicture?.range ?: return serverShown
+    if (playerRange == DynamicRange.SDR) return "sdr"
+    if (playerRange == DynamicRange.HDR10 && serverShown == "hdr10-plus") return "hdr10-plus"
+    return playerRange.contractName()
+}
+
+internal fun soundDecodedOnTv(how: How, track: Track?, playerSound: SoundFacts?): Boolean {
+    if (!asItIs(how.sound.sent) || track == null) return false
+    if (track.codec !in DECODABLE_PASSTHROUGH_CODECS) return false
+    return playerSound?.output == SoundOutput.DECODED
+}
+
+private fun soundFormatOfTrack(track: Track): SoundFormat? = when (track.codec) {
+    "ac3" -> SoundFormat.DOLBY_DIGITAL
+    "eac3" -> SoundFormat.DOLBY_DIGITAL_PLUS
+    "truehd" -> SoundFormat.DOLBY_TRUEHD
+    "dts" -> if (track.profile?.contains("DTS-HD", ignoreCase = true) == true) SoundFormat.DTS_HD_MA else SoundFormat.DTS
+    else -> null
+}
+
+private fun turnedOffInSettings(
+    track: Track,
+    tvSound: TvSound?,
+    soundChosen: Boolean,
+    soundNotSent: Set<SoundFormat>,
+): Boolean {
+    val format = soundFormatOfTrack(track) ?: return false
+    if (!soundChosen || format !in soundNotSent) return false
+    return tvSound == null || format in tvSound.reported
+}
+
+internal fun howItPlays(input: HowItPlaysInput, words: HowItPlaysWords): HowItPlaysView {
+    val subtitleRow = howRow(
+        part = words.subtitles,
+        film = input.subtitleLabel,
+        here = input.subtitleLabel,
+        facts = input.pictureSubtitles,
+    )
+    val how = input.how ?: return HowItPlaysView(
+        notes = listOfNotNull(input.versionNote),
+        rows = listOf(subtitleRow).filter(::hasContent),
+    )
+
+    val shownRangeCode = effectiveShownRange(how, input.playerPicture)
+    val decodedOnTv = soundDecodedOnTv(how, input.soundTrack, input.playerSound)
+    val placed = collectReasons(how, input, shownRangeCode, decodedOnTv, words)
+
+    val hereSize = sizeName(how.picture.width, words)
+    val filmSize = if (asItIs(how.picture.sent)) hereSize else sizeName(how.picture.filmWidth, words)
+    val filmRange = rangeName(how.picture.hdr, words)
+    val hereRange = rangeName(shownRangeCode, words)
+    val filmSoundLabel = input.soundTrack?.let { filmSound(it, input.locale, words) }
+    val hereSoundLabel = input.soundTrack?.let { soundHere(how, it, decodedOnTv, input.locale, words) }
+
+    val rangeChangedOnTv = asItIs(how.picture.sent) && shownRangeCode != how.picture.hdr
+    val rows = listOf(
+        howRow(words.picture, filmSize, hereSize, placed.getValue(ReasonPlace.Picture)),
+        howRow(words.range, filmRange, hereRange, placed.getValue(ReasonPlace.Range)),
+        howRow(words.sound, filmSoundLabel, hereSoundLabel, placed.getValue(ReasonPlace.Sound)),
+        subtitleRow,
+    ).filter(::hasContent)
+
+    return HowItPlaysView(
+        summary = summaryLine(how, rangeChangedOnTv, decodedOnTv, words),
+        notes = placed.getValue(ReasonPlace.File) + listOfNotNull(input.versionNote),
+        rows = rows,
+    )
+}
+
+private fun summaryLine(
+    how: How,
+    rangeChangedOnTv: Boolean,
+    soundDecodedOnTv: Boolean,
+    words: HowItPlaysWords,
+): String {
+    val pictureConverted = !asItIs(how.picture.sent)
+    val soundConverted = !asItIs(how.sound.sent)
+    if (pictureConverted && soundConverted) return words.summaryBothConverted
+    if (pictureConverted) return words.summaryPictureConverted
+    if (soundConverted) return words.summarySoundConverted
+    if (!asItIs(how.container.sent)) return words.summaryRepackaged
+    if (!asItIs(how.`as`)) return words.whyConvertedUnknown
+    if (rangeChangedOnTv && soundDecodedOnTv) return words.summaryTvChangesBoth
+    if (rangeChangedOnTv) return words.summaryTvChangesRange
+    if (soundDecodedOnTv) return words.summaryTvChangesSound
+    return words.summaryAsItIs
+}
+
+private fun collectReasons(
+    how: How,
+    input: HowItPlaysInput,
+    shownRangeCode: String,
+    decodedOnTv: Boolean,
+    words: HowItPlaysWords,
+): Map<ReasonPlace, List<String>> {
+    val placed = ReasonPlace.entries.associateWith { mutableListOf<String>() }
+    for (code in how.why) {
+        val reason = reasonFor(code, how, input.soundTrack, words) ?: continue
+        val bucket = placed.getValue(reason.place)
+        if (reason.text !in bucket) bucket += reason.text
+    }
+    val noHdr = asItIs(how.picture.sent) && shownRangeCode == "sdr" && hdrName(how.picture.hdr, words) != null
+    if (noHdr && placed.getValue(ReasonPlace.Range).isEmpty()) {
+        placed.getValue(ReasonPlace.Range) += words.tvNoHdr
+    }
+    if (decodedOnTv && input.soundTrack != null && placed.getValue(ReasonPlace.Sound).isEmpty()) {
+        decodedReason(input.soundTrack, input.tvSound, input.soundChosen, input.soundNotSent, words)?.let {
+            placed.getValue(ReasonPlace.Sound) += it
+        }
+    }
+    return placed
+}
+
+private fun decodedReason(
+    track: Track,
+    tvSound: TvSound?,
+    soundChosen: Boolean,
+    soundNotSent: Set<SoundFormat>,
+    words: HowItPlaysWords,
+): String? {
+    val format = howFormatName(track.codec, track.profile, words) ?: return null
+    if (turnedOffInSettings(track, tvSound, soundChosen, soundNotSent)) {
+        return words.tvDecodedTurnedOff(format)
+    }
+    return words.tvDecodedUnsupported(format)
+}
+
+private fun reasonFor(
+    code: String,
+    how: How,
+    track: Track?,
+    words: HowItPlaysWords,
+): PlacedReason? = when (code) {
+    "data-cap" -> PlacedReason(ReasonPlace.Picture, words.whyDataCap)
+    "picture-not-played" -> if (how.why.any { it in PICTURE_WAYS }) null else pictureNotPlayed(words)
+    "size-not-played" -> {
+        val delivered = sizeName(how.picture.width, words)
+        if (delivered != null) PlacedReason(ReasonPlace.Picture, words.whySizeNotPlayed(delivered)) else pictureNotPlayed(words)
+    }
+    "interlaced-not-played" -> PlacedReason(ReasonPlace.Picture, words.whyInterlacedNotPlayed)
+    "range-not-played" -> {
+        val hdr = hdrName(how.picture.hdr, words)
+        if (hdr != null) PlacedReason(ReasonPlace.Range, words.whyRangeNotPlayed(hdr)) else pictureNotPlayed(words)
+    }
+    "frame-rate-not-played" -> PlacedReason(ReasonPlace.Picture, words.whyFrameRateNotPlayed)
+    "failed-on-device" -> PlacedReason(ReasonPlace.Picture, words.whyFailedOnDevice)
+    "picture-not-kept" -> PlacedReason(ReasonPlace.Picture, words.whyPictureNotKept)
+    "range-not-converted" -> PlacedReason(ReasonPlace.Range, words.whyRangeNotConverted)
+    "standard-range" -> PlacedReason(ReasonPlace.Range, words.whyStandardRange)
+    "sound-not-played" -> soundReason(how, track, words)
+    "fewer-lines", "fewer-channels" -> null
+    "container-not-played" -> PlacedReason(ReasonPlace.File, words.whyContainerNotPlayed)
+    "player-misreads-file" -> PlacedReason(ReasonPlace.File, words.whyPlayerMisreadsFile)
+    else -> PlacedReason(ReasonPlace.File, words.whyConvertedUnknown)
+}
+
+private fun pictureNotPlayed(words: HowItPlaysWords) = PlacedReason(ReasonPlace.Picture, words.whyPictureNotPlayed)
+
+private fun soundReason(how: How, track: Track?, words: HowItPlaysWords): PlacedReason? {
+    val filmCodec = how.sound.filmCodec ?: track?.codec
+    val sameFormat = how.sound.codec != null && how.sound.codec == filmCodec
+    if (sameFormat) {
+        val onlyAtmos = track != null && hasAtmos(track) && how.sound.channels == (how.sound.filmChannels ?: track.channels)
+        return if (onlyAtmos) PlacedReason(ReasonPlace.Sound, words.whyOnlyAtmosLost) else null
+    }
+    val format = howFormatName(filmCodec, track?.profile, words)
+    if (format == null) return PlacedReason(ReasonPlace.Sound, words.whySoundUnknownFormat)
+    return PlacedReason(ReasonPlace.Sound, words.whySoundNotPlayed(format))
+}
+
+private fun soundBase(track: Track, channels: Int?, locale: Locale, words: HowItPlaysWords): String {
+    val language = languageNamed(track.language, null, locale) ?: words.unknownLanguage
+    if (channels == null || channels <= 0) return language
+    return words.withChannels(language, howChannelWords(channels, words))
+}
+
+private fun withFormat(name: String, format: String?, words: HowItPlaysWords): String =
+    if (format != null) words.withFormat(name, format) else name
+
+private fun filmSound(track: Track, locale: Locale, words: HowItPlaysWords): String =
+    withFormat(soundBase(track, track.channels, locale, words), howFormatOf(track, words), words)
+
+private fun soundHere(
+    how: How,
+    track: Track,
+    decodedOnTv: Boolean,
+    locale: Locale,
+    words: HowItPlaysWords,
+): String? {
+    if (asItIs(how.sound.sent)) {
+        if (!decodedOnTv || !hasAtmos(track)) return filmSound(track, locale, words)
+        val base = withFormat(soundBase(track, track.channels, locale, words), howFormatName(track.codec, track.profile, words), words)
+        return words.withoutAtmos(base)
+    }
+    val channels = how.sound.channels?.takeIf { it > 0 } ?: return null
+    val delivered = soundBase(track, channels, locale, words)
+    val filmCodec = how.sound.filmCodec ?: track.codec
+    val sameFormat = how.sound.codec != null && how.sound.codec == filmCodec
+    if (!sameFormat) return delivered
+    val baseFormat = howFormatName(track.codec, track.profile, words)
+    val sameChannels = channels == (how.sound.filmChannels ?: track.channels)
+    if (sameChannels && hasAtmos(track)) return words.withoutAtmos(withFormat(delivered, baseFormat, words))
+    return withFormat(delivered, baseFormat, words)
+}
+
+private fun howRow(
+    part: String,
+    film: String?,
+    here: String?,
+    why: List<String> = emptyList(),
+    facts: List<String> = emptyList(),
+) = HowRow(
+    part = part,
+    film = film,
+    here = here,
+    differs = film != null && here != null && film != here,
+    why = why.takeIf { it.isNotEmpty() }?.joinToString(" "),
+    facts = facts,
+)
+
+private fun hasContent(row: HowRow): Boolean =
+    row.film != null || row.here != null || row.why != null || row.facts.isNotEmpty()

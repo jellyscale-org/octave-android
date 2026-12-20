@@ -7,6 +7,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.key.Key
+import dev.octave.contract.Picture
+import dev.octave.contract.Track
+import dev.octave.playback.StartedPlayback
 import dev.octave.player.AudioTrack
 import dev.octave.player.DECODED_UNLESS_CHOSEN
 import dev.octave.player.PlayerPhase
@@ -30,12 +33,35 @@ internal enum class Shown {
 
     // Subtitles and audio, open over the band.
     Tracks,
+
+    // How it plays, open over the band.
+    Info,
 }
 
-internal enum class BandControl { Timeline, SkipBack, PlayPause, SkipForward, Tracks }
+internal enum class InfoLevel { Summary, Technical }
+
+internal enum class BandControl { Timeline, SkipBack, PlayPause, SkipForward, Tracks, Info }
 
 // The band's buttons, left to right, under the timeline.
-private val BUTTONS = listOf(BandControl.SkipBack, BandControl.PlayPause, BandControl.SkipForward, BandControl.Tracks)
+private val BUTTONS = listOf(
+    BandControl.SkipBack,
+    BandControl.PlayPause,
+    BandControl.SkipForward,
+    BandControl.Tracks,
+    BandControl.Info,
+)
+
+// Server playback metadata held on the player controls for How it plays.
+internal data class ServerPlaybackInfo(
+    val playback: StartedPlayback,
+    val tvSound: TvSound? = null,
+    val audioTracks: List<Track> = emptyList(),
+    val subtitleTracks: List<Track> = emptyList(),
+    val versionPictures: Map<String, Picture?> = emptyMap(),
+    val switchedAudio: Boolean = false,
+    val textSubtitleId: String? = null,
+    val restarting: Boolean = false,
+)
 
 internal enum class TrackColumn { Subtitles, Audio }
 
@@ -119,6 +145,9 @@ internal class PlayerControls(
     // server that takes none, whose column lists the player's own tracks.
     var serverSubtitles by mutableStateOf<ServerSubtitles?>(null)
 
+    // The server's current playback and version metadata for How it plays; none for a bundled film.
+    var serverPlayback by mutableStateOf<ServerPlaybackInfo?>(null)
+
     // Hear the viewer pick a server's subtitle track that a new Play brings; switch to one inside the file playing; and
     // turn subtitles off.
     var onPickSubtitles: (trackId: String) -> Unit = {}
@@ -173,8 +202,13 @@ internal class PlayerControls(
     var row by mutableIntStateOf(0)
         private set
 
+    var infoLevel by mutableStateOf(InfoLevel.Summary)
+        private set
+
     val picture = FocusRequester()
     val requesters = BandControl.entries.associateWith { FocusRequester() }
+    val infoDetailsRequester = FocusRequester()
+    val infoTechnicalRequester = FocusRequester()
     private val rowRequesters = mutableMapOf<String, FocusRequester>()
 
     fun rowRequester(row: TrackRow): FocusRequester = rowRequesters.getOrPut(row.key) { FocusRequester() }
@@ -295,11 +329,12 @@ internal class PlayerControls(
             Shown.Nothing, Shown.Timeline -> pressOnPicture(key)
             Shown.Band -> pressInBand(key)
             Shown.Tracks -> pressInTracks(key)
+            Shown.Info -> pressInInfo(key)
         }
     }
 
-    // Back: cancels a seek before its key is released, closes Subtitles and audio, or hides the band. With nothing on
-    // screen it answers false, and the player is left.
+    // Back: cancels a seek before its key is released, steps back inside How it plays or closes a panel, or hides the
+    // band. With nothing on screen it answers false, and the player is left.
     fun back(): Boolean {
         if (failed || state.phase == PlayerPhase.FAILED) return false
         if (seekingTo != null) {
@@ -309,6 +344,7 @@ internal class PlayerControls(
         when (shown) {
             Shown.Nothing -> return false
             Shown.Tracks -> closeTracks()
+            Shown.Info -> backInInfo()
             Shown.Band, Shown.Timeline -> hide()
         }
         return true
@@ -348,9 +384,9 @@ internal class PlayerControls(
         letFrameGo()
     }
 
-    // Five seconds without a press: the band hides, never while paused or while a menu is open.
+    // Five seconds without a press: the band hides, never while paused or while a panel is open.
     fun quiet() {
-        if (paused || shown == Shown.Tracks || shown == Shown.Nothing) return
+        if (paused || shown == Shown.Tracks || shown == Shown.Info || shown == Shown.Nothing) return
         hide()
     }
 
@@ -383,6 +419,7 @@ internal class PlayerControls(
         when (shown) {
             Shown.Band -> focus(spot)
             Shown.Tracks -> if (keepsTracks) focusRow(column, row) else showBand(BandControl.Tracks)
+            Shown.Info -> focusInfo()
             Shown.Nothing, Shown.Timeline -> picture.requestFocus()
         }
     }
@@ -491,6 +528,51 @@ internal class PlayerControls(
             BandControl.PlayPause -> togglePlay()
             BandControl.SkipForward -> skip(skipMs())
             BandControl.Tracks -> openTracks()
+            BandControl.Info -> openInfo()
+        }
+    }
+
+    // Inside How it plays: Select drills into Technical details; directions keep focus inside the panel.
+    private fun pressInInfo(key: Key): Boolean {
+        when (key) {
+            Key.DirectionCenter, Key.Enter, Key.NumPadEnter ->
+                if (infoLevel == InfoLevel.Summary) openTechnicalDetails()
+            Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight -> Unit
+            else -> return false
+        }
+        return true
+    }
+
+    fun openInfo() {
+        infoLevel = InfoLevel.Summary
+        shown = Shown.Info
+        focusInfo()
+    }
+
+    fun openTechnicalDetails() {
+        infoLevel = InfoLevel.Technical
+        focusInfo()
+    }
+
+    private fun backInInfo() {
+        if (infoLevel == InfoLevel.Technical) {
+            infoLevel = InfoLevel.Summary
+            focusInfo()
+            return
+        }
+        closeInfo()
+    }
+
+    private fun closeInfo() {
+        infoLevel = InfoLevel.Summary
+        showBand(BandControl.Info)
+    }
+
+    private fun focusInfo() {
+        if (infoLevel == InfoLevel.Technical) {
+            infoTechnicalRequester.requestFocus()
+        } else {
+            infoDetailsRequester.requestFocus()
         }
     }
 

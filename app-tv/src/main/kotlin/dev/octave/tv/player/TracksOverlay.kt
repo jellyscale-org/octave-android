@@ -99,7 +99,8 @@ internal fun subtitlesCovered(open: Boolean): Float = if (open) PANEL_SHARE else
 @Composable
 internal fun BoxScope.TracksOverlay(controls: PlayerControls) {
     val open = controls.tracksOpen
-    LaunchedEffect(open) { controls.player?.setSubtitlesCovered(subtitlesCovered(open)) }
+    val covered = controls.tracksOpen || controls.infoOpen
+    LaunchedEffect(covered) { controls.player?.setSubtitlesCovered(subtitlesCovered(covered)) }
     LaunchedEffect(controls.rowsReplaced) { if (controls.rowsReplaced > 0) controls.focusReplacedRow() }
     LaunchedEffect(controls.audioUnmatched) { controls.audioMatchChanged() }
     Column(

@@ -435,6 +435,8 @@ data class Track(
     val codec: String,
     val commentary: Boolean,
     val default: Boolean,
+    val derived: Boolean? = null,
+    val derivedFrom: String? = null,
     val forced: Boolean,
     val hearingImpaired: Boolean,
     val id: String,

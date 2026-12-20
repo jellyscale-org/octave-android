@@ -429,6 +429,7 @@ internal class ServerFeed(
         val started = playing
         if (started == null) {
             controls.serverAudio = null
+            showPlaybackInfo()
             return
         }
         val tracks = titleTracks?.audio?.get(started.versionId).orEmpty()
@@ -437,6 +438,7 @@ internal class ServerFeed(
         } else {
             ServerAudio(tracks, started, refusedAudio, restarting, tvSound, switchedAudio)
         }
+        showPlaybackInfo()
     }
 
     private fun showSubtitles() {
@@ -444,6 +446,7 @@ internal class ServerFeed(
         val tracks = started?.let { titleTracks?.subtitles?.get(it.versionId) }.orEmpty()
         if (started == null || tracks.isEmpty()) {
             controls.serverSubtitles = null
+            showPlaybackInfo()
             return
         }
         controls.serverSubtitles = ServerSubtitles(
@@ -453,6 +456,25 @@ internal class ServerFeed(
             refusedId = refusedSubtitles,
             notLoadedId = notLoadedSubtitles,
             textId = textSubtitles,
+            restarting = restarting,
+        )
+        showPlaybackInfo()
+    }
+
+    private fun showPlaybackInfo() {
+        val started = playing
+        if (started == null) {
+            controls.serverPlayback = null
+            return
+        }
+        controls.serverPlayback = ServerPlaybackInfo(
+            playback = started,
+            tvSound = tvSound,
+            audioTracks = titleTracks?.allAudio?.get(started.versionId).orEmpty(),
+            subtitleTracks = titleTracks?.allSubtitles?.get(started.versionId).orEmpty(),
+            versionPictures = titleTracks?.pictures.orEmpty(),
+            switchedAudio = switchedAudio,
+            textSubtitleId = textSubtitles,
             restarting = restarting,
         )
     }

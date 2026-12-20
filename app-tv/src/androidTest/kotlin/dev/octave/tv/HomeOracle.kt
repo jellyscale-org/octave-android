@@ -54,6 +54,9 @@ internal sealed interface Expected {
     // directly. Read as the film's title.
     data class Picture(override val name: String) : Expected
 
+    // A read-only panel that holds focus with no ring drawn while Back steps out of it. Read by its start.
+    data class ReadOnlyPanel(override val name: String) : Expected
+
 }
 
 internal enum class Naming { Whole, Start }
