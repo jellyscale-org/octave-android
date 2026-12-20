@@ -601,13 +601,13 @@ class FocusTest {
         if (!isAbout(drawn.width(), MENU_ROW_WIDTH) || !isAbout(drawn.height(), MENU_ROW_HEIGHT)) return "CLIPPED focus"
         val across = px(MENU_ROW_WIDTH / 2 + RING_MIDDLE)
         val down = px(MENU_ROW_HEIGHT / 2 + RING_MIDDLE)
-        return ringProblem(screenshot, drawn, across, down, LIFT_BUTTON, hangs = SAFE_SIDE, hangsTop = SAFE_TOP)
+        return ringProblem(screenshot, drawn, across, down, LIFT_BUTTON, hangs = SAFE_SIDE, hangsEnds = SAFE_TOP)
     }
 
     // Why no ring is drawn whole round the bounds' center, its stroke's middle `across` and `down` from it before
     // the lift, null where one is. The ring must close all the way round where `lift` puts it; where it lifts, its
-    // drawn pixels stay inside the safe area, allowing a room that hangs `hangs` into a side margin and `hangsTop` into
-    // the top one.
+    // drawn pixels stay inside the safe area, allowing a room that hangs `hangs` into a side margin and `hangsEnds` into
+    // the top and foot ones, as the menu's first and last rows do where the design places them.
     private fun ringProblem(
         screenshot: Bitmap,
         bounds: Rect,
@@ -615,14 +615,15 @@ class FocusTest {
         down: Int,
         lift: Float,
         hangs: Int = 0,
-        hangsTop: Int = 0,
+        hangsEnds: Int = 0,
     ): String? {
         val halfStroke = px(RING_OUTER - RING_MIDDLE)
         val expected = ringBox(bounds, across, down, lift)
         val side = px(SAFE_SIDE - hangs)
         val screen = PixelBox(0, 0, screenshot.width - 1, screenshot.height - 1)
-        val top = px(SAFE_TOP - hangsTop)
-        val safe = if (lift > 1f) PixelBox(side, top, screenshot.width - side - 1, px(SAFE_FOOT) - 1) else screen
+        val top = px(SAFE_TOP - hangsEnds)
+        val foot = px(SAFE_FOOT + hangsEnds)
+        val safe = if (lift > 1f) PixelBox(side, top, screenshot.width - side - 1, foot - 1) else screen
         val unlifted = if (lift > 1f) ringBox(bounds, across, down, 1f) else null
         return screenshot.pixels().ringProblem(expected, (2 * halfStroke * lift).roundToInt(), safe, ::isPink, unlifted = unlifted)
     }
