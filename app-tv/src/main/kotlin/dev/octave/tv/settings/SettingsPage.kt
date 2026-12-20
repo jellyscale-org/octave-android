@@ -332,7 +332,8 @@ private fun rememberNextInView(): BringIntoViewSpec {
             override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
                 val above = offset - room
                 val below = offset + size + room - containerSize
-                if (above < 0f) return above
+                // Where both rooms don't fit, the room above gives way to the room below, never the start itself.
+                if (above < 0f) return above.coerceAtLeast(below.coerceAtMost(offset))
                 if (below > 0f) return below.coerceAtMost(above)
                 return 0f
             }

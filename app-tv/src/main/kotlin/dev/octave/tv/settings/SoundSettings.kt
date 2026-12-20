@@ -4,15 +4,27 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -20,12 +32,14 @@ import androidx.lifecycle.repeatOnLifecycle
 import dev.octave.player.SoundFormat
 import dev.octave.player.watchSoundOutput
 import dev.octave.tv.R
+import dev.octave.tv.title.LocalShownArea
 import dev.octave.tv.title.MoreAbove
 import dev.octave.tv.title.drawnOnlyWhole
 import dev.octave.tv.ui.theme.tvDp
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.launch
 import dev.octave.design.R as SharedR
 
 private val GROUP_ABOVE = 40.tvDp
@@ -55,10 +69,32 @@ internal fun ColumnScope.SoundChoices(state: SettingsState, choices: KeptChoices
         )
         ChoiceRow(state, Choice.SoundChosen, stringResource(R.string.settings_sound_choose), choices.soundChosen)
         if (!listed) return@Rows
-        Box(Modifier.padding(top = GROUP_ABOVE - ROW_GAP).drawnOnlyWhole()) {
-            GroupLabel(stringResource(R.string.settings_sound_send_as_is))
+        // Reached from below, the first format brings the line above it into view too, so the room kept past the two
+        // reaches the choice above: focus moving up to it lands on a row in view.
+        val withLine = remember { BringIntoViewRequester() }
+        val scope = rememberCoroutineScope()
+        val shown = LocalShownArea.current
+        var lineTop by remember { mutableFloatStateOf(0f) }
+        Column(
+            Modifier
+                .bringIntoViewRequester(withLine)
+                .onFocusChanged {
+                    val lineAbove = shown != null && lineTop < shown.bounds.top
+                    if (it.hasFocus && lineAbove) scope.launch { withLine.bringIntoView() }
+                },
+            verticalArrangement = Arrangement.spacedBy(ROW_GAP),
+        ) {
+            Box(
+                Modifier
+                    .padding(top = GROUP_ABOVE - ROW_GAP)
+                    .onGloballyPositioned { lineTop = it.positionInRoot().y }
+                    .drawnOnlyWhole(),
+            ) {
+                GroupLabel(stringResource(R.string.settings_sound_send_as_is))
+            }
+            SoundFormatRow(state, choices, SoundFormat.entries.first())
         }
-        SoundFormat.entries.forEach { SoundFormatRow(state, choices, it) }
+        SoundFormat.entries.drop(1).forEach { SoundFormatRow(state, choices, it) }
     }
     if (listed) Note(stringResource(R.string.settings_sound_help), Modifier.padding(top = NOTE_ABOVE - RING_ROOM))
 }

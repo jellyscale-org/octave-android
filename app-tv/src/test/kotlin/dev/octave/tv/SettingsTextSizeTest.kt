@@ -62,6 +62,10 @@ class SettingsTextSizeTest(private val textScale: Float) {
             compose.press(KEYCODE_DPAD_DOWN)
             assertFocusedWhole(format)
         }
+        listOf("DTS", "Dolby TrueHD", "Dolby Digital Plus", "Dolby Digital", "Choose them myself").forEach { row ->
+            compose.press(KEYCODE_DPAD_UP)
+            assertFocusedWhole(row)
+        }
         compose.press(KEYCODE_BACK)
 
         compose.press(KEYCODE_DPAD_DOWN)
