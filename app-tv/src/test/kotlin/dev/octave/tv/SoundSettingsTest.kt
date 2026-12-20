@@ -258,24 +258,16 @@ class SoundSettingsTest {
         assertTrue(compose.focusedName().startsWith("Automatic"))
     }
 
-    // Back up the formats, Up from the first of them lands on Choose them myself, past the line between them, with that
-    // row already in view the moment it takes focus.
+    // Back up the formats from any depth, Up from the first of them lands on Choose them myself, past the line between
+    // them, with that row already in view the moment it takes focus.
     @Test
-    fun upFromTheFirstFormatLandsOnARowInView() {
-        chooseThemMyself()
-        repeat(5) { compose.press(KEYCODE_DPAD_DOWN) }
-        repeat(4) { compose.press(KEYCODE_DPAD_UP) }
-        assertEquals("Dolby Digital, On", compose.focusedName())
+    fun upFromTheFirstFormatLandsOnARowInView() = upFromTheFirstFormatFromEachDepth()
 
-        compose.mainClock.autoAdvance = false
-        compose.runOnUiThread {
-            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KEYCODE_DPAD_UP))
-            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KEYCODE_DPAD_UP))
-        }
-
-        assertTrue(compose.focusedName().startsWith("Choose them myself"))
-        compose.onNode(isFocused()).assertIsDisplayed()
-        compose.mainClock.autoAdvance = true
+    // The same where every format is a taller row into the TV's settings, as on a TV that reports none of them.
+    @Test
+    fun upFromTheFirstFormatLandsOnARowInViewWhereTheTvReportsNoFormat() {
+        tvReports = TvSound(passedThrough = emptySet(), plays = emptySet(), reported = emptySet())
+        upFromTheFirstFormatFromEachDepth()
     }
 
     // What was chosen, and the format turned off, are there when Octave opens again.
@@ -310,6 +302,30 @@ class SoundSettingsTest {
             activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key))
         }
         compose.waitForIdle()
+    }
+
+    private fun upFromTheFirstFormatFromEachDepth() {
+        chooseThemMyself()
+        (2..5).forEach { depth ->
+            val where = "back up from $depth formats down"
+            repeat(depth) { compose.press(KEYCODE_DPAD_DOWN) }
+            repeat(depth - 1) { compose.press(KEYCODE_DPAD_UP) }
+            assertTrue(where, compose.focusedName().startsWith("Dolby Digital,"))
+
+            compose.mainClock.autoAdvance = false
+            compose.runOnUiThread {
+                compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KEYCODE_DPAD_UP))
+                compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KEYCODE_DPAD_UP))
+            }
+
+            assertTrue(where, compose.focusedName().startsWith("Choose them myself"))
+            try {
+                compose.onNode(isFocused()).assertIsDisplayed()
+            } catch (hidden: AssertionError) {
+                throw AssertionError("$where: ${hidden.message}", hidden)
+            }
+            compose.mainClock.autoAdvance = true
+        }
     }
 
     private fun keptFile(): String =
