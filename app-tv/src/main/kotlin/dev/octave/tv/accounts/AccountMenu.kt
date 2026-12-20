@@ -189,9 +189,9 @@ internal class AccountMenuState(
     }
 }
 
-// The account menu beside the rail: the account, Settings, then Use another server and Sign out, set apart. A question
-// replaces the menu's content in place, Cancel first and focused. `accountMiddle` is the account button's center down
-// the screen, which the menu is centered on. Focus stays inside it until it closes.
+// The account menu beside the side menu: the account, Settings, then Use another server and Sign out, set apart. A
+// question replaces the menu's content in place, Cancel first and focused. It is centered on the Account row, as far as
+// the safe area allows. Focus stays inside it until it closes.
 @Composable
 internal fun AccountMenuLayer(state: AccountMenuState, choices: AccountChoices) {
     val openGate = rememberOpenGate()
@@ -365,7 +365,7 @@ private fun QuestionButtons(state: AccountMenuState, action: String, onAction: (
     )
 }
 
-// Beside the rail, its own middle level with the account button's, and never past the safe area's foot.
+// Beside the side menu, its own middle level with the Account row's, and never past the safe area's top or foot.
 private fun Modifier.menuPlacement(): Modifier = layout { measurable, constraints ->
     val insetY = Tokens.sysSpaceInsetY.tvDp.roundToPx()
     val width = MENU_WIDTH.tvDp.roundToPx()
@@ -373,13 +373,13 @@ private fun Modifier.menuPlacement(): Modifier = layout { measurable, constraint
     val placeable = measurable.measure(
         Constraints(minWidth = width, maxWidth = width, minHeight = 0, maxHeight = tallest),
     )
-    val middle = constraints.maxHeight / 2f + ACCOUNT_MIDDLE_BELOW_CENTER.tvDp.toPx()
+    val middle = ACCOUNT_ROW_MIDDLE.tvDp.toPx()
     val y = (middle - placeable.height / 2f).roundToInt()
         .coerceIn(insetY, (constraints.maxHeight - insetY - placeable.height).coerceAtLeast(insetY))
     layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(MENU_LEFT.tvDp.roundToPx(), y) }
 }
 
-// The account button's center is this far below the screen's middle: the rail's four buttons, 72 apart by 88, with the
-// account last. The rail is the same height in canvas pixels at every text size.
-private const val ACCOUNT_MIDDLE_BELOW_CENTER = 132
+// The Account row's center down the screen: the side menu's first row, 72 tall from y 60. The menu is the same
+// height in canvas pixels at every text size.
+private const val ACCOUNT_ROW_MIDDLE = 96
 

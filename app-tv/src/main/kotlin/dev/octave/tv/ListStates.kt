@@ -64,7 +64,7 @@ internal fun ListState(
     }
 }
 
-// Where the words start on the 1080 canvas: x 120, y 200, never centred, so they never lie under the rail's name pill.
+// Where the words start on the 1080 canvas: x 120, y 200, never centred.
 // The screen's own inset already stands above them.
 private const val WORDS_Y = 200
 

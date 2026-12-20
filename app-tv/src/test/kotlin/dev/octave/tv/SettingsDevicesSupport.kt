@@ -41,7 +41,6 @@ internal fun AndroidComposeTestRule<*, MainActivity>.openSettingsFromHome() {
     press(KEYCODE_DPAD_LEFT)
     repeat(3) { press(KEYCODE_DPAD_DOWN) }
     press(KEYCODE_DPAD_CENTER)
-    press(KEYCODE_DPAD_CENTER)
 }
 
 internal fun AndroidComposeTestRule<*, MainActivity>.openSignedInDevices() {

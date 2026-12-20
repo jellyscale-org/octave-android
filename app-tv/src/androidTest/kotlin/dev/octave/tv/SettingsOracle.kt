@@ -57,9 +57,8 @@ private const val TRY_AGAIN_HEIGHT = 36
 
 private enum class SettingsPane { Choices, Licences, Text, Credits }
 
-// What a press in Settings did: nothing outside it, closed it onto the account button, or took focus to the rail,
-// Settings staying open.
-internal enum class SettingsPress { Stays, Closed, ToRail }
+// What a press in Settings did: nothing outside it, or took focus to the menu, Settings staying open.
+internal enum class SettingsPress { Stays, ToRail }
 
 internal class SettingsOracle {
     private var section = PLAYBACK
@@ -156,7 +155,7 @@ internal class SettingsOracle {
         }
     }
 
-    // From the sections to the rail; from anywhere at the right back to the sections.
+    // From the sections to the menu; from anywhere at the right back to the sections.
     private fun left(): SettingsPress {
         if (!inChoices) return SettingsPress.ToRail
         toSections()
@@ -209,9 +208,9 @@ internal class SettingsOracle {
     }
 
     // Back a step, changing nothing: a licence's text to the licences, the licences or credits to the row that opened
-    // them, the choices to the sections; from the sections Settings closes.
+    // them, the choices to the sections; from the sections to the menu, Settings staying open.
     private fun back(): SettingsPress {
-        if (!inChoices) return SettingsPress.Closed
+        if (!inChoices) return SettingsPress.ToRail
         when (pane) {
             SettingsPane.Choices -> inChoices = false
             SettingsPane.Text -> pane = SettingsPane.Licences
@@ -239,8 +238,8 @@ internal class SettingsOracle {
 // retried and Back out; Right into the skip step, 5, 30 and 10 seconds chosen, the ends going nowhere and Left out;
 // Sound, Choose them myself chosen, every format reached and Automatic again; Shared screen, Go straight to this
 // account chosen and Ask each time again; About, Credits' text and Back, every
-// licence, the last one's text scrolled, FFmpeg's text, Left out of it; Left from the sections to the rail and Right
-// back; then Back a step at a time until Settings closes on the account button.
+// licence, the last one's text scrolled, FFmpeg's text, Left out of it; Left from the sections to the menu and Right
+// back; then Back a step at a time until focus is on the menu's Settings row, Settings still open.
 internal fun settingsWalk(): List<Step> = buildList {
     addAll(
         taps(

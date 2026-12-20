@@ -468,7 +468,7 @@ class AudioNotesTest {
         openAudio()
     }
 
-    // Settings' Sound, Choose them myself, Dolby TrueHD off; Back twice to the account button on Home, then Right to Play.
+    // Settings' Sound, Choose them myself, Dolby TrueHD off; Back to Home, then Right to Play.
     private fun turnOffDolbyTrueHd() {
         compose.openSettings()
         compose.press(KEYCODE_DPAD_DOWN)
@@ -479,7 +479,8 @@ class AudioNotesTest {
         repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
         compose.press(KEYCODE_DPAD_CENTER)
         assertEquals("Dolby TrueHD, with Atmos, Off, Turned off by you: decoded on this TV", compose.focusedName())
-        repeat(2) { compose.press(KEYCODE_BACK) }
+        // To the sections, to the menu on Settings, then Home.
+        repeat(3) { compose.press(KEYCODE_BACK) }
         compose.press(KEYCODE_DPAD_RIGHT)
     }
 

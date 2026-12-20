@@ -95,11 +95,9 @@ class GridQuickPressTest {
         compose.press(KEYCODE_BACK)
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_BACK)
         compose.press(KEYCODE_DPAD_UP)
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.press(KEYCODE_DPAD_RIGHT)
         compose.assertFocused(card)
     }
 

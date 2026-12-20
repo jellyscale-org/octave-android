@@ -176,18 +176,16 @@ class HomeNavigationTest {
         compose.assertFocused("East of the Orchard")
     }
 
-    // Films is three presses from Home's opening: Left to the rail, Down, Select, which keeps focus on Films' button,
-    // now current. Right then enters the grid at its first poster.
+    // Films is three presses from Home's opening: Left to the menu, Down, Select, which opens Films, now current, and
+    // moves focus into the grid at its first poster.
     @Test
     fun filmsOpensInThreePresses() {
         compose.press(KEYCODE_DPAD_LEFT)
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.assertFocused("Films")
+        compose.assertFocused("Bumper Cars")
         compose.card("Films").assertIsSelected()
         compose.onNode(hasText("39 films")).assertIsDisplayed()
-        compose.press(KEYCODE_DPAD_RIGHT)
-        compose.assertFocused("Bumper Cars")
     }
 
     // Up from the first line does nothing; Left reaches the rail's current button, and Right returns to Play.
@@ -210,24 +208,21 @@ class HomeNavigationTest {
         compose.assertFocused("Home")
 
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.assertFocused("Home")
-        compose.press(KEYCODE_DPAD_RIGHT)
         compose.assertFocused("Paper Lanterns")
 
         compose.press(KEYCODE_BACK)
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.press(KEYCODE_DPAD_RIGHT)
         compose.assertFocused("Bumper Cars")
         compose.press(KEYCODE_DPAD_LEFT)
         compose.press(KEYCODE_DPAD_UP)
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.press(KEYCODE_DPAD_RIGHT)
         compose.assertFocused("Paper Lanterns")
         compose.assertFocusedCaption()
     }
 
-    // Back from the content goes to the rail with the page where it is; Back on Home's button leaves Octave.
+    // Back from the content opens the menu with the page where it is, pushed aside as the menu opens; Back on Home's
+    // row leaves Octave.
     @Test
     fun backGoesToTheRailWithThePageInPlaceAndASecondBackLeaves() {
         compose.press(KEYCODE_DPAD_DOWN)
@@ -238,7 +233,7 @@ class HomeNavigationTest {
         compose.press(KEYCODE_BACK)
         compose.mainClock.advanceTimeBy(1_000)
         compose.assertFocused("Home")
-        assertEquals(place, compose.card("Paper Lanterns").fetchSemanticsNode().boundsInRoot)
+        assertEquals(place.translate(MENU_PUSH, 0f), compose.card("Paper Lanterns").fetchSemanticsNode().boundsInRoot)
         assertFalse(compose.activity.isFinishing)
 
         compose.press(KEYCODE_BACK)
@@ -344,7 +339,6 @@ class HomeNavigationTest {
         repeat(7) { compose.press(KEYCODE_DPAD_RIGHT) }
         compose.press(KEYCODE_BACK)
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.press(KEYCODE_DPAD_RIGHT)
 
         compose.assertFocused("The Understudies")
         compose.assertFocusedCaption()
@@ -486,3 +480,6 @@ class HomeNavigationTest {
         const val ROW_CARDS = 16
     }
 }
+
+// How far the open menu pushes the screen aside, in root pixels at 1080p: 248 canvas pixels.
+private const val MENU_PUSH = 248f

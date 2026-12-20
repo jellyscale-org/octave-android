@@ -71,7 +71,8 @@ class MatchFrameRateTest {
         compose.assertRingAroundControl()
         compose.press(KEYCODE_DPAD_CENTER)
         assertEquals("$MATCH_FRAME_RATE, On, $WHAT_IT_DOES", compose.focusedName())
-        repeat(2) { compose.press(KEYCODE_BACK) }
+        // To the sections, to the menu on Settings, then Home.
+        repeat(3) { compose.press(KEYCODE_BACK) }
         compose.press(KEYCODE_DPAD_RIGHT)
 
         compose.openNineWintersNorth()

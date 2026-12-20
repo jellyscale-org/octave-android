@@ -182,7 +182,7 @@ internal fun AndroidComposeTestRule<*, MainActivity>.assertNothingMovesAsFocusMo
     }
 }
 
-// A burst that ends in the letter index leaves it with Left, and one that ends on the rail leaves it with Right: each
+// A burst that ends in the letter index leaves it with Left, and one that ends on the menu leaves it with Right: each
 // returns to a card.
 internal fun AndroidComposeTestRule<*, MainActivity>.backToTheGrid() {
     val focused = onNode(isFocused()).fetchSemanticsNode()
@@ -191,5 +191,5 @@ internal fun AndroidComposeTestRule<*, MainActivity>.backToTheGrid() {
     if (name in RAIL_BUTTONS) press(android.view.KeyEvent.KEYCODE_DPAD_RIGHT)
 }
 
-// The rail's buttons from the top, by their names.
-internal val RAIL_BUTTONS = listOf("Home", "Films", "Shows", "Account")
+// The side menu's rows from the top, by their names.
+internal val RAIL_BUTTONS = listOf("Account", "Search", "Home", "Films", "Shows", "Settings")

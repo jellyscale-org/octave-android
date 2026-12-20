@@ -17,18 +17,18 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
 
-// The rail's tabs from the top, and where Right enters each screen: the place the viewer left there.
+// The menu's screens from the top, and where focus enters each: the place the viewer left there.
 enum class Destination(val lands: String) {
     Home("Play"),
     Films("The Cartographer’s Daughter"),
     Shows("Fieldwork"),
 }
 
-// The rail's buttons from the top.
-private val RAIL = listOf("Home", "Films", "Shows", "Account")
+// The menu's rows below Home, from the top.
+private val ROWS = listOf("Home", "Films", "Shows", "Settings")
 
-// Choosing a screen on the rail and pressing on before it is drawn, between every pair of tabs. Select keeps focus
-// on the chosen button, now current; Right then enters the screen where the viewer left it.
+// Choosing another screen on the menu and pressing on before it is drawn, between every pair of screens. Select
+// opens the chosen screen and moves focus into it once it is drawn, if the viewer is still on its row.
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P)
@@ -52,22 +52,22 @@ class TabSwitchTest(private val from: Destination, private val to: Destination) 
         listOf(Destination.Films, Destination.Shows).forEach { grid -> assertPlace(grid, grid.lands) }
     }
 
-    // Down after Select only moves along the rail: the chosen screen stays current, and Right still enters it.
+    // Down after Select only moves along the menu: the chosen screen is current but takes no focus, and Right enters it.
     @Test
-    fun quickSelectAndDownOnlyMovesAlongTheRail() {
+    fun quickSelectAndDownOnlyMovesAlongTheMenu() {
         leaveBothGridsAwayFromTheirStart()
         show(from)
         moveAlongTabs(from, to)
 
         compose.pressTogether(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN)
 
-        compose.assertFocused(RAIL[to.ordinal + 1])
+        compose.assertFocused(ROWS[to.ordinal + 1])
         compose.card(to.name).assertIsSelected()
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.assertFocused(to.lands)
     }
 
-    // The screen chosen last is the one shown, with focus on its button.
+    // The screen chosen last is the one shown, and focus moves into it.
     @Test
     fun quickSelectOfAnotherTabAndBackOpensTheFirstScreenAgain() {
         leaveBothGridsAwayFromTheirStart()
@@ -77,38 +77,38 @@ class TabSwitchTest(private val from: Destination, private val to: Destination) 
 
         compose.pressTogether(KEYCODE_DPAD_CENTER, *there, KEYCODE_DPAD_CENTER)
 
-        compose.assertFocused(from.name)
-        compose.card(from.name).assertIsSelected()
-        compose.press(KEYCODE_DPAD_RIGHT)
         compose.assertFocused(from.lands)
+        compose.card(from.name).assertIsSelected()
     }
 
-    // The app opens on Home, with focus on Play. Each grid is left a card or two along; it ends on Home's button.
+    // The app opens on Home, with focus on Play. Each grid is left a card or two along; it ends on the menu's Home row,
+    // with Shows shown.
     private fun leaveBothGridsAwayFromTheirStart() {
         compose.press(KEYCODE_BACK)
         moveAlongTabs(Destination.Home, Destination.Films)
         compose.press(KEYCODE_DPAD_CENTER)
-        repeat(2) { compose.press(KEYCODE_DPAD_RIGHT) }
+        compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_BACK)
         moveAlongTabs(Destination.Films, Destination.Shows)
         compose.press(KEYCODE_DPAD_CENTER)
-        repeat(3) { compose.press(KEYCODE_DPAD_RIGHT) }
+        repeat(2) { compose.press(KEYCODE_DPAD_RIGHT) }
         compose.press(KEYCODE_BACK)
         moveAlongTabs(Destination.Shows, Destination.Home)
-        compose.press(KEYCODE_DPAD_CENTER)
     }
 
-    // From Home's button: along to the screen's button, and choose it.
+    // From the Home row: along to the screen's row, choose it, and come back to the menu on its row.
     private fun show(screen: Destination) {
         moveAlongTabs(Destination.Home, screen)
         compose.press(KEYCODE_DPAD_CENTER)
+        compose.assertFocused(screen.lands)
+        compose.press(KEYCODE_BACK)
+        compose.assertFocused(screen.name)
     }
 
     private fun assertPlace(grid: Destination, card: String) {
         if (!isOnTabs()) compose.press(KEYCODE_BACK)
         moveAlongTabs(currentTab(), grid)
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.press(KEYCODE_DPAD_RIGHT)
         compose.assertFocused(card)
     }
 
@@ -133,7 +133,10 @@ class TabSwitchTest(private val from: Destination, private val to: Destination) 
     companion object {
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0} to {1}")
+        // Select on the row of the screen shown enters it at once, with nothing to wait for.
         fun pairs(): List<Array<Any>> =
-            Destination.entries.flatMap { from -> Destination.entries.map { arrayOf<Any>(from, it) } }
+            Destination.entries.flatMap { from ->
+                Destination.entries.filter { it != from }.map { arrayOf<Any>(from, it) }
+            }
     }
 }
