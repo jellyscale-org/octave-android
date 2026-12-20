@@ -110,6 +110,8 @@ private const val ROW_WIDTH = 296
 private const val ICON = 32
 private const val ICON_PADDING = 20
 private const val NAME_GAP = 20
+// The least room after a name, which large text may take of the row's 24 at its end.
+private const val NAME_END = 12
 private const val OPEN_WIDTH = 360
 
 // How far the screen moves aside while the menu is open.
@@ -351,11 +353,12 @@ internal fun MenuButton(
         contentAlignment = Alignment.CenterStart,
     ) {
         // The row's content keeps the open row's width, cut by the row's edge while the menu opens; a name too long for
-        // it ends in an ellipsis.
+        // it ends in an ellipsis, clear of the ring.
         Row(
             Modifier
                 .wrapContentWidth(Alignment.Start, unbounded = true)
                 .requiredWidth(ROW_WIDTH.tvDp)
+                .padding(end = NAME_END.tvDp)
                 .clearAndSetSemantics {},
             verticalAlignment = Alignment.CenterVertically,
         ) {

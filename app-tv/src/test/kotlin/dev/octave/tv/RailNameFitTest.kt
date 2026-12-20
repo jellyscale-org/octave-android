@@ -20,11 +20,11 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-// The open side menu's names stay inside their rows: whole at 200% text, and a name too long for its row shortened
-// with an ellipsis, never cut through a letter by the row's edge.
+// The open side menu's names stay inside their rows, clear of their rings: whole at 200% text, and a name too long
+// for its row shortened with an ellipsis, never cut through a letter by the row's edge.
 
-// The row's end, which no letter of a name reaches, in canvas pixels.
-private const val ROW_END = 16f
+// The row's end, which no name reaches, in canvas pixels.
+private const val ROW_END = 12f
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -67,8 +67,8 @@ class RailLongNameTest {
     @get:Rule
     val compose = createComposeRule()
 
-    // A name of capitals, each with an upright from top to foot: cut by the row's edge, one stands at its end; shortened,
-    // only the ellipsis's dots, on the line the letters stand on, are there.
+    // A name of capitals, each with an upright from top to foot: shortened, it ends in the ellipsis's dots, on the line
+    // the letters stand on, before the row's end.
     @Test
     fun aLongNameEndsInAnEllipsis() {
         compose.setContent {
@@ -82,12 +82,16 @@ class RailLongNameTest {
         val row = compose.onNode(hasContentDescription(LONG_NAME)).captureToImage().asAndroidBitmap()
         val middle = row.height / 2f
         row.assertWords(Rect(0f, 0f, row.width.toFloat(), middle))
-        row.assertNoWords(Rect(row.width - ROW_END, 0f, row.width.toFloat(), middle))
-        val dots = row.inkIn(Rect(row.width - ROW_END * 2, middle, row.width.toFloat(), row.height.toFloat()))
-        assertTrue("no ellipsis at the row's end", dots > 0)
+        val end = row.width - ROW_END
+        row.assertNoWords(Rect(end, 0f, row.width.toFloat(), row.height.toFloat()))
+        row.assertNoWords(Rect(end - ELLIPSIS, 0f, end, middle))
+        assertTrue("no ellipsis at the name's end", row.inkIn(Rect(end - ELLIPSIS, middle, end, row.height.toFloat())) > 0)
     }
 
     private companion object {
         val LONG_NAME = "H".repeat(40)
+
+        // Narrower than the ellipsis, in canvas pixels.
+        const val ELLIPSIS = 16f
     }
 }
