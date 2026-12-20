@@ -324,7 +324,10 @@ class PlayerTest {
         compose.press(KEYCODE_DPAD_UP)
         assertEquals("Timeline", compose.focusedName())
         compose.assertRingAroundControl()
-        repeat(3) { compose.press(KEYCODE_DPAD_RIGHT) }
+        val release = compose.holdDown(KEYCODE_DPAD_RIGHT, repeats = 0, everyMillis = 0)
+        compose.onNode(hasText("+0:10")).assertDoesNotExist()
+        release()
+        repeat(2) { compose.press(KEYCODE_DPAD_RIGHT) }
 
         assertEquals(PLACE_MS + 30_000, player.position)
         assertEquals(3, player.seeks)

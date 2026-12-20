@@ -75,8 +75,8 @@ private val BUBBLE_TARGET_STYLE = OctaveType.time.copy(fontSize = 17.sp, fontWei
 private const val TOWARD_MARKER_ALPHA = 0.45f
 
 // The timeline: the place line's track, the part loaded ahead, the rose fill to the place and a round thumb, with the
-// times either side. While Left or Right is down the thumb is the marker, with the bubble above it, and a rose tick
-// keeps the playing place; the times stay at the playing place.
+// times either side. While Left or Right is down the thumb is the marker and a rose tick keeps the playing place;
+// held, the bubble shows above the marker. The times stay at the playing place.
 @Composable
 internal fun Timeline(controls: PlayerControls) {
     val duration = controls.state.durationMs
@@ -90,7 +90,8 @@ internal fun Timeline(controls: PlayerControls) {
     // The part loaded ahead is the secondary text tone, which reads as the primary at 45% over the track.
     val trackColors = TrackColors(colors.progressTrack, colors.playerTextSecondary, colors.playerFill, colors.scrubberThumb)
     Column(Modifier.fillMaxWidth().padding(top = TIMELINE_GAP)) {
-        controls.seekingTo?.let { target -> SeekBubble(target, position, share(target, duration)) }
+        val target = controls.seekingTo
+        if (controls.keyHeld && target != null) SeekBubble(target, position, share(target, duration))
         Canvas(
             Modifier
                 .fillMaxWidth()

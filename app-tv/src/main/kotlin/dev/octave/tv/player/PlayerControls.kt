@@ -149,6 +149,10 @@ internal class PlayerControls(
     var seekingTo by mutableStateOf<Long?>(null)
         private set
 
+    // Left or Right is held on the picture or the timeline: the bubble shows over the marker.
+    var keyHeld by mutableStateOf(false)
+        private set
+
     // A film that was playing holds its frame while Left or Right is held, still meaning to play.
     private var frameHeld by mutableStateOf(false)
 
@@ -329,6 +333,7 @@ internal class PlayerControls(
             return true
         }
         holdOnTimeline()
+        keyHeld = true
         moveSeek(forward * heldStepMs(heldMs, skipMs()))
         return true
     }
@@ -337,6 +342,7 @@ internal class PlayerControls(
     fun released(key: Key) {
         if (key != Key.DirectionLeft && key != Key.DirectionRight) return
         seekCancelled = false
+        keyHeld = false
         val place = seekingTo ?: return letFrameGo()
         seekingTo = null
         seekTo(place)
@@ -360,6 +366,7 @@ internal class PlayerControls(
         asked = null
         // A new player holds no frame for a seek, and the marker of the last one means nothing to it.
         frameHeld = false
+        keyHeld = false
         seekingTo = null
         wantedAudio = pickedAudio
         wantedSubtitles = pickedSubtitles
@@ -663,6 +670,7 @@ internal class PlayerControls(
     // The marker returns to the playing place, and a frame held for it plays on.
     private fun dropSeek() {
         seekingTo = null
+        keyHeld = false
         letFrameGo()
     }
 
