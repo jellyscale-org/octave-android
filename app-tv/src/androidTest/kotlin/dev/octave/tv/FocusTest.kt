@@ -432,7 +432,7 @@ class FocusTest {
         if (result is Settled.Passed) return result.capture.recycle()
         val failed = result as Settled.Failed
         val message = "${failed.why}\nexpected $expected, focused ${remote.focusNow()}\n${context()}"
-        failShowing(failed.last ?: throw AssertionError(message), message)
+        failShowing(failed.last ?: throw AssertionError(withTrail(message)), message)
     }
 
     // Focus as the tree reports it with this capture. Only what the screen contradicts is taken again.
@@ -446,8 +446,11 @@ class FocusTest {
     private fun failShowing(screenshot: Bitmap, message: String): Nothing {
         File(instrumentation.targetContext.filesDir, failureShot).outputStream()
             .use { screenshot.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        throw AssertionError(message)
+        throw AssertionError(withTrail(message))
     }
+
+    // The last presses and where focus settled after each step, by uptime: what led to the failure.
+    private fun withTrail(message: String) = "$message\npresses and settled focus, by uptime in ms:\n${remote.trail}"
 
     // The emulator can time out a capture once; a failed capture must never read as a passing ring.
     private fun screenshot(): Bitmap {
