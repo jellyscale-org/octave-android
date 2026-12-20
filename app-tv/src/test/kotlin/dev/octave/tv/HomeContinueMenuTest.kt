@@ -59,11 +59,11 @@ class HomeContinueMenuTest {
         repeat(2) { compose.press(KEYCODE_DPAD_UP) }
         assertEquals("Account", compose.focusedName())
         compose.press(KEYCODE_DPAD_CENTER)
-        assertEquals("Settings", compose.focusedName())
+        assertEquals("Use another server", compose.focusedName())
         answers.countDown()
         compose.waitUntil(TIMEOUT) { compose.hasWords("Continue watching") }
         compose.waitForIdle()
 
-        assertEquals("Settings", compose.focusedName())
+        assertEquals("Use another server", compose.focusedName())
     }
 }

@@ -337,8 +337,8 @@ internal fun AppShell(
         return true
     }
 
-    // Settings, a page in place of the screen, opened from the side menu or the account menu. Each opening starts on
-    // its first section. Left from its sections goes to the menu, on Settings.
+    // Settings, a page in place of the screen, opened from the side menu. Each opening starts on its first section.
+    // Left from its sections goes to the menu, on Settings.
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     val settings = remember(settingsOpen) {
         if (!settingsOpen) return@remember null
@@ -357,7 +357,7 @@ internal fun AppShell(
         )
     }
 
-    // The account menu beside the side menu's Account row: the account, Settings, Use another server and Sign out.
+    // The account menu beside the side menu's Account row: the account, Use another server and Sign out.
     var accountMenuOpen by rememberSaveable { mutableStateOf(false) }
 
     // The account menu, closing, returns focus to the account's row; `swallowBackOnReturn` keeps the Back that arrived
@@ -418,10 +418,10 @@ internal fun AppShell(
 
     val accountMenu = remember(accountMenuOpen) {
         if (!accountMenuOpen || account == null) return@remember null
-        AccountMenuState(account, holdPresses = gate::close, onSettings = ::openSettings, onClose = ::closeAccountMenu)
+        AccountMenuState(account, holdPresses = gate::close, onClose = ::closeAccountMenu)
     }
 
-    // From the side menu beside Settings, the account menu takes Settings' place: its Settings opens the page afresh.
+    // From the side menu beside Settings, the account menu takes Settings' place, which opens afresh from its row.
     fun openAccountMenu() {
         if (accountMenuOpen) return
         account?.account?.clearEndFailure()

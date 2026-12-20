@@ -383,7 +383,7 @@ internal class HomeOracle {
         railButton = HOME
     }
 
-    // Select on a row moves focus off the menu. Account opens the account menu, on Settings, in Settings' place.
+    // Select on a row moves focus off the menu. Account opens the account menu, on its first row, in Settings' place.
     // Settings opens in place of any page or screen, on its first section, or, open already, returns to where it was.
     // A screen's row closes Settings or any page and opens the screen, focus moving into it where the viewer left it.
     private fun select(button: Int) {
@@ -398,10 +398,6 @@ internal class HomeOracle {
     private fun openAccountMenu() {
         settings = null
         menu = AccountMenuOracle(
-            openSettings = {
-                menu = null
-                openSettings()
-            },
             closeToRail = {
                 menu = null
                 railButton = ACCOUNT
@@ -449,11 +445,10 @@ internal class HomeOracle {
     }
 }
 
-// The account menu beside the side menu: Settings, then Use another server and Sign out, each opening a question on
-// Cancel.
+// The account menu beside the side menu: Use another server and Sign out, each opening a question on Cancel.
 // A sign-out the gate's sample server never answers fails at once and leaves the account signed in, on the question,
 // as the app does; Back then returns to the row that asked.
-private class AccountMenuOracle(private val openSettings: () -> Unit, private val closeToRail: () -> Unit) {
+private class AccountMenuOracle(private val closeToRail: () -> Unit) {
     private enum class Step { Main, UseAnotherServer, SignOut }
     private enum class QuestionFocus { Cancel, Action }
 
@@ -462,12 +457,12 @@ private class AccountMenuOracle(private val openSettings: () -> Unit, private va
     private var focus = QuestionFocus.Cancel
     private var ending = false
 
-    private val rows = listOf("Settings", "Use another server", "Sign out")
+    private val rows = listOf("Use another server", "Sign out")
 
     val expected: Expected
         get() {
             if (step == Step.Main) return menuRow(rows[row])
-            return menuButton(if (focus == QuestionFocus.Cancel) "Cancel" else rows[step.ordinal])
+            return menuButton(if (focus == QuestionFocus.Cancel) "Cancel" else rows[row])
         }
 
     private fun menuRow(name: String) = Expected.Control(name, height = MENU_ROW_HEIGHT)
@@ -492,7 +487,6 @@ private class AccountMenuOracle(private val openSettings: () -> Unit, private va
 
     private fun chooseRow() {
         when (rows[row]) {
-            "Settings" -> openSettings()
             "Use another server" -> openQuestion(Step.UseAnotherServer)
             "Sign out" -> openQuestion(Step.SignOut)
         }
