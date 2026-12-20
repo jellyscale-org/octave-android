@@ -1,6 +1,7 @@
 package dev.octave.tv
 
 import android.os.SystemClock
+import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.lifecycle.ViewModelProvider
@@ -66,21 +67,46 @@ internal fun AndroidComposeTestRule<*, MainActivity>.holdSelect(repeats: Int = 3
 private const val REPEAT_MILLIS = 50L
 
 // A key held down as a remote holds it: one down, then `repeats` of the system's repeats `everyMillis` apart, each
-// stamped with its own time. Answers the key's release, to send once the test has looked.
-internal fun AndroidComposeTestRule<*, MainActivity>.holdDown(key: Int, repeats: Int, everyMillis: Long): () -> Unit {
+// stamped with its own time. Answers the key still down, to repeat again, release or cancel once the test has looked.
+internal fun AndroidComposeTestRule<*, MainActivity>.holdDown(key: Int, repeats: Int, everyMillis: Long): HeldDown {
     waitForIdle()
-    val down = SystemClock.uptimeMillis()
-    runOnUiThread {
-        (0..repeats).forEach { count ->
-            activity.dispatchKeyEvent(KeyEvent(down, down + count * everyMillis, KeyEvent.ACTION_DOWN, key, count))
-        }
+    val held = HeldDown(this, key, SystemClock.uptimeMillis(), everyMillis)
+    runOnUiThread { held.send(KeyEvent.ACTION_DOWN, 0) }
+    repeat(repeats) { held.repeat() }
+    return held
+}
+
+// A key still down, stamped by its first down. Cancelled, its release comes as the system sends it when another
+// window takes the keys mid-press.
+internal class HeldDown(
+    private val rule: AndroidComposeTestRule<*, MainActivity>,
+    private val key: Int,
+    private val down: Long,
+    private val everyMillis: Long,
+) {
+    private var repeats = 0
+
+    fun repeat() {
+        repeats++
+        rule.runOnUiThread { send(KeyEvent.ACTION_DOWN, 0) }
+        rule.waitForIdle()
     }
-    waitForIdle()
-    return {
-        runOnUiThread {
-            activity.dispatchKeyEvent(KeyEvent(down, down + (repeats + 1) * everyMillis, KeyEvent.ACTION_UP, key, 0))
-        }
-        waitForIdle()
+
+    fun release() = up(0)
+
+    fun cancel() = up(KeyEvent.FLAG_CANCELED)
+
+    private fun up(flags: Int) {
+        repeats++
+        rule.runOnUiThread { send(KeyEvent.ACTION_UP, flags) }
+        rule.waitForIdle()
+    }
+
+    fun send(action: Int, flags: Int) {
+        val repeatCount = if (action == KeyEvent.ACTION_DOWN) repeats else 0
+        val at = down + repeats * everyMillis
+        val event = KeyEvent(down, at, action, key, repeatCount, 0, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, flags)
+        rule.activity.dispatchKeyEvent(event)
     }
 }
 

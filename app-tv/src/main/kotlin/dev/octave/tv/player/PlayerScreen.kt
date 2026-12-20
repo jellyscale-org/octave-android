@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -223,7 +224,7 @@ private fun bundledFeed(request: PlayRequest, film: TestFilm, controls: PlayerCo
 private fun PlayerControls.handle(event: KeyEvent): Boolean {
     if (event.key !in PLAYER_KEYS) return false
     if (event.type == KeyEventType.KeyUp) {
-        released(event.key)
+        released(event.key, cancelled = event.nativeKeyEvent.isCanceled)
         return true
     }
     if (event.type != KeyEventType.KeyDown) return false
@@ -246,6 +247,8 @@ private fun PlayerLifecycle(
     holds: (returning: Boolean) -> Boolean,
 ) {
     val opened = remember { OpenedLink() }
+    // Octave leaving the front ends a hold of Left or Right, whose release may never come.
+    LifecycleResumeEffect(controls) { onPauseOrDispose { controls.dropSeek() } }
     LifecycleStartEffect(link) {
         if (link == null) return@LifecycleStartEffect onStopOrDispose {}
         val first = opened.link !== link

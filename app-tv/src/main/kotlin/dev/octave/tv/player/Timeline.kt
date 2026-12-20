@@ -91,7 +91,7 @@ internal fun Timeline(controls: PlayerControls) {
     val trackColors = TrackColors(colors.progressTrack, colors.playerTextSecondary, colors.playerFill, colors.scrubberThumb)
     Column(Modifier.fillMaxWidth().padding(top = TIMELINE_GAP)) {
         val target = controls.seekingTo
-        if (controls.keyHeld && target != null) SeekBubble(target, position, share(target, duration))
+        if (controls.bubbleShows && target != null) SeekBubble(target, position, share(target, duration))
         Canvas(
             Modifier
                 .fillMaxWidth()
@@ -154,14 +154,14 @@ private fun DrawScope.drawTrack(colors: TrackColors, places: Places) {
     bar(colors.fill.copy(alpha = TOWARD_MARKER_ALPHA), minOf(places.place, marker), maxOf(places.place, marker))
     if (places.marker != null) drawTick(colors.fill, places.place)
     val thumb = THUMB.toPx()
-    val thumbX = (size.width * marker - thumb / 2).coerceIn(0f, size.width - thumb)
+    val thumbX = leftInside(size.width * marker, thumb, size.width)
     drawCircle(colors.thumb, radius = thumb / 2, center = Offset(thumbX + thumb / 2, size.height / 2))
 }
 
 private fun DrawScope.drawTick(color: Color, place: Float) {
     val width = TICK_WIDTH.toPx()
     val height = TICK_HEIGHT.toPx()
-    val left = (size.width * place - width / 2).coerceIn(0f, size.width - width)
+    val left = leftInside(size.width * place, width, size.width)
     drawRoundRect(
         color,
         topLeft = Offset(left, (size.height - height) / 2),
@@ -208,9 +208,13 @@ private fun Times(at: Long, duration: Long?) {
 @Composable
 private fun SeekBubble(target: Long, playing: Long, share: Float) {
     val colors = OctaveColors
-    val ahead = target >= playing
     val distance = clockOf(abs(target - playing))
-    val words = if (ahead) SharedR.string.player_ahead_by else SharedR.string.player_remaining
+    // No distance has no sign.
+    val words = when {
+        target > playing -> sharedWords(SharedR.string.player_ahead_by, "time" to distance)
+        target < playing -> sharedWords(SharedR.string.player_remaining, "time" to distance)
+        else -> distance
+    }
     Column(
         Modifier
             .layout { measurable, constraints ->
@@ -226,12 +230,17 @@ private fun SeekBubble(target: Long, playing: Long, share: Float) {
         verticalArrangement = Arrangement.spacedBy(Tokens.sysSpaceXs.tvDp),
     ) {
         OctaveText(clockOf(target), BUBBLE_TARGET_STYLE, color = colors.playerTextPrimary)
-        OctaveText(sharedWords(words, "time" to distance), OctaveType.time, color = colors.playerTextSecondary)
+        OctaveText(words, OctaveType.time, color = colors.playerTextSecondary)
     }
 }
 
 // Centered on the thumb, which stays inside the track, and moved inward only as far as the band's edges need.
 private fun bubbleLeft(width: Int, bubbleWidth: Int, thumb: Float, share: Float): Int {
-    val center = (width * share).coerceIn(thumb / 2, width - thumb / 2)
-    return (center - bubbleWidth / 2f).roundToInt().coerceAtMost(width - bubbleWidth).coerceAtLeast(0)
+    val center = leftInside(width * share, thumb, width.toFloat()) + thumb / 2
+    return leftInside(center, bubbleWidth.toFloat(), width.toFloat()).roundToInt()
 }
+
+// The left edge of something `span` wide centered on `at`, moved inward to stay between 0 and `size`, and at 0 when it
+// is wider than `size`, as in a layout pass that has no width yet.
+internal fun leftInside(at: Float, span: Float, size: Float): Float =
+    (at - span / 2).coerceAtMost(size - span).coerceAtLeast(0f)

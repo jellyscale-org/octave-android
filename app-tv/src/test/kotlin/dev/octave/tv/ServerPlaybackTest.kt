@@ -219,6 +219,34 @@ class ServerPlaybackTest {
         assertEquals("Timeline", compose.focusedName())
     }
 
+    // A hold of Right holds the frame but is no pause: nothing is reported as it starts, the report due meanwhile says
+    // playing at the playing place, and the release reports once, playing at the place sought.
+    @Test
+    fun aHoldReportsPlayingAtThePlayingPlaceAndItsReleaseReportsTheNewPlace() {
+        playTheFilm()
+        // The film is as long as the server says, so the place sought lies inside it.
+        compose.runOnUiThread { player.publish(player.state.copy(durationMs = FILM_LENGTH_MS)) }
+
+        val held = compose.holdDown(KEYCODE_DPAD_RIGHT, repeats = 1, everyMillis = 1_100)
+        reportsSent()
+        assertTrue(jellyscale.reports.isEmpty())
+
+        now.addAndGet(10_000)
+        compose.mainClock.advanceTimeBy(1_100)
+        compose.waitUntil(TIMEOUT) { jellyscale.reports.size == 1 }
+        val due = jellyscale.reports.single().json
+        assertFalse(due.getBoolean("paused"))
+        assertEquals(SERVER_PLACE_MS, due.getLong("positionMs"))
+
+        held.release()
+        compose.waitUntil(TIMEOUT) { jellyscale.reports.size == 2 }
+        reportsSent()
+        assertEquals(2, jellyscale.reports.size)
+        val moved = jellyscale.reports.last().json
+        assertFalse(moved.getBoolean("paused"))
+        assertEquals(SERVER_PLACE_MS + 40_000, moved.getLong("positionMs"))
+    }
+
     // A report the server is slow to answer is given up before the next one is due, so paused in front the next report
     // still arrives on time, after it and never alongside it.
     @Test
