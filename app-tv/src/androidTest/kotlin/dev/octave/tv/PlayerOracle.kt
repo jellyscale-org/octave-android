@@ -26,8 +26,9 @@ private val AUDIO = listOf("English", "French")
 private const val ENGLISH_AUDIO = 0
 
 private const val TRACKS_BUTTON = 3
+private const val INFO_BUTTON = 4
 
-private enum class PlayerShown { Nothing, Band, Tracks }
+private enum class PlayerShown { Nothing, Band, Tracks, Info, Technical }
 
 // The band's spot: the timeline, or a button by its place, left to right.
 private const val TIMELINE = -1
@@ -53,14 +54,20 @@ internal class PlayerOracle(private val title: String) {
             PlayerShown.Nothing -> Expected.Picture(title)
             PlayerShown.Band -> bandExpected()
             PlayerShown.Tracks -> Expected.Control(trackList()[row], height = CONTROL)
+            PlayerShown.Info -> Expected.Control("Technical details", height = CONTROL)
+            PlayerShown.Technical -> Expected.ReadOnlyPanel("Technical details")
         }
 
     private fun bandExpected(): Expected {
         if (spot == TIMELINE) return Expected.Control("Timeline", height = TIMELINE_HEIGHT)
         // Every button is a round icon a control wide. The first room starts on the safe edge; the rest sit further
-        // right, Subtitles and audio set apart from the transport.
+        // right, Subtitles and audio and How it plays set apart from the transport.
         val atLeftEdge = spot == 0
-        val name = if (spot == TRACKS_BUTTON) "Subtitles and audio" else buttons[spot]
+        val name = when (spot) {
+            TRACKS_BUTTON -> "Subtitles and audio"
+            INFO_BUTTON -> "How it plays"
+            else -> buttons[spot]
+        }
         return Expected.Control(
             name,
             width = CONTROL,
@@ -79,6 +86,8 @@ internal class PlayerOracle(private val title: String) {
             PlayerShown.Nothing -> return pressOnPicture(key)
             PlayerShown.Band -> pressInBand(key)
             PlayerShown.Tracks -> pressInTracks(key)
+            PlayerShown.Info -> pressInInfo(key)
+            PlayerShown.Technical -> pressInTechnical(key)
         }
         return false
     }
@@ -116,7 +125,7 @@ internal class PlayerOracle(private val title: String) {
         }
         when (key) {
             KeyEvent.KEYCODE_DPAD_LEFT -> spot = (spot - 1).coerceAtLeast(0)
-            KeyEvent.KEYCODE_DPAD_RIGHT -> spot = (spot + 1).coerceAtMost(TRACKS_BUTTON)
+            KeyEvent.KEYCODE_DPAD_RIGHT -> spot = (spot + 1).coerceAtMost(INFO_BUTTON)
             KeyEvent.KEYCODE_DPAD_UP -> spot = TIMELINE
             KeyEvent.KEYCODE_DPAD_CENTER -> selectInBand()
         }
@@ -124,10 +133,25 @@ internal class PlayerOracle(private val title: String) {
 
     private fun selectInBand() {
         if (spot == 1) paused = !paused
+        if (spot == INFO_BUTTON) {
+            shown = PlayerShown.Info
+            return
+        }
         if (spot != TRACKS_BUTTON) return
         shown = PlayerShown.Tracks
         inSubtitles = true
         row = subtitlesInUse
+    }
+
+    private fun pressInInfo(key: Int) {
+        when (key) {
+            KeyEvent.KEYCODE_DPAD_CENTER -> shown = PlayerShown.Technical
+            KeyEvent.KEYCODE_BACK -> showBand(INFO_BUTTON)
+        }
+    }
+
+    private fun pressInTechnical(key: Int) {
+        if (key == KeyEvent.KEYCODE_BACK) shown = PlayerShown.Info
     }
 
     private fun pressInTracks(key: Int) {

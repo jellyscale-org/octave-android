@@ -71,7 +71,7 @@ private fun AndroidComposeTestRule<*, *>.trackRowBounds(): List<Rect> =
 
 // Where each of the bar's buttons is laid out.
 private fun AndroidComposeTestRule<*, *>.buttonBounds(): List<Rect> =
-    listOf("Back 10 seconds", "Play", "Forward 10 seconds", "Subtitles and audio")
+    listOf("Back 10 seconds", "Play", "Forward 10 seconds", "Subtitles and audio", "How it plays")
         .map { onNode(hasContentDescription(it)).fetchSemanticsNode().boundsInRoot }
 
 // How much of the film the timeline shows loaded.
@@ -465,9 +465,12 @@ class PlayerTest {
         playTheFilm()
 
         compose.press(KEYCODE_DPAD_DOWN)
-        compose.press(KEYCODE_DPAD_RIGHT)
         assertEquals("Subtitles and audio", compose.focusedName())
-        val leftward = listOf("Forward 10 seconds", "Pause", "Back 10 seconds", "Back 10 seconds")
+        compose.press(KEYCODE_DPAD_RIGHT)
+        assertEquals("How it plays", compose.focusedName())
+        compose.press(KEYCODE_DPAD_RIGHT)
+        assertEquals("How it plays", compose.focusedName())
+        val leftward = listOf("Subtitles and audio", "Forward 10 seconds", "Pause", "Back 10 seconds", "Back 10 seconds")
         leftward.forEach { name ->
             compose.press(KEYCODE_DPAD_LEFT)
             assertEquals(name, compose.focusedName())

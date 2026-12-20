@@ -482,7 +482,7 @@ class FocusTest {
             is Expected.Row -> problemWithRow(focused, expected, screenshot)
             is Expected.Block -> problemWithBlock(focused.bounds, screenshot)
             is Expected.TimeRow -> problemWithTimeRow(focused, expected, screenshot)
-            is Expected.Picture -> null
+            is Expected.Picture, is Expected.ReadOnlyPanel -> null
         }
     }
 
@@ -495,6 +495,7 @@ class FocusTest {
         is Expected.Card -> label.startsWith("${expected.name}, ")
         is Expected.Row -> label.startsWith("${expected.name}, ")
         is Expected.Block -> label.startsWith(expected.name)
+        is Expected.ReadOnlyPanel -> label.startsWith(expected.name)
         is Expected.Control -> isNamedControl(label, expected)
         is Expected.TimeRow -> CLOCK_TIME.matches(label)
         else -> label == expected.name

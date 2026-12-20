@@ -169,6 +169,7 @@ internal fun PlayerScreen(
                 Loader(controls, opening, start, waiting = waiting(link, controls))
                 Band(request.title, controls)
                 TracksOverlay(controls)
+                HowItPlaysOverlay(controls)
             }
         }
         controls.why?.let { why ->
@@ -257,7 +258,7 @@ private fun PlayerLifecycle(
         player.setListener { controls.state = it }
         player.show(surface)
         player.showSubtitles(subtitles)
-        player.setSubtitlesCovered(subtitlesCovered(controls.tracksOpen))
+        player.setSubtitlesCovered(subtitlesCovered(controls.tracksOpen || controls.infoOpen))
         val startMs = if (first) link.startMs else request.positionMs ?: link.startMs
         val media = Media(
             link.url,

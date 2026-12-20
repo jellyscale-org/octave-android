@@ -87,7 +87,10 @@ private val TITLE_STYLE = OctaveType.subheading.copy(fontSize = 24.sp, fontWeigh
 // never reaches above the panel.
 @Composable
 internal fun BoxScope.Band(title: String, controls: PlayerControls) {
-    val visible = controls.shown != Shown.Nothing && controls.shown != Shown.Tracks && !controls.failed
+    val visible = controls.shown != Shown.Nothing &&
+        controls.shown != Shown.Tracks &&
+        controls.shown != Shown.Info &&
+        !controls.failed
     val colors = OctaveColors
     // The right edge takes the lifted ring's reach, so the timeline's ring stays inside the safe area there. At the
     // foot, the focused button's name and its gap reach further than any ring.
@@ -111,7 +114,9 @@ internal fun BoxScope.Band(title: String, controls: PlayerControls) {
         BandButtons(
             controls,
             endRoom = ringRoom,
-            Modifier.collapsed { controls.shown != Shown.Band && controls.shown != Shown.Tracks },
+            Modifier.collapsed {
+                controls.shown != Shown.Band && controls.shown != Shown.Tracks && controls.shown != Shown.Info
+            },
         )
     }
 }
@@ -172,9 +177,8 @@ private fun statusLine(controls: PlayerControls): String? {
 private fun BandButtons(controls: PlayerControls, endRoom: Dp, modifier: Modifier) {
     val step = (controls.skipMs() / 1000).toInt()
     val playing = !controls.paused
-    // shortcut: Next episode, Quality and How it plays join the row once Octave can do them; speed and the sleep
-    // timer are left out by design, so the player's normal-speed guard for passed-through DTS and TrueHD is never
-    // asked to act.
+    // shortcut: Next episode and Quality join the row once Octave can do them; speed and the sleep timer are left out
+    // by design, so the player's normal-speed guard for passed-through DTS and TrueHD is never asked to act.
     val buttons = listOf(
         BarButton(BandControl.SkipBack, SharedR.drawable.ic_skip_back, sharedWords(SharedR.string.action_skip_back, "count" to step)),
         BarButton(
@@ -188,6 +192,7 @@ private fun BandButtons(controls: PlayerControls, endRoom: Dp, modifier: Modifie
             sharedWords(SharedR.string.action_skip_forward, "count" to step),
         ),
         BarButton(BandControl.Tracks, SharedR.drawable.ic_subtitles_and_audio, sharedWords(SharedR.string.action_subtitles_and_audio)),
+        BarButton(BandControl.Info, SharedR.drawable.ic_info, sharedWords(SharedR.string.action_how_it_plays)),
     )
     var focused by remember { mutableStateOf<BandControl?>(null) }
     val named = buttons.firstOrNull { it.control == focused }?.name
@@ -221,14 +226,17 @@ private fun BandButtons(controls: PlayerControls, endRoom: Dp, modifier: Modifie
 
 private class BarButton(val control: BandControl, val icon: Int, val name: String)
 
+// Three transport buttons (SkipBack, PlayPause, SkipForward), then the secondary buttons set apart by `l`.
+private const val TRANSPORT_COUNT = 3
+
 // Each button's left edge: the first its lifted ring's reach inside the left safe edge, so its lifted shape and
-// whole ring stay inside it; then `xs` apart, with Subtitles and audio `l` from the transport.
+// whole ring stay inside it; then `xs` apart, with the secondary buttons `l` from the transport.
 private fun Density.buttonLefts(widths: List<Int>, start: Int): List<Int> {
     val apart = Tokens.sysSpaceXs.tvDp.roundToPx()
     val setApart = TRANSPORT_APART.roundToPx()
     return widths.runningFold(start) { left, width -> left + width + apart }
         .dropLast(1)
-        .mapIndexed { index, left -> if (index == widths.lastIndex) left + setApart - apart else left }
+        .mapIndexed { index, left -> if (index >= TRANSPORT_COUNT) left + setApart - apart else left }
 }
 
 // A name centered on `center`, moved inward only as far as it must to stay between the safe edges, 0 and `rightEdge`.

@@ -5,6 +5,7 @@ import dev.octave.catalog.CatalogResult
 import dev.octave.catalog.ServerAnswer
 import dev.octave.catalog.TitleDetails
 import dev.octave.contract.HowSound
+import dev.octave.contract.Picture
 import dev.octave.contract.Track
 import dev.octave.contract.Version
 import dev.octave.contract.decodeIdentity
@@ -36,11 +37,15 @@ internal typealias VersionTracks = Map<String, List<Track>>
 internal enum class UnloadedTracks { Audio, Both }
 
 // The title's audio and subtitle tracks, each kind where the server's Play takes an exact track of it; none of a kind
-// where it takes none. `unloaded`: the kinds it takes whose tracks didn't come.
+// where it takes none. `allAudio`, `allSubtitles` and `pictures` hold every version's tracks and pictures from getTitle
+// for How it plays. `unloaded`: the kinds it takes whose tracks didn't come.
 internal class TitleTracks(
     val audio: VersionTracks?,
     val subtitles: VersionTracks?,
     val unloaded: UnloadedTracks? = null,
+    val allAudio: VersionTracks = emptyMap(),
+    val allSubtitles: VersionTracks = emptyMap(),
+    val pictures: Map<String, Picture?> = emptyMap(),
 )
 
 // Asked once a viewing, and again at Try again, off the main thread. Identity that doesn't answer leaves both kinds
@@ -53,11 +58,17 @@ internal fun titleTracks(signIns: SignIns, titleId: String): TitleTracks {
     if (!takesAudio && !takesSubtitles) return TitleTracks(null, null)
     val title = (Catalog(call).getTitle(titleId) as? CatalogResult.Ok)?.value
         ?: return TitleTracks(null, null, unloadedOf(takesAudio, takesSubtitles))
+    val versions = versionsOf(title)
     fun ofKind(kind: String): VersionTracks =
-        versionsOf(title).associate { version -> version.id to version.tracks.orEmpty().filter { it.kind == kind } }
+        versions.associate { version -> version.id to version.tracks.orEmpty().filter { it.kind == kind } }
+    val audioTracks = ofKind("audio")
+    val subtitleTracks = ofKind("subtitle")
     return TitleTracks(
-        audio = ofKind("audio").takeIf { AUDIO_PICK in picks },
-        subtitles = ofKind("subtitle").takeIf { SUBTITLE_PICK in picks },
+        audio = audioTracks.takeIf { takesAudio },
+        subtitles = subtitleTracks.takeIf { takesSubtitles },
+        allAudio = audioTracks,
+        allSubtitles = subtitleTracks,
+        pictures = versions.associate { it.id to it.picture },
     )
 }
 

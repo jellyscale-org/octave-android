@@ -1,0 +1,368 @@
+package dev.octave.tv
+
+import android.graphics.Bitmap
+import android.view.KeyEvent.KEYCODE_BACK
+import android.view.KeyEvent.KEYCODE_DPAD_CENTER
+import android.view.KeyEvent.KEYCODE_DPAD_DOWN
+import android.view.KeyEvent.KEYCODE_DPAD_LEFT
+import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+import android.view.KeyEvent.KEYCODE_DPAD_UP
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.test.core.app.ApplicationProvider
+import dev.octave.contract.DeviceStatement
+import dev.octave.playback.Clock
+import dev.octave.player.DynamicRange
+import dev.octave.player.PictureFacts
+import dev.octave.player.SoundFacts
+import dev.octave.player.SoundFormat
+import dev.octave.player.SoundOutput
+import dev.octave.tv.player.Players
+import dev.octave.tv.player.ServerPlaying
+import dev.octave.tv.player.TvSound
+import dev.octave.tv.settings.KeptSettings
+import java.io.File
+import java.io.FileOutputStream
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.Dispatchers
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+private const val INFO_FILM_ID = "5eb97db7-0e14-4f7e-a883-38f7173f875f"
+private const val INFO_VERSION_ID = "7d2a4f10-5c3e-4b9a-8f61-0e2d3c4b5a69"
+private const val INFO_AUDIO_ID = "sound.0"
+private const val INFO_SUB_ID = "sub.0"
+private const val INFO_PGS_ID = "sub.1"
+private const val INFO_COPY_ID = "sub.2"
+
+private val INFO_TITLE = """{"id":"$INFO_FILM_ID","kind":"film","label":null,"name":"The Quiet Coast",""" +
+    """"poster":null,"ready":true,"versions":[{"chapters":null,"id":"$INFO_VERSION_ID",""" +
+    """"lengthMs":5712000,"picture":{"codec":"hevc","hdr":"hdr10","height":2160,"width":3840},"state":"ready",""" +
+    """"tracks":[""" +
+    """{"audioDescription":false,"atmos":true,"beside":false,"channels":8,"codec":"truehd","commentary":false,""" +
+    """"default":true,"forced":false,"hearingImpaired":false,"id":"$INFO_AUDIO_ID","image":false,"kind":"audio",""" +
+    """"language":"eng","profile":"Dolby TrueHD + Dolby Atmos","text":false,"title":null},""" +
+    """{"audioDescription":false,"beside":false,"channels":null,"codec":"subrip","commentary":false,""" +
+    """"default":false,"forced":false,"hearingImpaired":false,"id":"$INFO_SUB_ID","image":false,"kind":"subtitle",""" +
+    """"language":"eng","text":true,"title":null},""" +
+    """{"audioDescription":false,"beside":false,"channels":null,"codec":"hdmv_pgs_subtitle","commentary":false,""" +
+    """"default":false,"forced":false,"hearingImpaired":false,"id":"$INFO_PGS_ID","image":true,"kind":"subtitle",""" +
+    """"language":"fra","text":false,"title":null},""" +
+    """{"audioDescription":false,"beside":false,"channels":null,"codec":"webvtt","commentary":false,""" +
+    """"default":false,"derived":true,"derivedFrom":"$INFO_PGS_ID","forced":false,"hearingImpaired":false,""" +
+    """"id":"$INFO_COPY_ID","image":false,"kind":"subtitle","language":"fra","text":true,"title":null}""" +
+    """]}],"widePicture":null,"year":1961}"""
+
+// How it plays panel on Android TV: remote focus, Back stepping, Technical details drill-in, and each playback state.
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = TV_1080P, application = ServerPlaybackApp::class)
+class HowItPlaysTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<MainActivity>()
+
+    private val app get() = ApplicationProvider.getApplicationContext<ServerPlaybackApp>()
+    private val jellyscale get() = app.jellyscale
+    private val players = mutableListOf<FakePlayer>()
+    private val player get() = players.last()
+    private val now = AtomicLong(1_000_000)
+    private val madeBefore = Players.make
+    private val clockBefore = ServerPlaying.clock
+    private val deviceBefore = ServerPlaying.device
+    private val soundBefore = ServerPlaying.tvSound
+    private val storedBefore = KeptSettings.storeContext
+
+    init {
+        KeptSettings.storeContext = Dispatchers.Main
+    }
+
+    @Before
+    fun open() {
+        Players.make = { _, _ ->
+            FakePlayer(
+                audio = listOf(audio("0", "en", selected = true, fileId = "1")),
+                subtitles = listOf(subtitleTrack("sub-0", "en", fileId = "2")),
+            ).also { players += it }
+        }
+        ServerPlaying.clock = Clock { now.get() }
+        ServerPlaying.device = { DeviceStatement(delivery = listOf("file", "hls")) }
+        ServerPlaying.tvSound = {
+            TvSound(
+                passedThrough = setOf("truehd"),
+                plays = setOf("truehd"),
+                reported = setOf(SoundFormat.DOLBY_TRUEHD),
+            )
+        }
+        jellyscale.takesAudioPick = true
+        jellyscale.takesSubtitlePick = true
+        jellyscale.title = INFO_TITLE
+        app.signInToServer()
+        compose.openAsTheAccount()
+    }
+
+    @After
+    fun restore() {
+        Players.make = madeBefore
+        ServerPlaying.clock = clockBefore
+        ServerPlaying.device = deviceBefore
+        ServerPlaying.tvSound = soundBefore
+        KeptSettings.storeContext = storedBefore
+        app.server.close()
+    }
+
+    @Test
+    fun openFocusesTechnicalDetailsDrillsInAndBackStepsOutWithNoFocusLoss() {
+        jellyscale.play = { playbackResponse(asItIs = true) }
+        playTheFilm()
+        publishFacts(
+            range = DynamicRange.HDR10,
+            output = SoundOutput.PASSED_THROUGH,
+        )
+
+        val bareUpper = compose.screen().upperHalf()
+        openHowItPlaysFromBar()
+
+        // Upper half stays clear, subtitles rise above the panel, focus lands on Technical details with a visible ring.
+        assertTrue("something drew over the upper half", bareUpper.contentEquals(compose.screen().upperHalf()))
+        assertEquals(0.5f, player.subtitlesCovered)
+        assertEquals("Technical details", compose.focusedName())
+        compose.assertFocusedInsideTheSafeArea("Technical details")
+        compose.assertRingAroundControl()
+        compose.onNode(hasText("Playing as it is: nothing converted, nothing lost.")).assertIsDisplayed()
+        compose.onNode(hasText("English 7.1, Dolby TrueHD Atmos")).assertExists()
+        saveInfoCapture(compose.screen(), "how-as-it-is.png")
+
+        // The panel stays open past the bar's five-second auto-hide.
+        compose.mainClock.advanceTimeBy(6_000L)
+        assertEquals("Technical details", compose.focusedName())
+
+        // Directions never let focus escape the panel.
+        compose.press(KEYCODE_DPAD_LEFT)
+        assertEquals("Technical details", compose.focusedName())
+        compose.press(KEYCODE_DPAD_RIGHT)
+        assertEquals("Technical details", compose.focusedName())
+
+        // Select opens Technical details in place with no focus gap across frames; the read-only table holds focus
+        // with no focus ring drawn.
+        val frames = compose.focusFrameByFrame(KEYCODE_DPAD_CENTER)
+        assertTrue("focus disappeared opening Technical details: $frames", frames.none { it == null })
+        assertTrue(compose.focusedName().startsWith("Technical details"))
+        compose.onNode(hasText("Direct file")).assertIsDisplayed()
+        compose.onNode(hasText("HDR10 · As it is")).assertIsDisplayed()
+        compose.onNode(hasText("truehd · 8 channels · Sent as it is")).assertIsDisplayed()
+        saveInfoCapture(compose.screen(), "tech-as-it-is.png")
+
+        // First Back returns to How it plays with focus on Technical details across every frame; second closes to the
+        // bar's button.
+        val backFrames = compose.focusFrameByFrame(KEYCODE_BACK)
+        assertTrue("focus disappeared stepping back from Technical details: $backFrames", backFrames.none { it == null })
+        assertEquals("Technical details", compose.focusedName())
+        compose.assertRingAroundControl()
+
+        compose.press(KEYCODE_BACK)
+        assertEquals("How it plays", compose.focusedName())
+        assertEquals(0f, player.subtitlesCovered)
+    }
+
+    @Test
+    fun tvChangesRangeAndDecodesUnsupportedSound() {
+        ServerPlaying.tvSound = { TvSound(passedThrough = emptySet(), plays = setOf("truehd"), reported = emptySet()) }
+        jellyscale.play = { playbackResponse(asItIs = true, shown = "sdr") }
+        playTheFilm()
+        publishFacts(range = DynamicRange.SDR, output = SoundOutput.DECODED)
+        openHowItPlaysFromBar()
+
+        compose.onNode(hasText("Sent as it is. This TV changes the range and sound.")).assertIsDisplayed()
+        compose.onNode(hasText("This TV doesn’t support HDR.")).assertIsDisplayed()
+        compose.onNode(hasText("English 7.1, Dolby TrueHD, without Atmos")).assertIsDisplayed()
+        compose.onNode(hasText("This TV doesn’t support Dolby TrueHD, so Octave decodes it here.")).assertIsDisplayed()
+        compose.assertFocusedInsideTheSafeArea("Technical details")
+        compose.assertRingAroundControl()
+        saveInfoCapture(compose.screen(), "how-tv-changes.png")
+
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.onNode(hasText("Standard range · As it is")).assertIsDisplayed()
+        compose.onNode(hasText("truehd · 8 channels · Decoded on this TV")).assertIsDisplayed()
+        saveInfoCapture(compose.screen(), "tech-decoded.png")
+    }
+
+    @Test
+    fun viewerTurnedOffDolbyTrueHdInSettingsShowsSettingsReason() {
+        turnOffDolbyTrueHd()
+        jellyscale.play = { playbackResponse(asItIs = true) }
+        playTheFilm()
+        publishFacts(range = DynamicRange.HDR10, output = SoundOutput.DECODED)
+        openHowItPlaysFromBar()
+
+        compose.onNode(hasText("Sent as it is. This TV changes the sound.")).assertIsDisplayed()
+        compose.onNode(hasText("English 7.1, Dolby TrueHD, without Atmos")).assertIsDisplayed()
+        compose.onNode(hasText("You turned off Dolby TrueHD in Settings, so Octave decodes it here.")).assertIsDisplayed()
+        compose.assertFocusedInsideTheSafeArea("Technical details")
+        compose.assertRingAroundControl()
+        saveInfoCapture(compose.screen(), "how-turned-off-settings.png")
+    }
+
+    @Test
+    fun serverConvertedHlsShowsReasonsPictureSubtitlesAndTechnicalDetails() {
+        jellyscale.play = { playbackResponse(asItIs = false) }
+        playTheFilm()
+        publishFacts(range = DynamicRange.SDR, output = SoundOutput.DECODED, width = 1920, height = 1080)
+        openHowItPlaysFromBar()
+
+        compose.onNode(hasText("Picture and sound are converted for this TV.")).assertIsDisplayed()
+        compose.onNode(hasText("This TV plays up to 1080p, so the picture is converted.")).assertIsDisplayed()
+        compose.onNode(hasText("This TV doesn’t support HDR10, so the picture is converted. Converted to standard range, with colors adjusted to look right on any screen.")).assertIsDisplayed()
+        compose.onNode(hasText("This TV doesn’t support Dolby TrueHD, so the sound is converted.")).assertIsDisplayed()
+        compose.onNode(hasText("French subtitles are pictures, which this TV can’t show. A text copy is in the list.")).assertIsDisplayed()
+        compose.assertFocusedInsideTheSafeArea("Technical details")
+        compose.assertRingAroundControl()
+        saveInfoCapture(compose.screen(), "how-converted-hls.png")
+
+        // Directions keep focus on Technical details; no scrolling is needed.
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertEquals("Technical details", compose.focusedName())
+
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.onNode(hasText("HLS stream")).assertIsDisplayed()
+        compose.onNode(hasText("Container repackaged")).assertIsDisplayed()
+        compose.onNode(hasText("H.264 · 1920 × 1080")).assertIsDisplayed()
+        compose.onNode(hasText("Standard range · re-encoded")).assertIsDisplayed()
+        compose.onNode(hasText("aac · 2 channels · converted")).assertIsDisplayed()
+        saveInfoCapture(compose.screen(), "tech-converted-hls.png")
+    }
+
+    @Test
+    @Config(fontScale = 2f)
+    fun largeTextKeepsTechnicalDetailsFocusInsideSafeArea() {
+        jellyscale.play = { playbackResponse(asItIs = false) }
+        playTheFilm()
+        publishFacts(range = DynamicRange.SDR, output = SoundOutput.DECODED, width = 1920, height = 1080)
+        openHowItPlaysFromBar()
+
+        assertEquals("Technical details", compose.focusedName())
+        compose.assertFocusedInsideTheSafeArea("Technical details")
+        compose.assertRingAroundControl()
+
+        compose.press(KEYCODE_DPAD_CENTER)
+        assertTrue(compose.focusedName().startsWith("Technical details"))
+
+        compose.press(KEYCODE_BACK)
+        assertEquals("Technical details", compose.focusedName())
+        compose.press(KEYCODE_BACK)
+        assertEquals("How it plays", compose.focusedName())
+    }
+
+    private fun playbackResponse(asItIs: Boolean, shown: String = "hdr10") = if (asItIs) {
+        answer(
+            201,
+            """{"audio":[{"delivery":"in-file","fileOrder":0,"reason":null,"trackId":"$INFO_AUDIO_ID"}],""" +
+                """"chosen":null,"delivery":"file","endsAfterSilenceMs":120000,"fileStartMs":0,""" +
+                """"how":{"as":"as-it-is","container":{"sent":"as-it-is"},""" +
+                """"picture":{"codec":"hevc","hdr":"hdr10","height":2160,"sent":"as-it-is","shown":"$shown","width":3840},""" +
+                """"sound":{"sent":"as-it-is"},"why":[]},""" +
+                """"id":"0b6f3c1e-2d4a-4e8b-9c7d-5a1f2e3d4c01","lengthMs":5712000,""" +
+                """"link":"${jellyscale.linkPath(1, "file")}","mimeType":"video/x-matroska",""" +
+                """"reportEveryMs":10000,"startMs":0,""" +
+                """"subtitles":[{"delivery":"in-file","fileOrder":0,"reason":null,"trackId":"$INFO_SUB_ID"}],""" +
+                """"titleId":"$INFO_FILM_ID","versionId":"$INFO_VERSION_ID"}""",
+        )
+    } else {
+        answer(
+            201,
+            """{"audio":[{"delivery":"in-stream","fileOrder":null,"reason":null,"trackId":"$INFO_AUDIO_ID"}],""" +
+                """"chosen":null,"delivery":"hls","endsAfterSilenceMs":120000,"fileStartMs":0,""" +
+                """"how":{"as":"converted","container":{"sent":"converted"},""" +
+                """"picture":{"codec":"h264","filmCodec":"hevc","filmHeight":2160,"filmWidth":3840,""" +
+                """"hdr":"hdr10","height":1080,"sent":"re-encoded","shown":"sdr","width":1920},""" +
+                """"sound":{"channels":2,"codec":"aac","filmChannels":8,"filmCodec":"truehd","sent":"converted"},""" +
+                """"why":["picture-not-played","size-not-played","range-not-played","fewer-lines","standard-range","sound-not-played","fewer-channels"]},""" +
+                """"id":"0b6f3c1e-2d4a-4e8b-9c7d-5a1f2e3d4c01","lengthMs":5712000,""" +
+                """"link":"${jellyscale.linkPath(1, "hls")}","mimeType":"application/vnd.apple.mpegurl",""" +
+                """"reportEveryMs":10000,"startMs":0,"subtitles":[],""" +
+                """"titleId":"$INFO_FILM_ID","versionId":"$INFO_VERSION_ID"}""",
+        )
+    }
+
+    private fun publishFacts(range: DynamicRange, output: SoundOutput, width: Int = 3840, height: Int = 2160) {
+        compose.runOnUiThread {
+            player.publish(
+                player.state.copy(
+                    picture = PictureFacts(
+                        format = "video/hevc",
+                        decoder = "c2.android.hevc.decoder",
+                        hardwareDecoder = true,
+                        width = width,
+                        height = height,
+                        pixelAspectRatio = 1f,
+                        frameRate = 24f,
+                        dolbyVisionProfile = null,
+                        range = range,
+                        displayRefreshRate = 60f,
+                        frameRateMatched = false,
+                    ),
+                    sound = SoundFacts(
+                        format = "audio/true-hd",
+                        channels = 8,
+                        atmos = null,
+                        decoder = if (output == SoundOutput.DECODED) "ffmpeg" else null,
+                        output = output,
+                    ),
+                ),
+            )
+        }
+        compose.waitForIdle()
+    }
+
+    private fun playTheFilm() {
+        compose.openTheLead()
+        compose.waitForPagePlay()
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(5_000L) { players.isNotEmpty() && player.media != null }
+        compose.waitForIdle()
+        val done = CountDownLatch(1)
+        ServerPlaying.reports.execute { done.countDown() }
+        assertTrue(done.await(5_000L, TimeUnit.MILLISECONDS))
+        compose.waitForIdle()
+    }
+
+    private fun openHowItPlaysFromBar() {
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertEquals("Subtitles and audio", compose.focusedName())
+        compose.press(KEYCODE_DPAD_RIGHT)
+        assertEquals("How it plays", compose.focusedName())
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitForIdle()
+    }
+
+    private fun turnOffDolbyTrueHd() {
+        compose.openSettings()
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(5_000L) { compose.hasWords("Send as it is") }
+        repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
+        compose.press(KEYCODE_DPAD_CENTER)
+        repeat(3) { compose.press(KEYCODE_BACK) }
+        compose.press(KEYCODE_DPAD_RIGHT)
+    }
+}
+
+private fun Bitmap.upperHalf(): IntArray =
+    IntArray(width * (height / 2)).also { getPixels(it, 0, width, 0, 0, width, height / 2) }
+
+private fun saveInfoCapture(screen: Bitmap, name: String) {
+    val folder = File("build/outputs/how-it-plays").apply { mkdirs() }
+    FileOutputStream(File(folder, name)).use { screen.compress(Bitmap.CompressFormat.PNG, 100, it) }
+}
