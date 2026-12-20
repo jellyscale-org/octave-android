@@ -342,6 +342,8 @@ class HowItPlaysTest {
         compose.press(KEYCODE_DPAD_RIGHT)
         assertEquals("How it plays", compose.focusedName())
         compose.press(KEYCODE_DPAD_CENTER)
+        // The film's tracks arrive on their own clock; the Sound row appears once they have.
+        compose.waitUntil(5_000L) { compose.hasWords("Sound") }
         compose.waitForIdle()
     }
 
@@ -354,6 +356,7 @@ class HowItPlaysTest {
         compose.waitUntil(5_000L) { compose.hasWords("Send as it is") }
         repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
         compose.press(KEYCODE_DPAD_CENTER)
+        assertEquals("Dolby TrueHD, with Atmos, Off, Turned off by you: decoded on this TV", compose.focusedName())
         repeat(3) { compose.press(KEYCODE_BACK) }
         compose.press(KEYCODE_DPAD_RIGHT)
     }
