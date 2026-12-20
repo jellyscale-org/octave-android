@@ -74,12 +74,13 @@ private fun moreWalk(): List<Step> = buildList {
     addAll(taps(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_CENTER, KEYCODE_BACK, KEYCODE_BACK, KEYCODE_DPAD_LEFT))
 }
 
-// From Play: the film plays, Select pauses it on the band's Play, along the buttons to both ends, the
-// timeline and back down, Subtitles and audio through both lists, the sound changed while the subtitles are the
-// player's own pick, a subtitle chosen, the sound changed again, closed with Back, then Back hides the band and Back
-// again returns to Play. Paused, the band never hides by itself, so nothing but the keys moves focus.
+// From Play: the film plays, Select pauses it on the timeline and Down goes to the band's Play, along the buttons to
+// both ends, the timeline and back down, Subtitles and audio through both lists, the sound changed while the subtitles
+// are the player's own pick, a subtitle chosen, the sound changed again, closed with Back, then Back hides the band and
+// Back again returns to Play. Paused, the band never hides by itself and the short test film never reaches its end, so
+// nothing but the keys moves focus.
 private fun playerWalk(): List<Step> = buildList {
-    addAll(taps(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_CENTER))
+    addAll(taps(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN))
     addAll(times(2, KEYCODE_DPAD_LEFT))
     addAll(taps(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_CENTER))
     addAll(times(2, KEYCODE_DPAD_RIGHT))
