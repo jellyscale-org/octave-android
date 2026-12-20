@@ -56,6 +56,10 @@ private const val SAFE_FOOT = 540 - 27
 private const val RING_MIDDLE = 3
 private const val RING_OUTER = 4
 
+// How far a focused side menu row's ring may reach into the top and foot margins: its 1.9 dp, rounded up to whole
+// pixels with room for a pixel's rounding either way.
+private const val MENU_RING_HANG = 3
+
 // A focus ring found anywhere on the screen, right after a key: at least this wide inside, its band no thicker.
 private const val RING_LEAST = 24
 private const val RING_BAND = 4
@@ -595,14 +599,15 @@ class FocusTest {
         }
 
     // A side menu row is shorter than a touch target, which Android reports it as: what is drawn is its content.
-    // Lifted to 1.04 with focus, its ring closes round it; the menu sits in the left and top margins by design, so its
-    // ring may reach the screen's edge there.
+    // Lifted to 1.04 with focus, its ring closes round it; the menu sits in the left margin by design, so its ring may
+    // reach the screen's edge there, and the lifted ring round its first and last rows reaches about 1.9 dp into the top
+    // and foot margins, where the design places them.
     private fun problemWithRailButton(focused: Focused, screenshot: Bitmap): String? {
         val drawn = focused.content
         if (!isAbout(drawn.width(), MENU_ROW_WIDTH) || !isAbout(drawn.height(), MENU_ROW_HEIGHT)) return "CLIPPED focus"
         val across = px(MENU_ROW_WIDTH / 2 + RING_MIDDLE)
         val down = px(MENU_ROW_HEIGHT / 2 + RING_MIDDLE)
-        return ringProblem(screenshot, drawn, across, down, LIFT_BUTTON, hangs = SAFE_SIDE, hangsEnds = SAFE_TOP)
+        return ringProblem(screenshot, drawn, across, down, LIFT_BUTTON, hangs = SAFE_SIDE, hangsEnds = MENU_RING_HANG)
     }
 
     // Why no ring is drawn whole round the bounds' center, its stroke's middle `across` and `down` from it before
