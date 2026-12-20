@@ -17,9 +17,7 @@ import dev.octave.design.R as SharedR
 // What Films or Shows shows in place of its titles: posters' places while they load; the reason's words, its alert
 // icon and its one button, which takes focus, when they can't load; and when there are none, what is missing on
 // `server`, with no button, focus resting on the rail (`onRest`), so the viewer can always leave. Only Try again acts:
-// OK leaves the words to be read.
-// `stillChosen` says whether the tab this was composed for is still the one showing: focus is taken only while it is,
-// so a failure that lands as another screen is chosen leaves focus where the viewer put it.
+// OK leaves the words to be read. `takesFocus` says whether the button takes focus as the failure lands.
 @Composable
 internal fun ListState(
     tab: Tab,
@@ -28,17 +26,17 @@ internal fun ListState(
     server: String?,
     onRetry: () -> Unit,
     onRest: () -> Unit,
-    stillChosen: () -> Boolean = { true },
+    takesFocus: () -> Boolean,
 ) {
     when (list) {
         Loaded.Loading -> {
             // Focus rests on the rail while titles load, so the viewer can always leave.
-            LaunchedEffect(tab) { if (stillChosen()) onRest() }
+            LaunchedEffect(tab) { onRest() }
             GridLoading(loading = true)
         }
         is Loaded.Problem -> {
             // Two lists that fail the same way are one problem: the tab, so that the tab chosen next takes focus too.
-            LaunchedEffect(tab, list) { if (stillChosen()) button.requestFocus() }
+            LaunchedEffect(tab, list) { if (takesFocus()) button.requestFocus() }
             WordsInPlace {
                 Message(
                     reasonHeading(list, address = server),
@@ -50,7 +48,7 @@ internal fun ListState(
             }
         }
         is Loaded.Ready -> {
-            LaunchedEffect(tab) { if (stillChosen()) onRest() }
+            LaunchedEffect(tab) { onRest() }
             val words = emptyWords(tab)
             WordsInPlace {
                 Message(
