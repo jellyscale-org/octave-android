@@ -20,6 +20,10 @@ internal data class Focused(val label: String?, val bounds: Rect, val visible: B
 
 // Real key events through the system, and focus as the system reports it: nothing reaches inside the app.
 internal class Remote(private val automation: UiAutomation) {
+    // What was pressed and where focus settled, for a failed check to report. Keys only inside a burst: Compose
+    // reports no focus event as a card takes focus, and reading the tree between a burst's keys would slow them.
+    val trail = KeyTrail()
+
     fun tap(key: Int) = hold(key, presses = 1)
 
     // A held key: one down, then repeats at a remote's pace. Each one is a press.
@@ -39,6 +43,8 @@ internal class Remote(private val automation: UiAutomation) {
             KeyCharacterMap.VIRTUAL_KEYBOARD, 0, KeyEvent.FLAG_FROM_SYSTEM, InputDevice.SOURCE_DPAD,
         )
         check(automation.injectInputEvent(event, wait)) { "the key event was refused" }
+        val name = KeyEvent.keyCodeToString(key).removePrefix("KEYCODE_").removePrefix("DPAD_")
+        trail.add("$name ${if (action == KeyEvent.ACTION_DOWN) "down" else "up"}")
     }
 
     // Focus once it has stopped changing and moving for quietMillis, and only once the tree names something: a tree
@@ -55,6 +61,7 @@ internal class Remote(private val automation: UiAutomation) {
             last = next
             since = SystemClock.uptimeMillis()
         }
+        trail.add("settled on ${last.label}")
         return last
     }
 
