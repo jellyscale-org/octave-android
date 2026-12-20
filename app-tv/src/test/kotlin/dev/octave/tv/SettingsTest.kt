@@ -364,10 +364,10 @@ class SettingsTest {
 private fun AndroidComposeTestRule<*, *>.focusedScroll(): Float =
     onNode(isFocused()).fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
 
-// From Home's opening focus: Left to the rail, down past Films and Shows to the account button, Select.
+// From a screen's leftmost item: Left to the side menu, down past Films and Shows to Settings at its foot, Select.
 internal fun AndroidComposeTestRule<*, MainActivity>.openSettings() {
     press(KEYCODE_DPAD_LEFT)
     repeat(3) { press(KEYCODE_DPAD_DOWN) }
-    assertEquals("Account", focusedName())
+    assertEquals("Settings", focusedName())
     press(KEYCODE_DPAD_CENTER)
 }
