@@ -113,7 +113,7 @@ internal class ResourceTechnicalWords(
     override val reEncoded get() = str(R.string.how_tech_re_encoded)
     override val converted get() = str(R.string.how_tech_converted)
     override val sentAsItIs get() = str(R.string.how_tech_sent_as_it_is)
-    override val asItIs get() = str(R.string.how_tech_as_it_is)
+    override val shownInStandardRangeOnTv get() = str(R.string.how_tech_shown_standard_on_tv)
     override val decodedOnTv get() = str(R.string.how_tech_decoded_on_tv)
     override val inFile get() = str(R.string.how_tech_in_file)
     override val sidecar get() = str(R.string.how_tech_sidecar)
