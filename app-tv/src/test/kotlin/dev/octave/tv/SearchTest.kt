@@ -144,6 +144,8 @@ class SearchTest {
 
         compose.typeKey(KeyEvent.KEYCODE_ENTER, alphabeticKeyboard())
         compose.waitUntil(TIMEOUT) { library.asked.size == 2 }
+        Thread.sleep(ANSWER_MS)
+        compose.waitForIdle()
         compose.assertFocused("Try again")
 
         failing = false
@@ -183,8 +185,64 @@ class SearchTest {
         // The next page finds the list changed, and the search again from the start finds one title.
         pageTwo.countDown()
         compose.waitUntil(TIMEOUT) { library.asked.size == 3 }
-        compose.waitForFocus("a")
+        compose.waitForFocus("f")
         assertFalse(compose.hasWords("First 3"))
+    }
+
+    // Back to the keys while Try again asks leaves focus there when the results come.
+    @Test
+    fun resultsAfterTryAgainLeaveFocusOnTheKeysTheViewerWentBackTo() {
+        var failing = true
+        val library = SearchingLibrary { _, _ -> if (failing) Loaded.Problem("failed", Action.RETRY) else found(hum) }
+        compose.openSearch(library)
+        compose.type("hum")
+        compose.waitForFocus("Try again")
+
+        failing = false
+        library.hold("hum")
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { library.asked.size == 2 }
+        compose.press(KEYCODE_BACK)
+        compose.assertFocused("a")
+        library.letGo("hum")
+        compose.waitForCard("Hum")
+        compose.assertFocused("a")
+    }
+
+    // A result of the last search, focused while the next one loads, gives focus to the keys when the next finds
+    // nothing.
+    @Test
+    fun anEarlierResultFocusedWhileTheNextSearchLoadsGivesFocusBack() {
+        val library = SearchingLibrary { query, _ -> if (query == "har") found(harbour, lowTide, signal) else found() }
+        compose.openSearch(library)
+        compose.type("har")
+        compose.waitForCard("Signal Fires")
+        library.hold("harx")
+        compose.type("x")
+        compose.waitUntil(TIMEOUT) { library.asked.size == 2 }
+        compose.focusResults()
+        compose.assertFocused("Harbour Lights")
+
+        library.letGo("harx")
+        compose.waitUntil(TIMEOUT) { compose.hasWords("No matches for “harx”") }
+        compose.assertFocused("f")
+    }
+
+    // Keys typed from a result and then Enter on a keyboard search at once, rather than open the result.
+    @Test
+    fun enterAfterTypingFromAResultSearches() {
+        val library = SearchingLibrary { query, _ -> if (query == "har") found(harbour) else found(hum) }
+        compose.openSearch(library)
+        compose.type("har")
+        compose.waitForCard("Harbour Lights")
+        compose.focusResults()
+
+        compose.mainClock.autoAdvance = false
+        compose.type("x")
+        compose.typeKey(KeyEvent.KEYCODE_ENTER, alphabeticKeyboard())
+        compose.mainClock.autoAdvance = true
+        compose.waitForCard("Hum")
+        assertEquals(listOf("har" to null, "harx" to null), library.asked)
     }
 
     // Typing on a keyboard while a result has focus searches again, and focus goes back to the keys rather than being

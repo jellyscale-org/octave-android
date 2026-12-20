@@ -98,7 +98,8 @@ internal class SearchState(private val library: Library, private val scope: Coro
     fun focusLast() {
         val index = lastResult
         // The result may have gone while a title's page covered Search, with a shorter list or none.
-        if (inResults && index != null && index < resultCount()) {
+        val count = (shown as? SearchShown.Searched)?.loader?.shown?.count() ?: 0
+        if (inResults && index != null && index < count) {
             result(index).requestFocus()
             return
         }
@@ -106,11 +107,17 @@ internal class SearchState(private val library: Library, private val scope: Coro
         keys.getValue(lastKey).requestFocus()
     }
 
-    private fun resultCount(): Int = when (val list = (shown as? SearchShown.Searched)?.loader?.shown) {
-        is SearchList.Ready -> list.titles.size
-        is SearchList.Loading -> list.earlier.size
-        is SearchList.Problem, null -> 0
+    // A result about to go, with a shorter list or none, gives focus to the keys while it is still there to leave.
+    private fun leaving(list: SearchList) {
+        // Results after Try again take focus only if the viewer is still beside the keys, read while focus is still
+        // where they left it.
+        if (!inResults) firstResultFocus = false
+        val index = lastResult ?: return
+        if (inResults && index >= list.count()) back()
     }
+
+    // Keys typed since the last search, still settling: Enter searches for them.
+    fun unsearched(): Boolean = cleanQuery(field) != searched
 
     // Focus is somewhere beside the keyboard: on a result, or on Try again.
     fun enteredResults() {
@@ -146,7 +153,7 @@ internal class SearchState(private val library: Library, private val scope: Coro
         loader.retry()
     }
 
-    // Once, as results arrive after Try again.
+    // Once, as results arrive after Try again, unless the viewer had left it for the keys meanwhile.
     fun takeFirstResultFocus(): Boolean {
         if (!firstResultFocus) return false
         firstResultFocus = false
@@ -183,7 +190,7 @@ internal class SearchState(private val library: Library, private val scope: Coro
             query.isEmpty() -> SearchShown.Hint
             findsNothing(query) -> SearchShown.NoMatch(query)
             else -> SearchShown.Searched(
-                SearchLoader(query, earlier?.earlierTitles().orEmpty(), library, scope).also { it.start() },
+                SearchLoader(query, earlier?.earlierTitles().orEmpty(), library, scope, ::leaving).also { it.start() },
             )
         }
     }
