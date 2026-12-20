@@ -33,6 +33,7 @@ import java.util.concurrent.TimeUnit
 // Search opened through the shell's own route. The activity's content is replaced, so presses reach this shell.
 internal fun AndroidComposeTestRule<*, MainActivity>.openSearch(
     library: Library,
+    server: String? = null,
     signInEnded: (() -> Unit)? = null,
 ): ShellRoutes {
     val routes = ShellRoutes()
@@ -41,7 +42,7 @@ internal fun AndroidComposeTestRule<*, MainActivity>.openSearch(
         val content = ComposeView(activity).apply {
             setContent {
                 CompositionLocalProvider(LocalKeyGate provides keyGate) {
-                    DeviceOctaveTheme { AppShell(library, signInEnded, routes = routes) }
+                    DeviceOctaveTheme { AppShell(library, signInEnded, server = server, routes = routes) }
                 }
             }
         }

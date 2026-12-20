@@ -103,7 +103,9 @@ private val actionSentences = mapOf(
 @Composable
 internal fun actionSentence(problem: Loaded.Problem, address: String? = null): String? {
     val sentence = actionSentences[problem.action] ?: return null
-    return sharedWords(sentence, *wordArguments(address, "other"))
+    // These sentences name the server as `serverName`, where the TV knows its address.
+    val named = if (address == null) "other" else "yes"
+    return sharedWords(sentence, "serverNamed" to named, "serverName" to address.orEmpty())
 }
 
 // The server is named by its address where the TV knows it, and as "the server" otherwise. `kind` is film, show or
