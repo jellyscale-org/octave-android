@@ -471,8 +471,8 @@ internal fun AppShell(
 
     fun isComposed(shown: Tab) = composed.get() === screenOn(shown)
 
-    // Settings', the screen's or the page's last focus. While titles load, or where there are none, focus stays on the
-    // rail.
+    // Settings', the screen's or the page's last focus, or a failed list's Try again. While titles load, or where there
+    // are none, focus stays on the rail.
     fun focusScreen() {
         settings?.let { shown ->
             shown.focusHere()
@@ -489,6 +489,10 @@ internal fun AppShell(
         }
         if (tab == Tab.Home && home != null) {
             home.focusTopRow()
+            return
+        }
+        if (screenOn(tab) is Loaded.Problem) {
+            messageButton.requestFocus()
             return
         }
         gridOn(tab)?.focusLast()
@@ -599,6 +603,17 @@ internal fun AppShell(
         rail.focus(tab)
     }
 
+    // Settings or the account menu, open or closing, keeps focus from everything drawn under it.
+    fun away() = accountMenuOpen || settingsOpen || returnedToAccount
+
+    // A list loading, or with nothing in it, leaves focus on the menu: on the row the viewer is on, else on the current
+    // one, never taken from Settings or the account menu. Back to Home has left it there already.
+    fun restListOnRail() {
+        railHolds = false
+        if (away() || rail.hasFocus) return
+        restOnRail()
+    }
+
     // Settings, then a page's sheets and parts, then a grid's sheet, controls and letters take Back first; then Back
     // opens the menu on the current row, the page where it is. From the menu, Back closes a page, or beside Films,
     // Shows, Settings or Search opens Home.
@@ -694,10 +709,7 @@ internal fun AppShell(
                     // closes never lands on the screen, which would take that for where the viewer left it; the account
                     // button takes it.
                     val keptFromAway = Modifier.focusProperties {
-                        onEnter = {
-                            val away = accountMenuOpen || settingsOpen || returnedToAccount
-                            if (away) cancelFocusChange()
-                        }
+                        onEnter = { if (away()) cancelFocusChange() }
                     }
                     TitleColored(subject) {
                         if (shownPage == null) Box(Modifier.fillMaxSize().then(covered)) {
@@ -714,9 +726,7 @@ internal fun AppShell(
                                 // Home, and its placeholders while it chooses its lead, never take focus from Settings or
                                 // the account menu, open or closing, nor from the rail where it was rebuilt under it.
                                 shownHome != null || homeLoading -> homeFocus.Shown {
-                                    val mayTake = {
-                                        !(accountMenuOpen || settingsOpen || returnedToAccount) && homeFocus.mayTake()
-                                    }
+                                    val mayTake = { !away() && homeFocus.mayTake() }
                                     if (shownHome != null) {
                                         val takes = { mayTake() && takesFocus(Tab.Home) }
                                         HomeScreen(shownHome, ::openPage, ::play, takes, lists.continueRetry())
@@ -743,8 +753,8 @@ internal fun AppShell(
                                         ::openPage,
                                         onRetry = { retry(tab) },
                                         takesFocus = { takesFocus(tab) },
-                                        onRest = ::restOnRail,
-                                        stillChosen = { chosen.value == tab },
+                                        onRest = ::restListOnRail,
+                                        tryAgainTakesFocus = { chosen.value == tab && !away() && takesFocus(tab) },
                                     )
                                 }
                             }
@@ -763,7 +773,8 @@ internal fun AppShell(
 }
 
 // A grid, or where a tab has none, its titles loading, a problem, or none. `onRest` puts focus on the rail while
-// nothing on the screen can take it; `takesFocus` says whether the grid takes focus as it is drawn.
+// nothing on the screen can take it; `takesFocus` says whether the grid takes focus as it is drawn, and
+// `tryAgainTakesFocus` whether a problem's Try again does as it lands.
 @Composable
 private fun TabScreen(
     tab: Tab,
@@ -775,10 +786,10 @@ private fun TabScreen(
     onRetry: () -> Unit,
     takesFocus: () -> Boolean,
     onRest: () -> Unit,
-    stillChosen: () -> Boolean,
+    tryAgainTakesFocus: () -> Boolean,
 ) {
     if (grid == null) {
-        ListState(tab, list, messageButton, server, onRetry, onRest, stillChosen)
+        ListState(tab, list, messageButton, server, onRetry, onRest, tryAgainTakesFocus)
         return
     }
     key(grid) { GridScreen(grid, onOpen, takesFocus) }

@@ -131,7 +131,32 @@ internal class RefusesShowsApp : Application(), LibraryOwner {
     }
 }
 
-private const val EMPTY_FILMS = """{"films":[],"next":null}"""
+// The server refuses Home's few newest titles until the test lets it answer, and answers the whole lists.
+internal class RefusesHomeApp : Application(), LibraryOwner {
+    @Volatile var answering = false
+
+    override val library = libraryOf { path, query ->
+        val homeList = "limit" in query
+        if (homeList && !answering) ServerAnswer.Answer(503, UNAVAILABLE) else examples.get(path, query)
+    }
+}
+
+// The server holds every list until the test lets it answer, then refuses them all, or, once `empty`, answers that
+// there are none; `served` says it has answered.
+internal class HeldListsApp : Application(), LibraryOwner {
+    val answer = CountDownLatch(1)
+    @Volatile var empty = false
+    @Volatile var served = false
+
+    override val library = libraryOf { path, query ->
+        if (isTitle(path)) return@libraryOf examples.get(path, query)
+        answer.await(LIST_WAIT_SECONDS, TimeUnit.SECONDS)
+        served = true
+        if (empty) emptyServer.get(path, query) else ServerAnswer.Answer(503, UNAVAILABLE)
+    }
+}
+
+private const val EMPTY_FILMS ="""{"films":[],"next":null}"""
 private const val EMPTY_SHOWS = """{"next":null,"shows":[]}"""
 // A server with nothing on it.
 internal val emptyServer = ServerCall { path, _ ->
