@@ -186,9 +186,10 @@ class ServerAudioTest {
     fun aPickWhilePausedKeepsThePanelOpenOnItsRow() {
         jellyscale.sound = { asked -> if (asked.audioTrackId == DESCRIBED) DESCRIBED_CONVERTED else FILE }
         playTheFilm()
-        // Select pauses, with the band on Play; Right twice reaches Subtitles and audio.
+        // Select pauses, with the band on the timeline; Down reaches Pause, and Right twice Subtitles and audio.
         compose.press(KEYCODE_DPAD_CENTER)
         assertFalse(player.state.playWhenReady)
+        compose.press(KEYCODE_DPAD_DOWN)
         repeat(2) { compose.press(KEYCODE_DPAD_RIGHT) }
         openAudio()
 

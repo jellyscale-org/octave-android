@@ -144,9 +144,16 @@ internal class PlayerControls(
     var spot by mutableStateOf(BandControl.PlayPause)
         private set
 
-    // A place chosen on the timeline, waiting for Select; the old place stays marked until then.
+    // Where the marker is while Left or Right is down: the film seeks there once, on release. The playing place stays
+    // marked until then.
     var seekingTo by mutableStateOf<Long?>(null)
         private set
+
+    // A film that was playing holds its frame while Left or Right is held, still meaning to play.
+    private var frameHeld by mutableStateOf(false)
+
+    // Back cancelled the seek of a key still down: its repeats and its release move nothing.
+    private var seekCancelled = false
 
     // "Resumed at" on the band, for a while after the start.
     var resumedAt by mutableStateOf(startedAtMs.takeIf { it > 0 })
@@ -170,8 +177,9 @@ internal class PlayerControls(
 
     fun rowRequester(row: TrackRow): FocusRequester = rowRequesters.getOrPut(row.key) { FocusRequester() }
 
-    // Paused, as the player was last asked, or as it says: the one answer the bar and the reports both read.
-    val paused: Boolean get() = !(asked ?: state.playWhenReady)
+    // Paused, as the player was last asked, or as it says: the one answer the bar and the reports both read. A frame
+    // held for a seek is not a pause.
+    val paused: Boolean get() = !frameHeld && !(asked ?: state.playWhenReady)
 
     // The player opened to wait paused, as one brought back after Octave was put away: it waits on the viewer until
     // they play it.
@@ -288,16 +296,52 @@ internal class PlayerControls(
         }
     }
 
-    // Back: closes Subtitles and audio, or hides the band, dropping a seek not yet chosen. With nothing on screen it
-    // answers false, and the player is left.
+    // Back: cancels a seek before its key is released, closes Subtitles and audio, or hides the band. With nothing on
+    // screen it answers false, and the player is left.
     fun back(): Boolean {
         if (failed || state.phase == PlayerPhase.FAILED) return false
+        if (seekingTo != null) {
+            cancelSeek()
+            return true
+        }
         when (shown) {
             Shown.Nothing -> return false
             Shown.Tracks -> closeTracks()
             Shown.Band, Shown.Timeline -> hide()
         }
         return true
+    }
+
+    // Left or Right down, `repeats` times repeated so far, held for `heldMs`. On the picture or the timeline it moves
+    // the marker, by the skip step at first and by growing steps once it repeats; the film seeks on release. Held, the
+    // band shows on the timeline and a playing film holds its frame. Anywhere else it is an ordinary press. Answers
+    // whether the player took it.
+    fun direction(key: Key, repeats: Int, heldMs: Long): Boolean {
+        val onTimeline = shown == Shown.Band && spot == BandControl.Timeline
+        if (!onTimeline && shown != Shown.Nothing && shown != Shown.Timeline) return press(key)
+        presses++
+        if (repeats == 0) seekCancelled = false
+        if (seekCancelled) return true
+        val forward = if (key == Key.DirectionRight) 1 else -1
+        if (repeats == 0) {
+            if (shown == Shown.Nothing) shown = Shown.Timeline
+            moveSeek(forward * skipMs())
+            return true
+        }
+        holdOnTimeline()
+        moveSeek(forward * heldStepMs(heldMs, skipMs()))
+        return true
+    }
+
+    // Left or Right let go: the film seeks once, to the marker, and carries on playing or paused as it was.
+    fun released(key: Key) {
+        if (key != Key.DirectionLeft && key != Key.DirectionRight) return
+        seekCancelled = false
+        val place = seekingTo ?: return letFrameGo()
+        seekingTo = null
+        seekTo(place)
+        positionMs = place
+        letFrameGo()
     }
 
     // Five seconds without a press: the band hides, never while paused or while a menu is open.
@@ -314,6 +358,9 @@ internal class PlayerControls(
         player = opened
         playerLink = link
         asked = null
+        // A new player holds no frame for a seek, and the marker of the last one means nothing to it.
+        frameHeld = false
+        seekingTo = null
         wantedAudio = pickedAudio
         wantedSubtitles = pickedSubtitles
         state = opened.state
@@ -360,7 +407,7 @@ internal class PlayerControls(
     fun tryAgain() {
         unplayable = null
         shown = Shown.Timeline
-        seekingTo = null
+        dropSeek()
         // A new start: until its player opens, nothing waits paused.
         asked = null
         pausedStart = false
@@ -394,13 +441,11 @@ internal class PlayerControls(
         onMoved(paused)
     }
 
-    // Select pauses and shows the band on Play, or plays where Back hid the paused band; Left and Right skip; Down
-    // shows the band on Subtitles and audio, and Up on the timeline.
+    // Select pauses and shows the band on the timeline, or plays where Back hid the paused band; Down shows the band on
+    // Subtitles and audio, and Up on the timeline. Left and Right go to `direction`.
     private fun pressOnPicture(key: Key): Boolean {
         when (key) {
             Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> togglePlay()
-            Key.DirectionLeft -> skip(-skipMs())
-            Key.DirectionRight -> skip(skipMs())
             Key.DirectionDown -> showBand(BandControl.Tracks)
             Key.DirectionUp -> showBand(BandControl.Timeline)
             else -> return false
@@ -422,12 +467,11 @@ internal class PlayerControls(
         return true
     }
 
-    // Left and Right choose a place; Select plays from it, or from where the film is when none waits.
+    // Select plays from where the paused film is, or from the marker while a key holds it, and pauses a playing film.
+    // Left and Right go to `direction`.
     private fun pressOnTimeline(key: Key): Boolean {
         when (key) {
-            Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> playFromTimeline()
-            Key.DirectionLeft -> moveSeek(-skipMs())
-            Key.DirectionRight -> moveSeek(skipMs())
+            Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> selectOnTimeline()
             Key.DirectionDown -> focus(BandControl.PlayPause)
             Key.DirectionUp -> Unit
             else -> return false
@@ -437,7 +481,7 @@ internal class PlayerControls(
 
     fun activate(control: BandControl) {
         when (control) {
-            BandControl.Timeline -> playFromTimeline()
+            BandControl.Timeline -> selectOnTimeline()
             BandControl.SkipBack -> skip(-skipMs())
             BandControl.PlayPause -> togglePlay()
             BandControl.SkipForward -> skip(skipMs())
@@ -561,14 +605,15 @@ internal class PlayerControls(
         pause()
     }
 
-    // Pausing shows the band on Play, wherever it was asked for.
+    // Pausing shows the band on the timeline, wherever it was asked for.
     private fun pause() {
         holding = false
+        frameHeld = false
         if (player != null) {
             ask(play = false)
             onMoved(true)
         }
-        showPlay()
+        showPaused()
     }
 
     // The player paused itself, as when a sound system is switched off: the viewer sees it as after their own pause.
@@ -576,11 +621,11 @@ internal class PlayerControls(
     private fun pausedForSound() {
         asked = null
         onMoved(true)
-        showPlay()
+        showPaused()
     }
 
-    private fun showPlay() {
-        if (shown == Shown.Nothing || shown == Shown.Timeline) showBand(BandControl.PlayPause)
+    private fun showPaused() {
+        if (shown == Shown.Nothing || shown == Shown.Timeline) showBand(BandControl.Timeline)
     }
 
     // Playing or paused, the state is kept. With nothing on screen the band shows only the timeline.
@@ -596,7 +641,40 @@ internal class PlayerControls(
 
     private fun moveSeek(by: Long) {
         val end = state.durationMs ?: return
-        seekingTo = ((seekingTo ?: positionMs) + by).coerceIn(0, end)
+        val from = seekingTo ?: player?.positionMs() ?: positionMs
+        seekingTo = (from + by).coerceIn(0, end)
+    }
+
+    // Held, the band shows on the timeline, and a playing film holds its frame until the release.
+    private fun holdOnTimeline() {
+        if (shown != Shown.Band || spot != BandControl.Timeline) showBand(BandControl.Timeline)
+        if (frameHeld || paused) return
+        val open = player ?: return
+        frameHeld = true
+        open.pause()
+    }
+
+    // Back before the release: the marker returns to the playing place and nothing seeks.
+    private fun cancelSeek() {
+        seekCancelled = true
+        dropSeek()
+    }
+
+    // The marker returns to the playing place, and a frame held for it plays on.
+    private fun dropSeek() {
+        seekingTo = null
+        letFrameGo()
+    }
+
+    private fun letFrameGo() {
+        if (!frameHeld) return
+        frameHeld = false
+        ask(play = true)
+    }
+
+    private fun selectOnTimeline() {
+        if (seekingTo == null && !paused) return pause()
+        playFromTimeline()
     }
 
     private fun playFromTimeline() {
@@ -607,6 +685,7 @@ internal class PlayerControls(
             positionMs = place
         }
         seekingTo = null
+        frameHeld = false
         ask(play = true)
         onMoved(false)
     }
@@ -617,14 +696,14 @@ internal class PlayerControls(
     }
 
     private fun focus(control: BandControl) {
-        if (control != BandControl.Timeline) seekingTo = null
+        if (control != BandControl.Timeline) dropSeek()
         spot = control
         requesters.getValue(control).requestFocus()
     }
 
     fun hide() {
         shown = Shown.Nothing
-        seekingTo = null
+        dropSeek()
         picture.requestFocus()
     }
 }

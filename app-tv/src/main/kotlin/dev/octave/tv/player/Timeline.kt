@@ -1,6 +1,7 @@
 package dev.octave.tv.player
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,14 +25,18 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import dev.octave.tv.grid.TonightClock
 import dev.octave.tv.home.clockTime
 import dev.octave.tv.sharedWords
@@ -42,6 +48,8 @@ import dev.octave.tv.ui.theme.focusRing
 import dev.octave.tv.ui.theme.tvDp
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 private val TRACK_HEIGHT = 8.tvDp
 private val THUMB = 28.tvDp
@@ -54,13 +62,21 @@ private val TRACK_INSET = (TRACK_AREA - TRACK_HEIGHT) / 2
 private val TIMELINE_GAP = Tokens.sysSpaceL.tvDp - TRACK_INSET
 private val TIMES_CAP_GAP = (Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth).tvDp
 private val TIMES_APART = Tokens.sysSpaceM.tvDp
-private val MARK_WIDTH = 4.tvDp
-// The old place's mark is the thumb's height, the room the timeline draws in, so the band's steps above and below
-// hold as the track's do.
-private val MARK_HEIGHT = THUMB
+// The playing place's short rose tick while the marker is away from it, as the board draws it.
+private val TICK_WIDTH = 14.tvDp
+private val TICK_HEIGHT = 24.tvDp
+private val TICK_CORNER = 3.tvDp
+// The bubble sits a gap above the focus ring round the timeline. Its target is the board's 34 px SemiBold; the distance
+// under it keeps the times' size.
+private val BUBBLE_ABOVE = TIMES_CAP_GAP + Tokens.sysSpaceXs.tvDp
+private val BUBBLE_CORNER = 16.tvDp
+private val BUBBLE_TARGET_STYLE = OctaveType.time.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+// The track between the playing place and the marker: the rose fill, faded.
+private const val TOWARD_MARKER_ALPHA = 0.45f
 
 // The timeline: the place line's track, the part loaded ahead, the rose fill to the place and a round thumb, with the
-// times either side. On it Left and Right choose a place, marked by the thumb, the old place marked until Select.
+// times either side. While Left or Right is down the thumb is the marker, with the bubble above it, and a rose tick
+// keeps the playing place; the times stay at the playing place.
 @Composable
 internal fun Timeline(controls: PlayerControls) {
     val duration = controls.state.durationMs
@@ -74,6 +90,7 @@ internal fun Timeline(controls: PlayerControls) {
     // The part loaded ahead is the secondary text tone, which reads as the primary at 45% over the track.
     val trackColors = TrackColors(colors.progressTrack, colors.playerTextSecondary, colors.playerFill, colors.scrubberThumb)
     Column(Modifier.fillMaxWidth().padding(top = TIMELINE_GAP)) {
+        controls.seekingTo?.let { target -> SeekBubble(target, position, share(target, duration)) }
         Canvas(
             Modifier
                 .fillMaxWidth()
@@ -98,10 +115,10 @@ internal fun Timeline(controls: PlayerControls) {
                 }
                 .focusRing(focused, colors.focusRing),
         ) {
-            val oldPlace = controls.seekingTo?.let { share(position, duration) }
-            drawTrack(trackColors, Places(share(shownAt, duration), loaded, oldPlace))
+            val marker = controls.seekingTo?.let { share(it, duration) }
+            drawTrack(trackColors, Places(share(position, duration), loaded, marker))
         }
-        Times(shownAt, duration)
+        Times(position, duration)
     }
 }
 
@@ -116,25 +133,40 @@ private var SemanticsPropertyReceiver.loadedShare by LoadedShare
 
 private class TrackColors(val track: Color, val loaded: Color, val fill: Color, val thumb: Color)
 
-// Shares of the film: the place shown, how far it is loaded, and the old place while a new one waits for Select.
-private class Places(val place: Float, val loaded: Float, val oldPlace: Float?)
+// Shares of the film: the playing place, how far it is loaded, and the marker while Left or Right is down.
+private class Places(val place: Float, val loaded: Float, val marker: Float?)
 
 private fun DrawScope.drawTrack(colors: TrackColors, places: Places) {
     val trackHeight = TRACK_HEIGHT.toPx()
     val top = (size.height - trackHeight) / 2
     val corner = CornerRadius(trackHeight / 2)
-    fun bar(color: Color, share: Float) =
-        drawRoundRect(color, topLeft = Offset(0f, top), size = Size(size.width * share, trackHeight), cornerRadius = corner)
-    bar(colors.track, 1f)
-    bar(colors.loaded, places.loaded)
-    bar(colors.fill, places.place)
-    places.oldPlace?.let { old ->
-        val mark = MARK_WIDTH.toPx()
-        drawRect(colors.loaded, topLeft = Offset(size.width * old - mark / 2, 0f), size = Size(mark, MARK_HEIGHT.toPx()))
-    }
+    fun bar(color: Color, from: Float, to: Float) = drawRoundRect(
+        color,
+        topLeft = Offset(size.width * from, top),
+        size = Size(size.width * (to - from), trackHeight),
+        cornerRadius = corner,
+    )
+    val marker = places.marker ?: places.place
+    bar(colors.track, 0f, 1f)
+    bar(colors.loaded, 0f, places.loaded)
+    bar(colors.fill, 0f, minOf(places.place, marker))
+    bar(colors.fill.copy(alpha = TOWARD_MARKER_ALPHA), minOf(places.place, marker), maxOf(places.place, marker))
+    if (places.marker != null) drawTick(colors.fill, places.place)
     val thumb = THUMB.toPx()
-    val thumbX = (size.width * places.place - thumb / 2).coerceIn(0f, size.width - thumb)
+    val thumbX = (size.width * marker - thumb / 2).coerceIn(0f, size.width - thumb)
     drawCircle(colors.thumb, radius = thumb / 2, center = Offset(thumbX + thumb / 2, size.height / 2))
+}
+
+private fun DrawScope.drawTick(color: Color, place: Float) {
+    val width = TICK_WIDTH.toPx()
+    val height = TICK_HEIGHT.toPx()
+    val left = (size.width * place - width / 2).coerceIn(0f, size.width - width)
+    drawRoundRect(
+        color,
+        topLeft = Offset(left, (size.height - height) / 2),
+        size = Size(width, height),
+        cornerRadius = CornerRadius(TICK_CORNER.toPx()),
+    )
 }
 
 // The time played at the left; at the right when the film ends and the time left, with a minus. Each starts on its
@@ -167,4 +199,38 @@ private fun Times(at: Long, duration: Long?) {
             )
         }
     }
+}
+
+// Above the marker, the time the film will seek to, and under it how far that is from the playing place. It takes no
+// room in the band, so nothing moves as it comes and goes, and it stays between the band's edges. The timeline says the
+// target aloud, so a screen reader skips it.
+@Composable
+private fun SeekBubble(target: Long, playing: Long, share: Float) {
+    val colors = OctaveColors
+    val ahead = target >= playing
+    val distance = clockOf(abs(target - playing))
+    val words = if (ahead) SharedR.string.player_ahead_by else SharedR.string.player_remaining
+    Column(
+        Modifier
+            .layout { measurable, constraints ->
+                val bubble = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+                val width = constraints.maxWidth
+                val left = bubbleLeft(width, bubble.width, THUMB.toPx(), share)
+                layout(width, 0) { bubble.place(left, -bubble.height - BUBBLE_ABOVE.roundToPx()) }
+            }
+            .semantics { hideFromAccessibility() }
+            .background(colors.surfaceRaised, RoundedCornerShape(BUBBLE_CORNER))
+            .padding(horizontal = Tokens.sysSpaceM.tvDp, vertical = Tokens.sysSpaceS.tvDp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(Tokens.sysSpaceXs.tvDp),
+    ) {
+        OctaveText(clockOf(target), BUBBLE_TARGET_STYLE, color = colors.playerTextPrimary)
+        OctaveText(sharedWords(words, "time" to distance), OctaveType.time, color = colors.playerTextSecondary)
+    }
+}
+
+// Centered on the thumb, which stays inside the track, and moved inward only as far as the band's edges need.
+private fun bubbleLeft(width: Int, bubbleWidth: Int, thumb: Float, share: Float): Int {
+    val center = (width * share).coerceIn(thumb / 2, width - thumb / 2)
+    return (center - bubbleWidth / 2f).roundToInt().coerceAtMost(width - bubbleWidth).coerceAtLeast(0)
 }

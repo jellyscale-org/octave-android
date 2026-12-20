@@ -65,6 +65,25 @@ internal fun AndroidComposeTestRule<*, MainActivity>.holdSelect(repeats: Int = 3
 
 private const val REPEAT_MILLIS = 50L
 
+// A key held down as a remote holds it: one down, then `repeats` of the system's repeats `everyMillis` apart, each
+// stamped with its own time. Answers the key's release, to send once the test has looked.
+internal fun AndroidComposeTestRule<*, MainActivity>.holdDown(key: Int, repeats: Int, everyMillis: Long): () -> Unit {
+    waitForIdle()
+    val down = SystemClock.uptimeMillis()
+    runOnUiThread {
+        (0..repeats).forEach { count ->
+            activity.dispatchKeyEvent(KeyEvent(down, down + count * everyMillis, KeyEvent.ACTION_DOWN, key, count))
+        }
+    }
+    waitForIdle()
+    return {
+        runOnUiThread {
+            activity.dispatchKeyEvent(KeyEvent(down, down + (repeats + 1) * everyMillis, KeyEvent.ACTION_UP, key, 0))
+        }
+        waitForIdle()
+    }
+}
+
 // Presses with nothing drawn between them, as from a quick thumb.
 internal fun AndroidComposeTestRule<*, MainActivity>.pressTogether(vararg keys: Int) {
     waitForIdle()
