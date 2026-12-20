@@ -8,6 +8,7 @@ import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
@@ -255,6 +256,26 @@ class SoundSettingsTest {
         assertTrue(compose.focusedName().startsWith("Choose them myself"))
         compose.press(KEYCODE_DPAD_UP)
         assertTrue(compose.focusedName().startsWith("Automatic"))
+    }
+
+    // Back up the formats, Up from the first of them lands on Choose them myself, past the line between them, with that
+    // row already in view the moment it takes focus.
+    @Test
+    fun upFromTheFirstFormatLandsOnARowInView() {
+        chooseThemMyself()
+        repeat(5) { compose.press(KEYCODE_DPAD_DOWN) }
+        repeat(4) { compose.press(KEYCODE_DPAD_UP) }
+        assertEquals("Dolby Digital, On", compose.focusedName())
+
+        compose.mainClock.autoAdvance = false
+        compose.runOnUiThread {
+            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KEYCODE_DPAD_UP))
+            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KEYCODE_DPAD_UP))
+        }
+
+        assertTrue(compose.focusedName().startsWith("Choose them myself"))
+        compose.onNode(isFocused()).assertIsDisplayed()
+        compose.mainClock.autoAdvance = true
     }
 
     // What was chosen, and the format turned off, are there when Octave opens again.
