@@ -462,10 +462,9 @@ internal fun AndroidComposeTestRule<*, MainActivity>.openFilms() = openTab(1)
 
 internal fun AndroidComposeTestRule<*, MainActivity>.openShows() = openTab(2)
 
-// From Home's opening focus: Left to the rail, down to the tab, Select, and Right into the screen.
+// From Home's opening focus: Left to the side menu, down to the tab, and Select, which moves focus into the screen.
 private fun AndroidComposeTestRule<*, MainActivity>.openTab(down: Int) {
     press(KEYCODE_DPAD_LEFT)
     repeat(down) { press(KEYCODE_DPAD_DOWN) }
     press(KEYCODE_DPAD_CENTER)
-    press(KEYCODE_DPAD_RIGHT)
 }

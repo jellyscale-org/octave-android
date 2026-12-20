@@ -29,6 +29,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -211,7 +212,7 @@ internal fun AppShell(
     val shows = rememberGrid(Collection.Shows, lists.shows.readyValue(), latestChoices, store)
     // The button of whichever list's refusal shows.
     val messageButton = remember { FocusRequester() }
-    val rail = remember { RailState() }
+    val rail = remember(account != null) { RailState(withAccount = account != null) }
     // Search, in place of the tab's screen: its query, results and focus stay while Octave runs, and go with the
     // shell on a sign-out or a change of account.
     val search = remember(library) { SearchState(library, scope) }
@@ -337,8 +338,8 @@ internal fun AppShell(
         return true
     }
 
-    // Settings, a page in place of the screen, opened from the account menu. Each opening starts on its first section.
-    // Left from its sections goes to the rail, on the account button.
+    // Settings, a page in place of the screen, opened from the side menu or the account menu. Each opening starts on its
+    // first section. Left from its sections goes to the menu, on Settings.
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     val settings = remember(settingsOpen) {
         if (!settingsOpen) return@remember null
@@ -352,7 +353,7 @@ internal fun AppShell(
             soundOutputChanges = soundOutputChanges(context),
             openTvSoundSettings = { openTvSoundSettings(context) },
             holdPresses = gate::close,
-            onLeft = { rail.focus(null) },
+            onLeft = { rail.focus(MenuRow.Settings) },
             onSignInEnded = { signInEnded?.invoke() },
         )
     }
@@ -360,36 +361,49 @@ internal fun AppShell(
     // The account menu beside the rail's account button: the account, Settings, Use another server and Sign out.
     var accountMenuOpen by rememberSaveable { mutableStateOf(false) }
 
-    // Settings, or the menu that closed onto it, returns focus to the account button; `swallowBackOnReturn` keeps the
-    // Back that arrived meanwhile from leaving the screen a second time.
+    // The account menu, closing, returns focus to the account's row; `swallowBackOnReturn` keeps the Back that arrived
+    // meanwhile from leaving the screen a second time.
     var returnedToAccount by remember { mutableStateOf(false) }
     var swallowBackOnReturn by remember { mutableStateOf(false) }
 
-    // The account button opens Settings straight away in a build with no account to name, as the sample's is.
-    // From the rail beside Settings already open, focus goes back to where it was on the page.
+    // Back to Home keeps focus on the menu: the screen drawn next leaves it there (`railHolds`), unless Right was pressed
+    // before it was drawn (`rightWaiting`).
+    var railHolds by remember { mutableStateOf(false) }
+    var rightWaiting by remember { mutableStateOf(false) }
+    var enterWhenUncovered by remember { mutableStateOf(false) }
+
+    // Settings in place of the screen, closing a title's page over it. From the menu beside Settings already open,
+    // focus goes back to where it was on the page.
     fun openSettings() {
         settings?.let { shown ->
             shown.focusHere()
             return
         }
         accountMenuOpen = false
+        searchOpen = false
+        rightWaiting = false
+        railHolds = false
+        if (page != null) closePage()
         settingsOpen = true
         gate.close()
     }
 
-    // Back from Settings' sections closes it, with focus on the account button.
+    // Back on the menu beside Settings opens Home, with focus kept on Home's row.
     fun closeSettings(): Boolean {
         if (!settingsOpen) return false
         settingsOpen = false
-        returnedToAccount = true
-        gate.close()
+        rightWaiting = false
+        // Home drawn under Settings already stays as it is; drawn afresh, it leaves focus on the menu.
+        railHolds = tab != Tab.Home
+        tab = Tab.Home
+        rail.focus(Tab.Home)
         return true
     }
 
-    // Back in Settings steps out a pane; from the sections it closes the page.
+    // Back in Settings steps out a pane; from the sections it opens the menu, on Settings.
     fun settingsBack(): Boolean {
         val shown = settings ?: return false
-        if (!shown.back()) closeSettings()
+        if (!shown.back()) rail.focus(MenuRow.Settings)
         return true
     }
 
@@ -458,11 +472,6 @@ internal fun AppShell(
 
     fun isComposed(shown: Tab) = composed.get() === screenOn(shown)
 
-    // Choosing a screen, or Back to Home, keeps focus on the rail: the screen drawn next leaves it there, unless
-    // Right was pressed before it was drawn.
-    var railHolds by remember { mutableStateOf(false) }
-    var rightWaiting by remember { mutableStateOf(false) }
-
     // Settings', the screen's or the page's last focus. While titles load, or where there are none, focus stays on the
     // rail.
     fun focusScreen() {
@@ -499,15 +508,21 @@ internal fun AppShell(
     }
 
 
-    // Choosing a tab closes a page over it and opens the screen, with focus kept on the tab's button, now current.
+    // Choosing a screen closes a page, Settings or Search over it and opens the screen; focus moves into it once it is
+    // ready, if the viewer is still on its row then. A screen drawn afresh takes focus as it is drawn (`takesFocus`);
+    // one already drawn under Settings, once Settings has gone (`enterWhenUncovered`). The screen already showing is
+    // entered at once, with no reload.
     fun choose(selected: Tab) {
+        val drawnAlready = selected == tab && page == null && !searchOpen
+        if (drawnAlready && !settingsOpen) return goRight()
         settingsOpen = false
         accountMenuOpen = false
         searchOpen = false
         rightWaiting = false
-        railHolds = page != null || !isComposed(selected)
+        railHolds = false
         if (page != null) closePage()
         tab = selected
+        enterWhenUncovered = drawnAlready
     }
 
     fun backToHome(): Boolean {
@@ -550,6 +565,16 @@ internal fun AppShell(
         return true
     }
 
+    // Select on a row of the side menu.
+    fun select(row: MenuRow) = when (row) {
+        MenuRow.Account -> openAccountMenu()
+        MenuRow.Search -> openSearch()
+        MenuRow.Home -> choose(Tab.Home)
+        MenuRow.Films -> choose(Tab.Films)
+        MenuRow.Shows -> choose(Tab.Shows)
+        MenuRow.Settings -> openSettings()
+    }
+
     // Search's, or a grid's, own steps back.
     fun screenBack(): Boolean = if (searchOpen) search.back() else gridOn(tab)?.back() == true
 
@@ -588,9 +613,9 @@ internal fun AppShell(
                 backToHome()
         },
     ) {
-        // A ring kept on a card while the page glides is let go, so the rail's is the only one.
+        // A ring kept on a card while the page glides is let go, so the menu's is the only one.
         if (tab == Tab.Home) home?.releaseRing()
-        rail.focus(tab)
+        rail.focusCurrent()
         true
     }
 
@@ -601,8 +626,23 @@ internal fun AppShell(
     OpenGateOnReturn(playing ?: shownPage)
     BackOnTheAccountButton(returnedToAccount, rail) { returnedToAccount = false; swallowBackOnReturn = false }
     val shownFilm = playing
-    // Left from a screen's leftmost item reaches the rail on the current tab's button.
-    CompositionLocalProvider(LocalRailEntry provides rail.tabs.getValue(tab)) {
+    // The menu's current row: Settings or Search where either is open, else the tab's.
+    val currentRow = when {
+        settingsOpen -> MenuRow.Settings
+        searchOpen -> MenuRow.Search
+        else -> tab.row
+    }
+    val opening = menuOpening(rail)
+    // A screen already drawn under Settings is entered once Settings has gone, if the viewer is still on its row.
+    if (enterWhenUncovered && settings == null) {
+        LaunchedEffect(Unit) {
+            withFrameNanos {}
+            enterWhenUncovered = false
+            if (rail.isOn(tab)) focusScreen()
+        }
+    }
+    // Left from a screen's leftmost item reaches the menu on the current row.
+    CompositionLocalProvider(LocalRailEntry provides rail.requester(currentRow)) {
         Box(Modifier.fillMaxSize().background(OctaveColors.ground)) {
             // Nothing more shows from a server that has signed this TV out.
             if (ended) return@Box
@@ -619,99 +659,100 @@ internal fun AppShell(
                 }
                 return@Box
             }
-            // The rail on every screen but the player's, the current tab marked.
+            // The side menu on every screen but the player's, the current screen marked.
             val shownRail: @Composable () -> Unit = {
-                // Settings, opened from the account button, has no current button; nor has Search until the rail
-                // holds its button.
-                val current = tab.takeIf { !settingsOpen && !searchOpen }
                 Rail(
                     rail,
-                    current = current,
+                    current = currentRow,
                     accountOpen = accountMenuOpen,
-                    onSelect = ::choose,
-                    onAccount = { if (account == null) openSettings() else openAccountMenu() },
+                    account = account?.account,
+                    opening = { opening.value },
+                    onSelect = ::select,
                     onRight = ::goRight,
                 )
             }
-            // A title's page, unless Settings is open over it, which it gives way to.
-            if (shownPage != null && settings == null) {
-                val pageRail = PageRail(hasFocus = { rail.hasFocus }, enter = { rail.focus(tab) }, draw = shownRail)
-                key(shownPage) { TitlePage(shownPage, onRetry = ::retryPage, onBack = ::closePage, rail = pageRail) }
-            } else {
-                // A grid's screen takes the color of the title its plate shows; the rail lies on it too. Settings is a
-                // page on the neutral ground, over the tab's screen, which keeps its place underneath, unread.
-                val subject = shownGrid?.resting?.takeIf { settings == null }?.let {
-                    TitleSubject(it.title, SampleArt(poster = it.poster, wide = it.wide))
-                }
-                val shownHome = home?.takeIf { tab == Tab.Home }
-                // Home's placeholders stand in Home's own shapes, so that nothing moves as its rows and lead arrive.
-                val choosingLead = homeRows != null && home == null
-                val listsLoading = lists.home == Loaded.Loading || lists.continuing == Loaded.Loading
-                val homeLoading = tab == Tab.Home && (choosingLead || home == null && listsLoading)
-                val covered = if (settings != null) Modifier.clearAndSetSemantics {} else Modifier
-                // While Settings or the account menu is open or closing, focus falling from it as it changes or
-                // closes never lands on the screen, which would take that for where the viewer left it; the account
-                // button takes it.
-                val keptFromAway = Modifier.focusProperties {
-                    onEnter = {
-                        val away = accountMenuOpen || settingsOpen || returnedToAccount
-                        if (away) cancelFocusChange()
+            // The whole screen moves aside while the menu is open; the menus opened over it don't.
+            Box(Modifier.fillMaxSize().pushedBy { opening.value }) {
+                // A title's page, unless Settings is open over it, which it gives way to.
+                if (shownPage != null && settings == null) {
+                    val pageRail = PageRail(hasFocus = { rail.hasFocus }, enter = rail::focusCurrent, draw = shownRail)
+                    key(shownPage) { TitlePage(shownPage, onRetry = ::retryPage, onBack = ::closePage, rail = pageRail) }
+                } else {
+                    // A grid's screen takes the color of the title its plate shows; the rail lies on it too. Settings is a
+                    // page on the neutral ground, over the tab's screen, which keeps its place underneath, unread.
+                    val subject = shownGrid?.resting?.takeIf { settings == null }?.let {
+                        TitleSubject(it.title, SampleArt(poster = it.poster, wide = it.wide))
                     }
-                }
-                TitleColored(subject) {
-                    if (shownPage == null) Box(Modifier.fillMaxSize().then(covered)) {
-                        when {
-                            searchOpen -> Box(Modifier.fillMaxSize().then(keptFromAway).focusGroup()) {
-                                SearchScreen(
-                                    search,
-                                    server,
-                                    onLeft = { rail.focus(tab) },
-                                    onOpen = { openPage(it.id, it.title, it.titleKind()) },
-                                    onFocused = openGate,
-                                )
-                            }
-                            // Home, and its placeholders while it chooses its lead, never take focus from Settings or
-                            // the account menu, open or closing, nor from the rail where it was rebuilt under it.
-                            shownHome != null || homeLoading -> homeFocus.Shown {
-                                val mayTake = {
-                                    !(accountMenuOpen || settingsOpen || returnedToAccount) && homeFocus.mayTake()
-                                }
-                                if (shownHome != null) {
-                                    val takes = { mayTake() && takesFocus(Tab.Home) }
-                                    HomeScreen(shownHome, ::openPage, ::play, takes, lists.continueRetry())
-                                } else {
-                                    // Focus rests on the rail while Home's rows load, as it does while any list loads,
-                                    // and on Play's place while its lead is chosen.
-                                    LaunchedEffect(tab) { if (mayTake()) restOnRail() }
-                                    HomeLoading(loading = true, choosingLead) { mayTake() && takesFocus(Tab.Home) }
-                                }
-                            }
-                            else -> Box(
-                                Modifier
-                                    .fillMaxSize()
-                                    .padding(top = Tokens.sysSpaceInsetY.tvDp)
-                                    .then(keptFromAway)
-                                    .focusGroup(),
-                            ) {
-                                TabScreen(
-                                    tab,
-                                    shownGrid,
-                                    listOn(tab),
-                                    messageButton,
-                                    server,
-                                    ::openPage,
-                                    onRetry = { retry(tab) },
-                                    takesFocus = { takesFocus(tab) },
-                                    onRest = ::restOnRail,
-                                    stillChosen = { chosen.value == tab },
-                                )
-                            }
+                    val shownHome = home?.takeIf { tab == Tab.Home }
+                    // Home's placeholders stand in Home's own shapes, so that nothing moves as its rows and lead arrive.
+                    val choosingLead = homeRows != null && home == null
+                    val listsLoading = lists.home == Loaded.Loading || lists.continuing == Loaded.Loading
+                    val homeLoading = tab == Tab.Home && (choosingLead || home == null && listsLoading)
+                    val covered = if (settings != null) Modifier.clearAndSetSemantics {} else Modifier
+                    // While Settings or the account menu is open or closing, focus falling from it as it changes or
+                    // closes never lands on the screen, which would take that for where the viewer left it; the account
+                    // button takes it.
+                    val keptFromAway = Modifier.focusProperties {
+                        onEnter = {
+                            val away = accountMenuOpen || settingsOpen || returnedToAccount
+                            if (away) cancelFocusChange()
                         }
                     }
-                    settings?.let { SettingsPage(it, latestChoices, account?.account) }
-                    shownRail()
+                    TitleColored(subject) {
+                        if (shownPage == null) Box(Modifier.fillMaxSize().then(covered)) {
+                            when {
+                                searchOpen -> Box(Modifier.fillMaxSize().then(keptFromAway).focusGroup()) {
+                                    SearchScreen(
+                                        search,
+                                        server,
+                                        onLeft = { rail.focus(MenuRow.Search) },
+                                        onOpen = { openPage(it.id, it.title, it.titleKind()) },
+                                        onFocused = openGate,
+                                    )
+                                }
+                                // Home, and its placeholders while it chooses its lead, never take focus from Settings or
+                                // the account menu, open or closing, nor from the rail where it was rebuilt under it.
+                                shownHome != null || homeLoading -> homeFocus.Shown {
+                                    val mayTake = {
+                                        !(accountMenuOpen || settingsOpen || returnedToAccount) && homeFocus.mayTake()
+                                    }
+                                    if (shownHome != null) {
+                                        val takes = { mayTake() && takesFocus(Tab.Home) }
+                                        HomeScreen(shownHome, ::openPage, ::play, takes, lists.continueRetry())
+                                    } else {
+                                        // Focus rests on the rail while Home's rows load, as it does while any list loads,
+                                        // and on Play's place while its lead is chosen.
+                                        LaunchedEffect(tab) { if (mayTake()) restOnRail() }
+                                        HomeLoading(loading = true, choosingLead) { mayTake() && takesFocus(Tab.Home) }
+                                    }
+                                }
+                                else -> Box(
+                                    Modifier
+                                        .fillMaxSize()
+                                        .padding(top = Tokens.sysSpaceInsetY.tvDp)
+                                        .then(keptFromAway)
+                                        .focusGroup(),
+                                ) {
+                                    TabScreen(
+                                        tab,
+                                        shownGrid,
+                                        listOn(tab),
+                                        messageButton,
+                                        server,
+                                        ::openPage,
+                                        onRetry = { retry(tab) },
+                                        takesFocus = { takesFocus(tab) },
+                                        onRest = ::restOnRail,
+                                        stillChosen = { chosen.value == tab },
+                                    )
+                                }
+                            }
+                        }
+                        settings?.let { SettingsPage(it, latestChoices, account?.account) }
+                        shownRail()
+                    }
+                    if (shownGrid != null && shownPage == null && settings == null) key(shownGrid) { SortMenu(shownGrid) }
                 }
-                if (shownGrid != null && shownPage == null && settings == null) key(shownGrid) { SortMenu(shownGrid) }
             }
             val shownMenu = accountMenu
             val shownAccount = account

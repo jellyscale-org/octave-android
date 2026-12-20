@@ -1,6 +1,5 @@
 package dev.octave.tv
 
-import android.graphics.Bitmap
 import android.provider.Settings
 import android.view.KeyEvent
 import android.view.KeyEvent.KEYCODE_BACK
@@ -10,15 +9,11 @@ import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onRoot
 import androidx.test.core.app.ApplicationProvider
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -32,8 +27,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-// The rail down the TV's left edge, with a remote: every button reached and chosen, Back from each screen, the
-// current screen marked, and the focused button's name beside it.
+// The side menu down the TV's left edge, with a remote: every row reached and chosen, Back from each screen, the
+// current screen marked, and the menu opening, with the screen moved aside, while it has focus.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P)
@@ -44,47 +39,63 @@ class RailTest {
     @Before
     fun open() = compose.openWithRemote(compose.activityRule.scenario)
 
-    // Up and Down run along the rail, stop at its ends and only move focus; Select on each button opens its screen with
-    // focus staying on the button, now marked current, and Right enters the screen.
+    // Up and Down run along the menu, stop at its ends and only move focus; Select on each screen's row opens it with
+    // focus moved into it and the row marked current.
     @Test
-    fun everyButtonIsReachedAndChosenWithTheRemote() {
+    fun everyRowIsReachedAndChosenWithTheRemote() {
         compose.press(KEYCODE_DPAD_LEFT)
         compose.assertFocused("Home")
         compose.card("Home").assertIsSelected()
         compose.press(KEYCODE_DPAD_UP)
-        compose.assertFocused("Home")
+        compose.assertFocused("Search")
+        compose.press(KEYCODE_DPAD_UP)
+        compose.assertFocused("Search")
+        compose.press(KEYCODE_DPAD_DOWN)
 
-        // Moving along the rail only moves focus: Home stays current until Select.
+        // Moving along the menu only moves focus: Home stays current until Select.
         compose.press(KEYCODE_DPAD_DOWN)
         compose.card("Home").assertIsSelected()
         compose.onNode(hasText("The Long Quiet") and isHeading()).assertExists()
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.assertFocused("Films")
+        compose.assertFocused("Bumper Cars")
         compose.card("Films").assertIsSelected()
         compose.card("Home").assertIsNotSelected()
-        compose.press(KEYCODE_DPAD_RIGHT)
-        compose.assertFocused("Bumper Cars")
         compose.press(KEYCODE_DPAD_LEFT)
 
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.assertFocused("Shows")
-        compose.card("Shows").assertIsSelected()
-        compose.press(KEYCODE_DPAD_RIGHT)
         compose.assertFocused("Atlas of Small Things")
+        compose.card("Shows").assertIsSelected()
         compose.press(KEYCODE_DPAD_LEFT)
 
         compose.press(KEYCODE_DPAD_DOWN)
-        compose.assertFocused("Account")
+        compose.assertFocused("Settings")
         compose.press(KEYCODE_DPAD_DOWN)
-        compose.assertFocused("Account")
+        compose.assertFocused("Settings")
         compose.press(KEYCODE_DPAD_CENTER)
         compose.onNode(hasText("Settings") and isHeading()).assertExists()
+        compose.card("Settings").assertIsSelected()
+        compose.card("Shows").assertIsNotSelected()
+        assertFalse("focus stayed on the menu", compose.focusedName() == "Settings")
     }
 
-    // Right from the rail returns to what the screen had focused, wherever focus is along the rail.
+    // Select on the row of the screen already showing moves focus back into it where the viewer left it.
     @Test
-    fun rightFromAnyButtonReturnsToTheScreen() {
+    fun selectOnTheCurrentRowReturnsToTheScreen() {
+        compose.openFilms()
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.assertFocused("Glasshouse")
+        compose.press(KEYCODE_DPAD_LEFT)
+        compose.assertFocused("Films")
+
+        compose.press(KEYCODE_DPAD_CENTER)
+
+        compose.assertFocused("Glasshouse")
+    }
+
+    // Right from the menu returns to what the screen had focused, wherever focus is along the menu.
+    @Test
+    fun rightFromAnyRowReturnsToTheScreen() {
         compose.openFilms()
         compose.press(KEYCODE_DPAD_DOWN)
         compose.assertFocused("Glasshouse")
@@ -92,20 +103,20 @@ class RailTest {
         compose.assertFocused("Films")
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_DOWN)
-        compose.assertFocused("Account")
+        compose.assertFocused("Settings")
 
         compose.press(KEYCODE_DPAD_RIGHT)
 
         compose.assertFocused("Glasshouse")
     }
 
-    // From Films' or Shows' content, Back goes to the rail with the grid where it was; Back again opens Home with
-    // focus on Home's button; and once more leaves Octave. Right from Home's button returns to Home's own place.
+    // From Films' or Shows' content, Back goes to the menu with the grid where it was; Back again opens Home with
+    // focus on Home's row; and once more leaves Octave. Right from Home's row returns to Home's own place.
     @Test
-    fun backFromFilmsGoesToTheRailThenHomeThenLeaves() = assertBackChain(::openFilmsOnASecondRow, "Films")
+    fun backFromFilmsGoesToTheMenuThenHomeThenLeaves() = assertBackChain(::openFilmsOnASecondRow, "Films")
 
     @Test
-    fun backFromShowsGoesToTheRailThenHomeThenLeaves() = assertBackChain(::openShowsOnASecondRow, "Shows")
+    fun backFromShowsGoesToTheMenuThenHomeThenLeaves() = assertBackChain(::openShowsOnASecondRow, "Shows")
 
     private fun openFilmsOnASecondRow() {
         compose.openFilms()
@@ -142,10 +153,10 @@ class RailTest {
         assertTrue(compose.activity.isFinishing)
     }
 
-    // A title's page shows the rail with the screen it was opened from current. Back from the rail closes the page,
+    // A title's page shows the menu with the screen it was opened from current. Back from the menu closes the page,
     // back to the card that opened it, and stays in Octave.
     @Test
-    fun backFromTheRailOnATitlesPageClosesThePage() {
+    fun backFromTheMenuOnATitlesPageClosesThePage() {
         compose.openFilms()
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_CENTER)
@@ -161,8 +172,7 @@ class RailTest {
         assertFalse(compose.activity.isFinishing)
     }
 
-    // Choosing a screen on the rail from a title's page closes the page and opens that screen, focus staying on its
-    // button.
+    // Choosing a screen on the menu from a title's page closes the page and opens that screen, focus in it.
     @Test
     fun choosingAScreenFromATitlesPageOpensIt() {
         compose.openNineWintersNorth()
@@ -172,28 +182,57 @@ class RailTest {
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
 
-        compose.assertFocused("Shows")
+        compose.assertFocused("Atlas of Small Things")
         compose.card("Shows").assertIsSelected()
         compose.onNode(hasText("Nine Winters North") and isHeading()).assertDoesNotExist()
-        compose.press(KEYCODE_DPAD_RIGHT)
-        compose.assertFocused("Atlas of Small Things")
     }
 
-    // Settings, opened from the account button, leaves no screen's button current; closed, Home is current again.
+    // Settings is current on the menu while it shows. Back from its sections opens the menu on Settings, and Back
+    // there opens Home on Home's row.
     @Test
-    fun settingsLeavesNoButtonCurrent() {
+    fun backFromSettingsGoesToTheMenuThenHome() {
+        compose.openFilms()
         compose.openSettings()
-
+        compose.card("Settings").assertIsSelected()
         listOf("Home", "Films", "Shows").forEach { compose.card(it).assertIsNotSelected() }
+
         compose.press(KEYCODE_BACK)
-        compose.assertFocused("Account")
+        compose.assertFocused("Settings")
+        compose.onNode(hasText("Settings") and isHeading()).assertExists()
+
+        compose.press(KEYCODE_BACK)
+        compose.assertFocused("Home")
         compose.card("Home").assertIsSelected()
+        compose.onNode(hasText("The Long Quiet") and isHeading()).assertExists()
+        assertFalse(compose.activity.isFinishing)
     }
 
-    // Right and Back pressed together on the rail: Right enters the grid, and Back, judged where focus landed, returns
-    // to the rail on the same screen rather than opening Home.
+    // Choosing the screen Settings lies over closes Settings and returns to that screen where the viewer left it.
     @Test
-    fun quickRightThenBackReturnsToTheSameButton() {
+    fun choosingTheScreenUnderSettingsReturnsToIt() {
+        compose.openFilms()
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.assertFocused("Glasshouse")
+        compose.press(KEYCODE_DPAD_LEFT)
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.onNode(hasText("Settings") and isHeading()).assertExists()
+        compose.press(KEYCODE_BACK)
+        compose.press(KEYCODE_DPAD_UP)
+        compose.press(KEYCODE_DPAD_UP)
+        compose.assertFocused("Films")
+
+        compose.press(KEYCODE_DPAD_CENTER)
+
+        compose.assertFocused("Glasshouse")
+        compose.onNode(hasText("Settings") and isHeading()).assertDoesNotExist()
+    }
+
+    // Right and Back pressed together on the menu: Right enters the grid, and Back, judged where focus landed, returns
+    // to the menu on the same screen rather than opening Home.
+    @Test
+    fun quickRightThenBackReturnsToTheSameRow() {
         compose.openShows()
         compose.press(KEYCODE_BACK)
         compose.assertFocused("Shows")
@@ -206,82 +245,92 @@ class RailTest {
         compose.assertFocused("Atlas of Small Things")
     }
 
-    // Only the focused button shows its name, in a pill to its right, level with it; nothing on the screen moves
-    // for it, and it goes once focus leaves the rail.
+    // Focus entering the menu opens it, every row as wide as the open menu, and moves the screen aside; moving along
+    // it moves nothing more; focus leaving closes it and the screen comes back.
     @Test
-    fun onlyTheFocusedButtonShowsItsNameAndNothingMoves() {
-        compose.press(KEYCODE_DPAD_LEFT)
-        assertNameBeside("Home")
+    fun theMenuOpensWhileItHasFocusAndMovesTheScreenAside() {
+        val closedRow = compose.card("Films").fetchSemanticsNode().boundsInRoot
+        val closedTitle = leadTitle()
 
-        compose.assertNothingMovesAsFocusMoves(KEYCODE_DPAD_DOWN, times = 3)
-        assertNameBeside("Account")
+        compose.press(KEYCODE_DPAD_LEFT)
+        compose.mainClock.advanceTimeBy(SETTLE)
+
+        val openRow = compose.card("Films").fetchSemanticsNode().boundsInRoot
+        assertEquals("closed, a row is a round button", closedRow.height, closedRow.width, 1f)
+        assertTrue("open, the row is $openRow", openRow.width > closedRow.width * 3)
+        compose.screen().assertWords(nameOf(openRow))
+        assertEquals("the screen moved by", PUSH, leadTitle().left - closedTitle.left, 1f)
+        compose.assertNothingMovesAsFocusMoves(KEYCODE_DPAD_DOWN, times = 2)
 
         compose.press(KEYCODE_DPAD_RIGHT)
-        compose.assertFocused("Play")
-        assertEquals(0, names().size)
+        compose.mainClock.advanceTimeBy(SETTLE)
+
+        assertEquals(closedRow, compose.card("Films").fetchSemanticsNode().boundsInRoot)
+        assertEquals(closedTitle, leadTitle())
     }
 
-    // The name fades in over the focus time; with reduced motion it shows at once.
+    // The screen slides aside over about a fifth of a second; with reduced motion it is aside at once.
     @Test
-    fun theNameFadesIn() {
-        val (early, name) = nameFramesAfterLeft()
-        early.assertNoWords(name)
-        compose.screen().assertWords(name)
+    fun theScreenSlidesAside() {
+        val moved = movedFramesAfterLeft()
+        assertTrue("the screen moved $moved", moved.first() in 1f..PUSH - 1f)
+        assertEquals(PUSH, moved.last(), 1f)
+        assertTrue("the slide took ${moved.size} frames", moved.size in SLIDE_FRAMES)
     }
 
     @Test
-    fun withReducedMotionTheNameShowsAtOnce() {
+    fun withReducedMotionTheScreenIsAsideAtOnce() {
         compose.runOnUiThread {
             Settings.Global.putFloat(compose.activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
         }
         compose.openWithRemote(compose.activityRule.scenario)
 
-        val (early, name) = nameFramesAfterLeft()
-        early.assertWords(name)
+        val moved = movedFramesAfterLeft()
+        assertEquals(PUSH, moved.first(), 1f)
     }
 
-    // Left from Play: the screen in the first frame that draws the name, and where the name rests once settled.
-    private fun nameFramesAfterLeft(): Pair<Bitmap, Rect> {
+    // Left from Play: how far the screen has moved in each frame, from the first that moves it until it rests.
+    private fun movedFramesAfterLeft(): List<Float> {
         compose.waitForIdle()
+        val start = leadTitle().left
         compose.mainClock.autoAdvance = false
         compose.runOnUiThread {
             compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KEYCODE_DPAD_LEFT))
             compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KEYCODE_DPAD_LEFT))
         }
-        var frames = 0
-        while (names().isEmpty() && frames < MOST_FRAMES) {
+        val moved = mutableListOf<Float>()
+        repeat(MOST_FRAMES) {
             compose.mainClock.advanceTimeByFrame()
-            frames++
+            val now = leadTitle().left - start
+            if (now > 0f && moved.lastOrNull() != now) moved += now
         }
-        val early = compose.onRoot().captureToImage().asAndroidBitmap()
         compose.mainClock.autoAdvance = true
-        compose.mainClock.advanceTimeBy(SETTLE)
-        return early to names().single()
+        return moved
     }
 
-    private fun names(): List<Rect> =
-        compose.onAllNodes(hasTestTag(RAIL_NAME_TAG), useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot }
+    private fun leadTitle(): Rect =
+        compose.onNode(hasText("The Long Quiet") and isHeading()).fetchSemanticsNode().boundsInRoot
 
-    private fun assertNameBeside(button: String) {
-        compose.assertFocused(button)
-        compose.mainClock.advanceTimeBy(SETTLE)
-        val name = names().single()
-        val shape = compose.card(button).fetchSemanticsNode().boundsInRoot
-        assertTrue("the name at $name is not right of $shape", name.left > shape.right)
-        assertEquals("the name at $name is not level with $shape", shape.center.y, name.center.y, 1f)
-        compose.screen().assertWords(name)
-    }
+    // Where an open row's name is drawn: past its icon, to the row's end.
+    private fun nameOf(row: Rect) = Rect(row.left + ROW_NAME_START, row.top, row.right, row.bottom)
 
     private companion object {
-        // Longer than any fade.
+        // Longer than the slide.
         const val SETTLE = 500L
 
-        // Far more frames than the rail takes to show a name.
-        const val MOST_FRAMES = 30
+        // How far the screen moves aside, in canvas pixels.
+        const val PUSH = 248f
+
+        // Past the icon and the gap before the name, in canvas pixels.
+        const val ROW_NAME_START = 72f
+
+        // Far more frames than the slide takes, and the frames a slide of about 200 ms is drawn in.
+        const val MOST_FRAMES = 40
+        val SLIDE_FRAMES = 8..16
     }
 }
 
-// While a screen's titles load, focus rests on the rail's current button, so the viewer can always leave.
+// While a screen's titles load, focus rests on the menu's current row, so the viewer can always leave.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P, application = SlowListsApp::class)
@@ -295,7 +344,7 @@ class RailWhileLoadingTest {
     @After
     fun answer() = ApplicationProvider.getApplicationContext<SlowListsApp>().answer.countDown()
 
-    // Once Home's titles arrive, focus moves into Home only if the viewer is still on Home's button.
+    // Once Home's titles arrive, focus moves into Home only if the viewer is still on Home's row.
     @Test
     fun homeTakesFocusOnceLoadedWhereTheViewerWaited() {
         compose.waitForFocus("Home")
@@ -316,8 +365,9 @@ class RailWhileLoadingTest {
         compose.assertFocused("Films")
     }
 
+    // Select on a screen still loading leaves the ring on its row; once its titles come, focus moves into it.
     @Test
-    fun focusRestsOnTheCurrentButtonWhileTitlesLoad() {
+    fun aChosenScreenTakesFocusOnceItsTitlesCome() {
         compose.waitForFocus("Home")
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
@@ -326,5 +376,10 @@ class RailWhileLoadingTest {
         // Right finds nothing to take focus yet, and stays.
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.assertFocused("Films")
+
+        ApplicationProvider.getApplicationContext<SlowListsApp>().answer.countDown()
+
+        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull()?.startsWith("Films") == false }
+        assertTrue(compose.focusedName(), compose.focusedName().contains(", "))
     }
 }
