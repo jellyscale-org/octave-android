@@ -137,10 +137,6 @@ private fun ResultList(
     val reducedMotion = isReducedMotion()
     val focusedRow = (search.lastResult ?: 0) / ACROSS
     LaunchedEffect(scroller, scroller.moves) { scroller.follow(focusedRow, reducedMotion, this) }
-    // A result that had focus has gone with a shorter list.
-    LaunchedEffect(titles.size) {
-        if ((search.lastResult ?: 0) >= titles.size) search.back()
-    }
     // Results that came after Try again take focus at the first.
     LaunchedEffect(loader) {
         if (!search.takeFirstResultFocus()) return@LaunchedEffect
@@ -224,8 +220,6 @@ private fun PlaceholderRow() {
 // "No matches for “zzqx”", and what to try.
 @Composable
 private fun NoMatch(search: SearchState, query: String) {
-    // A result that had focus has gone.
-    LaunchedEffect(query) { search.back() }
     InPlace {
         Column(verticalArrangement = Arrangement.spacedBy(Tokens.sysSpaceS.tvDp)) {
             OctaveText(

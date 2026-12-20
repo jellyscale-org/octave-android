@@ -41,6 +41,8 @@ internal class SearchLoader(
     earlier: List<SampleTitle>,
     private val library: Library,
     private val scope: CoroutineScope,
+    // Told what is about to be shown, before it is, so focus can leave a result about to go.
+    private val beforeShown: (SearchList) -> Unit = {},
 ) {
     var shown: SearchList by mutableStateOf(SearchList.Loading(earlier))
         private set
@@ -155,10 +157,19 @@ internal class SearchLoader(
         val failed = problem
         // A server that has signed the TV out shows nothing more, so sign-in ends whichever page it answered.
         val ends = failed != null && (titles.isEmpty() || failed.action == Action.SIGN_IN)
-        shown = if (ends) {
+        val list = if (ends) {
             SearchList.Problem(failed)
         } else {
             SearchList.Ready(titles, complete = next == null && failed == null, pageFailed = failed != null)
         }
+        beforeShown(list)
+        shown = list
     }
+}
+
+// How many results a list shows.
+internal fun SearchList.count(): Int = when (this) {
+    is SearchList.Ready -> titles.size
+    is SearchList.Loading -> earlier.size
+    is SearchList.Problem -> 0
 }

@@ -140,14 +140,15 @@ private fun typed(event: KeyEvent, search: SearchState): Boolean {
     }
     val enter = native.keyCode == KEYCODE_ENTER || native.keyCode == KEYCODE_NUMPAD_ENTER
     val keyboard = InputDevice.getDevice(native.deviceId)?.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC
-    // Enter on a result or Try again does what select does there.
-    if (enter && keyboard && !search.inResults) {
+    // Enter on a result or Try again does what select does there, unless keys typed there still wait to be searched.
+    if (enter && keyboard && (!search.inResults || search.unsearched())) {
         search.searchNow()
         return true
     }
     if (native.isCtrlPressed || native.isAltPressed || native.isMetaPressed) return false
     val character = native.unicodeChar
-    // A dead key's accent waits for the next key, which Android combines it with.
+    // A dead key's accent alone is not a character. Accents are not combined with the next key: shortcut: a
+    // connected keyboard's dead keys type nothing, until KeyCharacterMap.getDeadChar composes them.
     if (character == 0 || character and KeyCharacterMap.COMBINING_ACCENT != 0) return false
     if (Character.isISOControl(character)) return false
     search.type(String(Character.toChars(character)))
