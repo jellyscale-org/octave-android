@@ -499,8 +499,9 @@ private class AccountMenuOracle(private val closeToRail: () -> Unit) {
 
     private fun pressInQuestion(key: Int) {
         when (key) {
-            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN ->
-                focus = if (focus == QuestionFocus.Cancel) QuestionFocus.Action else QuestionFocus.Cancel
+            // Cancel stands over the action, and focus never wraps between them.
+            KeyEvent.KEYCODE_DPAD_UP -> focus = QuestionFocus.Cancel
+            KeyEvent.KEYCODE_DPAD_DOWN -> focus = QuestionFocus.Action
             KeyEvent.KEYCODE_DPAD_CENTER -> if (focus == QuestionFocus.Cancel) cancel() else ending = true
             KeyEvent.KEYCODE_BACK -> cancel()
             else -> Unit
