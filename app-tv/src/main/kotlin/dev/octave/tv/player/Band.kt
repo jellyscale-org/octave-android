@@ -1,5 +1,7 @@
 package dev.octave.tv.player
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -17,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -48,6 +51,7 @@ import dev.octave.tv.ui.theme.focusLift
 import dev.octave.tv.ui.theme.focusRing
 import dev.octave.tv.ui.theme.liftedRingReach
 import dev.octave.tv.ui.theme.isLargeText
+import dev.octave.tv.ui.theme.isReducedMotion
 import dev.octave.tv.ui.theme.tvDp
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
@@ -102,7 +106,7 @@ internal fun BoxScope.Band(title: String, controls: PlayerControls) {
                 bottom = Tokens.sysSpaceInsetY.tvDp,
             ),
     ) {
-        TitleLines(title, statusLine(controls))
+        TitleLines(title, statusLine(controls), Modifier.alpha(titleAlpha(controls.keyHeld)))
         Timeline(controls)
         BandButtons(
             controls,
@@ -111,6 +115,9 @@ internal fun BoxScope.Band(title: String, controls: PlayerControls) {
         )
     }
 }
+
+// The title fades out while a held key's bubble shows, so the bubble never covers it, and back in once it goes.
+private const val TITLE_FADE_MS = 150
 
 // The scrim's fade, from the solid ground at the top edge to clear `SCRIM_FADE` above it.
 private fun Modifier.fadeAbove(ground: Color): Modifier = drawBehind {
@@ -125,8 +132,8 @@ private fun Modifier.fadeAbove(ground: Color): Modifier = drawBehind {
 // The title, and under it where the film resumed, for a while. Its cap line is `l`
 // under the scrim's solid top, and the line under it `s` under the title's baseline.
 @Composable
-private fun TitleLines(title: String, status: String?) {
-    Column {
+private fun TitleLines(title: String, status: String?, modifier: Modifier) {
+    Column(modifier) {
         OctaveText(
             title,
             TITLE_STYLE,
@@ -143,6 +150,13 @@ private fun TitleLines(title: String, status: String?) {
             )
         }
     }
+}
+
+@Composable
+private fun titleAlpha(bubbleShows: Boolean): Float {
+    val fade = if (isReducedMotion()) 0 else TITLE_FADE_MS
+    val alpha by animateFloatAsState(if (bubbleShows) 0f else 1f, tween(fade), label = "title under the bubble")
+    return alpha
 }
 
 @Composable
