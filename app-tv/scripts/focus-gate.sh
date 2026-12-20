@@ -48,8 +48,8 @@ marks="$("$adb" -s "$serial" shell 'getprop ro.boot.qemu; getprop ro.kernel.qemu
   refuse "the device cannot be read"
 has_line "$marks" 1 || refuse "the device does not report itself as an emulator"
 
-# After a boot Android TV can draw a notification of its own over the top-right corner, covering the account
-# button's focus fill. It was seen drawn about 8 minutes after a boot, in one observation only; waiting until the
+# After a boot Android TV can draw a notification of its own over the top-right corner, covering what is drawn
+# there. It was seen drawn about 8 minutes after a boot, in one observation only; waiting until the
 # emulator has been up for 10 leaves a margin. (Two other cold boots posted it about 20 s in, without it showing
 # in screenshots.) This needs a cold boot: a restored snapshot keeps its uptime.
 settled=600
