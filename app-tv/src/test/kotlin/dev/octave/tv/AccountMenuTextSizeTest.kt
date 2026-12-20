@@ -19,7 +19,6 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-private const val SETTINGS = "Settings"
 private const val USE_ANOTHER_SERVER = "Use another server"
 private const val SIGN_OUT = "Sign out"
 
@@ -49,15 +48,11 @@ class AccountMenuTextSizeTest(private val textScale: Float) {
         repeat(2) { compose.press(KEYCODE_DPAD_UP) }
         compose.press(KEYCODE_DPAD_CENTER)
 
-        assertFocusedWhole(SETTINGS)
-        compose.press(KEYCODE_DPAD_DOWN)
         assertFocusedWhole(USE_ANOTHER_SERVER)
         compose.press(KEYCODE_DPAD_DOWN)
         assertFocusedWhole(SIGN_OUT)
         compose.press(KEYCODE_DPAD_UP)
-        compose.press(KEYCODE_DPAD_UP)
 
-        compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
         assertFocusedWhole("Cancel", lift = BUTTON_LIFT)

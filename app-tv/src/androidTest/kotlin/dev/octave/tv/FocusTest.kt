@@ -274,14 +274,15 @@ class FocusTest {
         add(Step.Burst(listOf(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_RIGHT)))
     }
 
-    // From Settings focused in the account menu: down to Use another server and its question, Cancel then the action,
+    // From Use another server focused in the account menu: Up going nowhere, its question, Cancel then the action,
     // which the sample's absent server refuses; Back returns to the row, then Sign out and its question the same way;
-    // Up twice leaves Settings focused for Settings to open.
+    // Back closes the menu onto the Account row, and down the side menu to Settings for Settings to open.
     private fun accountMenuWalk(): List<Step> = buildList {
-        add(Step.Tap(KEYCODE_DPAD_DOWN))
+        add(Step.Tap(KEYCODE_DPAD_UP))
         addAll(taps(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER, KEYCODE_BACK))
         addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER, KEYCODE_BACK))
-        addAll(taps(KEYCODE_DPAD_UP, KEYCODE_DPAD_UP))
+        add(Step.Tap(KEYCODE_BACK))
+        add(Step.Hold(KEYCODE_DPAD_DOWN, HomeOracle.RAIL_SIZE + 1))
     }
 
     // From the grid's first card: along its first row into the letters, down them, Select to choose one, down to the

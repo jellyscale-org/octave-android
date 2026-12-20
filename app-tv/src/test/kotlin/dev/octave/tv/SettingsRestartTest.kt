@@ -178,8 +178,8 @@ class SharedScreenTest {
         compose.onAllNodes(hasContentDescription("Go straight to ${app.shownAddress}", substring = true)).assertCountEquals(0)
     }
 
-    // From the menu beside Settings, the Account row opens the account menu in Settings' place, and its Settings opens
-    // the page afresh.
+    // From the menu beside Settings, the Account row opens the account menu in Settings' place, and the menu's
+    // Settings row then opens the page afresh.
     @Test
     fun theAccountMenuTakesSettingsPlaceFromTheRail() {
         compose.openAsTheAccount()
@@ -189,8 +189,12 @@ class SharedScreenTest {
         assertEquals("Account", compose.focusedName())
         compose.press(KEYCODE_DPAD_CENTER)
 
-        assertEquals("Settings", compose.focusedName())
+        assertEquals("Use another server", compose.focusedName())
         compose.onNode(hasText(HELP)).assertDoesNotExist()
+        compose.press(KEYCODE_BACK)
+        compose.waitForFocus("Account")
+        repeat(5) { compose.press(KEYCODE_DPAD_DOWN) }
+        assertEquals("Settings", compose.focusedName())
         compose.press(KEYCODE_DPAD_CENTER)
         assertEquals("Playback, Skip by 10 seconds", compose.focusedName())
     }

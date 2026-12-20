@@ -12,7 +12,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
@@ -48,12 +47,11 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 private const val ADD_AN_ACCOUNT = "Add an account"
-private const val SETTINGS = "Settings"
 private const val USE_ANOTHER_SERVER = "Use another server"
 private const val SIGN_OUT = "Sign out"
 private const val SIGN_OUT_FAILED = "Couldn’t sign out. Try again."
 
-// The account menu the rail's Account row opens: the address, Settings, Use another server and Sign out, each
+// The account menu the side menu's Account row opens: the address, then Use another server and Sign out, each
 // reached with the remote. The TV is signed in to a jellyscale on this computer through Session's real sign-in, so
 // what the server hears, and what this TV still holds, are both seen.
 @RunWith(RobolectricTestRunner::class)
@@ -81,15 +79,15 @@ class AccountMenuTest {
         assertTrue(compose.onAllNodes(hasText("R")).fetchSemanticsNodes().isEmpty())
     }
 
-    // The menu names the account by its address, then Settings (focused, as one sign-in hides Switch account), then
-    // Use another server and Sign out.
+    // The menu names the account by its address, then Use another server (focused, as one sign-in hides Switch
+    // account) and Sign out. Settings isn't in it: the side menu has its own row for Settings.
     @Test
-    fun theAccountRowOpensTheMenuWithTheAccountThenSettingsThenUseAnotherServerAndSignOut() {
+    fun theAccountRowOpensTheMenuWithTheAccountThenUseAnotherServerAndSignOut() {
         openMenu()
 
-        assertEquals(SETTINGS, compose.focusedName())
+        assertEquals(USE_ANOTHER_SERVER, compose.focusedName())
         compose.onNode(hasContentDescription("This account, ${app.shownAddress}")).assertIsDisplayed()
-        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_UP)
         assertEquals(USE_ANOTHER_SERVER, compose.focusedName())
         compose.press(KEYCODE_DPAD_DOWN)
         assertEquals(SIGN_OUT, compose.focusedName())
@@ -109,7 +107,6 @@ class AccountMenuTest {
         assertEquals("Shows", compose.focusedName())
         repeat(4) { compose.press(KEYCODE_DPAD_UP) }
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
         assertEquals("Cancel", compose.focusedName())
         compose.press(KEYCODE_BACK)
@@ -131,7 +128,6 @@ class AccountMenuTest {
         assertEquals("Home", compose.focusedName())
         repeat(2) { compose.press(KEYCODE_DPAD_UP) }
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
         assertEquals("Cancel", compose.focusedName())
         compose.press(KEYCODE_BACK)
@@ -156,8 +152,8 @@ class AccountMenuTest {
         assertFalse(compose.activity.isFinishing)
     }
 
-    // The menu is drawn and Settings takes focus before a quick Back arrives, and that Back closes the menu onto the
-    // Account row. Old code opened Settings here, which never draws "This account".
+    // The menu is drawn and its first row takes focus before a quick Back arrives, and that Back closes the menu onto
+    // the Account row.
     @Test
     fun quickBackWhileTheMenuOpensLeavesFocusOnTheAccountRow() {
         toTheAccountRow()
@@ -165,12 +161,12 @@ class AccountMenuTest {
         compose.mainClock.autoAdvance = false
         dispatch(KEYCODE_DPAD_CENTER)
         var frames = 0
-        while (frames < 30 && compose.focusedNameOrNull() != SETTINGS) {
+        while (frames < 30 && compose.focusedNameOrNull() != USE_ANOTHER_SERVER) {
             compose.mainClock.advanceTimeByFrame()
             frames++
         }
         assertTrue("the menu was not drawn", compose.hasWordsOf("This account"))
-        assertEquals(SETTINGS, compose.focusedName())
+        assertEquals(USE_ANOTHER_SERVER, compose.focusedName())
 
         dispatch(KEYCODE_BACK)
 
@@ -192,20 +188,6 @@ class AccountMenuTest {
         assertEquals("Account", compose.focusedName())
         assertFalse(compose.hasWords(USE_ANOTHER_SERVER))
         assertFalse(compose.activity.isFinishing)
-    }
-
-    // Settings opens from the account menu as from the side menu: Back from its groups opens the side menu on the
-    // Settings row, with the account menu closed.
-    @Test
-    fun settingsOpensFromTheMenuAndBackReturnsToTheSettingsRow() {
-        openMenu()
-
-        compose.press(KEYCODE_DPAD_CENTER)
-
-        compose.onNode(hasText(SETTINGS) and isHeading()).assertIsDisplayed()
-        compose.press(KEYCODE_BACK)
-        assertEquals(SETTINGS, compose.focusedName())
-        assertFalse(compose.hasWords(USE_ANOTHER_SERVER))
     }
 
     // Sign out asks first, Cancel focused; Back cancels and returns to the menu's Sign out, with nothing forgotten.
@@ -486,12 +468,11 @@ class AccountMenuTest {
     private fun openMenu() {
         toTheAccountRow()
         compose.press(KEYCODE_DPAD_CENTER)
-        assertEquals(SETTINGS, compose.focusedName())
+        assertEquals(USE_ANOTHER_SERVER, compose.focusedName())
     }
 
     private fun openSignOutQuestion() {
         openMenu()
-        compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
         assertEquals("Cancel", compose.focusedName())
@@ -499,7 +480,6 @@ class AccountMenuTest {
 
     private fun openUseAnotherServerQuestion() {
         openMenu()
-        compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
         assertEquals("Cancel", compose.focusedName())
     }

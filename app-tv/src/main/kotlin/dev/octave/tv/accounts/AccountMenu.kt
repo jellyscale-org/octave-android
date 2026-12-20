@@ -72,11 +72,9 @@ private const val ROW_MIN = 72
 private const val ROW_PADDING_X = 24
 private const val ROW_PADDING_Y = 12
 private const val ROW_GAP = 24
-private const val GROUP_GAP = 48
 private const val HEADER_GAP = 32
 private const val DETAIL_GAP = 16
 private const val DISC_GAP = 20
-private const val CHEVRON = 32
 private const val ALERT = 28
 private const val HEADER_DISC = 64
 private const val HEADER_ICON = 40
@@ -91,7 +89,6 @@ private val DIM = Color.Black.copy(alpha = 0.30f)
 private val STEP_HEADING = OctaveType.label.copy(fontSize = 16.sp)
 private val ACCOUNT_NAME = OctaveType.label.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
 
-internal const val KEY_SETTINGS = "settings"
 private const val KEY_USE_ANOTHER_SERVER = "use-another-server"
 private const val KEY_SIGN_OUT = "sign-out"
 private const val KEY_CANCEL = "cancel"
@@ -101,12 +98,10 @@ private const val KEY_ACTION = "action"
 internal enum class AccountMenuStep { Main, UseAnotherServer, SignOut }
 
 // Where focus is in the account menu, and what each row does. `holdPresses` makes presses wait for the next step's
-// focus. `onSettings` opens Settings over the screen, with the menu closed; `onClose` returns focus to the account
-// button, with the menu closed.
+// focus. `onClose` returns focus to the Account row, with the menu closed.
 internal class AccountMenuState(
     private val choices: AccountChoices,
     private val holdPresses: () -> Unit,
-    private val onSettings: () -> Unit,
     private val onClose: () -> Unit,
 ) {
     var step by mutableStateOf(AccountMenuStep.Main)
@@ -117,7 +112,7 @@ internal class AccountMenuState(
         private set
 
     // The menu's row that opened the step showing, which focus returns to.
-    private var fromRow = KEY_SETTINGS
+    private var fromRow = KEY_USE_ANOTHER_SERVER
 
     private val requesters = mutableMapOf<String, FocusRequester>()
 
@@ -135,8 +130,6 @@ internal class AccountMenuState(
     fun focusHere() {
         requester(focusedKey()).requestFocus()
     }
-
-    fun openSettings() = onSettings()
 
     fun showUseAnotherServer() {
         choices.account.clearEndFailure()
@@ -189,9 +182,9 @@ internal class AccountMenuState(
     }
 }
 
-// The account menu beside the side menu: the account, Settings, then Use another server and Sign out, set apart. A
-// question replaces the menu's content in place, Cancel first and focused. It is centered on the Account row, as far as
-// the safe area allows. Focus stays inside it until it closes.
+// The account menu beside the side menu: the account, then Use another server and Sign out; Settings has its own row in
+// the side menu. A question replaces the menu's content in place, Cancel first and focused. It is centered on the
+// Account row, as far as the safe area allows. Focus stays inside it until it closes.
 @Composable
 internal fun AccountMenuLayer(state: AccountMenuState, choices: AccountChoices) {
     val openGate = rememberOpenGate()
@@ -243,30 +236,21 @@ private fun MainStep(state: AccountMenuState, address: String, signedInOnMillis:
     }
     Spacer(Modifier.height(HEADER_GAP.tvDp))
     MenuRow(
-        name = stringResource(SharedR.string.heading_settings),
-        opens = true,
-        requester = state.requester(KEY_SETTINGS),
-        onClick = state::openSettings,
-    )
-    Spacer(Modifier.height(GROUP_GAP.tvDp))
-    MenuRow(
         name = stringResource(SharedR.string.action_change_server),
-        opens = false,
         requester = state.requester(KEY_USE_ANOTHER_SERVER),
         onClick = state::showUseAnotherServer,
     )
     Spacer(Modifier.height(ROW_GAP.tvDp))
     MenuRow(
         name = stringResource(SharedR.string.action_sign_out),
-        opens = false,
         requester = state.requester(KEY_SIGN_OUT),
         onClick = state::showSignOut,
     )
 }
 
-// One row: its name, and the caret where it opens a step. Focus is the ring alone, as on any menu's row.
+// One row: its name. Focus is the ring alone, as on any menu's row.
 @Composable
-private fun MenuRow(name: String, opens: Boolean, requester: FocusRequester, onClick: () -> Unit) {
+private fun MenuRow(name: String, requester: FocusRequester, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     Row(
         Modifier
@@ -285,9 +269,6 @@ private fun MenuRow(name: String, opens: Boolean, requester: FocusRequester, onC
         verticalAlignment = Alignment.CenterVertically,
     ) {
         OctaveText(name, OctaveType.body, Modifier.weight(1f), OctaveColors.textPrimary)
-        if (opens) {
-            Icon(SharedR.drawable.ic_next, CHEVRON.tvDp, OctaveColors.textSecondary)
-        }
     }
 }
 
