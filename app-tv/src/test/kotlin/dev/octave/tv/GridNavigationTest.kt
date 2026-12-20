@@ -353,21 +353,18 @@ class GridNavigationTest {
         compose.press(KEYCODE_BACK)
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.press(KEYCODE_DPAD_RIGHT)
         compose.assertFocused("Atlas of Small Things")
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_BACK)
 
         compose.press(KEYCODE_DPAD_UP)
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.press(KEYCODE_DPAD_RIGHT)
         compose.assertFocused(ROW_THREE_SECOND)
         compose.assertFocusedCaption()
 
         compose.press(KEYCODE_BACK)
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.press(KEYCODE_DPAD_RIGHT)
         compose.assertFocused("Crumb")
     }
 
@@ -378,13 +375,11 @@ class GridNavigationTest {
         compose.press(KEYCODE_BACK)
         compose.press(KEYCODE_DPAD_UP)
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.press(KEYCODE_DPAD_RIGHT)
         compose.assertFocused("Play")
 
         compose.press(KEYCODE_DPAD_LEFT)
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.press(KEYCODE_DPAD_RIGHT)
 
         compose.assertFocused(ROW_TWO_START)
     }
@@ -396,7 +391,6 @@ class GridNavigationTest {
         compose.press(KEYCODE_BACK)
 
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.press(KEYCODE_DPAD_RIGHT)
 
         compose.assertFocused("The Cartographer’s Daughter")
     }

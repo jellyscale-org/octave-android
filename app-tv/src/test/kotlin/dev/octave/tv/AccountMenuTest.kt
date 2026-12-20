@@ -53,7 +53,7 @@ private const val USE_ANOTHER_SERVER = "Use another server"
 private const val SIGN_OUT = "Sign out"
 private const val SIGN_OUT_FAILED = "Couldn’t sign out. Try again."
 
-// The account menu the rail's account button opens: the address, Settings, Use another server and Sign out, each
+// The account menu the rail's Account row opens: the address, Settings, Use another server and Sign out, each
 // reached with the remote. The TV is signed in to a jellyscale on this computer through Session's real sign-in, so
 // what the server hears, and what this TV still holds, are both seen.
 @RunWith(RobolectricTestRunner::class)
@@ -73,10 +73,18 @@ class AccountMenuTest {
     @After
     fun stop() = app.server.close()
 
+    // The server names no person, so the Account row reads "Account" beside the account icon, never an invented
+    // initial.
+    @Test
+    fun theAccountRowNamesNoInventedPerson() {
+        compose.onNode(hasContentDescription("Account")).assertExists()
+        assertTrue(compose.onAllNodes(hasText("R")).fetchSemanticsNodes().isEmpty())
+    }
+
     // The menu names the account by its address, then Settings (focused, as one sign-in hides Switch account), then
     // Use another server and Sign out.
     @Test
-    fun theAccountButtonOpensTheMenuWithTheAccountThenSettingsThenUseAnotherServerAndSignOut() {
+    fun theAccountRowOpensTheMenuWithTheAccountThenSettingsThenUseAnotherServerAndSignOut() {
         openMenu()
 
         assertEquals(SETTINGS, compose.focusedName())
@@ -92,14 +100,14 @@ class AccountMenuTest {
     }
 
     // The menu changing under focus, a question opening and closing, never gives the screen behind it focus: Right
-    // from the account button returns to the card the viewer left.
+    // from the Account row returns to the card the viewer left.
     @Test
     fun aQuestionOpenedAndClosedKeepsTheGridsPlace() {
         compose.openShows()
         compose.waitForFocus("The Harbour")
         compose.press(KEYCODE_BACK)
         assertEquals("Shows", compose.focusedName())
-        compose.press(KEYCODE_DPAD_DOWN)
+        repeat(4) { compose.press(KEYCODE_DPAD_UP) }
         compose.press(KEYCODE_DPAD_CENTER)
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
@@ -114,14 +122,14 @@ class AccountMenuTest {
         compose.waitForFocus("The Harbour")
     }
 
-    // The same on Home: Right from the account button returns to the card the viewer left, never the lead's Play.
+    // The same on Home: Right from the Account row returns to the card the viewer left, never the lead's Play.
     @Test
     fun aQuestionOpenedAndClosedKeepsHomesPlace() {
         compose.press(KEYCODE_DPAD_DOWN)
         compose.waitForFocus("The Harbour")
         compose.press(KEYCODE_BACK)
         assertEquals("Home", compose.focusedName())
-        repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
+        repeat(2) { compose.press(KEYCODE_DPAD_UP) }
         compose.press(KEYCODE_DPAD_CENTER)
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
@@ -136,9 +144,9 @@ class AccountMenuTest {
         compose.waitForFocus("The Harbour")
     }
 
-    // Back closes the menu with focus on the account button, and the screen stays.
+    // Back closes the menu with focus on the Account row, and the screen stays.
     @Test
-    fun backClosesTheMenuOntoTheAccountButton() {
+    fun backClosesTheMenuOntoTheAccountRow() {
         openMenu()
 
         compose.press(KEYCODE_BACK)
@@ -149,10 +157,10 @@ class AccountMenuTest {
     }
 
     // The menu is drawn and Settings takes focus before a quick Back arrives, and that Back closes the menu onto the
-    // account button. Old code opened Settings here, which never draws "This account".
+    // Account row. Old code opened Settings here, which never draws "This account".
     @Test
-    fun quickBackWhileTheMenuOpensLeavesFocusOnTheAccountButton() {
-        toTheAccountButton()
+    fun quickBackWhileTheMenuOpensLeavesFocusOnTheAccountRow() {
+        toTheAccountRow()
         compose.waitForIdle()
         compose.mainClock.autoAdvance = false
         dispatch(KEYCODE_DPAD_CENTER)
@@ -174,9 +182,9 @@ class AccountMenuTest {
     }
 
     // Back twice with nothing drawn between them: the second Back waits for the menu to close, and stops on the
-    // account button rather than opening Home or leaving Octave.
+    // Account row rather than opening Home or leaving Octave.
     @Test
-    fun quickBackWhileTheMenuClosesLeavesFocusOnTheAccountButton() {
+    fun quickBackWhileTheMenuClosesLeavesFocusOnTheAccountRow() {
         openMenu()
 
         compose.pressTogether(KEYCODE_BACK, KEYCODE_BACK)
@@ -186,16 +194,17 @@ class AccountMenuTest {
         assertFalse(compose.activity.isFinishing)
     }
 
-    // Settings opens from the menu; Back from its groups closes it onto the account button, with the menu closed.
+    // Settings opens from the account menu as from the side menu: Back from its groups opens the side menu on the
+    // Settings row, with the account menu closed.
     @Test
-    fun settingsOpensFromTheMenuAndBackReturnsToTheAccountButton() {
+    fun settingsOpensFromTheMenuAndBackReturnsToTheSettingsRow() {
         openMenu()
 
         compose.press(KEYCODE_DPAD_CENTER)
 
         compose.onNode(hasText(SETTINGS) and isHeading()).assertIsDisplayed()
         compose.press(KEYCODE_BACK)
-        assertEquals("Account", compose.focusedName())
+        assertEquals(SETTINGS, compose.focusedName())
         assertFalse(compose.hasWords(USE_ANOTHER_SERVER))
     }
 
@@ -467,15 +476,15 @@ class AccountMenuTest {
     private fun AndroidComposeTestRule<*, MainActivity>.hasWordsOf(words: String): Boolean =
         onAllNodes(hasContentDescription(words, substring = true)).fetchSemanticsNodes().isNotEmpty()
 
-    // From Home's lead: Left to the rail, down past Films and Shows to the account button, Select.
-    private fun toTheAccountButton() {
+    // From Home's lead: Left to the menu's Home row, then up past Search to the Account row at the top.
+    private fun toTheAccountRow() {
         compose.press(KEYCODE_DPAD_LEFT)
-        repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
+        repeat(2) { compose.press(KEYCODE_DPAD_UP) }
         assertEquals("Account", compose.focusedName())
     }
 
     private fun openMenu() {
-        toTheAccountButton()
+        toTheAccountRow()
         compose.press(KEYCODE_DPAD_CENTER)
         assertEquals(SETTINGS, compose.focusedName())
     }

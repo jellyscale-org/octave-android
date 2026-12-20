@@ -244,16 +244,16 @@ class HomeContinueAnswersTest {
         compose.waitForFocus(COAST_RESUME)
         compose.press(KEYCODE_DPAD_LEFT)
         repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
-        compose.assertFocused("Account")
+        compose.assertFocused("Settings")
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull().let { it != null && it != "Account" } }
+        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull().let { it != null && it != "Settings" } }
         val inSettings = compose.focusedNameOrNull()!!
 
         answers.countDown()
         compose.waitUntil(TIMEOUT) { served }
 
         assertFalse(focusLeaves(inSettings))
-        compose.press(KEYCODE_BACK)
+        repeat(2) { compose.press(KEYCODE_BACK) }
         compose.waitUntil(TIMEOUT) { shows(COAST_PLAY) }
     }
 
@@ -277,16 +277,16 @@ class HomeContinueAnswersTest {
         val answers = waitForTryAgain()
         compose.press(KEYCODE_DPAD_LEFT)
         repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
-        compose.assertFocused("Account")
+        compose.assertFocused("Settings")
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull().let { it != null && it != "Account" } }
+        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull().let { it != null && it != "Settings" } }
         val inSettings = compose.focusedNameOrNull()!!
 
         answers.countDown()
         compose.waitUntil(TIMEOUT) { jellyscale.continueWatchingAsks.size == 2 && served }
 
         assertFalse(focusLeaves(inSettings))
-        compose.press(KEYCODE_BACK)
+        repeat(2) { compose.press(KEYCODE_BACK) }
         compose.waitUntil(TIMEOUT) { hasHeading() }
     }
 

@@ -1,6 +1,5 @@
 package dev.octave.tv
 
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -31,14 +30,5 @@ class SignInHeldTest {
         assertTrue(compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isEmpty())
         assertTrue(compose.onAllNodes(hasText("Approve this TV again")).fetchSemanticsNodes().isEmpty())
         assertEquals(0, ApplicationProvider.getApplicationContext<HeldSignInApp>().signIn.starts.get())
-    }
-
-    // The server names no account, so the account button shows the account icon, never an invented initial.
-    @Test
-    fun theAccountButtonNamesNoInventedPerson() {
-        compose.openAsTheAccount()
-
-        compose.onNode(hasContentDescription("Account")).assertExists()
-        assertTrue(compose.onAllNodes(hasText("R")).fetchSemanticsNodes().isEmpty())
     }
 }

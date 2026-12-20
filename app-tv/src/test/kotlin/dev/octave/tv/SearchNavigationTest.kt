@@ -9,8 +9,8 @@ import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+import android.view.KeyEvent.KEYCODE_DPAD_UP
 import android.view.KeyEvent.KEYCODE_ENTER
-import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import dev.octave.tv.sample.SampleGridData
@@ -47,7 +47,7 @@ class SearchNavigationTest {
     fun open() = compose.openWithRemote(compose.activityRule.scenario)
 
     // Every key is reached with the D-pad, the wide keys on the last row, and Left from the first column reaches the
-    // rail. With no speech recognizer on the TV there is no Voice.
+    // menu's Search row. With no speech recognizer on the TV there is no Voice.
     @Test
     fun everyKeyIsReachedWithTheRemote() {
         compose.openSearch(SearchingLibrary())
@@ -64,12 +64,12 @@ class SearchNavigationTest {
 
         compose.press(KEYCODE_DPAD_LEFT)
         compose.press(KEYCODE_DPAD_LEFT)
-        compose.assertFocused("Home")
+        compose.assertFocused("Search")
     }
 
     // Right from the last column enters the results; Left from their first column returns to that row's end. Back
-    // goes from the results to the key last used, from the keys to the rail, and from the rail to Home, which takes
-    // the rail's focus as Home is drawn.
+    // goes from the results to the key last used, from the keys to the menu's Search row, and from there to Home,
+    // whose row keeps focus as Home is drawn.
     @Test
     fun backStepsFromResultsToKeysToTheRailToHome() {
         compose.openSearch(SearchingLibrary { _, _ -> found(*films.toTypedArray()) })
@@ -88,8 +88,8 @@ class SearchNavigationTest {
         compose.press(KEYCODE_BACK)
         compose.assertFocused("l")
         compose.press(KEYCODE_BACK)
-        compose.assertFocused("Home")
-        compose.card("Home").assertIsNotSelected()
+        compose.assertFocused("Search")
+        compose.card("Search").assertIsSelected()
         compose.press(KEYCODE_BACK)
         compose.waitForFocus("Home")
         compose.onNode(control("a")).assertDoesNotExist()
@@ -183,22 +183,23 @@ class SearchNavigationTest {
         assertFalse(compose.hasWords(films[3].title))
     }
 
-    // Search opened again, over itself or over Settings, takes focus and the remote at once.
+    // Search chosen again, over itself or over Settings, takes focus and the remote at once.
     @Test
     fun searchOpenedAgainTakesTheRemote() {
-        val routes = compose.openSearch(SearchingLibrary())
-        compose.runOnUiThread { routes.openSearch() }
-        compose.waitForIdle()
+        compose.openSearch(SearchingLibrary())
+        compose.press(KEYCODE_DPAD_LEFT)
+        compose.press(KEYCODE_DPAD_CENTER)
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.assertFocused("b")
 
         compose.press(KEYCODE_DPAD_LEFT)
         compose.press(KEYCODE_DPAD_LEFT)
-        repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
+        repeat(4) { compose.press(KEYCODE_DPAD_DOWN) }
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitUntil(TIMEOUT) { compose.hasWords("Settings") }
-        compose.runOnUiThread { routes.openSearch() }
-        compose.waitForIdle()
+        compose.press(KEYCODE_DPAD_LEFT)
+        repeat(4) { compose.press(KEYCODE_DPAD_UP) }
+        compose.press(KEYCODE_DPAD_CENTER)
         compose.assertFocused("a")
         compose.press(KEYCODE_DPAD_DOWN)
         compose.assertFocused("g")
@@ -220,13 +221,13 @@ class SearchNavigationTest {
         compose.assertFocused(films.first().title)
     }
 
-    // Right from the rail returns to what had focus in Search.
+    // Right from the menu returns to what had focus in Search.
     @Test
-    fun rightFromTheRailReturnsToSearch() {
+    fun rightFromTheMenuReturnsToSearch() {
         compose.openSearch(SearchingLibrary())
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_BACK)
-        compose.assertFocused("Home")
+        compose.assertFocused("Search")
 
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.assertFocused("b")

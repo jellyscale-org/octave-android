@@ -31,6 +31,9 @@ import dev.octave.design.R as SharedR
 private const val SCREEN_WIDTH = 1920f
 private const val SCREEN_HEIGHT = 1080f
 
+// The screen's safe edge: the rows start there, right of the menu, whose Settings button stands at the foot.
+private const val SAFE_EDGE = 120f
+
 // The row under the lead shows its captions only in full view: where captions of two title lines and the year end
 // inside the safe area. Otherwise it shows its pictures alone, and nothing is drawn past the safe area's foot.
 @RunWith(RobolectricTestRunner::class)
@@ -83,10 +86,10 @@ private fun AndroidComposeTestRule<*, *>.assertRowUnderTheLead(captioned: Boolea
     val drawn = screen()
     drawn.assertNoWords(Rect(0f, SAFE_FOOT.toFloat(), SCREEN_WIDTH, SCREEN_HEIGHT))
     if (captioned) {
-        drawn.assertWords(Rect(0f, foot + 1f, SCREEN_WIDTH, SAFE_FOOT.toFloat()))
+        drawn.assertWords(Rect(SAFE_EDGE, foot + 1f, SCREEN_WIDTH, SAFE_FOOT.toFloat()))
         return
     }
-    drawn.assertNoWords(Rect(0f, foot + 1f, SCREEN_WIDTH, SCREEN_HEIGHT))
+    drawn.assertNoWords(Rect(SAFE_EDGE, foot + 1f, SCREEN_WIDTH, SCREEN_HEIGHT))
 }
 
 private const val LONG_TITLE =

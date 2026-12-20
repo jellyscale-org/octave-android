@@ -43,6 +43,7 @@ private const val SAMPLE_LEAD = "The Long Quiet"
 // 120 and 220 canvas pixels.
 private const val SAFE_EDGE = 120f
 private const val HEADING_WIDTH = 220f
+private const val MENU_PUSH = 248f
 
 // The words' column on Home's lead, where its title is drawn: inside the safe area's edge, from above its top.
 private val LEAD_WORDS = Rect(96f, 100f, 860f, 1000f)
@@ -177,13 +178,14 @@ class HomeLoadingTest {
         assertStandsWhereItWas(stood, compose.card(FIRST_POSTER).fetchSemanticsNode().boundsInRoot, "the first poster")
     }
 
-    // The first row's heading stands where the row's own will, clear of the rail, as wide as the boards draw it.
+    // The first row's heading stands where the row's own will, at the safe area, as wide as the boards draw it. While
+    // Home loads the menu stays open on Home's row, so the screen stands pushed aside by the open menu.
     @Test
     fun theHeadingsBlockStandsAtTheSafeArea() {
         compose.mainClock.advanceTimeBy(PATIENCE_MS + 200)
         val stood = compose.block(LOADING_HEADING_TAG)
 
-        assertEquals("its left", SAFE_EDGE, stood.left, 0.5f)
+        assertEquals("its left", SAFE_EDGE + MENU_PUSH, stood.left, 0.5f)
         assertEquals("its width", HEADING_WIDTH, stood.width, 0.5f)
     }
 

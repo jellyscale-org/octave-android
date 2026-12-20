@@ -166,7 +166,8 @@ class SoundSettingsTest {
         chooseThemMyself()
         repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
         compose.press(KEYCODE_DPAD_CENTER)
-        repeat(2) { compose.press(KEYCODE_BACK) }
+        // To the sections, to the menu on Settings, then Home.
+        repeat(3) { compose.press(KEYCODE_BACK) }
         compose.press(KEYCODE_DPAD_RIGHT)
         playTheFilm()
 

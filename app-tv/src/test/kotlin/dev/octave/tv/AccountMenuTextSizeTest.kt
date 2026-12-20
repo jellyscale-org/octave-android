@@ -46,7 +46,7 @@ class AccountMenuTextSizeTest(private val textScale: Float) {
     @Test
     fun theMenuAndSignOutsQuestionAreReachedWhole() {
         compose.press(android.view.KeyEvent.KEYCODE_DPAD_LEFT)
-        repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
+        repeat(2) { compose.press(KEYCODE_DPAD_UP) }
         compose.press(KEYCODE_DPAD_CENTER)
 
         assertFocusedWhole(SETTINGS)

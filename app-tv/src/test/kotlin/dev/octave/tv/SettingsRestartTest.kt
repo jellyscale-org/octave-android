@@ -167,10 +167,9 @@ class SharedScreenTest {
     @Test
     fun aSignedOutChoiceShowsAskEachTime() {
         val first = goStraightThenUseAnotherAccount()
-        compose.press(KEYCODE_BACK)
+        repeat(2) { compose.press(KEYCODE_BACK) }
         first.signOut()
-        openSettingsFromTheAccountButton()
-        repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
+        openSettingsAfresh()
         assertEquals("Shared screen, $ASK", compose.focusedName())
 
         compose.press(KEYCODE_DPAD_RIGHT)
@@ -179,13 +178,15 @@ class SharedScreenTest {
         compose.onAllNodes(hasContentDescription("Go straight to ${app.shownAddress}", substring = true)).assertCountEquals(0)
     }
 
-    // From the rail beside Settings, the account button opens its menu in Settings' place, and its Settings opens the
-    // page afresh.
+    // From the menu beside Settings, the Account row opens the account menu in Settings' place, and its Settings opens
+    // the page afresh.
     @Test
     fun theAccountMenuTakesSettingsPlaceFromTheRail() {
         compose.openAsTheAccount()
         openSharedScreen()
         compose.press(KEYCODE_DPAD_LEFT)
+        repeat(5) { compose.press(KEYCODE_DPAD_UP) }
+        assertEquals("Account", compose.focusedName())
         compose.press(KEYCODE_DPAD_CENTER)
 
         assertEquals("Settings", compose.focusedName())
@@ -211,20 +212,20 @@ class SharedScreenTest {
         compose.onNode(hasText("v1")).assertIsDisplayed()
     }
 
-    // From Home: the account menu, Settings, then Down past Sound to Shared screen.
+    // From Home: the menu's Settings row, then Down past Sound to Shared screen.
     private fun openSharedScreen() {
         compose.press(KEYCODE_DPAD_LEFT)
-        repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
-        openSettingsFromTheAccountButton()
-        repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
+        openSettingsAfresh()
         assertEquals("Shared screen, $ASK", compose.focusedName())
     }
 
-    private fun openSettingsFromTheAccountButton() {
-        compose.press(KEYCODE_DPAD_CENTER)
+    // From the menu's Home row, Settings opened afresh on its first section, then Down past Sound to Shared screen.
+    private fun openSettingsAfresh() {
+        repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
         assertEquals("Settings", compose.focusedName())
         compose.press(KEYCODE_DPAD_CENTER)
         assertEquals("Playback, Skip by 10 seconds", compose.focusedName())
+        repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
     }
 
     // The TV set to go straight to the first account, then a second signed in, in use, with Settings open again on
@@ -237,8 +238,8 @@ class SharedScreenTest {
         compose.press(KEYCODE_DPAD_CENTER)
         val first = checkNotNull(app.signIns.active.value)
         compose.waitUntil(TIMEOUT) { fingerprintOf(first) in kept() }
-        repeat(2) { compose.press(KEYCODE_BACK) }
-        assertEquals("Account", compose.focusedName())
+        repeat(3) { compose.press(KEYCODE_BACK) }
+        assertEquals("Home", compose.focusedName())
 
         // A sign-in a moment later, so the two are told apart.
         SystemClock.sleep(1)
@@ -246,8 +247,7 @@ class SharedScreenTest {
         val second = checkNotNull(app.signIns.active.value)
         assertNotEquals(fingerprintOf(first), fingerprintOf(second))
         compose.waitForIdle()
-        openSettingsFromTheAccountButton()
-        repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
+        openSettingsAfresh()
         assertEquals("Shared screen, $ANOTHER", compose.focusedName())
         return first
     }
@@ -315,7 +315,6 @@ class KeptSortTest {
         again.press(KEYCODE_DPAD_LEFT)
         again.press(KEYCODE_DPAD_DOWN)
         again.press(KEYCODE_DPAD_CENTER)
-        again.press(KEYCODE_DPAD_RIGHT)
         again.press(KEYCODE_DPAD_UP)
         compose.assertFocused("Sort: Newest added")
         again.press(KEYCODE_DPAD_DOWN)
@@ -325,7 +324,6 @@ class KeptSortTest {
         again.press(KEYCODE_DPAD_LEFT)
         again.press(KEYCODE_DPAD_DOWN)
         again.press(KEYCODE_DPAD_CENTER)
-        again.press(KEYCODE_DPAD_RIGHT)
         again.press(KEYCODE_DPAD_UP)
         compose.assertFocused("Sort: Title, A to Z")
     }

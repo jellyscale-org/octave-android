@@ -5,8 +5,10 @@ import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -31,8 +33,9 @@ class SettingsCloseFocusTest {
     @Before
     fun open() = compose.openWithRemote(compose.activityRule.scenario)
 
+    // Settings opened beside a grid and closed by choosing the grid again on the menu returns to the card left.
     @Test
-    fun rightAfterSettingsClosesReturnsToTheCardLeft() {
+    fun choosingTheGridUnderSettingsReturnsToTheCardLeft() {
         compose.openShows()
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_LEFT)
@@ -42,33 +45,34 @@ class SettingsCloseFocusTest {
         compose.press(KEYCODE_DPAD_CENTER)
 
         compose.press(KEYCODE_BACK)
-        assertEquals("Account", compose.focusedName())
-        compose.press(KEYCODE_DPAD_RIGHT)
+        assertEquals("Settings", compose.focusedName())
+        compose.press(KEYCODE_DPAD_UP)
+        compose.press(KEYCODE_DPAD_CENTER)
 
-        compose.assertFocused(CARD_LEFT)
+        compose.waitForFocus(CARD_LEFT)
         compose.press(KEYCODE_BACK)
         assertEquals("Shows", compose.focusedName())
     }
 
-    // Settings opened from the rail beside a title's page gives way to the page as it closes: focus on the account
-    // button, the page as it was, and Right back to where the viewer left it.
+    // Settings chosen on the menu beside a title's page takes the page's place, as any screen chosen there does;
+    // choosing Films again returns to the card the page was opened from.
     @Test
-    fun settingsOverATitlesPageClosesBackOntoThePage() {
+    fun settingsBesideATitlesPageTakesThePagesPlace() {
         compose.openFilms()
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitForPagePlay()
-        val left = compose.focusedName()
         compose.press(KEYCODE_DPAD_LEFT)
-        repeat(4) { compose.press(KEYCODE_DPAD_DOWN) }
-        assertEquals("Account", compose.focusedName())
+        repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
+        assertEquals("Settings", compose.focusedName())
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.onNode(hasText("Settings")).assertIsDisplayed()
+        compose.onNode(hasText("Settings") and isHeading()).assertIsDisplayed()
+        compose.onNode(hasText(PAGE_TITLE)).assertDoesNotExist()
 
-        compose.press(KEYCODE_BACK)
-        assertEquals("Account", compose.focusedName())
-        compose.onNode(hasText(PAGE_TITLE)).assertIsDisplayed()
-        compose.press(KEYCODE_DPAD_RIGHT)
-        assertEquals(left, compose.focusedName())
+        compose.press(KEYCODE_DPAD_LEFT)
+        repeat(2) { compose.press(KEYCODE_DPAD_UP) }
+        compose.press(KEYCODE_DPAD_CENTER)
+
+        compose.waitForFocus(PAGE_TITLE)
     }
 
     // Over a grid, the sections lie where the grid's closed sort menu would hang below its pill: a tap on a section

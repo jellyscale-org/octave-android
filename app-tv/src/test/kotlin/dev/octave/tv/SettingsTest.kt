@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -151,10 +152,10 @@ class SettingsTest {
         assertEquals("30 seconds", compose.focusedName())
     }
 
-    // Left from the choices returns to the sections; Left from the sections goes to the rail's account button, and
+    // Left from the choices returns to the sections; Left from the sections goes to the menu's Settings row, and
     // Right comes back to the section open.
     @Test
-    fun leftGoesBackToTheSectionsThenToTheRail() {
+    fun leftGoesBackToTheSectionsThenToTheMenu() {
         compose.openSettings()
         repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
         compose.press(KEYCODE_DPAD_RIGHT)
@@ -163,12 +164,12 @@ class SettingsTest {
         compose.press(KEYCODE_DPAD_LEFT)
         assertEquals(ABOUT, compose.focusedName())
         compose.press(KEYCODE_DPAD_LEFT)
-        assertEquals("Account", compose.focusedName())
-        compose.onNode(hasText("Settings")).assertIsDisplayed()
+        assertEquals("Settings", compose.focusedName())
+        compose.onNode(hasText("Settings") and isHeading()).assertIsDisplayed()
         compose.press(KEYCODE_DPAD_RIGHT)
         assertEquals(ABOUT, compose.focusedName())
 
-        // The account button, which opens Settings here, returns to it as it was.
+        // Select on the Settings row returns to Settings as it was.
         compose.press(KEYCODE_DPAD_LEFT)
         compose.press(KEYCODE_DPAD_CENTER)
         assertEquals(ABOUT, compose.focusedName())
@@ -199,8 +200,8 @@ class SettingsTest {
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_UP)
         compose.press(KEYCODE_DPAD_CENTER)
-        repeat(2) { compose.press(KEYCODE_BACK) }
-        compose.press(KEYCODE_DPAD_RIGHT)
+        // Back to the sections, to the menu's Settings row, then Home.
+        repeat(3) { compose.press(KEYCODE_BACK) }
 
         // Films, Nine Winters North, Play.
         compose.openNineWintersNorth()
@@ -213,10 +214,10 @@ class SettingsTest {
         compose.onNode(hasContentDescription("Back 5 seconds")).assertIsDisplayed()
     }
 
-    // Back from the choices returns to the sections; from the sections it closes the page on the account button, and
-    // Right goes into Home again.
+    // Back from the choices returns to the sections, from the sections to the menu's Settings row, and from there to
+    // Home with focus kept on Home's row; Right goes into Home again.
     @Test
-    fun backReturnsToTheSectionsThenClosesOnTheAccountButton() {
+    fun backReturnsToTheSectionsThenTheMenuThenHome() {
         compose.openSettings()
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_DOWN)
@@ -224,9 +225,12 @@ class SettingsTest {
         compose.press(KEYCODE_BACK)
         assertEquals(PLAYBACK, compose.focusedName())
         compose.press(KEYCODE_BACK)
+        assertEquals("Settings", compose.focusedName())
+        compose.onNode(hasText("Settings") and isHeading()).assertIsDisplayed()
+        compose.press(KEYCODE_BACK)
         compose.waitForIdle()
-        assertEquals("Account", compose.focusedName())
-        compose.onNode(hasText("Settings")).assertDoesNotExist()
+        assertEquals("Home", compose.focusedName())
+        compose.onNode(hasText("Settings") and isHeading()).assertDoesNotExist()
 
         compose.press(KEYCODE_DPAD_RIGHT)
         assertTrue(compose.focusedName(), compose.focusedName().startsWith("Play, "))

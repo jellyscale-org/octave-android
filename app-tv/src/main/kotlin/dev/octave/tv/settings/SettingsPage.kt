@@ -105,7 +105,7 @@ private sealed interface ServerRelease {
     data object Unknown : ServerRelease
 }
 
-// Settings: its own page on the neutral ground with the faint wordmark, beside the rail with no button current. The
+// Settings: its own page on the neutral ground with the faint wordmark, beside the menu with Settings current. The
 // sections at the left, the open one's choices at the right; directions and Select move only as SettingsState says.
 // Presses wait until a new pane is focused. `account` is the account in use, whose server About names.
 @Composable

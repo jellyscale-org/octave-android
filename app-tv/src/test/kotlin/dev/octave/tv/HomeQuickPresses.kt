@@ -37,10 +37,11 @@ private val ROWS = listOf(
 // The lead's Play and Details, above the rows.
 private const val LEAD = -1
 
-// The rail's buttons from the top; Home is current.
-private val RAIL = listOf("Home", "Films", "Shows", "Account")
+// The side menu's rows from the top, with no account to name; Home is current.
+private val RAIL = listOf("Search", "Home", "Films", "Shows", "Settings")
+private val HOME_ROW = RAIL.indexOf("Home")
 
-// Where a viewer expects focus on Home: the lead's buttons, then the rows, each keeping its own place; or the rail,
+// Where a viewer expects focus on Home: the lead's buttons, then the rows, each keeping its own place; or the menu,
 // reached by Left from the lead's Play or a row's first card, and left by Right for where focus was.
 internal class ExpectedHome {
     var row = LEAD
@@ -51,7 +52,7 @@ internal class ExpectedHome {
     val onLead get() = row == LEAD && railButton == null
     val onRail get() = railButton != null
 
-    // The focused card's title, the lead's button's name, or the rail's button's name.
+    // The focused card's title, the lead's button's name, or the menu's row's name.
     val card: String
         get() {
             railButton?.let { return RAIL[it] }
@@ -67,12 +68,12 @@ internal class ExpectedHome {
             KEYCODE_DPAD_RIGHT -> sideways(1)
             KEYCODE_DPAD_UP -> up()
             KEYCODE_DPAD_DOWN -> down()
-            // Back goes to the rail, on Home's button, the page where it was; Right returns there.
-            KEYCODE_BACK -> railButton = 0
+            // Back opens the menu, on Home's row, the page where it was; Right returns there.
+            KEYCODE_BACK -> railButton = HOME_ROW
         }
     }
 
-    // Up and Down along the rail, stopping at its ends; Right back to where focus was.
+    // Up and Down along the menu, stopping at its ends; Right back to where focus was.
     private fun pressOnRail(button: Int, key: Int) {
         when (key) {
             KEYCODE_DPAD_UP -> railButton = (button - 1).coerceAtLeast(0)
@@ -84,7 +85,7 @@ internal class ExpectedHome {
     private fun sideways(step: Int) {
         val first = if (row == LEAD) !onDetails else places[row] == 0
         if (step < 0 && first) {
-            railButton = 0
+            railButton = HOME_ROW
             return
         }
         if (row == LEAD) {

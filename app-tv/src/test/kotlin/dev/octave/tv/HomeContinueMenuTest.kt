@@ -3,6 +3,7 @@ package dev.octave.tv
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
+import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import org.junit.After
@@ -55,7 +56,8 @@ class HomeContinueMenuTest {
         compose.waitUntil(TIMEOUT) { app.jellyscale.continueWatchingAsks.size == 2 }
 
         compose.press(KEYCODE_DPAD_LEFT)
-        repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
+        repeat(2) { compose.press(KEYCODE_DPAD_UP) }
+        assertEquals("Account", compose.focusedName())
         compose.press(KEYCODE_DPAD_CENTER)
         assertEquals("Settings", compose.focusedName())
         answers.countDown()

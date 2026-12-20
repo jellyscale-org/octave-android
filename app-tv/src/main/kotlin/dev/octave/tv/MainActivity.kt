@@ -182,7 +182,6 @@ internal fun AppShell(
     account: AccountChoices? = null,
     server: String? = null,
     kept: KeptChoices = KeptChoices(),
-    routes: ShellRoutes = remember { ShellRoutes() },
 ) {
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
     // The tab chosen now, for a screen's focus to read when an answer lands late.
@@ -338,8 +337,8 @@ internal fun AppShell(
         return true
     }
 
-    // Settings, a page in place of the screen, opened from the side menu or the account menu. Each opening starts on its
-    // first section. Left from its sections goes to the menu, on Settings.
+    // Settings, a page in place of the screen, opened from the side menu or the account menu. Each opening starts on
+    // its first section. Left from its sections goes to the menu, on Settings.
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     val settings = remember(settingsOpen) {
         if (!settingsOpen) return@remember null
@@ -358,7 +357,7 @@ internal fun AppShell(
         )
     }
 
-    // The account menu beside the rail's account button: the account, Settings, Use another server and Sign out.
+    // The account menu beside the side menu's Account row: the account, Settings, Use another server and Sign out.
     var accountMenuOpen by rememberSaveable { mutableStateOf(false) }
 
     // The account menu, closing, returns focus to the account's row; `swallowBackOnReturn` keeps the Back that arrived
@@ -366,8 +365,8 @@ internal fun AppShell(
     var returnedToAccount by remember { mutableStateOf(false) }
     var swallowBackOnReturn by remember { mutableStateOf(false) }
 
-    // Back to Home keeps focus on the menu: the screen drawn next leaves it there (`railHolds`), unless Right was pressed
-    // before it was drawn (`rightWaiting`).
+    // Back to Home keeps focus on the menu: the screen drawn next leaves it there (`railHolds`), unless Right was
+    // pressed before it was drawn (`rightWaiting`).
     var railHolds by remember { mutableStateOf(false) }
     var rightWaiting by remember { mutableStateOf(false) }
     var enterWhenUncovered by remember { mutableStateOf(false) }
@@ -407,7 +406,7 @@ internal fun AppShell(
         return true
     }
 
-    // Back from the menu's choices closes it, with focus on the account button.
+    // Back from the account menu's choices closes it, with focus on the Account row.
     fun closeAccountMenu(): Boolean {
         if (!accountMenuOpen) return false
         accountMenuOpen = false
@@ -422,7 +421,7 @@ internal fun AppShell(
         AccountMenuState(account, holdPresses = gate::close, onSettings = ::openSettings, onClose = ::closeAccountMenu)
     }
 
-    // From the rail beside Settings, the menu takes Settings' place: its Settings opens the page afresh.
+    // From the side menu beside Settings, the account menu takes Settings' place: its Settings opens the page afresh.
     fun openAccountMenu() {
         if (accountMenuOpen) return
         account?.account?.clearEndFailure()
@@ -433,7 +432,7 @@ internal fun AppShell(
 
     fun accountMenuBack(): Boolean = accountMenu?.back() == true
 
-    // A Back that arrived while the menu was closing, held until focus reached the account button, stops there.
+    // A Back that arrived while the account menu was closing, held until focus reached the Account row, stops there.
     fun swallowReturnedBack(): Boolean {
         if (!swallowBackOnReturn) return false
         swallowBackOnReturn = false
@@ -510,11 +509,12 @@ internal fun AppShell(
 
     // Choosing a screen closes a page, Settings or Search over it and opens the screen; focus moves into it once it is
     // ready, if the viewer is still on its row then. A screen drawn afresh takes focus as it is drawn (`takesFocus`);
-    // one already drawn under Settings, once Settings has gone (`enterWhenUncovered`). The screen already showing is
-    // entered at once, with no reload.
+    // one already drawn under Settings, once Settings has gone, or still drawn because the screen chosen meanwhile
+    // never was (`enterWhenUncovered`). The screen already showing is entered at once, with no reload.
     fun choose(selected: Tab) {
         val drawnAlready = selected == tab && page == null && !searchOpen
         if (drawnAlready && !settingsOpen) return goRight()
+        val stillDrawn = page == null && !searchOpen && isComposed(selected)
         settingsOpen = false
         accountMenuOpen = false
         searchOpen = false
@@ -522,7 +522,7 @@ internal fun AppShell(
         railHolds = false
         if (page != null) closePage()
         tab = selected
-        enterWhenUncovered = drawnAlready
+        enterWhenUncovered = drawnAlready || stillDrawn
     }
 
     fun backToHome(): Boolean {
@@ -530,7 +530,7 @@ internal fun AppShell(
         rightWaiting = false
         railHolds = true
         tab = Tab.Home
-        // From a screen that hides the rail, Home's button takes focus once the rail is drawn again.
+        // From a screen that hides the menu, Home's row takes focus once the menu is drawn again.
         if (rail.hasFocus) rail.focus(Tab.Home)
         return true
     }
@@ -552,9 +552,8 @@ internal fun AppShell(
         searchOpen = true
         gate.close()
     }
-    SideEffect { routes.openSearch = ::openSearch }
 
-    // Back on the rail beside Search opens Home, with focus kept on Home's button.
+    // Back on the menu beside Search opens Home, with focus kept on Home's row.
     fun closeSearch(): Boolean {
         if (!searchOpen) return false
         searchOpen = false
@@ -601,7 +600,8 @@ internal fun AppShell(
     }
 
     // Settings, then a page's sheets and parts, then a grid's sheet, controls and letters take Back first; then Back
-    // goes to the rail, the page where it is. From the rail, Back closes a page, or on Films or Shows opens Home.
+    // opens the menu on the current row, the page where it is. From the menu, Back closes a page, or beside Films,
+    // Shows, Settings or Search opens Home.
     BackToRail(
         gate,
         rail,
@@ -633,7 +633,8 @@ internal fun AppShell(
         else -> tab.row
     }
     val opening = menuOpening(rail)
-    // A screen already drawn under Settings is entered once Settings has gone, if the viewer is still on its row.
+    // A screen already drawn, under Settings or chosen again, is entered once Settings has gone, if the viewer is still
+    // on its row.
     if (enterWhenUncovered && settings == null) {
         LaunchedEffect(Unit) {
             withFrameNanos {}

@@ -11,10 +11,12 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
+import androidx.compose.ui.test.performSemanticsAction
 import dev.octave.tv.library.Library
 import dev.octave.tv.library.Loaded
 import dev.octave.tv.library.SampleLibrary
@@ -29,20 +31,19 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-// The way into Search until the side menu holds its row: the app shell, drawn as Octave draws it, on `library`, with
-// Search opened through the shell's own route. The activity's content is replaced, so presses reach this shell.
+// The way into Search: the app shell, drawn as Octave draws it, on `library`, with Search chosen on the side menu.
+// The activity's content is replaced, so presses reach this shell.
 internal fun AndroidComposeTestRule<*, MainActivity>.openSearch(
     library: Library,
     server: String? = null,
     signInEnded: (() -> Unit)? = null,
-): ShellRoutes {
-    val routes = ShellRoutes()
+) {
     runOnUiThread {
         val keyGate = KeyGate()
         val content = ComposeView(activity).apply {
             setContent {
                 CompositionLocalProvider(LocalKeyGate provides keyGate) {
-                    DeviceOctaveTheme { AppShell(library, signInEnded, server = server, routes = routes) }
+                    DeviceOctaveTheme { AppShell(library, signInEnded, server = server) }
                 }
             }
         }
@@ -53,10 +54,9 @@ internal fun AndroidComposeTestRule<*, MainActivity>.openSearch(
             },
         )
     }
-    waitForIdle()
-    runOnUiThread { routes.openSearch() }
-    waitForIdle()
-    return routes
+    // Chosen as a screen reader chooses it; the remote's way there is the side menu's own test.
+    onNode(control("Search")).performSemanticsAction(SemanticsActions.OnClick)
+    waitForFocus("a")
 }
 
 // The sample's library, whose search answers as a test says and remembers what it was asked. A query a test holds
