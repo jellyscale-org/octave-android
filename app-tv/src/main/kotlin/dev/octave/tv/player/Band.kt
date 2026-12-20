@@ -106,7 +106,7 @@ internal fun BoxScope.Band(title: String, controls: PlayerControls) {
                 bottom = Tokens.sysSpaceInsetY.tvDp,
             ),
     ) {
-        TitleLines(title, statusLine(controls), Modifier.alpha(titleAlpha(controls.keyHeld)))
+        TitleLines(title, statusLine(controls), Modifier.alpha(titleAlpha(controls.bubbleShows)))
         Timeline(controls)
         BandButtons(
             controls,

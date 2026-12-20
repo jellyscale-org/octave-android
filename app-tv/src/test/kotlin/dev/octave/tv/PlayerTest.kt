@@ -324,9 +324,9 @@ class PlayerTest {
         compose.press(KEYCODE_DPAD_UP)
         assertEquals("Timeline", compose.focusedName())
         compose.assertRingAroundControl()
-        val release = compose.holdDown(KEYCODE_DPAD_RIGHT, repeats = 0, everyMillis = 0)
+        val held = compose.holdDown(KEYCODE_DPAD_RIGHT, repeats = 0, everyMillis = 0)
         compose.onNode(hasText("+0:10")).assertDoesNotExist()
-        release()
+        held.release()
         repeat(2) { compose.press(KEYCODE_DPAD_RIGHT) }
 
         assertEquals(PLACE_MS + 30_000, player.position)
@@ -342,7 +342,7 @@ class PlayerTest {
     fun holdingRightMovesTheMarkerInGrowingStepsAndSeeksOnceOnRelease() {
         playTheFilm()
 
-        val release = compose.holdDown(KEYCODE_DPAD_RIGHT, repeats = 1, everyMillis = 1_100)
+        val held = compose.holdDown(KEYCODE_DPAD_RIGHT, repeats = 1, everyMillis = 1_100)
 
         assertEquals("Timeline", compose.focusedName())
         assertEquals(PLACE_MS, player.position)
@@ -354,7 +354,7 @@ class PlayerTest {
         compose.onNode(hasText("0:45")).assertIsDisplayed()
         saveCapture(compose.screen(), "seek-hold.png")
 
-        release()
+        held.release()
 
         assertEquals(PLACE_MS + 40_000, player.position)
         assertEquals(1, player.seeks)
@@ -371,10 +371,10 @@ class PlayerTest {
         assertEquals("Timeline", compose.focusedName())
         saveCapture(compose.screen(), "paused-on-timeline.png")
 
-        val release = compose.holdDown(KEYCODE_DPAD_LEFT, repeats = 2, everyMillis = 1_100)
+        val held = compose.holdDown(KEYCODE_DPAD_LEFT, repeats = 2, everyMillis = 1_100)
         compose.onNode(hasText("−0:45")).assertIsDisplayed()
         saveCapture(compose.screen(), "seek-hold-paused.png")
-        release()
+        held.release()
 
         assertEquals(0L, player.position)
         assertEquals(1, player.seeks)
@@ -396,9 +396,9 @@ class PlayerTest {
     fun backWhileHoldingCancelsTheSeek() {
         playTheFilm()
 
-        val release = compose.holdDown(KEYCODE_DPAD_RIGHT, repeats = 2, everyMillis = 100)
+        val held = compose.holdDown(KEYCODE_DPAD_RIGHT, repeats = 2, everyMillis = 100)
         compose.press(KEYCODE_BACK)
-        release()
+        held.release()
 
         assertEquals(PLACE_MS, player.position)
         assertEquals(0, player.seeks)
