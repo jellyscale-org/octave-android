@@ -140,6 +140,29 @@ class AccountMenuTest {
         compose.waitForFocus("The Harbour")
     }
 
+    // The same on a title's page: Right from the Account row returns to the control the viewer left, never Play.
+    @Test
+    fun theMenuOpenedAndClosedKeepsATitlesPagePlace() {
+        compose.openShows()
+        compose.waitForFocus("The Harbour")
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitForFocus("Play episode")
+        compose.press(KEYCODE_DPAD_DOWN)
+        val left = compose.focusedName()
+        assertFalse(left, left.startsWith("Play"))
+        compose.press(KEYCODE_DPAD_LEFT)
+        assertEquals("Shows", compose.focusedName())
+        repeat(4) { compose.press(KEYCODE_DPAD_UP) }
+        compose.press(KEYCODE_DPAD_CENTER)
+        assertEquals(USE_ANOTHER_SERVER, compose.focusedName())
+        compose.press(KEYCODE_BACK)
+        compose.waitForFocus("Account")
+
+        compose.press(KEYCODE_DPAD_RIGHT)
+
+        compose.waitForFocus(left)
+    }
+
     // Back closes the menu with focus on the Account row, and the screen stays.
     @Test
     fun backClosesTheMenuOntoTheAccountRow() {
