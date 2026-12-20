@@ -369,6 +369,7 @@ class PlayerTest {
         playTheFilm()
         compose.press(KEYCODE_DPAD_CENTER)
         assertEquals("Timeline", compose.focusedName())
+        saveCapture(compose.screen(), "paused-on-timeline.png")
 
         val release = compose.holdDown(KEYCODE_DPAD_LEFT, repeats = 2, everyMillis = 1_100)
         compose.onNode(hasText("−0:45")).assertIsDisplayed()
