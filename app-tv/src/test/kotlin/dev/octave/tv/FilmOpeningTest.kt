@@ -206,7 +206,7 @@ class FilmOpeningTest {
         compose.mainClock.advanceTimeBy(1_000)
 
         assertFalse(player.state.playWhenReady)
-        assertEquals("Play", compose.focusedName())
+        assertEquals("Timeline", compose.focusedName())
     }
 
     // Home's Play opens its lead from the start through the O, and no bar says where it resumed.

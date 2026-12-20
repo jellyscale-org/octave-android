@@ -93,9 +93,10 @@ internal class PlayerOracle(private val title: String) {
         return false
     }
 
+    // Pausing shows the band on the timeline.
     private fun togglePlay() {
         paused = !paused
-        if (paused) showBand(1)
+        if (paused) showBand(TIMELINE)
     }
 
     private fun showBand(at: Int) {
@@ -110,7 +111,7 @@ internal class PlayerOracle(private val title: String) {
         }
         if (spot == TIMELINE) {
             if (key == KeyEvent.KEYCODE_DPAD_DOWN) spot = 1
-            if (key == KeyEvent.KEYCODE_DPAD_CENTER) paused = false
+            if (key == KeyEvent.KEYCODE_DPAD_CENTER) paused = !paused
             return
         }
         when (key) {

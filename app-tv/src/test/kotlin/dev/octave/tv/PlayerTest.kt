@@ -156,18 +156,22 @@ class PlayerTest {
         assertEquals(FILM, compose.focusedName())
     }
 
+    // Paused, the band shows on the timeline, not on Play, so Left and Right choose a new place at once.
     @Test
-    fun selectPausesAndShowsTheBandOnPlayAndSelectPlaysAgain() {
+    fun selectPausesAndShowsTheBandOnTheTimelineAndSelectPlaysAgain() {
         playTheFilm()
 
         compose.press(KEYCODE_DPAD_CENTER)
         assertFalse(player.state.playWhenReady)
-        assertEquals("Play", compose.focusedName())
-        compose.assertRingAroundControl(lift = BUTTON_LIFT)
+        assertEquals("Timeline", compose.focusedName())
+        compose.assertRingAroundControl()
 
         compose.press(KEYCODE_DPAD_CENTER)
         assertTrue(player.state.playWhenReady)
+        assertEquals("Timeline", compose.focusedName())
+        compose.press(KEYCODE_DPAD_DOWN)
         assertEquals("Pause", compose.focusedName())
+        compose.assertRingAroundControl(lift = BUTTON_LIFT)
     }
 
     @Test
@@ -312,32 +316,93 @@ class PlayerTest {
         compose.assertRingAroundControl()
     }
 
-    // On the timeline Left and Right choose a place without moving the film; Select plays from it.
+    // On the timeline a press of Left or Right skips at once, and the film plays on.
     @Test
-    fun theTimelineSeeksOnlyOnSelect() {
+    fun aPressOnTheTimelineSkipsAtOnce() {
         playTheFilm()
 
         compose.press(KEYCODE_DPAD_UP)
         assertEquals("Timeline", compose.focusedName())
         compose.assertRingAroundControl()
         repeat(3) { compose.press(KEYCODE_DPAD_RIGHT) }
-        assertEquals(PLACE_MS, player.position)
-        compose.onNode(hasText("1:15")).assertIsDisplayed()
 
-        compose.press(KEYCODE_DPAD_CENTER)
         assertEquals(PLACE_MS + 30_000, player.position)
+        assertEquals(3, player.seeks)
         assertTrue(player.state.isPlaying)
+        compose.onNode(hasText("1:15")).assertIsDisplayed()
     }
 
+    // Held, the band shows on the timeline and the picture holds its frame while the marker moves: by the skip step for
+    // the first second, then by 30 s. The bubble shows where and how far; the times stay at the playing place. Only the
+    // release seeks, once, and the film plays on.
     @Test
-    fun backDropsASeekNotYetChosen() {
+    fun holdingRightMovesTheMarkerInGrowingStepsAndSeeksOnceOnRelease() {
         playTheFilm()
 
+        val release = compose.holdDown(KEYCODE_DPAD_RIGHT, repeats = 1, everyMillis = 1_100)
+
+        assertEquals("Timeline", compose.focusedName())
+        assertEquals(PLACE_MS, player.position)
+        assertEquals(0, player.seeks)
+        assertFalse(player.state.playWhenReady)
+        compose.onNode(hasContentDescription("Pause")).assertExists()
+        compose.onNode(hasText("1:25")).assertIsDisplayed()
+        compose.onNode(hasText("+0:40")).assertIsDisplayed()
+        compose.onNode(hasText("0:45")).assertIsDisplayed()
+        saveCapture(compose.screen(), "seek-hold.png")
+
+        release()
+
+        assertEquals(PLACE_MS + 40_000, player.position)
+        assertEquals(1, player.seeks)
+        assertTrue(player.state.isPlaying)
+        compose.onNode(hasText("+0:40")).assertDoesNotExist()
+    }
+
+    // Paused, the band shows on the timeline. Held Left moves the marker back, never past 0:00; the release seeks there
+    // and the film stays paused. Select plays from there; Down reaches the buttons and Up returns.
+    @Test
+    fun pausedOnTheTimelineAHoldSeeksOnReleaseAndStaysPaused() {
+        playTheFilm()
+        compose.press(KEYCODE_DPAD_CENTER)
+        assertEquals("Timeline", compose.focusedName())
+
+        val release = compose.holdDown(KEYCODE_DPAD_LEFT, repeats = 2, everyMillis = 1_100)
+        compose.onNode(hasText("−0:45")).assertIsDisplayed()
+        saveCapture(compose.screen(), "seek-hold-paused.png")
+        release()
+
+        assertEquals(0L, player.position)
+        assertEquals(1, player.seeks)
+        assertFalse(player.state.playWhenReady)
+        assertEquals("Timeline", compose.focusedName())
+
+        compose.press(KEYCODE_DPAD_CENTER)
+        assertTrue(player.state.isPlaying)
+        assertEquals(0L, player.position)
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertEquals("Pause", compose.focusedName())
         compose.press(KEYCODE_DPAD_UP)
-        compose.press(KEYCODE_DPAD_LEFT)
+        assertEquals("Timeline", compose.focusedName())
+    }
+
+    // Back before the release cancels: the marker returns, nothing seeks and the film plays on. The next Back hides the
+    // band.
+    @Test
+    fun backWhileHoldingCancelsTheSeek() {
+        playTheFilm()
+
+        val release = compose.holdDown(KEYCODE_DPAD_RIGHT, repeats = 2, everyMillis = 100)
         compose.press(KEYCODE_BACK)
+        release()
 
         assertEquals(PLACE_MS, player.position)
+        assertEquals(0, player.seeks)
+        assertTrue(player.state.isPlaying)
+        assertEquals("Timeline", compose.focusedName())
+        compose.onNode(hasText("+", substring = true)).assertDoesNotExist()
+
+        compose.press(KEYCODE_BACK)
         assertEquals(FILM, compose.focusedName())
     }
 
@@ -347,6 +412,7 @@ class PlayerTest {
     fun aButtonsNameShowsOnlyWhileItHasFocusAndNothingMoves() {
         playTheFilm()
         compose.press(KEYCODE_DPAD_CENTER)
+        compose.press(KEYCODE_DPAD_DOWN)
         assertEquals("Play", compose.focusedName())
         compose.onNode(hasText("Play")).assertExists()
         compose.onNode(hasText("Subtitles and audio")).assertDoesNotExist()
@@ -421,7 +487,7 @@ class PlayerTest {
 
         compose.press(KEYCODE_DPAD_CENTER)
         compose.mainClock.advanceTimeBy(BAND_MS)
-        assertEquals("Play", compose.focusedName())
+        assertEquals("Timeline", compose.focusedName())
     }
 
     // Back hides the band, even paused; Select then plays. Back with nothing on screen leaves for the card it was
@@ -473,7 +539,7 @@ class PlayerTest {
 
         compose.press(KEYCODE_MEDIA_PLAY_PAUSE)
         assertFalse(player.state.playWhenReady)
-        assertEquals("Play", compose.focusedName())
+        assertEquals("Timeline", compose.focusedName())
         compose.press(KEYCODE_MEDIA_PLAY_PAUSE)
         assertTrue(player.state.playWhenReady)
     }

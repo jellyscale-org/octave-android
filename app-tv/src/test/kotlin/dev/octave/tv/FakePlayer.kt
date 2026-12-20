@@ -44,6 +44,10 @@ internal class FakePlayer(
     var shownOn: SurfaceView? = null
     var position = 0L
     var buffered = 0L
+
+    // How many times the film was moved to another place.
+    var seeks = 0
+        private set
     val subtitleChoices = mutableListOf<SubtitleChoice>()
     val audioChoices = mutableListOf<String>()
 
@@ -155,6 +159,7 @@ internal class FakePlayer(
 
     override fun seekTo(positionMs: Long) {
         position = positionMs
+        seeks++
     }
 
     override fun positionMs(): Long = position

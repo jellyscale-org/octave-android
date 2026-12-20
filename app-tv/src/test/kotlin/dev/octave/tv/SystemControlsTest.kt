@@ -88,13 +88,13 @@ class SystemControlsTest {
     }
 
     @Test
-    fun theSystemsPauseShowsPlayAndItsPlayPlaysAgain() {
+    fun theSystemsPauseShowsTheTimelineAndItsPlayPlaysAgain() {
         playTheFilm()
         systemController()
 
         command { pause() }
         assertFalse(player.state.playWhenReady)
-        assertEquals("Play", compose.focusedName())
+        assertEquals("Timeline", compose.focusedName())
         assertFalse(checkNotNull(controller).playWhenReady)
 
         command { play() }
@@ -129,7 +129,7 @@ class SystemControlsTest {
         command { stop() }
         assertFalse(player.state.playWhenReady)
         assertEquals(PLACE_MS, player.position)
-        assertEquals("Play", compose.focusedName())
+        assertEquals("Timeline", compose.focusedName())
     }
 
     // The sound going pauses the film as the viewer's own pause would; Play from the system plays it again.
@@ -139,7 +139,7 @@ class SystemControlsTest {
         systemController()
         compose.runOnUiThread { player.pauseForSound() }
         compose.waitForIdle()
-        assertEquals("Play", compose.focusedName())
+        assertEquals("Timeline", compose.focusedName())
 
         command { play() }
         assertTrue(player.state.isPlaying)

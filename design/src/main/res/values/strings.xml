@@ -485,6 +485,7 @@
   <string name="player_playing_as_it_is">Playing as it is</string>
   <string name="player_converted_for">Converted to play on this device: {what}</string>
   <string name="player_remaining">−{time}</string>
+  <string name="player_ahead_by">+{time}</string>
   <string name="player_chapter">Chapter {number}: {name}</string>
   <string name="player_hold_to_scrub">Hold to move faster</string>
   <string name="player_next_in">Next episode in {seconds}</string>

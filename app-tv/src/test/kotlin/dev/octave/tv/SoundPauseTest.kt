@@ -51,13 +51,13 @@ class SoundPauseTest {
     }
 
     @Test
-    fun aFilmPausedForItsSoundShowsPlayAndSelectPlaysIt() {
+    fun aFilmPausedForItsSoundShowsTheTimelineAndSelectPlaysIt() {
         val picture = checkNotNull(player.shownOn)
         assertEquals(FILM, compose.focusedName())
 
         pauseForSound()
 
-        assertEquals("Play", compose.focusedName())
+        assertEquals("Timeline", compose.focusedName())
         assertFalse(picture.keepScreenOn)
         compose.press(KEYCODE_DPAD_CENTER)
         assertTrue(player.state.isPlaying)

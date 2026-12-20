@@ -216,7 +216,7 @@ class ServerPlaybackTest {
 
         assertTrue(jellyscale.reports.all { it.json.getBoolean("paused") })
         assertEquals(setOf(SERVER_PLACE_MS), jellyscale.reports.map { it.json.getLong("positionMs") }.toSet())
-        assertEquals("Play", compose.focusedName())
+        assertEquals("Timeline", compose.focusedName())
     }
 
     // A report the server is slow to answer is given up before the next one is due, so paused in front the next report
@@ -253,7 +253,7 @@ class ServerPlaybackTest {
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitUntil(TIMEOUT) { jellyscale.reports.size == 1 }
         assertTrue(jellyscale.reports.single().json.getBoolean("paused"))
-        // Select on the band's Play plays again, and says so at once.
+        // Select on the timeline plays again, and pauses again, each said at once.
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitUntil(TIMEOUT) { jellyscale.reports.size == 2 }
         assertFalse(jellyscale.reports.last().json.getBoolean("paused"))
