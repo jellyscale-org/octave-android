@@ -309,6 +309,18 @@ class SearchTest {
         compose.waitUntil(TIMEOUT) { ended }
     }
 
+    // A failure the server asks its operator about names the signed-in server by its address.
+    @Test
+    fun aFailureForTheOperatorNamesTheServer() {
+        val library = SearchingLibrary { _, _ -> Loaded.Problem("unavailable", Action.ASK_OPERATOR) }
+        compose.openSearch(library, server = "media.example.com")
+        compose.type("hum")
+
+        compose.waitUntil(TIMEOUT) { compose.hasWords("Ask whoever runs media.example.com.") }
+        assertTrue(compose.hasWords("Couldn’t search right now."))
+        compose.onNode(control("Try again")).assertDoesNotExist()
+    }
+
     // The server signing the TV out while more results load ends the TV's sign-in too.
     @Test
     fun signInEndedOnALaterPageEndsTheSignIn() {
