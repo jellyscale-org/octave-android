@@ -32,7 +32,7 @@ class TechnicalDetailsModelTest {
             TechnicalRow(
                 "Video",
                 TechnicalCell("HEVC · 3840 × 2160", "HDR10"),
-                TechnicalCell("HEVC · 3840 × 2160", "HDR10 · As it is"),
+                TechnicalCell("HEVC · 3840 × 2160", "HDR10 · Sent as it is"),
                 differs = false,
             ),
             techRowOf(details, "Video"),
@@ -69,7 +69,7 @@ class TechnicalDetailsModelTest {
             TechnicalRow(
                 "Video",
                 TechnicalCell("HEVC · 3840 × 2160", "HDR10"),
-                TechnicalCell("HEVC · 3840 × 2160", "Standard range · As it is"),
+                TechnicalCell("HEVC · 3840 × 2160", "Sent as it is · shown in standard range on this TV"),
                 differs = false,
             ),
             techRowOf(decoded, "Video"),

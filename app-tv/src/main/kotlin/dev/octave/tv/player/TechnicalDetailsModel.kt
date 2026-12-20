@@ -35,7 +35,7 @@ internal interface TechnicalDetailsWords {
     val reEncoded: String
     val converted: String
     val sentAsItIs: String
-    val asItIs: String
+    val shownInStandardRangeOnTv: String
     val decodedOnTv: String
     val inFile: String
     val sidecar: String
@@ -152,8 +152,12 @@ private fun videoRow(input: HowItPlaysInput, words: TechnicalDetailsWords): Tech
     val delivDims = dimensions(how.picture.width, how.picture.height)
     val shownRangeCode = effectiveShownRange(how, input.playerPicture)
     val delivRange = rangeName(shownRangeCode, words.how)
-    val state = if (picAsItIs) words.asItIs else words.reEncoded
-    val deliveredSecondary = joinDots(delivRange, state)
+    val tvStandardizes = picAsItIs && shownRangeCode == "sdr" && how.picture.hdr.let { it != null && it != "sdr" }
+    val deliveredSecondary = when {
+        tvStandardizes -> joinDots(words.sentAsItIs, words.shownInStandardRangeOnTv)
+        picAsItIs -> joinDots(delivRange, words.sentAsItIs)
+        else -> joinDots(delivRange, words.reEncoded)
+    }
     val original = TechnicalCell(joinDots(origCodec, origDims), origRange)
     val delivered = TechnicalCell(joinDots(delivCodec, delivDims), deliveredSecondary)
     if (original.isEmpty && delivered.isEmpty) return null

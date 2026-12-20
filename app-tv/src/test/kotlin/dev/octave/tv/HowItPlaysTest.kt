@@ -159,7 +159,7 @@ class HowItPlaysTest {
         assertTrue("focus disappeared opening Technical details: $frames", frames.none { it == null })
         assertTrue(compose.focusedName().startsWith("Technical details"))
         compose.onNode(hasText("Direct file")).assertIsDisplayed()
-        compose.onNode(hasText("HDR10 · As it is")).assertIsDisplayed()
+        compose.onNode(hasText("HDR10 · Sent as it is")).assertIsDisplayed()
         compose.onNode(hasText("truehd · 8 channels · Sent as it is")).assertIsDisplayed()
         saveInfoCapture(compose.screen(), "tech-as-it-is.png")
 
@@ -192,7 +192,7 @@ class HowItPlaysTest {
         saveInfoCapture(compose.screen(), "how-tv-changes.png")
 
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.onNode(hasText("Standard range · As it is")).assertIsDisplayed()
+        compose.onNode(hasText("Sent as it is · shown in standard range on this TV")).assertIsDisplayed()
         compose.onNode(hasText("truehd · 8 channels · Decoded on this TV")).assertIsDisplayed()
         saveInfoCapture(compose.screen(), "tech-decoded.png")
     }

@@ -249,7 +249,7 @@ internal class EnglishTechnicalWords : TechnicalDetailsWords {
     override val reEncoded = "re-encoded"
     override val converted = "converted"
     override val sentAsItIs = "Sent as it is"
-    override val asItIs = "As it is"
+    override val shownInStandardRangeOnTv = "shown in standard range on this TV"
     override val decodedOnTv = "Decoded on this TV"
     override val inFile = "In file"
     override val sidecar = "Sidecar"
