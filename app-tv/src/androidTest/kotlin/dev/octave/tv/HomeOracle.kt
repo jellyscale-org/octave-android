@@ -349,7 +349,7 @@ internal class HomeOracle {
     private fun pressOnRail(button: Int, key: Int) {
         when (key) {
             KeyEvent.KEYCODE_DPAD_UP -> railButton = (button - 1).coerceAtLeast(0)
-            KeyEvent.KEYCODE_DPAD_DOWN -> railButton = (button + 1).coerceAtMost(ACCOUNT)
+            KeyEvent.KEYCODE_DPAD_DOWN -> railButton = (button + 1).coerceAtMost(SETTINGS)
             KeyEvent.KEYCODE_DPAD_RIGHT -> backToScreen()
             KeyEvent.KEYCODE_DPAD_CENTER -> select(button)
             KeyEvent.KEYCODE_BACK -> backFromRail()
