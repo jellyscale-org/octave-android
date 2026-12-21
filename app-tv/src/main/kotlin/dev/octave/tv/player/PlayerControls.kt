@@ -1,6 +1,7 @@
 package dev.octave.tv.player
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -63,6 +64,8 @@ internal data class ServerPlaybackInfo(
     val restarting: Boolean = false,
     // The title's tracks have not come yet, so what depends on them is not known.
     val tracksPending: Boolean = false,
+    // The title's tracks did not come, so the subtitles and sound the server would name are not known.
+    val tracksFailed: Boolean = false,
 )
 
 internal enum class TrackColumn { Subtitles, Audio }
@@ -217,6 +220,9 @@ internal class PlayerControls(
     val infoScroll = InfoScroll()
     val infoTechnicalScroll = InfoScroll()
     var infoScrollStep = 0f
+
+    // How much of the picture, from its foot, How it plays covers: its panel grows with what it says.
+    var infoCovers by mutableFloatStateOf(0.5f)
 
     val picture = FocusRequester()
     val requesters = BandControl.entries.associateWith { FocusRequester() }

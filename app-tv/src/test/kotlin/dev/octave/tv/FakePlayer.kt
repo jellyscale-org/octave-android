@@ -27,13 +27,15 @@ private val SUBTITLES = listOf(subtitleTrack("3", "en"), subtitleTrack("4", "fr"
 // `firstFrameLater` has it wait for the film after a load, until `showFirstFrame`. `settlesWhenTold` keeps play and
 // pause from its state until `settle`.
 // `audio` and `subtitles` are the sound and subtitles the file offers, as the Player library lists them. Subtitle text
-// handed in with the media is listed after them, as `TEXT_TRACK`.
+// handed in with the media is listed after them, as `TEXT_TRACK`. `tracksLater` has a load show no tracks until
+// `tracksArrive`, as the Player library does until it has read the film.
 internal class FakePlayer(
     private val settlesLater: Boolean = false,
     private val firstFrameLater: Boolean = false,
     private val settlesWhenTold: Boolean = false,
     private val audio: List<AudioTrack> = AUDIO,
     private val subtitles: List<SubtitleTrack> = SUBTITLES,
+    private val tracksLater: Boolean = false,
 ) : VideoPlayer {
     override var state = PlayerState()
         private set
@@ -146,11 +148,20 @@ internal class FakePlayer(
                 firstFrameShown = !firstFrameLater,
                 durationMs = FILM_MS,
                 pictureAspectRatio = 16f / 9,
-                audioTracks = audio,
-                subtitleTracks = listedSubtitles(media).map { it.copy(selected = it.id == chosenId(media.subtitles)) },
+                audioTracks = if (tracksLater) emptyList() else audio,
+                subtitleTracks = if (tracksLater) emptyList() else selectedSubtitles(media),
+                tracksKnown = !tracksLater,
             ),
         )
     }
+
+    private fun selectedSubtitles(media: Media) =
+        listedSubtitles(media).map { it.copy(selected = it.id == chosenId(media.subtitles)) }
+
+    // The film's tracks are read.
+    fun tracksArrive() = publish(
+        state.copy(audioTracks = audio, subtitleTracks = selectedSubtitles(checkNotNull(media)), tracksKnown = true),
+    )
 
     override fun play() = settle { publish(state.copy(playWhenReady = true, pausedForSound = false)) }
 

@@ -30,6 +30,7 @@ internal fun rememberHowItPlaysInput(
             playerSound = state.sound,
             soundChosen = soundChosen,
             soundNotSent = soundNotSent,
+            tracksPending = !state.tracksKnown,
             locale = locale,
         )
     }
@@ -69,7 +70,7 @@ internal fun rememberHowItPlaysInput(
         tvSound = server.tvSound,
         soundChosen = soundChosen,
         soundNotSent = soundNotSent,
-        tracksPending = server.tracksPending,
+        tracksPending = server.tracksPending || !state.tracksKnown,
         locale = locale,
     )
 }
@@ -88,7 +89,10 @@ private fun resolveSubtitleInfo(
     locale: Locale,
     words: HowItPlaysWords,
 ): ResolvedSubtitles {
-    if (server.restarting || playerLink != server.playback.link.url) return ResolvedSubtitles(label = null)
+    // Where the title's tracks did not come, burned-in or hand-in subtitles can't be told from none: nothing is said.
+    if (server.restarting || server.tracksFailed || playerLink != server.playback.link.url) {
+        return ResolvedSubtitles(label = null)
+    }
     val selected = playerSubtitles.firstOrNull { it.selected }
         ?: return ResolvedSubtitles(label = words.off, off = true)
     if (server.subtitleTracks.isNotEmpty()) {

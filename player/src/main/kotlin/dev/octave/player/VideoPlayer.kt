@@ -120,6 +120,8 @@ data class PlayerState(
     /** Empty until known. */
     val audioTracks: List<AudioTrack> = emptyList(),
     val subtitleTracks: List<SubtitleTrack> = emptyList(),
+    /** Whether the media's tracks have been read: until then the lists above are empty because nothing is known, not because there are none. */
+    val tracksKnown: Boolean = false,
     val speed: Float = 1f,
     /** The index in [Media.chapters] of the one playing; null before the first, or without chapters. */
     val chapter: Int? = null,

@@ -13,6 +13,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import dev.octave.contract.DeviceStatement
@@ -94,12 +95,7 @@ class HowItPlaysTest {
 
     @Before
     fun open() {
-        Players.make = { _, _ ->
-            FakePlayer(
-                audio = listOf(audio("0", "en", selected = true, fileId = "1")),
-                subtitles = listOf(subtitleTrack("sub-0", "en", fileId = "2")),
-            ).also { players += it }
-        }
+        Players.make = { _, _ -> filmPlayer() }
         ServerPlaying.clock = Clock { now.get() }
         ServerPlaying.device = { DeviceStatement(delivery = listOf("file", "hls")) }
         ServerPlaying.tvSound = {
@@ -115,6 +111,12 @@ class HowItPlaysTest {
         app.signInToServer()
         compose.openAsTheAccount()
     }
+
+    private fun filmPlayer(tracksLater: Boolean = false) = FakePlayer(
+        audio = listOf(audio("0", "en", selected = true, fileId = "1")),
+        subtitles = listOf(subtitleTrack("sub-0", "en", fileId = "2")),
+        tracksLater = tracksLater,
+    ).also { players += it }
 
     @After
     fun restore() {
@@ -140,7 +142,7 @@ class HowItPlaysTest {
 
         // Upper half stays clear, subtitles rise above the panel, focus lands on Technical details with a visible ring.
         assertTrue("something drew over the upper half", bareUpper.contentEquals(compose.screen().upperHalf()))
-        assertEquals(0.5f, player.subtitlesCovered)
+        assertCaptionsClearThePanel()
         assertEquals("Technical details", compose.focusedName())
         compose.assertFocusedInsideTheSafeArea("Technical details")
         compose.assertRingAroundControl()
@@ -276,6 +278,9 @@ class HowItPlaysTest {
         publishFacts(range = DynamicRange.SDR, output = SoundOutput.DECODED, width = 1920, height = 1080)
         openHowItPlaysFromBar()
 
+        // The panel grows with the large text, and captions keep above its top, wherever that is.
+        assertCaptionsClearThePanel()
+        assertTrue("captions stay over half the picture", player.subtitlesCovered > 0.5f)
         val lastNote = hasText("French subtitles are pictures, which this TV can’t show. A text copy is in the list.")
         compose.onNode(lastNote).assertIsNotDisplayed()
         saveInfoCapture(compose.screen(), "how-large-text-top.png")
@@ -317,6 +322,73 @@ class HowItPlaysTest {
         val film = labelBounds("The film")
         val sound = labelBounds("Sound")
         assertEquals("a stacked label starts where the table does", film.left, sound.left, 0.5f)
+    }
+
+    // Until the player has listed the film's own tracks nothing is said of sound or subtitles (the lists are empty
+    // because nothing is known), and the panel's foot is where it is once they arrive.
+    @Test
+    fun untilThePlayerHasTheFilmsTracksNothingIsClaimedAndTheFootStaysAtTheBottom() {
+        Players.make = { _, _ -> filmPlayer(tracksLater = true) }
+        jellyscale.play = { playbackResponse(asItIs = true) }
+        playTheFilm()
+        publishFacts(range = DynamicRange.HDR10, output = SoundOutput.PASSED_THROUGH)
+        // The title's tracks are in once Subtitles and audio lists them.
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(5_000L) { compose.hasWords("English") }
+        compose.press(KEYCODE_BACK)
+        compose.press(KEYCODE_DPAD_RIGHT)
+        assertEquals("How it plays", compose.focusedName())
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitForIdle()
+
+        assertEquals("Technical details", compose.focusedName())
+        assertFalse(compose.hasWords("Sound"))
+        assertFalse(compose.hasWords("Off"))
+        assertFalse(compose.hasWords("Playing as it is: nothing converted, nothing lost."))
+        // Short content still fills the sheet's least height, so the foot stays at its bottom.
+        assertEquals(0.5f, player.subtitlesCovered, 0.001f)
+        val foot = footBottom()
+        assertCaptionsClearThePanel()
+        saveInfoCapture(compose.screen(), "how-tracks-pending.png")
+
+        compose.runOnUiThread { player.tracksArrive() }
+        compose.waitUntil(5_000L) { compose.hasWords("Sound") }
+        compose.waitForIdle()
+        compose.onNode(hasText("Playing as it is: nothing converted, nothing lost.")).assertIsDisplayed()
+        assertEquals("the foot stays at the bottom", foot, footBottom(), 0.5f)
+        assertCaptionsClearThePanel()
+    }
+
+    // The title's tracks didn't come: what the film's subtitles and sound are is unknown, so neither is said, not even
+    // as Off.
+    @Test
+    fun whenTheTitlesTracksDidntComeNoSubtitlesOrSoundAreClaimed() {
+        jellyscale.play = { playbackResponse(asItIs = true) }
+        playTheFilm(beforePlay = { jellyscale.titleAnswer = { answer(500, "") } })
+        publishFacts(range = DynamicRange.HDR10, output = SoundOutput.PASSED_THROUGH)
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(5_000L) { compose.hasWords("Playing as it is: nothing converted, nothing lost.") }
+        compose.waitForIdle()
+
+        assertFalse(compose.hasWords("Off"))
+        assertFalse(compose.hasWords("Subtitles"))
+        assertFalse(compose.hasWords("Sound"))
+        saveInfoCapture(compose.screen(), "how-titles-tracks-failed.png")
+    }
+
+    private fun footBottom() = compose.onNode(hasText("Technical details")).fetchSemanticsNode().boundsInRoot.bottom
+
+    // Captions end where the panel begins.
+    private fun assertCaptionsClearThePanel() {
+        val dialog = SemanticsMatcher.keyIsDefined(SemanticsProperties.IsDialog)
+        val titled = SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "How it plays")
+        val panelTop = compose.onNode(dialog and titled).fetchSemanticsNode().boundsInRoot.top
+        val screenHeight = compose.onRoot().fetchSemanticsNode().boundsInRoot.height
+        val captionsEnd = screenHeight * (1f - player.subtitlesCovered)
+        assertTrue("captions end at $captionsEnd, under the panel at $panelTop", captionsEnd <= panelTop)
     }
 
     private fun labelBounds(label: String) =
@@ -424,9 +496,10 @@ class HowItPlaysTest {
         compose.waitForIdle()
     }
 
-    private fun playTheFilm() {
+    private fun playTheFilm(beforePlay: () -> Unit = {}) {
         compose.openTheLead()
         compose.waitForPagePlay()
+        beforePlay()
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitUntil(5_000L) { players.isNotEmpty() && player.media != null }
         compose.waitForIdle()

@@ -494,6 +494,7 @@ internal class ServerFeed(
             textSubtitleId = textSubtitles,
             restarting = restarting,
             tracksPending = titleTracks == null,
+            tracksFailed = titleTracks?.unloaded != null,
         )
     }
 }

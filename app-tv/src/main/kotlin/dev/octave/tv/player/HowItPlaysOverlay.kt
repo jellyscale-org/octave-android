@@ -2,6 +2,7 @@ package dev.octave.tv.player
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -27,6 +28,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -119,8 +123,12 @@ internal fun BoxScope.HowItPlaysOverlay(controls: PlayerControls) {
         Modifier
             .align(Alignment.BottomCenter)
             .fillMaxWidth()
-            .heightIn(min = PANEL_MIN_HEIGHT, max = PANEL_MAX_HEIGHT)
+            .heightIn(max = PANEL_MAX_HEIGHT)
             .padding(horizontal = Tokens.sysSpaceInsetX.tvDp)
+            .onGloballyPositioned {
+                val screen = it.findRootCoordinates().size.height
+                if (screen > 0) controls.infoCovers = (screen - it.boundsInRoot().top) / screen
+            }
             .drawWithContent { if (open) drawContent() }
             .background(OctaveColors.sheetFill, RoundedCornerShape(topStart = PANEL_CORNER, topEnd = PANEL_CORNER))
             .padding(start = PANEL_PADDING_X, top = PANEL_PADDING_TOP, end = PANEL_PADDING_X),
@@ -142,8 +150,9 @@ internal fun BoxScope.HowItPlaysOverlay(controls: PlayerControls) {
                 )
             },
         ) { measurables, constraints ->
-            val childConstraints = constraints.copy(minHeight = 0)
-            val placeables = measurables.map { it.measure(childConstraints) }
+            // Short content leaves the panel at its least height, with the foot where it always is.
+            val least = (PANEL_MIN_HEIGHT - PANEL_PADDING_TOP).roundToPx().coerceAtMost(constraints.maxHeight)
+            val placeables = measurables.map { it.measure(constraints.copy(minHeight = least)) }
             val active = if (controls.infoLevel == InfoLevel.Technical) 1 else 0
             layout(constraints.maxWidth, placeables[active].height) {
                 placeables.forEach { it.place(0, 0) }
@@ -170,6 +179,7 @@ private fun SummaryPane(
             .fillMaxWidth()
             .drawWithContent { if (visible) drawContent() }
             .then(if (visible) Modifier.semantics { paneTitle = title; dialog() } else Modifier),
+        verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Column(
             Modifier
@@ -199,16 +209,19 @@ private fun SummaryPane(
                 }
             }
         }
-        Spacer(Modifier.height(RULE_GAP))
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(RULE_HEIGHT)
-                .background(DETAILS_RULE_COLOR),
-        )
-        Spacer(Modifier.height(RULE_GAP))
-        TechnicalDetailsRow(controls, technicalTitle, visible)
-        Spacer(Modifier.height(HOW_ROOM_BELOW))
+        // The foot: kept at the bottom of the panel however little is above it.
+        Column {
+            Spacer(Modifier.height(RULE_GAP))
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(RULE_HEIGHT)
+                    .background(DETAILS_RULE_COLOR),
+            )
+            Spacer(Modifier.height(RULE_GAP))
+            TechnicalDetailsRow(controls, technicalTitle, visible)
+            Spacer(Modifier.height(HOW_ROOM_BELOW))
+        }
     }
 }
 

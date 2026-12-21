@@ -584,6 +584,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
             pausedForSound = pausedForSound,
             audioTracks = player.currentTracks.audioTracks(merged),
             subtitleTracks = player.currentTracks.subtitleTracks(merged),
+            tracksKnown = !player.currentTracks.isEmpty,
             speed = player.playbackParameters.speed,
             chapter = chapterPlaying(),
             picture = facts.picture(player),
