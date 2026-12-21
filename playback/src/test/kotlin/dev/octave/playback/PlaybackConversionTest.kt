@@ -83,4 +83,22 @@ class PlaybackConversionTest {
         assertEquals(2, server.startRequests.size)
         assertEquals(42_500, server.startRequests.last().getValue("startMs").jsonPrimitive.int)
     }
+
+    // A new play after a warning clears it before the film opens, so the notice never outlives the stream it was about.
+    @Test
+    fun aNewPlayClearsTheWarningBeforeTheFilmOpens() {
+        server.reportAnswer = { count -> if (count == 0) live(ENDS_SOON) else FakeServer.refusal(reportsContract, "post", "410", "playback-ended") }
+        val session = session()
+        session.start()
+
+        report(session)
+        report(session)
+
+        val told = states.filter { it is PlaybackState.EndsSoon || it is PlaybackState.Playing }
+        assertEquals(
+            listOf("Playing", "EndsSoon", "EndsSoon", "Playing"),
+            told.map { it::class.simpleName },
+        )
+        assertEquals(listOf(true, false), told.filterIsInstance<PlaybackState.EndsSoon>().map { it.coming })
+    }
 }

@@ -168,10 +168,10 @@ internal fun PlayerScreen(
             ) {
                 Picture(request.title, controls, surface, subtitles)
                 Loader(controls, opening, start, waiting = waiting(link, controls))
-                if (controls.endsSoon && controls.why == null) EndsSoonNotice(feed.address)
                 Band(request.title, controls)
                 TracksOverlay(controls)
                 HowItPlaysOverlay(controls)
+                if (controls.endsSoon && controls.why == null) EndsSoonNotice(feed.address)
             }
         }
         controls.why?.let { why ->
