@@ -72,6 +72,15 @@ private val PICTURE_WAYS = setOf(
     "failed-on-device",
 )
 
+// The reasons a picture is not played as it is. A picture sent as it is was not converted for them.
+private val PICTURE_NOT_PLAYED_WAYS = setOf(
+    "size-not-played",
+    "interlaced-not-played",
+    "range-not-played",
+    "frame-rate-not-played",
+    "picture-not-played",
+)
+
 // The Dolby and DTS formats that this TV can pass through as a bitstream or decode with Octave's bundled decoder.
 private val DECODABLE_PASSTHROUGH_CODECS = setOf("ac3", "eac3", "truehd", "dts")
 
@@ -187,7 +196,9 @@ private fun collectReasons(
     words: HowItPlaysWords,
 ): Map<ReasonPlace, List<String>> {
     val placed = ReasonPlace.entries.associateWith { mutableListOf<String>() }
+    val pictureSentAsItIs = asItIs(how.picture.sent)
     for (code in how.why) {
+        if (pictureSentAsItIs && code in PICTURE_NOT_PLAYED_WAYS) continue
         val reason = reasonFor(code, how, input.soundTrack, words) ?: continue
         val bucket = placed.getValue(reason.place)
         if (reason.text !in bucket) bucket += reason.text
