@@ -585,10 +585,12 @@ internal class PlayerControls(
             failureHeard = null
             return
         }
-        if (failedId == failureHeard || heard.audioTracks.none { it.selected }) return
+        if (failedId == failureHeard) return
         val audio = serverAudio ?: return
-        val failed = audio.tracks.firstOrNull { audio.playerTrack(it.id, heard.audioTracks)?.id == failedId } ?: return
-        val playing = audio.selectedInFile(heard.audioTracks)
+        val tracks = playerTracks(audio)
+        if (tracks.none { it.selected }) return
+        val failed = audio.tracks.firstOrNull { audio.playerTrack(it.id, tracks)?.id == failedId } ?: return
+        val playing = audio.selectedInFile(tracks)
         if (playing == failed.id) return
         failureHeard = failedId
         pickedAudio = playing

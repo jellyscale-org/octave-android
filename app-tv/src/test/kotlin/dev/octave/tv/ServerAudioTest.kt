@@ -47,6 +47,15 @@ import org.robolectric.annotation.GraphicsMode
 
 private const val UNAVAILABLE = "Not available right now"
 private const val COULD_NOT_PLAY = "Couldn’t play on this TV"
+private const val DESCRIBED_ROW = "English, audio description, AAC"
+
+// All three sound tracks in the file, each played by the player itself.
+private val ALL_IN_FILE = PlayedSound(
+    "file",
+    "[${inFile(ENGLISH, 0)},${inFile(FRENCH, 1)},${inFile(DESCRIBED, 2)}]",
+)
+
+private fun inFile(id: String, order: Int) = """{"delivery":"in-file","fileOrder":$order,"reason":null,"trackId":"$id"}"""
 
 private const val TRACK_UNAVAILABLE = """{"action":"choose-another","reason":"track-unavailable","service":"jellyscale"}"""
 
@@ -456,6 +465,28 @@ class ServerAudioTest {
         compose.waitUntil(TIMEOUT) { jellyscale.plays.size == 3 }
 
         assertEquals(ENGLISH, jellyscale.plays.last().audioTrackId)
+    }
+
+    // French and then the audio description, both in the file, couldn't play: each row says so.
+    @Test
+    fun eachTrackThatCouldntPlaySaysSo() {
+        Players.make = { _, _ -> FakePlayer(audio = SOUNDS.map { it.copy(supported = true) }).also { players += it } }
+        jellyscale.sound = { ALL_IN_FILE }
+        playTheFilm()
+        openAudio()
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.runOnUiThread { player.soundFailed(backTo = "0") }
+        compose.waitForIdle()
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.runOnUiThread { player.soundFailed(backTo = "0") }
+        compose.waitForIdle()
+
+        assertEquals("$DESCRIBED_ROW $COULD_NOT_PLAY", compose.focusedName())
+        compose.press(KEYCODE_DPAD_UP)
+        assertEquals("$FRENCH_ROW $COULD_NOT_PLAY", compose.focusedName())
+        assertEquals(listOf(ENGLISH_ROW), checkedAudio())
     }
 
     // Choosing the track that couldn't play tries it again: its note goes while it plays, and comes back if it fails
