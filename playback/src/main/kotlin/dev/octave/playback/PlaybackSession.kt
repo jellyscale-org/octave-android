@@ -64,6 +64,9 @@ class PlaybackSession(
     private var lastReportAtMs = 0L
     private var startedAtMs = 0L
     private var quickRestarts = 0
+
+    // Whether the server last warned that the conversion may stop.
+    private var endsSoon = false
     private var playing = false
 
     // After a refusal saying what the app holds is out of date, Try again lets the server choose the version.
@@ -264,7 +267,7 @@ class PlaybackSession(
             interrupting(answer)?.let { return refused(it, point.paused) }
             current = null
             calls.delete(endPath(playback.id))
-            show(failedAs(playback, live = answer == ReportAnswer.Live, onPicture))
+            show(failedAs(playback, live = answer is ReportAnswer.Live, onPicture))
         }
     }
 
@@ -362,7 +365,7 @@ class PlaybackSession(
         if (stopped || halted) return
         val ended = reportAnswerOf(calls.delete(endPath(old.id)))
         if (ended is ReportAnswer.Refused && ended.action == Action.SIGN_IN) return refused(ended, paused)
-        if (ended != ReportAnswer.Live) return refuse()
+        if (ended !is ReportAnswer.Live) return refuse()
         if (stopped || halted) return
         current = null
         tell(PlaybackState.Restarting)
@@ -400,6 +403,7 @@ class PlaybackSession(
             return show(PlaybackState.Failed)
         }
         current = playback
+        endsSoon = false
         versionId = playback.versionId
         positionMs = fromMs
         startedAtMs = answeredAtMs
@@ -442,7 +446,16 @@ class PlaybackSession(
     private fun report(playback: Playback, paused: Boolean) {
         val answer = send(playback, paused)
         interrupting(answer)?.let { return refused(it, paused) }
-        if (answer == ReportAnswer.Live && clock.nowMs() - startedAtMs >= steadyMs) quickRestarts = 0
+        if (answer !is ReportAnswer.Live) return
+        if (clock.nowMs() - startedAtMs >= steadyMs) quickRestarts = 0
+        hearEndsSoon(answer.endsSoon)
+    }
+
+    // The warning is told when it begins or ends, not with every report.
+    private fun hearEndsSoon(coming: Boolean) {
+        if (coming == endsSoon) return
+        endsSoon = coming
+        tell(PlaybackState.EndsSoon(coming))
     }
 
     private fun send(playback: Playback, paused: Boolean): ReportAnswer {
@@ -452,13 +465,18 @@ class PlaybackSession(
         return reportAnswerOf(calls.report(reportPath(playback.id), body, reportLimit(playback)))
     }
 
+    // A conversion that stopped is told to the viewer, who plays again from where it did; any other end that asks to
+    // play again is tried silently first.
     private fun refused(refusal: ReportAnswer.Refused, paused: Boolean) {
-        if (refusal.action == Action.PLAY_AGAIN && quickRestarts < quickRestartLimit) {
+        val stopped = refusal.reason == conversionStopped
+        if (refusal.action == Action.PLAY_AGAIN && !stopped && quickRestarts < quickRestartLimit) {
             quickRestarts += 1
             return restart(paused)
         }
         dropWaiting()
         current = null
+        endsSoon = false
+        if (stopped) return show(PlaybackState.ConversionStopped(positionMs ?: 0L))
         show(PlaybackState.Refused(refusal.reason, refusal.action))
     }
 

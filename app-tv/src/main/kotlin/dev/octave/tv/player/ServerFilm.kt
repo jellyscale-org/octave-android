@@ -284,6 +284,11 @@ internal class ServerFeed(
             }
             is PlaybackState.Playing -> play(state)
             is PlaybackState.Refused -> refused(state)
+            is PlaybackState.EndsSoon -> controls.endsSoon = state.coming
+            is PlaybackState.ConversionStopped -> {
+                drop()
+                controls.unplayable = Unplayable.ConversionStopped(address, state.placeMs)
+            }
             // What plays goes on; the picked row says the track isn't available.
             is PlaybackState.AudioRefused -> {
                 refusedAudio = state.trackId
@@ -397,6 +402,7 @@ internal class ServerFeed(
         }
         begun = true
         playing = started
+        controls.endsSoon = false
         restarting = false
         switchedAudio = false
         // Every Play of this viewing asks for the pick the session holds, and the answer names it.
@@ -437,6 +443,7 @@ internal class ServerFeed(
     private fun drop() {
         link = null
         playing = null
+        controls.endsSoon = false
         showAudio()
         showSubtitles()
         controls.state = PlayerState()

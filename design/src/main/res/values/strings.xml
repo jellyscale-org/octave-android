@@ -61,6 +61,7 @@
   <string name="action_back">Back</string>
   <string name="action_back_to_details">Back to details</string>
   <string name="action_back_to_title">Back to {title}</string>
+  <string name="action_play_from">Play from {place}</string>
   <string name="action_ok">OK</string>
   <string name="action_continue">Continue</string>
   <string name="action_cancel">Cancel</string>
@@ -721,6 +722,10 @@
   <string name="player_stopped_unknown_body">Octave couldn’t tell why. Try again, or choose something else.</string>
   <string name="player_lost_connection_title">Lost the connection to {address}</string>
   <string name="player_lost_connection_body">The network may be down, or the server may be off. Try again once it’s back.</string>
+  <string name="player_ends_soon_title">This may stop soon</string>
+  <string name="player_ends_soon_body">It’s being converted for this TV as it plays, and the conversion is slower than the film right now. {addressKnown, select, yes {{address}} other {This address}} may be busy.</string>
+  <string name="player_conversion_stopped_title">{title} stopped</string>
+  <string name="player_conversion_stopped_body">It’s converted for this TV as it plays, and the conversion fell behind the film. {addressKnown, select, yes {{address}} other {This address}} may be busy, or need a faster machine.</string>
   <string name="reason_octave_octave_failed_title">Something went wrong in Octave.</string>
   <string name="reason_octave_octave_failed_body">Try again.</string>
 </resources>

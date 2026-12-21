@@ -249,6 +249,9 @@ internal class PlayerControls(
     // server refused or said the player can't go on.
     var unplayable by mutableStateOf<Unplayable?>(null)
 
+    // The server warns the conversion may stop soon: the notice shows over the film, whatever else does.
+    var endsSoon by mutableStateOf(false)
+
     // From the server, a player that stops with an error is the server's to judge: it may start the film afresh.
     var serverJudges = false
 

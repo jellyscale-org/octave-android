@@ -28,6 +28,6 @@ internal class SignedInPlayback(private val signedIn: SignedInServer?) : Playbac
         // The server says this TV must sign in again: forget this sign-in, and only this one, so nothing more is sent
         // with it.
         if (asksToSignIn(reply)) server.signOut()
-        return ServerAnswer.Answer(reply.status, reply.body)
+        return ServerAnswer.Answer(reply.status, reply.body, reply.endsSoon)
     }
 }
