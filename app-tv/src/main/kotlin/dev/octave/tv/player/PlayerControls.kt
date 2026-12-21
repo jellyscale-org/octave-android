@@ -252,6 +252,10 @@ internal class PlayerControls(
     // The server warns the conversion may stop soon: the notice shows over the film, whatever else does.
     var endsSoon by mutableStateOf(false)
 
+    // The sound switched to couldn't play on this TV and the one before it plays on: the notice says so until it is
+    // cleared.
+    var fellBack by mutableStateOf<FellBack?>(null)
+
     // From the server, a player that stops with an error is the server's to judge: it may start the film afresh.
     var serverJudges = false
 
@@ -704,6 +708,7 @@ internal class PlayerControls(
         val failed = heard.failedAudioId?.let { failedId ->
             audio.tracks.firstOrNull { audio.playerTrack(it.id, tracks)?.id == failedId }
         }
+        fellBack = audioFallback(audio, failed, playing)
         onAudioLeft(failed?.id, playing)
     }
 

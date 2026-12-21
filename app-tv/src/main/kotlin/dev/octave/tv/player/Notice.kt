@@ -5,11 +5,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -24,6 +26,7 @@ import dev.octave.tv.ui.theme.OctaveType
 import dev.octave.tv.ui.theme.tvDp
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
+import kotlinx.coroutines.delay
 
 // The boards' measures: a raised panel in the top-right corner of the safe area, over the film.
 private val WIDTH = 784.tvDp
@@ -39,7 +42,19 @@ private val LINE_GAP = Tokens.sysSpaceXs.tvDp
 // with the bar shown or hidden, and is announced once, politely, when it appears. Whoever composes it decides how long
 // it stays.
 @Composable
-internal fun BoxScope.Notice(icon: Int, heading: String, body: String) {
+internal fun BoxScope.Notice(icon: Int, heading: String, body: String) = NoticePanel(icon) {
+    OctaveText(heading, OctaveType.body.copy(fontWeight = FontWeight.SemiBold), color = OctaveColors.textPrimary)
+    OctaveText(body, OctaveType.meta, color = OctaveColors.textSecondary)
+}
+
+// The same panel with one line, which wraps to a second where it is long.
+@Composable
+internal fun BoxScope.Notice(icon: Int, line: String) = NoticePanel(icon) {
+    OctaveText(line, OctaveType.meta, color = OctaveColors.textPrimary)
+}
+
+@Composable
+private fun BoxScope.NoticePanel(icon: Int, lines: @Composable ColumnScope.() -> Unit) {
     Box(
         Modifier
             .align(Alignment.TopEnd)
@@ -53,14 +68,8 @@ internal fun BoxScope.Notice(icon: Int, heading: String, body: String) {
             Column(
                 Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
                 verticalArrangement = Arrangement.spacedBy(LINE_GAP),
-            ) {
-                OctaveText(
-                    heading,
-                    OctaveType.body.copy(fontWeight = FontWeight.SemiBold),
-                    color = OctaveColors.textPrimary,
-                )
-                OctaveText(body, OctaveType.meta, color = OctaveColors.textSecondary)
-            }
+                content = lines,
+            )
         }
     }
 }
@@ -79,3 +88,27 @@ internal fun BoxScope.EndsSoonNotice(address: String?) {
         ),
     )
 }
+
+// The player went back from a track that couldn't play on this TV to the one before it: said for a few seconds, never
+// where the warning that the film may stop soon is up, which takes the corner and doesn't give it back.
+@Composable
+internal fun BoxScope.AudioFallbackNotice(controls: PlayerControls) {
+    val fell = controls.fellBack
+    LaunchedEffect(fell, controls.endsSoon) {
+        if (fell == null) return@LaunchedEffect
+        // The warning takes the corner at once; otherwise the notice stays for its time, and a new one starts it again.
+        if (!controls.endsSoon) delay(AUDIO_FALLBACK_SHOWN_MS)
+        controls.fellBack = null
+    }
+    if (fell == null || controls.endsSoon) return
+    Notice(
+        SharedR.drawable.ic_info,
+        sharedWords(
+            SharedR.string.player_audio_fell_back,
+            "picked" to serverAudioName(fell.picked),
+            "previous" to serverAudioName(fell.previous),
+        ),
+    )
+}
+
+private const val AUDIO_FALLBACK_SHOWN_MS = 6_000L

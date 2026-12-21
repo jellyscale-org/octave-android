@@ -724,6 +724,7 @@
   <string name="player_lost_connection_body">The network may be down, or the server may be off. Try again once it’s back.</string>
   <string name="player_ends_soon_title">This may stop soon</string>
   <string name="player_ends_soon_body">It’s being converted for this TV as it plays, and the conversion is slower than the film right now. {addressKnown, select, yes {{address}} other {This address}} may be busy.</string>
+  <string name="player_audio_fell_back">Couldn’t play {picked} on this TV. Playing {previous}.</string>
   <string name="player_conversion_stopped_title">{title} stopped</string>
   <string name="player_conversion_stopped_body">It’s converted for this TV as it plays, and the conversion fell behind the film. {addressKnown, select, yes {{address}} other {This address}} may be busy, or need a faster machine.</string>
   <string name="reason_octave_octave_failed_title">Something went wrong in Octave.</string>
