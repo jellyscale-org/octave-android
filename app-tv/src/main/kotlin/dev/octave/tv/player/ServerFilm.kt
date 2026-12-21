@@ -160,9 +160,11 @@ internal class ServerFeed(
     }
 
     // The track switched to in the file couldn't play on this TV, and the player went back to `playing`, which later
-    // Plays of this viewing ask for: none where the server chose it.
+    // Plays of this viewing ask for: none where which track plays isn't known for sure.
     fun audioFailed(trackId: String, playing: String?) {
         failedAudio = trackId
+        // The Play answer no longer says what plays.
+        switchedAudio = true
         showAudio()
         viewing.keepAudio(playing)
     }

@@ -90,6 +90,8 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
 
     // The sound track that played before the last change of sound track, kept once that switch ends: a sound can start,
     // then lose its output, as one passed through to a sound system can. The film goes back to it rather than ending.
+    // shortcut: kept until the next change of sound track, so a sound failure long after a switch that worked goes back
+    // too; expire it once the new sound has played a while if that misleads viewers.
     private var workingSound: Choices? = null
     private var failedAudioId: String? = null
 
@@ -334,7 +336,12 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
     }
 
     private fun goBack(to: Choices) {
-        if (to.audioId != audioId) failedAudioId = audioId
+        // Back on the sound before, a second failure ends the film; going back on subtitles or speed alone leaves the
+        // sound switched to before free to go back.
+        if (to.audioId != audioId) {
+            failedAudioId = audioId
+            workingSound = null
+        }
         audioId = to.audioId
         subtitleChoice = to.subtitles
         wantedSpeed = to.speed
@@ -343,8 +350,6 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         reopeningSound = false
         endSwitch()
         switchFailed = true
-        // Back on it, a second failure ends the film.
-        workingSound = null
         applyChoices()
         applySpeed(reopens = false)
         player.prepare()
@@ -377,6 +382,8 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         }
         val working = workingSound
         if (working == null || !failedOnSound(error, soundPassedThrough)) return fail(failureOf(error, soundPassedThrough))
+        // The sound before may change the output's format, which can drop the TV's sound again: it gets its restarts.
+        soundRestarts.refill()
         goBack(choices().copy(audioId = working.audioId))
     }
 
