@@ -2,7 +2,6 @@ package dev.octave.tv.player
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -13,8 +12,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -70,7 +69,7 @@ internal val HOW_ROOM_BELOW = Tokens.sysSpaceInsetY.tvDp + HOW_RING_REACH
 
 private val HEADING_TO_SUMMARY = 8.tvDp
 internal val HOW_SUMMARY_TO_TABLE = 24.tvDp
-private val HEADER_BOTTOM = 6.tvDp
+internal val HOW_HEADER_BOTTOM = 6.tvDp
 internal val HOW_ROW_PADDING_Y = 6.tvDp
 internal val HOW_COL_GAP = 24.tvDp
 internal val HOW_PART_WIDTH = 200.tvDp
@@ -177,6 +176,7 @@ private fun SummaryPane(
             Modifier
                 .weight(1f, fill = false)
                 .fillMaxWidth()
+                .scrollEdgeFade(controls.infoScroll)
                 .verticalScroll(controls.infoScroll)
                 .then(hiddenContent),
         ) {
@@ -191,10 +191,12 @@ private fun SummaryPane(
             }
             if (view.rows.isNotEmpty()) {
                 Spacer(Modifier.height(HOW_SUMMARY_TO_TABLE))
-                InfoTableHeader(filmHeader, tvHeader)
-                view.rows.forEach { row ->
-                    InfoHairline()
-                    SummaryTableRow(row)
+                InfoTable(view.rows.map { it.part }) { columns ->
+                    InfoTableHeader(columns, filmHeader, tvHeader)
+                    view.rows.forEach { row ->
+                        InfoHairline()
+                        SummaryTableRow(columns, row)
+                    }
                 }
             }
         }
@@ -222,36 +224,9 @@ internal fun PanelHeading(title: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-internal fun InfoTableHeader(left: String, right: String) {
+private fun SummaryTableRow(columns: InfoColumns, row: HowRow) {
     val colors = OctaveColors
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(bottom = HEADER_BOTTOM),
-        horizontalArrangement = Arrangement.spacedBy(HOW_COL_GAP),
-    ) {
-        Spacer(Modifier.width(HOW_PART_WIDTH))
-        TightText(left, HOW_TABLE_LABEL, Modifier.width(HOW_FILM_WIDTH), color = colors.textSecondary)
-        TightText(right, HOW_TABLE_LABEL, Modifier.weight(1f), color = colors.textSecondary)
-    }
-}
-
-@Composable
-private fun SummaryTableRow(row: HowRow) {
-    val colors = OctaveColors
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(vertical = HOW_ROW_PADDING_Y)
-            .semantics(mergeDescendants = true) {},
-        horizontalArrangement = Arrangement.spacedBy(HOW_COL_GAP),
-    ) {
-        TightText(
-            row.part,
-            HOW_TABLE_LABEL,
-            Modifier.width(HOW_PART_WIDTH).alignByBaseline(),
-            color = colors.textSecondary,
-        )
+    InfoTableRow(columns, row.part, Modifier.semantics(mergeDescendants = true) {}) {
         TightText(
             row.film.orEmpty(),
             HOW_TABLE_VALUE,

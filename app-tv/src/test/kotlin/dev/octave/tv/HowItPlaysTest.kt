@@ -288,6 +288,8 @@ class HowItPlaysTest {
         assertTrue("the last note ends at $noteBottom, below the row at $rowTop", noteBottom <= rowTop)
         assertEquals("Technical details", compose.focusedName())
         compose.assertRingAroundControl()
+        // A label never wraps: "Subtitles" is as tall as the one-word "Sound".
+        assertEquals(labelBounds("Sound").height, labelBounds("Subtitles").height, 0.5f)
         saveInfoCapture(compose.screen(), "how-large-text-scrolled.png")
 
         repeat(presses) { compose.press(KEYCODE_DPAD_UP) }
@@ -302,6 +304,23 @@ class HowItPlaysTest {
         saveInfoCapture(compose.screen(), "tech-large-text-scrolled.png")
         assertTrue(compose.focusedName().startsWith("Technical details"))
     }
+
+    @Test
+    @Config(fontScale = 3f)
+    fun whenTheLongestLabelTakesOverAThirdOfThePanelLabelsStackAboveTheirValues() {
+        jellyscale.play = { playbackResponse(asItIs = false) }
+        playTheFilm()
+        publishFacts(range = DynamicRange.SDR, output = SoundOutput.DECODED, width = 1920, height = 1080)
+        openHowItPlaysFromBar()
+        repeat(12) { compose.press(KEYCODE_DPAD_DOWN) }
+
+        val film = labelBounds("The film")
+        val sound = labelBounds("Sound")
+        assertEquals("a stacked label starts where the table does", film.left, sound.left, 0.5f)
+    }
+
+    private fun labelBounds(label: String) =
+        compose.onAllNodes(hasText(label), useUnmergedTree = true)[0].fetchSemanticsNode().boundsInRoot
 
     @Test
     fun theRemotesInfoKeyOpensHowItPlaysFromAHiddenBarAndBackClosesToItsButton() {
