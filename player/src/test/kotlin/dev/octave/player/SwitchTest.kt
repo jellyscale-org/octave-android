@@ -68,6 +68,7 @@ class SwitchTest {
         assertNull(player.state.failure)
         assertEquals(mono.id, player.state.audioTracks.single { it.selected }.id)
         assertEquals(MimeTypes.AUDIO_RAW, player.state.sound?.format)
+        assertEquals(surround.id, player.state.failedAudioId)
     }
 
     @Test
@@ -87,6 +88,7 @@ class SwitchTest {
         waitUntil(player) { player.state.phase == PlayerPhase.READY && player.state.audioTracks.any { it.selected } }
 
         assertEquals(stereo.id, player.state.audioTracks.single { it.selected }.id)
+        assertEquals(surround.id, player.state.failedAudioId)
         assertNull(player.state.failure)
         player.play()
         waitUntil(player) { player.state.isPlaying }

@@ -103,11 +103,12 @@ internal class FakePlayer(
         publish(state.copy(audioTracks = state.audioTracks.map { it.copy(selected = it.id == id) }, failedAudioId = null))
     }
 
-    // The sound track switched to couldn't play here, and the player went back to [backTo].
+    // The sound track switched to couldn't play here, and the player went back to [backTo]: as Media3 does, it says
+    // so before its tracks do.
     fun soundFailed(backTo: String) {
         val failed = state.audioTracks.single { it.selected }.id
-        val tracks = state.audioTracks.map { it.copy(selected = it.id == backTo) }
-        publish(state.copy(audioTracks = tracks, trackSwitchFailed = true, failedAudioId = failed))
+        publish(state.copy(trackSwitchFailed = true, failedAudioId = failed))
+        publish(state.copy(audioTracks = state.audioTracks.map { it.copy(selected = it.id == backTo) }))
     }
 
     override fun selectSubtitles(choice: SubtitleChoice) {
