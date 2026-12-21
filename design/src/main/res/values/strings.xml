@@ -542,6 +542,7 @@
   <string name="tracks_format_atmos">{format} Atmos</string>
   <string name="tracks_original">{name}, original</string>
   <string name="tracks_unavailable">Not available right now</string>
+  <string name="tracks_could_not_play_here">Couldn’t play on this TV</string>
   <string name="tracks_cannot_show_subtitles">Not supported</string>
   <string name="tracks_subtitles_not_available_yet">Not available yet</string>
   <string name="tracks_subtitles_not_loaded">Couldn’t load</string>

@@ -89,6 +89,9 @@ internal class ServerFeed(
     private var playing: StartedPlayback? = null
     private var refusedAudio: String? = null
 
+    // The track switched to in the file that couldn't play on this TV, for the rest of this playback.
+    private var failedAudio: String? = null
+
     // The viewer switched tracks inside the file of the playback playing, so its Play answer no longer says what plays.
     private var switchedAudio = false
 
@@ -147,9 +150,19 @@ internal class ServerFeed(
     // The viewer switched to a track inside the file playing.
     fun keepAudio(trackId: String) {
         refusedAudio = null
+        // Choosing it again tries it again.
+        if (trackId == failedAudio) failedAudio = null
         switchedAudio = true
         showAudio()
         viewing.keepAudio(trackId)
+    }
+
+    // The track switched to in the file couldn't play on this TV, and the player went back to `playing`, which later
+    // Plays of this viewing ask for: none where the server chose it.
+    fun audioFailed(trackId: String, playing: String?) {
+        failedAudio = trackId
+        showAudio()
+        viewing.keepAudio(playing)
     }
 
     // The viewer picked a subtitle track that a new Play brings, from where they are. The film plays on meanwhile.
@@ -382,6 +395,7 @@ internal class ServerFeed(
         playing = started
         restarting = false
         switchedAudio = false
+        failedAudio = null
         // Every Play of this viewing asks for the pick the session holds, and the answer names it.
         controls.pickedAudio = started.selectedAudioTrackId
         showAudio()
@@ -435,7 +449,7 @@ internal class ServerFeed(
         controls.serverAudio = if (tracks.isEmpty()) {
             null
         } else {
-            ServerAudio(tracks, started, refusedAudio, restarting, tvSound, switchedAudio)
+            ServerAudio(tracks, started, refusedAudio, restarting, tvSound, switchedAudio, failedAudio)
         }
     }
 
@@ -482,6 +496,7 @@ internal fun serverFeed(
         controls.onMoved = feed::changed
         controls.onPickAudio = feed::pickAudio
         controls.onKeepAudio = feed::keepAudio
+        controls.onAudioFailed = feed::audioFailed
         controls.onPickSubtitles = feed::pickSubtitles
         controls.onKeepSubtitles = feed::keepSubtitles
         controls.onSubtitlesOff = feed::subtitlesOff

@@ -148,6 +148,14 @@ private fun failedOnPicture(error: PlaybackException): Boolean {
     return MimeTypes.isVideo(failedFormat.sampleMimeType)
 }
 
+/** Whether the sound failed: its output died or stalled while passed through, or its decoder failed on it. */
+@OptIn(UnstableApi::class)
+internal fun failedOnSound(error: PlaybackException, soundPassedThrough: Boolean): Boolean {
+    if (failureOf(error, soundPassedThrough) == PlayerFailure.AUDIO_OUTPUT_FAILED) return true
+    val failedFormat = (error as? ExoPlaybackException)?.rendererFormat ?: return false
+    return MimeTypes.isAudio(failedFormat.sampleMimeType)
+}
+
 /**
  * The error for the log: its code, the kind of its cause and the sound playing, never a message, which can carry the
  * media link.

@@ -99,7 +99,15 @@ internal class FakePlayer(
 
     override fun selectAudio(id: String) {
         audioChoices += id
-        publish(state.copy(audioTracks = state.audioTracks.map { it.copy(selected = it.id == id) }))
+        // As the player does, asking for a sound track forgets the one that last failed.
+        publish(state.copy(audioTracks = state.audioTracks.map { it.copy(selected = it.id == id) }, failedAudioId = null))
+    }
+
+    // The sound track switched to couldn't play here, and the player went back to [backTo].
+    fun soundFailed(backTo: String) {
+        val failed = state.audioTracks.single { it.selected }.id
+        val tracks = state.audioTracks.map { it.copy(selected = it.id == backTo) }
+        publish(state.copy(audioTracks = tracks, trackSwitchFailed = true, failedAudioId = failed))
     }
 
     override fun selectSubtitles(choice: SubtitleChoice) {

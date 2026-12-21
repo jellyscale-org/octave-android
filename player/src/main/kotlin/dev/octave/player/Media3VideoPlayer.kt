@@ -88,6 +88,11 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
     private var switchWaitsForSound = false
     private var beforeSwitch: Choices? = null
 
+    // The sound track that played before the last change of sound track, kept once that switch ends: a sound can start,
+    // then lose its output, as one passed through to a sound system can. The film goes back to it rather than ending.
+    private var workingSound: Choices? = null
+    private var failedAudioId: String? = null
+
     // Asked for during a sound switch, to apply once it ends.
     private var heldAudioId: String? = null
     private var heldSpeed: Float? = null
@@ -213,6 +218,8 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         reopeningSound = false
         endSwitch()
         switchFailed = false
+        workingSound = null
+        failedAudioId = null
         // The speed is kept across loads; a sound track asked for belongs to the media before.
         heldSpeed?.let { wantedSpeed = it }
         forgetHeld()
@@ -323,14 +330,21 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         val fallback = beforeSwitch
         if (!switchPending || fallback == null) return failOrRestart(error, passesThrough(sound))
         // The change broke playback: put back what played before it, where it was, and nothing asked for meanwhile.
-        audioId = fallback.audioId
-        subtitleChoice = fallback.subtitles
-        wantedSpeed = fallback.speed
+        goBack(fallback)
+    }
+
+    private fun goBack(to: Choices) {
+        if (to.audioId != audioId) failedAudioId = audioId
+        audioId = to.audioId
+        subtitleChoice = to.subtitles
+        wantedSpeed = to.speed
         forgetHeld()
         // Preparing again starts the sound afresh, so no reopening is needed.
         reopeningSound = false
         endSwitch()
         switchFailed = true
+        // Back on it, a second failure ends the film.
+        workingSound = null
         applyChoices()
         applySpeed(reopens = false)
         player.prepare()
@@ -353,11 +367,17 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         publish()
     }
 
-    // A sound output that died, as when the TV drops its HDMI sound, is opened again where playback stands.
+    // A sound output that died, as when the TV drops its HDMI sound, is opened again where playback stands. Past that,
+    // a sound switched to that fails goes back to the one that played before it, with the subtitles and speed since.
     private fun failOrRestart(error: PlaybackException, soundPassedThrough: Boolean) {
-        if (!soundRestarts.take(error.errorCode)) return fail(failureOf(error, soundPassedThrough))
-        player.prepare()
-        publish()
+        if (soundRestarts.take(error.errorCode)) {
+            player.prepare()
+            publish()
+            return
+        }
+        val working = workingSound
+        if (working == null || !failedOnSound(error, soundPassedThrough)) return fail(failureOf(error, soundPassedThrough))
+        goBack(choices().copy(audioId = working.audioId))
     }
 
     private fun applyChoices() {
@@ -395,7 +415,12 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
             heldAudioId = id
             return
         }
-        startSwitch(player.currentTracks.wouldSwitchTo(C.TRACK_TYPE_AUDIO, id), sound = true)
+        val switches = player.currentTracks.wouldSwitchTo(C.TRACK_TYPE_AUDIO, id)
+        startSwitch(switches, sound = true)
+        if (switches) {
+            workingSound = beforeSwitch
+            failedAudioId = null
+        }
         audioId = id
         applyChoices()
         applySpeed()
@@ -562,6 +587,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
             speedLosesSurround = passesThrough(sound),
             switchingTrack = switchPending,
             trackSwitchFailed = switchFailed,
+            failedAudioId = failedAudioId,
             soundOutputChanges = soundOutputChanges,
             loading = player.isLoading,
             loadTrouble = loadTrouble,

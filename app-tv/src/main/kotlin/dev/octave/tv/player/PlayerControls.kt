@@ -66,6 +66,7 @@ internal class PlayerControls(
             if (pausedItself) pausedForSound()
             selectWantedAudio(value)
             selectWantedSubtitles(value)
+            pickFailed(value)
         }
     private var heard by mutableStateOf(PlayerState())
 
@@ -108,9 +109,16 @@ internal class PlayerControls(
     // Hears the viewer switch to a track inside the file playing, so a later Play of this viewing asks for it.
     var onKeepAudio: (trackId: String) -> Unit = {}
 
+    // Hears that the track switched to in the file couldn't play on this TV, and the one the player went back to: none
+    // where the server chose it.
+    var onAudioFailed: (trackId: String, playing: String?) -> Unit = { _, _ -> }
+
     // The server's audio track picked for this viewing, as it plays: switched to in the file, or the one the playback
     // was asked for. None until a pick plays, and none once the server plays its own choice again.
     var pickedAudio: String? = null
+
+    // The pick before the last one switched to in the file, which plays again if that one can't.
+    private var audioBeforePick: String? = null
 
     // The pick a new player switches to in the file once it lists its tracks.
     private var wantedAudio: String? = null
@@ -564,8 +572,19 @@ internal class PlayerControls(
         // A new Play would send the same file: where the player's own track isn't known for sure, nothing switches.
         val inFile = audio.playerTrack(trackId, state.audioTracks) ?: return
         open.selectAudio(inFile.id)
+        audioBeforePick = pickedAudio
         pickedAudio = trackId
         onKeepAudio(trackId)
+    }
+
+    // The player left the track picked in the file for the one before, so the pick goes back to it too: Try again, or
+    // any later Play, never asks for the track that failed.
+    private fun pickFailed(heard: PlayerState) {
+        val failed = heard.failedAudioId ?: return
+        val picked = pickedAudio ?: return
+        if (serverAudio?.playerTrack(picked, heard.audioTracks)?.id != failed) return
+        pickedAudio = audioBeforePick
+        onAudioFailed(picked, audioBeforePick)
     }
 
     private fun selectWantedAudio(heard: PlayerState) {
