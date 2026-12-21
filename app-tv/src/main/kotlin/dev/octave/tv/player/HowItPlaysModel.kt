@@ -162,6 +162,7 @@ private fun summaryLine(
         return when {
             !asItIs(how.picture.sent) -> words.summaryPictureOnlyConverted
             rangeChangedOnTv -> words.summaryTvChangesRange
+            !asItIs(how.container.sent) -> words.summaryRepackagedPictureOnly
             else -> words.summaryPictureOnlyAsItIs
         }
     }

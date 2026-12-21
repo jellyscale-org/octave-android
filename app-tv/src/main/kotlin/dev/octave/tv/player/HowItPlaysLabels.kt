@@ -48,6 +48,7 @@ internal interface HowItPlaysWords {
     // Said instead of the summaries above when the Sound row isn't shown: they speak only of the picture.
     val summaryPictureOnlyAsItIs: String
     val summaryPictureOnlyConverted: String
+    val summaryRepackagedPictureOnly: String
     val summarySoundConverted: String
     val summaryBothConverted: String
     val summaryRepackaged: String
