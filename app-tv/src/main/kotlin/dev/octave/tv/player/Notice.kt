@@ -47,10 +47,10 @@ internal fun BoxScope.Notice(icon: Int, heading: String, body: String) = NoticeP
     OctaveText(body, OctaveType.meta, color = OctaveColors.textSecondary)
 }
 
-// The same panel with one line, which wraps to a second where it is long.
+// The same panel with plain lines in the primary tone, each of which wraps on its own where it is long.
 @Composable
-internal fun BoxScope.Notice(icon: Int, line: String) = NoticePanel(icon) {
-    OctaveText(line, OctaveType.meta, color = OctaveColors.textPrimary)
+internal fun BoxScope.PlainNotice(icon: Int, vararg lines: String) = NoticePanel(icon) {
+    lines.forEach { line -> OctaveText(line, OctaveType.meta, color = OctaveColors.textPrimary) }
 }
 
 @Composable
@@ -89,25 +89,24 @@ internal fun BoxScope.EndsSoonNotice(address: String?) {
     )
 }
 
-// The player went back from a track that couldn't play on this TV to the one before it: said for a few seconds, never
-// where the warning that the film may stop soon is up, which takes the corner and doesn't give it back.
+// The player went back from a track that couldn't play on this TV to the one before it: said for a few seconds. It
+// gives way at once, and doesn't come back, to the warning that the film may stop soon, to the message that the film
+// can't play, and to Subtitles and audio, where the track's own row says it couldn't play.
 @Composable
 internal fun BoxScope.AudioFallbackNotice(controls: PlayerControls) {
     val fell = controls.fellBack
-    LaunchedEffect(fell, controls.endsSoon) {
+    val givesWay = controls.endsSoon || controls.failed || controls.tracksOpen
+    LaunchedEffect(fell, givesWay) {
         if (fell == null) return@LaunchedEffect
-        // The warning takes the corner at once; otherwise the notice stays for its time, and a new one starts it again.
-        if (!controls.endsSoon) delay(AUDIO_FALLBACK_SHOWN_MS)
+        // A new fall back starts its time again.
+        if (!givesWay) delay(AUDIO_FALLBACK_SHOWN_MS)
         controls.fellBack = null
     }
-    if (fell == null || controls.endsSoon) return
-    Notice(
+    if (fell == null || givesWay) return
+    PlainNotice(
         SharedR.drawable.ic_info,
-        sharedWords(
-            SharedR.string.player_audio_fell_back,
-            "picked" to serverAudioName(fell.picked),
-            "previous" to serverAudioName(fell.previous),
-        ),
+        sharedWords(SharedR.string.player_audio_could_not_play, "picked" to serverAudioName(fell.picked)),
+        sharedWords(SharedR.string.player_audio_playing_instead, "previous" to serverAudioName(fell.previous)),
     )
 }
 

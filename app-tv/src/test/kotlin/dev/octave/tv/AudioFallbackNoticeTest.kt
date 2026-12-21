@@ -4,7 +4,6 @@ import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
-import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -16,7 +15,6 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import dev.octave.contract.DeviceStatement
 import dev.octave.playback.Clock
-import dev.octave.tv.QuietCoastSound.DESCRIBED
 import dev.octave.tv.QuietCoastSound.ENGLISH
 import dev.octave.tv.QuietCoastSound.ENGLISH_ROW
 import dev.octave.tv.QuietCoastSound.FRENCH
@@ -43,20 +41,21 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 private const val ENDS_SOON = "Jellyscale-Ends-Soon"
+private const val ENDS_SOON_HEADER = "conversion-stopped"
 private const val ENDS_SOON_TITLE = "This may stop soon"
+private const val COULD_NOT_PLAY = "Couldn’t play on this TV"
 private const val DESCRIBED_ROW = "English, audio description, AAC"
-private const val SIX_SECONDS = 6_000L
+private const val DESCRIBED = "sound.2"
+private val COULD_NOT_PLAY_FRENCH = "Couldn’t play $FRENCH_ROW on this TV."
+private val PLAYING_ENGLISH = "Playing $ENGLISH_ROW."
 
-private val FRENCH_FELL_BACK = "Couldn’t play $FRENCH_ROW on this TV. Playing $ENGLISH_ROW."
-private val DESCRIBED_FELL_BACK = "Couldn’t play $DESCRIBED_ROW on this TV. Playing $ENGLISH_ROW."
-
-// All three sound tracks in the file, each played by the player itself.
 private val ALL_IN_FILE = PlayedSound("file", "[${inFile(ENGLISH, 0)},${inFile(FRENCH, 1)},${inFile(DESCRIBED, 2)}]")
 
 private fun inFile(id: String, order: Int) = """{"delivery":"in-file","fileOrder":$order,"reason":null,"trackId":"$id"}"""
 
 // A sound switched to in the file that can't play on this TV: the film plays on with the track before it, and a short
-// notice over the picture says so for a few seconds, without taking focus or pausing anything.
+// notice over the picture says so, without taking focus or pausing anything, unless Subtitles and audio is open, where
+// the track's own row says so.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P, application = ServerPlaybackApp::class)
@@ -99,117 +98,133 @@ class AudioFallbackNoticeTest {
         app.server.close()
     }
 
-    // The notice names the track and the one that plays on, is announced once and politely, leaves the film playing and
-    // the keys where they were, and is gone six seconds after it came.
+    // Two lines in one polite live region, so they are spoken once, in order; the film plays on and the keys do what
+    // they did.
     @Test
-    fun aFailedSwitchSaysWhatPlaysInsteadForSixSeconds() {
+    fun aFailedSwitchSaysWhatPlaysInsteadWithoutTakingTheKeys() {
         playTheFilm()
-        openAudio()
-        pickNextRow()
+        switchAndClosePanel()
+        val focusBefore = compose.focusedNameOrNull()
 
         failSound()
 
-        compose.onNode(hasText(FRENCH_FELL_BACK)).assertIsDisplayed()
-        assertPolite(FRENCH_FELL_BACK)
+        compose.onNode(hasText(COULD_NOT_PLAY_FRENCH)).assertIsDisplayed()
+        compose.onNode(hasText(PLAYING_ENGLISH)).assertIsDisplayed()
+        assertPolite(COULD_NOT_PLAY_FRENCH, PLAYING_ENGLISH)
         assertTrue(player.state.playWhenReady)
-        compose.press(KEYCODE_DPAD_UP)
-        assertEquals(ENGLISH_ROW, compose.focusedName())
+        assertEquals(focusBefore, compose.focusedNameOrNull())
 
-        compose.mainClock.advanceTimeBy(SIX_SECONDS - 100)
-        compose.onNode(hasText(FRENCH_FELL_BACK)).assertIsDisplayed()
-        compose.mainClock.advanceTimeBy(200)
-        compose.waitForIdle()
-        assertFalse(compose.hasWords(FRENCH_FELL_BACK))
+        compose.press(KEYCODE_DPAD_RIGHT)
+        assertTrue(compose.focusedNameOrNull() != focusBefore)
     }
 
-    // A second failed switch inside the window takes the place of the first, and its six seconds start again.
+    // With Subtitles and audio open, the failed row's note says it and no notice shows, not later either; opening it
+    // takes the notice away for good.
     @Test
-    fun aSecondFailedSwitchReplacesItAndStartsTheSixSecondsAgain() {
+    fun noNoticeWhileSubtitlesAndAudioIsOpenOrAfter() {
         playTheFilm()
         openAudio()
         pickNextRow()
-        failSound()
-        compose.mainClock.advanceTimeBy(4_000)
 
-        pickNextRow()
         failSound()
 
-        assertFalse(compose.hasWords(FRENCH_FELL_BACK))
-        compose.onNode(hasText(DESCRIBED_FELL_BACK)).assertIsDisplayed()
-        assertPolite(DESCRIBED_FELL_BACK)
+        assertFalse(noticeShown())
+        assertEquals("$FRENCH_ROW $COULD_NOT_PLAY", compose.focusedName())
+        compose.press(KEYCODE_BACK)
+        assertFalse(noticeShown())
 
-        compose.mainClock.advanceTimeBy(4_000)
-        compose.onNode(hasText(DESCRIBED_FELL_BACK)).assertIsDisplayed()
-        compose.mainClock.advanceTimeBy(2_100)
-        compose.waitForIdle()
-        assertFalse(compose.hasWords(DESCRIBED_FELL_BACK))
+        switchAndClosePanel()
+        failSound()
+        assertTrue(noticeShown())
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { !noticeShown() }
+        compose.press(KEYCODE_BACK)
+        assertFalse(noticeShown())
     }
 
-    // A switch that went back for a reason that isn't its sound names no track, and one that worked says nothing.
+    // A switch that went back for a reason that isn't its sound names no failed track, and one that worked says nothing.
     @Test
     fun aSwitchThatNamesNoFailedTrackOrWorksShowsNothing() {
         playTheFilm()
-        openAudio()
-        pickNextRow()
+        switchAndClosePanel()
+        compose.waitForIdle()
+        assertFalse(noticeShown())
 
         compose.runOnUiThread { player.switchUndone(backTo = "0") }
         compose.waitForIdle()
-        assertFalse(fellBackShown())
-
-        pickNextRow()
-        compose.waitForIdle()
-        assertFalse(fellBackShown())
+        assertFalse(noticeShown())
     }
 
-    // The warning that the film may stop soon outranks it: with that up, the track notice doesn't show, and when the
-    // warning arrives while it shows, the warning replaces it, and it doesn't return when the warning clears.
+    // The warning that the film may stop soon outranks it: with that up, the notice doesn't show, and when the warning
+    // arrives while it shows, the warning replaces it, and the notice doesn't return when the warning clears.
     @Test
-    fun theEndsSoonWarningTakesTheCornerAndTheTrackNoticeDoesNotComeBack() {
+    fun theEndsSoonWarningTakesTheCornerAndTheNoticeDoesNotComeBack() {
         playTheFilm()
-        openAudio()
-        pickNextRow()
-
+        switchAndClosePanel()
         failSound()
-        compose.onNode(hasText(FRENCH_FELL_BACK)).assertIsDisplayed()
+        assertTrue(noticeShown())
+
         answerWith(ENDS_SOON_HEADER)
         moveOn(10_000)
-
         compose.onNode(hasText(ENDS_SOON_TITLE)).assertIsDisplayed()
-        assertFalse(compose.hasWords(FRENCH_FELL_BACK))
+        assertFalse(noticeShown())
 
         answerWith(null)
         moveOn(10_000)
         assertFalse(compose.hasWords(ENDS_SOON_TITLE))
-        assertFalse(compose.hasWords(FRENCH_FELL_BACK))
+        assertFalse(noticeShown())
 
         answerWith(ENDS_SOON_HEADER)
         moveOn(10_000)
-        pickNextRow()
-        failSound()
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { compose.hasWords("Subtitles and audio") }
+        compose.press(KEYCODE_BACK)
         compose.onNode(hasText(ENDS_SOON_TITLE)).assertIsDisplayed()
-        assertFalse(compose.hasWords(DESCRIBED_FELL_BACK))
+        compose.waitForIdle()
+        assertFalse(noticeShown())
+    }
 
-        answerWith(null)
-        moveOn(10_000)
-        assertFalse(compose.hasWords(DESCRIBED_FELL_BACK))
+    // A film that then can't play shows its message alone, and the notice doesn't return when it plays again.
+    @Test
+    fun aFilmThatStopsPlayingDoesNotBringItBack() {
+        playTheFilm()
+        switchAndClosePanel()
+        failSound()
+        assertTrue(noticeShown())
+
+        compose.runOnUiThread { player.fail() }
+        compose.waitForFocus("Try again")
+        assertFalse(noticeShown())
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { players.size == 2 && player.media != null }
+        compose.waitForIdle()
+
+        assertFalse(noticeShown())
+        assertEquals(0, politeRegions().size)
     }
 
     // Leaving the film and playing it again starts without the notice.
     @Test
     fun aNewFilmStartsWithoutIt() {
         playTheFilm()
-        openAudio()
-        pickNextRow()
+        switchAndClosePanel()
         failSound()
-        compose.onNode(hasText(FRENCH_FELL_BACK)).assertIsDisplayed()
+        assertTrue(noticeShown())
 
-        repeat(3) { compose.press(KEYCODE_BACK) }
+        repeat(2) { compose.press(KEYCODE_BACK) }
         compose.waitForPagePlay()
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitUntil(TIMEOUT) { players.size == 2 && player.media != null }
         compose.waitForIdle()
 
-        assertFalse(compose.hasWords(FRENCH_FELL_BACK))
+        assertFalse(noticeShown())
+    }
+
+    // The viewer picks the French track, and closes Subtitles and audio before the player says it can't play it.
+    private fun switchAndClosePanel() {
+        openAudio()
+        pickNextRow()
+        compose.press(KEYCODE_BACK)
     }
 
     // Down moves to the next row of the open Audio column, Select picks it.
@@ -218,14 +233,14 @@ class AudioFallbackNoticeTest {
         compose.press(KEYCODE_DPAD_CENTER)
     }
 
-    private fun fellBackShown() = compose.onAllNodes(hasText("Playing $ENGLISH_ROW", substring = true)).fetchSemanticsNodes().isNotEmpty()
-
     // The player says the sound it switched to couldn't play, and goes back to the English one.
     private fun failSound() {
         compose.runOnUiThread { player.soundFailed(backTo = "0") }
         compose.waitForIdle()
         sent()
     }
+
+    private fun noticeShown() = compose.hasWords(PLAYING_ENGLISH)
 
     private fun answerWith(value: String?) {
         jellyscale.report = {
@@ -235,12 +250,16 @@ class AudioFallbackNoticeTest {
         }
     }
 
-    // One polite live region holds the whole line as a single node, so it is spoken once.
-    private fun assertPolite(line: String) {
+    private fun politeRegions() = compose
+        .onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        .fetchSemanticsNodes()
+
+    // One polite live region holds both lines as a single node, so they are spoken once.
+    private fun assertPolite(vararg lines: String) {
         val polite = compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
         polite.assertCountEquals(1)
         val spoken = polite[0].fetchSemanticsNode().config[SemanticsProperties.Text].map { it.text }
-        assertEquals(listOf(line), spoken)
+        assertEquals(lines.toList(), spoken)
     }
 
     private fun playTheFilm() {
@@ -277,5 +296,3 @@ class AudioFallbackNoticeTest {
         assertTrue(done.await(TIMEOUT, TimeUnit.MILLISECONDS))
     }
 }
-
-private const val ENDS_SOON_HEADER = "conversion-stopped"
