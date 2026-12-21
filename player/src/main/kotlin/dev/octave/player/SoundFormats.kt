@@ -33,6 +33,9 @@ fun reportedSoundFormats(passthrough: List<String>): Set<SoundFormat> =
  */
 internal data class ReportedSound(val formats: Set<SoundFormat>, val dtsX: Boolean)
 
+/** The sample types Media3 sends as their DTS core where the output does not take them as they are. */
+internal val SENT_AS_DTS_CORE: Set<String> = setOf(MimeTypes.AUDIO_DTS_HD, MimeTypes.AUDIO_DTS_EXPRESS, MimeTypes.AUDIO_DTS_UHD_P2)
+
 /**
  * The sample types to decode rather than pass through. Where the viewer chose, [reported] is what the sound output
  * takes as it is, and a format it doesn't report is decoded too. Media3 sends a DTS-HD stream as its DTS core where the
