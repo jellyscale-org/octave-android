@@ -436,6 +436,31 @@ class ServerAudioTest {
         assertEquals("$FRENCH_ROW $COULD_NOT_PLAY", compose.focusedName())
     }
 
+    // The player went back from French for a failure of something other than its sound: English, which plays, is
+    // checked and asked for again, and French isn't said to have failed.
+    @Test
+    fun aSwitchUndoneForAnotherFailureGoesBackWithoutANote() {
+        jellyscale.namesAudio = { ENGLISH }
+        playTheFilm()
+        openAudio()
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+
+        compose.runOnUiThread { player.switchUndone(backTo = "0") }
+        compose.waitForIdle()
+        sent()
+
+        assertEquals(listOf(ENGLISH_ROW), checkedAudio())
+        assertEquals(FRENCH_ROW, compose.focusedName())
+
+        compose.runOnUiThread { player.fail() }
+        compose.waitForFocus("Try again")
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { jellyscale.plays.size == 2 && players.size == 2 }
+
+        assertEquals(ENGLISH, jellyscale.plays.last().audioTrackId)
+    }
+
     // After Try again, the new player switches to the French pick in the file, and it couldn't play: English, which
     // plays, is checked, and the next Try again asks for it.
     @Test
