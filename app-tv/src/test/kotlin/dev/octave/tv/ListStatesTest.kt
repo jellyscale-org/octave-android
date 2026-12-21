@@ -45,6 +45,9 @@ private const val SAFE_EDGE = 120f
 private const val HEADING_WIDTH = 220f
 private const val MENU_PUSH = 248f
 
+// Longer than the menu takes to close: the screen slides back over a fifth of a second.
+private const val MENU_CLOSES_MS = 500L
+
 // The words' column on Home's lead, where its title is drawn: inside the safe area's edge, from above its top.
 private val LEAD_WORDS = Rect(96f, 100f, 860f, 1000f)
 
@@ -113,6 +116,17 @@ private fun AndroidComposeTestRule<*, *>.answerTheLists() {
     ApplicationProvider.getApplicationContext<SlowLeadListsApp>().answerLists.countDown()
 }
 
+// Where the first poster stands once the menu has closed. Home takes focus from the menu as soon as its rows have come,
+// before its lead has been drawn, and the menu closes over frames of the test's clock; how many of those pass before
+// the lead is drawn depends on how long the lead's page took in real time, so the poster is read after they all have.
+private fun AndroidComposeTestRule<*, *>.firstPosterWithMenuClosed(): Rect {
+    mainClock.advanceTimeBy(MENU_CLOSES_MS)
+    return card(FIRST_POSTER).fetchSemanticsNode().boundsInRoot
+}
+
+// A block drawn while the menu is open, where it stands once the menu has closed and the screen has come back.
+private fun Rect.withMenuClosed(): Rect = translate(-MENU_PUSH, 0f)
+
 // Asserts a block and what arrives in its place stand in the same place: its start, its top and its width.
 private fun assertStandsWhereItWas(stood: Rect, arrived: Rect, what: String) {
     assertEquals("$what's left", stood.left, arrived.left, 0.5f)
@@ -175,7 +189,7 @@ class HomeLoadingTest {
         compose.answerTheLists()
         assertTrue(compose.drawsUntil { compose.hasWords(LEAD) })
 
-        assertStandsWhereItWas(stood, compose.card(FIRST_POSTER).fetchSemanticsNode().boundsInRoot, "the first poster")
+        assertStandsWhereItWas(stood.withMenuClosed(), compose.firstPosterWithMenuClosed(), "the first poster")
     }
 
     // The first row's heading stands where the row's own will, at the safe area, as wide as the boards draw it. While
@@ -200,10 +214,11 @@ class HomeLoadingTest {
         assertTrue(compose.drawsUntil { compose.hasWords(LEAD) })
 
         // Within a few pixels: the row's heading and its count share a baseline, which a block cannot reproduce.
-        val arrived = compose.card(FIRST_POSTER).fetchSemanticsNode().boundsInRoot
-        assertEquals("its left", stood.left, arrived.left, 0.5f)
-        assertEquals("its top", stood.top, arrived.top, 6f)
-        assertEquals("its width", stood.width, arrived.width, 0.5f)
+        val arrived = compose.firstPosterWithMenuClosed()
+        val stoodClosed = stood.withMenuClosed()
+        assertEquals("its left", stoodClosed.left, arrived.left, 0.5f)
+        assertEquals("its top", stoodClosed.top, arrived.top, 6f)
+        assertEquals("its width", stoodClosed.width, arrived.width, 0.5f)
     }
 }
 
