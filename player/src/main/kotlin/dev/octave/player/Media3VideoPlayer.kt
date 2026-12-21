@@ -335,12 +335,13 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         goBack(fallback, soundFailed = failedOnSound(error, passesThrough(sound)))
     }
 
-    // Back on the sound before, a second failure ends the film, and it gets its restarts: it may change the output's
-    // format, which can drop the TV's sound again. Only a failure of the sound says the track switched to failed.
+    // Back on the sound before, it gets its restarts: it may change the output's format, which can drop the TV's sound
+    // again. Only a failure of the sound says the track switched to failed. A sound gone back to that is still on trial
+    // stays on it, so its own failure goes back further; back on the sound before the trial, a failure ends the film.
     private fun goBack(to: Choices, soundFailed: Boolean) {
         if (to.audioId != audioId) {
             if (soundFailed) failedAudioId = audioId
-            soundTrial.end()
+            if (to.audioId == soundTrial.before) soundTrial.end()
             soundRestarts.refill()
         }
         audioId = to.audioId
@@ -424,7 +425,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         }
         val switches = player.currentTracks.wouldSwitchTo(C.TRACK_TYPE_AUDIO, id)
         startSwitch(switches, sound = true)
-        if (switches) soundTrial.switched(audioId, player.currentPosition)
+        if (switches) soundTrial.switched(from = audioId, to = id, positionMs = player.currentPosition)
         audioId = id
         applyChoices()
         applySpeed()

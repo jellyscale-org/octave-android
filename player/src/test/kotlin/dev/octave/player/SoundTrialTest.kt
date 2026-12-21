@@ -13,7 +13,7 @@ class SoundTrialTest {
 
     @Test
     fun aSoundThatFailsSoonAfterTheSwitchGoesBackToTheOneBefore() {
-        trial.switched(playing = "mono", positionMs = 60_000)
+        trial.switched(from = "mono", to = "stereo", positionMs = 60_000)
 
         assertTrue(trial.onTrial(positionMs = 61_000))
         assertEquals("mono", trial.before)
@@ -21,22 +21,22 @@ class SoundTrialTest {
 
     @Test
     fun aSoundThatHasPlayedAWhileIsNoLongerOnTrial() {
-        trial.switched(playing = "mono", positionMs = 60_000)
+        trial.switched(from = "mono", to = "stereo", positionMs = 60_000)
 
         assertFalse(trial.onTrial(positionMs = 60_000 + SOUND_TRIAL_MS))
     }
 
     @Test
     fun aFilmStalledRightAfterTheSwitchIsStillOnTrial() {
-        trial.switched(playing = "mono", positionMs = 60_000)
+        trial.switched(from = "mono", to = "stereo", positionMs = 60_000)
 
         assertTrue(trial.onTrial(positionMs = 60_000))
     }
 
     @Test
     fun aSecondSwitchWhileOnTrialGoesBackToTheSoundThatPlayedBeforeBoth() {
-        trial.switched(playing = "mono", positionMs = 60_000)
-        trial.switched(playing = "stereo", positionMs = 62_000)
+        trial.switched(from = "mono", to = "stereo", positionMs = 60_000)
+        trial.switched(from = "stereo", to = "surround", positionMs = 62_000)
 
         assertTrue(trial.onTrial(positionMs = 63_000))
         assertEquals("mono", trial.before)
@@ -44,15 +44,15 @@ class SoundTrialTest {
 
     @Test
     fun aSwitchAfterTheTrialGoesBackToTheSoundThatHadPlayed() {
-        trial.switched(playing = "mono", positionMs = 60_000)
-        trial.switched(playing = "stereo", positionMs = 60_000 + SOUND_TRIAL_MS)
+        trial.switched(from = "mono", to = "stereo", positionMs = 60_000)
+        trial.switched(from = "stereo", to = "surround", positionMs = 60_000 + SOUND_TRIAL_MS)
 
         assertEquals("stereo", trial.before)
     }
 
     @Test
     fun aMediasOwnChoiceIsASoundToGoBackTo() {
-        trial.switched(playing = null, positionMs = 0)
+        trial.switched(from = null, to = "stereo", positionMs = 0)
 
         assertTrue(trial.onTrial(positionMs = 1_000))
         assertNull(trial.before)
@@ -60,7 +60,7 @@ class SoundTrialTest {
 
     @Test
     fun aSeekBackCountsOnlyTheFilmPlayedSinceTheSwitch() {
-        trial.switched(playing = "mono", positionMs = 3_600_000)
+        trial.switched(from = "mono", to = "stereo", positionMs = 3_600_000)
         trial.jumped(byMs = 600_000 - 3_600_000)
 
         assertFalse(trial.onTrial(positionMs = 600_000 + SOUND_TRIAL_MS))
@@ -68,15 +68,23 @@ class SoundTrialTest {
 
     @Test
     fun aSeekForwardKeepsTheSoundOnTrial() {
-        trial.switched(playing = "mono", positionMs = 60_000)
+        trial.switched(from = "mono", to = "stereo", positionMs = 60_000)
         trial.jumped(byMs = 600_000)
 
         assertTrue(trial.onTrial(positionMs = 661_000))
     }
 
     @Test
+    fun aSwitchBackToTheSoundBeforeEndsTheTrial() {
+        trial.switched(from = "mono", to = "stereo", positionMs = 60_000)
+        trial.switched(from = "stereo", to = "mono", positionMs = 62_000)
+
+        assertFalse(trial.onTrial(positionMs = 63_000))
+    }
+
+    @Test
     fun nothingIsOnTrialOnceItEnds() {
-        trial.switched(playing = "mono", positionMs = 60_000)
+        trial.switched(from = "mono", to = "stereo", positionMs = 60_000)
         trial.end()
 
         assertFalse(trial.onTrial(positionMs = 60_000))

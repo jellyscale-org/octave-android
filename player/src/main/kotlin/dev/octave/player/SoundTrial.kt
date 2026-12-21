@@ -8,7 +8,7 @@ internal const val SOUND_TRIAL_MS = 30_000L
 /**
  * A sound track switched to is on trial until the film has played [SOUND_TRIAL_MS] past the switch: a sound failure
  * then goes back to [before], the sound that played before it. A switch made while one is on trial keeps the sound
- * before that one, which had played.
+ * before that one, which had played; a switch back to it ends the trial.
  */
 internal class SoundTrial {
     /** The sound track to go back to; null for the media's own choice. Read it only while [onTrial]. */
@@ -22,9 +22,11 @@ internal class SoundTrial {
         return positionMs - from < SOUND_TRIAL_MS
     }
 
-    /** The sound changes, at [positionMs], from [playing]. */
-    fun switched(playing: String?, positionMs: Long) {
-        if (!onTrial(positionMs)) before = playing
+    /** The sound changes, at [positionMs], [from] one track [to] another. Back to [before], nothing is on trial. */
+    fun switched(from: String?, to: String, positionMs: Long) {
+        val keepsBefore = onTrial(positionMs)
+        if (keepsBefore && to == before) return end()
+        if (!keepsBefore) before = from
         fromMs = positionMs
     }
 
