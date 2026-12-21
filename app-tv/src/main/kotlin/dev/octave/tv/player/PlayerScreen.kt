@@ -172,6 +172,7 @@ internal fun PlayerScreen(
                 TracksOverlay(controls)
                 HowItPlaysOverlay(controls)
                 if (controls.endsSoon && controls.why == null) EndsSoonNotice(feed.address)
+                if (controls.why == null) AudioFallbackNotice(controls)
             }
         }
         controls.why?.let { why ->
