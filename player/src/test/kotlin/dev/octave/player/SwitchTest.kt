@@ -72,6 +72,23 @@ class SwitchTest {
         assertEquals(surround.id, player.state.failedAudioId)
     }
 
+    // A fault Media3 can't place, with no format to blame, still undoes the switch but says no sound track failed.
+    @Test
+    fun aSwitchUndoneByAFaultNotOfTheSoundNamesNoFailedTrack() {
+        addBrokenAc3Decoder(FaultsWhileDecoding)
+        player.load(Media(film()))
+        waitUntil(player) { player.state.phase == PlayerPhase.READY && player.state.sound != null }
+        val (mono, _, surround) = player.state.audioTracks
+
+        player.selectAudio(surround.id)
+        waitUntil(player) { player.state.trackSwitchFailed }
+        waitUntil(player) { player.state.isPlaying }
+
+        assertNull(player.state.failure)
+        assertEquals(mono.id, player.state.audioTracks.single { it.selected }.id)
+        assertNull(player.state.failedAudioId)
+    }
+
     @Test
     fun aSwitchWhilePausedEndsAndALaterFailureGoesBackToIt() {
         addBrokenAc3Decoder(BrokenAtStart)
@@ -113,6 +130,11 @@ class SwitchTest {
 // Throws as a device's decoder does: the platform's codec error, which Media3 tells apart from a fault of its own.
 private object BrokenWhileDecoding : ShadowMediaCodec.CodecConfig.Codec {
     override fun process(input: ByteBuffer, output: ByteBuffer): Unit = throw codecError()
+}
+
+// Throws as no platform codec does: Media3 reports it as its own unexpected fault, with no format.
+private object FaultsWhileDecoding : ShadowMediaCodec.CodecConfig.Codec {
+    override fun process(input: ByteBuffer, output: ByteBuffer) = error("fault")
 }
 
 private fun codecError(): MediaCodec.CodecException {

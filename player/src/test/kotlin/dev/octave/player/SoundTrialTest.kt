@@ -59,6 +59,22 @@ class SoundTrialTest {
     }
 
     @Test
+    fun aSeekBackCountsOnlyTheFilmPlayedSinceTheSwitch() {
+        trial.switched(playing = "mono", positionMs = 3_600_000)
+        trial.jumped(byMs = 600_000 - 3_600_000)
+
+        assertFalse(trial.onTrial(positionMs = 600_000 + SOUND_TRIAL_MS))
+    }
+
+    @Test
+    fun aSeekForwardKeepsTheSoundOnTrial() {
+        trial.switched(playing = "mono", positionMs = 60_000)
+        trial.jumped(byMs = 600_000)
+
+        assertTrue(trial.onTrial(positionMs = 661_000))
+    }
+
+    @Test
     fun nothingIsOnTrialOnceItEnds() {
         trial.switched(playing = "mono", positionMs = 60_000)
         trial.end()
