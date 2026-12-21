@@ -54,8 +54,11 @@ internal fun encodedPathSegment(value: String): String = buildString {
 
 /** One answer from the server: its status and body, or that there was none. */
 sealed interface ServerReply {
-    /** A body may hold a media link, so it is never printed. A redirect's body is never kept. */
-    class Answer(val status: Int, val body: String) : ServerReply {
+    /**
+     * A body may hold a media link, so it is never printed. A redirect's body is never kept. `endsSoon` is the value
+     * of the one `Jellyscale-Ends-Soon` header the answer carried, none if it carried none or several.
+     */
+    class Answer(val status: Int, val body: String, val endsSoon: String? = null) : ServerReply {
         override fun toString(): String = "Answer($status, [redacted])"
     }
 
@@ -287,7 +290,7 @@ class SignedInServer internal constructor(
         if (reply == null) return ServerReply.NoAnswer
         // A redirect is a failure, and nothing it says is read.
         if (reply.isRedirect) return ServerReply.Answer(reply.status, "")
-        return ServerReply.Answer(reply.status, reply.body)
+        return ServerReply.Answer(reply.status, reply.body, reply.headers.values("Jellyscale-Ends-Soon").singleOrNull())
     }
 
     private fun withCredential(request: Request): Request {

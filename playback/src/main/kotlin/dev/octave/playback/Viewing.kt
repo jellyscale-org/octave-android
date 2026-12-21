@@ -105,6 +105,18 @@ sealed interface PlaybackState {
      */
     data class SubtitlesReady(val playback: StartedPlayback) : PlaybackState
 
+    /**
+     * The server warns the conversion may stop soon ([coming]), or no longer does. Nothing pauses and what plays goes
+     * on; it is told only when it begins or ends.
+     */
+    data class EndsSoon(val coming: Boolean) : PlaybackState
+
+    /**
+     * The conversion fell behind the film and the playback ended. [retry][PlaybackSession.retry] plays again from
+     * [placeMs], the place on the version's clock where the film stopped.
+     */
+    data class ConversionStopped(val placeMs: Long) : PlaybackState
+
     /** The server refused, and says what this app may do about it. */
     data class Refused(val reason: String, val action: Action) : PlaybackState
 

@@ -168,6 +168,7 @@ internal fun PlayerScreen(
             ) {
                 Picture(request.title, controls, surface, subtitles)
                 Loader(controls, opening, start, waiting = waiting(link, controls))
+                if (controls.endsSoon && controls.why == null) EndsSoonNotice(feed.address)
                 Band(request.title, controls)
                 TracksOverlay(controls)
                 HowItPlaysOverlay(controls)
@@ -182,7 +183,7 @@ internal fun PlayerScreen(
                     feed.tryAgain()
                 },
                 onBack = {
-                    val toTitle = why is Unplayable.TooSlow ||
+                    val toTitle = why is Unplayable.TooSlow || why is Unplayable.ConversionStopped ||
                         (why is Unplayable.Refused && why.isAccountStreamLimit())
                     if (toTitle) onBackToTitle(request) else leave()
                 },

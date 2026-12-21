@@ -69,6 +69,10 @@ internal sealed interface Unplayable {
     // A wait passed its bound and the film stopped where it was: it never `started`, or it kept stopping, for what
     // Octave saw, and no more. `address` is the server's, for a lost connection.
     data class Stopped(val started: Boolean, val cause: StopCause, val address: String? = null) : Unplayable
+
+    // The conversion fell behind the film and the playback ended: the viewer plays again from `placeMs`, where it
+    // stopped. `address` is the server's, where known.
+    data class ConversionStopped(val address: String?, val placeMs: Long) : Unplayable
 }
 
 // The server's reason when the account already plays on as many screens as it allows.
@@ -146,6 +150,12 @@ internal fun CantPlay(
             }
         }
         Row(Modifier.padding(top = ABOVE_BUTTONS), horizontalArrangement = Arrangement.spacedBy(BUTTONS_APART)) {
+            if (why is Unplayable.ConversionStopped) {
+                val place = clockOf(why.placeMs)
+                CantPlayButton(sharedWords(SharedR.string.action_play_from, "place" to place), first, ButtonLook.Primary, onTryAgain)
+                CantPlayButton(backWords(why, backTo), back, ButtonLook.Secondary, onBack)
+                return@Row
+            }
             if (why is Unplayable.TooSlow) {
                 if (why.otherVersionId != null) {
                     CantPlayButton(
@@ -216,6 +226,22 @@ private fun wordsFor(why: Unplayable, kind: String, title: String): Words = when
         else Words(reasonHeading(why.problem, kind), reasonBody(why.problem, kind))
     is Unplayable.TooSlow -> tooSlowWords(why, title)
     is Unplayable.Stopped -> stoppedWords(why, title)
+    is Unplayable.ConversionStopped -> conversionStoppedWords(why, title)
+}
+
+// The conversion fell behind the film: the heading names the title, and the line names the server by its address, or
+// as "This address" where its address isn't known.
+@Composable
+private fun conversionStoppedWords(why: Unplayable.ConversionStopped, title: String): Words {
+    val knownAddress = why.address?.takeIf { it.isNotBlank() }
+    return Words(
+        sharedWords(SharedR.string.player_conversion_stopped_title, "title" to title),
+        sharedWords(
+            SharedR.string.player_conversion_stopped_body,
+            "address" to knownAddress.orEmpty(),
+            "addressKnown" to if (knownAddress == null) "other" else "yes",
+        ),
+    )
 }
 
 // The server's machines are too slow to convert it: the heading names the title, never the device, and the line
@@ -267,7 +293,7 @@ private fun stoppedWords(why: Unplayable.Stopped, title: String): Words {
 
 @Composable
 private fun backWords(why: Unplayable, backTo: String): String {
-    if (why is Unplayable.Stopped || why is Unplayable.TooSlow) {
+    if (why is Unplayable.Stopped || why is Unplayable.TooSlow || why is Unplayable.ConversionStopped) {
         return sharedWords(SharedR.string.action_back_to_title, "title" to backTo)
     }
     if (why is Unplayable.Refused && why.isAccountStreamLimit()) {

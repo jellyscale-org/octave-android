@@ -2,8 +2,11 @@ package dev.octave.playback
 
 /** One answer from the server: its status and its body, or that there was none. */
 sealed interface ServerAnswer {
-    /** Play's body holds the media link, so it is never printed. */
-    class Answer(val status: Int, val body: String) : ServerAnswer {
+    /**
+     * Play's body holds the media link, so it is never printed. `endsSoon` is the value of the answer's single
+     * `Jellyscale-Ends-Soon` header, if it sent exactly one.
+     */
+    class Answer(val status: Int, val body: String, val endsSoon: String? = null) : ServerAnswer {
         override fun toString(): String = "Answer($status, [redacted])"
     }
 
