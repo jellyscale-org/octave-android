@@ -1,6 +1,5 @@
 package dev.octave.tv.player
 
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -11,8 +10,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -21,8 +24,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.octave.tv.ui.theme.OctaveColors
@@ -95,8 +100,40 @@ internal fun InfoTableRow(
 private fun RowLabel(label: String, modifier: Modifier) =
     TightText(label, HOW_TABLE_LABEL, modifier, color = OctaveColors.textSecondary)
 
+// How far tall content is scrolled. This is a layout offset and nothing more, not a scrollable container: those take
+// part in D-pad focus search, and these panels sit behind other panels that must keep their own focus.
+internal class InfoScroll {
+    var value by mutableIntStateOf(0)
+        private set
+    var max by mutableIntStateOf(0)
+        private set
+
+    fun by(pixels: Int) {
+        value = (value + pixels).coerceIn(0, max)
+    }
+
+    fun toTop() {
+        value = 0
+    }
+
+    fun fit(contentHeight: Int, viewHeight: Int) {
+        max = (contentHeight - viewHeight).coerceAtLeast(0)
+        value = value.coerceAtMost(max)
+    }
+}
+
+// The content measured at its own height, shown through the room there is, moved up by how far it is scrolled.
+internal fun Modifier.infoScrolled(state: InfoScroll): Modifier = this
+    .clipToBounds()
+    .layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+        val height = placeable.height.coerceIn(constraints.minHeight, constraints.maxHeight)
+        state.fit(placeable.height, height)
+        layout(placeable.width, height) { placeable.place(0, -state.value) }
+    }
+
 // Tall content scrolls under a soft fade: at the foot while more is below, at the top once scrolled.
-internal fun Modifier.scrollEdgeFade(state: ScrollState): Modifier = this
+internal fun Modifier.scrollEdgeFade(state: InfoScroll): Modifier = this
     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
     .drawWithContent {
         drawContent()
@@ -108,7 +145,7 @@ internal fun Modifier.scrollEdgeFade(state: ScrollState): Modifier = this
                 blendMode = BlendMode.DstIn,
             )
         }
-        if (state.canScrollForward) {
+        if (state.value < state.max) {
             drawRect(
                 Brush.verticalGradient(
                     listOf(Color.Black, Color.Transparent),
