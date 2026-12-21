@@ -103,6 +103,7 @@ private val SUBTITLE_CODEC_NAMES = mapOf(
 )
 
 internal fun technicalDetails(input: HowItPlaysInput, words: TechnicalDetailsWords): TechnicalDetailsView {
+    if (input.tracksPending) return TechnicalDetailsView(emptyList())
     val rows = listOfNotNull(
         deliveryRow(input, words),
         videoRow(input, words),
@@ -210,7 +211,7 @@ private fun audioRow(input: HowItPlaysInput, words: TechnicalDetailsWords): Tech
         secondary = joinDots(delivCodec, delivChannels?.let(words::channelsCount), stateWord),
     )
     if (original.isEmpty && delivered.isEmpty) return null
-    val differs = decodedOnTv ||
+    val differs = differsIfKnown(origFormat, delivFormat) ||
         differsIfKnown(origCodec, delivCodec) ||
         differsIfKnown(origChannels, delivChannels)
     return TechnicalRow(words.audio, original, delivered, differs)
@@ -238,19 +239,12 @@ private fun subtitlesRow(input: HowItPlaysInput, words: TechnicalDetailsWords): 
             differs = differs,
         )
     }
-    if (input.subtitleLabel != null) {
-        return TechnicalRow(
-            part = words.how.subtitles,
-            delivered = TechnicalCell(words.inFile),
-            differs = false,
-        )
-    }
     return null
 }
 
 private fun videoCodecName(codec: String?): String? {
     if (codec.isNullOrBlank()) return null
-    return VIDEO_CODEC_NAMES[codec.lowercase()] ?: codec.uppercase()
+    return VIDEO_CODEC_NAMES[codec.lowercase()] ?: codec
 }
 
 private fun subtitleCodecName(codec: String?): String? {

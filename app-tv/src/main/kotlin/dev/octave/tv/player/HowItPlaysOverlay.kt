@@ -13,8 +13,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,10 +31,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.dialog
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.paneTitle
@@ -56,7 +60,8 @@ private val PANEL_CORNER = 20.tvDp
 private val PANEL_PADDING_TOP = 36.tvDp
 private val PANEL_PADDING_X = 48.tvDp
 
-// Foot stays at the bottom; top starts at y = 540 and grows upward as far as y = 160 to fit content without scrolling.
+// Foot stays at the bottom; top starts at y = 540 and grows upward as far as y = 160; what is still taller scrolls with
+// Up and Down, while the Technical details row stays at the foot.
 private val PANEL_MIN_HEIGHT = 540.tvDp
 private val PANEL_MAX_HEIGHT = 920.tvDp
 
@@ -72,6 +77,7 @@ internal val HOW_PART_WIDTH = 200.tvDp
 internal val HOW_FILM_WIDTH = 520.tvDp
 internal val HOW_WHY_TOP = 2.tvDp
 private val RULE_HEIGHT = 1.tvDp
+private val SCROLL_STEP = 160.tvDp
 private val RULE_GAP = 16.tvDp
 private val DETAILS_ROW_PADDING_X = 24.tvDp
 private val DETAILS_ROW_HEIGHT = Tokens.sysSizeControl.tvDp
@@ -90,8 +96,8 @@ internal val HOW_TABLE_LABEL = OctaveType.label.copy(lineHeight = 1.2.em)
 // How it plays is open: shown, and the film can play.
 internal val PlayerControls.infoOpen: Boolean get() = shown == Shown.Info && !failed
 
-// The film beside this TV: rising from the bottom with no scrim, growing upward from y 540 to y 160 as needed so all
-// rows stay in view without scrolling. Both the default summary view and the opt-in Technical details drill-in stay
+// The film beside this TV: rising from the bottom with no scrim, growing upward from y 540 to y 160 as needed, then
+// scrolling. Both the default summary view and the opt-in Technical details drill-in stay
 // composed so focus moves between them and back to the bar's button in a single step, with no focus gap.
 @Composable
 internal fun BoxScope.HowItPlaysOverlay(controls: PlayerControls) {
@@ -108,6 +114,8 @@ internal fun BoxScope.HowItPlaysOverlay(controls: PlayerControls) {
 
     val panelTitle = sharedWords(SharedR.string.heading_how_it_plays)
     val technicalTitle = stringResource(R.string.how_technical_details)
+    val scrollStep = with(LocalDensity.current) { SCROLL_STEP.toPx() }
+    SideEffect { controls.infoScrollStep = scrollStep }
 
     Box(
         Modifier
@@ -163,12 +171,13 @@ private fun SummaryPane(
         Modifier
             .fillMaxWidth()
             .drawWithContent { if (visible) drawContent() }
-            .then(if (visible) Modifier.semantics { paneTitle = title } else Modifier),
+            .then(if (visible) Modifier.semantics { paneTitle = title; dialog() } else Modifier),
     ) {
         Column(
             Modifier
                 .weight(1f, fill = false)
                 .fillMaxWidth()
+                .verticalScroll(controls.infoScroll)
                 .then(hiddenContent),
         ) {
             PanelHeading(title)

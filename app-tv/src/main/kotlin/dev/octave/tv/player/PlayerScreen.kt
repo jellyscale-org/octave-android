@@ -109,6 +109,7 @@ private val PLAYER_KEYS = setOf(
     Key.DirectionCenter, Key.Enter, Key.NumPadEnter,
     Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight,
     Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause, Key.MediaRewind, Key.MediaFastForward, Key.MediaPrevious,
+    Key.Info,
 )
 
 // A film playing over the whole screen. The player is made when Octave

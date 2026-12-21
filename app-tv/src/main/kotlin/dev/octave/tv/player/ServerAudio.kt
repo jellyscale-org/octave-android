@@ -49,13 +49,13 @@ internal class TitleTracks(
 )
 
 // Asked once a viewing, and again at Try again, off the main thread. Identity that doesn't answer leaves both kinds
-// unloaded; one that answers without either pick leaves the columns to the player's own tracks.
+// unloaded; one that answers without either pick leaves the columns to the player's own tracks, and its title is
+// still read for How it plays.
 internal fun titleTracks(signIns: SignIns, titleId: String): TitleTracks {
     val call = SignedInCall(signIns)
     val picks = startPlaybackPicks(call) ?: return TitleTracks(null, null, UnloadedTracks.Both)
     val takesAudio = AUDIO_PICK in picks
     val takesSubtitles = SUBTITLE_PICK in picks
-    if (!takesAudio && !takesSubtitles) return TitleTracks(null, null)
     val title = (Catalog(call).getTitle(titleId) as? CatalogResult.Ok)?.value
         ?: return TitleTracks(null, null, unloadedOf(takesAudio, takesSubtitles))
     val versions = versionsOf(title)

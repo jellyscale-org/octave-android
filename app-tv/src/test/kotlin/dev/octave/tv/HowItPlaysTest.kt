@@ -7,7 +7,11 @@ import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
+import android.view.KeyEvent.KEYCODE_INFO
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
@@ -30,6 +34,7 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.Dispatchers
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -263,6 +268,82 @@ class HowItPlaysTest {
         assertEquals("How it plays", compose.focusedName())
     }
 
+    @Test
+    @Config(fontScale = 2f)
+    fun contentTallerThanThePanelScrollsWithUpAndDownAndFocusStaysOnTechnicalDetails() {
+        jellyscale.play = { playbackResponse(asItIs = false) }
+        playTheFilm()
+        publishFacts(range = DynamicRange.SDR, output = SoundOutput.DECODED, width = 1920, height = 1080)
+        openHowItPlaysFromBar()
+
+        val lastNote = hasText("French subtitles are pictures, which this TV can’t show. A text copy is in the list.")
+        compose.onNode(lastNote).assertIsNotDisplayed()
+        saveInfoCapture(compose.screen(), "how-large-text-top.png")
+        val presses = 12
+        repeat(presses) { compose.press(KEYCODE_DPAD_DOWN) }
+        // At the end the whole note sits above the Technical details row, which never moved.
+        compose.onNode(lastNote).assertIsDisplayed()
+        val noteBottom = compose.onNode(lastNote).fetchSemanticsNode().boundsInRoot.bottom
+        val rowTop = compose.onNode(hasText("Technical details")).fetchSemanticsNode().boundsInRoot.top
+        assertTrue("the last note ends at $noteBottom, below the row at $rowTop", noteBottom <= rowTop)
+        assertEquals("Technical details", compose.focusedName())
+        compose.assertRingAroundControl()
+        saveInfoCapture(compose.screen(), "how-large-text-scrolled.png")
+
+        repeat(presses) { compose.press(KEYCODE_DPAD_UP) }
+        compose.onNode(hasText("Picture and sound are converted for this TV.")).assertIsDisplayed()
+        assertEquals("Technical details", compose.focusedName())
+
+        // The drill-in scrolls the same way, from the top of its own table.
+        compose.press(KEYCODE_DPAD_CENTER)
+        val lastCell = hasText("aac · 2 channels · converted")
+        repeat(12) { compose.press(KEYCODE_DPAD_DOWN) }
+        compose.onNode(lastCell).assertIsDisplayed()
+        saveInfoCapture(compose.screen(), "tech-large-text-scrolled.png")
+        assertTrue(compose.focusedName().startsWith("Technical details"))
+    }
+
+    @Test
+    fun theRemotesInfoKeyOpensHowItPlaysFromAHiddenBarAndBackClosesToItsButton() {
+        jellyscale.play = { playbackResponse(asItIs = true) }
+        playTheFilm()
+        publishFacts(range = DynamicRange.HDR10, output = SoundOutput.PASSED_THROUGH)
+
+        compose.press(KEYCODE_INFO)
+        assertEquals("Technical details", compose.focusedName())
+        compose.press(KEYCODE_INFO)
+        assertEquals("Technical details", compose.focusedName())
+        compose.press(KEYCODE_BACK)
+        assertEquals("How it plays", compose.focusedName())
+    }
+
+    @Test
+    fun howItPlaysIsADialogWithAPaneTitleAndTechnicalDetailsToo() {
+        jellyscale.play = { playbackResponse(asItIs = true) }
+        playTheFilm()
+        publishFacts(range = DynamicRange.HDR10, output = SoundOutput.PASSED_THROUGH)
+        openHowItPlaysFromBar()
+
+        val dialog = SemanticsMatcher.keyIsDefined(SemanticsProperties.IsDialog)
+        val titled = SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "How it plays")
+        compose.onNode(dialog and titled).assertExists()
+        compose.press(KEYCODE_DPAD_CENTER)
+        val technical = SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "Technical details")
+        compose.onNode(dialog and technical).assertExists()
+    }
+
+    @Test
+    fun aServerWithoutTrackPicksStillShowsTheSoundRow() {
+        jellyscale.takesAudioPick = false
+        jellyscale.takesSubtitlePick = false
+        jellyscale.play = { playbackResponse(asItIs = true) }
+        playTheFilm()
+        publishFacts(range = DynamicRange.HDR10, output = SoundOutput.PASSED_THROUGH)
+        openHowItPlaysFromBar()
+
+        compose.onNode(hasText("English 7.1, Dolby TrueHD Atmos")).assertIsDisplayed()
+    }
+
     private fun playbackResponse(asItIs: Boolean, shown: String = "hdr10") = if (asItIs) {
         answer(
             201,
@@ -342,8 +423,13 @@ class HowItPlaysTest {
         compose.press(KEYCODE_DPAD_RIGHT)
         assertEquals("How it plays", compose.focusedName())
         compose.press(KEYCODE_DPAD_CENTER)
-        // The film's tracks arrive on their own clock; the Sound row appears once they have.
-        compose.waitUntil(5_000L) { compose.hasWords("Sound") }
+        // The film's tracks arrive on their own clock: the panel says nothing about the film until they have.
+        compose.waitUntil(5_000L) {
+            val loaded = compose.hasWords("Sound")
+            // Until the tracks are in, nothing is claimed about the film.
+            if (!loaded) assertFalse(compose.hasWords("Playing as it is: nothing converted, nothing lost."))
+            loaded
+        }
         compose.waitForIdle()
     }
 

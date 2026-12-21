@@ -1,5 +1,6 @@
 package dev.octave.tv.player
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -61,6 +62,8 @@ internal data class ServerPlaybackInfo(
     val switchedAudio: Boolean = false,
     val textSubtitleId: String? = null,
     val restarting: Boolean = false,
+    // The title's tracks have not come yet, so what depends on them is not known.
+    val tracksPending: Boolean = false,
 )
 
 internal enum class TrackColumn { Subtitles, Audio }
@@ -210,6 +213,12 @@ internal class PlayerControls(
     var infoLevel by mutableStateOf(InfoLevel.Summary)
         private set
 
+    // How it plays, and Technical details inside it, each scroll when what they say is taller than the panel; Up and Down
+    // move them by `infoScrollStep`, in pixels, which the panel sets once it knows its scale.
+    val infoScroll = ScrollState(0)
+    val infoTechnicalScroll = ScrollState(0)
+    var infoScrollStep = 0f
+
     val picture = FocusRequester()
     val requesters = BandControl.entries.associateWith { FocusRequester() }
     val infoDetailsRequester = FocusRequester()
@@ -330,6 +339,7 @@ internal class PlayerControls(
     fun press(key: Key): Boolean {
         presses++
         if (pressMedia(key)) return true
+        if (key == Key.Info) return pressInfoKey()
         return when (shown) {
             Shown.Nothing, Shown.Timeline -> pressOnPicture(key)
             Shown.Band -> pressInBand(key)
@@ -542,20 +552,36 @@ internal class PlayerControls(
         when (key) {
             Key.DirectionCenter, Key.Enter, Key.NumPadEnter ->
                 if (infoLevel == InfoLevel.Summary) openTechnicalDetails()
-            Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight -> Unit
+            Key.DirectionUp -> scrollInfo(-1)
+            Key.DirectionDown -> scrollInfo(1)
+            Key.DirectionLeft, Key.DirectionRight -> Unit
             else -> return false
         }
         return true
     }
 
+    private fun scrollInfo(direction: Int) {
+        val scroll = if (infoLevel == InfoLevel.Technical) infoTechnicalScroll else infoScroll
+        scroll.dispatchRawDelta(direction * infoScrollStep)
+    }
+
+    // The remote's own Info key: How it plays in one press, unless the film can't play. Pressed again it stays.
+    private fun pressInfoKey(): Boolean {
+        if (failed) return false
+        if (shown != Shown.Info) openInfo()
+        return true
+    }
+
     fun openInfo() {
         infoLevel = InfoLevel.Summary
+        infoScroll.dispatchRawDelta(-infoScroll.value.toFloat())
         shown = Shown.Info
         focusInfo()
     }
 
     fun openTechnicalDetails() {
         infoLevel = InfoLevel.Technical
+        infoTechnicalScroll.dispatchRawDelta(-infoTechnicalScroll.value.toFloat())
         focusInfo()
     }
 
