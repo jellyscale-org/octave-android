@@ -22,9 +22,11 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * The sound output. Sound passed through to a sound system cannot change speed, so while [decodeOnly]
  * it takes no sound as it is and the player decodes it. The formats in [notSentAsIs] it does not take as they are: the
- * player decodes them to PCM. Where the viewer chose ([onlyReported]), nor does it take a format [reported] says the
- * output lacks, whatever Media3 would fall back to. It remembers which formats the output itself would take as they
- * are, and says when the output changes, as when a receiver is switched on or off.
+ * player decodes them to PCM. Where the viewer chose ([onlyReported]), nor does it take a stream that Media3 would send
+ * as its DTS core because [reported] says the output lacks its own format. Every other format goes by Media3's own
+ * reading of the output, as Automatic does: [reported] reads the output afresh, so it can answer otherwise, and reading
+ * it asks the platform several times over on the thread that feeds the sound. It remembers which formats the output
+ * itself would take as they are, and says when the output changes, as when a receiver is switched on or off.
  */
 @OptIn(UnstableApi::class)
 internal class SurroundSink(
@@ -53,7 +55,8 @@ internal class SurroundSink(
         val support = super.getFormatSupport(format)
         val mime = format.sampleMimeType
         if (mime == null || mime == MimeTypes.AUDIO_RAW) return support
-        val passes = mime !in refusedMimeTypes(notSentAsIs, reported().takeIf { onlyReported })
+        val reading = if (onlyReported && mime in SENT_AS_DTS_CORE) reported() else null
+        val passes = mime !in refusedMimeTypes(notSentAsIs, reading)
         direct[mime] = passes && support == AudioSink.SINK_FORMAT_SUPPORTED_DIRECTLY
         if (decodeOnly || !passes) return AudioSink.SINK_FORMAT_UNSUPPORTED
         return support

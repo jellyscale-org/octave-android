@@ -73,7 +73,7 @@ interface VideoPlayer {
  * own "match content frame rate" setting decides.
  * [notSentAsIs] are the sound formats the player decodes however the sound output answers; the others pass to it as
  * they are where it takes them. With [onlyReported], the viewer chose which formats to send, and a format the sound
- * output does not report is decoded too.
+ * output does not report is decoded too, rather than sent as the DTS core Media3 would fall back to.
  */
 class Media(
     val link: String,
