@@ -46,6 +46,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 private const val UNAVAILABLE = "Not available right now"
+private const val COULD_NOT_PLAY = "Couldn’t play on this TV"
 
 private const val TRACK_UNAVAILABLE = """{"action":"choose-another","reason":"track-unavailable","service":"jellyscale"}"""
 
@@ -392,6 +393,56 @@ class ServerAudioTest {
 
         assertNull(jellyscale.plays.last().audioTrackId)
         assertTrue(player.audioChoices.isEmpty())
+    }
+
+    // The French sound, switched to in the file, couldn't play on this TV: the English one plays on, checked, and the
+    // French row says so and can still be chosen. Try again after a later failure asks for English, never French.
+    @Test
+    fun aSwitchInTheFileThatCantPlayGoesBackAndTryAgainNeverAsksForIt() {
+        jellyscale.namesAudio = { ENGLISH }
+        playTheFilm()
+        openAudio()
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+
+        compose.runOnUiThread { player.soundFailed(backTo = "0") }
+        compose.waitForIdle()
+        sent()
+
+        assertEquals(listOf(ENGLISH_ROW), checkedAudio())
+        assertEquals("$FRENCH_ROW $COULD_NOT_PLAY", compose.focusedName())
+        assertFalse(focusedIsDisabled())
+
+        compose.runOnUiThread { player.fail() }
+        compose.waitForFocus("Try again")
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { jellyscale.plays.size == 2 }
+
+        assertEquals(ENGLISH, jellyscale.plays.last().audioTrackId)
+    }
+
+    // Choosing the track that couldn't play tries it again: its note goes while it plays, and comes back if it fails
+    // again.
+    @Test
+    fun aTrackThatCouldntPlayIsTriedAgainWhenChosenAgain() {
+        playTheFilm()
+        openAudio()
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.runOnUiThread { player.soundFailed(backTo = "0") }
+        compose.waitForIdle()
+
+        compose.press(KEYCODE_DPAD_CENTER)
+
+        assertEquals(listOf("1", "1"), player.audioChoices)
+        assertEquals(listOf(FRENCH_ROW), checkedAudio())
+        assertEquals(FRENCH_ROW, compose.focusedName())
+
+        compose.runOnUiThread { player.soundFailed(backTo = "0") }
+        compose.waitForIdle()
+
+        assertEquals(listOf(ENGLISH_ROW), checkedAudio())
+        assertEquals("$FRENCH_ROW $COULD_NOT_PLAY", compose.focusedName())
     }
 
     // `beforePlay` sets up the server once the title's page has loaded.

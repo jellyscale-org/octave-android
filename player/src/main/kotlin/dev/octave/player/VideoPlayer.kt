@@ -135,6 +135,8 @@ data class PlayerState(
     val switchingTrack: Boolean = false,
     /** The last such change failed; the track and speed from before it play on. */
     val trackSwitchFailed: Boolean = false,
+    /** The sound track switched to that couldn't play, and was left for the one before; null once another is asked for. */
+    val failedAudioId: String? = null,
     /** Counts the changes of the sound output, as when a sound system is switched on or off, so a caller can read it again. */
     val soundOutputChanges: Int = 0,
     /** Still fetching the media, waiting to ask again after an error included. */

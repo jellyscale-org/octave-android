@@ -101,7 +101,7 @@ internal class ServerViewing(
 
     fun chooseAudio(trackId: String, point: PlayerPoint) = send { it.chooseAudio(trackId, point) }
 
-    fun keepAudio(trackId: String) = send { it.keepAudio(trackId) }
+    fun keepAudio(trackId: String?) = send { it.keepAudio(trackId) }
 
     fun chooseSubtitles(trackId: String, point: PlayerPoint) = send { it.chooseSubtitles(trackId, point) }
 

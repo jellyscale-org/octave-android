@@ -54,6 +54,7 @@ internal fun serverAudioName(track: Track): String {
 @Composable
 internal fun audioNoteWords(note: AudioNote): String? = when (note) {
     AudioNote.Unavailable -> sharedWords(SharedR.string.tracks_unavailable)
+    AudioNote.CouldNotPlayHere -> sharedWords(SharedR.string.tracks_could_not_play_here)
     is AudioNote.Decoded -> lostAtmosWords(note.track)
     is AudioNote.DecodedByOctave -> lostAtmosWords(note.track)
     is AudioNote.ServerConverts -> lostAtmosWords(note.track)

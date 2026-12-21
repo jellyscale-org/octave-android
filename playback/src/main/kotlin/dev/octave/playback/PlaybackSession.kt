@@ -156,8 +156,11 @@ class PlaybackSession(
         }
     }
 
-    /** The viewer switched to the audio track [trackId] inside the file playing: later Plays of this viewing ask for it. */
-    fun keepAudio(trackId: String) {
+    /**
+     * The audio track [trackId] plays inside the file playing, as the viewer switched to it, or went back to when the
+     * one switched to couldn't play: later Plays of this viewing ask for it. None leaves the choice to the server.
+     */
+    fun keepAudio(trackId: String?) {
         synchronized(lock) { pick = trackId }
     }
 

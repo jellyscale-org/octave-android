@@ -93,6 +93,7 @@ private fun versionsOf(title: TitleDetails): List<Version> = when (title) {
 // couldn't send. `restarting`: the server ended the playback and a new one is asked, so nothing is known to play.
 // `tvSound`: what this TV does with each format, for the notes before choosing; none until it is read.
 // `switchedInFile`: the viewer has switched tracks inside this playback's file since its Play answered.
+// `failedId`: the track switched to in the file that couldn't play on this TV.
 internal data class ServerAudio(
     val tracks: List<Track>,
     val playback: StartedPlayback,
@@ -100,6 +101,7 @@ internal data class ServerAudio(
     val restarting: Boolean = false,
     val tvSound: TvSound? = null,
     val switchedInFile: Boolean = false,
+    val failedId: String? = null,
 ) {
     // Whether the track is in the file playing, for the player to switch to itself.
     fun inFile(trackId: String): Boolean =
@@ -144,6 +146,9 @@ internal data class ServerAudio(
 internal sealed interface AudioNote {
     // The server refused the pick, or the player can't switch to it in the file.
     data object Unavailable : AudioNote
+
+    // The player switched to the track in the file, and it couldn't play on this TV. It can be chosen again.
+    data object CouldNotPlayHere : AudioNote
 
     // The TV's output doesn't take the track, so the TV decodes it here.
     data class Decoded(val track: Track) : AudioNote
@@ -195,6 +200,7 @@ private fun cannotSwitch(audio: ServerAudio, trackId: String, playerTracks: List
 
 private fun noteFor(track: Track, audio: ServerAudio, playingId: String?, bitstream: Boolean): AudioNote? {
     if (track.id == audio.refusedId) return AudioNote.Unavailable
+    if (track.id == audio.failedId) return AudioNote.CouldNotPlayHere
     val before = beforeChoosing(track, audio.tvSound)
     if (track.id != playingId) return before
     return playingNote(track, audio, bitstream) ?: before
