@@ -1,6 +1,7 @@
 package dev.octave.player
 
 import android.content.Context
+import android.media.AudioTrack
 import android.media.MediaCodec
 import android.media.MediaCrypto
 import android.media.MediaFormat
@@ -23,6 +24,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.annotation.RealObject
 import org.robolectric.shadows.MediaCodecInfoBuilder
 import org.robolectric.shadows.ShadowMediaCodec
 import org.robolectric.shadows.ShadowMediaCodecList
@@ -48,6 +52,7 @@ class SwitchTest {
 
     @After
     fun stop() {
+        StereoDiesOnCue.dies = false
         player.release()
         ShadowMediaCodec.clearCodecs()
         ShadowMediaCodecList.reset()
@@ -70,6 +75,33 @@ class SwitchTest {
         assertEquals(mono.id, player.state.audioTracks.single { it.selected }.id)
         assertEquals(MimeTypes.AUDIO_RAW, player.state.sound?.format)
         assertEquals(surround.id, player.state.failedAudioId)
+    }
+
+    // Stereo plays, but is still on trial when AC-3 is asked for and can't decode: the film goes back to stereo, the
+    // last sound that worked, which stays on trial, so when its output then dies the film goes back to mono.
+    @Test
+    @Config(shadows = [StereoDiesOnCue::class])
+    fun aSecondSwitchThatFailsGoesBackToTheLastSoundStillOnTrial() {
+        addBrokenAc3Decoder(BrokenWhileDecoding)
+        player.load(Media(film()))
+        waitUntil(player) { player.state.phase == PlayerPhase.READY && player.state.sound != null }
+        val (mono, stereo, surround) = player.state.audioTracks
+        player.selectAudio(stereo.id)
+        waitUntil(player) { !player.state.switchingTrack && player.state.isPlaying }
+
+        player.selectAudio(surround.id)
+        waitUntil(player) { player.state.trackSwitchFailed }
+        waitUntil(player) { player.state.isPlaying }
+        assertEquals(stereo.id, player.state.audioTracks.single { it.selected }.id)
+        assertEquals(surround.id, player.state.failedAudioId)
+
+        // The short film has written all its sound by now: from the start, stereo writes again, still on trial.
+        StereoDiesOnCue.dies = true
+        player.seekTo(0)
+        waitUntil(player) { player.state.audioTracks.singleOrNull { it.selected }?.id == mono.id && player.state.isPlaying }
+
+        assertNull(player.state.failure)
+        assertEquals(stereo.id, player.state.failedAudioId)
     }
 
     // A fault Media3 can't place, with no format to blame, still undoes the switch but says no sound track failed.
@@ -147,4 +179,22 @@ private object BrokenAtStart : ShadowMediaCodec.CodecConfig.Codec {
     override fun onConfigured(format: MediaFormat?, surface: Surface?, crypto: MediaCrypto?, flags: Int) = error("broken")
 
     override fun process(input: ByteBuffer, output: ByteBuffer) = Unit
+}
+
+/** A sound output on which stereo plays until the test says it dies; then it never takes stereo again. Mono plays. */
+@Implements(AudioTrack::class)
+class StereoDiesOnCue : PacedAudioTrack() {
+    @RealObject
+    private lateinit var output: AudioTrack
+
+    @Implementation
+    override fun native_write_native_bytes(buffer: ByteBuffer, position: Int, sizeInBytes: Int, format: Int, blocking: Boolean): Int {
+        if (dies && output.channelCount == 2) return AudioTrack.ERROR_DEAD_OBJECT
+        return super.native_write_native_bytes(buffer, position, sizeInBytes, format, blocking)
+    }
+
+    companion object {
+        @Volatile
+        var dies = false
+    }
 }
