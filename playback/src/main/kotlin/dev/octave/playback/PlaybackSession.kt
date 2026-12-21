@@ -403,7 +403,7 @@ class PlaybackSession(
             return show(PlaybackState.Failed)
         }
         current = playback
-        endsSoon = false
+        hearEndsSoon(false)
         versionId = playback.versionId
         positionMs = fromMs
         startedAtMs = answeredAtMs

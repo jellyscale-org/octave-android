@@ -206,7 +206,8 @@ internal class ServerFeed(
     suspend fun follow() = coroutineScope {
         var starting: Job? = null
         for (state in viewing.states) {
-            starting?.cancel()
+            // A warning changes nothing about the film, so it never overtakes one still opening.
+            if (state !is PlaybackState.EndsSoon) starting?.cancel()
             // Undispatched, so a state that doesn't wait is heard before the next one is taken.
             if (state is PlaybackState.Playing) {
                 starting = launch(start = CoroutineStart.UNDISPATCHED) { heard(state) }
@@ -402,7 +403,6 @@ internal class ServerFeed(
         }
         begun = true
         playing = started
-        controls.endsSoon = false
         restarting = false
         switchedAudio = false
         // Every Play of this viewing asks for the pick the session holds, and the answer names it.
