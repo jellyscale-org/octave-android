@@ -1,9 +1,7 @@
 package dev.octave.tv.player
 
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -60,14 +58,22 @@ internal fun TechnicalPane(
             .focusable()
             .padding(bottom = HOW_ROOM_BELOW),
     ) {
-        Column(Modifier.weight(1f, fill = false).verticalScroll(controls.infoTechnicalScroll).then(hiddenContent)) {
+        Column(
+            Modifier
+                .weight(1f, fill = false)
+                .scrollEdgeFade(controls.infoTechnicalScroll)
+                .verticalScroll(controls.infoTechnicalScroll)
+                .then(hiddenContent),
+        ) {
             PanelHeading(title)
             if (view.rows.isNotEmpty()) {
                 Spacer(Modifier.height(HOW_SUMMARY_TO_TABLE))
-                InfoTableHeader(originalHeader, deliveredHeader)
-                view.rows.forEach { row ->
-                    InfoHairline()
-                    TechnicalTableRow(row)
+                InfoTable(view.rows.map { it.part }) { columns ->
+                    InfoTableHeader(columns, originalHeader, deliveredHeader)
+                    view.rows.forEach { row ->
+                        InfoHairline()
+                        TechnicalTableRow(columns, row)
+                    }
                 }
             }
         }
@@ -75,20 +81,8 @@ internal fun TechnicalPane(
 }
 
 @Composable
-private fun TechnicalTableRow(row: TechnicalRow) {
-    val colors = OctaveColors
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(vertical = HOW_ROW_PADDING_Y),
-        horizontalArrangement = Arrangement.spacedBy(HOW_COL_GAP),
-    ) {
-        TightText(
-            row.part,
-            HOW_TABLE_LABEL,
-            Modifier.width(HOW_PART_WIDTH).alignByBaseline(),
-            color = colors.textSecondary,
-        )
+private fun TechnicalTableRow(columns: InfoColumns, row: TechnicalRow) {
+    InfoTableRow(columns, row.part) {
         TechnicalCellColumn(row.original, differs = false, Modifier.width(HOW_FILM_WIDTH).alignByBaseline())
         TechnicalCellColumn(row.delivered, differs = row.differs, Modifier.weight(1f).alignByBaseline())
     }
