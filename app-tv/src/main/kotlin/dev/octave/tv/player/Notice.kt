@@ -53,8 +53,8 @@ internal fun BoxScope.Notice(icon: Int, heading: String, body: String) {
             Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(LINE_GAP)) {
                 OctaveText(
                     heading,
-                    OctaveType.label.copy(fontWeight = FontWeight.SemiBold),
-                    color = OctaveColors.textDisplay,
+                    OctaveType.body.copy(fontWeight = FontWeight.SemiBold),
+                    color = OctaveColors.textPrimary,
                 )
                 OctaveText(body, OctaveType.meta, color = OctaveColors.textSecondary)
             }
