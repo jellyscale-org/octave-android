@@ -88,11 +88,8 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
     private var switchWaitsForSound = false
     private var beforeSwitch: Choices? = null
 
-    // The sound track that played before the last change of sound track, kept once that switch ends: a sound can start,
-    // then lose its output, as one passed through to a sound system can. The film goes back to it rather than ending.
-    // shortcut: kept until the next change of sound track, so a sound failure long after a switch that worked goes back
-    // too; expire it once the new sound has played a while if that misleads viewers.
-    private var workingSound: Choices? = null
+    // The sound track that played before a change of sound track, while the new one may still fail.
+    private val soundTrial = SoundTrial()
     private var failedAudioId: String? = null
 
     // Asked for during a sound switch, to apply once it ends.
@@ -220,7 +217,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         reopeningSound = false
         endSwitch()
         switchFailed = false
-        workingSound = null
+        soundTrial.end()
         failedAudioId = null
         // The speed is kept across loads; a sound track asked for belongs to the media before.
         heldSpeed?.let { wantedSpeed = it }
@@ -332,15 +329,16 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         val fallback = beforeSwitch
         if (!switchPending || fallback == null) return failOrRestart(error, passesThrough(sound))
         // The change broke playback: put back what played before it, where it was, and nothing asked for meanwhile.
-        goBack(fallback)
+        goBack(fallback, soundFailed = failedOnSound(error, passesThrough(sound)))
     }
 
-    private fun goBack(to: Choices) {
-        // Back on the sound before, a second failure ends the film; going back on subtitles or speed alone leaves the
-        // sound switched to before free to go back.
+    // Back on the sound before, a second failure ends the film, and it gets its restarts: it may change the output's
+    // format, which can drop the TV's sound again. Only a failure of the sound says the track switched to failed.
+    private fun goBack(to: Choices, soundFailed: Boolean) {
         if (to.audioId != audioId) {
-            failedAudioId = audioId
-            workingSound = null
+            if (soundFailed) failedAudioId = audioId
+            soundTrial.end()
+            soundRestarts.refill()
         }
         audioId = to.audioId
         subtitleChoice = to.subtitles
@@ -373,18 +371,16 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
     }
 
     // A sound output that died, as when the TV drops its HDMI sound, is opened again where playback stands. Past that,
-    // a sound switched to that fails goes back to the one that played before it, with the subtitles and speed since.
+    // a sound switched to that fails while on trial goes back to the one before it, with the subtitles and speed since.
     private fun failOrRestart(error: PlaybackException, soundPassedThrough: Boolean) {
         if (soundRestarts.take(error.errorCode)) {
             player.prepare()
             publish()
             return
         }
-        val working = workingSound
-        if (working == null || !failedOnSound(error, soundPassedThrough)) return fail(failureOf(error, soundPassedThrough))
-        // The sound before may change the output's format, which can drop the TV's sound again: it gets its restarts.
-        soundRestarts.refill()
-        goBack(choices().copy(audioId = working.audioId))
+        val onTrial = soundTrial.onTrial(player.currentPosition)
+        if (!onTrial || !failedOnSound(error, soundPassedThrough)) return fail(failureOf(error, soundPassedThrough))
+        goBack(choices().copy(audioId = soundTrial.before), soundFailed = true)
     }
 
     private fun applyChoices() {
@@ -425,7 +421,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         }
         val switches = player.currentTracks.wouldSwitchTo(C.TRACK_TYPE_AUDIO, id)
         startSwitch(switches, sound = true)
-        if (switches) workingSound = beforeSwitch
+        if (switches) soundTrial.switched(audioId, player.currentPosition)
         audioId = id
         applyChoices()
         applySpeed()

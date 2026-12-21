@@ -1,0 +1,68 @@
+package dev.octave.player
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+// A sound switched to is on trial until the film has played a while past the switch: a failure then goes back to the
+// sound before; any later failure is not the switch's.
+class SoundTrialTest {
+    private val trial = SoundTrial()
+
+    @Test
+    fun aSoundThatFailsSoonAfterTheSwitchGoesBackToTheOneBefore() {
+        trial.switched(playing = "mono", positionMs = 60_000)
+
+        assertTrue(trial.onTrial(positionMs = 61_000))
+        assertEquals("mono", trial.before)
+    }
+
+    @Test
+    fun aSoundThatHasPlayedAWhileIsNoLongerOnTrial() {
+        trial.switched(playing = "mono", positionMs = 60_000)
+
+        assertFalse(trial.onTrial(positionMs = 60_000 + SOUND_TRIAL_MS))
+    }
+
+    @Test
+    fun aFilmStalledRightAfterTheSwitchIsStillOnTrial() {
+        trial.switched(playing = "mono", positionMs = 60_000)
+
+        assertTrue(trial.onTrial(positionMs = 60_000))
+    }
+
+    @Test
+    fun aSecondSwitchWhileOnTrialGoesBackToTheSoundThatPlayedBeforeBoth() {
+        trial.switched(playing = "mono", positionMs = 60_000)
+        trial.switched(playing = "stereo", positionMs = 62_000)
+
+        assertTrue(trial.onTrial(positionMs = 63_000))
+        assertEquals("mono", trial.before)
+    }
+
+    @Test
+    fun aSwitchAfterTheTrialGoesBackToTheSoundThatHadPlayed() {
+        trial.switched(playing = "mono", positionMs = 60_000)
+        trial.switched(playing = "stereo", positionMs = 60_000 + SOUND_TRIAL_MS)
+
+        assertEquals("stereo", trial.before)
+    }
+
+    @Test
+    fun aMediasOwnChoiceIsASoundToGoBackTo() {
+        trial.switched(playing = null, positionMs = 0)
+
+        assertTrue(trial.onTrial(positionMs = 1_000))
+        assertNull(trial.before)
+    }
+
+    @Test
+    fun nothingIsOnTrialOnceItEnds() {
+        trial.switched(playing = "mono", positionMs = 60_000)
+        trial.end()
+
+        assertFalse(trial.onTrial(positionMs = 60_000))
+    }
+}
