@@ -25,6 +25,8 @@ internal data class HowRow(
 )
 
 internal data class HowItPlaysView(
+    // The film's tracks are still on their way: the table's shape shows, with nothing in it.
+    val pending: Boolean = false,
     val summary: String? = null,
     // Reasons about the file rather than a row, then which version plays: directly under the summary.
     val notes: List<String> = emptyList(),
@@ -109,7 +111,7 @@ private fun turnedOffInSettings(
 }
 
 internal fun howItPlays(input: HowItPlaysInput, words: HowItPlaysWords): HowItPlaysView {
-    if (input.tracksPending) return HowItPlaysView()
+    if (input.tracksPending) return HowItPlaysView(pending = true)
     val subtitleRow = howRow(
         part = words.subtitles,
         film = input.subtitleLabel,
@@ -140,8 +142,9 @@ internal fun howItPlays(input: HowItPlaysInput, words: HowItPlaysWords): HowItPl
         subtitleRow,
     ).filter(::hasContent)
 
+    val soundShown = rows.any { it.part == words.sound }
     return HowItPlaysView(
-        summary = summaryLine(how, rangeChangedOnTv, decodedOnTv, words),
+        summary = summaryLine(how, rangeChangedOnTv, decodedOnTv, soundShown, words),
         notes = placed.getValue(ReasonPlace.File) + listOfNotNull(input.versionNote),
         rows = rows,
     )
@@ -151,8 +154,17 @@ private fun summaryLine(
     how: How,
     rangeChangedOnTv: Boolean,
     soundDecodedOnTv: Boolean,
+    soundShown: Boolean,
     words: HowItPlaysWords,
 ): String {
+    // A summary never vouches for a row the panel doesn't show: without Sound it speaks only of the picture.
+    if (!soundShown) {
+        return when {
+            !asItIs(how.picture.sent) -> words.summaryPictureOnlyConverted
+            rangeChangedOnTv -> words.summaryTvChangesRange
+            else -> words.summaryPictureOnlyAsItIs
+        }
+    }
     val pictureConverted = !asItIs(how.picture.sent)
     val soundConverted = !asItIs(how.sound.sent)
     if (pictureConverted && soundConverted) return words.summaryBothConverted

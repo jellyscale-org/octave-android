@@ -12,8 +12,10 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import dev.octave.contract.DeviceStatement
@@ -23,6 +25,7 @@ import dev.octave.player.PictureFacts
 import dev.octave.player.SoundFacts
 import dev.octave.player.SoundFormat
 import dev.octave.player.SoundOutput
+import dev.octave.tv.player.HOW_LOADING_TAG
 import dev.octave.tv.player.Players
 import dev.octave.tv.player.ServerPlaying
 import dev.octave.tv.player.TvSound
@@ -343,9 +346,15 @@ class HowItPlaysTest {
         compose.waitForIdle()
 
         assertEquals("Technical details", compose.focusedName())
-        assertFalse(compose.hasWords("Sound"))
+        // The table's shape stands in: heads and labels, with a block for each value and no summary yet.
+        assertTrue(compose.showsTheLoadingTable())
+        assertTrue(compose.hasWords("The film"))
+        assertTrue(compose.hasWords("On this TV"))
         assertFalse(compose.hasWords("Off"))
+        assertFalse(compose.hasWords("English"))
         assertFalse(compose.hasWords("Playing as it is: nothing converted, nothing lost."))
+        val labels = listOf("Picture", "Range", "Sound", "Subtitles")
+        val labelsAt = labels.map { labelBounds(it) }
         // Short content still fills the sheet's least height, so the foot stays at its bottom.
         assertEquals(0.5f, player.subtitlesCovered, 0.001f)
         val foot = footBottom()
@@ -353,8 +362,10 @@ class HowItPlaysTest {
         saveInfoCapture(compose.screen(), "how-tracks-pending.png")
 
         compose.runOnUiThread { player.tracksArrive() }
-        compose.waitUntil(5_000L) { compose.hasWords("Sound") }
+        compose.waitUntil(5_000L) { !compose.showsTheLoadingTable() }
         compose.waitForIdle()
+        // The blocks become values in place: nothing moves.
+        assertEquals(labelsAt, labels.map { labelBounds(it) })
         compose.onNode(hasText("Playing as it is: nothing converted, nothing lost.")).assertIsDisplayed()
         assertEquals("the foot stays at the bottom", foot, footBottom(), 0.5f)
         assertCaptionsClearThePanel()
@@ -370,14 +381,20 @@ class HowItPlaysTest {
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitUntil(5_000L) { compose.hasWords("Playing as it is: nothing converted, nothing lost.") }
+        compose.waitUntil(5_000L) { compose.hasWords("Picture plays as it is.") }
         compose.waitForIdle()
 
         assertFalse(compose.hasWords("Off"))
         assertFalse(compose.hasWords("Subtitles"))
         assertFalse(compose.hasWords("Sound"))
+        // With no word of the sound, the summary speaks only of the picture.
+        assertFalse(compose.hasWords("Playing as it is: nothing converted, nothing lost."))
+        compose.onNode(hasText("Picture plays as it is.")).assertIsDisplayed()
         saveInfoCapture(compose.screen(), "how-titles-tracks-failed.png")
     }
+
+    private fun AndroidComposeTestRule<*, *>.showsTheLoadingTable() =
+        onAllNodes(hasTestTag(HOW_LOADING_TAG)).fetchSemanticsNodes().isNotEmpty()
 
     private fun footBottom() = compose.onNode(hasText("Technical details")).fetchSemanticsNode().boundsInRoot.bottom
 
@@ -517,7 +534,7 @@ class HowItPlaysTest {
         compose.press(KEYCODE_DPAD_CENTER)
         // The film's tracks arrive on their own clock: the panel says nothing about the film until they have.
         compose.waitUntil(5_000L) {
-            val loaded = compose.hasWords("Sound")
+            val loaded = compose.hasWords("Sound") && !compose.showsTheLoadingTable()
             // Until the tracks are in, nothing is claimed about the film.
             if (!loaded) assertFalse(compose.hasWords("Playing as it is: nothing converted, nothing lost."))
             loaded
