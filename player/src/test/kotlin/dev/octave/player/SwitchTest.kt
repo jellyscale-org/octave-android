@@ -1,6 +1,7 @@
 package dev.octave.player
 
 import android.content.Context
+import android.media.MediaCodec
 import android.media.MediaCrypto
 import android.media.MediaFormat
 import android.net.Uri
@@ -109,8 +110,15 @@ class SwitchTest {
     }
 }
 
+// Throws as a device's decoder does: the platform's codec error, which Media3 tells apart from a fault of its own.
 private object BrokenWhileDecoding : ShadowMediaCodec.CodecConfig.Codec {
-    override fun process(input: ByteBuffer, output: ByteBuffer) = error("broken")
+    override fun process(input: ByteBuffer, output: ByteBuffer): Unit = throw codecError()
+}
+
+private fun codecError(): MediaCodec.CodecException {
+    val make = MediaCodec.CodecException::class.java.getDeclaredConstructor(Int::class.java, Int::class.java, String::class.java)
+    make.isAccessible = true
+    return make.newInstance(0, 0, "broken")
 }
 
 private object BrokenAtStart : ShadowMediaCodec.CodecConfig.Codec {
