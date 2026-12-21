@@ -444,7 +444,6 @@ internal class ServerFeed(
         link = null
         playing = null
         controls.endsSoon = false
-        controls.fellBack = null
         showAudio()
         showSubtitles()
         controls.state = PlayerState()
