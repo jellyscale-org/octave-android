@@ -5,8 +5,8 @@ import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
@@ -111,6 +111,10 @@ class EndsSoonTest {
         moveOn(10_000)
         compose.onNode(hasText(NOTICE_TITLE)).assertIsDisplayed()
 
+        // The same header again changes nothing: still the one notice, reading the same.
+        moveOn(10_000)
+        assertPolite(NOTICE_TITLE, noticeBody(app.origin))
+
         answerWith(null)
         moveOn(10_000)
         assertFalse(compose.hasWords(NOTICE_TITLE))
@@ -184,12 +188,13 @@ class EndsSoonTest {
         jellyscale.report = { answer(410, CONVERSION_STOPPED) }
     }
 
+    // One polite live region holds the whole notice as a single node reading its two lines in order, so it is spoken
+    // once as one text.
     private fun assertPolite(heading: String, body: String) {
-        compose.onNode(
-            SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
-                .and(hasAnyDescendant(hasText(heading)))
-                .and(hasAnyDescendant(hasText(body))),
-        ).assertExists()
+        val polite = compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        polite.assertCountEquals(1)
+        val spoken = polite[0].fetchSemanticsNode().config[SemanticsProperties.Text].map { it.text }
+        assertEquals(listOf(heading, body), spoken)
     }
 
     private fun playTheFilm() {

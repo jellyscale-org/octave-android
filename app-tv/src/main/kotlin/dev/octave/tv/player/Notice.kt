@@ -50,7 +50,10 @@ internal fun BoxScope.Notice(icon: Int, heading: String, body: String) {
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(ICON_GAP)) {
             Icon(icon, ICON_SIZE, OctaveColors.textDisplay)
-            Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(LINE_GAP)) {
+            Column(
+                Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+                verticalArrangement = Arrangement.spacedBy(LINE_GAP),
+            ) {
                 OctaveText(
                     heading,
                     OctaveType.body.copy(fontWeight = FontWeight.SemiBold),
