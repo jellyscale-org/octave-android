@@ -66,7 +66,7 @@ internal class PlayerControls(
             if (pausedItself) pausedForSound()
             selectWantedAudio(value)
             selectWantedSubtitles(value)
-            pickFailed(value)
+            pickLeft(value)
         }
     private var heard by mutableStateOf(PlayerState())
 
@@ -109,16 +109,13 @@ internal class PlayerControls(
     // Hears the viewer switch to a track inside the file playing, so a later Play of this viewing asks for it.
     var onKeepAudio: (trackId: String) -> Unit = {}
 
-    // Hears that the track switched to in the file couldn't play on this TV, and the one the player went back to: none
-    // where which one plays isn't known for sure.
-    var onAudioFailed: (trackId: String, playing: String?) -> Unit = { _, _ -> }
+    // Hears that the player went back from a track switched to in the file, and to which: none where which one plays
+    // isn't known for sure. `failedId`: the track left, where its sound couldn't play on this TV.
+    var onAudioLeft: (failedId: String?, playing: String?) -> Unit = { _, _ -> }
 
     // The server's audio track picked for this viewing, as it plays: switched to in the file, or the one the playback
     // was asked for. None until a pick plays, and none once the server plays its own choice again.
     var pickedAudio: String? = null
-
-    // The player's failed sound track the pick was last put back for, so it is put back once.
-    private var failureHeard: String? = null
 
     // The pick a new player switches to in the file once it lists its tracks.
     private var wantedAudio: String? = null
@@ -576,25 +573,22 @@ internal class PlayerControls(
         onKeepAudio(trackId)
     }
 
-    // The player left a track switched to in the file for the one before, so the pick goes to the track that plays now:
-    // Try again, or any later Play, never asks for the one that failed. The player names the failure before its tracks
-    // say it left that track, so the pick waits for them.
-    private fun pickFailed(heard: PlayerState) {
-        val failedId = heard.failedAudioId
-        if (failedId == null) {
-            failureHeard = null
-            return
-        }
-        if (failedId == failureHeard) return
+    // The player went back from a track switched to in the file, so the pick goes to the track that plays now: Try
+    // again, or any later Play, never asks for the one it left. The player says it went back before its tracks say
+    // which plays, so the pick waits for them.
+    private fun pickLeft(heard: PlayerState) {
+        if (!heard.trackSwitchFailed || heard.switchingTrack) return
+        val left = pickedAudio ?: return
         val audio = serverAudio ?: return
         val tracks = playerTracks(audio)
-        if (tracks.none { it.selected }) return
-        val failed = audio.tracks.firstOrNull { audio.playerTrack(it.id, tracks)?.id == failedId } ?: return
+        if (!audio.inFile(left) || tracks.none { it.selected }) return
         val playing = audio.selectedInFile(tracks)
-        if (playing == failed.id) return
-        failureHeard = failedId
+        if (playing == left) return
         pickedAudio = playing
-        onAudioFailed(failed.id, playing)
+        val failed = heard.failedAudioId?.let { failedId ->
+            audio.tracks.firstOrNull { audio.playerTrack(it.id, tracks)?.id == failedId }
+        }
+        onAudioLeft(failed?.id, playing)
     }
 
     private fun selectWantedAudio(heard: PlayerState) {

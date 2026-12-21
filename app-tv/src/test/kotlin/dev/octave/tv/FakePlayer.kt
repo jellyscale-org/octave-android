@@ -99,8 +99,9 @@ internal class FakePlayer(
 
     override fun selectAudio(id: String) {
         audioChoices += id
-        // As the player does, asking for a sound track forgets the one that last failed.
-        publish(state.copy(audioTracks = state.audioTracks.map { it.copy(selected = it.id == id) }, failedAudioId = null))
+        // As the player does, asking for a sound track forgets the one that last failed, and that a switch was undone.
+        val tracks = state.audioTracks.map { it.copy(selected = it.id == id) }
+        publish(state.copy(audioTracks = tracks, failedAudioId = null, trackSwitchFailed = false))
     }
 
     // The sound track switched to couldn't play here, and the player went back to [backTo]: as Media3 does, it says
@@ -108,6 +109,12 @@ internal class FakePlayer(
     fun soundFailed(backTo: String) {
         val failed = state.audioTracks.single { it.selected }.id
         publish(state.copy(trackSwitchFailed = true, failedAudioId = failed))
+        publish(state.copy(audioTracks = state.audioTracks.map { it.copy(selected = it.id == backTo) }))
+    }
+
+    // The player went back to [backTo] for a failure that wasn't the sound's, saying so before its tracks do.
+    fun switchUndone(backTo: String) {
+        publish(state.copy(trackSwitchFailed = true))
         publish(state.copy(audioTracks = state.audioTracks.map { it.copy(selected = it.id == backTo) }))
     }
 

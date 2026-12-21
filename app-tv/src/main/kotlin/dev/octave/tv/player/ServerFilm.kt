@@ -159,10 +159,10 @@ internal class ServerFeed(
         viewing.keepAudio(trackId)
     }
 
-    // The track switched to in the file couldn't play on this TV, and the player went back to `playing`, which later
-    // Plays of this viewing ask for: none where which track plays isn't known for sure.
-    fun audioFailed(trackId: String, playing: String?) {
-        failedAudio += trackId
+    // The player went back from a track switched to in the file to `playing`, which later Plays of this viewing ask
+    // for: none where which track plays isn't known for sure. `failedId`: the track left, where it couldn't play here.
+    fun audioLeft(failedId: String?, playing: String?) {
+        if (failedId != null) failedAudio += failedId
         // The Play answer no longer says what plays.
         switchedAudio = true
         showAudio()
@@ -499,7 +499,7 @@ internal fun serverFeed(
         controls.onMoved = feed::changed
         controls.onPickAudio = feed::pickAudio
         controls.onKeepAudio = feed::keepAudio
-        controls.onAudioFailed = feed::audioFailed
+        controls.onAudioLeft = feed::audioLeft
         controls.onPickSubtitles = feed::pickSubtitles
         controls.onKeepSubtitles = feed::keepSubtitles
         controls.onSubtitlesOff = feed::subtitlesOff
