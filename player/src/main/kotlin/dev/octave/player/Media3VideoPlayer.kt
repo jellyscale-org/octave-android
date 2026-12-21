@@ -411,16 +411,14 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
     private fun soundSwitching() = switchPending && switchWaitsForSound
 
     private fun requestAudio(id: String) {
+        failedAudioId = null
         if (soundSwitching()) {
             heldAudioId = id
             return
         }
         val switches = player.currentTracks.wouldSwitchTo(C.TRACK_TYPE_AUDIO, id)
         startSwitch(switches, sound = true)
-        if (switches) {
-            workingSound = beforeSwitch
-            failedAudioId = null
-        }
+        if (switches) workingSound = beforeSwitch
         audioId = id
         applyChoices()
         applySpeed()

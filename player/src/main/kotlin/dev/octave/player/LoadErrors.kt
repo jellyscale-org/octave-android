@@ -148,9 +148,14 @@ private fun failedOnPicture(error: PlaybackException): Boolean {
     return MimeTypes.isVideo(failedFormat.sampleMimeType)
 }
 
-/** Whether the sound failed: its output died or stalled while passed through, or its decoder failed on it. */
+/**
+ * Whether the sound may have failed: its output died, its decoder failed on it, or the film stopped moving as it
+ * played, which a sound output that takes no more sound does too.
+ */
 @OptIn(UnstableApi::class)
 internal fun failedOnSound(error: PlaybackException, soundPassedThrough: Boolean): Boolean {
+    val stuck = (error.cause as? StuckPlayerException)?.stuckType == StuckPlayerException.STUCK_PLAYING_NO_PROGRESS
+    if (stuck) return true
     if (failureOf(error, soundPassedThrough) == PlayerFailure.AUDIO_OUTPUT_FAILED) return true
     val failedFormat = (error as? ExoPlaybackException)?.rendererFormat ?: return false
     return MimeTypes.isAudio(failedFormat.sampleMimeType)
