@@ -89,9 +89,9 @@ internal class ServerFeed(
     private var playing: StartedPlayback? = null
     private var refusedAudio: String? = null
 
-    // The track switched to in the file that couldn't play on this TV. A new Play doesn't change that: it stays until the
-    // viewer leaves the film, or chooses it again.
-    private var failedAudio: String? = null
+    // The tracks switched to in the file that couldn't play on this TV. A new Play doesn't change that: each stays until
+    // the viewer leaves the film, or chooses it again.
+    private var failedAudio = emptySet<String>()
 
     // The viewer switched tracks inside the file of the playback playing, so its Play answer no longer says what plays.
     private var switchedAudio = false
@@ -144,7 +144,7 @@ internal class ServerFeed(
     // The viewer picked a track the player can't switch to itself: it plays in a new playback, from where they are.
     fun pickAudio(trackId: String) {
         refusedAudio = null
-        if (trackId == failedAudio) failedAudio = null
+        failedAudio -= trackId
         showAudio()
         viewing.chooseAudio(trackId, point(controls.paused))
     }
@@ -153,7 +153,7 @@ internal class ServerFeed(
     fun keepAudio(trackId: String) {
         refusedAudio = null
         // Choosing it again tries it again.
-        if (trackId == failedAudio) failedAudio = null
+        failedAudio -= trackId
         switchedAudio = true
         showAudio()
         viewing.keepAudio(trackId)
@@ -162,7 +162,7 @@ internal class ServerFeed(
     // The track switched to in the file couldn't play on this TV, and the player went back to `playing`, which later
     // Plays of this viewing ask for: none where which track plays isn't known for sure.
     fun audioFailed(trackId: String, playing: String?) {
-        failedAudio = trackId
+        failedAudio += trackId
         // The Play answer no longer says what plays.
         switchedAudio = true
         showAudio()
