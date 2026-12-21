@@ -421,6 +421,25 @@ class ServerAudioTest {
         assertEquals(ENGLISH, jellyscale.plays.last().audioTrackId)
     }
 
+    // The server chose the sound that played before: Try again leaves the choice to it again.
+    @Test
+    fun aSwitchThatCantPlayFromTheServersChoiceLeavesTryAgainToTheServer() {
+        playTheFilm()
+        openAudio()
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.runOnUiThread { player.soundFailed(backTo = "0") }
+        compose.waitForIdle()
+        sent()
+
+        compose.runOnUiThread { player.fail() }
+        compose.waitForFocus("Try again")
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { jellyscale.plays.size == 2 }
+
+        assertNull(jellyscale.plays.last().audioTrackId)
+    }
+
     // Choosing the track that couldn't play tries it again: its note goes while it plays, and comes back if it fails
     // again.
     @Test
