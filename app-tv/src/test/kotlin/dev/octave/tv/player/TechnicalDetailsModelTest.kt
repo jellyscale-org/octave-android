@@ -149,4 +149,54 @@ class TechnicalDetailsModelTest {
         )
         assertTrue(hlsConverted.toString().indexOf("Unknown") == -1)
     }
+
+    @Test
+    fun technicalDetailsNamesAFutureCodecAsTheContractSentItAndNeverClaimsASubtitleDeliveryItWasNotTold() {
+        val future = technicalDetails(
+            HowItPlaysInput(
+                how = TEST_AS_IT_IS.copy(picture = TEST_FOUR_K.copy(codec = "vvc2")),
+                delivery = "file",
+                soundTrack = testAudioTrack(codec = "future-sound", channels = 6),
+                subtitleTrack = testSubtitleTrack("sub.0", codec = "future-text", beside = false),
+                subtitleDelivery = "in-file",
+            ),
+            TEST_WORDS,
+        )
+        assertEquals("vvc2 · 3840 × 2160", techRowOf(future, "Video")?.delivered?.primary)
+        assertEquals(TechnicalCell("future-text", "In file"), techRowOf(future, "Subtitles")?.original)
+        assertEquals("future-sound · 6 channels (5.1)", techRowOf(future, "Audio")?.original?.secondary)
+        assertTrue(future.toString().indexOf("Unknown") == -1)
+
+        val labelOnly = technicalDetails(
+            HowItPlaysInput(how = TEST_AS_IT_IS, delivery = "file", subtitleLabel = "English"),
+            TEST_WORDS,
+        )
+        assertEquals(null, techRowOf(labelOnly, "Subtitles"))
+    }
+
+    @Test
+    fun decodingTheSoundAloneDoesNotBoldTheValueItLeavesTheSame() {
+        val decoded = technicalDetails(
+            HowItPlaysInput(
+                how = TEST_AS_IT_IS,
+                delivery = "file",
+                soundTrack = testAudioTrack(codec = "truehd", channels = 6),
+                playerSound = testDecodedSound(channels = 6),
+            ),
+            TEST_WORDS,
+        )
+        val audio = techRowOf(decoded, "Audio")
+        assertEquals("Dolby TrueHD", audio?.delivered?.primary)
+        assertEquals("truehd · 6 channels · Decoded on this TV", audio?.delivered?.secondary)
+        assertEquals(false, audio?.differs)
+    }
+
+    @Test
+    fun technicalDetailsWaitForTheFilmsTracks() {
+        val pending = technicalDetails(
+            HowItPlaysInput(how = TEST_AS_IT_IS, delivery = "file", tracksPending = true),
+            TEST_WORDS,
+        )
+        assertEquals(emptyList<TechnicalRow>(), pending.rows)
+    }
 }

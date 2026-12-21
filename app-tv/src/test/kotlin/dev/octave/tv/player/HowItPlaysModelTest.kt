@@ -479,4 +479,19 @@ class HowItPlaysModelTest {
         )
         assertNull(versionPlaying(null, fourK, hd, WORDS.how))
     }
+
+    @Test
+    fun nothingIsClaimedWhileTheFilmsTracksAreStillComing() {
+        val pending = howItPlays(
+            HowItPlaysInput(
+                how = TEST_AS_IT_IS,
+                soundTrack = null,
+                subtitleLabel = "Off",
+                playerPicture = testPictureFacts(),
+                tracksPending = true,
+            ),
+            WORDS.how,
+        )
+        assertEquals(HowItPlaysView(), pending)
+    }
 }

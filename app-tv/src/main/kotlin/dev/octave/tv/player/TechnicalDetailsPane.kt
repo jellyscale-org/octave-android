@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -17,6 +18,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.dialog
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
@@ -48,12 +50,17 @@ internal fun TechnicalPane(
             .focusProperties { canFocus = controls.infoOpen && controls.infoLevel == InfoLevel.Technical }
             .semantics {
                 contentDescription = spoken
-                if (visible) paneTitle = title else hideFromAccessibility()
+                if (visible) {
+                    paneTitle = title
+                    dialog()
+                } else {
+                    hideFromAccessibility()
+                }
             }
             .focusable()
             .padding(bottom = HOW_ROOM_BELOW),
     ) {
-        Column(hiddenContent) {
+        Column(Modifier.weight(1f, fill = false).verticalScroll(controls.infoTechnicalScroll).then(hiddenContent)) {
             PanelHeading(title)
             if (view.rows.isNotEmpty()) {
                 Spacer(Modifier.height(HOW_SUMMARY_TO_TABLE))

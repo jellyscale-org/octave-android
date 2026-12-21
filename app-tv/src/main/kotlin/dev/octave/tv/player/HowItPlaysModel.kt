@@ -53,6 +53,8 @@ internal data class HowItPlaysInput(
     val tvSound: TvSound? = null,
     val soundChosen: Boolean = false,
     val soundNotSent: Set<SoundFormat> = emptySet(),
+    // The film's tracks are still on their way: nothing that depends on them can be said yet.
+    val tracksPending: Boolean = false,
     val locale: Locale = Locale.US,
 )
 
@@ -107,6 +109,7 @@ private fun turnedOffInSettings(
 }
 
 internal fun howItPlays(input: HowItPlaysInput, words: HowItPlaysWords): HowItPlaysView {
+    if (input.tracksPending) return HowItPlaysView()
     val subtitleRow = howRow(
         part = words.subtitles,
         film = input.subtitleLabel,

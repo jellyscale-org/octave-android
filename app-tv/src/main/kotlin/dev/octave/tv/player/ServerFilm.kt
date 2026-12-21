@@ -476,6 +476,7 @@ internal class ServerFeed(
             switchedAudio = switchedAudio,
             textSubtitleId = textSubtitles,
             restarting = restarting,
+            tracksPending = titleTracks == null,
         )
     }
 }

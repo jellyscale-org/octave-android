@@ -69,6 +69,7 @@ internal fun rememberHowItPlaysInput(
         tvSound = server.tvSound,
         soundChosen = soundChosen,
         soundNotSent = soundNotSent,
+        tracksPending = server.tracksPending,
         locale = locale,
     )
 }
