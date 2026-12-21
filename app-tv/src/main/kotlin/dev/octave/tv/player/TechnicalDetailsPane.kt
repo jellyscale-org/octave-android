@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -62,7 +61,7 @@ internal fun TechnicalPane(
             Modifier
                 .weight(1f, fill = false)
                 .scrollEdgeFade(controls.infoTechnicalScroll)
-                .verticalScroll(controls.infoTechnicalScroll)
+                .infoScrolled(controls.infoTechnicalScroll)
                 .then(hiddenContent),
         ) {
             PanelHeading(title)

@@ -1,6 +1,5 @@
 package dev.octave.tv.player
 
-import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -215,8 +214,8 @@ internal class PlayerControls(
 
     // How it plays, and Technical details inside it, each scroll when what they say is taller than the panel; Up and Down
     // move them by `infoScrollStep`, in pixels, which the panel sets once it knows its scale.
-    val infoScroll = ScrollState(0)
-    val infoTechnicalScroll = ScrollState(0)
+    val infoScroll = InfoScroll()
+    val infoTechnicalScroll = InfoScroll()
     var infoScrollStep = 0f
 
     val picture = FocusRequester()
@@ -562,7 +561,7 @@ internal class PlayerControls(
 
     private fun scrollInfo(direction: Int) {
         val scroll = if (infoLevel == InfoLevel.Technical) infoTechnicalScroll else infoScroll
-        scroll.dispatchRawDelta(direction * infoScrollStep)
+        scroll.by((direction * infoScrollStep).toInt())
     }
 
     // The remote's own Info key: How it plays in one press, unless the film can't play. Pressed again it stays.
@@ -574,14 +573,14 @@ internal class PlayerControls(
 
     fun openInfo() {
         infoLevel = InfoLevel.Summary
-        infoScroll.dispatchRawDelta(-infoScroll.value.toFloat())
+        infoScroll.toTop()
         shown = Shown.Info
         focusInfo()
     }
 
     fun openTechnicalDetails() {
         infoLevel = InfoLevel.Technical
-        infoTechnicalScroll.dispatchRawDelta(-infoTechnicalScroll.value.toFloat())
+        infoTechnicalScroll.toTop()
         focusInfo()
     }
 

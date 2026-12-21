@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -177,7 +176,7 @@ private fun SummaryPane(
                 .weight(1f, fill = false)
                 .fillMaxWidth()
                 .scrollEdgeFade(controls.infoScroll)
-                .verticalScroll(controls.infoScroll)
+                .infoScrolled(controls.infoScroll)
                 .then(hiddenContent),
         ) {
             PanelHeading(title)
