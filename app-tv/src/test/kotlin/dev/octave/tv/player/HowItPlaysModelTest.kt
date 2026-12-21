@@ -511,6 +511,7 @@ class HowItPlaysModelTest {
             "Sent as it is. This TV changes the range.",
             viewOf(AS_IT_IS.copy(picture = FOUR_K.copy(shown = "sdr"))).summary,
         )
+        assertEquals("Repackaged for this TV. Picture plays as it is.", viewOf(converted()).summary)
         assertTrue(viewOf(AS_IT_IS).rows.none { it.part == "Sound" })
     }
 }
