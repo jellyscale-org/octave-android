@@ -28,6 +28,11 @@ internal class SoundTrial {
         fromMs = positionMs
     }
 
+    /** The film jumped by [byMs], as a seek moves it: the trial counts film played, not where the film stands. */
+    fun jumped(byMs: Long) {
+        fromMs = fromMs?.plus(byMs)
+    }
+
     fun end() {
         fromMs = null
     }

@@ -323,6 +323,9 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
 
     override fun onCues(cueGroup: CueGroup) = subtitles.draw(cueGroup.cues)
 
+    override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) =
+        soundTrial.jumped(newPosition.positionMs - oldPosition.positionMs)
+
     override fun onPlayerError(error: PlaybackException) {
         val sound = playingSound()
         android.util.Log.w(LOG_TAG, describe(error, sound?.sampleMimeType, passesThrough(sound)))
