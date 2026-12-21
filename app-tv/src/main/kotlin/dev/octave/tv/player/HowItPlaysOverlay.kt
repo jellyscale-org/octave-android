@@ -22,7 +22,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -43,16 +46,22 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import dev.octave.tv.R
 import dev.octave.tv.grid.Icon
+import dev.octave.tv.drawPlaceholder
+import dev.octave.tv.placeholderTone
+import dev.octave.tv.rememberPatienceElapsed
 import dev.octave.tv.sharedWords
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
 import dev.octave.tv.ui.theme.TightText
+import dev.octave.tv.ui.theme.capHeightCanvas
 import dev.octave.tv.ui.theme.focusRing
 import dev.octave.tv.ui.theme.tvDp
 import dev.octave.design.OctaveTokensTvDark as Tokens
@@ -71,6 +80,8 @@ internal val HOW_RING_REACH = (Tokens.sysFocusRingOffset + Tokens.sysFocusRingWi
 internal val HOW_ROOM_BELOW = Tokens.sysSpaceInsetY.tvDp + HOW_RING_REACH
 
 private val HEADING_TO_SUMMARY = 8.tvDp
+private val VALUE_BLOCK_WIDTH = 200.tvDp
+internal const val HOW_LOADING_TAG = "how-loading"
 internal val HOW_SUMMARY_TO_TABLE = 24.tvDp
 internal val HOW_HEADER_BOTTOM = 6.tvDp
 internal val HOW_ROW_PADDING_Y = 6.tvDp
@@ -141,6 +152,7 @@ internal fun BoxScope.HowItPlaysOverlay(controls: PlayerControls) {
                     title = panelTitle,
                     technicalTitle = technicalTitle,
                     view = summaryView,
+                    rowLabels = listOf(words.how.picture, words.how.range, words.how.sound, words.how.subtitles),
                 )
                 TechnicalPane(
                     controls = controls,
@@ -168,6 +180,7 @@ private fun SummaryPane(
     title: String,
     technicalTitle: String,
     view: HowItPlaysView,
+    rowLabels: List<String>,
 ) {
     val colors = OctaveColors
     val filmHeader = stringResource(R.string.how_the_film)
@@ -193,6 +206,13 @@ private fun SummaryPane(
             view.summary?.let {
                 Spacer(Modifier.height(HEADING_TO_SUMMARY))
                 TightText(it, HOW_TABLE_META, color = colors.textSecondary)
+            }
+            if (view.pending) {
+                // The summary's line is kept free, so the table doesn't move when the facts arrive.
+                Spacer(Modifier.height(HEADING_TO_SUMMARY))
+                Spacer(Modifier.height(with(LocalDensity.current) { summaryLineHeight().toDp() }))
+                Spacer(Modifier.height(HOW_SUMMARY_TO_TABLE))
+                PendingTable(rowLabels, filmHeader, tvHeader)
             }
             view.notes.forEachIndexed { index, note ->
                 val gap = if (view.summary == null && index == 0) HEADING_TO_SUMMARY else HOW_WHY_TOP
@@ -223,6 +243,47 @@ private fun SummaryPane(
             Spacer(Modifier.height(HOW_ROOM_BELOW))
         }
     }
+}
+
+// The room the summary's one line takes.
+private fun Density.summaryLineHeight() = HOW_TABLE_META.fontSize.toPx() * HOW_TABLE_META.lineHeight.value
+
+// The table's shape while the film's tracks are on their way: the heads and labels as they will be, a block where each
+// value goes. The blocks come after the app's usual patience, and never shimmer, as everywhere else.
+@Composable
+private fun PendingTable(labels: List<String>, filmHeader: String, tvHeader: String) {
+    val loadingWords = sharedWords(SharedR.string.state_loading)
+    val waited = rememberPatienceElapsed()
+    InfoTable(labels) { columns ->
+        Column(Modifier.semantics { contentDescription = loadingWords; testTag = HOW_LOADING_TAG }) {
+            InfoTableHeader(columns, filmHeader, tvHeader)
+            labels.forEach { label ->
+                InfoHairline()
+                InfoTableRow(columns, label) {
+                    ValueBlock(waited, Modifier.width(HOW_FILM_WIDTH).alignByBaseline())
+                    ValueBlock(waited, Modifier.weight(1f).alignByBaseline())
+                }
+            }
+        }
+    }
+}
+
+// A line of value words still to come: the line itself is there (so rows take the room they will), invisible, with the
+// block drawn on its cap height.
+@Composable
+private fun ValueBlock(show: Boolean, modifier: Modifier) {
+    val cap = with(LocalDensity.current) { capHeightCanvas(HOW_TABLE_VALUE).tvDp.toPx() }
+    val tone = placeholderTone()
+    TightText(
+        "M",
+        HOW_TABLE_VALUE,
+        modifier.drawBehind {
+            if (!show) return@drawBehind
+            val width = VALUE_BLOCK_WIDTH.toPx().coerceAtMost(size.width)
+            drawPlaceholder(tone, Offset(0f, (size.height - cap) / 2), Size(width, cap))
+        },
+        color = Color.Transparent,
+    )
 }
 
 @Composable

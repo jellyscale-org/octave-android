@@ -50,6 +50,8 @@ internal class ResourceHowWords(
     override val formatPcm get() = str(R.string.how_format_pcm)
     override val summaryAsItIs get() = str(R.string.how_summary_as_it_is)
     override val summaryPictureConverted get() = str(R.string.how_summary_picture_converted)
+    override val summaryPictureOnlyAsItIs get() = str(R.string.how_summary_picture_only_as_it_is)
+    override val summaryPictureOnlyConverted get() = str(R.string.how_summary_picture_only_converted)
     override val summarySoundConverted get() = str(R.string.how_summary_sound_converted)
     override val summaryBothConverted get() = str(R.string.how_summary_both_converted)
     override val summaryRepackaged get() = str(R.string.how_summary_repackaged)

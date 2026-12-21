@@ -142,6 +142,8 @@
     <string name="how_standard_range">Standard range</string>
     <string name="how_without_atmos">{sound}, without Atmos</string>
     <string name="how_summary_as_it_is">Playing as it is: nothing converted, nothing lost.</string>
+    <string name="how_summary_picture_only_as_it_is">Picture plays as it is.</string>
+    <string name="how_summary_picture_only_converted">Picture converted for this TV.</string>
     <string name="how_summary_picture_converted">Picture converted for this TV. Sound plays as it is.</string>
     <string name="how_summary_sound_converted">Sound converted for this TV. Picture plays as it is.</string>
     <string name="how_summary_both_converted">Picture and sound are converted for this TV.</string>

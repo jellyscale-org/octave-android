@@ -492,6 +492,25 @@ class HowItPlaysModelTest {
             ),
             WORDS.how,
         )
-        assertEquals(HowItPlaysView(), pending)
+        assertEquals(HowItPlaysView(pending = true), pending)
+    }
+
+    // The Sound row isn't shown when the sound isn't known, and the summary then never speaks of the sound.
+    @Test
+    fun withoutTheSoundTheSummarySpeaksOnlyOfThePicture() {
+        val reEncoded = FOUR_K.copy(sent = "re-encoded")
+
+        fun viewOf(how: How) = howItPlays(
+            HowItPlaysInput(how = how, soundTrack = null, subtitleLabel = "Off", playerPicture = null),
+            WORDS.how,
+        )
+
+        assertEquals("Picture plays as it is.", viewOf(AS_IT_IS).summary)
+        assertEquals("Picture converted for this TV.", viewOf(converted(picture = reEncoded)).summary)
+        assertEquals(
+            "Sent as it is. This TV changes the range.",
+            viewOf(AS_IT_IS.copy(picture = FOUR_K.copy(shown = "sdr"))).summary,
+        )
+        assertTrue(viewOf(AS_IT_IS).rows.none { it.part == "Sound" })
     }
 }

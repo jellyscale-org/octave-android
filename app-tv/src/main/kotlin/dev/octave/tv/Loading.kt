@@ -13,7 +13,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -54,14 +60,28 @@ private val PLACEHOLDER_CORNER = cornerShape(OctaveCorners.small)
 // is doing now: once it has an answer, the blocks never come, whatever the wait would have done.
 @Composable
 internal fun Placeholders(loading: Boolean, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val waited = rememberPatienceElapsed()
+    if (!loading || !waited) return
+    val loadingWords = sharedWords(SharedR.string.state_loading)
+    Column(modifier.semantics { contentDescription = loadingWords }, content = content)
+}
+
+// Whether the patience before placeholders show has gone by since this was first composed.
+@Composable
+internal fun rememberPatienceElapsed(): Boolean {
     var waited by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         delay(Tokens.sysMotionDurationPatience.toLong())
         waited = true
     }
-    if (!loading || !waited) return
-    val loadingWords = sharedWords(SharedR.string.state_loading)
-    Column(modifier.semantics { contentDescription = loadingWords }, content = content)
+    return waited
+}
+
+// A placeholder block drawn at `topLeft` in the corner placeholders have.
+internal fun DrawScope.drawPlaceholder(tone: Color, topLeft: Offset, size: Size) {
+    translate(topLeft.x, topLeft.y) {
+        drawOutline(PLACEHOLDER_CORNER.createOutline(size, layoutDirection, this), tone)
+    }
 }
 
 // The placeholder tone under what is drawn on it.

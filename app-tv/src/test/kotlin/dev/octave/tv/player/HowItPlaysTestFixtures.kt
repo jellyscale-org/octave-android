@@ -197,6 +197,8 @@ internal class EnglishHowWords : HowItPlaysWords {
     override val formatPcm = "PCM"
     override val summaryAsItIs = "Playing as it is: nothing converted, nothing lost."
     override val summaryPictureConverted = "Picture converted for this TV. Sound plays as it is."
+    override val summaryPictureOnlyAsItIs = "Picture plays as it is."
+    override val summaryPictureOnlyConverted = "Picture converted for this TV."
     override val summarySoundConverted = "Sound converted for this TV. Picture plays as it is."
     override val summaryBothConverted = "Picture and sound are converted for this TV."
     override val summaryRepackaged = "Repackaged for this TV. Picture and sound play as they are."
