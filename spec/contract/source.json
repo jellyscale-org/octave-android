@@ -1,11 +1,29 @@
 {
-  "$description": "Where the pinned contract came from. The update script fetches these fragments at this jellyscale commit and joins them the way its server does.",
-  "commit": "e7b8862d97e5ca71420ae87f51ac30ad34a7ac8e",
+  "$description": "Where the pinned contract came from. The update script fetches these fragments, and the fixtures that stand beside them, at this jellyscale commit and joins the fragments the way its server does.",
+  "commit": "5146ee0ba0d974873e1d6e30f4a06b90d01623c6",
   "fragments": [
     "contract.json",
     "finding.json",
     "operations.json",
     "people.json",
     "playback.json"
+  ],
+  "fixtures": [
+    "fixtures/subtitles/cases.json",
+    "fixtures/subtitles/identity-gate-open.json",
+    "fixtures/subtitles/playback-offers-no-pick.json",
+    "fixtures/subtitles/playback-offers-text-pick.json",
+    "fixtures/subtitles/playback-picture-pick-small-tv.json",
+    "fixtures/subtitles/playback-picture-pick.json",
+    "fixtures/subtitles/playback-text-beside-film.json",
+    "fixtures/subtitles/playback-undeclared-none.json",
+    "fixtures/subtitles/playback-undeclared-text.json",
+    "fixtures/subtitles/refusal-bitmap-not-offered.json",
+    "fixtures/subtitles/refusal-bitmap-track-not-found.json",
+    "fixtures/subtitles/refusal-bitmap-track-unavailable.json",
+    "fixtures/subtitles/refusal-manifest-not-ready.json",
+    "fixtures/subtitles/refusal-playback-ended.json",
+    "fixtures/subtitles/refusal-window-invalid.json",
+    "fixtures/subtitles/refusal-window-not-ready.json"
   ]
 }

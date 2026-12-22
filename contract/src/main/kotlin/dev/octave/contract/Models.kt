@@ -74,12 +74,19 @@ data class DeviceStatementHl(
 )
 
 @Serializable
+data class DeviceStatementSubtitles(
+    val externalBitmap: List<String>? = null,
+    val externalText: List<String>? = null,
+)
+
+@Serializable
 data class DeviceStatement(
     val audio: List<AudioCapability>? = null,
     val cannotPlay: List<CannotPlay>? = null,
     val delivery: List<String>? = null,
     val file: DeviceStatementFile? = null,
     val hls: DeviceStatementHl? = null,
+    val subtitles: DeviceStatementSubtitles? = null,
     val video: List<VideoCapability>? = null,
 )
 
@@ -171,6 +178,7 @@ data class HowPicture(
     val filmWidth: Int? = null,
     val hdr: String,
     val height: Int,
+    val rangePreservation: String? = null,
     val sent: String,
     val shown: String,
     val width: Int,
@@ -351,6 +359,7 @@ data class RenditionPicture(
     val filmWidth: Int? = null,
     val hdr: String,
     val height: Int,
+    val rangePreservation: String? = null,
     val sent: String,
     val shown: String,
     val width: Int,

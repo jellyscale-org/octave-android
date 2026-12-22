@@ -1,4 +1,6 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const here = (name) => new URL(`../spec/contract/${name}`, import.meta.url);
 const pinPath = here("source.json");
@@ -62,7 +64,16 @@ function joinFragments(fragments) {
   return canonical(document);
 }
 
+// Fixtures are kept byte for byte, at the same path under spec/contract/.
+async function fixture(name) {
+  const response = await fetch(`${base}${name}`);
+  if (!response.ok) throw new Error(`Cannot read ${name} at ${commit}: HTTP ${response.status}`);
+  mkdirSync(dirname(fileURLToPath(here(name))), { recursive: true });
+  writeFileSync(here(name), await response.text());
+}
+
 const fragments = await Promise.all(pin.fragments.map(fragment));
+await Promise.all((pin.fixtures ?? []).map(fixture));
 writeFileSync(here("contract.json"), `${stringify(joinFragments(fragments))}\n`);
 if (commit !== pin.commit) {
   writeFileSync(pinPath, `${JSON.stringify({ ...pin, commit }, null, 2)}\n`);
