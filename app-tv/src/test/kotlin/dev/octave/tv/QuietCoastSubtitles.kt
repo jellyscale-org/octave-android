@@ -74,6 +74,10 @@ internal object QuietCoastSubtitles {
     val FILE_SUBTITLES: List<SubtitleTrack> =
         listOf("en", "en", "en", "fr", "ja").mapIndexed { order, language -> subtitleTrack("s$order", language, fileId = "${order + 2}") }
 
+    // A picture track delivered as timed cues, which an app that listed no picture subtitle format is never given.
+    fun cues(id: String) =
+        """{"delivery":"bitmap-cues","fileOrder":null,"link":"/api/stream/v1/subtitles/$id/bitmap/manifest.json","reason":null,"trackId":"$id"}"""
+
     fun inStream(id: String) = """{"delivery":"in-stream","fileOrder":null,"reason":null,"trackId":"$id"}"""
 
     fun notYet(id: String) = """{"delivery":"unavailable","fileOrder":null,"reason":"not-yet","trackId":"$id"}"""
