@@ -384,7 +384,7 @@ class AudioNotesTest {
 
     // The contract names a language by its ISO 639-3 code, which the locale data doesn't read as it stands: "deu" reads
     // German, "fra" French and "nld" Dutch, while the old alias "ger" still reads German. A code nothing knows shows the
-    // track's own name, or Unknown.
+    // track's own name, or Unknown language.
     @Test
     fun theLanguageIsReadFromTheContractsThreeLetterCode() {
         jellyscale.title = title(
@@ -407,7 +407,7 @@ class AudioNotesTest {
                 "Dutch 5.1, Dolby Digital",
                 "German 5.1, Dolby Digital",
                 "Commentary 5.1, Dolby Digital",
-                "Unknown 5.1, Dolby Digital",
+                "Unknown language 5.1, Dolby Digital",
             ),
             audioRows(),
         )

@@ -100,7 +100,7 @@ internal fun BoxScope.AudioFallbackNotice(controls: PlayerControls) {
         if (fell == null) return@LaunchedEffect
         // A new fall back starts its time again.
         if (!givesWay) delay(AUDIO_FALLBACK_SHOWN_MS)
-        controls.fellBack = null
+        controls.endFellBack(fell)
     }
     if (fell == null || givesWay) return
     PlainNotice(

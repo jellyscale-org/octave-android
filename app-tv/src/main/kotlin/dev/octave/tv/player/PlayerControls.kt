@@ -704,10 +704,12 @@ internal class PlayerControls(
         if (!audio.inFile(left) || tracks.none { it.selected }) return
         val playing = audio.selectedInFile(tracks)
         if (playing == left) return
-        pickedAudio = playing
         val failed = heard.failedAudioId?.let { failedId ->
             audio.tracks.firstOrNull { audio.playerTrack(it.id, tracks)?.id == failedId }
         }
+        // A pick made over another can leave the failed track still showing as playing until the tracks say it went back.
+        if (failed?.id == playing) return
+        pickedAudio = playing
         fellBack = audioFallback(audio, failed, playing)
         onAudioLeft(failed?.id, playing)
     }
@@ -716,6 +718,11 @@ internal class PlayerControls(
         val wanted = wantedAudio?.let { serverAudio?.playerTrack(it, heard.audioTracks) } ?: return
         wantedAudio = null
         player?.selectAudio(wanted.id)
+    }
+
+    // The time of a notice that has been replaced since does not take the one that replaced it away.
+    fun endFellBack(ended: FellBack) {
+        if (fellBack === ended) fellBack = null
     }
 
     fun focusedRow(of: TrackColumn, index: Int) {

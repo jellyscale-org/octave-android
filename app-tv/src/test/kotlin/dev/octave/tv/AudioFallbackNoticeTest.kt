@@ -142,6 +142,62 @@ class AudioFallbackNoticeTest {
         assertFalse(noticeShown())
     }
 
+    // The viewer picks a second track before the first has failed: the player says the first failed before its tracks
+    // say which plays, so for a moment the failed one still shows as playing. The notice waits for the tracks, and names
+    // the track that failed and the one that plays.
+    @Test
+    fun aPickMadeOverAnotherNamesTheFailedTrackAndTheOneStillPlaying() {
+        playTheFilm()
+        openAudio()
+        pickNextRow()
+        pickNextRow()
+        compose.press(KEYCODE_BACK)
+        val frenchStillPlays = player.state.audioTracks.map { it.copy(selected = it.id == "1") }
+
+        compose.runOnUiThread {
+            player.publish(player.state.copy(trackSwitchFailed = true, failedAudioId = "1", audioTracks = frenchStillPlays))
+        }
+        compose.waitForIdle()
+        assertFalse(compose.hasWords(COULD_NOT_PLAY_FRENCH))
+        assertFalse(compose.hasWords("Playing $FRENCH_ROW."))
+
+        compose.runOnUiThread {
+            player.publish(player.state.copy(audioTracks = player.state.audioTracks.map { it.copy(selected = it.id == "0") }))
+        }
+        compose.waitForIdle()
+        compose.onNode(hasText(COULD_NOT_PLAY_FRENCH)).assertIsDisplayed()
+        compose.onNode(hasText(PLAYING_ENGLISH)).assertIsDisplayed()
+    }
+
+    // A sound that fell back to another still on trial can fail too, and goes back further. The second notice replaces
+    // the first, and has its own six seconds.
+    @Test
+    fun aSecondFallbackWhileTheFirstShowsReplacesItAndHasItsOwnSixSeconds() {
+        playTheFilm()
+        openAudio()
+        pickNextRow()
+        pickNextRow()
+        compose.press(KEYCODE_BACK)
+        compose.runOnUiThread { player.soundFailed(backTo = "1") }
+        compose.waitForIdle()
+        assertTrue(compose.hasWords("Playing $FRENCH_ROW."))
+        compose.mainClock.advanceTimeBy(4_000)
+
+        compose.runOnUiThread { player.soundFailed(backTo = "0") }
+        compose.waitForIdle()
+        compose.onNode(hasText(COULD_NOT_PLAY_FRENCH)).assertIsDisplayed()
+        compose.onNode(hasText(PLAYING_ENGLISH)).assertIsDisplayed()
+        assertFalse(compose.hasWords("Playing $FRENCH_ROW."))
+        assertPolite(COULD_NOT_PLAY_FRENCH, PLAYING_ENGLISH)
+
+        compose.mainClock.advanceTimeBy(4_000)
+        compose.waitForIdle()
+        assertTrue(noticeShown())
+        compose.mainClock.advanceTimeBy(2_200)
+        compose.waitForIdle()
+        assertFalse(noticeShown())
+    }
+
     // A switch that went back for a reason that isn't its sound names no failed track, and one that worked says nothing.
     @Test
     fun aSwitchThatNamesNoFailedTrackOrWorksShowsNothing() {
