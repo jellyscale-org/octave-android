@@ -14,12 +14,20 @@ import dev.octave.playback.Clock
 import dev.octave.player.SubtitleChoice
 import dev.octave.player.SubtitleTrack
 import dev.octave.tv.QuietCoastSubtitles.ENGLISH
+import dev.octave.tv.QuietCoastSubtitles.ENGLISH_DEAF
+import dev.octave.tv.QuietCoastSubtitles.ENGLISH_FORCED
 import dev.octave.tv.QuietCoastSubtitles.FILE_SUBTITLES
+import dev.octave.tv.QuietCoastSubtitles.FRENCH
 import dev.octave.tv.QuietCoastSubtitles.IN_THE_FILE
+import dev.octave.tv.QuietCoastSubtitles.JAPANESE_PICTURES
 import dev.octave.tv.QuietCoastSubtitles.NOT_LOADED
 import dev.octave.tv.QuietCoastSubtitles.ROWS
+import dev.octave.tv.QuietCoastSubtitles.SPANISH_BESIDE
 import dev.octave.tv.QuietCoastSubtitles.TITLE
 import dev.octave.tv.QuietCoastSubtitles.UNAVAILABLE
+import dev.octave.tv.QuietCoastSubtitles.cues
+import dev.octave.tv.QuietCoastSubtitles.inFile
+import dev.octave.tv.QuietCoastSubtitles.notYet
 import dev.octave.tv.QuietCoastSubtitles.refusal
 import dev.octave.tv.player.Players
 import dev.octave.tv.player.ServerPlaying
@@ -317,4 +325,45 @@ class ServerSubtitlesTest {
         assertEquals(listOf("French"), viewer.checked())
     }
 
+    // A server that gave a picture track as timed cues, to an app that never asked, leaves the rows as they were on a
+    // stream: the picture still can't be chosen, and nothing new appears.
+    @Test
+    fun aPictureTrackGivenAsCuesIsListedAsBefore() {
+        jellyscale.subtitles = { _, _ ->
+            listOf(cues(ENGLISH), cues(JAPANESE_PICTURES), notYet(SPANISH_BESIDE)).joinToString(",", prefix = "[", postfix = "]")
+        }
+        viewer.playTheFilm()
+        viewer.openSubtitles()
+
+        ROWS.drop(1).forEach { row ->
+            compose.press(KEYCODE_DPAD_DOWN)
+            assertEquals(row, compose.focusedName())
+        }
+        val japanese = compose.onAllNodes(hasContentDescription(ROWS[5])).fetchSemanticsNodes().single()
+        assertTrue(japanese.config.contains(SemanticsProperties.Disabled))
+        assertEquals(1, jellyscale.plays.size)
+    }
+
+    // A file's order counts every subtitle track in it, so one delivered another way leaves a gap. The player lists them
+    // all, so the TV can't tell which of its tracks is the server's, and asks for a new Play instead of switching to a
+    // track that might be the wrong one.
+    @Test
+    fun aGapInTheFilesOrderNeverSwitchesToAGuessedTrack() {
+        jellyscale.delivery = "file"
+        jellyscale.subtitles = { _, _ ->
+            listOf(inFile(ENGLISH, 0), cues(ENGLISH_DEAF), inFile(ENGLISH_FORCED, 2), inFile(FRENCH, 3), inFile(JAPANESE_PICTURES, 4))
+                .joinToString(",", prefix = "[", postfix = "]")
+        }
+        fileSubtitles = FILE_SUBTITLES
+        viewer.playTheFilm()
+        viewer.openSubtitles()
+
+        repeat(4) { compose.press(KEYCODE_DPAD_DOWN) }
+        assertEquals("French", compose.focusedName())
+        compose.press(KEYCODE_DPAD_CENTER)
+        viewer.sent()
+
+        assertTrue(player.subtitleChoices.none { it is SubtitleChoice.Track })
+        assertEquals(FRENCH, jellyscale.plays.last().subtitleTrackId)
+    }
 }
