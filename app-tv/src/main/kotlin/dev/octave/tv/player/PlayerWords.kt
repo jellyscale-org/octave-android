@@ -3,6 +3,7 @@ package dev.octave.tv.player
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import dev.octave.contract.Track
 import dev.octave.player.AudioTrack
 import dev.octave.player.SubtitleTrack
@@ -94,10 +95,10 @@ internal fun channelLayout(channels: Int?): String? = when (channels) {
     else -> null
 }
 
-// The language in the viewer's own, "French"; else the track's own name; else null.
+// The language in the viewer's own, "French"; else the track's own name, trimmed, if it has one; else null.
 internal fun languageNamed(tag: String?, name: String?, viewer: Locale): String? {
     val language = tag?.let(::localeOf)?.let { spokenName(it, viewer) }
-    return language ?: name
+    return language ?: name?.trim()?.takeIf { it.isNotEmpty() }
 }
 
 // The viewer's name for the language, or null where the locale data has none: it answers with the code itself then.
@@ -128,10 +129,10 @@ private val ISO_639_1_BY_ISO_3: Map<String, String> by lazy {
     }.toMap()
 }
 
-// The language in the viewer's own, "French"; else the track's own name; else Unknown.
+// The language in the viewer's own, "French"; else the track's own name; else Unknown language.
 // shortcut: two tracks in one language read alike; tell them apart once jellyscale names tracks.
 @Composable
 internal fun languageName(tag: String?, name: String?): String {
     val viewer = LocalConfiguration.current.locales[0]
-    return languageNamed(tag, name, viewer) ?: sharedWords(SharedR.string.info_unknown)
+    return languageNamed(tag, name, viewer) ?: stringResource(R.string.how_unknown_language)
 }

@@ -23,13 +23,13 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-// How long the notice that a failed audio switch went back stays, on the compose clock. A second failed switch inside
+// How long the notice that a failed audio switch went back stays, on the compose clock, and what it calls a track. A second failed switch inside
 // the window can't happen through the screen, because a pick needs Subtitles and audio open, and opening it clears the
 // notice; so replacing one is tried here.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P)
-class AudioFallbackTimingTest {
+class AudioFallbackComponentTest {
     @get:Rule
     val compose = createComposeRule()
 
@@ -38,7 +38,7 @@ class AudioFallbackTimingTest {
     private val spanish = soundTrack("sound.2", "spa")
     private val english = soundTrack("sound.0", "eng")
 
-    private fun soundTrack(id: String, language: String) = Track(
+    private fun soundTrack(id: String, language: String?, title: String? = null) = Track(
         audioDescription = false,
         beside = false,
         channels = 6,
@@ -52,7 +52,7 @@ class AudioFallbackTimingTest {
         kind = "audio",
         language = language,
         text = false,
-        title = null,
+        title = title,
     )
 
     private fun show() = compose.setContent {
@@ -102,6 +102,55 @@ class AudioFallbackTimingTest {
         holds(shows("Spanish"), "the first one's six seconds don't end it")
         after(2_200)
         holds(!shows("Spanish"), "gone six seconds after the second")
+    }
+
+    // The first one's six seconds end between a second one arriving and the screen drawing it: the second is not cleared
+    // by them, and has its own six seconds.
+    @Test
+    fun aSecondOneAsTheFirstEndsKeepsItsOwnSixSeconds() {
+        show()
+        compose.mainClock.autoAdvance = false
+        fallBack(french)
+        compose.mainClock.advanceTimeByFrame()
+        compose.mainClock.advanceTimeBy(5_990, ignoreFrameDuration = true)
+
+        fallBack(spanish)
+        compose.mainClock.advanceTimeBy(10, ignoreFrameDuration = true)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        holds(shows("Spanish"), "the second is shown as the first's time ends")
+        after(5_000)
+        holds(shows("Spanish"), "still shown at five seconds after it came")
+        after(1_200)
+        holds(!shows("Spanish"), "gone after its own six seconds")
+    }
+
+    // A track with no language the TV can name is called by its title, trimmed; a blank title is none, and the notice
+    // names the track as the Audio list does.
+    @Test
+    fun aTrackIsNamedByItsTrimmedTitleOrAsAnUnknownLanguage() {
+        show()
+        fallBack(soundTrack("sound.3", language = null, title = "  Director’s commentary  "))
+        compose.waitForIdle()
+        holds(compose.onAllNodes(hasText("Couldn’t play Director’s commentary 5.1, DTS on this TV.")).fetchSemanticsNodes().isNotEmpty())
+
+        fallBack(soundTrack("sound.4", language = null, title = "   "))
+        compose.waitForIdle()
+        holds(compose.onAllNodes(hasText("Couldn’t play Unknown language 5.1, DTS on this TV.")).fetchSemanticsNodes().isNotEmpty())
+    }
+
+    // Time that ended for a notice that has been replaced does not take the one that replaced it away.
+    @Test
+    fun theEndOfAnOldOneLeavesTheNewOne() {
+        val first = FellBack(french, english)
+        val second = FellBack(spanish, english)
+        controls.fellBack = second
+
+        controls.endFellBack(first)
+
+        holds(controls.fellBack === second)
+        controls.endFellBack(second)
+        holds(controls.fellBack == null)
     }
 
     @Test
