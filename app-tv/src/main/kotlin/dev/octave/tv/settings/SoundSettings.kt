@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -69,25 +70,26 @@ internal fun ColumnScope.SoundChoices(state: SettingsState, choices: KeptChoices
         )
         ChoiceRow(state, Choice.SoundChosen, stringResource(R.string.settings_sound_choose), choices.soundChosen)
         if (!listed) return@Rows
-        // Reached from below, the first format brings the line above it into view too, so the room kept past the two
-        // reaches the choice above: focus moving up to it lands on a row in view.
+        // Reached from below with the choice above it out of view, the first format brings the line between them into
+        // view too, so the room kept past the two reaches that choice: focus moving up to it lands on a row in view.
         val withLine = remember { BringIntoViewRequester() }
         val scope = rememberCoroutineScope()
         val shown = LocalShownArea.current
-        var lineTop by remember { mutableFloatStateOf(0f) }
+        var choiceAboveEnds by remember { mutableFloatStateOf(0f) }
+        val groupAbove = with(LocalDensity.current) { GROUP_ABOVE.toPx() }
         Column(
             Modifier
                 .bringIntoViewRequester(withLine)
                 .onFocusChanged {
-                    val lineAbove = shown != null && lineTop < shown.bounds.top
-                    if (it.hasFocus && lineAbove) scope.launch { withLine.bringIntoView() }
+                    val outOfView = shown != null && choiceAboveEnds <= shown.bounds.top
+                    if (it.hasFocus && outOfView) scope.launch { withLine.bringIntoView() }
                 },
             verticalArrangement = Arrangement.spacedBy(ROW_GAP),
         ) {
             Box(
                 Modifier
                     .padding(top = GROUP_ABOVE - ROW_GAP)
-                    .onGloballyPositioned { lineTop = it.positionInRoot().y }
+                    .onGloballyPositioned { choiceAboveEnds = it.positionInRoot().y - groupAbove }
                     .drawnOnlyWhole(),
             ) {
                 GroupLabel(stringResource(R.string.settings_sound_send_as_is))
