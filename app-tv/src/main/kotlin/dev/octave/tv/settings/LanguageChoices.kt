@@ -19,13 +19,13 @@ import java.util.Locale
 // The rows under Languages, in the design's order.
 internal enum class LanguageRow { Audio, Subtitles, SubtitleLanguage }
 
-// Codes that stand for a group of languages, or that were given up for another code.
-private val NOT_ONE_LANGUAGE = setOf("bih", "hbs", "mol")
+// Codes that stand for a group of languages, or that the server gives as another: a Tagalog track is Filipino, "fil".
+private val NOT_OFFERED = setOf("bih", "hbs", "mol", "tgl")
 
 private const val ENGLISH = "eng"
 
-// Cantonese, Filipino and Tagalog: languages films are in that Android's list has no two-letter code for.
-private val OFFERED_AS_WELL = setOf("yue", "fil", "tgl")
+// Cantonese, Cebuano, Filipino and Hawaiian: languages films are in that have no two-letter code.
+private val OFFERED_AS_WELL = setOf("yue", "ceb", "fil", "haw")
 
 // The rows there is something to choose in: no language while subtitles are off.
 internal val LanguagePreferences.rows: List<LanguageRow>
@@ -71,7 +71,7 @@ internal fun languageWords(tag: String, viewer: Locale): String = languageNamed(
 // The languages with a two-letter ISO 639-1 code, a good stand-in for the languages films are in, from each one's
 // three-letter name to its code. A TV can name hundreds more, too many to walk through with a remote.
 internal fun menuLanguages(codes: Map<String, String>): Set<String> =
-    codes.filter { (language, code) -> code.length == 2 && language !in NOT_ONE_LANGUAGE }.keys + OFFERED_AS_WELL
+    codes.filter { (language, code) -> code.length == 2 && language !in NOT_OFFERED }.keys + OFFERED_AS_WELL
 
 // The viewer's own language, then the menu's others, A to Z in the viewer's own alphabet. The one `kept` is among them
 // even where the menu wouldn't list it, as one kept with its region.

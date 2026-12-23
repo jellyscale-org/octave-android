@@ -44,7 +44,7 @@ private fun SettingsState.languagesAnswered(from: ProfileLanguages, answer: Lang
         LanguagesAnswer.Loaded -> Unit
         LanguagesAnswer.LoadedAgain -> if (inChoices) focusLanguageRow(0)
         LanguagesAnswer.NotLoaded -> focusLanguageRow(0)
-        LanguagesAnswer.NotSaved -> rowsWentBack()
+        LanguagesAnswer.NotSaved -> rowsWentBack(from.unsaved)
         LanguagesAnswer.SignInEnded -> scope.launch {
             withContext(Dispatchers.IO) { from.signedIn.signOut() }
             onSignInEnded()
@@ -59,13 +59,14 @@ private fun SettingsState.focusLanguageRow(index: Int) {
     refocusOnPage()
 }
 
-// A choice that wasn't saved can take the subtitles' language with it, and with it the row or menu that had focus.
-private fun SettingsState.rowsWentBack() {
+// A choice that wasn't saved can take the subtitles' language with it, and with it the row or menu that had focus. A
+// menu open on one of the `unsaved` rows still marks that choice, so it closes on its row, which says so.
+private fun SettingsState.rowsWentBack(unsaved: Set<LanguageRow>) {
     if (section != Section.Languages || !inChoices) return
-    val shown = languageChoices()
-    if (row <= shown.lastIndex) return
+    val last = languageChoices().lastIndex
+    if (row <= last && languageMenu?.row !in unsaved) return
     languageMenu = null
-    focusLanguageRow(shown.lastIndex)
+    focusLanguageRow(row.coerceAtMost(last))
 }
 
 internal fun SettingsState.openLanguageMenu(row: LanguageRow) {
