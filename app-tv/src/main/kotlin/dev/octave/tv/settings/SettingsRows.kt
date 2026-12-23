@@ -50,6 +50,7 @@ import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
 import dev.octave.tv.ui.theme.TightText
+import dev.octave.tv.ui.theme.cornerShape
 import dev.octave.tv.ui.theme.focusRing
 import dev.octave.tv.ui.theme.tvDp
 import dev.octave.design.R as SharedR
@@ -73,9 +74,11 @@ private const val SWITCH_HEIGHT = 48
 private const val KNOB = 36
 private const val KNOB_INSET = 6
 
-// On the open section's pill, filled in the text tone, its words are dark.
+// The knob on a switch that is on, whose track is filled in the text tone.
 private val ON_LIGHT = Color(0xFF101010)
-private val ON_LIGHT_SECONDARY = Color(0xFF45433F)
+
+// The current item's tone: the text tone at 12%, over whatever the open section stands on.
+private const val CURRENT_ITEM_INK = 0.12f
 
 private val CHOSEN = OctaveType.body.copy(fontWeight = FontWeight.SemiBold)
 
@@ -110,24 +113,22 @@ private fun Modifier.settingsRow(
     }
     .focusRing(focused, OctaveColors.focusRing, corner)
 
-// A section at the left: its name over its value; the open one a pill filled in the text tone.
+// A section at the left: its name over its value; the open one on the current item's tone.
 @Composable
 internal fun SectionRow(state: SettingsState, section: Section, name: String, value: String) {
     var focused by remember { mutableStateOf(false) }
     val open = state.section == section
-    val nameColor = if (open) ON_LIGHT else OctaveColors.textPrimary
-    val valueColor = if (open) ON_LIGHT_SECONDARY else OctaveColors.textSecondary
-    val pill = if (open) OctaveColors.textPrimary else Color.Transparent
+    val ground = if (open) OctaveColors.textPrimary.copy(alpha = CURRENT_ITEM_INK) else Color.Transparent
     Column(
         Modifier
-            .settingsRow(state, sectionKey(section), "$name, $value", Role.Tab, open, PILL, { focused = it }, focused)
-            .background(pill, CircleShape)
+            .settingsRow(state, sectionKey(section), "$name, $value", Role.Tab, open, CORNER, { focused = it }, focused)
+            .background(ground, cornerShape(CORNER))
             .heightIn(min = SECTION_MIN)
             .padding(horizontal = SECTION_PADDING_X, vertical = SECTION_PADDING_Y),
         verticalArrangement = Arrangement.spacedBy(WORDS_GAP, Alignment.CenterVertically),
     ) {
-        TightText(name, if (open) SECTION_OPEN else SECTION_NAME, color = nameColor)
-        TightText(value, SECTION_VALUE, color = valueColor)
+        TightText(name, if (open) SECTION_OPEN else SECTION_NAME, color = OctaveColors.textPrimary)
+        TightText(value, SECTION_VALUE, color = OctaveColors.textSecondary)
     }
 }
 
@@ -294,6 +295,3 @@ internal fun UnderTheList(words: String) {
 }
 
 private val CORNER = 12.tvDp
-
-// Wider than any row is tall, so the ring is as round as the pill.
-private val PILL = 999.dp
