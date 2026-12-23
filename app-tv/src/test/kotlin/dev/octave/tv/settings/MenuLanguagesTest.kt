@@ -9,11 +9,18 @@ class MenuLanguagesTest {
     @Test
     fun onlyLanguagesWithATwoLetterCodeAreOffered() {
         val named = mapOf("ace" to "ace", "fra" to "fr", "yue" to "yue", "deu" to "de")
-        assertEquals(listOf("fra", "deu"), menuLanguages(named))
+        assertEquals(setOf("fra", "deu"), menuLanguages(named) - "tgl")
     }
 
     @Test
     fun groupsAndRetiredCodesAreNotOffered() {
-        assertEquals(listOf("fra"), menuLanguages(mapOf("hbs" to "sh", "fra" to "fr", "mol" to "mo", "bih" to "bh")))
+        val named = mapOf("hbs" to "sh", "fra" to "fr", "mol" to "mo", "bih" to "bh")
+        assertEquals(setOf("fra"), menuLanguages(named) - "tgl")
+    }
+
+    // Android lists Filipino by three letters, and Tagalog's own two-letter code not at all.
+    @Test
+    fun tagalogIsOfferedWhereTheTvsListLacksIt() {
+        assertEquals(setOf("fra", "tgl"), menuLanguages(mapOf("fra" to "fr", "fil" to "fil")))
     }
 }
