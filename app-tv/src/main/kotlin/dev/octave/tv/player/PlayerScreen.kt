@@ -266,7 +266,7 @@ private fun PlayerLifecycle(
         val media = Media(
             link.url,
             startPositionMs = startMs,
-            subtitles = startingSubtitles(request, link),
+            subtitles = startingSubtitles(request, link, controls.pickedSubtitles),
             subtitleText = link.text?.text,
             matchFrameRate = controls.matchFrameRate(),
             notSentAsIs = controls.soundNotSent(),

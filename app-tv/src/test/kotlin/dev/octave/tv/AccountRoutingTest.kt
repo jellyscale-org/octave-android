@@ -134,6 +134,27 @@ class AccountRoutingTest {
         assertTrue(newerServer.requests.isEmpty())
     }
 
+    // A viewing asks for the languages of the profile it started under, whichever account is in use by the time it
+    // reads them, and never sends another's.
+    @Test
+    fun aViewingAsksForTheLanguagesOfTheAccountItStartedUnder() {
+        olderServer.languages["Bearer older-credential"] = """{"audioMode":"preferred","preferredAudioLanguage":"fra","subtitleMode":"off"}"""
+        newerServer.languages["Bearer newer-credential"] = """{"audioMode":"preferred","preferredAudioLanguage":"deu","subtitleMode":"off"}"""
+        signIns.choose(olderSignIn)
+        val older = viewing()
+        signIns.choose(newerSignIn)
+        older.start()
+        awaitReportsFinish()
+
+        assertEquals("fra", olderServer.plays.single().audioLanguage)
+        assertEquals("Bearer older-credential", olderServer.languageAsks.single().authorization)
+        assertTrue(newerServer.requests.isEmpty())
+
+        viewing().start()
+        awaitReportsFinish()
+        assertEquals("deu", newerServer.plays.single().audioLanguage)
+    }
+
     // A viewing whose sign-in is given up before its stop runs sends nothing more, to any server.
     @Test
     fun aViewingWhoseSignInIsGoneSendsNothingMore() {

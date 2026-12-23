@@ -125,7 +125,7 @@ private fun noteFor(track: Track, subtitles: ServerSubtitles): SubtitleNote? {
 
 // The server says the player can't show it from the file, or it is pictures, which the server sends only inside a file
 // this TV plays: never as text beside a stream.
-private fun cannotShow(track: Track, playback: StartedPlayback): Boolean {
+internal fun cannotShow(track: Track, playback: StartedPlayback): Boolean {
     val delivery = playback.subtitles.firstOrNull { it.trackId == track.id }
     if (delivery?.delivery == UNAVAILABLE && delivery.reason == PLAYER_CANNOT_SHOW) return true
     return !track.text && playback.delivery != FILE
@@ -134,11 +134,12 @@ private fun cannotShow(track: Track, playback: StartedPlayback): Boolean {
 // The picked subtitle's text, loaded, for the player of one playback.
 internal class LoadedText(val trackId: String, val text: SubtitleText)
 
-// How a new player starts its subtitles, as the viewer's choice for this play says: the text it is handed, or Off
-// until the controls switch to the picked track in the file once the player lists it. With no choice, the player picks.
-internal fun startingSubtitles(request: PlayRequest, link: FilmLink): SubtitleChoice {
+// How a new player starts its subtitles, as the viewer's choice for this play or the profile's languages say: the text
+// it is handed, or Off until the controls switch to the track in the file, `inFileId`, once the player lists it. With
+// neither, the player picks.
+internal fun startingSubtitles(request: PlayRequest, link: FilmLink, inFileId: String?): SubtitleChoice {
     if (request.subtitlesOff) return SubtitleChoice.Off
-    val picked = request.subtitleTrackId ?: return SubtitleChoice.Automatic
-    if (link.text?.trackId == picked) return SubtitleChoice.Text
+    val wanted = request.subtitleTrackId ?: link.text?.trackId ?: inFileId ?: return SubtitleChoice.Automatic
+    if (link.text?.trackId == wanted) return SubtitleChoice.Text
     return SubtitleChoice.Off
 }

@@ -67,6 +67,7 @@ internal class ServerFeed(
         source,
         request.positionMs,
         request.subtitleTrackId,
+        request.subtitlesOff,
     ) { failed.stated(serverUrl, device()) }
 
     override val address: String? = viewing.server?.let(::shownAddress)
@@ -103,6 +104,10 @@ internal class ServerFeed(
     private var notLoadedSubtitles: String? = null
     private var textSubtitles: String? = null
 
+    // The profile's languages this viewing has asked for, kept once a pick of the viewer's replaces them.
+    private var askedAudioLanguage: String? = null
+    private var askedSubtitleLanguage: String? = null
+
     // The text loaded for a playback before it took over, by its link, so it is asked for once.
     private var readyText: Pair<String, LoadedText>? = null
 
@@ -129,6 +134,7 @@ internal class ServerFeed(
             titleTracks = found
             showAudio()
             showSubtitles()
+            showUnmetLanguages()
         }
     }
 
@@ -371,18 +377,28 @@ internal class ServerFeed(
         showSubtitles()
     }
 
-    // What the new playback shows of the pick: its text, or its track in the file, which the controls switch to.
+    // What the new playback shows of the pick, or of the profile's language: its text, or its track in the file, which
+    // the controls switch to. Only a pick is kept with the player entry.
     private fun subtitlesPlaying(started: StartedPlayback, text: LoadedText?) {
         pendingSubtitles = null
         textSubtitles = text?.trackId
-        val picked = started.selectedSubtitleTrackId ?: return
+        val chosenSince = request.subtitlesOff || request.subtitleTrackId != null
+        val named = started.selectedSubtitleTrackId
+        if (named == null) {
+            // What the profile's language showed in the playback before isn't this one's.
+            if (!chosenSince) controls.pickedSubtitles = null
+            return
+        }
         val subtitle = started.subtitle
         if (subtitle == null || (subtitle is PickedSubtitle.Text && text == null)) {
             viewing.clearSubtitles()
-            return nothingShows(notLoaded = picked)
+            return nothingShows(notLoaded = named)
         }
-        request.subtitleTrackId = picked
-        request.subtitlesOff = false
+        if (!started.subtitlePicked && chosenSince) return
+        if (started.subtitlePicked) {
+            request.subtitleTrackId = named
+            request.subtitlesOff = false
+        }
         controls.pickedSubtitles = (subtitle as? PickedSubtitle.InFile)?.trackId
     }
 
@@ -405,10 +421,13 @@ internal class ServerFeed(
         playing = started
         restarting = false
         switchedAudio = false
+        askedAudioLanguage = started.askedAudioLanguage ?: askedAudioLanguage
+        askedSubtitleLanguage = started.askedSubtitleLanguage ?: askedSubtitleLanguage
         // Every Play of this viewing asks for the pick the session holds, and the answer names it.
         controls.pickedAudio = started.selectedAudioTrackId
         showAudio()
         showSubtitles()
+        showUnmetLanguages()
         // With no player open, the new playback's start is the place, on its own clock. An open player keeps the place
         // until the screen replaces it.
         if (controls.player == null) {
@@ -483,6 +502,12 @@ internal class ServerFeed(
             restarting = restarting,
         )
         showPlaybackInfo()
+    }
+
+    private fun showUnmetLanguages() {
+        val started = playing ?: return
+        val tracks = titleTracks ?: return
+        controls.unmetLanguages = unmetLanguages(started, tracks, askedAudioLanguage, askedSubtitleLanguage)
     }
 
     private fun showPlaybackInfo() {

@@ -59,10 +59,8 @@ internal fun titleTracks(signIns: SignIns, titleId: String): TitleTracks {
     val title = (Catalog(call).getTitle(titleId) as? CatalogResult.Ok)?.value
         ?: return TitleTracks(null, null, unloadedOf(takesAudio, takesSubtitles))
     val versions = versionsOf(title)
-    fun ofKind(kind: String): VersionTracks =
-        versions.associate { version -> version.id to version.tracks.orEmpty().filter { it.kind == kind } }
-    val audioTracks = ofKind("audio")
-    val subtitleTracks = ofKind("subtitle")
+    val audioTracks = versions.tracksOf("audio")
+    val subtitleTracks = versions.tracksOf("subtitle")
     return TitleTracks(
         audio = audioTracks.takeIf { takesAudio },
         subtitles = subtitleTracks.takeIf { takesSubtitles },
@@ -94,7 +92,10 @@ internal fun startPlaybackPicks(call: SignedInCall): List<String>? {
     return served.optionalFields?.get("startPlayback").orEmpty()
 }
 
-private fun versionsOf(title: TitleDetails): List<Version> = when (title) {
+internal fun List<Version>.tracksOf(kind: String): VersionTracks =
+    associate { version -> version.id to version.tracks.orEmpty().filter { it.kind == kind } }
+
+internal fun versionsOf(title: TitleDetails): List<Version> = when (title) {
     is TitleDetails.Film -> title.details.versions
     is TitleDetails.Episode -> title.details.versions
     is TitleDetails.Show, is TitleDetails.Season -> emptyList()
@@ -125,10 +126,19 @@ internal data class ServerAudio(
         return fileTracks(playerTracks)?.getOrNull(order)
     }
 
+    // The track the Play answer names; none for one named by the profile's language that is in the file, where the
+    // player lists its tracks and can't be switched to it, as the player then plays the file's own.
+    fun named(playerTracks: List<AudioTrack>): String? {
+        val id = playback.selectedAudioTrackId ?: return null
+        val byLanguage = playback.askedAudioLanguage != null
+        if (byLanguage && cannotSwitch(this, id, playerTracks)) return null
+        return id
+    }
+
     // The Play answer names no track, and the player's own can't be matched to the file's: which plays isn't known,
     // and none could be switched to.
     fun unmatched(playerTracks: List<AudioTrack>): Boolean {
-        if (playback.selectedAudioTrackId != null || playerTracks.isEmpty()) return false
+        if (named(playerTracks) != null || playerTracks.isEmpty()) return false
         if (playback.delivery != FILE || playback.audio.none { it.delivery == IN_FILE }) return false
         return fileTracks(playerTracks) == null
     }
@@ -183,7 +193,7 @@ internal sealed interface AudioNote {
 // until that is known for sure.
 internal fun playingTrackId(audio: ServerAudio, playerLink: String?, playerTracks: List<AudioTrack>): String? {
     if (audio.restarting || playerLink != audio.playback.link.url) return null
-    val named = audio.playback.selectedAudioTrackId.takeUnless { audio.switchedInFile }
+    val named = audio.named(playerTracks).takeUnless { audio.switchedInFile }
     if (named != null) return named
     if (audio.playback.delivery == HLS) return audio.playback.audio.singleOrNull { it.delivery == IN_STREAM }?.trackId
     return audio.selectedInFile(playerTracks)

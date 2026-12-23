@@ -14,6 +14,9 @@
     <string name="settings_languages_note">{name}’s own, on every device where {name} is chosen.</string>
     <string name="settings_languages_load_failed">Couldn’t load your languages.</string>
     <string name="settings_languages_save_failed">Couldn’t save this. Try again.</string>
+    <!-- Subtitles and audio, under a heading: a language of the profile's that the film has nothing in. -->
+    <string name="tracks_no_audio_in">No {language} audio for this film.</string>
+    <string name="tracks_no_subtitles_in">No {language} subtitles this TV can show.</string>
     <!-- Settings, Signed-in devices: the section, its count, rows, note, errors and confirmation. -->
     <string name="settings_signed_in_devices">Signed-in devices</string>
     <string name="settings_devices_count">{count, plural, one {# device} other {# devices}}</string>

@@ -31,19 +31,24 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.sp
 import dev.octave.tv.grid.Icon
+import dev.octave.tv.R
 import dev.octave.tv.rememberKeptWhole
+import dev.octave.tv.settings.languageWords
 import dev.octave.tv.sharedWords
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
@@ -160,11 +165,29 @@ private fun ColumnHeading(heading: String, modifier: Modifier = Modifier) {
     )
 }
 
+// A language of the profile's that the film has nothing in, said once under the column's heading.
+@Composable
+private fun UnmetLanguage(unmet: UnmetLanguages, column: TrackColumn) {
+    val viewer = LocalConfiguration.current.locales[0]
+    val words = when (column) {
+        TrackColumn.Audio -> unmet.audio?.let { sharedWords(R.string.tracks_no_audio_in, "language" to languageWords(it, viewer)) }
+        TrackColumn.Subtitles ->
+            unmet.subtitles?.let { sharedWords(R.string.tracks_no_subtitles_in, "language" to languageWords(it, viewer)) }
+    } ?: return
+    OctaveText(
+        words,
+        OctaveType.meta,
+        Modifier.padding(bottom = ROW_GAP).semantics { liveRegion = LiveRegionMode.Polite },
+        color = OctaveColors.textSecondary,
+    )
+}
+
 // A column's heading, and under it its rows, which scroll with room above for the first row's ring.
 @Composable
 private fun RowScope.TrackColumn(controls: PlayerControls, column: TrackColumn, heading: String) {
     Column(Modifier.weight(1f)) {
         ColumnHeading(heading)
+        UnmetLanguage(controls.unmetLanguages, column)
         CompositionLocalProvider(LocalBringIntoViewSpec provides rememberKeptWhole(RING_REACH, ROOM_BELOW)) {
             Column(
                 Modifier
