@@ -24,8 +24,8 @@ private val NOT_ONE_LANGUAGE = setOf("bih", "hbs", "mol")
 
 private const val ENGLISH = "eng"
 
-// It has a two-letter code, "tl", that Android's list of languages lacks: the list has Filipino, "fil", in its place.
-private const val TAGALOG = "tgl"
+// Cantonese, Filipino and Tagalog: languages films are in that Android's list has no two-letter code for.
+private val OFFERED_AS_WELL = setOf("yue", "fil", "tgl")
 
 // The rows there is something to choose in: no language while subtitles are off.
 internal val LanguagePreferences.rows: List<LanguageRow>
@@ -68,10 +68,10 @@ internal fun interfaceLanguage(viewer: Locale): String =
 // A language in the viewer's own; its code where the device has no name for it.
 internal fun languageWords(tag: String, viewer: Locale): String = languageNamed(tag, tag, viewer) ?: tag
 
-// The languages with a two-letter ISO 639-1 code, from each one's three-letter name to its code. A TV can name hundreds
-// more, too many to walk through with a remote.
+// The languages with a two-letter ISO 639-1 code, a good stand-in for the languages films are in, from each one's
+// three-letter name to its code. A TV can name hundreds more, too many to walk through with a remote.
 internal fun menuLanguages(codes: Map<String, String>): Set<String> =
-    codes.filter { (language, code) -> code.length == 2 && language !in NOT_ONE_LANGUAGE }.keys + TAGALOG
+    codes.filter { (language, code) -> code.length == 2 && language !in NOT_ONE_LANGUAGE }.keys + OFFERED_AS_WELL
 
 // The viewer's own language, then the menu's others, A to Z in the viewer's own alphabet. The one `kept` is among them
 // even where the menu wouldn't list it, as one kept with its region.
