@@ -95,14 +95,14 @@ The version code is ten times the number of commits on `main` up to the one buil
 
 These steps follow Google's help pages and have not been tried in Play Console.
 
-1. In Play Console, click Create app. It asks for the package name: enter `cloud.jellyscale.octave`, accept the declarations, including the Play App Signing terms, and create the app. A package name is permanent once a bundle is uploaded and is never reused.
-2. Under Test and release, Advanced settings, Form factors, click Add form factor, choose Android TV and upload a TV screenshot. Play also requires a TV banner, 1280 by 720 pixels without transparency, to publish a TV app.
-3. Optional, and it cannot be changed once saved: for Android TV on the same tab, click Manage, choose Use a dedicated release track for Android TV, opt in to Android TV and save. It keeps a later phone app's releases apart, sends the app to Android TV quality review and needs TV screenshots on every store listing.
+1. In Play Console, click Create app. It asks for the package name: enter `cloud.jellyscale.octave`, fill in the rest of the form, accept the declarations, including the Play App Signing terms, and create the app. A package name is permanent once a bundle is uploaded and is never reused.
+2. Under Test and release (some Google pages say Setup), Advanced settings, Form factors, click Add form factor, choose Android TV and upload a TV screenshot. Play also requires a TV banner, 1280 by 720 pixels without transparency, to publish a TV app.
+3. Google recommends a dedicated release track for Android TV, which keeps a later phone app's releases apart. It cannot be changed once saved, so decide before uploading. To use one, click Manage for Android TV on the same tab, choose Use a dedicated release track for Android TV, opt in to Android TV and save. Opting in sends the app to Android TV quality review and needs TV screenshots on every store listing.
 4. Under Test and release, Testing, Internal testing, click Create new release and upload the bundle. Keep Play App Signing's default, a key Google generates. Click Next and roll out the release. The help pages do not say how this page offers a dedicated Android TV track.
 5. On the Testers tab, make an email list of up to 100 testers, select it, add a feedback address, copy the link and save. The link shows only once the release is published and can take a few hours to work.
 6. Each tester opens the link with the Google account their TV uses and accepts. Searching Google Play does not find a test app, so they install from the app's Google Play page: on a phone, the arrow beside Install, then the TV; on a computer, Install, then the TV. Google describes this for apps in general, not for test apps.
 
-The build's printed SHA-256 matches the one under Upload key certificate in Play Console (Protected with Play, Play Store protection, Manage Play app signing).
+The build's printed SHA-256 matches the one under Upload key certificate in Play Console (Protected with Play, then Play Store distribution or Play Store protection, then Play app signing).
 
 ### Upload again
 
