@@ -151,6 +151,23 @@ class WhosWatchingAnswersTest {
     }
 
     @Test
+    fun onceTriedAgainTheProfileUsedLastHasFocus() {
+        open()
+        compose.waitForWhosWatching()
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitForLead(FIRST_LEAD)
+        served.list = { Answered.NoAnswer }
+        open()
+        compose.waitForFocusedName("Try again, $FIRST_LABEL")
+
+        served.list = { null }
+        compose.press(KEYCODE_DPAD_CENTER)
+
+        compose.waitForFocusedName("Sam, $FIRST_LABEL")
+    }
+
+    @Test
     fun anyOtherFailureNamesTheAddressToo() {
         answerFor(app.second) { Answered.Failed }
         open()
