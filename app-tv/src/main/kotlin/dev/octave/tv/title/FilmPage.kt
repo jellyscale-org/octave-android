@@ -22,7 +22,7 @@ internal fun FilmPage(state: FilmPageState, rail: @Composable () -> Unit) {
         PageHeading(film.title, filmMeta(state.page), about)
         if (!about) RestingDescription(state.page.note) { state.descriptionCut = it }
         PageButtons(about) {
-            FilmPlayButton(state)
+            if (state.noVersionPlays) CantPlayPill(state) else FilmPlayButton(state)
             if (state.hasMore) MoreButton(state.more, state.moreButton) { state.focused(FilmSpot.More) }
         }
         if (about) {
@@ -36,6 +36,7 @@ internal fun FilmPage(state: FilmPageState, rail: @Composable () -> Unit) {
     }
     rail()
     MoreMenuLayer(state.more, state.moreButton)
+    ReasonMenuLayer(state.why, state.playButton)
 }
 
 // Once Down has drawn the description under the buttons, it takes focus, and once Up has drawn the page at rest
@@ -55,33 +56,37 @@ private fun AboutFocus(state: FilmPageState) {
 @Composable
 private fun FilmPlayButton(state: FilmPageState) {
     val resume = state.resume
-    if (resume != null) {
-        val words = resumeFilmWords(resume.minutesLeft)
-        PlayButton(
-            words.action,
-            words.line,
-            words.spoken,
-            resume.watched,
-            state.playButton,
-            Modifier,
-            onFocused = { state.focused(FilmSpot.Play) },
-            onClick = state::playFromPlay,
-        )
-        return
-    }
-    val film = state.page.film
-    val place = film.place?.takeIf { state.hasPlace }
-    val now = currentMinute()
-    val action = stringResource(if (place != null) SharedR.string.action_resume else SharedR.string.action_play)
+    val place = state.page.film.place?.takeIf { state.hasPlace }
+    val words = if (resume != null) resumeFilmWords(resume.minutesLeft) else filmPlayWords(state)
     PlayButton(
-        action,
-        playWords(place?.minutesLeft, film.minutes, now, spoken = false),
-        spokenPlay(action, playWords(place?.minutesLeft, film.minutes, now, spoken = true)),
-        place?.watched,
+        words.action,
+        words.line,
+        words.spoken,
+        resume?.watched ?: place?.watched,
         state.playButton,
         Modifier,
         onFocused = { state.focused(FilmSpot.Play) },
         onClick = state::playFromPlay,
+    )
+}
+
+// "Play" over "1 h 43 min, ends at 10:12 PM"; where a version can't play on this TV, the line names the one Play
+// takes: "1080p · 1 h 43 min, ends at 10:12 PM".
+@Composable
+private fun filmPlayWords(state: FilmPageState): PlayWords {
+    val film = state.page.film
+    val place = film.place?.takeIf { state.hasPlace }
+    val version = state.namedVersion
+    val minutes = version?.minutes ?: film.minutes
+    val now = currentMinute()
+    val action = stringResource(if (place != null) SharedR.string.action_resume else SharedR.string.action_play)
+    val line = playWords(place?.minutesLeft, minutes, now, spoken = false)
+    val spoken = playWords(place?.minutesLeft, minutes, now, spoken = true)
+    if (version == null) return PlayWords(action, line, spokenPlay(action, spoken))
+    return PlayWords(
+        action,
+        metaLine(listOfNotNull(version.name, line)),
+        spokenPlay(action, spoken?.let { twoFacts(version.name, it) } ?: version.name),
     )
 }
 

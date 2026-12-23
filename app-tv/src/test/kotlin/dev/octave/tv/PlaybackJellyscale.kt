@@ -94,6 +94,11 @@ internal class PlaybackJellyscale : Dispatcher() {
     // Whether identity answers, as it does when the server takes either pick.
     @Volatile var servesIdentity = false
 
+    // Whether identity lists getTitlePlayability among its operations, and what that operation answers; a null answer
+    // names no version at all.
+    @Volatile var advertisesPlayability = false
+    @Volatile var playability: ((Sent) -> MockResponse)? = null
+
     // Identity's whole answer as the test sets it, before anything else answers it; null leaves it to the rest.
     @Volatile var identityAnswer: (() -> MockResponse)? = null
 
@@ -142,6 +147,7 @@ internal class PlaybackJellyscale : Dispatcher() {
     val plays get() = requests.filter { it.method == "POST" && it.path == PLAYBACKS }
     val reports get() = requests.filter { it.path.endsWith("/reports") }
     val ends get() = requests.filter { it.method == "DELETE" }
+    val playabilityAsks get() = requests.filter { it.method == "POST" && it.path.endsWith("/playability") }
     val signOuts get() = requests.filter { it.path == "/api/v1/sign-out" }
     val continueWatchingAsks get() = requests.filter { it.path == CONTINUE_WATCHING }
     val deviceLists get() = requests.filter { it.method == "GET" && it.path == "/api/v1/devices" }
@@ -160,7 +166,8 @@ internal class PlaybackJellyscale : Dispatcher() {
         titleAnswer?.takeIf { isTitle }?.invoke(path)?.let { return it }
         identityAnswer?.takeIf { asked.method == "GET" && path == "/api" }?.let { return it() }
         return when {
-            asked.method == "GET" && path == "/api" && (takesAudioPick || takesSubtitlePick || takesPicturePick || servesIdentity) -> answer(200, identity())
+            asked.method == "GET" && path == "/api" && (takesAudioPick || takesSubtitlePick || takesPicturePick || servesIdentity || advertisesPlayability) ->
+                answer(200, identity())
             asked.method == "GET" && path == "/api/v1/devices" -> deviceListAnswer?.invoke(asked) ?: answer(200, DEFAULT_DEVICES)
             asked.method == "DELETE" && path.startsWith("/api/v1/devices/") -> deviceSignOutAnswer?.invoke(asked) ?: empty(204)
             asked.method == "GET" && path.endsWith("/subtitles/selected.vtt") -> {
@@ -170,6 +177,7 @@ internal class PlaybackJellyscale : Dispatcher() {
             asked.method == "GET" && path.startsWith("/api/v1/titles/") && title != null -> answer(200, title!!)
             asked.method == "GET" && path == CONTINUE_WATCHING && continueWatching != null -> continueWatching!!(asked)
             asked.method == "GET" -> catalog(path, queryOf(request))
+            asked.path.endsWith("/playability") -> playability?.invoke(asked) ?: playabilityOf()
             asked.path == PLAYBACKS -> {
                 playWaitsFor?.await(10, TimeUnit.SECONDS)
                 play?.invoke(asked) ?: answer(201, playback(asked))
@@ -195,7 +203,12 @@ internal class PlaybackJellyscale : Dispatcher() {
             "\"subtitleTrackId\"".takeIf { takesSubtitlePick },
             "\"device.cannotPlay.picture\"".takeIf { takesPicturePick },
         )
-        return """{"release":"$release","service":"jellyscale","versions":[{"operations":["identity","contract"],""" +
+        val operations = listOfNotNull(
+            "\"identity\"",
+            "\"contract\"",
+            "\"getTitlePlayability\"".takeIf { advertisesPlayability },
+        )
+        return """{"release":"$release","service":"jellyscale","versions":[{"operations":$operations,""" +
             """"optionalFields":{"startPlayback":[${fields.joinToString(",")}]},"version":"v1"}]}"""
     }
 
@@ -251,6 +264,18 @@ internal class PlaybackJellyscale : Dispatcher() {
             """"id":"5eb97db7-0e14-4f7e-a883-38f7173f875f","lastUsedAt":"2026-12-04T18:04:11Z","name":"Test TV",""" +
             """"signedInAt":"2026-12-04T18:04:11Z"}}"""
 }
+
+// getTitlePlayability's answer: an entry for each version named, playable or refused as the server words it.
+internal fun playabilityOf(vararg versions: Pair<String, Boolean>): MockResponse {
+    val refusal = ",\"reason\":\"device-cannot-play\",\"action\":\"choose-another\""
+    val entries = versions.map { (id, playable) ->
+        """{"id":"$id","playableHere":{"playable":$playable${if (playable) "" else refusal}}}"""
+    }
+    return answer(200, """{"versions":$entries}""")
+}
+
+// The example film's first version, the 4K one.
+internal const val FIRST_VERSION_ID = "7d2a4f10-5c3e-4b9a-8f61-0e2d3c4b5a69"
 
 // The example film's second version, which the example has failed, ready as a 1080p one.
 internal const val SECOND_VERSION_ID = "c4e6a8b0-2d4f-4a6c-8e0a-2c4e6a8b0d1f"

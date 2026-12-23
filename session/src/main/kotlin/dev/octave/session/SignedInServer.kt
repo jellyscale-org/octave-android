@@ -215,6 +215,10 @@ class SignedInServer internal constructor(
     /** Sends [json], a JSON object. */
     fun post(path: String, json: String): ServerReply = send(postRequest(server.at(path), json))
 
+    /** As [post], but suspends as [ask] does, so cancelling the caller cancels the request. */
+    suspend fun ask(path: String, json: String): ServerReply =
+        replyOf(http.exchange(postRequest(server.at(path), json)))
+
     fun delete(path: String): ServerReply = send(deleteRequest(server.at(path)))
 
     /** The devices signed in as this person, newest sign-in first; a malformed answer is a failure. */

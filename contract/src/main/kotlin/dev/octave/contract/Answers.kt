@@ -100,6 +100,9 @@ private fun JsonElement.isRating(): Boolean {
     return rating in 0.0..HIGHEST_RATING
 }
 
+fun encodePlayabilityRequest(request: PlayabilityRequest): String =
+    Json.encodeToString(PlayabilityRequest.serializer(), request)
+
 fun decodePlayabilityAnswer(body: String): PlayabilityAnswer {
     val answer = Json.decodeFromJsonElement(PlayabilityAnswer.serializer(), Json.parseToJsonElement(body).withDeclaredNames(PlayabilityAnswer.serializer().descriptor))
     answer.versions.forEach { require(it.playableHere.isAsPublished()) { "a version's playability is not as the contract gives it" } }
