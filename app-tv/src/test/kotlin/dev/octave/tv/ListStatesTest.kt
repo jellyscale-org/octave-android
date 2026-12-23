@@ -3,6 +3,7 @@ package dev.octave.tv
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
+import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.graphics.Bitmap
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.hasContentDescription
@@ -43,10 +44,6 @@ private const val SAMPLE_LEAD = "The Long Quiet"
 // 120 and 220 canvas pixels.
 private const val SAFE_EDGE = 120f
 private const val HEADING_WIDTH = 220f
-private const val MENU_PUSH = 248f
-
-// Longer than the menu takes to close: the screen slides back over a fifth of a second.
-private const val MENU_CLOSES_MS = 500L
 
 // The words' column on Home's lead, where its title is drawn: inside the safe area's edge, from above its top.
 private val LEAD_WORDS = Rect(96f, 100f, 860f, 1000f)
@@ -88,13 +85,15 @@ private fun AndroidComposeTestRule<*, *>.drawsUntil(what: () -> Boolean): Boolea
     return what()
 }
 
-private fun AndroidComposeTestRule<*, *>.isLoading() =
-    onAllNodes(hasContentDescription(LOADING)).fetchSemanticsNodes().isNotEmpty()
+// The blocks are drawn round the place with focus, which is there from the start: a row's heading on Home, the sort
+// line above a grid.
+private fun AndroidComposeTestRule<*, *>.blocksAreDrawn() = listOf(LOADING_HEADING_TAG, LOADING_SORT_TAG)
+    .any { onAllNodes(hasTestTag(it), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
 
 // The frame the blocks come on, counted from a fresh opening: the wait's own length, as a viewer spends it.
 private fun AndroidComposeTestRule<*, *>.framesUntilBlocks(): Int {
     repeat(FRAMES) { frame ->
-        if (isLoading()) return frame
+        if (blocksAreDrawn()) return frame
         mainClock.advanceTimeByFrame()
     }
     return FRAMES
@@ -115,17 +114,6 @@ private fun AndroidComposeTestRule<*, *>.cards() =
 private fun AndroidComposeTestRule<*, *>.answerTheLists() {
     ApplicationProvider.getApplicationContext<SlowLeadListsApp>().answerLists.countDown()
 }
-
-// Where the first poster stands once the menu has closed. Home takes focus from the menu as soon as its rows have come,
-// before its lead has been drawn, and the menu closes over frames of the test's clock; how many of those pass before
-// the lead is drawn depends on how long the lead's page took in real time, so the poster is read after they all have.
-private fun AndroidComposeTestRule<*, *>.firstPosterWithMenuClosed(): Rect {
-    mainClock.advanceTimeBy(MENU_CLOSES_MS)
-    return card(FIRST_POSTER).fetchSemanticsNode().boundsInRoot
-}
-
-// A block drawn while the menu is open, where it stands once the menu has closed and the screen has come back.
-private fun Rect.withMenuClosed(): Rect = translate(-MENU_PUSH, 0f)
 
 // Asserts a block and what arrives in its place stand in the same place: its start, its top and its width.
 private fun assertStandsWhereItWas(stood: Rect, arrived: Rect, what: String) {
@@ -150,7 +138,7 @@ class HomeLoadingTest {
         compose.openWithRemote(compose.activityRule.scenario)
         assertTrue("the lists were asked", app.listsAsked.await(TIMEOUT, TimeUnit.MILLISECONDS))
         // A fresh opening with the clock held still, so the wait for placeholders is the test's to spend: a frame
-        // composes it and puts focus on the rail's current button.
+        // composes it and puts focus on the place of Home's Play.
         compose.mainClock.autoAdvance = false
         compose.activityRule.scenario.recreate()
         compose.mainClock.advanceTimeByFrame()
@@ -170,14 +158,14 @@ class HomeLoadingTest {
     @Test
     fun anAnswerInsideTheWaitNeverFlashesBlocks() {
         repeat(PATIENCE_FRAMES / 4) { compose.mainClock.advanceTimeByFrame() }
-        assertFalse(compose.isLoading())
+        assertFalse(compose.blocksAreDrawn())
 
         compose.answerTheLists()
         assertTrue("the lead is drawn", compose.drawsUntil { compose.hasWords(LEAD) })
-        assertFalse(compose.isLoading())
+        assertFalse(compose.blocksAreDrawn())
 
         compose.mainClock.advanceTimeBy(2 * PATIENCE_MS)
-        assertFalse(compose.isLoading())
+        assertFalse(compose.blocksAreDrawn())
     }
 
     // The first row's poster stands where its block stood, so nothing moves as the titles arrive.
@@ -189,17 +177,17 @@ class HomeLoadingTest {
         compose.answerTheLists()
         assertTrue(compose.drawsUntil { compose.hasWords(LEAD) })
 
-        assertStandsWhereItWas(stood.withMenuClosed(), compose.firstPosterWithMenuClosed(), "the first poster")
+        assertStandsWhereItWas(stood, compose.card(FIRST_POSTER).fetchSemanticsNode().boundsInRoot, "the first poster")
     }
 
-    // The first row's heading stands where the row's own will, at the safe area, as wide as the boards draw it. While
-    // Home loads the menu stays open on Home's row, so the screen stands pushed aside by the open menu.
+    // The first row's heading stands where the row's own will, at the safe area, as wide as the boards draw it, with the
+    // menu closed.
     @Test
     fun theHeadingsBlockStandsAtTheSafeArea() {
         compose.mainClock.advanceTimeBy(PATIENCE_MS + 200)
         val stood = compose.block(LOADING_HEADING_TAG)
 
-        assertEquals("its left", SAFE_EDGE + MENU_PUSH, stood.left, 0.5f)
+        assertEquals("its left", SAFE_EDGE, stood.left, 0.5f)
         assertEquals("its width", HEADING_WIDTH, stood.width, 0.5f)
     }
 
@@ -214,11 +202,10 @@ class HomeLoadingTest {
         assertTrue(compose.drawsUntil { compose.hasWords(LEAD) })
 
         // Within a few pixels: the row's heading and its count share a baseline, which a block cannot reproduce.
-        val arrived = compose.firstPosterWithMenuClosed()
-        val stoodClosed = stood.withMenuClosed()
-        assertEquals("its left", stoodClosed.left, arrived.left, 0.5f)
-        assertEquals("its top", stoodClosed.top, arrived.top, 6f)
-        assertEquals("its width", stoodClosed.width, arrived.width, 0.5f)
+        val arrived = compose.card(FIRST_POSTER).fetchSemanticsNode().boundsInRoot
+        assertEquals("its left", stood.left, arrived.left, 0.5f)
+        assertEquals("its top", stood.top, arrived.top, 6f)
+        assertEquals("its width", stood.width, arrived.width, 0.5f)
     }
 }
 
@@ -273,14 +260,15 @@ class GridLoadingTest {
         compose.openWithRemote(compose.activityRule.scenario)
         assertTrue("the lists were asked", app.listsAsked.await(TIMEOUT, TimeUnit.MILLISECONDS))
         // A fresh opening with the clock held still, so the wait for placeholders is the test's to spend: a frame
-        // composes it and puts focus on the rail's current button.
+        // composes it and puts focus on the place of Home's Play.
         compose.mainClock.autoAdvance = false
         compose.activityRule.scenario.recreate()
         compose.mainClock.advanceTimeByFrame()
     }
 
-    // From Home's loading screen focus rests on the rail's Home button: down to Films, and Select.
+    // From Home's loading screen: Left to the menu's Home row, down to Films, and Select.
     private fun openFilms() {
+        compose.press(KEYCODE_DPAD_LEFT)
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
         compose.mainClock.advanceTimeByFrame()
