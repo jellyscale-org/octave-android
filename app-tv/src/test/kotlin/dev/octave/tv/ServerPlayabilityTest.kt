@@ -123,10 +123,35 @@ class ServerPlayabilityTest {
         assertEquals(played.toString(), ask.json.getJSONObject("device").toString())
     }
 
-    // A version the answer says nothing about may or may not play, so it is not taken for the one that does.
+    // A version the answer says nothing about is not refused. Where it is the only one left, the server could pick
+    // no other, so it is asked for and named.
     @Test
-    fun aVersionTheAnswerLeavesOutIsNeitherRefusedNorChosenForPlay() {
+    fun playTakesAndNamesTheOnlyVersionNotRefused() {
         jellyscale.titles = ::withASecondVersionReady
+        jellyscale.playability = { playabilityOf(FIRST_VERSION_ID to false) }
+        openTheFilm()
+
+        assertTrue(compose.focusedName(), compose.focusedName().startsWith("Play, 1080p, "))
+        play()
+        assertEquals(SECOND_VERSION_ID, jellyscale.plays.single().json.getString("versionId"))
+    }
+
+    @Test
+    fun resumeTakesAndNamesTheOnlyVersionNotRefused() {
+        jellyscale.continueWatching = null
+        jellyscale.titles = ::withASecondVersionReady
+        jellyscale.playability = { playabilityOf(FIRST_VERSION_ID to false) }
+        openTheLead()
+
+        compose.waitForFocus("Resume, 1080p, ")
+        play()
+        assertEquals(SECOND_VERSION_ID, jellyscale.plays.single().json.getString("versionId"))
+    }
+
+    // Two or more left unanswered are for the server to rank, so none is asked for or named.
+    @Test
+    fun twoVersionsLeftUnansweredLeaveTheChoiceToTheServer() {
+        jellyscale.titles = { withMoreVersionsReady(it, TWO_MORE_VERSION_IDS.take(1)) }
         jellyscale.playability = { playabilityOf(FIRST_VERSION_ID to false) }
         openTheFilm()
 

@@ -36,8 +36,8 @@ private fun role(family: FontFamily, size: Int, lineHeight: Double, weight: Int,
     lineHeight = lineHeight.em,
     letterSpacing = (letterSpacing.toFloat() / 2).sp,
     fontFeatureSettings = if (family == geist) GEIST_FEATURES else null,
-    // Words break only between words, a word too long for its line hyphenated.
-    hyphens = Hyphens.Auto,
+    // Never hyphenated: words wrap whole.
+    hyphens = Hyphens.None,
     lineBreak = LineBreak.Paragraph,
     // The words centred in each line, as on the web.
     lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),

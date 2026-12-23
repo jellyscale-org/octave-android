@@ -226,7 +226,7 @@ internal fun genreWords(genres: List<String>?): String? = genres?.takeIf { it.is
 @Composable
 internal fun metaLine(parts: List<String>): String? = parts.reduceOrNull { first, rest -> factPair(first, rest) }
 
-// TMDB's words, which break only between words: never hyphenated, as a word too long for its line still is elsewhere.
+// TMDB's words, which break only between words: never hyphenated.
 internal fun TextStyle.unhyphenated(): TextStyle = copy(hyphens = Hyphens.None)
 
 // Room for the description while a film's page loads: two empty lines, as a TMDB synopsis nearly always fills both.

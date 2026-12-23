@@ -49,8 +49,12 @@ internal class FilmPageState(
 
     private val someCantPlay = page.versions.any { it.playsHere == false }
 
-    // Where the server says a version can't play on this TV, the first it says does.
-    private val firstThatPlays = page.versions.firstOrNull { it.playsHere == true }.takeIf { someCantPlay }
+    // Where a version can't play on this TV, the one to take in its place: the first the server says does, else the
+    // only one it did not refuse. Two or more left unanswered are for the server to rank.
+    private val standIn = (
+        page.versions.firstOrNull { it.playsHere == true }
+            ?: page.versions.singleOrNull { it.playsHere != false }
+        ).takeIf { someCantPlay }
 
     // A pill that opens the reason stands in Play's place.
     val noVersionPlays = page.versions.isNotEmpty() && page.versions.all { it.playsHere == false }
@@ -62,7 +66,7 @@ internal class FilmPageState(
         ?.takeIf { it.playsHere != false }
 
     // The version More shows as in use: never one that can't play on this TV.
-    private val shownInUse = current ?: firstThatPlays ?: page.versions.firstOrNull { it.playsHere != false }
+    private val shownInUse = current ?: standIn ?: page.versions.firstOrNull { it.playsHere != false }
 
     // More holds Version, and shows only where there are two versions or more.
     val more = MoreMenu(
@@ -80,9 +84,8 @@ internal class FilmPageState(
     private fun choosingIndex(versionId: String?): Int =
         page.versions.indexOfFirst { it.id == versionId }.takeIf { it >= 0 } ?: 0
 
-    // The version Play asks for: the one chosen in More, else the first that plays where another can't; with neither,
-    // the server picks.
-    private val taken: SampleVersion? get() = more.picked ?: firstThatPlays
+    // The version Play asks for: the one chosen in More, else the stand-in; with neither, the server picks.
+    private val taken: SampleVersion? get() = more.picked ?: standIn
 
     // The version Play's line names: the one it takes, where some version can't play.
     val namedVersion: SampleVersion? get() = taken.takeIf { someCantPlay }
