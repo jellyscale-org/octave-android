@@ -14,7 +14,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -31,7 +30,6 @@ import dev.octave.tv.grid.GridScreen
 import dev.octave.tv.grid.GridState
 import dev.octave.tv.grid.rememberGrid
 import dev.octave.tv.grid.SortMenu
-import dev.octave.tv.home.HomeFocus
 import dev.octave.tv.home.HomeLoading
 import dev.octave.tv.home.HomeScreen
 import dev.octave.tv.home.HomeState
@@ -80,8 +78,6 @@ internal fun AppShell(
     kept: KeptChoices = KeptChoices(),
 ) {
     val menu = rememberSaveable(saver = MenuScreens.saver) { MenuScreens() }
-    // The tab chosen now, for a screen's focus to read when an answer lands late.
-    val chosen = rememberUpdatedState(menu.tab)
     val scope = rememberCoroutineScope()
     val lists = remember(library) { LibraryLists(library, scope) }
     // Home and each grid exist once their titles have come, and there are some; Home once its lead is chosen too, from
@@ -106,14 +102,12 @@ internal fun AppShell(
     val films = rememberGrid(Collection.Films, lists.films.readyValue(), latestChoices, store)
     val shows = rememberGrid(Collection.Shows, lists.shows.readyValue(), latestChoices, store)
     val tabs = TabStates(lists, home, films, shows)
-    // The button of whichever list's refusal shows.
-    val messageButton = remember { FocusRequester() }
+    // What takes focus where a tab has no titles to: the placeholder of what will, or a refusal's button.
+    val standIn = remember { FocusRequester() }
     val rail = remember(account != null) { RailState(withAccount = account != null) }
     // Search, in place of the tab's screen: its query, results and focus stay while Octave runs, and go with the
     // shell on a sign-out or a change of account.
     val search = remember(library) { SearchState(library, scope) }
-    val homeFocus = remember { HomeFocus() }
-    homeFocus.built(home) { rail.hasFocus }
     val gate = LocalKeyGate.current
     val openGate = rememberOpenGate()
     val layers = rememberShellLayers(library, gate, lists)
@@ -160,7 +154,7 @@ internal fun AppShell(
     // The screen last composed. Presses can arrive after a tab is chosen and before its screen replaces this.
     val composed = remember { AtomicReference<Any>() }
     val navigation = ShellNavigation(
-        menu, layers, focus, rail, tabs, search, settings, account, composed, messageButton, gate, scope, openGate,
+        menu, layers, focus, rail, tabs, search, settings, account, composed, standIn, gate, scope, openGate,
     )
     val screen = layers.playing ?: layers.page ?: search.takeIf { menu.searchOpen } ?: tabs.screenOn(menu.tab)
     SideEffect { composed.set(screen) }
@@ -242,10 +236,6 @@ internal fun AppShell(
                         TitleSubject(it.title, SampleArt(poster = it.poster, wide = it.wide))
                     }
                     val shownHome = tabs.home?.takeIf { menu.tab == Tab.Home }
-                    // Home's placeholders stand in Home's own shapes, so that nothing moves as its rows and lead arrive.
-                    val choosingLead = homeRows != null && home == null
-                    val listsLoading = lists.home == Loaded.Loading || lists.continuing == Loaded.Loading
-                    val homeLoading = menu.tab == Tab.Home && (choosingLead || home == null && listsLoading)
                     val covered = if (settings != null) Modifier.clearAndSetSemantics {} else Modifier
                     // While Settings or Who's watching? is open or closing, focus falling from it as it changes or
                     // closes never lands on the screen, which would take that for where the viewer left it; the profile's
@@ -255,8 +245,8 @@ internal fun AppShell(
                     }
                     TitleColored(subject) {
                         if (shownPage == null) Box(Modifier.fillMaxSize().then(covered)) {
-                            when {
-                                menu.searchOpen -> Box(Modifier.fillMaxSize().then(keptFromAway).focusGroup()) {
+                            if (menu.searchOpen) {
+                                Box(Modifier.fillMaxSize().then(keptFromAway).focusGroup()) {
                                     SearchScreen(
                                         search,
                                         server,
@@ -265,41 +255,43 @@ internal fun AppShell(
                                         onFocused = openGate,
                                     )
                                 }
-                                // Home, and its placeholders while it chooses its lead, never take focus from Settings or
-                                // Who's watching?, open or closing, nor from the rail where it was rebuilt under it.
-                                shownHome != null || homeLoading -> homeFocus.Shown {
-                                    val mayTake = { !focus.away() && homeFocus.mayTake() }
+                                return@Box
+                            }
+                            val tab = menu.tab
+                            key(tab) {
+                                val shown = remember { ShownScreen() }
+                                val takesFocus = { focus.takesFocus(tab, shown) }
+                                val loading = tabs.isLoading(tab)
+                                val takesOver = !loading && shown.hadPlaceholders && !rail.hasFocus && !focus.away()
+                                LaunchedEffect(loading) { shown.loadingChanged(loading) }
+                                CompositionLocalProvider(LocalTakesOver provides takesOver) {
                                     if (shownHome != null) {
-                                        val takes = { mayTake() && focus.takesFocus(Tab.Home) }
-                                        HomeScreen(shownHome, layers::openPage, layers::play, takes, lists.continueRetry())
-                                    } else {
-                                        // Focus rests on the rail while Home's rows load, as it does while any list loads,
-                                        // and on Play's place while its lead is chosen.
-                                        LaunchedEffect(menu.tab) { if (mayTake()) focus.restOnRail() }
-                                        HomeLoading(loading = true, choosingLead) { mayTake() && focus.takesFocus(Tab.Home) }
+                                        HomeScreen(shownHome, layers::openPage, layers::play, takesFocus, lists.continueRetry())
+                                        return@CompositionLocalProvider
                                     }
-                                }
-                                else -> Box(
-                                    Modifier
-                                        .fillMaxSize()
-                                        .padding(top = Tokens.sysSpaceInsetY.tvDp)
-                                        .then(keptFromAway)
-                                        .focusGroup(),
-                                ) {
-                                    TabScreen(
-                                        menu.tab,
-                                        shownGrid,
-                                        tabs.listOn(menu.tab),
-                                        messageButton,
-                                        server,
-                                        layers::openPage,
-                                        onRetry = { tabs.retry(menu.tab) },
-                                        takesFocus = { focus.takesFocus(menu.tab) },
-                                        onRest = focus::restListOnRail,
-                                        tryAgainTakesFocus = {
-                                            chosen.value == menu.tab && !focus.away() && focus.takesFocus(menu.tab)
-                                        },
-                                    )
+                                    if (tab == Tab.Home && loading) {
+                                        HomeLoading(standIn, takesFocus)
+                                        return@CompositionLocalProvider
+                                    }
+                                    Box(
+                                        Modifier
+                                            .fillMaxSize()
+                                            .padding(top = Tokens.sysSpaceInsetY.tvDp)
+                                            .then(keptFromAway)
+                                            .focusGroup(),
+                                    ) {
+                                        TabScreen(
+                                            tab,
+                                            shownGrid,
+                                            tabs.listOn(tab),
+                                            standIn,
+                                            server,
+                                            layers::openPage,
+                                            onRetry = { tabs.retry(tab) },
+                                            takesFocus = takesFocus,
+                                            onRest = focus::restOnRail,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -314,24 +306,23 @@ internal fun AppShell(
     }
 }
 
-// A grid, or where a tab has none, its titles loading, a problem, or none. `onRest` puts focus on the rail while
-// nothing on the screen can take it; `takesFocus` says whether the grid takes focus as it is drawn, and
-// `tryAgainTakesFocus` whether a problem's Try again does as it lands.
+// A grid, or where a tab has none, its titles loading, a problem, or none. `standIn` is what takes focus in place of
+// titles; `takesFocus` says whether what is drawn takes focus as it comes, and `onRest` puts it on the rail where
+// nothing on the screen can.
 @Composable
 private fun TabScreen(
     tab: Tab,
     grid: GridState?,
     list: Loaded<*>,
-    messageButton: FocusRequester,
+    standIn: FocusRequester,
     server: String?,
     onOpen: (id: String, name: String, kind: TitleKind?) -> Unit,
     onRetry: () -> Unit,
     takesFocus: () -> Boolean,
     onRest: () -> Unit,
-    tryAgainTakesFocus: () -> Boolean,
 ) {
     if (grid == null) {
-        ListState(tab, list, messageButton, server, onRetry, onRest, tryAgainTakesFocus)
+        ListState(tab, list, standIn, server, onRetry, onRest, takesFocus)
         return
     }
     key(grid) { GridScreen(grid, onOpen, takesFocus) }

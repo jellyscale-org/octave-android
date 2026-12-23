@@ -3,11 +3,9 @@ package dev.octave.tv.home
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -17,8 +15,9 @@ import dev.octave.tv.CaptionBlocks
 import dev.octave.tv.LOADING_CONTROL_TAG
 import dev.octave.tv.LOADING_HEADING_TAG
 import dev.octave.tv.LOADING_TITLE_TAG
+import dev.octave.tv.LocalRailEntry
 import dev.octave.tv.PictureBlock
-import dev.octave.tv.Placeholders
+import dev.octave.tv.PlaceholdersAroundFocus
 import dev.octave.tv.WordsBlock
 import dev.octave.tv.title.playButtonHeightWithLine
 import dev.octave.tv.ui.theme.OctaveType
@@ -36,6 +35,7 @@ import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.platform.testTag
 import dev.octave.tv.title.PlayPlace
 import androidx.compose.ui.text.TextStyle
@@ -64,19 +64,21 @@ private const val HEADING_BLOCK_WIDTH = 220
 private const val ROW_BLOCKS = 8
 
 // Home before its rows and its lead come: the lead's words and buttons where the lead draws them, then the first row's
-// heading and its posters, so that nothing moves when they arrive. While `choosingLead`, its rows have come and its
-// lead's pages are still to answer: Play's place takes focus, as a title page's does, where `takesFocus` says so.
+// heading and its posters, so that nothing moves when they arrive. Play's place, `play`, takes focus at once, as a title
+// page's does, where `takesFocus` says so.
 @Composable
-internal fun HomeLoading(loading: Boolean, choosingLead: Boolean = false, takesFocus: () -> Boolean = { false }) {
-    Placeholders(loading, Modifier.fillMaxSize()) {
-        LeadBlocks(choosingLead, takesFocus)
+internal fun HomeLoading(play: FocusRequester, takesFocus: () -> Boolean) {
+    PlaceholdersAroundFocus {
+        LeadBlocks(play)
         RowBlocks()
     }
+    LaunchedEffect(play) { if (takesFocus()) play.requestFocus() }
 }
 
 // The lead's title, facts, Play and Details, each line in the box its words will take.
 @Composable
-private fun LeadBlocks(choosingLead: Boolean, takesFocus: () -> Boolean) {
+private fun LeadBlocks(play: FocusRequester) {
+    val railEntry = LocalRailEntry.current
     val control = (if (isLargeText()) Tokens.sysLargeTextControl else Tokens.sysSizeControl).tvDp
     val title = rememberStageTitle(ONE_LINE_TITLE, grows = isLargeText()).style
     Column(Modifier.padding(start = CONTENT_START.tvDp, top = leadTop().tvDp)) {
@@ -88,28 +90,17 @@ private fun LeadBlocks(choosingLead: Boolean, takesFocus: () -> Boolean) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // Play with its line under it, as a film's running time or a show's first episode gives it.
-            val playHeight = playButtonHeightWithLine()
-            if (choosingLead) {
-                LeadPlayPlace(playHeight, takesFocus)
-            } else {
-                PictureBlock(
-                    PILL_BLOCK_WIDTH.tvDp,
-                    playHeight,
-                    shape = RoundedCornerShape(percent = 50),
-                    tag = LOADING_CONTROL_TAG,
-                )
-            }
+            PlayPlace(
+                play,
+                PILL_BLOCK_WIDTH,
+                playButtonHeightWithLine(),
+                Modifier
+                    .testTag(LOADING_CONTROL_TAG)
+                    .focusProperties { left = railEntry ?: FocusRequester.Cancel },
+            )
             PictureBlock(control, control, shape = CircleShape, tag = LOADING_CONTROL_TAG)
         }
     }
-}
-
-// Play's place, with the ring once it takes focus; Select there does nothing.
-@Composable
-private fun LeadPlayPlace(height: Dp, takesFocus: () -> Boolean) {
-    val play = remember { FocusRequester() }
-    PlayPlace(play, PILL_BLOCK_WIDTH, height, Modifier.testTag(LOADING_CONTROL_TAG))
-    LaunchedEffect(play) { if (takesFocus()) play.requestFocus() }
 }
 
 // A line of words still to come, in the box the line will take: its block where the words' ink will stand, from

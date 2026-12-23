@@ -9,6 +9,7 @@ import dev.octave.tv.grid.GridState
 import dev.octave.tv.home.HomeState
 import dev.octave.tv.library.LibraryLists
 import dev.octave.tv.library.Loaded
+import dev.octave.tv.library.homeRows
 import dev.octave.tv.search.SearchState
 import dev.octave.tv.settings.SettingsState
 import java.util.concurrent.atomic.AtomicReference
@@ -64,8 +65,17 @@ internal class TabStates(
         Tab.Shows -> lists.loadShows()
     }
 
+    // Whether a tab's titles, or the lead Home chooses from them, are still to come.
+    fun isLoading(shown: Tab): Boolean {
+        if (shown != Tab.Home) return listOn(shown) == Loaded.Loading
+        if (home != null) return false
+        val choosingLead = lists.homeRows() != null
+        return choosingLead || lists.home == Loaded.Loading || lists.continuing == Loaded.Loading
+    }
+
     // What tells one tab's screen from another's, and a Home opened afresh from the one before.
     fun screenOn(shown: Tab): Any {
+        if (isLoading(shown)) return shown
         if (shown == Tab.Home) return home ?: lists.home
         return gridOn(shown) ?: listOn(shown)
     }
@@ -83,7 +93,7 @@ internal class ShellNavigation(
     private val settings: SettingsState?,
     private val account: AccountChoices?,
     private val composed: AtomicReference<Any>,
-    private val messageButton: FocusRequester,
+    private val standIn: FocusRequester,
     private val gate: KeyGate,
     private val scope: CoroutineScope,
     private val openGate: () -> Unit,
@@ -100,8 +110,8 @@ internal class ShellNavigation(
 
     private fun isComposed(shown: Tab) = composed.get() === tabs.screenOn(shown)
 
-    // Settings', the screen's or the page's last focus, or a failed list's Try again. While titles load, or where there
-    // are none, focus stays on the rail.
+    // Settings', the screen's or the page's last focus, or what stands in for titles: a placeholder while they load, or a
+    // failed list's Try again. Where there are none, focus stays on the rail.
     fun focusScreen() {
         settings?.let { shown ->
             shown.focusHere()
@@ -121,8 +131,8 @@ internal class ShellNavigation(
             home.focusTopRow()
             return
         }
-        if (tabs.screenOn(menu.tab) is Loaded.Problem) {
-            messageButton.requestFocus()
+        if (tabs.isLoading(menu.tab) || tabs.screenOn(menu.tab) is Loaded.Problem) {
+            standIn.requestFocus()
             return
         }
         tabs.gridOn(menu.tab)?.focusLast()

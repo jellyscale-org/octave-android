@@ -15,40 +15,35 @@ import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 
 // What Films or Shows shows in place of its titles: posters' places while they load; the reason's words, its alert
-// icon and its one button, which takes focus, when they can't load; and when there are none, what is missing on
-// `server`, with no button, focus resting on the rail (`onRest`), so the viewer can always leave. Only Try again acts:
-// OK leaves the words to be read. `takesFocus` says whether the button takes focus as the failure lands.
+// icon and its one button when they can't load; and when there are none, what is missing on `server`, with no button,
+// focus resting on the rail (`onRest`), so the viewer can always leave. Only Try again acts: OK leaves the words to be
+// read. `standIn` is the first poster's place or the button, and `takesFocus` says whether it takes focus as it comes.
 @Composable
 internal fun ListState(
     tab: Tab,
     list: Loaded<*>,
-    button: FocusRequester,
+    standIn: FocusRequester,
     server: String?,
     onRetry: () -> Unit,
     onRest: () -> Unit,
     takesFocus: () -> Boolean,
 ) {
     when (list) {
-        Loaded.Loading -> {
-            // Focus rests on the rail while titles load, so the viewer can always leave.
-            LaunchedEffect(tab) { onRest() }
-            GridLoading(loading = true)
-        }
+        Loaded.Loading -> GridLoading(standIn, takesFocus)
         is Loaded.Problem -> {
-            // Two lists that fail the same way are one problem: the tab, so that the tab chosen next takes focus too.
-            LaunchedEffect(tab, list) { if (takesFocus()) button.requestFocus() }
+            LaunchedEffect(list) { if (takesFocus()) standIn.requestFocus() }
             WordsInPlace {
                 Message(
                     reasonHeading(list, address = server),
                     reasonBody(list, address = server),
-                    MessageButton(buttonFor(list).words, button) {
+                    MessageButton(buttonFor(list).words, standIn) {
                         if (buttonFor(list) == ProblemButton.TryAgain) onRetry()
                     },
                 )
             }
         }
         is Loaded.Ready -> {
-            LaunchedEffect(tab) { onRest() }
+            LaunchedEffect(Unit) { onRest() }
             val words = emptyWords(tab)
             WordsInPlace {
                 Message(

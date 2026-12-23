@@ -38,6 +38,7 @@ import dev.octave.tv.ui.theme.liftedRingReach
 import dev.octave.tv.ui.theme.tvDp
 import dev.octave.tv.CONTENT_START
 import dev.octave.tv.LocalRailEntry
+import dev.octave.tv.LocalTakesOver
 import dev.octave.design.OctaveTokensTvDark as Tokens
 
 // The grid's rows: a row of posters with their captions, or at the largest text one title a line with its words beside
@@ -178,10 +179,11 @@ private fun RowScope.GridCard(
             grid.focusedCard(index)
         }
         .semantics { collectionItemInfo = CollectionItemInfo(rowIndex, 1, column, 1) }
+    val takesOver = LocalTakesOver.current && index == grid.place
     if (layout == GridLayout.Lines) {
-        LineCard(title, posterWidth, showWords, onSelect, modifier.weight(1f))
+        LineCard(title, posterWidth, showWords, onSelect, modifier.weight(1f), takesOver)
     } else {
-        PosterCard(title, posterWidth, showWords, onSelect, modifier)
+        PosterCard(title, posterWidth, showWords, onSelect, modifier, takesOver = takesOver)
     }
 }
 

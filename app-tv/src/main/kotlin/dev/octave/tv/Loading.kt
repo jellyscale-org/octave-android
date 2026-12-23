@@ -1,18 +1,25 @@
 package dev.octave.tv
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -22,6 +29,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.TextStyle
@@ -32,6 +40,8 @@ import dev.octave.tv.ui.theme.OctaveCorners
 import dev.octave.tv.ui.theme.OctaveType
 import dev.octave.tv.ui.theme.capHeightCanvas
 import dev.octave.tv.ui.theme.cornerShape
+import dev.octave.tv.ui.theme.focusLift
+import dev.octave.tv.ui.theme.focusRing
 import dev.octave.tv.ui.theme.tvDp
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
@@ -66,6 +76,49 @@ internal fun Placeholders(loading: Boolean, modifier: Modifier = Modifier, conte
     Column(modifier.semantics { contentDescription = loadingWords }, content = content)
 }
 
+// Whether the blocks inside are drawn yet: until then each holds its place, empty.
+internal val LocalBlocksDrawn = compositionLocalOf { true }
+
+// Placeholders around a `FocusPlace`, which is drawn at once: the blocks hold their places from the start, so that it
+// stands where it will stay, and are drawn after `patience`. They say nothing: the place with focus says it is loading.
+@Composable
+internal fun PlaceholdersAroundFocus(content: @Composable ColumnScope.() -> Unit) {
+    CompositionLocalProvider(LocalBlocksDrawn provides rememberPatienceElapsed()) {
+        Column(Modifier.fillMaxSize(), content = content)
+    }
+}
+
+// Whether what is drawn is replacing a `FocusPlace` that had focus. Until focus reaches what takes it over, that draws
+// the ring and the lift its place had: without it the ring would go for a frame, and then lift afresh.
+internal val LocalTakesOver = compositionLocalOf { false }
+
+// The place of what will take focus once it comes, with the ring and the lift that will have, as `requester` puts focus
+// there. Select on it does nothing. `modifier` sets its size.
+@Composable
+internal fun FocusPlace(
+    requester: FocusRequester,
+    name: String,
+    tone: Color,
+    corner: Dp,
+    lift: Float,
+    modifier: Modifier,
+) {
+    var focused by remember { mutableStateOf(false) }
+    Box(
+        modifier
+            .focusRequester(requester)
+            .onFocusChanged { focused = it.isFocused }
+            .semantics {
+                contentDescription = name
+                disabled()
+            }
+            .focusable()
+            .focusLift(focused, lift)
+            .focusRing(focused, OctaveColors.focusRing, corner = corner)
+            .background(tone, cornerShape(corner)),
+    )
+}
+
 // Whether the patience before placeholders show has gone by since this was first composed.
 @Composable
 internal fun rememberPatienceElapsed(): Boolean {
@@ -88,6 +141,13 @@ internal fun DrawScope.drawPlaceholder(tone: Color, topLeft: Offset, size: Size)
 @Composable
 internal fun placeholderTone() = OctaveColors.textPrimary.copy(alpha = PLACEHOLDER_INK)
 
+@Composable
+private fun blockLook(shape: Shape, tag: String?): Modifier {
+    if (!LocalBlocksDrawn.current) return Modifier
+    val look = Modifier.background(placeholderTone(), shape)
+    return if (tag == null) look else look.semantics { testTag = tag }
+}
+
 // A picture still to come, in the place, the size and the shape it will take.
 @Composable
 internal fun PictureBlock(
@@ -100,8 +160,7 @@ internal fun PictureBlock(
     Box(
         modifier
             .size(width, height)
-            .background(placeholderTone(), shape)
-            .semantics { testTag = tag },
+            .then(blockLook(shape, tag)),
     )
 }
 
@@ -124,8 +183,7 @@ internal fun WordsBlock(
         modifier
             .padding(top = gap)
             .size(width, height)
-            .background(placeholderTone(), PLACEHOLDER_CORNER)
-            .then(if (tag == null) Modifier else Modifier.semantics { testTag = tag }),
+            .then(blockLook(PLACEHOLDER_CORNER, tag)),
     )
 }
 

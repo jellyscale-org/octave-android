@@ -61,6 +61,8 @@ internal fun PosterCard(
     modifier: Modifier = Modifier,
     meta: String = metaLine(title),
     spoken: String = spokenName(title),
+    // Whether the card is taking focus over from its placeholder.
+    takesOver: Boolean = false,
 ) {
     var focused by remember { mutableStateOf(false) }
     val width = posterWidth.tvDp
@@ -72,7 +74,7 @@ internal fun PosterCard(
             .semantics { contentDescription = name }
             .clickable(interactionSource = null, indication = null, onClick = onSelect),
     ) {
-        Poster(title, width, focused, showWords)
+        Poster(title, width, focused || takesOver, showWords)
         // The caption sits `l` under the picture; with a place line between, its gap gives back the line's room.
         val place = title.place?.takeIf { WATCH_CONTROLS_OFFERED }?.watched
         val placeGap = placeGapCanvas(pictureHeight(width, wide = false))
@@ -91,6 +93,7 @@ internal fun LineCard(
     showWords: () -> Boolean,
     onSelect: () -> Unit,
     modifier: Modifier = Modifier,
+    takesOver: Boolean = false,
 ) {
     var focused by remember { mutableStateOf(false) }
     val width = posterWidth.tvDp
@@ -102,7 +105,7 @@ internal fun LineCard(
             .clickable(interactionSource = null, indication = null, onClick = onSelect),
         horizontalArrangement = Arrangement.spacedBy(Tokens.sysSpaceGutter.tvDp),
     ) {
-        Poster(title, width, focused, showWords)
+        Poster(title, width, focused || takesOver, showWords)
         Column(
             Modifier
                 .weight(1f)
