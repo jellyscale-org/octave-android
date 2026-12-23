@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The build the owner's TV runs from main sits beside the install from Google Play, so its name and banner say which
+     it is. -->
+<resources>
+    <string name="app_name">Octave Dev</string>
+</resources>
