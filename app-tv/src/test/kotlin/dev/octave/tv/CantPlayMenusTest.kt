@@ -44,20 +44,23 @@ private const val FOOTNOTE = "Octave goes by the formats this TV reports. Anothe
 private const val REFUSED_4K = "4K HDR, 2160p · HDR10, Can’t play on this TV. $REASON"
 private const val REFUSED_1080P = "1080p, 1080p · SDR, Can’t play on this TV. $REASON"
 private const val LARGEST_TEXT = 2f
-private val TWO_MORE_VERSION_IDS = listOf(
+internal val TWO_MORE_VERSION_IDS = listOf(
     "a1b2c3d4-0001-4a6c-8e0a-2c4e6a8b0d1f",
     "a1b2c3d4-0002-4a6c-8e0a-2c4e6a8b0d1f",
 )
 
-// The example film with its 1080p version three times over, so its Version list is taller than the screen holds.
-private fun withFourVersionsReady(body: String): String {
+// The example film with its 1080p version again under each of `ids`.
+internal fun withMoreVersionsReady(body: String, ids: List<String>): String {
     val title = JSONObject(withASecondVersionReady(body))
     if (title.getString("kind") != "film") return body
     val versions = title.getJSONArray("versions")
     val second = versions.getJSONObject(1).toString()
-    TWO_MORE_VERSION_IDS.forEach { versions.put(JSONObject(second).put("id", it)) }
+    ids.forEach { versions.put(JSONObject(second).put("id", it)) }
     return title.toString()
 }
+
+// Four versions, so the Version list is taller than the screen holds.
+private fun withFourVersionsReady(body: String) = withMoreVersionsReady(body, TWO_MORE_VERSION_IDS)
 
 // What a viewer reads and reaches where a version can't play on this TV: the pill and its reason, and Version.
 @RunWith(RobolectricTestRunner::class)
@@ -247,6 +250,16 @@ class CantPlayMenusTest {
         repeat(4) { compose.press(KEYCODE_DPAD_DOWN) }
         val footnote = compose.onNode(hasText(FOOTNOTE), useUnmergedTree = true).fetchSemanticsNode()
         assertEquals("the footnote shows whole", footnote.size.height.toFloat(), footnote.boundsInRoot.height, 1f)
+    }
+
+    @Test
+    @Config(fontScale = LARGEST_TEXT)
+    fun atLargeTextTheReasonsWordsWrapWhole() {
+        jellyscale.playability = { playabilityOf(FIRST_VERSION_ID to false) }
+        openTheUnplayableFilm()
+        compose.press(KEYCODE_DPAD_CENTER)
+
+        assertBreaksOnlyBetweenWords(compose.onNode(hasText(FOOTNOTE), useUnmergedTree = true).textLayout())
     }
 
     @Test

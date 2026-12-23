@@ -2,6 +2,7 @@ package dev.octave.tv
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.text.TextLayoutResult
@@ -45,28 +46,29 @@ class TmdbWordsTest {
         assertBreaksOnlyBetweenWords(layoutOf(LONG_WORDS))
     }
 
-    private fun layoutOf(text: String): TextLayoutResult {
-        val node = compose.onNode(hasText(text)).fetchSemanticsNode()
-        val layouts = mutableListOf<TextLayoutResult>()
-        node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
-        return layouts.single()
-    }
-
-    private fun assertBreaksOnlyBetweenWords(layout: TextLayoutResult) {
-        val text = layout.layoutInput.text.text
-        assertTrue("the words fit one line, so nothing is tested", layout.lineCount > 1)
-        (0 until layout.lineCount - 1).forEach { line ->
-            val end = layout.getLineEnd(line)
-            assertTrue(
-                "line ${line + 1} ends inside a word: \"${text.substring(layout.getLineStart(line), end)}\"",
-                text[end - 1].isWhitespace() || text[end].isWhitespace(),
-            )
-        }
-    }
+    private fun layoutOf(text: String): TextLayoutResult = compose.onNode(hasText(text)).textLayout()
 
     private companion object {
         const val LONG_WORDS = "Incomprehensibilities internationalization counterrevolutionaries " +
             "uncharacteristically electroencephalographic institutionalization incontrovertibility " +
             "disproportionately"
+    }
+}
+
+internal fun SemanticsNodeInteraction.textLayout(): TextLayoutResult {
+    val layouts = mutableListOf<TextLayoutResult>()
+    fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+    return layouts.single()
+}
+
+internal fun assertBreaksOnlyBetweenWords(layout: TextLayoutResult) {
+    val text = layout.layoutInput.text.text
+    assertTrue("the words fit one line, so nothing is tested", layout.lineCount > 1)
+    (0 until layout.lineCount - 1).forEach { line ->
+        val end = layout.getLineEnd(line)
+        assertTrue(
+            "line ${line + 1} ends inside a word: \"${text.substring(layout.getLineStart(line), end)}\"",
+            text[end - 1].isWhitespace() || text[end].isWhitespace(),
+        )
     }
 }
