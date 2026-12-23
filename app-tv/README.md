@@ -4,6 +4,7 @@
 
 - The tools `mise.toml` pins, including Temurin 25 (Robolectric needs Java 21 or later for API 36); see the root README
 - Android SDK platform `android-37.1` and build tools 36.0.0, found through `ANDROID_HOME`
+- `unzip`, and `readelf` from binutils, which the release checks and the build for Google Play run
 
 `.github/workflows/android.yml` runs the lint, unit tests, builds and release checks.
 
@@ -46,7 +47,7 @@ Run from the repository root:
 
 Never run Gradle's `installDebug`, `installLab` or `connected*AndroidTest` while any device that is not an emulator is attached: they install on every attached device, past the guard. Every connected Gradle command must start with `ANDROID_SERIAL=emulator-NNNN`, using your own emulator's serial, so it cannot target another device. Never run a connected task without it.
 
-The release APK is unsigned. Keep the signing key outside every checkout and sign a copy with the SDK's `apksigner`.
+The release APK is unsigned. Keep the signing key outside every checkout and sign a copy with the SDK's `apksigner`, never with the upload key.
 
 ## Uploading to Google Play
 
@@ -54,13 +55,14 @@ The upload key is the publisher's alone: it is never committed, printed or given
 
 ### Make the upload key, once
 
-In a folder outside every checkout:
+From the repository root, so that `mise` supplies the pinned Java's `keytool`, make the key in a folder outside every checkout:
 
 ```sh
-keytool -genkeypair -keystore upload.jks -alias upload -keyalg RSA -keysize 4096 -validity 10000 -dname 'CN=Octave upload'
+mkdir -m 700 ~/octave-upload-key
+mise exec -- keytool -genkeypair -keystore ~/octave-upload-key/upload.jks -alias upload -keyalg RSA -keysize 4096 -validity 10000 -dname 'CN=Octave upload'
 ```
 
-`keytool` asks for a password. Next to the key, write `upload.properties`, readable by you alone, with that password twice:
+`keytool` asks twice for a password of at least six characters. Use plain ASCII with no backslash and no space at either end: the build reads it from a properties file, where a backslash starts an escape, other characters are read as Latin-1 and spaces at the ends are dropped. In the same folder, write `upload.properties` with that password twice:
 
 ```properties
 storeFile=upload.jks
@@ -69,14 +71,20 @@ keyAlias=upload
 keyPassword=...
 ```
 
-Back up both files somewhere private.
+Make both files readable by you alone, and back them up somewhere private:
+
+```sh
+chmod 600 ~/octave-upload-key/upload.jks ~/octave-upload-key/upload.properties
+```
+
+This key signs the bundle for Google Play and nothing else. Never sign the dogfood build, or any other development build, with it.
 
 ### Build the bundle
 
 From a clean checkout of the latest `main` (not a shallow clone), with `ANDROID_HOME` set:
 
 ```sh
-OCTAVE_UPLOAD_SIGNING_PROPERTIES=/absolute/path/upload.properties mise exec -- app-tv/scripts/build-play-bundle.sh
+OCTAVE_UPLOAD_SIGNING_PROPERTIES="$HOME/octave-upload-key/upload.properties" mise exec -- app-tv/scripts/build-play-bundle.sh
 ```
 
 It prints where the bundle is, `app-tv/build/outputs/play/octave-tv-<version code>.aab`, and the signing certificate's SHA-256. It leaves no bundle when the key or the version code is missing or wrong, or when a release check fails.
@@ -85,13 +93,16 @@ The version code is ten times the number of commits on `main` up to the one buil
 
 ### Upload the first time
 
-1. In Play Console, create the app with the package name `cloud.jellyscale.octave`. It can never be changed.
-2. Under Test and release, Advanced settings, Form factors, add Android TV, which asks for a TV screenshot. A dedicated Android TV release track keeps a later phone app's releases apart; choosing it cannot be undone.
-3. Create an internal testing release on that track and upload the bundle. Keep Play App Signing's default, a key Google generates.
-4. Under Testers, add up to 100 testers by email address and a feedback address, then copy the opt-in link. The link can take a few hours to work the first time.
-5. Each tester opens the link with the Google account their TV uses, accepts, and installs Octave from Google Play on the TV.
+These steps follow Google's help pages and have not been tried in Play Console.
 
-Play Console shows the upload key certificate's SHA-256 on its app signing page; it matches what the build printed.
+1. In Play Console, click Create app. It asks for the package name: enter `cloud.jellyscale.octave`, accept the declarations, including the Play App Signing terms, and create the app. A package name is permanent once a bundle is uploaded and is never reused.
+2. Under Test and release, Advanced settings, Form factors, click Add form factor, choose Android TV and upload a TV screenshot. Play also requires a TV banner, 1280 by 720 pixels without transparency, to publish a TV app.
+3. Optional, and it cannot be changed once saved: for Android TV on the same tab, click Manage, choose Use a dedicated release track for Android TV, opt in to Android TV and save. It keeps a later phone app's releases apart, sends the app to Android TV quality review and needs TV screenshots on every store listing.
+4. Under Test and release, Testing, Internal testing, click Create new release and upload the bundle. Keep Play App Signing's default, a key Google generates. Click Next and roll out the release. The help pages do not say how this page offers a dedicated Android TV track.
+5. On the Testers tab, make an email list of up to 100 testers, select it, add a feedback address, copy the link and save. The link shows only once the release is published and can take a few hours to work.
+6. Each tester opens the link with the Google account their TV uses and accepts. Searching Google Play does not find a test app, so they install from the app's Google Play page: on a phone, the arrow beside Install, then the TV; on a computer, Install, then the TV. Google describes this for apps in general, not for test apps.
+
+The build's printed SHA-256 matches the one under Upload key certificate in Play Console (Protected with Play, Play Store protection, Manage Play app signing).
 
 ### Upload again
 

@@ -90,8 +90,7 @@ check_native_libraries() {
   "$tools/zipalign" -c -P 16 4 "$apk" || fail "the APK is not zip-aligned for 16 KB pages"
 
   abis="$(sed -n 's|^lib/\([^/]*\)/.*|\1|p' "$scratch/entries" | sort -u | xargs)"
-  [[ -n $abis ]] || return 0
-  [[ $abis == "arm64-v8a armeabi-v7a" ]] || fail "the ABIs must be arm64-v8a and armeabi-v7a, found: $abis"
+  [[ $abis == "arm64-v8a armeabi-v7a" ]] || fail "the ABIs must be arm64-v8a and armeabi-v7a, found: ${abis:-none}"
   [[ "$(sed -n 's|^lib/arm64-v8a/||p' "$scratch/entries" | sort)" == "$(sed -n 's|^lib/armeabi-v7a/||p' "$scratch/entries" | sort)" ]] ||
     fail "the two ABIs do not hold the same libraries"
 
