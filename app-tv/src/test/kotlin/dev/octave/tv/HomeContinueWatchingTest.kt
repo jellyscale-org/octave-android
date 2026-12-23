@@ -281,17 +281,15 @@ class HomeContinueWatchingTest {
         compose.press(KEYCODE_BACK)
         compose.press(KEYCODE_BACK)
         compose.waitUntil(TIMEOUT) { jellyscale.ends.size == 1 }
-        compose.waitUntil(TIMEOUT) { jellyscale.requests.last().path == CONTINUE_WATCHING }
-
         val ended = jellyscale.requests.indexOfFirst { it.method == "DELETE" }
-        val askedAgain = jellyscale.requests.indexOfLast { it.path == CONTINUE_WATCHING }
-        assertTrue(ended < askedAgain)
+        compose.waitUntil(TIMEOUT) { jellyscale.requests.indexOfLast { it.path == CONTINUE_WATCHING } > ended }
+
         compose.waitForFocus(RESUME_FILM)
     }
 
     private fun openHome() {
         compose.openWithRemote(compose.activityRule.scenario)
-        compose.waitForAnAccountRow()
+        compose.waitForWhosWatching()
         compose.press(KEYCODE_DPAD_CENTER)
     }
 }

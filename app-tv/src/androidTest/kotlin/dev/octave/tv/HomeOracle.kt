@@ -57,6 +57,9 @@ internal sealed interface Expected {
     // A read-only panel that holds focus with no ring drawn while Back steps out of it. Read by its start.
     data class ReadOnlyPanel(override val name: String) : Expected
 
+    // A profile on Who's watching?, read as its name: its disc, `size` dp across at the top of what Android reports,
+    // lifts and rings, and the name under it does not.
+    data class Disc(override val name: String, val size: Int) : Expected
 }
 
 internal enum class Naming { Whole, Start }
@@ -106,19 +109,18 @@ private val ROWS = listOf(
     ),
 )
 
-// The side menu from the top: the account, Search, the screens, then Settings.
-private val RAIL = listOf("Account", "Search", "Home", "Films", "Shows", "Settings")
+// The side menu from the top, under the profile's row: Search, the screens, then Settings.
+private val RAIL = listOf("Search", "Home", "Films", "Shows", "Settings")
 
-// A menu row is drawn 72 canvas pixels (36 dp) tall; a question's button the same, and it lifts with focus.
-private const val MENU_ROW_HEIGHT = 36
-private const val ACCOUNT = 0
+private const val PROFILE = 0
 private const val SEARCH = 1
 private const val HOME = 2
 private const val FILMS = 3
 private const val SHOWS = 4
-private val SETTINGS = RAIL.lastIndex
+private val SETTINGS = RAIL.size
 
-internal class HomeOracle {
+// Home as `profile`, which the side menu's first row names.
+internal class HomeOracle(private var profile: String) {
     // The lead's two buttons, above the rows.
     private var onLead = true
     private var onDetails = false
@@ -141,16 +143,18 @@ internal class HomeOracle {
     // sections.
     private var settings: SettingsOracle? = null
 
-    // The account menu, beside the menu's Account row: while it is open, focus stays in it.
-    private var menu: AccountMenuOracle? = null
+    // Who's watching?, over the whole screen, which keeps its place meanwhile.
+    private var whosWatching: WhosWatchingOracle? = null
 
-    private val grids = mapOf(
+    private var grids = newGrids()
+    private val grid get() = grids[currentTab]
+
+    private fun newGrids() = mapOf(
         FILMS to GridOracle(FILM_LIBRARY, ::openPage),
         SHOWS to GridOracle(SHOW_LIBRARY, ::openPage),
     )
-    private val grid get() = grids[currentTab]
 
-    val onRail get() = railButton != null && menu == null
+    val onRail get() = railButton != null
 
     // Select would choose a time in Finish by, or open a page the gate holds no copy of: it does neither. The
     // player, from the lead or a Continue watching card, is opened only by the gate's scripted walks, whose band would
@@ -158,7 +162,8 @@ internal class HomeOracle {
     val maySelect: Boolean
         get() {
             if (player != null) return false
-            if (menu != null) return true
+            // A profile opens Home for a second Select to play from, and Add an account opens sign-in.
+            if (whosWatching != null) return false
             if (railButton != null) return true
             settings?.let { return it.maySelect }
             page?.let { return it.maySelect }
@@ -177,7 +182,7 @@ internal class HomeOracle {
     // Keys that move focus or change the screen, so checked taps mostly do something.
     val movingKeys: List<Int>
         get() {
-            if (menu != null) return MENU_KEYS
+            if (whosWatching != null) return WHOS_WATCHING_KEYS
             railButton?.let { return railKeys(it) }
             settings?.let { shown ->
                 return SETTINGS_KEYS.filter { it != KeyEvent.KEYCODE_DPAD_CENTER || shown.maySelect }
@@ -221,8 +226,8 @@ internal class HomeOracle {
     val expected: Expected
         get() {
             player?.let { return it.expected }
-            menu?.let { return it.expected }
-            railButton?.let { return Expected.RailButton(RAIL[it]) }
+            whosWatching?.let { return it.expected }
+            railButton?.let { return Expected.RailButton(railName(it)) }
             settings?.let { return it.expected }
             page?.let { return it.expected }
             // Home keeps its place while a grid is shown.
@@ -235,6 +240,8 @@ internal class HomeOracle {
             return Expected.Card(ROWS[row].titles[columns[row]], ROWS[row].width, ROWS[row].pictureHeight)
         }
 
+    private fun railName(button: Int): String = if (button == PROFILE) profile else RAIL[button - 1]
+
     fun press(key: Int) {
         val shownPlayer = player
         if (shownPlayer != null) {
@@ -242,14 +249,14 @@ internal class HomeOracle {
             if (shownPlayer.press(key)) player = null
             return
         }
+        val shownDiscs = whosWatching
+        if (shownDiscs != null) {
+            shownDiscs.press(key)
+            return
+        }
         val shownSettings = settings
         if (shownSettings != null && railButton == null) {
             if (shownSettings.press(key) == SettingsPress.ToRail) railButton = SETTINGS
-            return
-        }
-        val shownMenu = menu
-        if (shownMenu != null) {
-            shownMenu.press(key)
             return
         }
         railButton?.let { return pressOnRail(it, key) }
@@ -324,7 +331,6 @@ internal class HomeOracle {
     // Focus has rested after a step.
     fun settle() {
         page?.settle()
-        menu?.settle()
     }
 
     // Select held past the long-press time: only an episode row on a show's page takes it.
@@ -386,32 +392,48 @@ internal class HomeOracle {
         railButton = HOME
     }
 
-    // Select on a row moves focus off the menu. Account opens the account menu, on its first row, in Settings' place.
+    // Select on a row moves focus off the menu. The profile's opens Who's watching? over whatever is open.
     // Settings opens in place of any page or screen, on its first section, or, open already, returns to where it was.
     // A screen's row closes Settings or any page and opens the screen, focus moving into it where the viewer left it.
     private fun select(button: Int) {
         railButton = null
         when (button) {
-            ACCOUNT -> openAccountMenu()
+            PROFILE -> openWhosWatching()
             SETTINGS -> openSettings()
             else -> choose(button)
         }
     }
 
-    private fun openAccountMenu() {
-        settings = null
-        menu = AccountMenuOracle(
-            closeToRail = {
-                menu = null
-                railButton = ACCOUNT
+    // Back shows what was open again, with focus on the profile's row.
+    private fun openWhosWatching() {
+        whosWatching = WhosWatchingOracle(
+            profile,
+            onBack = {
+                whosWatching = null
+                railButton = PROFILE
             },
+            onChosen = ::openHomeAs,
         )
+    }
+
+    // A profile chosen, the one in use too, opens Home afresh: nothing of what was open before is left.
+    private fun openHomeAs(chosen: String) {
+        profile = chosen
+        whosWatching = null
+        settings = null
+        page = null
+        currentTab = HOME
+        onLead = true
+        onDetails = false
+        row = 0
+        columns.fill(0)
+        grids = newGrids()
     }
 
     private fun openSettings() {
         if (settings != null) return
         page = null
-        settings = SettingsOracle()
+        settings = SettingsOracle(profile)
     }
 
     private fun choose(tab: Int) {
@@ -424,15 +446,14 @@ internal class HomeOracle {
     companion object {
         // Presses that reach past the end of any row or of the menu.
         val ROW_SIZES = ROWS.map { it.titles.size }
-        val RAIL_SIZE = RAIL.size
+        val RAIL_SIZE = RAIL.size + 1
 
-        // Every key does something, or nothing harmless, in the account menu; Back steps out or closes it.
-        private val MENU_KEYS = listOf(
+        // Every key but Select, on Who's watching?.
+        private val WHOS_WATCHING_KEYS = listOf(
             KeyEvent.KEYCODE_DPAD_UP,
             KeyEvent.KEYCODE_DPAD_DOWN,
             KeyEvent.KEYCODE_DPAD_LEFT,
             KeyEvent.KEYCODE_DPAD_RIGHT,
-            KeyEvent.KEYCODE_DPAD_CENTER,
             KeyEvent.KEYCODE_BACK,
         )
 
@@ -445,79 +466,5 @@ internal class HomeOracle {
             KeyEvent.KEYCODE_DPAD_CENTER,
             KeyEvent.KEYCODE_BACK,
         )
-    }
-}
-
-// The account menu beside the side menu: Use another server and Sign out, each opening a question on Cancel.
-// A sign-out the gate's sample server never answers fails at once and leaves the account signed in, on the question,
-// as the app does; Back then returns to the row that asked.
-private class AccountMenuOracle(private val closeToRail: () -> Unit) {
-    private enum class Step { Main, UseAnotherServer, SignOut }
-    private enum class QuestionFocus { Cancel, Action }
-
-    private var step = Step.Main
-    private var row = 0
-    private var focus = QuestionFocus.Cancel
-    private var ending = false
-
-    private val rows = listOf("Use another server", "Sign out")
-
-    val expected: Expected
-        get() {
-            if (step == Step.Main) return menuRow(rows[row])
-            return menuButton(if (focus == QuestionFocus.Cancel) "Cancel" else rows[row])
-        }
-
-    private fun menuRow(name: String) = Expected.Control(name, height = MENU_ROW_HEIGHT)
-
-    private fun menuButton(name: String) = Expected.Control(name, height = MENU_ROW_HEIGHT, lift = LIFT_BUTTON)
-
-    fun press(key: Int) {
-        // While the server answers the sign-out, the app keeps every key: so does this.
-        if (ending) return
-        if (step == Step.Main) pressInMenu(key) else pressInQuestion(key)
-    }
-
-    private fun pressInMenu(key: Int) {
-        when (key) {
-            KeyEvent.KEYCODE_DPAD_UP -> row = (row - 1).coerceAtLeast(0)
-            KeyEvent.KEYCODE_DPAD_DOWN -> row = (row + 1).coerceAtMost(rows.lastIndex)
-            KeyEvent.KEYCODE_DPAD_CENTER -> chooseRow()
-            KeyEvent.KEYCODE_BACK -> closeToRail()
-            else -> Unit
-        }
-    }
-
-    private fun chooseRow() {
-        when (rows[row]) {
-            "Use another server" -> openQuestion(Step.UseAnotherServer)
-            "Sign out" -> openQuestion(Step.SignOut)
-        }
-    }
-
-    private fun openQuestion(next: Step) {
-        step = next
-        focus = QuestionFocus.Cancel
-    }
-
-    private fun pressInQuestion(key: Int) {
-        when (key) {
-            // Cancel stands over the action, and focus never wraps between them.
-            KeyEvent.KEYCODE_DPAD_UP -> focus = QuestionFocus.Cancel
-            KeyEvent.KEYCODE_DPAD_DOWN -> focus = QuestionFocus.Action
-            KeyEvent.KEYCODE_DPAD_CENTER -> if (focus == QuestionFocus.Cancel) cancel() else ending = true
-            KeyEvent.KEYCODE_BACK -> cancel()
-            else -> Unit
-        }
-    }
-
-    private fun cancel() {
-        if (ending) return
-        step = Step.Main
-    }
-
-    // The sample account's server never answers, so the sign-out fails and the question stays on its action.
-    fun settle() {
-        ending = false
     }
 }

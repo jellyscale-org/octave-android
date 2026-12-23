@@ -15,6 +15,9 @@ import androidx.core.view.WindowCompat
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.ViewModel
+import dev.octave.tv.accounts.ProfileCalls
+import dev.octave.tv.accounts.ServerProfileCalls
+import dev.octave.tv.accounts.TvProfiles
 import dev.octave.tv.library.Library
 import dev.octave.tv.settings.openingWithKeptChoices
 import dev.octave.tv.ui.theme.DeviceOctaveTheme
@@ -48,7 +51,8 @@ class MainActivity : ComponentActivity() {
         val built = buildOpening(applicationContext, intent)
         val library = (application as? LibraryOwner)?.library ?: built.library
         val owner = application as? SignInOwner ?: return built.copy(library = library)
-        return Opening(library, owner.signIn, owner.signIns, owner.account, keepsServer = keepsAServer(this))
+        val profiles = owner.signIns?.let { TvProfiles(it, owner.profileCalls) }
+        return Opening(library, owner.signIn, owner.signIns, owner.account, profiles, keepsServer = keepsAServer(this))
     }
 }
 
@@ -79,9 +83,12 @@ internal interface LibraryOwner {
 internal interface SignInOwner {
     val signIn: TvSignIn
 
-    // The sign-ins this application holds, for Choose an account; none when it holds nothing.
+    // The sign-ins this application holds, for Who's watching?; none when it holds nothing.
     val signIns: SignIns? get() = null
 
     // The account Settings can sign out; none where the tests' sign-in holds nothing to end.
     val account: Account? get() = null
+
+    // What is asked of each account's server about its profiles.
+    val profileCalls: ProfileCalls get() = ServerProfileCalls
 }

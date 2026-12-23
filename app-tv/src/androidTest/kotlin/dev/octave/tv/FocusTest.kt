@@ -112,7 +112,6 @@ class FocusTest {
 
     private fun run(seed: Int) {
         failureShot = "focus-gate-failure-seed$seed.png"
-        val oracle = HomeOracle()
         val random = Random(seed)
         val tour = ArrayDeque(tour())
         val history = ArrayDeque<String>()
@@ -122,7 +121,7 @@ class FocusTest {
         // Every counted press, so the three seeds can be compared once they have all finished.
         val presses = mutableListOf<String>()
 
-        openSampleHome(seed)
+        val oracle = HomeOracle(openSampleHome(seed))
         check(oracle, SCREEN_QUIET_MILLIS) { "seed $seed, at start" }
 
         while (taps < PRESSES) {
@@ -153,20 +152,22 @@ class FocusTest {
         Log.i("FocusTest", "seed $seed: $signInTaps + $taps checked single taps, no wrong, lost or clipped focus")
     }
 
-    // The sample with one account this TV holds, chosen from Choose an account: the account menu is reachable, and its
-    // sign-outs meet a server that never answers, as an offline TV's do. Its Home has titles to continue.
-    private fun openSampleHome(seed: Int) {
+    // The sample with one account this TV holds, opened from Who's watching? as the profile with focus there, which it
+    // answers: Maya at first, and then the one used last. The account's sign-outs meet a server that never answers, as
+    // an offline TV's do. Its Home has titles to continue.
+    private fun openSampleHome(seed: Int): String {
         openOctave(mapOf("dev.octave.tv.signin" to "sample", "dev.octave.tv.home" to "continue"))
         val deadline = SystemClock.uptimeMillis() + PLAYER_WAIT_MILLIS
         while (SystemClock.uptimeMillis() < deadline) {
-            val focused = remote.focusNow()
-            if (focused?.label?.contains(", Signed in on ") == true) {
+            val focused = remote.focusNow()?.label
+            val profile = SAMPLE_PROFILES.firstOrNull { it == focused }
+            if (profile != null) {
                 remote.tap(KEYCODE_DPAD_CENTER)
-                return
+                return profile
             }
             SystemClock.sleep(50)
         }
-        throw AssertionError("seed $seed: Choose an account never showed its row")
+        throw AssertionError("seed $seed: Who's watching? never showed its profiles")
     }
 
     private fun openOctave(extras: Map<String, String> = emptyMap()) {
@@ -221,15 +222,16 @@ class FocusTest {
         }
         // Back to the menu with the page where it is, and Right back to the card.
         addAll(taps(KEYCODE_DPAD_UP, KEYCODE_DPAD_DOWN, KEYCODE_BACK, KEYCODE_DPAD_RIGHT))
-        // Left from the row's first card to the menu, along it past both ends and Search, the Account row and its
-        // menu, its two questions refused by a server that isn't there, and Settings. Settings' walk ends on the menu's
-        // Settings row: Select returns to Settings, Left leaves it again, and Back there opens Home on Home's row.
+        // Left from the row's first card to the menu, along it past both ends and Search, the profile's row and Who's
+        // watching?, and Settings. Settings' walk ends on the menu's Settings row: Select returns to Settings, Left
+        // leaves it again, and Back there opens Home on Home's row.
         add(Step.Tap(KEYCODE_DPAD_LEFT))
         add(Step.Hold(KEYCODE_DPAD_UP, HomeOracle.RAIL_SIZE + 1))
         add(Step.Hold(KEYCODE_DPAD_DOWN, HomeOracle.RAIL_SIZE + 1))
         add(Step.Hold(KEYCODE_DPAD_UP, HomeOracle.RAIL_SIZE + 1))
-        add(Step.Tap(KEYCODE_DPAD_CENTER))
-        addAll(accountMenuWalk())
+        addAll(whosWatchingWalk())
+        add(Step.Tap(KEYCODE_DPAD_LEFT))
+        add(Step.Hold(KEYCODE_DPAD_DOWN, HomeOracle.RAIL_SIZE + 1))
         add(Step.Tap(KEYCODE_DPAD_CENTER))
         addAll(settingsWalk())
         addAll(taps(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_LEFT, KEYCODE_BACK))
@@ -276,17 +278,6 @@ class FocusTest {
         // From the menu: choosing Home, the screen shown, and moving on in it at once.
         add(Step.Tap(KEYCODE_DPAD_LEFT))
         add(Step.Burst(listOf(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_RIGHT)))
-    }
-
-    // From Use another server focused in the account menu: Up going nowhere, its question, Cancel then the action,
-    // which the sample's absent server refuses; Back returns to the row, then Sign out and its question the same way;
-    // Back closes the menu onto the Account row, and down the side menu to Settings for Settings to open.
-    private fun accountMenuWalk(): List<Step> = buildList {
-        add(Step.Tap(KEYCODE_DPAD_UP))
-        addAll(taps(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER, KEYCODE_BACK))
-        addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER, KEYCODE_BACK))
-        add(Step.Tap(KEYCODE_BACK))
-        add(Step.Hold(KEYCODE_DPAD_DOWN, HomeOracle.RAIL_SIZE + 1))
     }
 
     // From the grid's first card: along its first row into the letters, down them, Select to choose one, down to the
@@ -481,6 +472,7 @@ class FocusTest {
             is Expected.Control -> problemWithControl(focused, expected, screenshot)
             is Expected.Row -> problemWithRow(focused, expected, screenshot)
             is Expected.Block -> problemWithBlock(focused.bounds, screenshot)
+            is Expected.Disc -> problemWithDisc(focused.bounds, expected, screenshot)
             is Expected.TimeRow -> problemWithTimeRow(focused, expected, screenshot)
             is Expected.Picture, is Expected.ReadOnlyPanel -> null
         }
@@ -542,6 +534,14 @@ class FocusTest {
         if (!safe || bounds.top < 0 || bounds.bottom > px(SAFE_FOOT)) return "OUTSIDE THE SAFE AREA"
         val out = px(RING_MIDDLE)
         return ringProblem(screenshot, bounds, bounds.width() / 2 + out, bounds.height() / 2 + out, 1f)
+    }
+
+    // The disc at the top of what is reported, in its middle, the ring round it lifted with it.
+    private fun problemWithDisc(bounds: Rect, disc: Expected.Disc, screenshot: Bitmap): String? {
+        val half = px(disc.size) / 2
+        val drawn = Rect(bounds.centerX() - half, bounds.top, bounds.centerX() + half, bounds.top + 2 * half)
+        val out = px(RING_MIDDLE)
+        return ringProblem(screenshot, drawn, half + out, half + out, LIFT_BUTTON)
     }
 
     // A time is the row-th below Any time: the right row, not only a time.

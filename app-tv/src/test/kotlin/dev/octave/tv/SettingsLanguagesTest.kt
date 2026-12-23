@@ -13,6 +13,9 @@ import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
+import dev.octave.tv.accounts.MAYA
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -53,17 +56,17 @@ class SettingsLanguagesTest {
     fun settingsOpensOnTheProfilesLanguagesWithThisTvsOwnSettingsBelow() {
         compose.openLanguages(NOTHING_SET)
 
-        compose.onNode(hasText("Ada") and isHeading()).assertIsDisplayed()
+        compose.onNode(hasText("Maya") and isHeading()).assertIsDisplayed()
         compose.onNode(hasText("This TV") and isHeading()).assertIsDisplayed()
-        compose.onNode(hasText("Ada’s own, on every device where Ada is chosen.")).assertIsDisplayed()
+        compose.onNode(hasText("Maya’s own, on every device where Maya is chosen.")).assertIsDisplayed()
         compose.assertRingAroundControl()
         compose.press(KEYCODE_DPAD_UP)
         assertEquals("Languages, $NOTHING_SET", compose.focusedName())
-        val below = List(5) {
+        val below = List(6) {
             compose.press(KEYCODE_DPAD_DOWN)
             compose.focusedName().substringBefore(",")
         }
-        assertEquals(listOf("Playback", "Sound", "Shared screen", "Signed-in devices", "About"), below)
+        assertEquals(listOf("Playback", "Sound", "Shared screen", "Signed-in devices", "Account", "About"), below)
     }
 
     // The viewer's own language comes first, then the rest A to Z; a choice applies at once and lasts.
@@ -167,7 +170,7 @@ class SettingsLanguagesTest {
     // use, and sent back as it came when something else changes.
     @Test
     fun aLanguageKeptWithItsRegionIsNamedAndSentBackAsItCame() {
-        app.jellyscale.languages["Bearer credential-1"] =
+        app.jellyscale.languages[MAYA] =
             """{"audioMode":"preferred","preferredAudioLanguage":"por-BR","subtitleMode":"off"}"""
         compose.openLanguages("Portuguese (Brazil) audio, no subtitles")
         compose.press(KEYCODE_DPAD_RIGHT)
@@ -187,24 +190,55 @@ class SettingsLanguagesTest {
         )
     }
 
-    // A profile the server gives no name is called by its account's address.
+    // A profile the server gives no name is called by its account's address, where the account has no name either.
     @Test
     fun aProfileWithNoNameIsCalledByItsAccount() {
-        app.jellyscale.profilesAnswer = { answer(200, """{"profiles":[{"current":true,"id":"one","name":" "}]}""") }
+        app.jellyscale.profiles.has("credential-1", MAYA to " ")
         compose.openLanguages(NOTHING_SET)
 
         compose.onNode(hasText(app.shownAddress) and isHeading()).assertIsDisplayed()
-        assertFalse(compose.hasWords("Ada"))
+        assertFalse(compose.hasWords("Maya"))
+    }
+
+    // The account's own name comes before its address, as everywhere a profile has no name, and comes even when the
+    // viewer has chosen the profile before the server says it.
+    @Test
+    fun aProfileWithNoNameIsCalledByItsAccountsName() {
+        val chosen = CountDownLatch(1)
+        app.jellyscale.profiles.accountName = "Beach house"
+        app.jellyscale.profiles.naming = {
+            chosen.await(TIMEOUT, TimeUnit.MILLISECONDS)
+            null
+        }
+        chooseMayaAgain()
+        chosen.countDown()
+        app.jellyscale.profiles.has("credential-1", MAYA to " ")
+        compose.openLanguages(NOTHING_SET)
+
+        compose.waitForText("Beach house")
+        compose.onNode(hasText("Beach house") and isHeading()).assertIsDisplayed()
+        compose.onNode(hasText("Beach house’s own, on every device where Beach house is chosen.")).assertIsDisplayed()
     }
 
     // So is one the server doesn't say is this TV's, rather than seeming to load for good.
     @Test
     fun aProfileTheServerDoesNotNameIsCalledByItsAccount() {
-        app.jellyscale.profilesAnswer = { answer(200, """{"profiles":[{"current":false,"id":"two","name":"Ben"}]}""") }
+        app.jellyscale.profiles.list = { answer(200, """{"profiles":[{"current":false,"id":"two","name":"Ben"}]}""") }
         compose.openLanguages(NOTHING_SET)
 
         compose.onNode(hasText(app.shownAddress) and isHeading()).assertIsDisplayed()
         assertFalse(compose.hasWords("Ben"))
+    }
+
+    // From Home, through Who's watching?, which reads the account's name.
+    private fun chooseMayaAgain() {
+        compose.press(KEYCODE_DPAD_LEFT)
+        repeat(2) { compose.press(KEYCODE_DPAD_UP) }
+        assertEquals("Maya", compose.focusedName())
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitForWhosWatching()
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitForFocus("Play")
     }
 
     private fun assertKept(expected: String) {

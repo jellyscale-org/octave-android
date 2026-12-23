@@ -4,6 +4,7 @@ import android.app.Application
 import dev.octave.catalog.Catalog
 import dev.octave.catalog.ServerAnswer
 import dev.octave.catalog.ServerCall
+import dev.octave.tv.accounts.ScriptedProfiles
 import dev.octave.tv.library.CatalogLibrary
 import dev.octave.tv.library.ContractExamples
 import dev.octave.tv.library.Library
@@ -179,6 +180,8 @@ internal class EmptyHeldSignInApp : Application(), SignInOwner, LibraryOwner {
 
     override val signIns = SignIns().apply { add(HELD_ACCOUNT, "held-credential", Dns.SYSTEM, HELD_SIGNED_IN_ON) }
 
+    override val profileCalls = ScriptedProfiles()
+
     override val library = libraryOf(emptyServer)
 }
 
@@ -189,6 +192,8 @@ internal class FailedListsHeldSignInApp : Application(), SignInOwner, LibraryOwn
     override val signIn = ScriptedSignIn(keepsSignIn = true)
 
     override val signIns = SignIns().apply { add(HELD_ACCOUNT, "held-credential", Dns.SYSTEM, HELD_SIGNED_IN_ON) }
+
+    override val profileCalls = ScriptedProfiles()
 
     override val library = libraryOf { path, query ->
         if (isTitle(path)) examples.get(path, query) else ServerAnswer.Answer(503, FAILED)
@@ -329,6 +334,8 @@ internal class HeldSignInApp : Application(), SignInOwner, LibraryOwner {
     override val signIn = ScriptedSignIn(keepsSignIn = true)
 
     override val signIns = SignIns().apply { add(HELD_ACCOUNT, "held-credential", Dns.SYSTEM, HELD_SIGNED_IN_ON) }
+
+    override val profileCalls = ScriptedProfiles()
 
     override val library = libraryOf(examples)
 }

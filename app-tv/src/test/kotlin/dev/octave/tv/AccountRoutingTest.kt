@@ -7,6 +7,7 @@ import dev.octave.session.ParsedAddress
 import dev.octave.session.ServerAddress
 import dev.octave.session.SignedInServer
 import dev.octave.session.SignIns
+import dev.octave.tv.accounts.MAYA
 import dev.octave.tv.library.CatalogLibrary
 import dev.octave.tv.library.ServerPictures
 import dev.octave.tv.library.SignedInCall
@@ -138,8 +139,8 @@ class AccountRoutingTest {
     // reads them, and never sends another's.
     @Test
     fun aViewingAsksForTheLanguagesOfTheAccountItStartedUnder() {
-        olderServer.languages["Bearer older-credential"] = """{"audioMode":"preferred","preferredAudioLanguage":"fra","subtitleMode":"off"}"""
-        newerServer.languages["Bearer newer-credential"] = """{"audioMode":"preferred","preferredAudioLanguage":"deu","subtitleMode":"off"}"""
+        olderServer.languages[MAYA] = """{"audioMode":"preferred","preferredAudioLanguage":"fra","subtitleMode":"off"}"""
+        newerServer.languages[MAYA] = """{"audioMode":"preferred","preferredAudioLanguage":"deu","subtitleMode":"off"}"""
         signIns.choose(olderSignIn)
         val older = viewing()
         signIns.choose(newerSignIn)

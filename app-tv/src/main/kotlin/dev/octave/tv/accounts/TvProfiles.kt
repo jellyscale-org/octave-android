@@ -1,0 +1,335 @@
+package dev.octave.tv.accounts
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import dev.octave.contract.Profile
+import dev.octave.session.Answered
+import dev.octave.session.SignIns
+import dev.octave.session.SignedInServer
+import dev.octave.tv.RailProfile
+import dev.octave.tv.player.ServerPlaying
+import dev.octave.tv.settings.endsSession
+import dev.octave.tv.settings.fingerprintOf
+import dev.octave.tv.shownPlainly
+import dev.octave.tv.signin.shownAddress
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+// Lives as long as the app: telling a server that a sign-in is given up goes on after its screen has gone.
+private val givingUp = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+// A profile, and the account it belongs to.
+internal data class AccountProfile(val account: SignedInServer, val profile: Profile) {
+    // Names this profile on this TV without saying who it is, for the choices the TV keeps.
+    val fingerprint: String get() = fingerprintOf(account, profile.id)
+
+    fun isSameAs(other: AccountProfile?): Boolean =
+        other != null && other.account === account && other.profile.id == profile.id
+}
+
+// An account's profiles, as last read from its server.
+internal sealed interface AccountProfiles {
+    data object Loading : AccountProfiles
+
+    data class Ready(val profiles: List<Profile>) : AccountProfiles
+
+    // `noAnswer`: the server couldn't be reached; otherwise it answered with something else.
+    data class Failed(val noAnswer: Boolean) : AccountProfiles
+}
+
+// Why the profile chosen didn't open.
+internal sealed interface OpenProblem {
+    // `still` is the profile in use all the same, if one is.
+    data class Couldnt(val name: String, val still: String?, val noAnswer: Boolean) : OpenProblem
+
+    // `name` is null where it was never known.
+    data class Removed(val name: String?) : OpenProblem
+}
+
+// Which profile Octave opens without asking.
+internal sealed interface Wanted {
+    // The one chosen in Settings, by its fingerprint.
+    data class Kept(val fingerprint: String) : Wanted
+
+    // The one the account is on: a choice kept before accounts had profiles names the account only.
+    data object Current : Wanted
+
+    // After a new sign-in, an account's only profile; with more, the viewer chooses.
+    data object OnlyOne : Wanted
+}
+
+internal data class Entering(val account: SignedInServer, val wanted: Wanted)
+
+// The profiles of every account on this TV, and the one in use. The server keeps which profile this TV acts as, so a
+// profile is in use only once the server has said so. Names stay in memory, read from the server each time. Used on
+// the main thread only.
+internal class TvProfiles(private val signIns: SignIns, private val calls: ProfileCalls) {
+    private var lists by mutableStateOf<Map<SignedInServer, AccountProfiles>>(emptyMap())
+    private var names by mutableStateOf<Map<SignedInServer, String>>(emptyMap())
+
+    // The accounts whose server has ended the sign-in, gone from here before Session has forgotten them.
+    private var ended by mutableStateOf<Set<SignedInServer>>(emptySet())
+
+    // Nothing of the library shows while none is.
+    var inUse by mutableStateOf<AccountProfile?>(null)
+        private set
+
+    // The profile being opened, until the server has answered.
+    var opening by mutableStateOf<AccountProfile?>(null)
+        private set
+
+    // A switch the server never answered may have been made all the same: `recheck` finds out.
+    var unsure by mutableStateOf(false)
+        private set
+
+    var problem by mutableStateOf<OpenProblem?>(null)
+        private set
+
+    // The addresses of accounts found signed out, until the viewer goes on.
+    var signedOutOf by mutableStateOf<List<String>>(emptyList())
+        private set
+
+    // What Octave opens without asking, until it has, or the viewer asks for Who's watching? instead.
+    var entering by mutableStateOf<Entering?>(null)
+        private set
+
+    var enterFailed by mutableStateOf<AccountProfiles.Failed?>(null)
+        private set
+
+    // Counts the selections made. A list asked for before the last of them, or answered during one, says nothing of the
+    // profile in use now.
+    private var selections = 0
+    private var selecting = false
+
+    fun stillHeld(accounts: List<SignedInServer>): List<SignedInServer> = accounts.filterNot { it in ended }
+
+    fun profilesOf(account: SignedInServer): AccountProfiles = lists[account] ?: AccountProfiles.Loading
+
+    fun accountName(account: SignedInServer): String? = names[account]
+
+    // A profile's own name; an empty one shows its account's instead.
+    fun nameOf(shown: AccountProfile): String =
+        shownPlainly(shown.profile.name).ifEmpty { names[shown.account] ?: shownAddress(shown.account.server) }
+
+    fun railProfile(): RailProfile? = inUse?.let { shown ->
+        val named = shownPlainly(shown.profile.name).isNotEmpty()
+        RailProfile(nameOf(shown), shown.profile.id.takeIf { named })
+    }
+
+    // The profile with this fingerprint, among those read so far.
+    fun withFingerprint(fingerprint: String): AccountProfile? = lists.firstNotNullOfOrNull { (account, known) ->
+        (known as? AccountProfiles.Ready)?.profiles
+            ?.map { AccountProfile(account, it) }
+            ?.firstOrNull { it.fingerprint == fingerprint }
+    }
+
+    // Every account at once, so one that doesn't answer keeps no other waiting.
+    suspend fun refreshAll() = coroutineScope {
+        stillHeld(signIns.signedIn.value).forEach { launch { refresh(it) } }
+    }
+
+    suspend fun refresh(account: SignedInServer): Unit = coroutineScope {
+        launch { readName(account) }
+        read(account)
+    }
+
+    // Reads the name of the account in use, where it isn't known yet.
+    suspend fun learnName() {
+        val account = inUse?.account ?: return
+        if (account !in names) readName(account)
+    }
+
+    // Asks again which profile this TV acts as: another device may have removed the one in use.
+    suspend fun recheck() {
+        val shown = inUse ?: return
+        read(shown.account)
+    }
+
+    // Opens the profile, once whatever is playing has sent its last report: the server keeps a report only while this
+    // TV acts as the profile it was made under. Answers false where another profile, or none, is still in use.
+    suspend fun open(chosen: AccountProfile): Boolean {
+        clearNotices()
+        entering = null
+        if (chosen.isSameAs(inUse) && !unsure) return true
+        opening = chosen
+        try {
+            withContext(ServerPlaying.reports.asCoroutineDispatcher()) {}
+            return select(chosen)
+        } finally {
+            opening = null
+        }
+    }
+
+    fun openWithoutAsking(next: Entering) {
+        entering = next
+        enterFailed = null
+    }
+
+    // The viewer chooses instead.
+    fun ask() {
+        entering = null
+        enterFailed = null
+    }
+
+    // Tries once to open what `entering` names. `enterFailed` says why it is still to open.
+    suspend fun enter() {
+        val asked = entering ?: return
+        val profiles = when (val answer = read(asked.account)) {
+            is Answered.Ok -> answer.value
+            else -> return enterFailedBy(asked, noAnswer = answer == Answered.NoAnswer)
+        }
+        // The viewer went to choose meanwhile.
+        if (entering !== asked) return
+        val wanted = pick(asked, profiles)
+        if (wanted == null) {
+            if (asked.wanted is Wanted.Kept) problem = OpenProblem.Removed(name = null)
+            return ask()
+        }
+        if (wanted.profile.current) {
+            use(wanted)
+            return
+        }
+        if (select(wanted)) return
+        val couldnt = problem as? OpenProblem.Couldnt ?: return ask()
+        problem = null
+        enterFailedBy(asked, couldnt.noAnswer)
+    }
+
+    // The account was signed out: by the server, which the viewer is told of, or, with no notice, by the viewer.
+    fun signedOut(account: SignedInServer, notice: Boolean) {
+        ended = ended + account
+        lists = lists - account
+        names = names - account
+        if (inUse?.account === account) inUse = null
+        if (entering?.account === account) ask()
+        unsure = false
+        val address = shownAddress(account.server)
+        signedOutOf = if (notice) (signedOutOf + address).distinct() else signedOutOf - address
+    }
+
+    // The viewer left the profile in use to sign in to an account.
+    fun leave() {
+        clearNotices()
+        inUse = null
+    }
+
+    // What the viewer has seen, or goes on from.
+    fun clearNotices() {
+        problem = null
+        signedOutOf = emptyList()
+    }
+
+    private fun enterFailedBy(asked: Entering, noAnswer: Boolean) {
+        // A sign-in the server has ended leaves nothing to enter.
+        if (entering === asked) enterFailed = AccountProfiles.Failed(noAnswer)
+    }
+
+    private fun pick(asked: Entering, profiles: List<Profile>): AccountProfile? {
+        val picked = when (val wanted = asked.wanted) {
+            is Wanted.Kept -> profiles.firstOrNull { fingerprintOf(asked.account, it.id) == wanted.fingerprint }
+            Wanted.Current -> profiles.firstOrNull { it.current } ?: profiles.singleOrNull()
+            Wanted.OnlyOne -> profiles.singleOrNull()
+        }
+        return picked?.let { AccountProfile(asked.account, it) }
+    }
+
+    private suspend fun select(chosen: AccountProfile): Boolean {
+        val account = chosen.account
+        if (inUse?.account === account) unsure = true
+        val answer = sendSelection(chosen)
+        if (answer is Answered.Ok) return use(chosen)
+        if (answer is Answered.Refused && endsSession(answer)) {
+            endedByServer(account)
+            return false
+        }
+        return settle(chosen, noAnswer = answer == Answered.NoAnswer)
+    }
+
+    private suspend fun sendSelection(chosen: AccountProfile): Answered<Unit> {
+        selecting = true
+        try {
+            return calls.select(chosen.account, chosen.profile.id)
+        } finally {
+            selecting = false
+            selections++
+        }
+    }
+
+    // A selection that failed may have been made, or its profile removed: the list says.
+    private suspend fun settle(chosen: AccountProfile, noAnswer: Boolean): Boolean {
+        val list = read(chosen.account)
+        if (chosen.account in ended) return false
+        val profiles = (list as? Answered.Ok)?.value
+        val now = profiles?.firstOrNull { it.id == chosen.profile.id }
+        if (now?.current == true) return use(AccountProfile(chosen.account, now))
+        val name = nameOf(chosen)
+        val removed = profiles != null && now == null
+        problem = if (removed) OpenProblem.Removed(name) else OpenProblem.Couldnt(name, inUse?.let(::nameOf), noAnswer)
+        return false
+    }
+
+    private fun use(chosen: AccountProfile): Boolean {
+        signIns.choose(chosen.account)
+        // Signed out meanwhile.
+        if (signIns.active.value !== chosen.account) return false
+        inUse = chosen
+        unsure = false
+        clearNotices()
+        ask()
+        return true
+    }
+
+    private suspend fun readName(account: SignedInServer) {
+        val me = calls.me(account) as? Answered.Ok ?: return
+        val name = shownPlainly(me.value.accountName.orEmpty())
+        names = if (name.isEmpty() || account in ended) names - account else names + (account to name)
+    }
+
+    // The account's profiles, never an empty list: every account has one, so none is a wrong answer.
+    private suspend fun read(account: SignedInServer): Answered<List<Profile>> {
+        val asked = selections
+        val answer = calls.profiles(account)
+        if (account in ended) return Answered.Failed
+        if (answer is Answered.Refused && endsSession(answer)) {
+            endedByServer(account)
+            return answer
+        }
+        val profiles = (answer as? Answered.Ok)?.value.orEmpty().distinctBy { it.id }
+        if (profiles.isEmpty()) {
+            // Profiles read before stay: choosing one says whether the server is back.
+            val known = lists[account] is AccountProfiles.Ready
+            if (!known) lists = lists + (account to AccountProfiles.Failed(answer == Answered.NoAnswer))
+            return if (answer is Answered.Ok) Answered.Failed else answer
+        }
+        lists = lists + (account to AccountProfiles.Ready(profiles))
+        if (asked == selections && !selecting) check(account, profiles)
+        return Answered.Ok(profiles)
+    }
+
+    // The profile in use goes once the server no longer has it, or says this TV acts as another.
+    private fun check(account: SignedInServer, profiles: List<Profile>) {
+        val shown = inUse?.takeIf { it.account === account } ?: return
+        unsure = false
+        val now = profiles.firstOrNull { it.id == shown.profile.id }
+        if (now == null) {
+            problem = OpenProblem.Removed(nameOf(shown))
+            inUse = null
+            return
+        }
+        val another = !now.current && profiles.any { it.current }
+        inUse = if (another) null else shown.copy(profile = now)
+    }
+
+    // The server refuses this sign-in: it is given up here at once, and the server is told without waiting for it.
+    private fun endedByServer(account: SignedInServer) {
+        if (account in ended) return
+        signedOut(account, notice = true)
+        givingUp.launch { account.signOut() }
+    }
+}

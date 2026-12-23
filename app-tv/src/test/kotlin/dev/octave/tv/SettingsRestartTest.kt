@@ -1,6 +1,5 @@
 package dev.octave.tv
 
-import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
@@ -8,7 +7,6 @@ import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
-import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
@@ -19,15 +17,15 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
-import dev.octave.session.SignedInServer
-import dev.octave.tv.accounts.signedInOn
+import dev.octave.tv.accounts.LEO
+import dev.octave.tv.accounts.MAYA
+import dev.octave.tv.accounts.SAM
 import dev.octave.tv.settings.KeptSettings
 import dev.octave.tv.settings.fingerprintOf
 import kotlinx.coroutines.Dispatchers
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -59,10 +57,10 @@ class SharedScreenTest {
         KeptSettings.storeContext = storedBefore
     }
 
-    // Ask each time is in use until changed; Go straight to this account applies at once, and the next time Octave
-    // opens it skips Choose an account and opens Home for the account.
+    // Ask who's watching is in use until changed; Go straight to Maya applies at once, and the next time Octave opens it
+    // skips Who's watching? and opens Maya's Home.
     @Test
-    fun goStraightOpensOnTheAccountTheNextTime() {
+    fun goStraightOpensOnTheProfileTheNextTime() {
         compose.openAsTheAccount()
         openSharedScreen()
         compose.onNode(hasText(HELP)).assertIsDisplayed()
@@ -74,84 +72,81 @@ class SharedScreenTest {
         compose.press(KEYCODE_DPAD_CENTER)
         assertEquals(STRAIGHT, compose.focusedName())
         compose.onNode(isFocused()).assertIsSelected()
-        compose.onNode(hasContentDescription("Shared screen, $THIS")).assertExists()
-        // The TV keeps only the sign-in's fingerprint: never its address or its credential.
+        compose.onNode(hasContentDescription("Shared screen, $HERE")).assertExists()
+        // The TV keeps only fingerprints: never an address, a credential, or who the profile is.
         compose.waitUntil(TIMEOUT) { FINGERPRINT.containsMatchIn(kept()) }
         val credential = app.jellyscale.requests.firstNotNullOf { it.authorization }.removePrefix("Bearer ")
-        listOf(app.address.url.host, "${app.server.port}", credential).forEach { words -> assertFalse(words in kept()) }
+        listOf(app.address.url.host, "${app.server.port}", credential, "Maya", MAYA).forEach { words ->
+            assertFalse(words in kept())
+        }
 
         reopen()
         compose.waitForLead("The Quiet Coast")
         assertFalse(compose.hasWords("Add an account"))
     }
 
-    // Back to Ask each time, the next time Octave opens it asks which account.
+    // Back to Ask who's watching, the next time Octave opens it asks.
     @Test
-    fun askEachTimeOpensOnChooseAnAccountTheNextTime() {
+    fun askWhosWatchingOpensOnItTheNextTime() {
         compose.openAsTheAccount()
         openSharedScreen()
-        compose.press(KEYCODE_DPAD_RIGHT)
-        compose.press(KEYCODE_DPAD_DOWN)
-        compose.press(KEYCODE_DPAD_CENTER)
+        goStraight()
         compose.press(KEYCODE_DPAD_UP)
         compose.press(KEYCODE_DPAD_CENTER)
         compose.onNode(hasContentDescription("Shared screen, $ASK")).assertExists()
 
         reopen()
-        compose.waitForAnAccountRow()
+        compose.waitForWhosWatching()
     }
 
-    // The account chosen is signed out while another stays: the TV no longer holds it, so Octave asks which account.
+    // The account of the profile chosen is signed out while another stays: the TV no longer holds it, so Octave asks.
     @Test
-    fun aSignedOutChoiceOpensOnChooseAnAccount() {
+    fun aSignedOutChoiceOpensOnWhosWatching() {
         compose.openAsTheAccount()
         openSharedScreen()
-        compose.press(KEYCODE_DPAD_RIGHT)
-        compose.press(KEYCODE_DPAD_DOWN)
-        compose.press(KEYCODE_DPAD_CENTER)
+        goStraight()
         compose.waitUntil(TIMEOUT) { FINGERPRINT.containsMatchIn(kept()) }
         val chosen = checkNotNull(app.signIns.active.value)
         app.signInToServer()
         chosen.signOut()
 
         reopen()
-        compose.waitForAnAccountRow()
+        compose.waitForWhosWatching()
     }
 
-    // Shared screen is one choice for the whole TV. On another account, the one it goes straight to shows checked below,
-    // by its address and the day it was signed in, and choosing it changes nothing; Go straight to this account moves
-    // the choice here, and that row goes.
+    // Shared screen is one choice for the whole TV. On another profile, the one it goes straight to shows checked below,
+    // by name, and choosing it changes nothing; Go straight to the profile in use moves the choice here, and that row
+    // goes.
     @Test
-    fun goStraightOnAnotherAccountMovesTheChoiceHere() {
-        val first = goStraightThenUseAnotherAccount()
-        val firstRow = "Go straight to ${app.shownAddress}, Signed in on ${signedInOn(first.signedInOnMillis)}"
+    fun goStraightOnAnotherProfileMovesTheChoiceHere() {
+        val mayas = goStraightThenSwitchToSam()
         compose.press(KEYCODE_DPAD_RIGHT)
-        assertEquals(firstRow, compose.focusedName())
+        compose.waitForFocusedName(STRAIGHT)
         compose.onNode(isFocused()).assertIsSelected()
         compose.onNode(hasContentDescription(ASK)).assertIsNotSelected()
-        compose.onNode(hasContentDescription(STRAIGHT)).assertIsNotSelected()
-        compose.assertFocusedInsideTheSafeArea(firstRow)
+        compose.onNode(hasContentDescription(STRAIGHT_TO_SAM)).assertIsNotSelected()
+        compose.assertFocusedInsideTheSafeArea(STRAIGHT)
         compose.assertRingAroundControl()
 
         compose.press(KEYCODE_DPAD_CENTER)
-        assertEquals(firstRow, compose.focusedName())
-        assertTrue(fingerprintOf(first) in kept())
+        assertEquals(STRAIGHT, compose.focusedName())
+        assertTrue(mayas in kept())
 
         compose.press(KEYCODE_DPAD_UP)
         compose.press(KEYCODE_DPAD_CENTER)
-        assertEquals(STRAIGHT, compose.focusedName())
+        assertEquals(STRAIGHT_TO_SAM, compose.focusedName())
         compose.onNode(isFocused()).assertIsSelected()
-        compose.onNode(hasContentDescription(firstRow)).assertDoesNotExist()
-        compose.onNode(hasContentDescription("Shared screen, $THIS")).assertExists()
-        val second = checkNotNull(app.signIns.active.value)
-        compose.waitUntil(TIMEOUT) { fingerprintOf(second) in kept() }
-        assertFalse(fingerprintOf(first) in kept())
+        compose.onNode(hasContentDescription(STRAIGHT)).assertDoesNotExist()
+        compose.onNode(hasContentDescription("Shared screen, Straight to Sam")).assertExists()
+        val account = checkNotNull(app.signIns.active.value)
+        compose.waitUntil(TIMEOUT) { fingerprintOf(account, SAM) in kept() }
+        assertFalse(mayas in kept())
     }
 
-    // Ask each time on another account clears the choice for the whole TV.
+    // Ask who's watching on another profile clears the choice for the whole TV.
     @Test
-    fun askEachTimeOnAnotherAccountClearsTheChoice() {
-        goStraightThenUseAnotherAccount()
+    fun askWhosWatchingOnAnotherProfileClearsTheChoice() {
+        val mayas = goStraightThenSwitchToSam()
         compose.press(KEYCODE_DPAD_RIGHT)
         repeat(2) { compose.press(KEYCODE_DPAD_UP) }
         compose.press(KEYCODE_DPAD_CENTER)
@@ -159,44 +154,37 @@ class SharedScreenTest {
         assertEquals(ASK, compose.focusedName())
         compose.onNode(isFocused()).assertIsSelected()
         compose.onNode(hasContentDescription("Shared screen, $ASK")).assertExists()
-        compose.onAllNodes(hasContentDescription("Go straight to ${app.shownAddress}", substring = true)).assertCountEquals(0)
-        compose.waitUntil(TIMEOUT) { !FINGERPRINT.containsMatchIn(kept()) }
+        compose.onNode(hasContentDescription(STRAIGHT)).assertDoesNotExist()
+        compose.waitUntil(TIMEOUT) { mayas !in kept() }
     }
 
-    // The account the TV goes straight to is signed out from another: Shared screen falls back to Ask each time.
+    // The account of the profile the TV goes straight to is signed out from another's: Shared screen falls back to Ask
+    // who's watching.
     @Test
-    fun aSignedOutChoiceShowsAskEachTime() {
-        val first = goStraightThenUseAnotherAccount()
-        repeat(2) { compose.press(KEYCODE_BACK) }
+    fun aSignedOutChoiceShowsAskWhosWatching() {
+        compose.openAsTheAccount()
+        openSharedScreen()
+        goStraight()
+        val first = checkNotNull(app.signIns.active.value)
+        compose.waitUntil(TIMEOUT) { fingerprintOf(first) in kept() }
+        backToHomesRow()
+        app.jellyscale.profiles.has("credential-2", LEO to "Leo")
+        app.signInToServer()
+        openWhosWatchingFromHomesRow()
+        compose.waitForWhosWatching()
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { app.signIns.active.value.let { it != null && it !== first } }
+        compose.waitForFocus("Play")
         first.signOut()
-        openSettingsAfresh()
-        assertEquals("Shared screen, $ASK", compose.focusedName())
 
+        compose.press(KEYCODE_DPAD_LEFT)
+        openSettingsAfresh()
+        compose.waitForFocusedName("Shared screen, $ASK")
         compose.press(KEYCODE_DPAD_RIGHT)
         assertEquals(ASK, compose.focusedName())
         compose.onNode(isFocused()).assertIsSelected()
-        compose.onAllNodes(hasContentDescription("Go straight to ${app.shownAddress}", substring = true)).assertCountEquals(0)
-    }
-
-    // From the menu beside Settings, the Account row opens the account menu in Settings' place, and the menu's
-    // Settings row then opens the page afresh.
-    @Test
-    fun theAccountMenuTakesSettingsPlaceFromTheRail() {
-        compose.openAsTheAccount()
-        openSharedScreen()
-        compose.press(KEYCODE_DPAD_LEFT)
-        repeat(5) { compose.press(KEYCODE_DPAD_UP) }
-        assertEquals("Account", compose.focusedName())
-        compose.press(KEYCODE_DPAD_CENTER)
-
-        assertEquals("Use another server", compose.focusedName())
-        compose.onNode(hasText(HELP)).assertDoesNotExist()
-        compose.press(KEYCODE_BACK)
-        compose.waitForFocus("Account")
-        repeat(5) { compose.press(KEYCODE_DPAD_DOWN) }
-        assertEquals("Settings", compose.focusedName())
-        compose.press(KEYCODE_DPAD_CENTER)
-        assertTrue(compose.focusedName().startsWith("Languages, "))
+        compose.onNode(hasContentDescription(STRAIGHT)).assertDoesNotExist()
     }
 
     // About names the server's jellyscale release, from its identity answer, asked only once About is visited, and
@@ -208,8 +196,7 @@ class SharedScreenTest {
         compose.openAsTheAccount()
         openSharedScreen()
         assertEquals(0, app.jellyscale.requests.count { it.path == "/api" && it.authorization != null })
-        compose.press(KEYCODE_DPAD_DOWN)
-        compose.press(KEYCODE_DPAD_DOWN)
+        repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
 
         assertEquals("About, Octave 0.1.0", compose.focusedName())
         compose.waitUntil(TIMEOUT) { compose.hasWords("jellyscale 1.0.0") }
@@ -223,7 +210,8 @@ class SharedScreenTest {
         assertEquals("Shared screen, $ASK", compose.focusedName())
     }
 
-    // From the menu's Home row, Settings opened afresh on its first section, then Down past Playback and Sound to Shared screen.
+    // From the menu's Home row, Settings opened afresh on its first section, then Down past Playback and Sound to Shared
+    // screen.
     private fun openSettingsAfresh() {
         repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
         assertEquals("Settings", compose.focusedName())
@@ -232,28 +220,45 @@ class SharedScreenTest {
         repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
     }
 
-    // The TV set to go straight to the first account, then a second signed in, in use, with Settings open again on
-    // Shared screen. Answers the first.
-    private fun goStraightThenUseAnotherAccount(): SignedInServer {
-        compose.openAsTheAccount()
-        openSharedScreen()
+    // From the Shared screen section: the TV goes straight to the profile in use.
+    private fun goStraight() {
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
-        val first = checkNotNull(app.signIns.active.value)
-        compose.waitUntil(TIMEOUT) { fingerprintOf(first) in kept() }
+        assertEquals(STRAIGHT, compose.focusedName())
+    }
+
+    // From a Shared screen choice: the sections, the menu, then Home's row.
+    private fun backToHomesRow() {
         repeat(3) { compose.press(KEYCODE_BACK) }
         assertEquals("Home", compose.focusedName())
+    }
 
-        // A sign-in a moment later, so the two are told apart.
-        SystemClock.sleep(1)
-        app.signInToServer()
-        val second = checkNotNull(app.signIns.active.value)
-        assertNotEquals(fingerprintOf(first), fingerprintOf(second))
-        compose.waitForIdle()
+    private fun openWhosWatchingFromHomesRow() {
+        repeat(2) { compose.press(KEYCODE_DPAD_UP) }
+        assertEquals("Maya", compose.focusedName())
+        compose.press(KEYCODE_DPAD_CENTER)
+    }
+
+    // The TV set to go straight to Maya, then Sam chosen, with Settings open again on Shared screen. Answers the
+    // fingerprint Maya is kept by.
+    private fun goStraightThenSwitchToSam(): String {
+        app.jellyscale.profiles.has("credential-1", MAYA to "Maya", SAM to "Sam")
+        compose.openAsTheAccount()
+        openSharedScreen()
+        goStraight()
+        val mayas = fingerprintOf(checkNotNull(app.signIns.active.value), MAYA)
+        compose.waitUntil(TIMEOUT) { mayas in kept() }
+        backToHomesRow()
+        openWhosWatchingFromHomesRow()
+        compose.waitForWhosWatching()
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitForFocus("Play")
+        compose.press(KEYCODE_DPAD_LEFT)
         openSettingsAfresh()
-        assertEquals("Shared screen, $ANOTHER", compose.focusedName())
-        return first
+        assertEquals("Shared screen, Straight to another profile", compose.focusedName())
+        return mayas
     }
 
     // Octave closed and opened again, with nothing of the first activity kept.
@@ -276,12 +281,12 @@ class SharedScreenTest {
 
     private companion object {
         val FINGERPRINT = Regex("[0-9a-f]{64}")
-        const val ASK = "Ask each time"
-        const val STRAIGHT = "Go straight to this account"
-        const val THIS = "Straight to this account"
-        const val ANOTHER = "Straight to another account"
-        const val HELP = "Ask each time keeps each account’s history hidden until someone chooses. Going straight " +
-            "shows this account’s history at once, to anyone looking."
+        const val ASK = "Ask who’s watching"
+        const val STRAIGHT = "Go straight to Maya"
+        const val STRAIGHT_TO_SAM = "Go straight to Sam"
+        const val HERE = "Straight to Maya"
+        const val HELP = "Ask who’s watching keeps each profile’s history hidden until someone chooses. Going straight " +
+            "shows that profile’s history at once, to anyone looking."
     }
 }
 

@@ -10,7 +10,9 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.key.Key
 import dev.octave.player.SoundFormat
 import dev.octave.session.SignedInServer
-import dev.octave.tv.Account
+import dev.octave.tv.AccountChoices
+import dev.octave.tv.accounts.AccountProfile
+import dev.octave.tv.accounts.AccountProfiles
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
@@ -21,12 +23,15 @@ import java.util.Locale
 
 private const val KEY_TEXT = "text"
 
-private val SELECT = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
+// The sections there are only with an account.
+private val ACCOUNT_SECTIONS =
+    setOf(Section.Languages, Section.SharedScreen, Section.SignedInDevices, Section.Account)
 
-private val NEED_AN_ACCOUNT = setOf(Section.Languages, Section.SharedScreen, Section.SignedInDevices)
+// The sections whose rows can come and go while focus is on them.
+private val CHANGING_SECTIONS = setOf(Section.Sound, Section.SharedScreen)
 
-// Where focus is on the Settings page, and how the remote moves it. `account` holds the sign-ins Shared screen can open
-// straight to, where the build signs in; without one there is no Shared screen or Signed-in devices. `holdPresses`
+// Where focus is on the Settings page, and how the remote moves it. `account` holds the account and the profile in
+// use, where the build signs in; without one only This TV's own sections and About show. `holdPresses`
 // makes presses wait for a new pane's focus; `onLeft` takes focus to the rail. `readReported` answers which sound formats
 // this TV's sound output takes as they are, off the main thread, and `soundOutputChanges` says when that may have changed;
 // `openTvSoundSettings` opens the TV's settings, to find its sound settings in. Languages are named in the `viewer`'s.
@@ -34,7 +39,7 @@ internal class SettingsState(
     private val store: KeptSettings,
     internal val scope: CoroutineScope,
     private val choices: () -> KeptChoices,
-    private val account: Account?,
+    private val account: AccountChoices?,
     internal val viewer: Locale,
     private val readReported: () -> Set<SoundFormat>,
     private val soundOutputChanges: Flow<Unit>,
@@ -43,9 +48,10 @@ internal class SettingsState(
     private val onLeft: () -> Unit,
     internal val onSignInEnded: () -> Unit = {},
 ) {
-    val sections: List<Section> = Section.entries.filter { it !in NEED_AN_ACCOUNT || account != null }
+    val sections: List<Section> = Section.entries.filter { it !in ACCOUNT_SECTIONS || account != null }
 
     val devices = DevicesState(scope, onSignInEnded)
+    val accountQuestions = account?.let { AccountQuestions(scope, it, ::focusHere, ::refocus) }
 
     // The languages of the sign-in in use, and the menu open at one of their rows.
     internal var languages by mutableStateOf<ProfileLanguages?>(null)
@@ -90,21 +96,53 @@ internal class SettingsState(
 
     fun requester(key: String): FocusRequester = requesters.getOrPut(key) { FocusRequester() }
 
-    // The one sign-in this whole TV opens straight to, while it still holds it; none asks each time, as does a sign-in
-    // since signed out or removed.
-    val straightTo: SignedInServer?
+    private val profileInUse: AccountProfile? get() = account?.profiles?.inUse
+
+    val profileName: String? get() = profileInUse?.let { account?.profiles?.nameOf(it) }
+
+    val accountName: String? get() = activeAccount?.let { account?.profiles?.accountName(it) }
+
+    val accountAddress: String? get() = account?.account?.address
+
+    internal val activeAccount: SignedInServer? get() = account?.account?.inUse
+
+    // The one sign-in this whole TV opens straight to, while it still holds it; none asks who's watching, as does a
+    // sign-in since signed out or removed.
+    private val straightTo: SignedInServer?
         get() {
             val kept = choices().straightTo ?: return null
-            return account?.held?.firstOrNull { fingerprintOf(it) == kept }
+            return account?.account?.held?.firstOrNull { fingerprintOf(it) == kept }
         }
 
-    // Whether Octave opens straight to the account in use.
-    val goesStraight: Boolean get() = straightTo.let { it != null && it == account?.inUse }
+    // The profile it opens there, once its account's profiles have been read.
+    val straightProfile: AccountProfile?
+        get() = choices().straightToProfile?.let { account?.profiles?.withFingerprint(it) }
 
-    // The sign-in Octave opens straight to when it is another account than the one in use.
-    val straightToAnother: SignedInServer? get() = straightTo?.takeIf { it != account?.inUse }
+    val straightName: String? get() = straightProfile?.let { account?.profiles?.nameOf(it) }
 
-    internal val activeAccount: SignedInServer? get() = account?.inUse
+    // Whether Octave opens straight to the profile in use. A choice kept before accounts had profiles names the sign-in
+    // only, and opens the profile it is on.
+    val goesStraight: Boolean
+        get() {
+            val shown = profileInUse ?: return false
+            if (straightTo != shown.account) return false
+            return choices().straightToProfile.let { it == null || it == shown.fingerprint }
+        }
+
+    // Whether Octave opens straight to another profile, which its server hasn't said is removed.
+    val goesStraightToAnother: Boolean
+        get() {
+            val signIn = straightTo ?: return false
+            if (goesStraight) return false
+            val known = account?.profiles?.profilesOf(signIn) is AccountProfiles.Ready
+            return !known || straightProfile != null || choices().straightToProfile == null
+        }
+
+    // Reads the name of the profile Octave opens straight to, where it isn't known yet.
+    suspend fun readStraightProfile() {
+        if (!goesStraightToAnother || straightProfile != null) return
+        straightTo?.let { account?.profiles?.refresh(it) }
+    }
 
     // Reads what the sound output takes, as a format may be turned on in the TV's own settings. Same place as the kept
     // settings: off the main thread. One read at a time, in the order asked, so the last one asked is the last kept.
@@ -117,10 +155,11 @@ internal class SettingsState(
     // Reads again each time the sound output changes, for as long as this runs.
     suspend fun readReportAsOutputChanges() = soundOutputChanges.collect { readReport() }
 
-    // The rows under the focus changed, as a format took or lost its switch or Automatic took the formats away: the row
-    // stays within the list, and focus is given to it again, as the one it was on may be gone.
+    // The rows under the focus changed, as a format took or lost its switch, Automatic took the formats away, or the
+    // profile the TV goes straight to was removed: the row stays within the list, and focus is given to it again, as the
+    // one it was on may be gone.
     internal fun keepFocusOnRow() {
-        if (section != Section.Sound || !inChoices || pane != Pane.Choices) return
+        if (section !in CHANGING_SECTIONS || !inChoices || pane != Pane.Choices) return
         row = row.coerceIn(0, (choicesOf(section).size - 1).coerceAtLeast(0))
         refocus()
     }
@@ -130,11 +169,12 @@ internal class SettingsState(
         Section.Playback -> playbackChoices
         Section.Sound -> soundChoices()
         Section.SharedScreen -> listOfNotNull(
-            Choice.AskEachTime,
+            Choice.AskWhosWatching,
             Choice.GoStraight,
-            Choice.StraightToAnother.takeIf { straightToAnother != null },
+            Choice.StraightToAnother.takeIf { goesStraightToAnother },
         )
         Section.SignedInDevices -> deviceChoices()
+        Section.Account -> listOf(Choice.UseAnotherAddress, Choice.SignOut)
         Section.About -> listOf(Choice.Licences, Choice.Credits)
     }
 
@@ -142,9 +182,10 @@ internal class SettingsState(
         devices.dispose()
         languages?.stopLoading()
         languages = null
+        accountQuestions?.stopWaiting()
     }
 
-    // Back steps out a pane, a menu or a sign-out question, changing nothing, then out of the choices: answers false from
+    // Back steps out a pane, a menu or a question, changing nothing, then out of the choices: answers false from
     // the sections, where Settings closes.
     fun back(): Boolean {
         if (languageMenu != null) {
@@ -153,6 +194,10 @@ internal class SettingsState(
         }
         if (confirmingDevice != null) {
             if (!devicesBusy) closeConfirm()
+            return true
+        }
+        askingAccount?.let {
+            it.close()
             return true
         }
         if (!inChoices) return false
@@ -176,6 +221,10 @@ internal class SettingsState(
             pressConfirm(key)
             return true
         }
+        askingAccount?.let {
+            it.press(key)
+            return true
+        }
         when (key) {
             Key.DirectionUp -> move(-1)
             Key.DirectionDown -> move(1)
@@ -195,6 +244,7 @@ internal class SettingsState(
     fun focusedKey(): String {
         languageMenu?.let { return languageOptionKey(it.index) }
         if (confirmingDevice != null) return confirmKey(confirmFocus)
+        askingAccount?.let { return it.focusedKey }
         if (!inChoices) return sectionKey(section)
         return when (pane) {
             Pane.Choices -> {
@@ -205,6 +255,8 @@ internal class SettingsState(
             Pane.Text, Pane.Credits -> KEY_TEXT
         }
     }
+
+    private val askingAccount: AccountQuestions? get() = accountQuestions?.takeIf { it.asking != null }
 
     // Up and Down by whole rows, stopping at the ends; in a text, by whole lines. On the sections, each opens as focus
     // reaches it.
@@ -266,14 +318,13 @@ internal class SettingsState(
         Section.Playback -> Choice.Step(choices().skipStep)
         Section.Sound -> if (choices().soundChosen) Choice.SoundChosen else Choice.SoundAutomatic
         Section.SharedScreen -> sharedScreenInUse()
-        Section.SignedInDevices -> null
-        Section.About -> null
+        Section.SignedInDevices, Section.Account, Section.About -> null
     }
 
     private fun sharedScreenInUse(): Choice = when {
         goesStraight -> Choice.GoStraight
-        straightToAnother != null -> Choice.StraightToAnother
-        else -> Choice.AskEachTime
+        goesStraightToAnother -> Choice.StraightToAnother
+        else -> Choice.AskWhosWatching
     }
 
     // A choice applies at once, and focus stays on it.
@@ -286,10 +337,10 @@ internal class SettingsState(
             Choice.SoundAutomatic -> save { chooseSound(false) }
             Choice.SoundChosen -> save { chooseSound(true) }
             is Choice.Sound -> chooseFormat(choice.format)
-            Choice.AskEachTime -> save { openStraightTo(null) }
+            Choice.AskWhosWatching -> save { askWhosWatching() }
             Choice.GoStraight -> {
-                val signedIn = account?.inUse ?: return
-                save { openStraightTo(fingerprintOf(signedIn)) }
+                val shown = profileInUse ?: return
+                save { openStraightTo(fingerprintOf(shown.account), shown.fingerprint) }
             }
             Choice.StraightToAnother -> Unit
             Choice.Licences -> {
@@ -299,6 +350,8 @@ internal class SettingsState(
             Choice.Credits -> openPane(Pane.Credits)
             is Choice.Device -> openConfirm(choice.id)
             Choice.DevicesRetry -> retryDevices()
+            Choice.UseAnotherAddress -> accountQuestions?.ask(AccountQuestion.UseAnotherAddress)
+            Choice.SignOut -> accountQuestions?.ask(AccountQuestion.SignOut)
         }
     }
 

@@ -8,6 +8,8 @@ import dev.octave.session.SignIns
 import dev.octave.session.TvSignIn
 import dev.octave.tv.Account
 import dev.octave.tv.Opening
+import dev.octave.tv.accounts.ServerProfileCalls
+import dev.octave.tv.accounts.TvProfiles
 import dev.octave.tv.library.CatalogLibrary
 import dev.octave.tv.library.Plays
 import dev.octave.tv.library.ServerPictures
@@ -24,7 +26,7 @@ internal suspend fun heldSignIns(context: Context): SignIns = opening.withLock {
     held ?: SignIns.open(context.applicationContext).also { held = it }
 }
 
-// Whether this TV keeps a server's address, so Choose an account comes before the address step.
+// Whether this TV keeps a server's address, so Who's watching? comes before the address step.
 internal suspend fun keepsAServer(context: Context): Boolean = RememberedServer.of(context).read() != null
 
 // Sign-in by approval to the viewer's own server, then that server's titles, every request through Session's one
@@ -41,6 +43,6 @@ internal suspend fun serverOpening(
     val address = { signIns.active.value?.let { shownAddress(it.server) } }
     val library = CatalogLibrary(Catalog(SignedInCall(signIns)), plays(signIns), address, ServerPictures(signIns))
     val signIn = guard(ApprovalSignIn(Build.MODEL, signIns))
-    val account = Account(signIns)
-    return Opening(library, signIn, signIns, account, keepsServer = keepsAServer(context))
+    val profiles = TvProfiles(signIns, ServerProfileCalls)
+    return Opening(library, signIn, signIns, Account(signIns), profiles, keepsServer = keepsAServer(context))
 }

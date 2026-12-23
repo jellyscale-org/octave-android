@@ -45,8 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import dev.octave.tv.R
 import dev.octave.tv.WordsBlock
-import dev.octave.tv.accounts.AccountDisc
-import dev.octave.tv.accounts.signedInOn
+import dev.octave.tv.accounts.ProfileDisc
 import dev.octave.tv.grid.Icon
 import dev.octave.tv.rememberPatienceElapsed
 import dev.octave.tv.sharedWords
@@ -77,6 +76,7 @@ private const val ICON = 32
 private val ALERT = 28.tvDp
 private val ALERT_GAP = 8.tvDp
 private val VALUE_BLOCK = 240.tvDp
+private const val STRAIGHT_DISC = 56
 
 // The switch: a full-round track with its knob inset, the knob at the right while on.
 private const val SWITCH_WIDTH = 80
@@ -127,13 +127,13 @@ private fun Modifier.settingsRow(
     }
     .focusRing(focused, OctaveColors.focusRing, corner)
 
-// A section at the left: its name over its value; the open one on the current item's tone. While its value is on its
-// way it has none, and a block stands in for it.
+// A section at the left: its name over its value, on one line or with `under` on two; the open one on the current
+// item's tone. While its value is on its way it has none, and a block stands in for it.
 @Composable
-internal fun SectionRow(state: SettingsState, section: Section, name: String, value: String?) {
+internal fun SectionRow(state: SettingsState, section: Section, name: String, value: String?, under: String? = null) {
     var focused by remember { mutableStateOf(false) }
     val open = state.section == section
-    val spoken = "$name, ${value ?: stringResource(SharedR.string.state_loading)}"
+    val spoken = listOfNotNull(name, value ?: stringResource(SharedR.string.state_loading), under).joinToString(", ")
     val ground = if (open) OctaveColors.textPrimary.copy(alpha = CURRENT_ITEM_INK) else Color.Transparent
     Column(
         Modifier
@@ -146,6 +146,7 @@ internal fun SectionRow(state: SettingsState, section: Section, name: String, va
         TightText(name, if (open) SECTION_OPEN else SECTION_NAME, color = OctaveColors.textPrimary)
         if (value == null) return@Column ValueBlock()
         TightText(value, SECTION_VALUE, color = OctaveColors.textSecondary)
+        under?.let { TightText(it, SECTION_VALUE, color = OctaveColors.textSecondary) }
     }
 }
 
@@ -180,27 +181,26 @@ internal fun ChoiceRow(state: SettingsState, choice: Choice, name: String, chose
     }
 }
 
-// The account the whole TV goes straight to, when it isn't the one in use: its disc, "Go straight to" its address, and
-// the day it was signed in beneath, checked. Choosing it changes nothing.
+// The profile the whole TV goes straight to, when it isn't the one in use: its disc and "Go straight to" its name,
+// checked, or without its name until its account's profiles have been read. Choosing it changes nothing.
 @Composable
-internal fun StraightToAnotherRow(state: SettingsState, address: String, signedInOnMillis: Long) {
+internal fun StraightToAnotherRow(state: SettingsState) {
     var focused by remember { mutableStateOf(false) }
     val choice = Choice.StraightToAnother
-    val name = stringResource(R.string.settings_go_straight_to, address)
-    val signedIn = stringResource(R.string.account_signed_in_on, signedInOn(signedInOnMillis))
+    val another = state.straightProfile
+    val name = state.straightName
+    val words = name?.let { stringResource(R.string.settings_go_straight_to, it) }
+        ?: stringResource(R.string.settings_go_straight_to_another)
     Row(
         Modifier
-            .settingsRow(state, choice.key, "$name, $signedIn", Role.RadioButton, true, CORNER, { focused = it }, focused)
+            .settingsRow(state, choice.key, words, Role.RadioButton, true, CORNER, { focused = it }, focused)
             .heightIn(min = CHOICE_MIN)
             .padding(horizontal = ROW_PADDING_X, vertical = SECTION_PADDING_Y),
         horizontalArrangement = Arrangement.spacedBy(TRAILING_GAP),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AccountDisc(address, signedInOnMillis)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(WORDS_GAP)) {
-            TightText(name, SECTION_OPEN, color = OctaveColors.textPrimary, maxLines = 1)
-            TightText(signedIn, SECTION_VALUE, color = OctaveColors.textSecondary, maxLines = 1)
-        }
+        if (another != null && name != null) ProfileDisc(name, another.profile.id, STRAIGHT_DISC)
+        TightText(words, SECTION_OPEN, Modifier.weight(1f), OctaveColors.textPrimary, maxLines = 1)
         Icon(SharedR.drawable.ic_check, scaled(ICON), OctaveColors.textPrimary)
     }
 }

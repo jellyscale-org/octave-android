@@ -30,16 +30,19 @@ import kotlin.coroutines.CoroutineContext
 internal val SKIP_STEPS = listOf(5, 10, 30)
 private const val DEFAULT_SKIP_STEP = 10
 
-// What this TV keeps of the viewer's choices: the playback settings, each grid's order, and the sign-in Octave opens
-// straight to, by its fingerprint only. `matchFrameRate` lets the TV change its display mode for a film. `soundChosen`:
-// the viewer chooses which sound formats go to the sound system as they are, rather than the TV's own settings
-// deciding; `soundOff` holds the formats they turned off, which stay kept while the TV decides.
+// What this TV keeps of the viewer's choices: the playback settings, each grid's order, the sign-in and the profile
+// Octave opens straight to, and the profile used last, each by its fingerprint only. `matchFrameRate` lets the TV
+// change its display mode for a film. `soundChosen`: the viewer chooses which sound formats go to the sound system as
+// they are, rather than the TV's own settings deciding; `soundOff` holds the formats they turned off, which stay kept
+// while the TV decides.
 internal data class KeptChoices(
     val skipStep: Int = DEFAULT_SKIP_STEP,
     val matchFrameRate: Boolean = false,
     val filmsSort: Sort = Sort.TitleAscending,
     val showsSort: Sort = Sort.TitleAscending,
     val straightTo: String? = null,
+    val straightToProfile: String? = null,
+    val lastProfile: String? = null,
     val soundChosen: Boolean = false,
     val soundOff: Set<SoundFormat> = emptySet(),
 ) {
@@ -59,6 +62,8 @@ private val MATCH_FRAME_RATE = booleanPreferencesKey("matchFrameRate")
 private val FILMS_SORT = stringPreferencesKey("filmsSort")
 private val SHOWS_SORT = stringPreferencesKey("showsSort")
 private val STRAIGHT_TO = stringPreferencesKey("straightTo")
+private val STRAIGHT_TO_PROFILE = stringPreferencesKey("straightToProfile")
+private val LAST_PROFILE = stringPreferencesKey("lastProfile")
 private val SOUND_CHOSEN = booleanPreferencesKey("soundChosen")
 private val SOUND_OFF = stringSetPreferencesKey("soundOff")
 
@@ -82,6 +87,8 @@ internal class KeptSettings(private val store: DataStore<Preferences>) {
                 filmsSort = sortOr(stored[FILMS_SORT]),
                 showsSort = sortOr(stored[SHOWS_SORT]),
                 straightTo = stored[STRAIGHT_TO]?.takeIf { FINGERPRINT.matches(it) },
+                straightToProfile = stored[STRAIGHT_TO_PROFILE]?.takeIf { FINGERPRINT.matches(it) },
+                lastProfile = stored[LAST_PROFILE]?.takeIf { FINGERPRINT.matches(it) },
                 soundChosen = stored[SOUND_CHOSEN] ?: false,
                 soundOff = soundOffOf(stored[SOUND_OFF]),
             )
@@ -110,10 +117,20 @@ internal class KeptSettings(private val store: DataStore<Preferences>) {
 
     suspend fun keepSort(collection: Collection, sort: Sort): Boolean = save { it[sortKey(collection)] = sort.name }
 
-    // Octave opens straight to the sign-in with this fingerprint; none asks each time.
-    suspend fun openStraightTo(fingerprint: String?): Boolean = save { kept ->
-        if (fingerprint == null) kept.remove(STRAIGHT_TO) else kept[STRAIGHT_TO] = fingerprint
+    // Octave opens straight to the profile with this fingerprint, of the sign-in with its own.
+    suspend fun openStraightTo(signIn: String, profile: String): Boolean = save { kept ->
+        kept[STRAIGHT_TO] = signIn
+        kept[STRAIGHT_TO_PROFILE] = profile
     }
+
+    // Octave asks who's watching each time it opens.
+    suspend fun askWhosWatching(): Boolean = save { kept ->
+        kept.remove(STRAIGHT_TO)
+        kept.remove(STRAIGHT_TO_PROFILE)
+    }
+
+    // Who's watching? focuses this profile the next time it opens.
+    suspend fun rememberLastProfile(fingerprint: String): Boolean = save { it[LAST_PROFILE] = fingerprint }
 
     private suspend fun save(change: (MutablePreferences) -> Unit): Boolean =
         try {

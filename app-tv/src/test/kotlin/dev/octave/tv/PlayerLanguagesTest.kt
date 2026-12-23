@@ -21,6 +21,7 @@ import dev.octave.tv.QuietCoastSubtitles.FRENCH_SOUND
 import dev.octave.tv.QuietCoastSubtitles.IN_THE_FILE
 import dev.octave.tv.QuietCoastSubtitles.TITLE
 import dev.octave.tv.QuietCoastSubtitles.inFile
+import dev.octave.tv.accounts.MAYA
 import dev.octave.tv.player.Players
 import dev.octave.tv.player.ServerPlaying
 import java.util.concurrent.CountDownLatch
@@ -212,7 +213,7 @@ class PlayerLanguagesTest {
     fun slowLanguagesAndASlowTitleShareOneWait() {
         jellyscale.keep(subtitles = "eng", subtitleMode = "when-needed")
         jellyscale.namesAudio = { ENGLISH_SOUND }
-        val kept = jellyscale.languages.getValue("Bearer credential-1")
+        val kept = jellyscale.languages.getValue(MAYA)
         jellyscale.languagesAnswer = { late(answer(200, kept), 1_000) }
         openTheFilm()
         jellyscale.titleAnswer = { late(answer(200, jellyscale.title!!), 2_500) }

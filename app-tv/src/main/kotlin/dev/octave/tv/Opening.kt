@@ -7,6 +7,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -17,12 +19,21 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.octave.contract.Action
 import dev.octave.session.SignIns
 import dev.octave.session.TvSignIn
-import dev.octave.tv.accounts.ChooseAccount
+import dev.octave.tv.accounts.Entering
+import dev.octave.tv.accounts.GoingStraight
+import dev.octave.tv.accounts.ServerProfileCalls
+import dev.octave.tv.accounts.SignOuts
+import dev.octave.tv.accounts.StillSignedIn
+import dev.octave.tv.accounts.TvProfiles
+import dev.octave.tv.accounts.Wanted
+import dev.octave.tv.accounts.WhosWatching
 import dev.octave.tv.library.Library
 import dev.octave.tv.library.LibraryLists
 import dev.octave.tv.library.Loaded
 import dev.octave.tv.pictures.LocalPictureSource
 import dev.octave.tv.settings.KeptChoices
+import dev.octave.tv.settings.KeptSettings
+import dev.octave.tv.signin.BackBehindGate
 import dev.octave.tv.signin.SignInScreen
 import dev.octave.tv.signin.shownAddress
 import dev.octave.tv.title.MessagePage
@@ -30,13 +41,14 @@ import dev.octave.tv.title.TitlePageState
 import dev.octave.tv.ui.theme.OctaveColors
 
 // What Octave opens on: where its titles come from, the sign-in that comes first where the build has one, the sign-ins
-// it holds, the account Settings signs out, whether a server's address is kept, the choices this TV keeps, and whether
-// it opens straight to the account in use, as Settings' Shared screen can choose.
+// it holds, the account Settings signs out, the accounts' profiles, whether a server's address is kept, the choices
+// this TV keeps, and whether it opens straight to a profile, as Settings' Shared screen can choose.
 internal data class Opening(
     val library: Library,
     val signIn: TvSignIn?,
     val signIns: SignIns? = null,
     val account: Account? = null,
+    val profiles: TvProfiles? = null,
     val keepsServer: Boolean = false,
     val kept: KeptChoices = KeptChoices(),
     val goStraight: Boolean = false,
@@ -62,68 +74,151 @@ internal fun Octave(opened: Opening?, open: suspend () -> Opening) {
     }
 }
 
-// Choosing: Choose this TV's account. App: the library and history of the account in use. Starting: the first start's
-// address step, with no server kept. Adding: the code screen from Add an account. Changing: Use another server, still
-// signed in until the new sign-in succeeds.
-private enum class Stage { Choosing, App, Starting, Adding, Changing }
+// Choosing: Who's watching?. App: the library of the profile in use. Entering: opening a profile without asking.
+// Starting: the first start's address step, with no server kept. Adding: the code screen from Add an account.
+// Changing: the address step from Use another address, with every account signed out.
+private enum class Stage { Choosing, App, Entering, Starting, Adding, Changing }
 
-// Where the build signs in, Octave starts on Choose an account: every sign-in this TV holds, the first focused and Add
-// an account last; on the first start instead, with no server kept, on the address step; and straight on Home where
-// Settings chose to go straight to the account, already in use. Choosing an account opens Home for its library and
-// history; Add an account opens sign-in. Once the server ends the account's sign-in, Choose an account comes back with
-// whatever the TV still holds, and Settings' Sign out comes back to none.
+// Where the build signs in, Octave starts on Who's watching?: every profile of every account this TV holds; on the
+// first start instead, with no server kept, on the address step; and straight on Home where Settings chose a profile
+// to open. Choosing a profile opens Home for its library and history; Add an account opens sign-in. Once the server
+// ends an account's sign-in, or no longer has the profile in use, Who's watching? comes back.
 @Composable
 internal fun Octave(opening: Opening) {
-    val signIn = opening.signIn
-    val signIns = opening.signIns
-    if (signIn == null) {
+    if (opening.signIn == null) {
         AppShell(opening.library, signInEnded = null, kept = opening.kept)
         return
     }
-    // The account in use, whose server the screens' empty states name.
-    val inUse = signIns?.active?.collectAsStateWithLifecycle()?.value
-    val server = inUse?.let { shownAddress(it.server) }
-    // The sign-ins held now, so the first screen is chosen from them and not from an empty list.
-    val held = signIns?.signedIn?.let { it.collectAsStateWithLifecycle() }?.value.orEmpty()
-    var stage by rememberSaveable { mutableStateOf(firstStage(opening, held.isEmpty())) }
-    val gate = LocalKeyGate.current
+    if (opening.signIns == null || opening.profiles == null) {
+        SignInThenApp(opening, opening.signIn)
+        return
+    }
+    SignedInOctave(opening, opening.signIn, opening.signIns, opening.profiles)
+}
 
-    // Presses wait for the next screen's opening focus.
+// A sign-in that holds no accounts here: once it succeeds, the library.
+@Composable
+private fun SignInThenApp(opening: Opening, signIn: TvSignIn) {
+    var stage by rememberSaveable { mutableStateOf(firstStage(opening, holdsNone = true)) }
+    val gate = LocalKeyGate.current
+    val none = remember { SignIns() }
+    val noProfiles = remember { TvProfiles(none, ServerProfileCalls) }
+
     fun moveTo(next: Stage) {
         stage = next
         gate.close()
     }
-
-    // The sign-in succeeded, and the account it added is the one in use.
-    fun opened() = moveTo(Stage.App)
-
-    // The screen changes once the server has ended the account; a server that can't be reached leaves it signed in,
-    // and the account menu says so.
-    fun signOut() {
-        opening.account?.end { moveTo(Stage.Choosing) }
-    }
-
-    // Use another server opens the address step once the server has ended the account in use; a server that can't be
-    // reached leaves it signed in, and the question says so rather than taking the viewer to the address step.
-    fun useAnotherServer() {
-        opening.account?.end { moveTo(Stage.Changing) }
-    }
-
-    val choices = opening.account?.let { AccountChoices(it, ::signOut, ::useAnotherServer) }
     when (stage) {
-        Stage.Choosing -> ChooseAccount(
-            accounts = held,
-            onChoose = { account ->
-                signIns?.choose(account)
-                moveTo(Stage.App)
-            },
-            onAdd = { moveTo(Stage.Adding) },
+        Stage.App, Stage.Entering -> AppShell(opening.library, signInEnded = { moveTo(Stage.Choosing) }, kept = opening.kept)
+        Stage.Choosing -> {
+            BackBehindGate(gate) { false }
+            WhosWatching(noProfiles, emptyList(), null, onOpened = {}, onAdd = { moveTo(Stage.Adding) })
+        }
+        Stage.Starting -> SignInScreen(signIn, signedIn = { moveTo(Stage.App) })
+        Stage.Adding, Stage.Changing -> SignInScreen(
+            signIn,
+            signedIn = { moveTo(Stage.App) },
+            again = true,
+            onBack = { moveTo(Stage.Choosing) },
         )
-        Stage.App -> AppShell(opening.library, signInEnded = { moveTo(Stage.Choosing) }, choices, server, opening.kept)
-        Stage.Starting -> SignInScreen(signIn, signedIn = ::opened)
-        Stage.Adding -> SignInScreen(signIn, signedIn = ::opened, again = true, onBack = { moveTo(Stage.Choosing) })
+    }
+}
+
+@Composable
+private fun SignedInOctave(opening: Opening, signIn: TvSignIn, signIns: SignIns, profiles: TvProfiles) {
+    // The sign-ins held now, so the first screen is chosen from them and not from an empty list.
+    val held by signIns.signedIn.collectAsStateWithLifecycle()
+    val accounts = profiles.stillHeld(held)
+    val signOuts = remember(profiles) { SignOuts(signIns, profiles) }
+    val context = LocalContext.current
+    val store = remember(context) { KeptSettings.of(context) }
+    val kept by store.choices.collectAsStateWithLifecycle(opening.kept)
+    val gate = LocalKeyGate.current
+    var stage by rememberSaveable { mutableStateOf(firstStage(opening, accounts.isEmpty())) }
+    // Counts the choices made on Who's watching?: each opens a shell of its own, on Home, with nothing of the last.
+    var opened by rememberSaveable { mutableIntStateOf(0) }
+    val inUse = profiles.inUse?.takeIf { signOuts.underWay || it.account in accounts }
+    val entering = profiles.entering
+    val shown = when {
+        stage != Stage.App -> stage
+        entering != null -> Stage.Entering
+        inUse == null -> Stage.Choosing
+        else -> Stage.App
+    }
+
+    // Presses wait for the next screen's opening focus.
+    HoldPressesAsItChanges(shown, gate)
+    ForgetsWhatSessionForgot(profiles, accounts, signOuts)
+    KeepsWhatGoingStraightFound(store, kept, profiles)
+    LaunchedEffect(inUse?.fingerprint) {
+        inUse?.let { store.rememberLastProfile(it.fingerprint) }
+    }
+    // Again after each choice: one made before the account's name came ended Who's watching?'s own reading of it.
+    LaunchedEffect(inUse?.account, opened) { profiles.learnName() }
+
+    // An account's only profile opens at once; with more, the viewer chooses.
+    suspend fun signedIn() {
+        signIns.active.value?.let { profiles.openWithoutAsking(Entering(it, Wanted.OnlyOne)) }
+        profiles.enter()
+        stage = Stage.App
+    }
+
+    // Leaves the profile in use, whose account stays signed in.
+    fun addAccount() {
+        profiles.leave()
+        stage = Stage.Adding
+    }
+
+    // With no account left, sign-in follows, unless its server had ended it: Who's watching? says that.
+    suspend fun signOut(): StillSignedIn? {
+        signOuts.signOut()?.let { return it }
+        val noneLeft = profiles.stillHeld(signIns.signedIn.value).isEmpty()
+        if (noneLeft && profiles.signedOutOf.isEmpty()) stage = Stage.Adding
+        return null
+    }
+
+    suspend fun useAnotherAddress(): StillSignedIn? {
+        signOuts.signOutOfAll()?.let { return it }
+        stage = Stage.Changing
+        return null
+    }
+
+    val whosWatching: @Composable () -> Unit = {
+        WhosWatching(
+            profiles,
+            accounts,
+            kept.lastProfile,
+            onOpened = {
+                opened++
+                stage = Stage.App
+            },
+            onAdd = ::addAccount,
+        )
+    }
+    when (shown) {
+        Stage.Choosing -> {
+            BackBehindGate(gate) { false }
+            whosWatching()
+        }
+        Stage.Entering -> if (entering != null) {
+            GoingStraight(profiles, entering)
+        }
+        Stage.App -> if (inUse != null) {
+            StaysTheProfileInUse(profiles)
+            key(opened, inUse.fingerprint) {
+                AppShell(
+                    opening.library,
+                    signInEnded = { profiles.signedOut(inUse.account, notice = true) },
+                    opening.account?.let { AccountChoices(it, profiles, ::signOut, ::useAnotherAddress, whosWatching) },
+                    shownAddress(inUse.account.server),
+                    kept,
+                )
+            }
+        }
+        Stage.Starting -> SignInScreen(signIn, ::signedIn)
+        Stage.Adding -> SignInScreen(signIn, ::signedIn, again = true, onBack = { stage = Stage.Choosing })
         Stage.Changing ->
-            SignInScreen(signIn, signedIn = ::opened, again = true, atAddress = true, onBack = { moveTo(Stage.Choosing) })
+            SignInScreen(signIn, ::signedIn, again = true, atAddress = true, onBack = { stage = Stage.Choosing })
     }
 }
 

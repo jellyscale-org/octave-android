@@ -169,7 +169,7 @@ class HomeContinueAnswersTest {
         assertTrue(shows("Back to The Harbour"))
     }
 
-    // Continue watching that says the account is no longer signed in ends it: Choose an account comes back, and
+    // Continue watching that says the account is no longer signed in ends it: Who's watching? comes back, and
     // nothing of the library stays on the screen.
     @Test
     fun continueWatchingThatSaysSignedOutEndsTheSignIn() {
@@ -246,8 +246,8 @@ class HomeContinueAnswersTest {
         repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
         compose.assertFocused("Settings")
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull().let { it != null && it != "Settings" } }
-        val inSettings = compose.focusedNameOrNull()!!
+        compose.waitForLanguages(NOTHING_SET)
+        val inSettings = compose.focusedName()
 
         answers.countDown()
         compose.waitUntil(TIMEOUT) { served }
@@ -279,8 +279,8 @@ class HomeContinueAnswersTest {
         repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
         compose.assertFocused("Settings")
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull().let { it != null && it != "Settings" } }
-        val inSettings = compose.focusedNameOrNull()!!
+        compose.waitForLanguages(NOTHING_SET)
+        val inSettings = compose.focusedName()
 
         answers.countDown()
         compose.waitUntil(TIMEOUT) { jellyscale.continueWatchingAsks.size == 2 && served }
@@ -328,7 +328,7 @@ class HomeContinueAnswersTest {
 
     private fun openHome() {
         compose.openWithRemote(compose.activityRule.scenario)
-        compose.waitForAnAccountRow()
+        compose.waitForWhosWatching()
         compose.press(KEYCODE_DPAD_CENTER)
     }
 

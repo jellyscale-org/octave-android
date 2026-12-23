@@ -1,20 +1,14 @@
 package dev.octave.tv
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.Composable
 import dev.octave.contract.decodeIdentity
-import dev.octave.session.Answered
 import dev.octave.session.ServerReply
 import dev.octave.session.SignIns
 import dev.octave.session.SignedInServer
+import dev.octave.tv.accounts.StillSignedIn
+import dev.octave.tv.accounts.TvProfiles
 import dev.octave.tv.signin.shownAddress
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 private const val IDENTITY_PATH = "/api"
 
@@ -22,16 +16,10 @@ private const val IDENTITY_PATH = "/api"
 internal fun shownPlainly(words: String): String =
     words.filterNot { Character.getType(it) == Character.FORMAT.toInt() || Character.isISOControl(it) }.trim()
 
-// Lives as long as the app, not a screen: a sign-out the server is slow to hear still finishes after its screen goes.
-private val accountWork = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
-// The account this TV is signed in to, for the account menu: the address, signing out, and the sign-out's progress.
+// The account this TV is signed in to, for Settings.
 internal class Account(private val signIns: SignIns) {
     // The address of the server signed in to, as the sign-in screens show it; null while no account is in use.
     val address: String? get() = signIns.active.value?.let { shownAddress(it.server) }
-
-    // The day this sign-in was approved, which its disc takes a hue from; null while no account is in use.
-    val signedInOnMillis: Long? get() = signIns.active.value?.signedInOnMillis
 
     // The sign-in in use, which Settings' Shared screen can open straight to; null while none is.
     val inUse: SignedInServer? get() = signIns.active.value
@@ -50,38 +38,15 @@ internal class Account(private val signIns: SignIns) {
         val release = runCatching { decodeIdentity(reply.body).release }.getOrNull() ?: return null
         return shownPlainly(release).takeIf { it.isNotBlank() }
     }
-
-    // A sign-out the server is answering; the account menu keeps the viewer on its question meanwhile.
-    var ending by mutableStateOf(false)
-        private set
-
-    // The server didn't end the account, which stays signed in here.
-    var endFailed by mutableStateOf(false)
-        private set
-
-    // Ends the account in use, and only it, once the server says so: a TV that can't reach the server keeps the
-    // account. `onEnded` runs when the server has ended it. The account is read here, before the work starts, so an
-    // account chosen meanwhile cannot redirect this sign-out.
-    fun end(onEnded: () -> Unit) {
-        if (ending) return
-        val inUse = signIns.active.value ?: return
-        ending = true
-        endFailed = false
-        accountWork.launch {
-            val ended = inUse.signOutOnceTheServerSaysSo() is Answered.Ok
-            withContext(Dispatchers.Main) {
-                ending = false
-                endFailed = !ended
-                if (ended) onEnded()
-            }
-        }
-    }
-
-    // A refusal the viewer has seen.
-    fun clearEndFailure() {
-        endFailed = false
-    }
 }
 
-// What the account menu can do: show the account, sign out, and open the address step for another server.
-internal class AccountChoices(val account: Account, val signOut: () -> Unit, val useAnotherServer: () -> Unit)
+// What the app does with the account and the profiles this TV holds: Settings signs out, or signs out of every account
+// to use another address, each answering what is still signed in, or null once done; and `whosWatching` draws Who's
+// watching? over the screen.
+internal class AccountChoices(
+    val account: Account,
+    val profiles: TvProfiles,
+    val signOut: suspend () -> StillSignedIn?,
+    val useAnotherAddress: suspend () -> StillSignedIn?,
+    val whosWatching: @Composable () -> Unit,
+)

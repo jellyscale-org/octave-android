@@ -26,8 +26,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.octave.tv.accounts.AccountMenuLayer
-import dev.octave.tv.accounts.AccountMenuState
 import dev.octave.tv.grid.Collection
 import dev.octave.tv.grid.GridScreen
 import dev.octave.tv.grid.GridState
@@ -70,9 +68,9 @@ import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 
 // The app's screens. `signInEnded` is called once the server says the TV's sign-in has ended; null in a build that
-// can't sign in. `account` gives Settings its Account group, where the build signs in, and `server` is the address of
-// the account in use, which the screens' empty states name; null where the library is not a server's. `kept` is what
-// this TV kept of the viewer's choices as Octave opened.
+// can't sign in. `account` gives Settings its Account section and the menu its profile, where the build signs in, and
+// `server` is the address of the account in use, which the screens' empty states name; null where the library is not a
+// server's. `kept` is what this TV kept of the viewer's choices as Octave opened.
 @Composable
 internal fun AppShell(
     library: Library,
@@ -120,6 +118,7 @@ internal fun AppShell(
     val openGate = rememberOpenGate()
     val layers = rememberShellLayers(library, gate, lists)
     RefreshAfterPlaying(layers.playing, lists)
+    account?.let { RecheckAroundPlaying(layers.playing, it.profiles) }
     // The language the player's track names are shown in, and the word a track with no name shows.
     val viewer = LocalConfiguration.current.locales[0]
     val unknownLanguage = stringResource(SharedR.string.info_unknown)
@@ -144,12 +143,11 @@ internal fun AppShell(
     // Left from its sections goes to the menu, on Settings.
     val settings = remember(menu.settingsOpen) {
         if (!menu.settingsOpen) return@remember null
-        val shown = account?.account
         SettingsState(
             store,
             scope,
             latestChoices,
-            shown,
+            account,
             viewer,
             readReported = { ServerPlaying.tvSound(context.applicationContext).reported },
             soundOutputChanges = soundOutputChanges(context),
@@ -164,15 +162,10 @@ internal fun AppShell(
     val navigation = ShellNavigation(
         menu, layers, focus, rail, tabs, search, settings, account, composed, messageButton, gate, scope, openGate,
     )
-    // The account menu beside the side menu's Account row: the account, Use another server and Sign out.
-    val accountMenu = remember(menu.accountMenuOpen) {
-        if (!menu.accountMenuOpen || account == null) return@remember null
-        AccountMenuState(account, holdPresses = gate::close, onClose = navigation::closeAccountMenu)
-    }
     val screen = layers.playing ?: layers.page ?: search.takeIf { menu.searchOpen } ?: tabs.screenOn(menu.tab)
     SideEffect { composed.set(screen) }
 
-    val back = ShellBack(menu, layers, focus, navigation, rail, tabs, search, settings, accountMenu, player)
+    val back = ShellBack(menu, layers, focus, navigation, rail, tabs, search, settings, player)
     BackToRail(gate, rail, stays = back::stays, leavesRail = back::leavesRail) {
         // A ring kept on a card while the page glides is let go, so the menu's is the only one.
         if (menu.tab == Tab.Home) tabs.home?.releaseRing()
@@ -183,9 +176,9 @@ internal fun AppShell(
     val shownGrid = tabs.gridOn(menu.tab)?.takeIf { !menu.searchOpen }
     val shownPage = layers.page
     val ended = signInEnded != null && (playbackSignedOut || hasSignInEnded(lists, shownPage) || search.endedSignIn())
-    if (ended) LaunchedEffect(Unit) { signInEnded?.invoke() }
+    if (ended) LaunchedEffect(Unit) { signInEnded() }
     OpenGateOnReturn(layers.playing ?: shownPage)
-    BackOnTheAccountButton(focus.returnedToAccount, rail, focus::accountRowFocused)
+    BackOnTheProfileRow(focus.returnedToAccount, rail, focus::accountRowFocused)
     val shownFilm = layers.playing
     // The menu's current row: Settings or Search where either is open, else the tab's.
     val currentRow = when {
@@ -226,15 +219,16 @@ internal fun AppShell(
                 Rail(
                     rail,
                     current = currentRow,
-                    accountOpen = menu.accountMenuOpen,
-                    account = account?.account,
+                    accountOpen = menu.whosWatchingOpen,
+                    profile = account?.profiles?.railProfile(),
                     opening = { opening.value },
                     onSelect = navigation::select,
                     onRight = navigation::goRight,
                 )
             }
-            // The whole screen moves aside while the menu is open; the menus opened over it don't.
-            Box(Modifier.fillMaxSize().pushedBy { opening.value }) {
+            // The whole screen moves aside while the menu is open. Who's watching? covers it, unread.
+            val under = if (menu.whosWatchingOpen) Modifier.clearAndSetSemantics {} else Modifier
+            Box(Modifier.fillMaxSize().then(under).pushedBy { opening.value }) {
                 // A title's page, unless Settings is open over it, which it gives way to.
                 if (shownPage != null && settings == null) {
                     val pageRail = PageRail(hasFocus = { rail.hasFocus }, enter = rail::focusCurrent, draw = shownRail)
@@ -253,9 +247,9 @@ internal fun AppShell(
                     val listsLoading = lists.home == Loaded.Loading || lists.continuing == Loaded.Loading
                     val homeLoading = menu.tab == Tab.Home && (choosingLead || home == null && listsLoading)
                     val covered = if (settings != null) Modifier.clearAndSetSemantics {} else Modifier
-                    // While Settings or the account menu is open or closing, focus falling from it as it changes or
-                    // closes never lands on the screen, which would take that for where the viewer left it; the account
-                    // button takes it.
+                    // While Settings or Who's watching? is open or closing, focus falling from it as it changes or
+                    // closes never lands on the screen, which would take that for where the viewer left it; the profile's
+                    // row takes it.
                     val keptFromAway = Modifier.focusProperties {
                         onEnter = { if (focus.away()) cancelFocusChange() }
                     }
@@ -272,7 +266,7 @@ internal fun AppShell(
                                     )
                                 }
                                 // Home, and its placeholders while it chooses its lead, never take focus from Settings or
-                                // the account menu, open or closing, nor from the rail where it was rebuilt under it.
+                                // Who's watching?, open or closing, nor from the rail where it was rebuilt under it.
                                 shownHome != null || homeLoading -> homeFocus.Shown {
                                     val mayTake = { !focus.away() && homeFocus.mayTake() }
                                     if (shownHome != null) {
@@ -309,15 +303,13 @@ internal fun AppShell(
                                 }
                             }
                         }
-                        settings?.let { SettingsPage(it, latestChoices, account?.account) }
+                        settings?.let { SettingsPage(it, latestChoices, account) }
                         shownRail()
                     }
                     if (shownGrid != null && shownPage == null && settings == null) key(shownGrid) { SortMenu(shownGrid) }
                 }
             }
-            val shownMenu = accountMenu
-            val shownAccount = account
-            if (shownMenu != null && shownAccount != null) AccountMenuLayer(shownMenu, shownAccount)
+            if (menu.whosWatchingOpen) account?.whosWatching?.invoke()
         }
     }
 }

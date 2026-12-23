@@ -8,6 +8,7 @@ import dev.octave.session.ParsedAddress
 import dev.octave.session.ServerAddress
 import dev.octave.session.SignIns
 import dev.octave.session.SignInState
+import dev.octave.tv.accounts.ServedProfiles
 import dev.octave.tv.library.CatalogLibrary
 import dev.octave.tv.library.ContractExamples
 import dev.octave.tv.library.Plays
@@ -38,7 +39,6 @@ import org.json.JSONObject
 internal const val PLAYBACKS = "/api/v1/playbacks"
 internal const val CONTINUE_WATCHING = "/api/v1/continue-watching"
 internal const val LANGUAGES = "/api/v1/preferences/languages"
-internal const val PROFILES = "/api/v1/profiles"
 internal const val NO_LANGUAGES_SET = """{"audioMode":"original","subtitleMode":"off"}"""
 internal const val NOTHING_TO_CONTINUE = """{"entries":[],"next":null}"""
 
@@ -68,6 +68,7 @@ internal class PlayedSound(val delivery: String, val audio: String, val sound: S
 
 internal class PlaybackJellyscale : Dispatcher() {
     val requests = CopyOnWriteArrayList<Sent>()
+    val profiles = ServedProfiles()
 
     // Each answer as the test sets it; null answers as a working server does.
     // Play's answer as the test sets it; a null answer, as a working server does.
@@ -77,15 +78,13 @@ internal class PlaybackJellyscale : Dispatcher() {
     @Volatile var deviceListAnswer: ((Sent) -> MockResponse)? = null
     @Volatile var deviceSignOutAnswer: ((Sent) -> MockResponse)? = null
 
-    // The languages each sign-in's profile keeps, by its Authorization, as JSON; a profile that set none has the
-    // film's own audio and no subtitles.
+    // The languages each profile keeps, by its id, as JSON; a profile that set none has the film's own audio and no
+    // subtitles.
     val languages = ConcurrentHashMap<String, String>()
 
-    // Whole answers in place of the kept languages', and of the contract example's profiles, "Ada" the current one.
-    // A null answer leaves it to the rest.
+    // Whole answers in place of the kept languages'. A null answer leaves it to the rest.
     @Volatile var languagesAnswer: ((Sent) -> MockResponse?)? = null
     @Volatile var keepLanguagesAnswer: ((Sent) -> MockResponse?)? = null
-    @Volatile var profilesAnswer: ((Sent) -> MockResponse?)? = null
 
     // While set, Play waits for it before answering.
     @Volatile var playWaitsFor: CountDownLatch? = null
@@ -187,7 +186,8 @@ internal class PlaybackJellyscale : Dispatcher() {
         titleAnswer?.takeIf { isTitle }?.invoke(path)?.let { return it }
         identityAnswer?.takeIf { asked.method == "GET" && path == "/api" }?.let { return it() }
         if (path == LANGUAGES) return keptLanguages(asked)
-        profilesAnswer?.takeIf { path == PROFILES }?.invoke(asked)?.let { return it }
+        profiles.answerTo(asked)?.let { return it }
+        if (path.endsWith("/reports")) profiles.reported(asked)
         return when {
             asked.method == "GET" && path == "/api" && (takesAudioPick || takesSubtitlePick || takesPicturePick || servesIdentity) ->
                 answer(200, identity())
@@ -213,12 +213,12 @@ internal class PlaybackJellyscale : Dispatcher() {
     }
 
     private fun keptLanguages(asked: Sent): MockResponse {
-        val signIn = asked.authorization.orEmpty()
+        val profile = profiles.actingAs(asked)
         if (asked.method == "GET") {
-            return languagesAnswer?.invoke(asked) ?: answer(200, languages[signIn] ?: NO_LANGUAGES_SET)
+            return languagesAnswer?.invoke(asked) ?: answer(200, languages[profile] ?: NO_LANGUAGES_SET)
         }
         keepLanguagesAnswer?.invoke(asked)?.let { return it }
-        languages[signIn] = asked.body
+        languages[profile] = asked.body
         return answer(200, asked.body)
     }
 
@@ -254,6 +254,7 @@ internal class PlaybackJellyscale : Dispatcher() {
 
     private fun playback(asked: Sent): String {
         val number = playbacks.incrementAndGet()
+        profiles.started(playbackId(number), asked)
         val startMs = asked.json.optLong("startMs", SERVER_PLACE_MS)
         val titleId = asked.json.getString("titleId")
         val played = sound?.invoke(asked) ?: PlayedSound(delivery, "[]")
@@ -359,6 +360,8 @@ internal class ServerPlaybackApp : Application(), SignInOwner, LibraryOwner {
     override val signIns = SignIns()
 
     override val signIn = ScriptedSignIn()
+
+    override val account = Account(signIns)
 
     override val library = CatalogLibrary(Catalog(SignedInCall(signIns)), Plays.FromServer(signIns))
 

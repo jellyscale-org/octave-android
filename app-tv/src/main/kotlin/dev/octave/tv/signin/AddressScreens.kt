@@ -226,7 +226,7 @@ internal fun CantReachStep(model: SignInModel, step: Step.CantReach, opening: Fo
 }
 
 @Composable
-private fun retryWords(secondsLeft: Int): String {
+internal fun retryWords(secondsLeft: Int): String {
     if (secondsLeft <= 0) return sharedWords(SharedR.string.state_trying_again)
     val wait = sharedWords(SharedR.string.format_wait_seconds, "count" to secondsLeft)
     return sharedWords(SharedR.string.sign_in_retry_in, "wait" to wait)

@@ -16,7 +16,8 @@ private const val PLAYBACK = 1
 private const val SOUND = 2
 private const val SHARED_SCREEN = 3
 private const val SIGNED_IN_DEVICES = 4
-private const val ABOUT = 5
+private const val ACCOUNT = 5
+private const val ABOUT = 6
 
 // The sections that ask the server.
 private val ASKED = listOf(LANGUAGES, SIGNED_IN_DEVICES)
@@ -30,11 +31,15 @@ private val SOUND_FORMATS = listOf(
     "DTS",
     "DTS-HD MA",
 )
-private const val ASK = "Ask each time"
-private const val STRAIGHT = "Go straight to this account"
-private const val STRAIGHT_HERE = "Straight to this account"
+private const val ASK = "Ask who’s watching"
 private const val SIGNED_IN_DEVICES_NAME = "Signed-in devices"
 private const val TRY_AGAIN = "Try again"
+
+// The sample account's name; its address follows it.
+private const val ACCOUNT_NAME = "Maya Linden"
+private const val USE_ANOTHER_ADDRESS = "Use another address"
+private const val SIGN_OUT = "Sign out"
+private const val CANCEL = "Cancel"
 private val ABOUT_ROWS = listOf("Licenses", "Credits")
 private const val CREDITS = "This product uses the TMDB API"
 private val LICENCES = listOf(
@@ -58,13 +63,17 @@ private val MATCHES_FRAME_RATE = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
 private const val ROW_HEIGHT = 48
 private const val SECTION_HEIGHT = 46
 private const val TRY_AGAIN_HEIGHT = 36
+private const val QUESTION_BUTTON_HEIGHT = 36
 
 private enum class SettingsPane { Choices, Licences, Text, Credits }
 
 // What a press in Settings did: nothing outside it, or took focus to the menu, Settings staying open.
 internal enum class SettingsPress { Stays, ToRail }
 
-internal class SettingsOracle {
+internal class SettingsOracle(profile: String) {
+    private val goStraight = "Go straight to $profile"
+    private val straightHere = "Straight to $profile"
+
     // The sample server this TV is signed in to is absent, so Languages and Signed-in devices fail at once and put
     // focus on Try again, as Settings opens on Languages and whenever either is reached.
     private var section = LANGUAGES
@@ -73,10 +82,14 @@ internal class SettingsOracle {
     private var row = 0
     private var licence = 0
 
+    // The question over the Account section's rows, while one is open.
+    private var question: AccountQuestionOracle? = null
+
     // A licence's row and a text are taller than a touch target, and reported as drawn.
     val expected: Expected
         get() {
             if (!inChoices) return sectionExpected()
+            question?.let { return it.expected }
             return when (pane) {
                 SettingsPane.Choices -> choiceExpected()
                 SettingsPane.Licences -> Expected.Block(LICENCES[licence])
@@ -86,14 +99,14 @@ internal class SettingsOracle {
             }
         }
 
-    // Select on Go straight to this account would open the next run straight to the account, past the Choose an
-    // account the gate opens on: only the scripted walk chooses it, and Ask each time again after.
+    // Select on Go straight to the profile would open the next run straight to it, past the Who's watching? the gate
+    // opens on: only the scripted walk chooses it, and Ask who's watching again after.
     // A format's row on a TV that doesn't report it opens the TV's own settings, leaving Octave: only Automatic and
     // Choose them myself are selected.
     val maySelect: Boolean
         get() {
             if (!inChoices || pane != SettingsPane.Choices) return true
-            return choices()[row] != STRAIGHT && choices()[row] !in SOUND_FORMATS
+            return choices()[row] != goStraight && choices()[row] !in SOUND_FORMATS
         }
 
     // The section's name, then its value. About's value, Octave's version, changes from build to build.
@@ -103,18 +116,21 @@ internal class SettingsOracle {
         SOUND -> Expected.Control("Sound, ${soundValue()}", height = SECTION_HEIGHT)
         SHARED_SCREEN -> Expected.Control("Shared screen, ${sharedScreenValue()}", height = SECTION_HEIGHT)
         SIGNED_IN_DEVICES -> Expected.Control("$SIGNED_IN_DEVICES_NAME, Couldn’t load", height = SECTION_HEIGHT)
+        // On three lines, so taller than the others, and as tall as its words.
+        ACCOUNT -> Expected.Block("Account, $ACCOUNT_NAME, ")
         else -> Expected.Control("About, Octave ", height = SECTION_HEIGHT, named = Naming.Start)
     }
 
     private fun soundValue(): String = if (soundChosen) "Chosen by you" else AUTOMATIC
 
-    private fun sharedScreenValue(): String = if (straight) STRAIGHT_HERE else ASK
+    private fun sharedScreenValue(): String = if (straight) straightHere else ASK
 
     private fun choices(): List<String> = when (section) {
         PLAYBACK -> STEPS.map { "$it seconds" } + listOfNotNull("Match frame rate".takeIf { MATCHES_FRAME_RATE })
         SOUND -> listOf(AUTOMATIC, CHOOSE_SOUND) + SOUND_FORMATS.takeIf { soundChosen }.orEmpty()
-        SHARED_SCREEN -> listOf(ASK, STRAIGHT)
+        SHARED_SCREEN -> listOf(ASK, goStraight)
         in ASKED -> listOf(TRY_AGAIN)
+        ACCOUNT -> listOf(USE_ANOTHER_ADDRESS, SIGN_OUT)
         else -> ABOUT_ROWS
     }
 
@@ -129,6 +145,11 @@ internal class SettingsOracle {
     }
 
     fun press(key: Int): SettingsPress {
+        val asked = question
+        if (asked != null) {
+            if (asked.press(key)) question = null
+            return SettingsPress.Stays
+        }
         when (key) {
             KEYCODE_BACK -> return back()
             KEYCODE_DPAD_LEFT -> return left()
@@ -192,7 +213,8 @@ internal class SettingsOracle {
             CHOOSE_SOUND -> soundChosen = true
             in SOUND_FORMATS -> Unit
             ASK -> straight = false
-            STRAIGHT -> straight = true
+            goStraight -> straight = true
+            USE_ANOTHER_ADDRESS, SIGN_OUT -> question = AccountQuestionOracle(name)
             TRY_AGAIN -> Unit
             "Licenses" -> {
                 licence = 0
@@ -236,13 +258,37 @@ internal class SettingsOracle {
     }
 }
 
+// The question Use another address or Sign out asks, in place of the two: Cancel over the action, then, as the sample's
+// absent server never ends a sign-in, Try again over Cancel.
+private class AccountQuestionOracle(action: String) {
+    private var buttons = listOf(CANCEL, action)
+    private var focused = CANCEL
+
+    val expected: Expected get() = Expected.Control(focused, height = QUESTION_BUTTON_HEIGHT, lift = LIFT_BUTTON)
+
+    // Answers whether the question closed. Focus never wraps between the buttons.
+    fun press(key: Int): Boolean {
+        when (key) {
+            KEYCODE_BACK -> return true
+            KEYCODE_DPAD_UP -> focused = buttons.first()
+            KEYCODE_DPAD_DOWN -> focused = buttons.last()
+            KEYCODE_DPAD_CENTER -> {
+                if (focused == CANCEL) return true
+                buttons = listOf(TRY_AGAIN, CANCEL)
+                focused = TRY_AGAIN
+            }
+        }
+        return false
+    }
+}
+
 // From Languages, which failed as Settings opened: Try again retried and Back out, Up going nowhere, into Languages
 // again from Playback and Left out; the sections down and back, Signed-in devices failing and Try again retried and
-// Back out; Right into the skip step, 5, 30 and 10 seconds chosen, the ends going nowhere and Left out;
-// Sound, Choose them myself chosen, every format reached and Automatic again; Shared screen, Go straight to this
-// account chosen and Ask each time again; About, Credits' text and Back, every
-// licence, the last one's text scrolled, FFmpeg's text, Left out of it; Left from the sections to the menu and Right
-// back; then Back a step at a time until focus is on the menu's Settings row, Settings still open.
+// Back out; Right into the skip step, 5, 30 and 10 seconds chosen, the ends going nowhere and Left out; Sound, Choose
+// them myself chosen, every format reached and Automatic again; Shared screen, Go straight to the profile chosen and
+// Ask who's watching again; Account's two questions; About, Credits' text and Back, every licence, the last one's text
+// scrolled, FFmpeg's text, Left out of it; Left from the sections to the menu and Right back; then Back a step at a
+// time until focus is on the menu's Settings row, Settings still open.
 internal fun settingsWalk(): List<Step> = buildList {
     addAll(
         taps(
@@ -265,6 +311,8 @@ internal fun settingsWalk(): List<Step> = buildList {
             KEYCODE_BACK,
             KEYCODE_DPAD_DOWN,
             KEYCODE_DPAD_DOWN,
+            KEYCODE_DPAD_DOWN,
+            KEYCODE_DPAD_UP,
             KEYCODE_DPAD_UP,
             KEYCODE_DPAD_LEFT,
             KEYCODE_DPAD_UP,
@@ -290,6 +338,8 @@ internal fun settingsWalk(): List<Step> = buildList {
     addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER))
     add(Step.Burst(listOf(KEYCODE_DPAD_UP, KEYCODE_DPAD_CENTER)))
     addAll(taps(KEYCODE_BACK, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_DOWN))
+    addAll(accountWalk())
+    add(Step.Tap(KEYCODE_DPAD_DOWN))
     addAll(taps(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER))
     add(Step.Burst(listOf(KEYCODE_DPAD_DOWN, KEYCODE_BACK)))
     addAll(taps(KEYCODE_DPAD_UP, KEYCODE_DPAD_CENTER))
@@ -299,4 +349,13 @@ internal fun settingsWalk(): List<Step> = buildList {
     addAll(List(10) { Step.Tap(KEYCODE_DPAD_UP) })
     addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_LEFT))
     addAll(taps(KEYCODE_DPAD_LEFT, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_RIGHT, KEYCODE_BACK, KEYCODE_BACK))
+}
+
+// From the Account section: into its rows, Use another address' question refused and left with Back, Sign out's refused
+// and left with Cancel, each back on its row; then Left to the section.
+private fun accountWalk(): List<Step> = buildList {
+    addAll(taps(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_UP, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_UP, KEYCODE_DPAD_DOWN))
+    addAll(taps(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_UP, KEYCODE_BACK))
+    addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN))
+    addAll(taps(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_LEFT))
 }

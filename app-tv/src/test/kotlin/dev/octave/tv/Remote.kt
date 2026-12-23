@@ -4,8 +4,10 @@ import android.os.SystemClock
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.octave.tv.pictures.Pictures
 import kotlin.coroutines.EmptyCoroutineContext
@@ -24,6 +26,29 @@ internal fun AndroidComposeTestRule<*, MainActivity>.openWithRemote(scenario: Ac
     // Octave reads what the TV keeps off the main thread before its first screen. Rebuilt before that has come, the
     // activity would open again, unwaited for; once it has, the rebuilt one opens at once on the opening kept.
     waitUntil(OPENING_MILLIS) { opened(scenario) }
+    scenario.recreate()
+    waitForIdle()
+}
+
+// Octave as Android brings it back once its process has ended: of the last one, only what the activity saved is left.
+internal fun AndroidComposeTestRule<*, MainActivity>.openAfterItsProcessEnded(scenario: ActivityScenario<MainActivity>) {
+    waitUntil(OPENING_MILLIS) { opened(scenario) }
+    scenario.onActivity { activity -> ViewModelProvider(activity)[KeptOpening::class.java].opening = null }
+    openAgain(scenario)
+    waitUntil(OPENING_MILLIS) { opened(scenario) }
+    waitForIdle()
+}
+
+// Octave left for another app, then brought back to the front.
+internal fun AndroidComposeTestRule<ActivityScenarioRule<MainActivity>, MainActivity>.leaveAndReturn() {
+    activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+    activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+    waitForIdle()
+}
+
+private fun AndroidComposeTestRule<*, MainActivity>.openAgain(scenario: ActivityScenario<MainActivity>) {
+    drawPicturesInStep()
+    InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
     scenario.recreate()
     waitForIdle()
 }

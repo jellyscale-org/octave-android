@@ -197,7 +197,7 @@ internal class DevicesState(
     }
 
     // Ends the local sign-in the way the rest of the app does once the server says it ended: forget this sign-in,
-    // and only it, then let the app return to Choose an account.
+    // and only it, then let the app return to Who's watching?.
     private suspend fun endAtServer(signedIn: SignedInServer) {
         withContext(Dispatchers.IO) { signedIn.signOut() }
     }

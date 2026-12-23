@@ -1,5 +1,6 @@
 package dev.octave.tv
 
+import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
@@ -8,6 +9,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,7 +29,7 @@ private const val TWO_TO_CONTINUE = """{"entries":[{"film":{"id":"5eb97db7-0e14-
     """"showName":"The Harbour"},"lengthMs":null,"positionMs":0,"show":{"id":"0d8c3a52-7b1e-4a4c-9c2f-6f1b2a9d4e11",""" +
     """"name":"The Harbour","poster":null,"widePicture":null,"year":2012}}],"next":null}"""
 
-// Continue watching that comes while the account menu is open leaves focus in the menu.
+// Continue watching that comes while Who's watching? lies over Home leaves focus there, and Home has it underneath.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P, application = SignOutApp::class)
@@ -41,29 +43,34 @@ class HomeContinueMenuTest {
     fun stop() = app.server.close()
 
     @Test
-    fun anAnswerLeavesFocusInTheAccountMenu() {
+    fun anAnswerLeavesFocusOnWhosWatching() {
         app.jellyscale.continueWatching = { answer(503, MENU_UNAVAILABLE) }
         compose.openAsTheAccount()
         compose.waitForFocus("Play")
         compose.press(KEYCODE_DPAD_DOWN)
         compose.waitForFocus("Try again")
         val answers = CountDownLatch(1)
+        val sent = CountDownLatch(1)
         app.jellyscale.continueWatching = {
             answers.await(TIMEOUT, TimeUnit.MILLISECONDS)
-            answer(200, TWO_TO_CONTINUE)
+            answer(200, TWO_TO_CONTINUE).also { sent.countDown() }
         }
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitUntil(TIMEOUT) { app.jellyscale.continueWatchingAsks.size == 2 }
 
         compose.press(KEYCODE_DPAD_LEFT)
         repeat(2) { compose.press(KEYCODE_DPAD_UP) }
-        assertEquals("Account", compose.focusedName())
+        assertEquals("Maya", compose.focusedName())
         compose.press(KEYCODE_DPAD_CENTER)
-        assertEquals("Use another server", compose.focusedName())
+        compose.waitForWhosWatching()
         answers.countDown()
+        assertTrue(sent.await(TIMEOUT, TimeUnit.MILLISECONDS))
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForWhosWatching()
+
+        compose.press(KEYCODE_BACK)
         compose.waitUntil(TIMEOUT) { compose.hasWords("Continue watching") }
         compose.waitForIdle()
-
-        assertEquals("Use another server", compose.focusedName())
+        assertEquals("Maya", compose.focusedName())
     }
 }
