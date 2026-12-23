@@ -68,7 +68,7 @@ internal class Account(private val signIns: SignIns) {
         ending = true
         endFailed = false
         accountWork.launch {
-            val ended = inUse.signOutOnceTheServerSaysSo() == Answered.Ok(Unit)
+            val ended = inUse.signOutOnceTheServerSaysSo() is Answered.Ok
             withContext(Dispatchers.Main) {
                 ending = false
                 endFailed = !ended

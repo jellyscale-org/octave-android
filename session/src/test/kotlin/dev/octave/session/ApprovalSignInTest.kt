@@ -114,7 +114,7 @@ class ApprovalSignInTest {
         fake.finishes.forEach { finish -> assertEquals(asked.getString("challenge"), FakeJellyscale.sha256(finish.getString("verifier"))) }
 
         val signedIn = signIns.signedIn.value.single()
-        assertEquals(dev.octave.contract.Me(isOperator = false), (signedIn.me() as Answered.Ok).value)
+        assertEquals(dev.octave.contract.Me(accountName = "Ada", isOperator = false), (signedIn.me() as Answered.Ok).value)
         (states + signedIn + signIns.signedIn.value).forEach { shown -> assertFalse(ContractExamples.credential in shown.toString()) }
     }
 

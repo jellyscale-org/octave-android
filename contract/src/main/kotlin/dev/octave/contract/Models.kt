@@ -237,6 +237,7 @@ data class LanguagePreferences(
 
 @Serializable
 data class Me(
+    val accountName: String? = null,
     val isOperator: Boolean,
 )
 

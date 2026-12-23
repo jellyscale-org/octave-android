@@ -106,7 +106,7 @@ class DeviceCallsTest {
         val asked = server.requestCount
         assertTrue(asked >= 1)
 
-        assertEquals(Answered.Failed, signedIn.listDevices())
+        assertEquals(Answered.NoAnswer, signedIn.listDevices())
         assertEquals(asked, server.requestCount)
     }
 
