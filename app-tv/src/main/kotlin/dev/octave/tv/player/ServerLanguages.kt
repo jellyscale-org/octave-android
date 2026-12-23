@@ -44,8 +44,9 @@ internal class ServerLanguages(private val signedIn: SignedInServer, private val
     private fun <T> soon(ask: suspend () -> T?): T? = runBlocking { withTimeoutOrNull(WAIT_MS) { ask() } }
 }
 
-// The profile's languages the film playing has nothing in: no audio track, no subtitle track this TV can show.
-internal data class UnmetLanguages(val audio: String? = null, val subtitles: String? = null)
+// The profile's languages the film or episode playing, `kind`, has nothing in: no audio track, no subtitle track this TV
+// can show.
+internal data class UnmetLanguages(val audio: String? = null, val subtitles: String? = null, val kind: String = KIND_FILM)
 
 // `audio` and `subtitles`: the languages asked for. Only a language the film doesn't have at all is unmet: where it has
 // a track the server didn't choose, the list shows it, and a line that said there was none would be wrong.

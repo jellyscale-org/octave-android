@@ -507,7 +507,8 @@ internal class ServerFeed(
     private fun showUnmetLanguages() {
         val started = playing ?: return
         val tracks = titleTracks ?: return
-        controls.unmetLanguages = unmetLanguages(started, tracks, askedAudioLanguage, askedSubtitleLanguage)
+        controls.unmetLanguages =
+            unmetLanguages(started, tracks, askedAudioLanguage, askedSubtitleLanguage).copy(kind = request.kind)
     }
 
     private fun showPlaybackInfo() {

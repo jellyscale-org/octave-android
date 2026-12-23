@@ -127,7 +127,7 @@ private fun sectionValue(state: SettingsState, section: Section, choices: KeptCh
 
 @Composable
 private fun signedInDevicesWords(state: SettingsState): String = when {
-    state.devicesFailed -> stringResource(SharedR.string.info_unknown)
+    state.devicesFailed -> stringResource(R.string.settings_not_loaded)
     !state.devicesLoaded || (state.devicesLoading && state.deviceRows.isEmpty()) -> stringResource(SharedR.string.state_loading)
     else -> sharedWords(R.string.settings_devices_count, "count" to state.deviceRows.size)
 }

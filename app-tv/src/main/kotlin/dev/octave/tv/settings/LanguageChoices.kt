@@ -65,11 +65,16 @@ internal fun interfaceLanguage(viewer: Locale): String =
 // A language in the viewer's own; its code where the device has no name for it.
 internal fun languageWords(tag: String, viewer: Locale): String = languageNamed(tag, tag, viewer) ?: tag
 
-// The viewer's own language, then every language the device can name, A to Z in the viewer's own alphabet. The one
+// The languages with a two-letter ISO 639-1 code, from each one's three-letter name to its code. A TV can name hundreds
+// more, too many to walk through with a remote.
+internal fun menuLanguages(codes: Map<String, String>): List<String> =
+    codes.filter { (language, code) -> code.length == 2 && language !in NOT_ONE_LANGUAGE }.keys.toList()
+
+// The viewer's own language, then the menu's others, A to Z in the viewer's own alphabet. The one
 // `kept` is among them even where the device wouldn't list it, as one kept with its region.
 private fun languagesFor(viewer: Locale, kept: String?): List<String> {
     val own = interfaceLanguage(viewer)
-    val listed = LANGUAGES_BY_ISO_3.keys.filter { it !in NOT_ONE_LANGUAGE && languageNamed(it, null, viewer) != null }
+    val listed = menuLanguages(LANGUAGES_BY_ISO_3).filter { languageNamed(it, null, viewer) != null }
     val others = (listed + listOfNotNull(kept)).distinct() - own
     val names = others.associateWith { languageWords(it, viewer) }
     return listOf(own) + others.sortedWith(compareBy(Collator.getInstance(viewer)) { names.getValue(it) })

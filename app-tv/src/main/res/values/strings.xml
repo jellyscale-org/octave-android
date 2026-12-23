@@ -12,10 +12,12 @@
     <string name="settings_subtitles_always">Always</string>
     <string name="settings_name_and_value">{name}: {value}</string>
     <string name="settings_languages_note">{name}’s own, on every device where {name} is chosen.</string>
+    <!-- A section's value, where what it holds could not be loaded. -->
+    <string name="settings_not_loaded">Couldn’t load</string>
     <string name="settings_languages_load_failed">Couldn’t load your languages.</string>
     <string name="settings_languages_save_failed">Couldn’t save this. Try again.</string>
     <!-- Subtitles and audio, under a heading: a language of the profile's that the film has nothing in. -->
-    <string name="tracks_no_audio_in">No {language} audio for this film.</string>
+    <string name="tracks_no_audio_in">No {language} audio for this {kind, select, episode {episode} other {film}}.</string>
     <string name="tracks_no_subtitles_in">No {language} subtitles this TV can show.</string>
     <!-- Settings, Signed-in devices: the section, its count, rows, note, errors and confirmation. -->
     <string name="settings_signed_in_devices">Signed-in devices</string>
