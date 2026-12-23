@@ -98,11 +98,11 @@ internal class SettingsOracle {
 
     // The section's name, then its value. About's value, Octave's version, changes from build to build.
     private fun sectionExpected(): Expected = when (section) {
-        LANGUAGES -> Expected.Control("Languages, Unknown", height = SECTION_HEIGHT)
+        LANGUAGES -> Expected.Control("Languages, Couldn’t load", height = SECTION_HEIGHT)
         PLAYBACK -> Expected.Control("Playback, Skip by $step seconds", height = SECTION_HEIGHT)
         SOUND -> Expected.Control("Sound, ${soundValue()}", height = SECTION_HEIGHT)
         SHARED_SCREEN -> Expected.Control("Shared screen, ${sharedScreenValue()}", height = SECTION_HEIGHT)
-        SIGNED_IN_DEVICES -> Expected.Control("$SIGNED_IN_DEVICES_NAME, Unknown", height = SECTION_HEIGHT)
+        SIGNED_IN_DEVICES -> Expected.Control("$SIGNED_IN_DEVICES_NAME, Couldn’t load", height = SECTION_HEIGHT)
         else -> Expected.Control("About, Octave ", height = SECTION_HEIGHT, named = Naming.Start)
     }
 

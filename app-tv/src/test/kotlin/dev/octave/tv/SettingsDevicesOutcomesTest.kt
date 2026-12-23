@@ -312,6 +312,7 @@ class SettingsDevicesOutcomesTest {
 
         compose.waitForFocus("Try again")
         compose.onNode(hasText(LOAD_FAILED)).assertIsDisplayed()
+        compose.onNode(hasContentDescription("Signed-in devices, Couldn’t load")).assertIsDisplayed()
         compose.onAllNodes(hasContentDescription("Sign out", substring = true)).assertCountEquals(0)
         compose.saveDeviceShot("tv-Settings-Devices-LoadError.png")
 

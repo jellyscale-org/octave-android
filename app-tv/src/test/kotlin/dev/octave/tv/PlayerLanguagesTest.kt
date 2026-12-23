@@ -240,6 +240,23 @@ class PlayerLanguagesTest {
         assertTrue(shows(NO_JAPANESE_SUBTITLES))
     }
 
+    @Test
+    fun anEpisodeIsNotCalledAFilm() {
+        keep(audio = "deu")
+        jellyscale.title = null
+        compose.openShows()
+        compose.waitForCard("The Harbour")
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitForPagePlay()
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { players.isNotEmpty() && player.media != null }
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { shows("No German audio") }
+
+        compose.onNode(announced("No German audio for this episode.")).assertExists()
+    }
+
     // Languages the film has tracks in say nothing, even where the server chose others.
     @Test
     fun aLanguageTheFilmHasSaysNothing() {

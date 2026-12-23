@@ -81,9 +81,9 @@ class SettingsLanguagesAnswersTest {
 
         // Back out, the first section's end goes nowhere; into the section again, Try again has focus again.
         compose.press(KEYCODE_BACK)
-        assertEquals("Languages, Unknown", compose.focusedName())
+        assertEquals("Languages, Couldn’t load", compose.focusedName())
         compose.press(KEYCODE_DPAD_UP)
-        assertEquals("Languages, Unknown", compose.focusedName())
+        assertEquals("Languages, Couldn’t load", compose.focusedName())
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_UP)
         assertEquals("Try again", compose.focusedName())

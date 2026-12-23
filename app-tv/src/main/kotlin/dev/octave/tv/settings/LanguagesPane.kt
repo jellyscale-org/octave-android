@@ -114,7 +114,7 @@ private fun optionWords(state: SettingsState, languages: LanguagePreferences, ro
 @Composable
 internal fun languagesWords(state: SettingsState): String? {
     val profile = state.shownLanguages
-    if (profile?.failed == true) return stringResource(SharedR.string.info_unknown)
+    if (profile?.failed == true) return stringResource(R.string.settings_not_loaded)
     val languages = profile?.shown ?: return null
     val audio = languages.audioLanguage
     val subtitles = languages.subtitleLanguage(interfaceLanguage(state.viewer))

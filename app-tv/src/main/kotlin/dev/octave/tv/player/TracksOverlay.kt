@@ -170,7 +170,9 @@ private fun ColumnHeading(heading: String, modifier: Modifier = Modifier) {
 private fun UnmetLanguage(unmet: UnmetLanguages, column: TrackColumn) {
     val viewer = LocalConfiguration.current.locales[0]
     val words = when (column) {
-        TrackColumn.Audio -> unmet.audio?.let { sharedWords(R.string.tracks_no_audio_in, "language" to languageWords(it, viewer)) }
+        TrackColumn.Audio -> unmet.audio?.let {
+            sharedWords(R.string.tracks_no_audio_in, "language" to languageWords(it, viewer), "kind" to unmet.kind)
+        }
         TrackColumn.Subtitles ->
             unmet.subtitles?.let { sharedWords(R.string.tracks_no_subtitles_in, "language" to languageWords(it, viewer)) }
     } ?: return
