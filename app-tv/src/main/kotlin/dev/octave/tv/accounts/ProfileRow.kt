@@ -78,8 +78,9 @@ private const val PLACEHOLDER_NAME = 120
 
 private const val FAILED_GAP = 32
 
-// One account's profiles, centered; more than fit start at the safe area's edge, and scroll to keep the focused one in
-// view. Left and Right stay in the row. `account` is the account's label, read with each name; null for the only one.
+// One account's profiles, centered; more than fit start at the safe area's edge, run off the screen's, and scroll to keep
+// the focused one in view. Left and Right stay in the row. `account` is the account's label, read with each name; null
+// for the only one.
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ProfileRow(
@@ -89,13 +90,16 @@ internal fun ProfileRow(
     focus: WhosWatchingFocus,
     onChoose: (AccountProfile) -> Unit,
 ) {
-    Box(
-        Modifier.fillMaxWidth().padding(horizontal = (Tokens.sysSpaceInsetX - (size.pitch - size.disc) / 2).tvDp),
-        contentAlignment = Alignment.Center,
-    ) {
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         // Room past the focused disc keeps a little of the next one in view.
         CompositionLocalProvider(LocalBringIntoViewSpec provides rememberNextInView((size.pitch / 2).tvDp)) {
-            Row(Modifier.horizontalScroll(rememberScrollState()).staysSideways().focusGroup()) {
+            Row(
+                Modifier
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = (Tokens.sysSpaceInsetX - (size.pitch - size.disc) / 2).tvDp)
+                    .staysSideways()
+                    .focusGroup(),
+            ) {
                 discs.forEach { tile ->
                     ProfileChoice(tile, size, account, focus, onClick = { onChoose(tile.profile) })
                 }

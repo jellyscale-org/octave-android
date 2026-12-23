@@ -35,6 +35,8 @@ internal class WhosWatchingFocus {
         if (here == ADD_KEY || rows.values.any { here in it }) return null
         val account = drawn.entries.firstOrNull { here in it.value } ?: return anywhere(rows)
         val now = rows[account.key].orEmpty()
+        // Try again, whose key is its account's, gives way to the profiles as a first focus does.
+        if (here == account.key && now.isNotEmpty()) return first(mapOf(account.key to now), preferred, waiting = false)
         return now.getOrNull(account.value.indexOf(here)) ?: now.lastOrNull() ?: anywhere(rows)
     }
 
