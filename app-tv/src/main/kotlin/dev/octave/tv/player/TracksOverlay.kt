@@ -1,9 +1,7 @@
 package dev.octave.tv.player
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.sp
 import dev.octave.tv.grid.Icon
+import dev.octave.tv.rememberKeptWhole
 import dev.octave.tv.sharedWords
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
@@ -161,32 +160,12 @@ private fun ColumnHeading(heading: String, modifier: Modifier = Modifier) {
     )
 }
 
-// Scrolls the focused row into view with its ring whole, and with room below it for the safe area's foot.
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun rememberWholeAboveTheFoot(): BringIntoViewSpec {
-    val density = LocalDensity.current
-    val above = with(density) { RING_REACH.toPx() }
-    val below = with(density) { ROOM_BELOW.toPx() }
-    return remember(above, below) {
-        object : BringIntoViewSpec {
-            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
-                val pastTop = offset - above
-                val pastFoot = offset + size + below - containerSize
-                if (pastTop < 0f) return pastTop
-                if (pastFoot > 0f) return pastFoot.coerceAtMost(pastTop)
-                return 0f
-            }
-        }
-    }
-}
-
 // A column's heading, and under it its rows, which scroll with room above for the first row's ring.
 @Composable
 private fun RowScope.TrackColumn(controls: PlayerControls, column: TrackColumn, heading: String) {
     Column(Modifier.weight(1f)) {
         ColumnHeading(heading)
-        CompositionLocalProvider(LocalBringIntoViewSpec provides rememberWholeAboveTheFoot()) {
+        CompositionLocalProvider(LocalBringIntoViewSpec provides rememberKeptWhole(RING_REACH, ROOM_BELOW)) {
             Column(
                 Modifier
                     .verticalScroll(rememberScrollState())

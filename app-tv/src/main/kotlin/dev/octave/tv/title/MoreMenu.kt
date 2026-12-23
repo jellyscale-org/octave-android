@@ -1,11 +1,14 @@
 package dev.octave.tv.title
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,7 +18,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.getValue
@@ -53,6 +59,7 @@ import androidx.compose.ui.unit.sp
 import dev.octave.tv.KeyGate
 import dev.octave.tv.R
 import dev.octave.tv.grid.Icon
+import dev.octave.tv.rememberKeptWhole
 import dev.octave.tv.rememberOpenGate
 import dev.octave.tv.sample.SampleVersion
 import dev.octave.tv.ui.theme.OctaveColors
@@ -63,38 +70,30 @@ import dev.octave.tv.ui.theme.cornerShape
 import dev.octave.tv.ui.theme.focusRing
 import dev.octave.tv.ui.theme.tokenColor
 import dev.octave.tv.ui.theme.tvDp
-import kotlin.math.roundToInt
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 
 // The TV menu under More: 560 wide (480 for one row, 640 where a version can't play), corners 28, padding 40, rows 72 tall and 4 apart, on the raised
-// tone over a 30% black dim, hanging 16 under the button, or over it where there is no room under it. A step deeper
+// tone over a 30% black dim, hanging 16 under the button, or over it where there is more room there. A step deeper
 // replaces its content in place.
 private const val MENU_WIDTH = 560
 private const val ONE_ROW_WIDTH = 480
 private const val REFUSED_WIDTH = 640
 internal val MENU_CORNERS = 28.tvDp
 internal val MENU_PADDING = Tokens.sysSpaceL.tvDp
-private val MENU_TOP_GAP = Tokens.sysSpaceS.tvDp
-private const val ROW_GAP_PX = 4
+internal const val ROW_GAP_PX = 4
 private val ROW_GAP = ROW_GAP_PX.tvDp
 
 // The versions' heading: 32 SemiBold.
-private const val HEADING_SIZE = 32
-private const val HEADING_LINE = 1.25f
+internal const val HEADING_SIZE = 32
 private val ROW_HEIGHT = Tokens.sysSizeControl.tvDp
 private val HEADING_GAP = Tokens.sysSpaceM.tvDp
+// What the focus ring takes past a row, kept inside the rows' scroll so it is never cut.
+private val RING_REACH = (Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth).tvDp
 internal val DIM = Color.Black.copy(alpha = 0.3f)
 private const val ICON_SIZE = 30
 private const val CARET_RIGHT = -90f
 private const val MORE_ICON = 36
-private const val CANVAS_HEIGHT = 1080
-
-// A name in body type over its facts in meta type, in canvas pixels: 28 × 1.5 and 24 × 1.35.
-private const val VERSION_ROW = 75
-
-// What a version that can't play adds to its row: the reason, over two lines of meta type.
-private const val REFUSAL_LINES = 80
 
 // More's menu: closed, at its Version row, or at the versions. Choosing a version applies at once and closes it.
 // `initialChosen`, `initialPicked` and `openAt` let Choose another version open the page with Version already open
@@ -238,21 +237,27 @@ internal fun MoreMenuLayer(menu: MoreMenu, moreButton: FocusRequester) {
         OpenMoreFace(menu, origin, density)
         val width = menuWidth(menu)
         var height by remember { mutableIntStateOf(0) }
-        val top = menuTop(menu.button, height, tallest(menu.versions)) - origin.y
+        val place = menuPlace(menu.button, tallest(menu.versions))
+        val top = place.top(height) - origin.y
         Column(
             Modifier
                 .offset(x = ((menu.button.left - origin.x) / density).dp, y = (top / density).dp)
                 .width(width.tvDp)
+                .heightIn(max = (place.room / density).dp)
                 .onSizeChanged { height = it.height }
                 .semantics { paneTitle = title }
                 .clip(cornerShape(MENU_CORNERS))
                 .background(OctaveColors.surfaceRaised)
                 .focusProperties { onExit = { cancelFocusChange() } }
                 .focusGroup()
-                .padding(MENU_PADDING),
+                .padding(horizontal = MENU_PADDING, vertical = MENU_PADDING - RING_REACH),
             verticalArrangement = Arrangement.spacedBy(ROW_GAP),
         ) {
-            if (menu.level == MoreMenu.Level.Top) VersionRow(menu) else Versions(menu)
+            if (menu.level == MoreMenu.Level.Versions) {
+                Versions(menu)
+            } else {
+                Box(Modifier.padding(vertical = RING_REACH)) { VersionRow(menu) }
+            }
         }
     }
 }
@@ -261,33 +266,6 @@ private fun menuWidth(menu: MoreMenu): Int {
     if (menu.level == MoreMenu.Level.Top) return ONE_ROW_WIDTH
     if (menu.versions.any { it.playsHere == false }) return REFUSED_WIDTH
     return MENU_WIDTH
-}
-
-// Where a menu's top goes on the screen, in pixels: 16 under the button, or, where its tallest level would pass the
-// safe area's foot there, 16 above it, so both levels open on the same side.
-@Composable
-internal fun menuTop(button: Rect, height: Int, tallest: Float): Float {
-    val density = LocalDensity.current
-    val gap = with(density) { MENU_TOP_GAP.toPx() }
-    val safeFoot = with(density) { (CANVAS_HEIGHT - Tokens.sysSpaceInsetY).tvDp.toPx() }
-    val below = button.bottom + gap
-    if (below + tallest <= safeFoot) return below
-    return button.top - gap - height
-}
-
-// The versions' level, the menu's tallest, in pixels: its padding, its heading and a row for each version, the words
-// growing with the text.
-@Composable
-private fun tallest(versions: List<SampleVersion>): Float {
-    val density = LocalDensity.current
-    val grows = density.fontScale.coerceAtLeast(1f)
-    val padding = 2 * Tokens.sysSpaceL
-    val heading = (HEADING_SIZE * HEADING_LINE + Tokens.sysSpaceM) * grows
-    // A version's row holds its name over what it holds, taller than a control.
-    val refused = versions.count { it.playsHere == false }
-    val rows = versions.size * (maxOf(Tokens.sysSizeControl, VERSION_ROW) * grows + ROW_GAP_PX) +
-        refused * REFUSAL_LINES * grows
-    return with(density) { (padding + heading + rows).roundToInt().tvDp.toPx() }
 }
 
 // More's place lies under the dim. Its open face, filled in the text tone, is drawn again above the dim and under the
@@ -321,18 +299,30 @@ private fun VersionRow(menu: MoreMenu) {
     }
 }
 
-// Headed "Version": each version, its name over what it holds, the one in use checked.
+// Headed "Version": each version, its name over what it holds, the one in use checked. Where the screen can't hold
+// them all, the heading stays and the rows scroll under it.
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Versions(menu: MoreMenu) {
+private fun ColumnScope.Versions(menu: MoreMenu) {
     OctaveText(
         stringResource(R.string.heading_version),
         OctaveType.body.copy(fontSize = (HEADING_SIZE / 2f).sp, fontWeight = FontWeight.SemiBold),
         Modifier
-            .padding(start = Tokens.sysSpaceM.tvDp, bottom = HEADING_GAP)
+            .padding(start = Tokens.sysSpaceM.tvDp, top = RING_REACH, bottom = HEADING_GAP - RING_REACH)
             .semantics { heading() },
     )
-    menu.versions.forEachIndexed { index, version ->
-        VersionItem(menu, index, version)
+    val scroll = rememberScrollState()
+    CompositionLocalProvider(LocalBringIntoViewSpec provides rememberKeptWhole(HIDDEN_FADE, HIDDEN_FADE)) {
+        Column(
+            Modifier
+                .weight(1f, fill = false)
+                .fadesWhereHidden(scroll, OctaveColors.surfaceRaised)
+                .verticalScroll(scroll)
+                .padding(vertical = RING_REACH),
+            verticalArrangement = Arrangement.spacedBy(ROW_GAP),
+        ) {
+            menu.versions.forEachIndexed { index, version -> VersionItem(menu, index, version) }
+        }
     }
 }
 

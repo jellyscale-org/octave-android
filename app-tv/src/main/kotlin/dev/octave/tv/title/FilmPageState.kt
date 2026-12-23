@@ -56,12 +56,17 @@ internal class FilmPageState(
     val noVersionPlays = page.versions.isNotEmpty() && page.versions.all { it.playsHere == false }
     val why = ReasonMenu(gate)
 
+    // The version in use, which Choose another version's page takes up again unless it can't play here.
+    private val current = versionChoice?.currentVersionId
+        ?.let { id -> page.versions.firstOrNull { it.id == id } }
+        ?.takeIf { it.playsHere != false }
+
     // More holds Version, and shows only where there are two versions or more.
     val more = MoreMenu(
         page.versions,
         gate,
-        initialChosen = choosingIndex(versionChoice?.currentVersionId ?: firstThatPlays?.id),
-        initialPicked = versionChoice?.currentVersionId?.let { id -> page.versions.firstOrNull { it.id == id } },
+        initialChosen = choosingIndex((current ?: firstThatPlays)?.id),
+        initialPicked = current,
         openAt = choosingIndex(versionChoice?.focusVersionId).takeIf { versionChoice?.focusVersionId != null },
     )
     val hasMore: Boolean get() = page.versions.size > 1

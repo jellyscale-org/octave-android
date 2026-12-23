@@ -3,11 +3,35 @@ package dev.octave.tv
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 
 // For a list of rows that never scrolls to chase focus: the screen scrolls it a whole row at a time.
 @OptIn(ExperimentalFoundationApi::class)
 internal object NoChasing : BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float) = 0f
+}
+
+// Scrolls the focused row into view with room kept above and below it, for its ring or what covers an edge.
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun rememberKeptWhole(roomAbove: Dp, roomBelow: Dp): BringIntoViewSpec {
+    val density = LocalDensity.current
+    val above = with(density) { roomAbove.toPx() }
+    val below = with(density) { roomBelow.toPx() }
+    return remember(above, below) {
+        object : BringIntoViewSpec {
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+                val pastTop = offset - above
+                val pastFoot = offset + size + below - containerSize
+                if (pastTop < 0f) return pastTop
+                if (pastFoot > 0f) return pastFoot.coerceAtMost(pastTop)
+                return 0f
+            }
+        }
+    }
 }
 
 // For the moment focus reaches another row, before anything is drawn. A smooth scroll keeps that row on screen
