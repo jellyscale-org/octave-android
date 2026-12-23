@@ -2,6 +2,18 @@
 <!-- Words only the TV app uses; words every Android app uses are in :design. -->
 <resources>
     <string name="app_name">Octave</string>
+    <!-- Settings: the group of what stays on this TV, and Languages, which the profile keeps. -->
+    <string name="settings_this_tv">This TV</string>
+    <string name="settings_languages">Languages</string>
+    <string name="settings_languages_value">{audioMode, select, film {Film’s audio} other {{audio} audio}}, {subtitleMode, select, off {no subtitles} always {{subtitles} subtitles} other {{subtitles} subtitles when needed}}</string>
+    <string name="settings_audio_language">Audio language</string>
+    <string name="settings_audio_films_default">Film’s default</string>
+    <string name="settings_subtitles_when_needed">When the audio isn’t in {language}</string>
+    <string name="settings_subtitles_always">Always</string>
+    <string name="settings_name_and_value">{name}: {value}</string>
+    <string name="settings_languages_note">{name}’s own, on every device where {name} is chosen.</string>
+    <string name="settings_languages_load_failed">Couldn’t load your languages.</string>
+    <string name="settings_languages_save_failed">Couldn’t save this. Try again.</string>
     <!-- Settings, Signed-in devices: the section, its count, rows, note, errors and confirmation. -->
     <string name="settings_signed_in_devices">Signed-in devices</string>
     <string name="settings_devices_count">{count, plural, one {# device} other {# devices}}</string>

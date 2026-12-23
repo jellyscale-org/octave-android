@@ -8,8 +8,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.em
 import dev.octave.tv.grid.Icon
 import dev.octave.tv.ui.theme.OctaveColors
+import dev.octave.tv.ui.theme.OctaveType
+import dev.octave.tv.ui.theme.TightText
 import dev.octave.tv.ui.theme.tvDp
 import dev.octave.tv.ui.theme.withHue
 import dev.octave.design.R as SharedR
@@ -29,5 +34,21 @@ internal fun AccountDisc(address: String, signedInOnMillis: Long, disc: Int = RO
         contentAlignment = Alignment.Center,
     ) {
         Icon(SharedR.drawable.ic_user, icon.tvDp, OctaveColors.textPrimary)
+    }
+}
+
+// A profile's disc: its name's initial on a hue taken from its id. Its name stands beside it, so it is not read out.
+private const val INITIAL_SHARE = 0.46f
+
+@Composable
+internal fun ProfileDisc(name: String, id: String, disc: Int) {
+    val initial = String(Character.toChars(name.codePointAt(0))).uppercase()
+    // Sized by the disc, not by the device's text size, which would push it out of the disc.
+    val size = with(LocalDensity.current) { (disc.tvDp * INITIAL_SHARE).toSp() }
+    Box(
+        Modifier.size(disc.tvDp).background(DISC_TONE.withHue(discHue(id)), CircleShape).clearAndSetSemantics {},
+        contentAlignment = Alignment.Center,
+    ) {
+        TightText(initial, OctaveType.label.copy(fontSize = size, lineHeight = 1.em))
     }
 }

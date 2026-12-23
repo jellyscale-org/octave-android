@@ -1,6 +1,5 @@
 package dev.octave.tv.settings
 
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.key.Key
 import dev.octave.contract.SignedInDevice
 import dev.octave.session.SignedInServer
@@ -39,23 +38,18 @@ internal fun SettingsState.deviceChoices(): List<Choice> {
 
 // The account in use changed: drop every stale row and control, and refetch before offering another.
 internal fun SettingsState.bindAccount(active: SignedInServer?) {
+    bindLanguages(active)
     val changed = devices.bind(active)
     if (!changed) return
     confirmingId = null
     confirmFocus = ConfirmFocus.Cancel
-    deviceRowBounds.clear()
+    rowBounds.clear()
     if (section != Section.SignedInDevices) return
     inChoices = false
     row = 0
     devices.ensureLoaded { refresh, outcome -> devicesLoaded(refresh, outcome) }
     refocus()
 }
-
-internal fun SettingsState.rememberDeviceRow(id: String, bounds: Rect) {
-    deviceRowBounds[id] = bounds
-}
-
-internal fun SettingsState.deviceRowBounds(id: String): Rect? = deviceRowBounds[id]
 
 internal fun SettingsState.pressConfirm(key: Key) {
     when (key) {

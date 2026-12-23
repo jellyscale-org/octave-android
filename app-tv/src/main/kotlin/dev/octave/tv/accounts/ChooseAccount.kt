@@ -163,8 +163,10 @@ private fun AccountRow(
 }
 
 // A sign-in's hue in degrees, from its server's address and the day it was signed in, kept out of red and rose.
-internal fun accountHue(address: String, signedInOnMillis: Long): Int =
-    LEAST_HUE + titleHue("$address $signedInOnMillis") % HUE_SPAN
+internal fun accountHue(address: String, signedInOnMillis: Long): Int = discHue("$address $signedInOnMillis")
+
+// A disc's hue, always the same for the same words.
+internal fun discHue(words: String): Int = LEAST_HUE + titleHue(words) % HUE_SPAN
 
 // Add an account, last: clear, inside an edge, with a plus before its words.
 @Composable

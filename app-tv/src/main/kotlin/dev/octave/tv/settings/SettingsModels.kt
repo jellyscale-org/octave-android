@@ -4,7 +4,7 @@ import android.os.Build
 import dev.octave.player.SoundFormat
 
 // The sections down the left of the page, in the design's order.
-internal enum class Section { Playback, Sound, SharedScreen, SignedInDevices, About }
+internal enum class Section { Languages, Playback, Sound, SharedScreen, SignedInDevices, About }
 
 // What the right of the page shows for the open section: its choices, or About's licences, a licence's text, or the
 // credits.
@@ -13,6 +13,14 @@ internal enum class Pane { Choices, Licences, Text, Credits }
 // One of a section's choices, at the right.
 internal sealed interface Choice {
     val key: String
+
+    data class Language(val row: LanguageRow) : Choice {
+        override val key: String get() = "language-${row.name}"
+    }
+
+    data object LanguagesRetry : Choice {
+        override val key = "languages-retry"
+    }
 
     data class Step(val seconds: Int) : Choice {
         override val key: String get() = "step-$seconds"

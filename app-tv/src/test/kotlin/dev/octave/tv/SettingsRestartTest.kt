@@ -196,7 +196,7 @@ class SharedScreenTest {
         repeat(5) { compose.press(KEYCODE_DPAD_DOWN) }
         assertEquals("Settings", compose.focusedName())
         compose.press(KEYCODE_DPAD_CENTER)
-        assertEquals("Playback, Skip by 10 seconds", compose.focusedName())
+        assertTrue(compose.focusedName().startsWith("Languages, "))
     }
 
     // About names the server's jellyscale release, from its identity answer, asked only once About is visited, and
@@ -216,20 +216,20 @@ class SharedScreenTest {
         compose.onNode(hasText("v1")).assertIsDisplayed()
     }
 
-    // From Home: the menu's Settings row, then Down past Sound to Shared screen.
+    // From Home: the menu's Settings row, then Down past Playback and Sound to Shared screen.
     private fun openSharedScreen() {
         compose.press(KEYCODE_DPAD_LEFT)
         openSettingsAfresh()
         assertEquals("Shared screen, $ASK", compose.focusedName())
     }
 
-    // From the menu's Home row, Settings opened afresh on its first section, then Down past Sound to Shared screen.
+    // From the menu's Home row, Settings opened afresh on its first section, then Down past Playback and Sound to Shared screen.
     private fun openSettingsAfresh() {
         repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
         assertEquals("Settings", compose.focusedName())
         compose.press(KEYCODE_DPAD_CENTER)
-        assertEquals("Playback, Skip by 10 seconds", compose.focusedName())
-        repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
+        assertTrue(compose.focusedName().startsWith("Languages, "))
+        repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
     }
 
     // The TV set to go straight to the first account, then a second signed in, in use, with Settings open again on

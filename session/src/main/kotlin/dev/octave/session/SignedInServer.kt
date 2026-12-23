@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import okhttp3.Dns
@@ -240,17 +242,22 @@ class SignedInServer internal constructor(
         return decoded(reply) { decodeProfileList(it).profiles }
     }
 
-    /** The languages the current profile keeps, on every device it is chosen on. */
-    suspend fun languagePreferences(): Answered<LanguagePreferences> {
+    // One language call at a time: a read during a save would answer what the save is about to replace.
+    private val languageCalls = Mutex()
+
+    /** The languages the current profile keeps, on every device it is chosen on, once any save on its way is done. */
+    suspend fun languagePreferences(): Answered<LanguagePreferences> = languageCalls.withLock {
         val reply = http.exchange(getRequest(server.at(LANGUAGES_PATH)))
-        return decoded(reply, ::decodeLanguagePreferences)
+        decoded(reply, ::decodeLanguagePreferences)
     }
 
     /** Keeps the whole of [languages] for the current profile, and answers what was kept. */
-    suspend fun keepLanguagePreferences(languages: LanguagePreferences): Answered<LanguagePreferences> {
+    suspend fun keepLanguagePreferences(
+        languages: LanguagePreferences,
+    ): Answered<LanguagePreferences> = languageCalls.withLock {
         val json = Json.encodeToString(LanguagePreferences.serializer(), languages)
         val reply = http.exchange(putRequest(server.at(LANGUAGES_PATH), json))
-        return decoded(reply, ::decodeLanguagePreferences)
+        decoded(reply, ::decodeLanguagePreferences)
     }
 
     /** Ends the sign-in of [deviceId], escaped as one path segment. */

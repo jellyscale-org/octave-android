@@ -27,11 +27,15 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -40,9 +44,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import dev.octave.tv.R
+import dev.octave.tv.WordsBlock
 import dev.octave.tv.accounts.AccountDisc
 import dev.octave.tv.accounts.signedInOn
 import dev.octave.tv.grid.Icon
+import dev.octave.tv.rememberPatienceElapsed
 import dev.octave.tv.sharedWords
 import dev.octave.tv.title.drawnOnlyWhole
 import dev.octave.tv.title.scaled
@@ -57,16 +63,20 @@ import dev.octave.design.R as SharedR
 
 // The page's sizes, in canvas pixels where no token holds them, as the Settings boards draw them.
 internal val ROW_PADDING_X = 24.tvDp
-private val SECTION_PADDING_X = 32.tvDp
-private val SECTION_PADDING_Y = 10.tvDp
-private val SECTION_MIN = 88.tvDp
+internal val SECTION_PADDING_X = 32.tvDp
+private val SECTION_PADDING_Y = 12.tvDp
+private val SECTION_MIN = 92.tvDp
 
 // A choice is 96 tall, its whole 48 dp touch target, so the ring is round all that can be pressed.
 private val CHOICE_MIN = 96.tvDp
+private val MENU_OPTION_MIN = 72.tvDp
 private val SWITCH_PADDING_Y = 16.tvDp
 private val WORDS_GAP = 4.tvDp
 private val TRAILING_GAP = 16.tvDp
 private const val ICON = 32
+private val ALERT = 28.tvDp
+private val ALERT_GAP = 8.tvDp
+private val VALUE_BLOCK = 240.tvDp
 
 // The switch: a full-round track with its knob inset, the knob at the right while on.
 private const val SWITCH_WIDTH = 80
@@ -98,37 +108,53 @@ private fun Modifier.settingsRow(
     corner: Dp,
     onFocus: (Boolean) -> Unit,
     focused: Boolean,
+    // Said again as it changes, without being asked: what became of a choice.
+    announced: Boolean = false,
+    // The remote's Select comes through the page's own key handling; this is for accessibility services.
+    onClick: () -> Unit = { state.press(Key.DirectionCenter) },
 ): Modifier = this
     .fillMaxWidth()
     .drawnOnlyWhole()
     .focusRequester(state.requester(key))
     .onFocusChanged { onFocus(it.isFocused) }
-    // The remote's Select comes through the page's own key handling; this is for accessibility services.
-    .clickable(interactionSource = null, indication = null, role = role) { state.press(Key.DirectionCenter) }
+    .clickable(interactionSource = null, indication = null, role = role, onClick = onClick)
     // After the click, so a row keeps its state and actions and is read as one, by its name first.
     .clearAndSetSemantics {
         contentDescription = spoken
         this.role = role
         if (chosen != null) selected = chosen
+        if (announced) liveRegion = LiveRegionMode.Assertive
     }
     .focusRing(focused, OctaveColors.focusRing, corner)
 
-// A section at the left: its name over its value; the open one on the current item's tone.
+// A section at the left: its name over its value; the open one on the current item's tone. While its value is on its
+// way it has none, and a block stands in for it.
 @Composable
-internal fun SectionRow(state: SettingsState, section: Section, name: String, value: String) {
+internal fun SectionRow(state: SettingsState, section: Section, name: String, value: String?) {
     var focused by remember { mutableStateOf(false) }
     val open = state.section == section
+    val spoken = "$name, ${value ?: stringResource(SharedR.string.state_loading)}"
     val ground = if (open) OctaveColors.textPrimary.copy(alpha = CURRENT_ITEM_INK) else Color.Transparent
     Column(
         Modifier
-            .settingsRow(state, sectionKey(section), "$name, $value", Role.Tab, open, CORNER, { focused = it }, focused)
+            .settingsRow(state, sectionKey(section), spoken, Role.Tab, open, CORNER, { focused = it }, focused)
             .background(ground, cornerShape(CORNER))
             .heightIn(min = SECTION_MIN)
             .padding(horizontal = SECTION_PADDING_X, vertical = SECTION_PADDING_Y),
         verticalArrangement = Arrangement.spacedBy(WORDS_GAP, Alignment.CenterVertically),
     ) {
         TightText(name, if (open) SECTION_OPEN else SECTION_NAME, color = OctaveColors.textPrimary)
+        if (value == null) return@Column ValueBlock()
         TightText(value, SECTION_VALUE, color = OctaveColors.textSecondary)
+    }
+}
+
+// Stands in the value's line, in the room the line takes.
+@Composable
+private fun ValueBlock() {
+    Box(contentAlignment = Alignment.CenterStart) {
+        TightText("", SECTION_VALUE)
+        if (rememberPatienceElapsed()) WordsBlock(SECTION_VALUE, VALUE_BLOCK)
     }
 }
 
@@ -179,23 +205,61 @@ internal fun StraightToAnotherRow(state: SettingsState, address: String, signedI
     }
 }
 
-// A row that opens a step deeper: its name, what it holds beneath where it says, and the caret at the right.
+// A row that opens a step deeper, or a menu beside it: its name, what it holds beneath where it says, and the caret at
+// the right. `failed` says why its last choice isn't there, beneath the name.
 @Composable
-internal fun OpensRow(state: SettingsState, key: String, name: String, under: String? = null) {
+internal fun OpensRow(
+    state: SettingsState,
+    key: String,
+    name: String,
+    under: String? = null,
+    spoken: String = listOfNotNull(name, under).joinToString(", "),
+    failed: Boolean = false,
+) {
     var focused by remember { mutableStateOf(false) }
-    val spoken = listOfNotNull(name, under).joinToString(", ")
     Row(
         Modifier
-            .settingsRow(state, key, spoken, Role.Button, null, CORNER, { focused = it }, focused)
+            .onGloballyPositioned { state.rowBounds[key] = it.boundsInRoot() }
+            .settingsRow(state, key, spoken, Role.Button, null, CORNER, { focused = it }, focused, announced = failed)
             .heightIn(min = CHOICE_MIN)
             .padding(horizontal = ROW_PADDING_X, vertical = if (under == null) 0.dp else SECTION_PADDING_Y),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(WORDS_GAP)) {
             OctaveText(name, OctaveType.body, color = OctaveColors.textPrimary)
-            under?.let { OctaveText(it, OctaveType.meta, color = OctaveColors.textSecondary) }
+            when {
+                under == null -> Unit
+                failed -> FailedLine(under)
+                else -> OctaveText(under, OctaveType.meta, color = OctaveColors.textSecondary)
+            }
         }
         Icon(SharedR.drawable.ic_next, scaled(ICON), OctaveColors.textSecondary, Modifier.padding(start = TRAILING_GAP))
+    }
+}
+
+// What went wrong with a row's last action, in place of the words beneath its name.
+@Composable
+internal fun FailedLine(words: String, modifier: Modifier = Modifier) {
+    Row(modifier, Arrangement.spacedBy(ALERT_GAP), Alignment.CenterVertically) {
+        Icon(SharedR.drawable.ic_alert, ALERT, OctaveColors.textPrimary)
+        OctaveText(words, OctaveType.meta, color = OctaveColors.textPrimary)
+    }
+}
+
+// One of a menu's choices: the one in use in SemiBold with a check at the right.
+@Composable
+internal fun MenuOption(state: SettingsState, key: String, name: String, chosen: Boolean, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    Row(
+        Modifier
+            .settingsRow(state, key, name, Role.RadioButton, chosen, CORNER, { focused = it }, focused, onClick = onClick)
+            .heightIn(min = MENU_OPTION_MIN)
+            .padding(horizontal = ROW_PADDING_X, vertical = WORDS_GAP),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        OctaveText(name, if (chosen) CHOSEN else OctaveType.body, Modifier.weight(1f), OctaveColors.textPrimary)
+        if (!chosen) return@Row
+        Icon(SharedR.drawable.ic_check, scaled(ICON), OctaveColors.textPrimary, Modifier.padding(start = TRAILING_GAP))
     }
 }
 
