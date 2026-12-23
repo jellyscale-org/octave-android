@@ -90,7 +90,8 @@ internal class ShellFocus(private val rail: RailState, private val menu: MenuScr
 }
 
 // One of the menu's screens, from when it is shown until another takes its place: whether anything of it has been drawn,
-// its placeholders included, and whether its placeholders stand, or stood until what is replacing them now.
+// its placeholders included, and whether its placeholders stand, or stood until what is replacing them now. While that
+// differs from whether the screen is loading, focus is on its way to what has just been drawn.
 internal class ShownScreen {
     var drawn = false
     var hadPlaceholders by mutableStateOf(false)

@@ -101,6 +101,17 @@ class OpeningJourneysTest {
         all.assertEndsOn(PLAY)
     }
 
+    // No key was pressed, so nothing moves: the ring is there in the first frame drawn, where it stays.
+    @Test
+    fun theRingIsDrawnFromHomesFirstFrame() {
+        compose.activityRule.scenario.recreate()
+        compose.watch(1)
+        val first = compose.drawnRing()
+        compose.watch(WHILE)
+
+        assertEquals("the ring in the first frame, and once settled", compose.drawnRing(), first)
+    }
+
     // The ring a placeholder has is the ring its title arrives with: never gone for a frame, and never lifted again.
     @Test
     fun theRingHoldsStillAsHomeArrives() {
@@ -126,6 +137,18 @@ class OpeningJourneysTest {
             assertEquals("its top on frame $frame", placeholders.top, ring.top, 1f)
             assertEquals("its foot on frame $frame", placeholders.bottom, ring.bottom, 1f)
         }
+    }
+
+    // Where the list fails, the ring goes straight from the placeholder to Try again.
+    @Test
+    fun aRingIsAlwaysDrawnAsHomeFails() {
+        startCold()
+        app.answer(with = refusingServer)
+        repeat(ARRIVING) { frame ->
+            compose.watch(1)
+            assertTrue("no ring is drawn on frame $frame", compose.drawnRing() != null)
+        }
+        assertTrue(compose.focusedNameOrNull().orEmpty().startsWith(TRY_AGAIN))
     }
 
     @Test

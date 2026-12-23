@@ -49,7 +49,13 @@ internal fun Message(heading: String, body: String?, button: MessageButton?, mod
         }
         button?.let {
             Row(Modifier.padding(top = Tokens.sysSpaceL.tvDp)) {
-                SignInButton(sharedWords(it.words), it.requester, ButtonLook.Primary, onClick = it.onClick)
+                SignInButton(
+                    sharedWords(it.words),
+                    it.requester,
+                    ButtonLook.Primary,
+                    takesOver = LocalTakesOver.current,
+                    onClick = it.onClick,
+                )
             }
         }
     }

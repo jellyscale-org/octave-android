@@ -88,8 +88,9 @@ internal fun PlaceholdersAroundFocus(content: @Composable ColumnScope.() -> Unit
     }
 }
 
-// Whether what is drawn is replacing a `FocusPlace` that had focus. Until focus reaches what takes it over, that draws
-// the ring and the lift its place had: without it the ring would go for a frame, and then lift afresh.
+// Whether focus is on its way to what is drawn, with nothing else holding it: to a `FocusPlace` as a screen starts to
+// load, and to what replaces it. Until focus gets there, that draws the ring and the lift as if it had: without it the
+// ring would be missing for a frame, and then lift with no key pressed.
 internal val LocalTakesOver = compositionLocalOf { false }
 
 // The place of what will take focus once it comes, with the ring and the lift that will have, as `requester` puts focus
@@ -104,6 +105,7 @@ internal fun FocusPlace(
     modifier: Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
+    val ringed = focused || LocalTakesOver.current
     Box(
         modifier
             .focusRequester(requester)
@@ -113,8 +115,8 @@ internal fun FocusPlace(
                 disabled()
             }
             .focusable()
-            .focusLift(focused, lift)
-            .focusRing(focused, OctaveColors.focusRing, corner = corner)
+            .focusLift(ringed, lift)
+            .focusRing(ringed, OctaveColors.focusRing, corner = corner)
             .background(tone, cornerShape(corner)),
     )
 }
