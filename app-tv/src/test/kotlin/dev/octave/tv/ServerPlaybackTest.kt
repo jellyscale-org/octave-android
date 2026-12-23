@@ -394,7 +394,7 @@ class ServerPlaybackTest {
 
         // The frames keep coming, and the cadence with them, however long the first report holds the wire.
         val giveUpAt = Instant.now().plusSeconds(80)
-        while (jellyscale.reports.size < 2 && Instant.now().isBefore(giveUpAt)) {
+        while (arrivedAt.size < 2 && Instant.now().isBefore(giveUpAt)) {
             now.addAndGet(1_000)
             compose.mainClock.advanceTimeBy(1_100)
             compose.waitForIdle()
