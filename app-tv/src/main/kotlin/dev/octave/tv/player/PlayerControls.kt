@@ -155,6 +155,9 @@ internal class PlayerControls(
     // server that takes none, whose column lists the player's own tracks.
     var serverSubtitles by mutableStateOf<ServerSubtitles?>(null)
 
+    // The profile's languages the film playing has nothing in, each said under its column's heading.
+    var unmetLanguages by mutableStateOf(UnmetLanguages())
+
     // The server's current playback and version metadata for How it plays; none for a bundled film.
     var serverPlayback by mutableStateOf<ServerPlaybackInfo?>(null)
 

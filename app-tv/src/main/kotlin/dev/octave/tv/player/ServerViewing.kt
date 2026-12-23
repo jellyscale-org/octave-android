@@ -47,11 +47,13 @@ internal object ServerPlaying {
 // library's session, every call sent on the reporting thread. Its states arrive in `states`, none once the viewing has
 // stopped. The account it starts under is the one every call goes with, so a stop queued after the player leaves cannot
 // reach another account's server. A TV holding no sign-in hears at once that it must sign in.
-// `subtitleTrackId`: the subtitle picked earlier in this play, kept as Android rebuilt the app.
+// `subtitleTrackId`: the subtitle picked earlier in this play, kept as Android rebuilt the app; `subtitlesOff`: the
+// viewer turned subtitles off in it.
 internal class ServerViewing(
     source: PlaySource.Server,
     startMs: Long?,
     subtitleTrackId: String? = null,
+    subtitlesOff: Boolean = false,
     device: () -> DeviceStatement,
 ) {
     private val signedIn = source.signIns.active.value
@@ -62,14 +64,15 @@ internal class ServerViewing(
     @Volatile
     private var stopped = false
 
-    private val session = server?.let { address ->
+    private val session = signedIn?.let { signIn ->
         PlaybackSession(
-            calls = SignedInPlayback(signedIn),
-            server = address,
+            calls = SignedInPlayback(signIn),
+            server = signIn.server,
             clock = ServerPlaying.clock,
-            target = PlaybackTarget(source.titleId, source.versionId, startMs, subtitleTrackId),
+            target = PlaybackTarget(source.titleId, source.versionId, startMs, subtitleTrackId, subtitlesOff),
             device = device,
             onState = ::heard,
+            languages = ServerLanguages(signIn, source.titleId),
         )
     }
 

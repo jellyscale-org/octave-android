@@ -56,6 +56,10 @@ internal class Sent(val method: String, val path: String, val body: String, val 
 
     // The subtitle track a Play asked for, if any.
     val subtitleTrackId: String? get() = json.optString("subtitleTrackId").ifEmpty { null }
+
+    // The languages a Play asked for the audio and the subtitles in, if any.
+    val audioLanguage: String? get() = json.optString("preferredAudioLanguage").ifEmpty { null }
+    val subtitleLanguage: String? get() = json.optString("preferredSubtitleLanguage").ifEmpty { null }
 }
 
 // How a playback sends its sound: its delivery, the answer's audio list and its how.sound, each JSON as the contract
@@ -95,6 +99,9 @@ internal class PlaybackJellyscale : Dispatcher() {
     // The audio track an answer names where its Play asked for none, as a server that names its own choice does; null
     // names none, as the pinned contract allows.
     @Volatile var namesAudio: ((Sent) -> String?)? = null
+
+    // The subtitle track an answer names where its Play asked for none by its id, as for a language; null names none.
+    @Volatile var namesSubtitles: ((Sent) -> String?)? = null
 
     // Whether identity lists audioTrackId under startPlayback, so Play takes an exact audio track.
     @Volatile var takesAudioPick = false
@@ -236,10 +243,12 @@ internal class PlaybackJellyscale : Dispatcher() {
     // The picked subtitle as WebVTT in the playback's own folder.
     private fun subtitlesOf(asked: Sent, folder: String): String {
         subtitles?.let { return it(asked, folder) }
-        val picked = asked.subtitleTrackId ?: return "[]"
+        val picked = subtitlesNamed(asked) ?: return "[]"
         return """[{"delivery":"webvtt","fileOrder":null,"link":"${folder}subtitles/selected.vtt","reason":null,""" +
             """"trackId":"$picked"}]"""
     }
+
+    private fun subtitlesNamed(asked: Sent): String? = asked.subtitleTrackId ?: namesSubtitles?.invoke(asked)
 
     fun playbackId(number: Int) = "0b6f3c1e-2d4a-4e8b-9c7d-5a1f2e3d4c%02d".format(number)
 
@@ -252,7 +261,7 @@ internal class PlaybackJellyscale : Dispatcher() {
         val pictureWay = pictureSent?.invoke(asked) ?: "as-it-is"
         val named = asked.audioTrackId ?: namesAudio?.invoke(asked)
         val picked = named?.let { ""","selectedAudioTrackId":"$it"""" }.orEmpty() +
-            asked.subtitleTrackId?.let { ""","selectedSubtitleTrackId":"$it"""" }.orEmpty()
+            subtitlesNamed(asked)?.let { ""","selectedSubtitleTrackId":"$it"""" }.orEmpty()
         return """{"audio":${played.audio},"chosen":null,"delivery":"${played.delivery}","endsAfterSilenceMs":120000,""" +
             """"fileStartMs":0,"how":{"as":"$how","container":{"sent":"$how"},"picture":{"codec":"h264","hdr":"sdr",""" +
             """"height":1080,"sent":"$pictureWay","shown":"sdr","width":1920},"sound":${played.sound},"why":[]},""" +
