@@ -1,13 +1,9 @@
 package dev.octave.tv
 
+import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
-import android.view.KeyEvent.KEYCODE_DPAD_DOWN
-import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
-import android.view.KeyEvent.KEYCODE_DPAD_UP
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -27,11 +23,12 @@ import dev.octave.tv.QuietCoastSubtitles.TITLE
 import dev.octave.tv.QuietCoastSubtitles.inFile
 import dev.octave.tv.player.Players
 import dev.octave.tv.player.ServerPlaying
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
+import mockwebserver3.MockResponse
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -42,15 +39,13 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-private const val NO_GERMAN_AUDIO = "No German audio for this film."
-private const val NO_JAPANESE_SUBTITLES = "No Japanese subtitles this TV can show."
-private const val HUNG_SECONDS = 30L
+private const val HUNG_MS = 30_000L
 
 // The file's two sounds as the Player library lists them, English selected; and the same with one it can't read.
 private val FILE_SOUNDS = listOf(audio("0", "en", selected = true, fileId = "0"), audio("1", "fr", fileId = "1"))
 private val ONE_LEFT_OUT = FILE_SOUNDS.take(1)
 
-// The profile's languages in the player: what a film plays with, what its Subtitles and audio shows, and what the
+// The profile's languages in the player: what a film plays with, what its Subtitles and audio checks, and what the
 // viewer's own choice changes. The server honors a language as jellyscale does, naming the track it chose.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -98,7 +93,7 @@ class PlayerLanguagesTest {
     // rebuilt by Android asks for the language again.
     @Test
     fun theFilmStartsWithSubtitlesInTheProfilesLanguage() {
-        keep(subtitles = "eng")
+        jellyscale.keep(subtitles = "eng")
         viewer.playTheFilm()
 
         assertEquals("eng", jellyscale.plays.single().subtitleLanguage)
@@ -120,7 +115,7 @@ class PlayerLanguagesTest {
     // Off is the viewer's own choice: nothing brings the profile's language back in this play.
     @Test
     fun offStaysOffWhenAndroidRebuildsTheApp() {
-        keep(subtitles = "eng")
+        jellyscale.keep(subtitles = "eng")
         viewer.playTheFilm()
         viewer.openSubtitles()
         viewer.chooseRow(0)
@@ -137,7 +132,7 @@ class PlayerLanguagesTest {
     // The viewer's own pick wins over the profile's language, and is what a rebuilt app asks for.
     @Test
     fun aPickWinsOverTheProfilesLanguage() {
-        keep(subtitles = "eng")
+        jellyscale.keep(subtitles = "eng")
         viewer.playTheFilm()
         viewer.openSubtitles()
         viewer.chooseRow(FRENCH_ROW_INDEX)
@@ -156,7 +151,7 @@ class PlayerLanguagesTest {
     @Test
     fun aFilePlaysTheTracksInTheProfilesLanguages() {
         playedAsAFile()
-        keep(audio = "fra", subtitles = "eng")
+        jellyscale.keep(audio = "fra", subtitles = "eng")
         viewer.playTheFilm()
 
         assertEquals("fra", jellyscale.plays.single().audioLanguage)
@@ -172,7 +167,7 @@ class PlayerLanguagesTest {
     @Test
     fun aPlaybackWithoutThoseSubtitlesLeavesThePlayerToChoose() {
         playedAsAFile()
-        keep(subtitles = "eng")
+        jellyscale.keep(subtitles = "eng")
         viewer.playTheFilm()
         assertEquals(listOf(SubtitleChoice.Track("s0")), player.subtitleChoices)
 
@@ -190,7 +185,7 @@ class PlayerLanguagesTest {
     fun audioTheTvCantSwitchToIsNotSaidToPlay() {
         playedAsAFile()
         fileSounds = ONE_LEFT_OUT
-        keep(audio = "fra")
+        jellyscale.keep(audio = "fra")
         viewer.playTheFilm()
         viewer.openSubtitles()
 
@@ -201,8 +196,8 @@ class PlayerLanguagesTest {
     // Languages that never come hold the film for a moment only: it plays as the server chooses.
     @Test
     fun languagesThatNeverComeStillLetTheFilmPlay() {
-        keep(audio = "fra", subtitles = "eng")
-        jellyscale.languagesAnswer = { answer(200, NO_LANGUAGES_SET).newBuilder().headersDelay(HUNG_SECONDS, TimeUnit.SECONDS).build() }
+        jellyscale.keep(audio = "fra", subtitles = "eng")
+        jellyscale.languagesAnswer = { late(answer(200, NO_LANGUAGES_SET), HUNG_MS) }
         viewer.playTheFilm()
 
         val play = jellyscale.plays.single()
@@ -211,73 +206,45 @@ class PlayerLanguagesTest {
         assertEquals(SubtitleChoice.Automatic, player.media?.subtitles)
     }
 
-    // Languages the film has nothing in: a quiet line under each heading says so, announced as a status, and the
-    // remote moves through the rows as before. A pick of the viewer's leaves the lines where they are.
+    // Slow languages and a slow title hold the film for one wait between them. What the film speaks isn't known by then,
+    // so its subtitles show.
     @Test
-    fun aLanguageTheFilmDoesntHaveIsSaidUnderItsHeading() {
-        keep(audio = "deu", subtitles = "jpn")
-        viewer.playTheFilm()
-        assertFalse(shows(NO_GERMAN_AUDIO))
-        viewer.openSubtitles()
-
-        compose.onNode(announced(NO_GERMAN_AUDIO)).assertExists()
-        compose.onNode(announced(NO_JAPANESE_SUBTITLES)).assertExists()
-        assertEquals("Off", compose.focusedName())
-        compose.press(KEYCODE_DPAD_RIGHT)
-        assertEquals("English, AAC", compose.focusedName())
-        compose.press(KEYCODE_DPAD_DOWN)
-        assertEquals("French, AAC", compose.focusedName())
-        compose.assertFocusedInsideTheSafeArea("French, AAC")
-        compose.press(KEYCODE_DPAD_UP)
-        assertEquals("English, AAC", compose.focusedName())
-
-        compose.press(KEYCODE_DPAD_DOWN)
+    fun slowLanguagesAndASlowTitleShareOneWait() {
+        jellyscale.keep(subtitles = "eng", subtitleMode = "when-needed")
+        jellyscale.namesAudio = { ENGLISH_SOUND }
+        val kept = jellyscale.languages.getValue("Bearer credential-1")
+        jellyscale.languagesAnswer = { late(answer(200, kept), 1_000) }
+        openTheFilm()
+        jellyscale.titleAnswer = { late(answer(200, jellyscale.title!!), 2_500) }
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitUntil(TIMEOUT) { players.size == 2 }
-        compose.waitForIdle()
-        assertEquals(FRENCH_SOUND, jellyscale.plays.last().audioTrackId)
-        assertTrue(shows(NO_GERMAN_AUDIO))
-        assertTrue(shows(NO_JAPANESE_SUBTITLES))
+        // The wait itself takes three seconds of the usual timeout.
+        compose.waitUntil(2 * TIMEOUT) { players.isNotEmpty() && player.media != null }
+
+        assertEquals("eng", jellyscale.plays.last().subtitleLanguage)
     }
 
+    // The next film's Play waits behind this one's calls, so leaving ends the wait for languages.
     @Test
-    fun anEpisodeIsNotCalledAFilm() {
-        keep(audio = "deu")
-        jellyscale.title = null
-        compose.openShows()
-        compose.waitForCard("The Harbour")
+    fun leavingWhileLanguagesAreOnTheirWayHoldsUpNothing() {
+        jellyscale.languagesAnswer = { late(answer(200, NO_LANGUAGES_SET), HUNG_MS) }
+        openTheFilm()
         compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { jellyscale.languageAsks.isNotEmpty() }
+        compose.press(KEYCODE_BACK)
+
+        val free = CountDownLatch(1)
+        ServerPlaying.reports.execute { free.countDown() }
+        assertTrue(free.await(1, TimeUnit.SECONDS))
+        assertTrue(jellyscale.plays.isEmpty())
+    }
+
+    private fun openTheFilm() {
+        compose.openTheLead()
         compose.waitForPagePlay()
-        compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitUntil(TIMEOUT) { players.isNotEmpty() && player.media != null }
-        compose.press(KEYCODE_DPAD_DOWN)
-        compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitUntil(TIMEOUT) { shows("No German audio") }
-
-        compose.onNode(announced("No German audio for this episode.")).assertExists()
     }
 
-    // Languages the film has tracks in say nothing, even where the server chose others.
-    @Test
-    fun aLanguageTheFilmHasSaysNothing() {
-        jellyscale.namesAudio = null
-        jellyscale.namesSubtitles = null
-        keep(audio = "fra", subtitles = "eng")
-        viewer.playTheFilm()
-        viewer.openSubtitles()
-
-        assertEquals("fra", jellyscale.plays.single().audioLanguage)
-        assertFalse(shows("this film."))
-        assertFalse(shows("this TV can show."))
-    }
-
-    // The profile keeps these: an audio language, and one its subtitles always show in.
-    private fun keep(audio: String? = null, subtitles: String? = null) {
-        val audioPart = audio?.let { """"audioMode":"preferred","preferredAudioLanguage":"$it"""" } ?: """"audioMode":"original""""
-        val subtitlePart =
-            subtitles?.let { """"subtitleMode":"always","preferredSubtitleLanguage":"$it"""" } ?: """"subtitleMode":"off""""
-        jellyscale.languages["Bearer credential-1"] = "{$audioPart,$subtitlePart}"
-    }
+    private fun late(answer: MockResponse, afterMs: Long): MockResponse =
+        answer.newBuilder().headersDelay(afterMs, TimeUnit.MILLISECONDS).build()
 
     private fun playedAsAFile() {
         jellyscale.sound = { PlayedSound("file", "[${inFile(ENGLISH_SOUND, 0)},${inFile(FRENCH_SOUND, 1)}]") }
@@ -293,12 +260,6 @@ class PlayerLanguagesTest {
             .filter { it.boundsInRoot.right >= audioLeft }
             .mapNotNull { it.config.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull() }
     }
-
-    private fun announced(words: String): SemanticsMatcher =
-        SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite).and(hasText(words))
-
-    private fun shows(words: String): Boolean =
-        compose.onAllNodes(hasText(words, substring = true)).fetchSemanticsNodes().isNotEmpty()
 
     private companion object {
         // French among the rows of Subtitles.

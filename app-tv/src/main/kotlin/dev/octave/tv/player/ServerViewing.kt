@@ -64,6 +64,8 @@ internal class ServerViewing(
     @Volatile
     private var stopped = false
 
+    private val languages = signedIn?.let { ServerLanguages(it, source.titleId) }
+
     private val session = signedIn?.let { signIn ->
         PlaybackSession(
             calls = SignedInPlayback(signIn),
@@ -72,7 +74,7 @@ internal class ServerViewing(
             target = PlaybackTarget(source.titleId, source.versionId, startMs, subtitleTrackId, subtitlesOff),
             device = device,
             onState = ::heard,
-            languages = ServerLanguages(signIn, source.titleId),
+            languages = languages,
         )
     }
 
@@ -131,6 +133,8 @@ internal class ServerViewing(
         stopped = true
         // Heard at once, ahead of a report still on the wire, whose answer could otherwise start the film again.
         session?.leave()
+        // The next viewing's Play waits behind this one's calls.
+        languages?.leave()
         send { it.stop(positionMs, link) }
     }
 

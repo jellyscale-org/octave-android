@@ -108,6 +108,9 @@ internal class ServerFeed(
     private var askedAudioLanguage: String? = null
     private var askedSubtitleLanguage: String? = null
 
+    // The viewer picked subtitles or turned them off.
+    private val subtitlesChosen get() = request.subtitlesOff || request.subtitleTrackId != null
+
     // The text loaded for a playback before it took over, by its link, so it is asked for once.
     private var readyText: Pair<String, LoadedText>? = null
 
@@ -382,7 +385,7 @@ internal class ServerFeed(
     private fun subtitlesPlaying(started: StartedPlayback, text: LoadedText?) {
         pendingSubtitles = null
         textSubtitles = text?.trackId
-        val chosenSince = request.subtitlesOff || request.subtitleTrackId != null
+        val chosenSince = subtitlesChosen
         val named = started.selectedSubtitleTrackId
         if (named == null) {
             // What the profile's language showed in the playback before isn't this one's.
@@ -422,7 +425,8 @@ internal class ServerFeed(
         restarting = false
         switchedAudio = false
         askedAudioLanguage = started.askedAudioLanguage ?: askedAudioLanguage
-        askedSubtitleLanguage = started.askedSubtitleLanguage ?: askedSubtitleLanguage
+        // None asked for, with no choice of the viewer's in its place: the audio playing needs no subtitles.
+        askedSubtitleLanguage = started.askedSubtitleLanguage ?: askedSubtitleLanguage.takeIf { subtitlesChosen }
         // Every Play of this viewing asks for the pick the session holds, and the answer names it.
         controls.pickedAudio = started.selectedAudioTrackId
         showAudio()

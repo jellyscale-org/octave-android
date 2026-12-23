@@ -78,7 +78,7 @@ private fun ProfileLabel(profile: ProfileLanguages?) {
         horizontalArrangement = Arrangement.spacedBy(DISC_GAP),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val known = profile != null && (profile.profile != null || profile.failed)
+        val known = profile != null && (profile.shown != null || profile.failed)
         if (!known) {
             Placeholders(loading = true) { WordsBlock(OctaveType.label, NAME_BLOCK) }
             return@Row
@@ -89,7 +89,7 @@ private fun ProfileLabel(profile: ProfileLanguages?) {
     }
 }
 
-// The profile's name, or its account's address where it has none.
+// The profile's name, or its account's address where the server gives none.
 internal val ProfileLanguages.shownName: String
     get() = shownPlainly(profile?.name.orEmpty()).trim().ifEmpty { shownAddress(signedIn.server) }
 

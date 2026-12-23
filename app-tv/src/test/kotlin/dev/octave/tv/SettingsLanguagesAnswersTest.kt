@@ -124,6 +124,42 @@ class SettingsLanguagesAnswersTest {
         assertEquals("Subtitles: When the audio isn’t in English", compose.focusedName())
     }
 
+    // The menu was open on the choice that wasn't saved: it closes on its row, which says what is kept.
+    @Test
+    fun aMenuOpenOnTheChoiceThatWasNotSavedCloses() {
+        val release = hold()
+        app.jellyscale.keepLanguagesAnswer = { release.waitThen(answer(500, FAILED)) }
+        compose.openLanguages(NOTHING_SET)
+        compose.press(KEYCODE_DPAD_RIGHT)
+        chooseBelow()
+        compose.press(KEYCODE_DPAD_CENTER)
+        assertEquals("English", compose.focusedName())
+
+        release.countDown()
+        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == "Audio language: Film’s default, $SAVE_FAILED" }
+        // Opened again, it starts on what is kept.
+        compose.press(KEYCODE_DPAD_CENTER)
+        assertEquals("Film’s default", compose.focusedName())
+    }
+
+    // Another row's menu marks what it did before, so the viewer goes on choosing in it.
+    @Test
+    fun aMenuOpenOnAnotherRowStaysOpen() {
+        val release = hold()
+        app.jellyscale.keepLanguagesAnswer = { release.waitThen(answer(500, FAILED)) }
+        compose.openLanguages(NOTHING_SET)
+        compose.press(KEYCODE_DPAD_RIGHT)
+        chooseBelow()
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        assertEquals("Off", compose.focusedName())
+
+        release.countDown()
+        compose.waitUntil(TIMEOUT) { compose.languagesAre(NOTHING_SET) }
+        compose.waitForIdle()
+        assertEquals("Off", compose.focusedName())
+    }
+
     // Two choices made faster than the server answers are both kept, one request after the other.
     @Test
     fun aSecondChoiceMadeWhileTheFirstIsSavedIsKeptToo() {
@@ -167,6 +203,27 @@ class SettingsLanguagesAnswersTest {
         assertEquals("Languages, Japanese audio, no subtitles", compose.focusedName())
         assertFalse(compose.hasWords(SAVE_FAILED))
         assertEquals(listOf("Bearer credential-1"), app.jellyscale.languagesSent.map { it.authorization })
+        assertEquals(2, app.signIns.signedIn.value.size)
+    }
+
+    // The server ends the first sign-in only once another is in use: that one stays signed in, and in Settings.
+    @Test
+    fun aSignInThatEndedAfterAnotherTookItsPlaceChangesNothing() {
+        val release = hold()
+        app.jellyscale.languages["Bearer credential-2"] = JAPANESE
+        app.jellyscale.keepLanguagesAnswer = { release.waitThen(answer(401, NOT_SIGNED_IN_REFUSAL)) }
+        compose.openLanguages(NOTHING_SET)
+        compose.press(KEYCODE_DPAD_RIGHT)
+        chooseBelow()
+        compose.waitUntil(TIMEOUT) { app.jellyscale.languagesSent.isNotEmpty() }
+
+        app.signInToServer()
+        compose.waitForLanguages("Japanese audio, no subtitles")
+        release.countDown()
+        Thread.sleep(300)
+        compose.waitForIdle()
+
+        assertEquals("Languages, Japanese audio, no subtitles", compose.focusedName())
         assertEquals(2, app.signIns.signedIn.value.size)
     }
 

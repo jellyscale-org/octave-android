@@ -197,6 +197,16 @@ class SettingsLanguagesTest {
         assertFalse(compose.hasWords("Ada"))
     }
 
+    // So is one the server doesn't say is this TV's, rather than seeming to load for good.
+    @Test
+    fun aProfileTheServerDoesNotNameIsCalledByItsAccount() {
+        app.jellyscale.profilesAnswer = { answer(200, """{"profiles":[{"current":false,"id":"two","name":"Ben"}]}""") }
+        compose.openLanguages(NOTHING_SET)
+
+        compose.onNode(hasText(app.shownAddress) and isHeading()).assertIsDisplayed()
+        assertFalse(compose.hasWords("Ben"))
+    }
+
     private fun assertKept(expected: String) {
         val sent = app.jellyscale.languagesSent.last()
         assertEquals("Bearer credential-1", sent.authorization)
