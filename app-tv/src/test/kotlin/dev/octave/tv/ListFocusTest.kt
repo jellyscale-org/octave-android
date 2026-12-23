@@ -214,11 +214,20 @@ class LateListFocusTest {
     @After
     fun answer() = app.answer.countDown()
 
+    // From the place of a loading Home's Play to Home's row.
+    private fun goToTheMenu() {
+        compose.waitForFocus("Play, Loading")
+        compose.press(KEYCODE_DPAD_LEFT)
+        compose.waitForFocus("Home")
+    }
+
     @Test
     fun aRefusalLeavesFocusOnTheRowTheViewerMovedTo() {
-        compose.waitForFocus("Home")
+        goToTheMenu()
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitForFocus("Loading")
+        compose.press(KEYCODE_DPAD_LEFT)
         compose.assertFocused("Films")
         compose.press(KEYCODE_DPAD_DOWN)
         compose.assertFocused("Shows")
@@ -231,7 +240,7 @@ class LateListFocusTest {
 
     @Test
     fun aRefusalLeavesFocusInSettings() {
-        compose.waitForFocus("Home")
+        goToTheMenu()
         compose.openSettingsFromHomesRow()
 
         app.answer.countDown()
@@ -242,7 +251,7 @@ class LateListFocusTest {
 
     @Test
     fun anEmptyAnswerLeavesFocusInSettings() {
-        compose.waitForFocus("Home")
+        goToTheMenu()
         compose.openSettingsFromHomesRow()
         app.empty = true
 

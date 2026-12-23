@@ -200,8 +200,13 @@ internal fun AndroidComposeTestRule<*, *>.reads(words: String) =
 
 internal fun AndroidComposeTestRule<*, *>.focusedNameOrNull(): String? = runCatching { focusedName() }.getOrNull()
 
-internal fun AndroidComposeTestRule<*, *>.waitForFocus(name: String, timeout: Long = TIMEOUT) =
-    waitUntil(timeout) { focusedNameOrNull()?.startsWith(name) == true }
+// Focus on what is named so. The place something keeps while it loads has its name too, "Play, Loading…", and counts
+// only where `name` asks for a loading place.
+internal fun AndroidComposeTestRule<*, *>.waitForFocus(name: String, timeout: Long = TIMEOUT) = waitUntil(timeout) {
+    val focused = focusedNameOrNull().orEmpty()
+    val isPlace = "Loading" in focused && "Loading" !in name
+    focused.startsWith(name) && !isPlace
+}
 
 // A title's page ready, its Play focused: not the place Play keeps while the page loads, and not Home's lead's Play,
 // which has Details beside it.

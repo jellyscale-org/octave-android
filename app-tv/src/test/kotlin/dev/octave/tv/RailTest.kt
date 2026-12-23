@@ -330,7 +330,7 @@ class RailTest {
     }
 }
 
-// While a screen's titles load, focus rests on the menu's current row, so the viewer can always leave.
+// While a screen's titles load, focus is on the place of what will take it, and the menu is a press away.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P, application = SlowListsApp::class)
@@ -344,10 +344,11 @@ class RailWhileLoadingTest {
     @After
     fun answer() = ApplicationProvider.getApplicationContext<SlowListsApp>().answer.countDown()
 
-    // Once Home's titles arrive, focus moves into Home only if the viewer is still on Home's row.
+    // Once Home's titles arrive, focus goes to its Play where the viewer waited on Play's place, and stays in the menu
+    // where they went there.
     @Test
     fun homeTakesFocusOnceLoadedWhereTheViewerWaited() {
-        compose.waitForFocus("Home")
+        compose.waitForFocus("Play, Loading")
 
         ApplicationProvider.getApplicationContext<SlowListsApp>().answer.countDown()
 
@@ -356,6 +357,8 @@ class RailWhileLoadingTest {
 
     @Test
     fun homeLeavesFocusWhereTheViewerMovedItWhileLoading() {
+        compose.waitForFocus("Play, Loading")
+        compose.press(KEYCODE_DPAD_LEFT)
         compose.waitForFocus("Home")
         compose.press(KEYCODE_DPAD_DOWN)
 
@@ -365,21 +368,24 @@ class RailWhileLoadingTest {
         compose.assertFocused("Films")
     }
 
-    // Select on a screen still loading leaves the ring on its row; once its titles come, focus moves into it.
+    // Select on a screen still loading goes to its first card's place, and Right returns there from the menu; once its
+    // titles come, focus is on the card.
     @Test
     fun aChosenScreenTakesFocusOnceItsTitlesCome() {
-        compose.waitForFocus("Home")
+        compose.waitForFocus("Play, Loading")
+        compose.press(KEYCODE_DPAD_LEFT)
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitForFocus("Films")
+        compose.waitForFocus("Loading")
         compose.card("Films").assertIsSelected()
-        // Right finds nothing to take focus yet, and stays.
-        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.press(KEYCODE_DPAD_LEFT)
         compose.assertFocused("Films")
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.waitForFocus("Loading")
 
         ApplicationProvider.getApplicationContext<SlowListsApp>().answer.countDown()
 
-        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull()?.startsWith("Films") == false }
+        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull()?.startsWith("Loading") == false }
         assertTrue(compose.focusedName(), compose.focusedName().contains(", "))
     }
 }
