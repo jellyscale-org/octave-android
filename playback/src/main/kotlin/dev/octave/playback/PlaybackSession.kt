@@ -36,7 +36,8 @@ private const val accountStreamLimit = "account-stream-limit"
  * Every call blocks on the server, so call each from a background thread; they run one at a time. [onState] runs on
  * the calling thread. Call [tick] about once a second while the app is in front, with where the player is.
  *
- * [device] states what this device plays; it is asked afresh for each Play.
+ * [device] states what this device plays; it is asked afresh for each Play. [languages] go with every Play as hints,
+ * for the tracks the viewer hasn't picked.
  */
 class PlaybackSession(
     private val calls: PlaybackCalls,
@@ -45,6 +46,7 @@ class PlaybackSession(
     private val target: PlaybackTarget,
     private val device: () -> DeviceStatement,
     private val onState: (PlaybackState) -> Unit,
+    languages: ViewerLanguages? = null,
 ) {
     private val lock = Any()
 
@@ -72,13 +74,22 @@ class PlaybackSession(
     // After a refusal saying what the app holds is out of date, Try again lets the server choose the version.
     private var outOfDate = false
 
-    // The viewer's audio track, for this viewing only: every Play from it asks for it, restarts included. The first
-    // Play asks for none, so the server chooses.
+    private val hints = LanguageHints(languages)
+
+    // What the last Play asked for, for the playback it brought.
+    private var asked = AskedTracks()
+
+    // The viewer's audio track, for this viewing only: every Play from it asks for it, restarts included. Until there is
+    // one, Play asks by the profile's languages.
     private var pick: String? = null
 
     // The viewer's subtitle track, for this viewing only, as the audio pick is: every Play from it asks for it, and Off
     // drops it. The player entry brings one back after Android rebuilt the app.
     private var subtitlePick: String? = target.subtitleTrackId
+
+    // Subtitles are off, as the viewer turned them or a pick that didn't play left them: the profile's languages bring
+    // none back.
+    private var subtitlesOff = target.subtitlesOff
 
     // A playback carrying a new subtitle pick, waiting for the app to load that subtitle before it replaces the one
     // playing.
@@ -89,6 +100,7 @@ class PlaybackSession(
         synchronized(lock) {
             if (stopped || begun) return
             begun = true
+            hints.load()
             begin(target.startMs, paused = false)
         }
     }
@@ -127,6 +139,7 @@ class PlaybackSession(
                 pick = null
                 subtitlePick = null
             }
+            hints.load()
             restart(paused)
         }
     }
@@ -164,7 +177,10 @@ class PlaybackSession(
      * one switched to couldn't play: later Plays of this viewing ask for it. None leaves the choice to the server.
      */
     fun keepAudio(trackId: String?) {
-        synchronized(lock) { pick = trackId }
+        synchronized(lock) {
+            pick = trackId
+            hints.leaveAudio()
+        }
     }
 
     /**
@@ -186,7 +202,7 @@ class PlaybackSession(
             if (stopped || halted) return endOrphan(answer)
             if (atAccountLimit(answer)) {
                 return replaceAtLimit(playback, point.paused, pick, trackId) {
-                    subtitlePick = null
+                    dropSubtitles()
                     tell(PlaybackState.SubtitlesRefused(trackId))
                 }
             }
@@ -195,7 +211,7 @@ class PlaybackSession(
             val picked = link?.let { pickedSubtitleOf(started, server, it) }
             if (picked?.trackId != trackId) {
                 endOrphan(answer)
-                subtitlePick = null
+                dropSubtitles()
                 return tell(PlaybackState.SubtitlesRefused(trackId))
             }
             hold(started, link, trackId, shown = playback, onlySubtitles = true)
@@ -222,10 +238,11 @@ class PlaybackSession(
                 current = null
                 calls.delete(endPath(playback.id))
             }
-            if (next.onlySubtitles) subtitlePick = next.trackId
+            if (next.onlySubtitles) pickSubtitles(next.trackId)
             // Off since the Play was asked, or a subtitle in the file: it shows that, if its file has it, not the text.
+            val shows = subtitlePick ?: next.trackId.takeUnless { subtitlesOff }
             val fromMs = positionMs ?: next.playback.startMs.toLong()
-            play(next.playback, point.paused, fromMs, next.answeredAtMs, subtitlePick)
+            play(next.playback, point.paused, fromMs, next.answeredAtMs, shows)
         }
     }
 
@@ -236,7 +253,7 @@ class PlaybackSession(
     fun clearSubtitles() {
         synchronized(lock) {
             dropSubtitlesWaiting()
-            subtitlePick = null
+            dropSubtitles()
         }
     }
 
@@ -247,7 +264,7 @@ class PlaybackSession(
     fun keepSubtitles(trackId: String) {
         synchronized(lock) {
             dropSubtitlesWaiting()
-            subtitlePick = trackId
+            pickSubtitles(trackId)
         }
     }
 
@@ -327,16 +344,16 @@ class PlaybackSession(
     // `shown`: the playback the server ended, whose player still shows the film while Play is asked again.
     private fun begin(fromMs: Long?, paused: Boolean, shown: Playback? = null) {
         if (stopped || halted) return
-        val asked = pick
+        val askedAudio = pick
         val askedSubtitle = subtitlePick
-        val answer = ask(fromMs, asked, askedSubtitle)
+        val answer = ask(fromMs, askedAudio, askedSubtitle)
         if (stopped || halted) return endOrphan(answer)
-        // The picks can't be sent now: the film plays again with the server's own choice, and each picked track says
+        // The picks can't be sent now: the film plays again without them, and each picked track says
         // so.
-        if ((asked != null || askedSubtitle != null) && unavailable(answer)) {
+        if ((askedAudio != null || askedSubtitle != null) && unavailable(answer)) {
             pick = null
-            subtitlePick = null
-            asked?.let(::refusePick)
+            if (askedSubtitle != null) dropSubtitles()
+            askedAudio?.let(::refusePick)
             askedSubtitle?.let { tell(PlaybackState.SubtitlesRefused(it)) }
             return begin(fromMs, paused, shown)
         }
@@ -344,16 +361,43 @@ class PlaybackSession(
         answered(answer, paused)
     }
 
+    // Which audio plays is known only once Play answers, and may call for other subtitles than were asked for: that
+    // playback ends, before anyone hears of it, and Play is asked once more.
     private fun ask(fromMs: Long?, audioTrackId: String?, subtitleTrackId: String?): StartAnswer {
+        val expected = hints.tracksFor(audioTrackId, subtitleTrackId, subtitlesOff)
+        val answer = askFor(expected, fromMs)
+        if (stopped || halted || subtitleTrackId != null || subtitlesOff) return answer
+        val playback = (answer as? StartAnswer.Started)?.playback ?: return answer
+        hints.hear(playback)
+        val needed = hints.tracksFor(audioTrackId, null, subtitlesOff = false)
+        if (needed == expected || stopped || halted) return answer
+        calls.delete(endPath(playback.id))
+        return askFor(needed, fromMs)
+    }
+
+    private fun askFor(tracks: AskedTracks, fromMs: Long?): StartAnswer {
+        asked = tracks
         val request = PlayRequest(
-            audioTrackId = audioTrackId,
+            audioTrackId = tracks.audioTrackId,
             device = device(),
+            preferredAudioLanguage = tracks.audioLanguage,
+            preferredSubtitleLanguage = tracks.subtitleLanguage,
             startMs = fromMs?.let(::contractMs),
-            subtitleTrackId = subtitleTrackId,
+            subtitleTrackId = tracks.subtitleTrackId,
             titleId = target.titleId,
             versionId = versionId,
         )
         return startAnswerOf(calls.post(startPath, Json.encodeToString(PlayRequest.serializer(), request)))
+    }
+
+    private fun pickSubtitles(trackId: String) {
+        subtitlePick = trackId
+        subtitlesOff = false
+    }
+
+    private fun dropSubtitles() {
+        subtitlePick = null
+        subtitlesOff = true
     }
 
     // The account is at its limit of live playbacks, and the one being replaced counts: it ends first, then its
@@ -370,7 +414,7 @@ class PlaybackSession(
         current = null
         tell(PlaybackState.Restarting)
         pick = audioTrackId
-        subtitlePick = subtitleTrackId
+        subtitleTrackId?.let(::pickSubtitles)
         begin(positionMs, paused, shown = old)
     }
 
@@ -408,24 +452,27 @@ class PlaybackSession(
         positionMs = fromMs
         startedAtMs = answeredAtMs
         lastReportAtMs = answeredAtMs
-        show(PlaybackState.Playing(startedPlayback(playback, link, server, fromMs, subtitleTrackId), paused))
+        val picked = subtitleTrackId != null && subtitleTrackId == subtitlePick
+        val started = startedPlayback(playback, link, server, asked, picked, fromMs, subtitleTrackId)
+        show(PlaybackState.Playing(started, paused))
     }
 
-    // A playback whose subtitle is the viewer's pick in a text file, answering while a player shows `shown`, waits for
+    // A playback whose subtitle, the viewer's pick or by the profile's languages, is a text file, answering while a player shows `shown`, waits for
     // the app to load that text, as [PlaybackState.SubtitlesReady] says, so the player goes on until the new one can
     // show it. Answers whether it waits.
     private fun holdsForText(answer: StartAnswer, shown: Playback, onlySubtitles: Boolean): Boolean {
         val started = (answer as? StartAnswer.Started)?.playback ?: return false
         val link = linkOf(started, server) ?: return false
         val text = pickedSubtitleOf(started, server, link) as? PickedSubtitle.Text ?: return false
-        if (text.trackId != subtitlePick) return false
+        if (asked.subtitleLanguage == null && text.trackId != subtitlePick) return false
         hold(started, link, text.trackId, shown, onlySubtitles)
         return true
     }
 
     private fun hold(playback: Playback, link: MediaLink, trackId: String, shown: Playback, onlySubtitles: Boolean) {
         waiting = Waiting(playback, link, trackId, shown, onlySubtitles, clock.nowMs())
-        tell(PlaybackState.SubtitlesReady(startedPlayback(playback, link, server)))
+        val picked = onlySubtitles || trackId == subtitlePick
+        tell(PlaybackState.SubtitlesReady(startedPlayback(playback, link, server, asked, picked)))
     }
 
     // A playback waiting to take over is no longer wanted: the server hears so at once.

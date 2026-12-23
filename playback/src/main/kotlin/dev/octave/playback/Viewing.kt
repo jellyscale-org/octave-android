@@ -16,6 +16,8 @@ data class PlaybackTarget(
     val startMs: Long? = null,
     /** The subtitle track picked earlier in this viewing, which every Play asks for until the viewer changes it. */
     val subtitleTrackId: String? = null,
+    /** The viewer turned subtitles off earlier in this viewing: no Play asks for any until the viewer picks one. */
+    val subtitlesOff: Boolean = false,
 )
 
 /**
@@ -52,12 +54,18 @@ class StartedPlayback internal constructor(
     val versionId: String,
     /** file or hls. */
     val delivery: String,
-    /** The audio track the viewer picked, present only when one was asked for. */
+    /** The audio track that plays by the viewer's pick or [askedAudioLanguage]; null where the server chose. */
     val selectedAudioTrackId: String?,
-    /** The subtitle track the viewer picked, present only when one was asked for. */
+    /** The subtitle track that shows by the viewer's pick or [askedSubtitleLanguage]; null for neither. */
     val selectedSubtitleTrackId: String?,
-    /** How the player shows that pick; none for no pick, and for one the answer delivers in no way the player takes. */
+    /** Whether the viewer picked that subtitle track, rather than the profile's languages. */
+    val subtitlePicked: Boolean,
+    /** How the player shows that track; none for no track, and for one the answer delivers in no way the player takes. */
     val subtitle: PickedSubtitle?,
+    /** The language Play asked for the audio in, from the profile's languages; null where it asked for none. */
+    val askedAudioLanguage: String?,
+    /** The language Play asked for subtitles in, from the profile's languages; null where it asked for none. */
+    val askedSubtitleLanguage: String?,
     /** Why another version than the one asked for plays; null when the asked one does. */
     val chosen: Chosen?,
     val how: How,
@@ -157,6 +165,8 @@ internal fun startedPlayback(
     playback: Playback,
     link: MediaLink,
     server: ServerAddress,
+    asked: AskedTracks,
+    subtitlePicked: Boolean,
     startMs: Long = playback.startMs.toLong(),
     subtitleTrackId: String? = playback.selectedSubtitleTrackId,
 ) = StartedPlayback(
@@ -165,7 +175,10 @@ internal fun startedPlayback(
     delivery = playback.delivery,
     selectedAudioTrackId = playback.selectedAudioTrackId,
     selectedSubtitleTrackId = subtitleTrackId,
+    subtitlePicked = subtitlePicked,
     subtitle = pickedSubtitleOf(playback, server, link, subtitleTrackId),
+    askedAudioLanguage = asked.audioLanguage,
+    askedSubtitleLanguage = asked.subtitleLanguage,
     chosen = playback.chosen,
     how = playback.how,
     audio = playback.audio,
