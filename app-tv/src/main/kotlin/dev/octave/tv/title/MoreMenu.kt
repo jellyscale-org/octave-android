@@ -42,6 +42,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.selected
@@ -66,13 +67,14 @@ import kotlin.math.roundToInt
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 
-// The TV menu under More: 560 wide (480 for one row), corners 28, padding 40, rows 72 tall and 4 apart, on the raised
+// The TV menu under More: 560 wide (480 for one row, 640 where a version can't play), corners 28, padding 40, rows 72 tall and 4 apart, on the raised
 // tone over a 30% black dim, hanging 16 under the button, or over it where there is no room under it. A step deeper
 // replaces its content in place.
 private const val MENU_WIDTH = 560
 private const val ONE_ROW_WIDTH = 480
-private val MENU_CORNERS = 28.tvDp
-private val MENU_PADDING = Tokens.sysSpaceL.tvDp
+private const val REFUSED_WIDTH = 640
+internal val MENU_CORNERS = 28.tvDp
+internal val MENU_PADDING = Tokens.sysSpaceL.tvDp
 private val MENU_TOP_GAP = Tokens.sysSpaceS.tvDp
 private const val ROW_GAP_PX = 4
 private val ROW_GAP = ROW_GAP_PX.tvDp
@@ -82,7 +84,7 @@ private const val HEADING_SIZE = 32
 private const val HEADING_LINE = 1.25f
 private val ROW_HEIGHT = Tokens.sysSizeControl.tvDp
 private val HEADING_GAP = Tokens.sysSpaceM.tvDp
-private val DIM = Color.Black.copy(alpha = 0.3f)
+internal val DIM = Color.Black.copy(alpha = 0.3f)
 private const val ICON_SIZE = 30
 private const val CARET_RIGHT = -90f
 private const val MORE_ICON = 36
@@ -90,6 +92,9 @@ private const val CANVAS_HEIGHT = 1080
 
 // A name in body type over its facts in meta type, in canvas pixels: 28 × 1.5 and 24 × 1.35.
 private const val VERSION_ROW = 75
+
+// What a version that can't play adds to its row: the reason, over two lines of meta type.
+private const val REFUSAL_LINES = 80
 
 // More's menu: closed, at its Version row, or at the versions. Choosing a version applies at once and closes it.
 // `initialChosen`, `initialPicked` and `openAt` let Choose another version open the page with Version already open
@@ -171,7 +176,9 @@ internal class MoreMenu(
         items.getOrNull(focusedItem + step)?.requestFocus()
     }
 
+    // A version that can't play on this TV is read, never chosen.
     fun choose(index: Int) {
+        if (versions[index].playsHere == false) return
         chosen = index
         picked = versions[index]
         moveTo(Level.Closed)
@@ -205,7 +212,7 @@ internal fun MoreButton(menu: MoreMenu, requester: FocusRequester, onFocused: ()
     }
 }
 
-private fun androidx.compose.ui.unit.IntSize.toSize() = androidx.compose.ui.geometry.Size(width.toFloat(), height.toFloat())
+internal fun androidx.compose.ui.unit.IntSize.toSize() = androidx.compose.ui.geometry.Size(width.toFloat(), height.toFloat())
 
 // The menu over the page, under More, with the screen dimmed behind it. Focus stays inside it while it is open.
 @Composable
@@ -229,9 +236,9 @@ internal fun MoreMenuLayer(menu: MoreMenu, moreButton: FocusRequester) {
                 .clearAndSetSemantics {},
         )
         OpenMoreFace(menu, origin, density)
-        val width = if (menu.level == MoreMenu.Level.Top) ONE_ROW_WIDTH else MENU_WIDTH
+        val width = menuWidth(menu)
         var height by remember { mutableIntStateOf(0) }
-        val top = menuTop(menu.button, height, tallest(menu.versions.size)) - origin.y
+        val top = menuTop(menu.button, height, tallest(menu.versions)) - origin.y
         Column(
             Modifier
                 .offset(x = ((menu.button.left - origin.x) / density).dp, y = (top / density).dp)
@@ -250,10 +257,16 @@ internal fun MoreMenuLayer(menu: MoreMenu, moreButton: FocusRequester) {
     }
 }
 
-// Where the menu's top goes on the screen, in pixels: 16 under the button, or, where its tallest level would pass the
+private fun menuWidth(menu: MoreMenu): Int {
+    if (menu.level == MoreMenu.Level.Top) return ONE_ROW_WIDTH
+    if (menu.versions.any { it.playsHere == false }) return REFUSED_WIDTH
+    return MENU_WIDTH
+}
+
+// Where a menu's top goes on the screen, in pixels: 16 under the button, or, where its tallest level would pass the
 // safe area's foot there, 16 above it, so both levels open on the same side.
 @Composable
-private fun menuTop(button: Rect, height: Int, tallest: Float): Float {
+internal fun menuTop(button: Rect, height: Int, tallest: Float): Float {
     val density = LocalDensity.current
     val gap = with(density) { MENU_TOP_GAP.toPx() }
     val safeFoot = with(density) { (CANVAS_HEIGHT - Tokens.sysSpaceInsetY).tvDp.toPx() }
@@ -265,13 +278,15 @@ private fun menuTop(button: Rect, height: Int, tallest: Float): Float {
 // The versions' level, the menu's tallest, in pixels: its padding, its heading and a row for each version, the words
 // growing with the text.
 @Composable
-private fun tallest(versions: Int): Float {
+private fun tallest(versions: List<SampleVersion>): Float {
     val density = LocalDensity.current
     val grows = density.fontScale.coerceAtLeast(1f)
     val padding = 2 * Tokens.sysSpaceL
     val heading = (HEADING_SIZE * HEADING_LINE + Tokens.sysSpaceM) * grows
     // A version's row holds its name over what it holds, taller than a control.
-    val rows = versions * (maxOf(Tokens.sysSizeControl, VERSION_ROW) * grows + ROW_GAP_PX)
+    val refused = versions.count { it.playsHere == false }
+    val rows = versions.size * (maxOf(Tokens.sysSizeControl, VERSION_ROW) * grows + ROW_GAP_PX) +
+        refused * REFUSAL_LINES * grows
     return with(density) { (padding + heading + rows).roundToInt().tvDp.toPx() }
 }
 
@@ -317,25 +332,36 @@ private fun Versions(menu: MoreMenu) {
             .semantics { heading() },
     )
     menu.versions.forEachIndexed { index, version ->
-        val chosen = index == menu.chosen
-        MenuRow(
-            menu.items[index],
-            listOfNotNull(version.name, version.facts).joinToString(", "),
-            onFocused = { menu.focused(index) },
-            onClick = { menu.choose(index) },
-            selected = chosen,
-        ) {
-            val style = if (chosen) OctaveType.body.copy(fontWeight = FontWeight.SemiBold) else OctaveType.body
-            Column(Modifier.weight(1f)) {
-                OctaveText(version.name, style)
-                version.facts?.let { OctaveText(it, OctaveType.meta, color = OctaveColors.textSecondary) }
-            }
-            if (chosen) Icon(SharedR.drawable.ic_check, ICON_SIZE.tvDp, OctaveColors.textPrimary)
-        }
+        VersionItem(menu, index, version)
     }
 }
 
-// A row of the menu, a control tall, `m` at its sides, taking the ring alone.
+// A version's row; one that can't play on this TV is in the secondary tone, says why, and is disabled.
+@Composable
+private fun VersionItem(menu: MoreMenu, index: Int, version: SampleVersion) {
+    val refusal = if (version.playsHere == false) cantPlayWords() else null
+    val chosen = index == menu.chosen && refusal == null
+    MenuRow(
+        menu.items[index],
+        listOfNotNull(version.name, version.facts, refusal).joinToString(", "),
+        onFocused = { menu.focused(index) },
+        onClick = { menu.choose(index) },
+        selected = chosen,
+        enabled = refusal == null,
+    ) {
+        val style = if (chosen) OctaveType.body.copy(fontWeight = FontWeight.SemiBold) else OctaveType.body
+        val name = if (refusal == null) OctaveColors.textPrimary else OctaveColors.textSecondary
+        Column(Modifier.weight(1f)) {
+            OctaveText(version.name, style, color = name)
+            version.facts?.let { OctaveText(it, OctaveType.meta, color = OctaveColors.textSecondary) }
+            refusal?.let { CantPlayLine(it) }
+        }
+        if (chosen) Icon(SharedR.drawable.ic_check, ICON_SIZE.tvDp, OctaveColors.textPrimary)
+    }
+}
+
+// A row of the menu, a control tall or more, `m` at its sides, taking the ring alone. A disabled one still takes focus,
+// so it can be read.
 @Composable
 private fun MenuRow(
     requester: FocusRequester,
@@ -343,6 +369,7 @@ private fun MenuRow(
     onFocused: () -> Unit,
     onClick: () -> Unit,
     selected: Boolean? = null,
+    enabled: Boolean = true,
     content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -358,10 +385,11 @@ private fun MenuRow(
             .semantics {
                 contentDescription = spoken
                 selected?.let { this.selected = it }
+                if (!enabled) disabled()
             }
             .clickable(interactionSource = null, indication = null, onClick = onClick)
             .focusRing(focused, OctaveColors.focusRing, corner = OctaveCorners.small)
-            .padding(horizontal = Tokens.sysSpaceM.tvDp),
+            .padding(horizontal = Tokens.sysSpaceM.tvDp, vertical = if (enabled) 0.dp else Tokens.sysSpaceS.tvDp),
         verticalAlignment = Alignment.CenterVertically,
     ) { content() }
 }

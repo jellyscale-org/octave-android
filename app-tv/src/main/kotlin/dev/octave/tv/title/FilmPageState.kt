@@ -13,6 +13,7 @@ import dev.octave.tv.player.PlayAsk
 import dev.octave.tv.sample.SampleCard
 import dev.octave.tv.sample.SampleFilmPage
 import dev.octave.tv.sample.SampleProgress
+import dev.octave.tv.sample.SampleVersion
 
 // Where focus is on a film's page, outside More's menu: Play, More, or the description, facts and cast under them.
 internal enum class FilmSpot { Play, More, About }
@@ -46,11 +47,20 @@ internal class FilmPageState(
     var aboutAt = 0
         private set
 
+    private val someCantPlay = page.versions.any { it.playsHere == false }
+
+    // Where the server says a version can't play on this TV, the first it says does.
+    private val firstThatPlays = page.versions.firstOrNull { it.playsHere == true }.takeIf { someCantPlay }
+
+    // A pill that opens the reason stands in Play's place.
+    val noVersionPlays = page.versions.isNotEmpty() && page.versions.all { it.playsHere == false }
+    val why = ReasonMenu(gate)
+
     // More holds Version, and shows only where there are two versions or more.
     val more = MoreMenu(
         page.versions,
         gate,
-        initialChosen = choosingIndex(versionChoice?.currentVersionId),
+        initialChosen = choosingIndex(versionChoice?.currentVersionId ?: firstThatPlays?.id),
         initialPicked = versionChoice?.currentVersionId?.let { id -> page.versions.firstOrNull { it.id == id } },
         openAt = choosingIndex(versionChoice?.focusVersionId).takeIf { versionChoice?.focusVersionId != null },
     )
@@ -61,6 +71,13 @@ internal class FilmPageState(
 
     private fun choosingIndex(versionId: String?): Int =
         page.versions.indexOfFirst { it.id == versionId }.takeIf { it >= 0 } ?: 0
+
+    // The version Play asks for: the one chosen in More, else the first that plays where another can't; with neither,
+    // the server picks.
+    private val taken: SampleVersion? get() = more.picked ?: firstThatPlays
+
+    // The version Play's line names: the one it takes, where some version can't play.
+    val namedVersion: SampleVersion? get() = taken.takeIf { someCantPlay }
 
     // Whether the description at rest is cut short, which the page hears once it has laid the description out.
     var descriptionCut by mutableStateOf(false)
@@ -83,6 +100,10 @@ internal class FilmPageState(
     }
 
     override fun focusLast() {
+        if (why.open) {
+            why.panel.requestFocus()
+            return
+        }
         if (more.open) {
             more.focusLevel(moreButton)
             return
@@ -115,7 +136,6 @@ internal class FilmPageState(
     // can't play yet opens nothing.
     // shortcut: no approved design says how a page shows that a film can't play yet; until one does, Select on Play
     // does nothing, as it does where the library plays nothing.
-    // The version chosen in More is the one asked for; with none chosen the server picks.
     fun playFromPlay() {
         if (!page.playable) return
         val watched = resume?.watched ?: film.place?.watched?.takeIf { hasPlace }
@@ -126,7 +146,7 @@ internal class FilmPageState(
             watched,
             fromStart = false,
             art = page.art,
-            versionId = more.picked?.id,
+            versionId = taken?.id,
             triedVersionIds = tried,
             readyVersionIds = page.versions.mapNotNull { it.id },
             versionChoiceOffered = true,
@@ -137,6 +157,7 @@ internal class FilmPageState(
 
     // Every direction stays on the page, but Left from its leftmost item, which answers false.
     override fun press(key: Key): Boolean {
+        if (why.open) return true
         if (more.open) {
             more.press(key)
             return true
@@ -196,6 +217,6 @@ internal class FilmPageState(
         playButton.requestFocus()
     }
 
-    // Back closes More's menu a level at a time; otherwise the page leaves.
-    override fun back(): Boolean = more.back()
+    // Back closes the reason, or More's menu a level at a time; otherwise the page leaves.
+    override fun back(): Boolean = why.back() || more.back()
 }

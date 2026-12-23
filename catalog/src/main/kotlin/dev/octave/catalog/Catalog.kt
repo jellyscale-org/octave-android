@@ -183,7 +183,7 @@ class Catalog(private val server: ServerCall) {
 private val unaskableIds = setOf("", ".", "..")
 
 // The title's id goes into the path as one segment: every other byte is escaped, so it cannot change the path.
-private fun titlePath(titleId: String): String {
+fun titlePath(titleId: String): String {
     val segment = buildString {
         for (byte in titleId.toByteArray(Charsets.UTF_8)) {
             val value = byte.toInt() and 0xFF

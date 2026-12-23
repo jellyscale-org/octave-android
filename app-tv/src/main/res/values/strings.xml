@@ -85,6 +85,14 @@
     <!-- Two facts on one line: "3 seasons, 2023 to now"; "54 min, 22 min left, ends at 21:52"; and for a screen
          reader, "Season 9, 14 seasons". -->
     <string name="format_two_facts">%1$s, %2$s</string>
+    <!-- In Play's place where no version of a film plays on this TV, and the heading of the menu it opens. -->
+    <string name="cant_play_here">Can’t play on this TV</string>
+    <!-- Why a version of a film can't play on this TV. -->
+    <string name="cant_play_here_reason">Couldn’t convert it into a format this TV plays.</string>
+    <!-- Under that reason in the menu. -->
+    <string name="cant_play_here_note">Octave goes by the formats this TV reports. Another device may play it.</string>
+    <!-- Under a version's facts in Version: that it can't play on this TV, then why. -->
+    <string name="format_cant_play_version">%1$s. %2$s</string>
     <!-- Above an episode page's title: "Saltmarsh Radio, season 2, episode 6"; for a special, "…, Specials, episode 2". -->
     <string name="format_show_season_episode">%1$s, season %2$d, episode %3$d</string>
     <string name="format_show_special">%1$s, Specials, episode %2$d</string>

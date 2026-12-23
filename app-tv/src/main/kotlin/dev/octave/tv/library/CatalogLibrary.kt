@@ -158,7 +158,7 @@ private fun List<Version>.readyIds(): List<String> =
 // description and the other facts from TMDB show with the address they come from.
 private fun filmPage(details: FilmDetails, from: String?): SampleFilmPage {
     val version = details.versions.firstOrNull { it.state == "ready" } ?: details.versions.firstOrNull()
-    val minutes = version?.lengthMs?.let { (it + MINUTE_MS / 2) / MINUTE_MS }
+    val minutes = version?.lengthMs?.let(::wholeMinutes)
     val film = SampleTitle.Film(details.name, details.year, minutes, poster = details.poster, id = details.id)
     val art = SampleArt(poster = details.poster, wide = wideName(details.widePicture))
     val versions = details.versions.filter { it.state == "ready" }.mapNotNull(::versionOf)
@@ -180,8 +180,10 @@ private fun versionOf(version: Version): SampleVersion? {
     val size = if (picture.height >= UHD_HEIGHT) "4K" else "${picture.height}p"
     val range = RANGES[picture.hdr] ?: picture.hdr.uppercase(Locale.ROOT)
     val name = if (picture.hdr == "sdr") size else "$size HDR"
-    return SampleVersion(name, "${picture.height}p · $range", version.id)
+    return SampleVersion(name, "${picture.height}p · $range", version.id, version.lengthMs?.let(::wholeMinutes))
 }
+
+private fun wholeMinutes(lengthMs: Int): Int = (lengthMs + MINUTE_MS / 2) / MINUTE_MS
 
 private const val UHD_HEIGHT = 2160
 

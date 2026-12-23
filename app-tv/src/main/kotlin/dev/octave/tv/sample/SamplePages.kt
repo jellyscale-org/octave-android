@@ -40,7 +40,14 @@ data class SampleTracks(
 
 // A version of a title: its name ("4K HDR"), what it holds ("2160p · HDR10 · 62 GB") where that is known, and the
 // server's id, none for a sample's.
-data class SampleVersion(val name: String, val facts: String? = null, val id: String? = null)
+data class SampleVersion(
+    val name: String,
+    val facts: String? = null,
+    val id: String? = null,
+    val minutes: Int? = null,
+    // Whether the server says this version plays on this TV; null where it hasn't said.
+    val playsHere: Boolean? = null,
+)
 
 data class SampleFilmPage(
     val film: SampleTitle.Film,
