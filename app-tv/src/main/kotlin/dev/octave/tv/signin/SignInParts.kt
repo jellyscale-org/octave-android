@@ -194,7 +194,7 @@ internal enum class ButtonLook { Primary, Secondary, Busy }
 // tone; a busy one can take focus but does nothing. Focus is the ring outside.
 // `roomForLift` is for a button standing on the safe area's edge, where its lifted ring needs room at its start; a
 // button further in takes none, so its words line up with what is above it. `spoken` is what a screen reader says, where
-// the words alone don't say what the button does.
+// the words alone don't say what the button does. `takesOver` draws it focused while focus is on its way to it.
 @Composable
 internal fun SignInButton(
     label: String,
@@ -203,9 +203,11 @@ internal fun SignInButton(
     modifier: Modifier = Modifier,
     roomForLift: Boolean = true,
     spoken: String = label,
+    takesOver: Boolean = false,
     onClick: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
+    val ringed = focused || takesOver
     val colors = OctaveColors
     val height = if (isLargeText()) Tokens.sysLargeTextControl else Tokens.sysSizeControl
     val pill = RoundedCornerShape(50)
@@ -231,8 +233,8 @@ internal fun SignInButton(
             .clickable(interactionSource = null, indication = null, role = Role.Button) {
                 if (look != ButtonLook.Busy) onClick()
             }
-            .focusLift(focused, BUTTON_LIFT)
-            .focusRing(focused, colors.focusRing, corner = height.tvDp)
+            .focusLift(ringed, BUTTON_LIFT)
+            .focusRing(ringed, colors.focusRing, corner = height.tvDp)
             .background(fill, pill)
             .padding(horizontal = BUTTON_PADDING_X),
         contentAlignment = Alignment.Center,

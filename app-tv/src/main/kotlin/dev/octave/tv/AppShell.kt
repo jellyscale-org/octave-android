@@ -262,7 +262,7 @@ internal fun AppShell(
                                 val shown = remember { ShownScreen() }
                                 val takesFocus = { focus.takesFocus(tab, shown) }
                                 val loading = tabs.isLoading(tab)
-                                val takesOver = !loading && shown.hadPlaceholders && !rail.hasFocus && !focus.away()
+                                val takesOver = loading != shown.hadPlaceholders && !rail.hasFocus && !focus.away()
                                 LaunchedEffect(loading) { shown.loadingChanged(loading) }
                                 CompositionLocalProvider(LocalTakesOver provides takesOver) {
                                     if (shownHome != null) {

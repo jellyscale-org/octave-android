@@ -12,6 +12,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
+import dev.octave.tv.grid.SORT_WORDS_TAG
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -301,6 +302,7 @@ class GridLoadingTest {
         openFilms()
         compose.mainClock.advanceTimeBy(PATIENCE_MS + 200)
         val stood = compose.block(LOADING_SORT_TAG)
+        val words = compose.block(SORT_WORDS_TAG)
 
         compose.answerTheLists()
         assertTrue("the grid is drawn", compose.drawsUntil { compose.cards() })
@@ -308,6 +310,7 @@ class GridLoadingTest {
         val arrived = compose.onNode(control("Sort: Title, A to Z")).fetchSemanticsNode().boundsInRoot
         assertStandsWhereItWas(stood, arrived, "the sort pill")
         assertEquals("its height", stood.height, arrived.height, 0.5f)
+        assertStandsWhereItWas(words, compose.block(SORT_WORDS_TAG), "its words")
     }
 }
 

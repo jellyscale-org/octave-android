@@ -156,6 +156,7 @@ private fun SortPillRoom(room: Dp, modifier: Modifier = Modifier) {
                     .height(SORT_PILL_HEIGHT.tvDp)
                     .semantics { testTag = LOADING_SORT_TAG }
                     .then(Modifier.SortPillLook()),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 SortPillWords(stringResource(Sort.TitleAscending.words))
             }
