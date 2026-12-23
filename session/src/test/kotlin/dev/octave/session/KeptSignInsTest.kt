@@ -1,5 +1,6 @@
 package dev.octave.session
 
+import kotlinx.coroutines.runBlocking
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -80,7 +81,7 @@ class KeptSignInsTest : SignInFixture() {
         server.enqueue(MockResponse.Builder().code(204).build())
         val sealingKey = keys.held.keys.single()
 
-        assertEquals(Answered.Ok(Unit), first.signOutOnceTheServerSaysSo())
+        assertEquals(Answered.Ok(SignOut.Ended), runBlocking { first.signOutOnceTheServerSaysSo() })
 
         assertEquals(1, keys.held.size)
         assertFalse(sealingKey in keys.held.keys)
@@ -93,7 +94,7 @@ class KeptSignInsTest : SignInFixture() {
         signIns.add(serverAddress(), SECRET, Dns.SYSTEM)
         server.close()
 
-        assertEquals(Answered.Failed, signIns.signedIn.value.single().signOutOnceTheServerSaysSo())
+        assertEquals(Answered.NoAnswer, runBlocking { signIns.signedIn.value.single().signOutOnceTheServerSaysSo() })
 
         assertEquals(listOf(SECRET), openStore().load().map { it.credential })
     }

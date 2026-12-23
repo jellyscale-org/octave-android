@@ -129,10 +129,10 @@ class SignedInServerTest {
     }
 
     @Test
-    fun meSaysWhoThisDeviceIsSignedInAs() {
+    fun meSaysWhoThisDeviceIsSignedInAs(): Unit = runBlocking {
         server.dispatcher = fake
 
-        assertEquals(Answered.Ok(Me(isOperator = false)), signedIn().me())
+        assertEquals(Answered.Ok(Me(accountName = "Ada", isOperator = false)), signedIn().me())
         assertEquals(Answered.Refused("not-signed-in", "sign-in"), signedIn(credential = "Another-credential").me())
     }
 
@@ -161,18 +161,18 @@ class SignedInServerTest {
         val signedIn = signedIn()
         server.close()
 
-        assertEquals(Answered.Failed, signedIn.signOut())
+        assertEquals(Answered.NoAnswer, signedIn.signOut())
 
         assertTrue(signIns.signedIn.value.isEmpty())
         assertEquals(ServerReply.NoAnswer, signedIn.get("/api/v1/me"))
     }
 
     @Test
-    fun aViewersSignOutEndsTheSignInOnceTheServerHas() {
+    fun aViewersSignOutEndsTheSignInOnceTheServerHas(): Unit = runBlocking {
         server.dispatcher = fake
         val signedIn = signedIn()
 
-        assertEquals(Answered.Ok(Unit), signedIn.signOutOnceTheServerSaysSo())
+        assertEquals(Answered.Ok(SignOut.Ended), signedIn.signOutOnceTheServerSaysSo())
 
         assertEquals(listOf(ContractExamples.credential), fake.signedOut)
         assertTrue(signIns.signedIn.value.isEmpty())
@@ -181,18 +181,18 @@ class SignedInServerTest {
     }
 
     @Test
-    fun aViewersSignOutTheServerDidNotHearKeepsTheSignInAndSendsNothingMore() {
+    fun aViewersSignOutTheServerDidNotHearKeepsTheSignInAndSendsNothingMore(): Unit = runBlocking {
         val signedIn = signedIn()
         server.close()
 
-        assertEquals(Answered.Failed, signedIn.signOutOnceTheServerSaysSo())
+        assertEquals(Answered.NoAnswer, signedIn.signOutOnceTheServerSaysSo())
 
         assertEquals(listOf(signedIn), signIns.signedIn.value)
         assertEquals(ServerReply.NoAnswer, signedIn.get("/api/v1/me"))
     }
 
     @Test
-    fun aViewersSignOutTheServerRefusesKeepsTheSignIn() {
+    fun aViewersSignOutTheServerRefusesKeepsTheSignIn(): Unit = runBlocking {
         server.enqueue(MockResponse.Builder().code(503).build())
         val signedIn = signedIn()
 
@@ -202,13 +202,24 @@ class SignedInServerTest {
     }
 
     @Test
-    fun aViewersSignOutOfASignInTheServerHadAlreadyEndedForgetsIt() {
+    fun aViewersSignOutOfASignInTheServerHadAlreadyEndedForgetsIt(): Unit = runBlocking {
         server.enqueue(ContractExamples.refusal("not-signed-in"))
         val signedIn = signedIn()
 
-        assertEquals(Answered.Ok(Unit), signedIn.signOutOnceTheServerSaysSo())
+        assertEquals(Answered.Ok(SignOut.HadEnded), signedIn.signOutOnceTheServerSaysSo())
 
         assertTrue(signIns.signedIn.value.isEmpty())
+    }
+
+    // A viewer who stops waiting stays signed in, and the server is asked no longer.
+    @Test
+    fun aViewersSignOutTheyStopWaitingForKeepsTheSignIn(): Unit = runBlocking {
+        server.enqueue(MockResponse.Builder().code(204).headersDelay(16, TimeUnit.SECONDS).build())
+        val signedIn = signedIn()
+
+        assertNull(withTimeoutOrNull(500) { signedIn.signOutOnceTheServerSaysSo() })
+
+        assertEquals(listOf(signedIn), signIns.signedIn.value)
     }
 
     // A sign-in just approved is the one in use; choosing another switches it, and only one this app holds may be

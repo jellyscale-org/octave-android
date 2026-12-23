@@ -4,12 +4,14 @@ import android.content.Context
 import dev.octave.contract.LanguagePreferences
 import dev.octave.contract.Me
 import dev.octave.contract.Profile
+import dev.octave.contract.ProfileSelection
 import dev.octave.contract.SignedInDevice
 import dev.octave.contract.decodeDeviceList
 import dev.octave.contract.decodeLanguagePreferences
 import dev.octave.contract.decodeMe
 import dev.octave.contract.decodeProfileList
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -41,6 +43,7 @@ private const val SIGN_OUT_PATH = "/api/v1/sign-out"
 private const val DEVICES_PATH = "/api/v1/devices"
 private const val PROFILES_PATH = "/api/v1/profiles"
 private const val LANGUAGES_PATH = "/api/v1/preferences/languages"
+private const val SELECTED_PROFILE_PATH = "/api/v1/profiles/selected"
 private const val NOT_SIGNED_IN = "not-signed-in"
 
 private const val HEX = "0123456789ABCDEF"
@@ -81,8 +84,20 @@ sealed interface Answered<out T> {
     /** The contract's reason and action, as the server sent them, known to Octave or not. */
     data class Refused(val reason: String, val action: String) : Answered<Nothing>
 
-    /** The server answered as something else, or not at all. */
+    /** The server answered as something else, or nothing was asked. */
     data object Failed : Answered<Nothing>
+
+    /** The server couldn't be reached, or gave no answer in time. */
+    data object NoAnswer : Answered<Nothing>
+}
+
+/** How a sign-in the viewer signed out of came to its end. */
+enum class SignOut {
+    /** The server ended it when asked. */
+    Ended,
+
+    /** The server had ended it before. */
+    HadEnded,
 }
 
 /**
@@ -173,8 +188,8 @@ class SignIns internal constructor(private val store: SignInStore?) {
  * The one signed-in client: every request that needs the sign-in goes through one of these. It sends the credential
  * as a Bearer only to [server]'s origin, follows no redirect, and gives no way to read the credential.
  *
- * Every call but [ask] blocks: make none on the main thread. Each path is the server's own, already percent-encoded,
- * and goes after the address's base path.
+ * Every call that doesn't suspend blocks: make none on the main thread. Each path is the server's own, already
+ * percent-encoded, and goes after the address's base path.
  */
 class SignedInServer internal constructor(
     val server: ServerAddress,
@@ -260,6 +275,18 @@ class SignedInServer internal constructor(
         decoded(reply, ::decodeLanguagePreferences)
     }
 
+    /**
+     * Makes this device act as the profile [id] from [listProfiles], sent as the server gave it. The credential stays
+     * the same. [Answered.Failed] and [Answered.NoAnswer] may follow a selection the server did make: [listProfiles]
+     * says which is current.
+     */
+    suspend fun selectProfile(id: String): Answered<Unit> {
+        val json = Json.encodeToString(ProfileSelection.serializer(), ProfileSelection(id))
+        val reply = http.exchange(putRequest(server.at(SELECTED_PROFILE_PATH), json))
+        if (reply?.status == 204) return Answered.Ok(Unit)
+        return failureOf(reply)
+    }
+
     /** Ends the sign-in of [deviceId], escaped as one path segment. */
     suspend fun signOutDevice(deviceId: String): Answered<Unit> {
         // An empty id or a dot segment would resolve away from the devices path, not to one device in it.
@@ -271,11 +298,9 @@ class SignedInServer internal constructor(
     }
 
     /** Who this device is signed in as. */
-    fun me(): Answered<Me> {
-        val reply = http.exchangeNow(getRequest(server.at(ME_PATH)))
-        if (reply?.status != 200) return failureOf(reply)
-        val me = runCatching { decodeMe(reply.body) }.getOrNull() ?: return Answered.Failed
-        return Answered.Ok(me)
+    suspend fun me(): Answered<Me> {
+        val reply = http.exchange(getRequest(server.at(ME_PATH)))
+        return decoded(reply, ::decodeMe)
     }
 
     /**
@@ -298,21 +323,23 @@ class SignedInServer internal constructor(
     /**
      * Ends this sign-in on the server, and forgets it here only once the server says it has ended: a sign-out the
      * viewer asked for, so a TV that can't reach the server keeps the account and can ask again. [signOut] stays for
-     * a server that has refused the credential, which nothing can be played with again.
+     * a server that has refused the credential, which nothing can be played with again. Cancelling the caller stops the
+     * wait and keeps the account.
      */
-    fun signOutOnceTheServerSaysSo(): Answered<Unit> {
+    suspend fun signOutOnceTheServerSaysSo(): Answered<SignOut> {
         val taken = synchronized(this) { credential } ?: return Answered.Failed
         val request = postRequest(server.at(SIGN_OUT_PATH), "{}").newBuilder().header("Authorization", "Bearer $taken").build()
-        val reply = bare.exchangeNow(request)
-        val ended = reply?.status == 204 || (failureOf(reply) as? Answered.Refused)?.reason == NOT_SIGNED_IN
-        if (!ended) return failureOf(reply)
+        val reply = bare.exchange(request)
+        val hadEnded = (failureOf(reply) as? Answered.Refused)?.reason == NOT_SIGNED_IN
+        if (reply?.status != 204 && !hadEnded) return failureOf(reply)
         val endedNow = synchronized(this) {
             if (credential != taken) return@synchronized false
             credential = null
             true
         }
-        if (endedNow) forget(this)
-        return Answered.Ok(Unit)
+        // Forgotten to the end even if the viewer stops waiting now, so no sign-in without its credential stays held.
+        if (endedNow) withContext(NonCancellable + Dispatchers.IO) { forget(this@SignedInServer) }
+        return Answered.Ok(if (hadEnded) SignOut.HadEnded else SignOut.Ended)
     }
 
     override fun toString(): String = "SignedInServer([redacted])"
@@ -341,6 +368,7 @@ private fun <T : Any> decoded(reply: Reply?, decode: (String) -> T): Answered<T>
 }
 
 private fun failureOf(reply: Reply?): Answered<Nothing> {
-    val refusal = reply?.let(::refusalIn) ?: return Answered.Failed
+    if (reply == null) return Answered.NoAnswer
+    val refusal = refusalIn(reply) ?: return Answered.Failed
     return Answered.Refused(refusal.reason, refusal.action)
 }
