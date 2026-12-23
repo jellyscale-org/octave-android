@@ -20,7 +20,8 @@ stand_in() {
 }
 
 stand_in "$scratch/java/bin/jarsigner" 'echo "${JARSIGNER_SAYS:-jar verified.}"'
-stand_in "$scratch/java/bin/keytool" 'echo "	 SHA256: AB:CD"'
+stand_in "$scratch/java/bin/keytool" 'echo "Owner: ${SIGNER:-CN=Upload}"
+echo "	 SHA256: AB:CD"'
 
 # A checkout of a main that holds two commits, with an earlier run's bundles left in it.
 fresh_checkout() {
@@ -28,6 +29,7 @@ fresh_checkout() {
   git init -q -b main "$scratch/origin"
   stand_in "$scratch/origin/app-tv/scripts/check-release-bundle.sh" 'exit "${CHECK_EXIT:-0}"'
   stand_in "$scratch/origin/gradlew" 'echo "$*" >"$GRADLE_ARGUMENTS"
+[[ ! -e app-tv/build/outputs/apk_from_bundle/release/app-tv-release-universal.apk ]] || echo "an earlier APK is there"
 mkdir -p app-tv/build/outputs/bundle/release
 echo bundle >app-tv/build/outputs/bundle/release/app-tv-release.aab
 exit "${GRADLE_EXIT:-0}"'
@@ -41,8 +43,10 @@ exit "${GRADLE_EXIT:-0}"'
 }
 
 leave_earlier_bundles() {
-  mkdir -p "$play" "$checkout/app-tv/build/outputs/bundle/release"
-  touch "$play/octave-tv-11.aab" "$checkout/app-tv/build/outputs/bundle/release/app-tv-release.aab"
+  local outputs="$checkout/app-tv/build/outputs"
+  mkdir -p "$play" "$outputs/bundle/release" "$outputs/apk_from_bundle/release"
+  touch "$play/octave-tv-11.aab" "$outputs/bundle/release/app-tv-release.aab" \
+    "$outputs/apk_from_bundle/release/app-tv-release-universal.apk"
 }
 
 # Runs the script as the owner does; extra words are environment variables for this run.
@@ -111,6 +115,14 @@ run JARSIGNER_SAYS="jar is unsigned."
 expect_refusal "an unsigned bundle" "not signed"
 
 fresh_checkout
+run JARSIGNER_SAYS="jar verified. Warning: This jar contains unsigned entries which have not been integrity-checked."
+expect_refusal "a bundle with unsigned entries" "not signed"
+
+fresh_checkout
+run SIGNER="CN=Android Debug, O=Android, C=US"
+expect_refusal "a debug key" "debug key"
+
+fresh_checkout
 run CHECK_EXIT=1
 expect_refusal "failed checks" "release checks"
 
@@ -121,6 +133,9 @@ expect "a good run: bundles" "$(bundles)" "app-tv/build/outputs/play/octave-tv-2
 [[ " $(cat "$scratch/arguments") " == *" -PoctaveVersionCode=21 "* ]] ||
   expect "a good run: version code given to Gradle" "$(cat "$scratch/arguments")" "-PoctaveVersionCode=21"
 [[ $said == *"AB:CD"* ]] || expect "a good run: signer shown" "$said" "AB:CD"
+[[ " $(cat "$scratch/arguments") " == *" --no-daemon "* ]] ||
+  expect "a good run: no daemon keeps the passwords" "$(cat "$scratch/arguments")" "--no-daemon"
+[[ $said != *"an earlier APK is there"* ]] || expect "a good run: earlier APK cleared" "$said" "no earlier APK"
 
 ((failed == 0)) || exit 1
 echo "build-play-bundle.sh tests passed."

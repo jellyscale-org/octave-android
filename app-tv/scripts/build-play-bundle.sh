@@ -12,8 +12,9 @@ stop() {
   exit 1
 }
 
-# Earlier bundles go first, so that none is left to upload by mistake.
-rm -rf "$outputs/play" "$outputs/bundle/release"
+# Earlier outputs go first: no earlier bundle is left to upload by mistake, and the APK that is checked is the one made
+# from this run's bundle.
+rm -rf "$outputs/play" "$outputs/bundle/release" "$outputs/apk_from_bundle/release"
 # A bundle stays only where a run that passed every check moves it.
 trap 'rm -rf "$outputs/bundle/release" "$outputs/apk_from_bundle/release"' EXIT
 
@@ -36,17 +37,21 @@ $changes"
   stop "no upload key is named; set OCTAVE_UPLOAD_SIGNING_PROPERTIES to its properties file"
 code="$(version_code)"
 
-# No configuration cache: it would keep the key's passwords inside the checkout.
-./gradlew --no-configuration-cache -PoctaveVersionCode="$code" \
+# No configuration cache: it would keep the key's passwords inside the checkout. No daemon: it would keep them in a
+# process that lives on after the build.
+./gradlew --no-daemon --no-configuration-cache -PoctaveVersionCode="$code" \
   :app-tv:bundleRelease :app-tv:packageReleaseUniversalApk ||
   stop "the build failed; Gradle's message above says why"
 
 bundle="$outputs/bundle/release/app-tv-release.aab"
 signature="$("${JAVA_HOME:?}/bin/jarsigner" -verify "$bundle")" || stop "the bundle's signature does not verify"
 [[ $signature == *"jar verified"* ]] || stop "the bundle is not signed"
+# jarsigner verifies, and exits 0, when a file was added after signing.
+[[ $signature != *"unsigned entries"* ]] || stop "part of the bundle is not signed"
 app-tv/scripts/check-release-bundle.sh "$bundle" "$outputs/apk_from_bundle/release/app-tv-release-universal.apk" \
   "$code" || stop "the bundle failed the release checks"
 certificate="$("$JAVA_HOME/bin/keytool" -printcert -jarfile "$bundle")" || stop "the signer cannot be read"
+[[ $certificate != *"CN=Android Debug"* ]] || stop "the bundle is signed with a debug key"
 
 mkdir -p "$outputs/play"
 mv "$bundle" "$outputs/play/octave-tv-$code.aab"

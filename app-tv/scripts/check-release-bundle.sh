@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Checks the app bundle that is uploaded to Google Play, through the universal APK bundletool made from it (Gradle's
-# :app-tv:packageReleaseUniversalApk). Usage: check-release-bundle.sh [bundle apk version-code]
+# :app-tv:packageReleaseUniversalApk). The bundle and the APK must come from the same build: their code, libraries,
+# assets and profile are compared, not their manifests or resources. Usage: check-release-bundle.sh [bundle apk version-code]
 set -euo pipefail
 
 scripts="$(dirname "$0")"
@@ -23,7 +24,7 @@ checksums() {
 }
 
 # The code, libraries and assets a device gets, under their names in an APK; bundletool puts the bundle's Baseline
-# Profile among the assets. Without this, an APK left by an earlier build could be checked in the bundle's place.
+# Profile among the assets.
 checksums "$bundle" >"$scratch/bundle"
 sed -n -e 's|^base/dex/||p' -e 's|^base/lib/|lib/|p' -e 's|^base/assets/|assets/|p' \
   -e 's|^BUNDLE-METADATA/com\.android\.tools\.build\.profiles/|assets/dexopt/|p' "$scratch/bundle" |
