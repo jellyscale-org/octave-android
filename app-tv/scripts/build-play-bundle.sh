@@ -24,7 +24,8 @@ version_code() {
   [[ "$(git rev-parse --is-shallow-repository)" == false ]] ||
     stop "this is a shallow clone, so main's commits cannot be counted; run: git fetch --unshallow"
   changes="$(git status --porcelain --untracked-files=normal)" || stop "git status failed"
-  [[ -z $changes ]] || stop "there are uncommitted changes; build from a clean checkout of main"
+  [[ -z $changes ]] || stop "there are uncommitted changes; build from a clean checkout of main
+$changes"
   git fetch --quiet origin main || stop "origin's main cannot be fetched"
   git merge-base --is-ancestor HEAD FETCH_HEAD || stop "this commit is not on origin's main"
   commits="$(git rev-list --count HEAD)" || stop "the commits cannot be counted"

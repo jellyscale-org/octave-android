@@ -83,6 +83,7 @@ fresh_checkout
 touch "$checkout/new-file"
 run
 expect_refusal "a new file" "uncommitted changes"
+[[ $said == *"?? new-file"* ]] || expect "a new file: the file is named" "$said" "?? new-file"
 
 fresh_checkout
 git -C "$checkout" commit -qm branch --allow-empty
