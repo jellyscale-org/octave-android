@@ -2,6 +2,7 @@ package dev.octave.session
 
 import dev.octave.contract.LanguagePreferences
 import dev.octave.contract.Profile
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
@@ -24,6 +25,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 private const val CREDENTIAL = "language-test-credential"
+private const val SELECTED = "/api/v1/profiles/selected"
 private val ENGLISH_WHEN_NEEDED = LanguagePreferences("preferred", "eng", "eng", "when-needed")
 
 // The languages a profile keeps, and the profiles to know whose they are.
@@ -87,6 +89,36 @@ class LanguageCallsTest {
         release.countDown()
         assertEquals(Answered.Ok(ENGLISH_WHEN_NEEDED), read.await())
         assertEquals(Answered.Ok(ENGLISH_WHEN_NEEDED), save.await())
+    }
+
+    // The server keeps a save for whichever profile is current: one made before the last save has gone out would take
+    // that save from the profile it was made for.
+    @Test
+    fun aSelectionWaitsForEverySaveOfTheProfileBefore(): Unit = runBlocking(Dispatchers.Default) {
+        val kept = json(200, ContractExamples.answer("setLanguagePreferences", 200))
+        val selected = MockResponse.Builder().code(204).build()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest) = if (request.url.encodedPath == SELECTED) selected else kept
+        }
+        val signedIn = signedIn()
+        val betweenSaves = CompletableDeferred<Unit>()
+        val saves = async {
+            signedIn.asTheCurrentProfile {
+                signedIn.keepLanguagePreferences(ENGLISH_WHEN_NEEDED)
+                betweenSaves.await()
+                signedIn.keepLanguagePreferences(ENGLISH_WHEN_NEEDED)
+            }
+        }
+        assertEquals("/api/v1/preferences/languages", server.takeRequest().url.encodedPath)
+
+        val selection = async { signedIn.selectProfile("1f8f7c2a-4a63-4b8e-9fd4-6b7f9b4e2a10") }
+        assertNull(server.takeRequest(300, TimeUnit.MILLISECONDS))
+        betweenSaves.complete(Unit)
+
+        assertEquals("/api/v1/preferences/languages", server.takeRequest().url.encodedPath)
+        assertEquals(SELECTED, server.takeRequest().url.encodedPath)
+        assertEquals(Answered.Ok(ENGLISH_WHEN_NEEDED), saves.await())
+        assertEquals(Answered.Ok(Unit), selection.await())
     }
 
     @Test

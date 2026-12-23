@@ -9,6 +9,7 @@ import dev.octave.session.Answered
 import dev.octave.session.SignedInServer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 
@@ -35,6 +36,9 @@ internal class ProfileLanguages(
     // The rows whose last choice wasn't saved, until the next choice.
     var unsaved by mutableStateOf<Set<LanguageRow>>(emptySet())
         private set
+
+    // A choice made goes on being saved after its page has gone, as another profile opens.
+    private val saves = CoroutineScope(scope.coroutineContext + SupervisorJob())
 
     private var kept: LanguagePreferences? = null
     private var loading: Job? = null
@@ -75,8 +79,8 @@ internal class ProfileLanguages(
         shown = chosen
         if (saving) return
         saving = true
-        scope.launch {
-            save(interfaceLanguage)
+        saves.launch {
+            signedIn.asTheCurrentProfile { save(interfaceLanguage) }
             saving = false
         }
     }

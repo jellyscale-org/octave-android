@@ -275,14 +275,22 @@ class SignedInServer internal constructor(
         decoded(reply, ::decodeLanguagePreferences)
     }
 
+    private val profileChanges = Mutex()
+
     /**
-     * Makes this device act as the profile [id] from [listProfiles], sent as the server gave it. The credential stays
-     * the same. [Answered.Failed] and [Answered.NoAnswer] may follow a selection the server did make: [listProfiles]
-     * says which is current.
+     * Runs [saves] whole before any [selectProfile] asked for later: the server keeps a save for whichever profile is
+     * current, so none may still be on its way as that changes.
+     */
+    suspend fun <Kept> asTheCurrentProfile(saves: suspend () -> Kept): Kept = profileChanges.withLock { saves() }
+
+    /**
+     * Makes this device act as the profile [id] from [listProfiles], sent as the server gave it, once every save in
+     * [asTheCurrentProfile] is done. The credential stays the same. [Answered.Failed] and [Answered.NoAnswer] may
+     * follow a selection the server did make: [listProfiles] says which is current.
      */
     suspend fun selectProfile(id: String): Answered<Unit> {
         val json = Json.encodeToString(ProfileSelection.serializer(), ProfileSelection(id))
-        val reply = http.exchange(putRequest(server.at(SELECTED_PROFILE_PATH), json))
+        val reply = profileChanges.withLock { http.exchange(putRequest(server.at(SELECTED_PROFILE_PATH), json)) }
         if (reply?.status == 204) return Answered.Ok(Unit)
         return failureOf(reply)
     }
