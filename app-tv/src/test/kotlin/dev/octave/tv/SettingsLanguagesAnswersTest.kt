@@ -1,0 +1,195 @@
+package dev.octave.tv
+
+import android.view.KeyEvent.KEYCODE_BACK
+import android.view.KeyEvent.KEYCODE_DPAD_CENTER
+import android.view.KeyEvent.KEYCODE_DPAD_DOWN
+import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+import android.view.KeyEvent.KEYCODE_DPAD_UP
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.test.core.app.ApplicationProvider
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import mockwebserver3.MockResponse
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+private const val LOAD_FAILED = "Couldn’t load your languages."
+private const val SAVE_FAILED = "Couldn’t save this. Try again."
+private const val FAILED = """{"action":"retry","reason":"failed","service":"jellyscale"}"""
+private const val JAPANESE = """{"audioMode":"preferred","preferredAudioLanguage":"jpn","subtitleMode":"off"}"""
+
+// Languages in Settings while the server is slow, fails, or the sign-in changes under it.
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = TV_1080P, application = SignOutApp::class)
+class SettingsLanguagesAnswersTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<MainActivity>()
+
+    private val app get() = ApplicationProvider.getApplicationContext<SignOutApp>()
+    private val held = mutableListOf<CountDownLatch>()
+
+    @Before
+    fun open() {
+        compose.openAsTheAccount()
+        compose.setTheEvening()
+    }
+
+    @After
+    fun stop() {
+        held.forEach(CountDownLatch::countDown)
+        restoreTheClock()
+        app.server.close()
+    }
+
+    // While the answer is on its way nothing claims a value, and the other sections can be used.
+    @Test
+    fun aSlowAnswerShowsNoLanguagesUntilItComes() {
+        val release = hold()
+        app.jellyscale.languagesAnswer = { release.waitThen(null) }
+        compose.openLanguages("Loading…")
+
+        assertFalse(compose.languagesAre(NOTHING_SET))
+        compose.press(KEYCODE_DPAD_RIGHT)
+        assertEquals("Languages, Loading…", compose.focusedName())
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertEquals("Playback, Skip by 10 seconds", compose.focusedName())
+
+        // The answer moves no focus.
+        release.countDown()
+        compose.waitUntil(TIMEOUT) { compose.languagesAre(NOTHING_SET) }
+        assertEquals("Playback, Skip by 10 seconds", compose.focusedName())
+    }
+
+    @Test
+    fun languagesThatDidNotLoadCanBeAskedForAgain() {
+        app.jellyscale.languagesAnswer = { answer(500, FAILED) }
+        compose.openSettingsFromHome()
+        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == "Try again" }
+        compose.onNode(hasText(LOAD_FAILED)).assertIsDisplayed()
+
+        // Back out, the first section's end goes nowhere; into the section again, Try again has focus again.
+        compose.press(KEYCODE_BACK)
+        assertEquals("Languages, Unknown", compose.focusedName())
+        compose.press(KEYCODE_DPAD_UP)
+        assertEquals("Languages, Unknown", compose.focusedName())
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_UP)
+        assertEquals("Try again", compose.focusedName())
+
+        app.jellyscale.languagesAnswer = null
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == "Audio language: Film’s default" }
+        assertFalse(compose.hasWords(LOAD_FAILED))
+    }
+
+    // Whose languages these are is part of the answer.
+    @Test
+    fun aProfileThatDidNotLoadIsTheSameFailure() {
+        app.jellyscale.profilesAnswer = { answer(500, FAILED) }
+        compose.openSettingsFromHome()
+        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == "Try again" }
+        compose.onNode(hasText(LOAD_FAILED)).assertIsDisplayed()
+    }
+
+    @Test
+    fun aChoiceThatWasNotSavedGoesBackAndSaysSo() {
+        app.jellyscale.keepLanguagesAnswer = { answer(500, FAILED) }
+        compose.openLanguages(NOTHING_SET)
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.press(KEYCODE_DPAD_DOWN)
+        chooseBelow()
+
+        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == "Subtitles: Off, $SAVE_FAILED" }
+        compose.onNode(hasText(SAVE_FAILED), useUnmergedTree = true).assertIsDisplayed()
+        // The language it would have started in went back with it.
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertEquals("Subtitles: Off, $SAVE_FAILED", compose.focusedName())
+
+        app.jellyscale.keepLanguagesAnswer = null
+        chooseBelow()
+        compose.waitUntil(TIMEOUT) { app.jellyscale.languagesSent.size == 2 }
+        compose.waitForIdle()
+        assertEquals("Subtitles: When the audio isn’t in English", compose.focusedName())
+    }
+
+    // Two choices made faster than the server answers are both kept, one request after the other.
+    @Test
+    fun aSecondChoiceMadeWhileTheFirstIsSavedIsKeptToo() {
+        val release = hold()
+        app.jellyscale.keepLanguagesAnswer = { release.waitThen(null) }
+        compose.openLanguages(NOTHING_SET)
+        compose.press(KEYCODE_DPAD_RIGHT)
+        chooseBelow()
+        compose.press(KEYCODE_DPAD_DOWN)
+        chooseBelow()
+        compose.waitUntil(TIMEOUT) { app.jellyscale.languagesSent.isNotEmpty() }
+        assertEquals("Subtitles: When the audio isn’t in English", compose.focusedName())
+        assertEquals(1, app.jellyscale.languagesSent.size)
+
+        // Leaving Settings doesn't lose the one still waiting.
+        repeat(3) { compose.press(KEYCODE_BACK) }
+        release.countDown()
+        compose.waitUntil(TIMEOUT) { app.jellyscale.languagesSent.size == 2 }
+        compose.waitUntil(TIMEOUT) { app.jellyscale.languages["Bearer credential-1"].orEmpty().contains("when-needed") }
+        assertTrue(app.jellyscale.languages.getValue("Bearer credential-1").contains(""""preferredAudioLanguage":"eng""""))
+    }
+
+    // A save on its way when the sign-in changes belongs to the profile it was made for: the other one shows its own.
+    @Test
+    fun anotherSignInNeverShowsOrSendsTheFirstOnesLanguages() {
+        val release = hold()
+        app.jellyscale.languages["Bearer credential-2"] = JAPANESE
+        app.jellyscale.keepLanguagesAnswer = { release.waitThen(answer(500, FAILED)) }
+        compose.openLanguages(NOTHING_SET)
+        compose.press(KEYCODE_DPAD_RIGHT)
+        chooseBelow()
+        compose.waitUntil(TIMEOUT) { app.jellyscale.languagesSent.isNotEmpty() }
+        compose.press(KEYCODE_DPAD_CENTER)
+
+        app.signInToServer()
+        compose.waitForLanguages("Japanese audio, no subtitles")
+        release.countDown()
+        Thread.sleep(300)
+        compose.waitForIdle()
+
+        assertEquals("Languages, Japanese audio, no subtitles", compose.focusedName())
+        assertFalse(compose.hasWords(SAVE_FAILED))
+        assertEquals(listOf("Bearer credential-1"), app.jellyscale.languagesSent.map { it.authorization })
+        assertEquals(2, app.signIns.signedIn.value.size)
+    }
+
+    @Test
+    fun aSignInTheServerEndedLeavesSettings() {
+        app.jellyscale.languagesAnswer = { answer(401, NOT_SIGNED_IN_REFUSAL) }
+        compose.openSettingsFromHome()
+
+        compose.waitUntil(TIMEOUT) { app.signIns.signedIn.value.isEmpty() }
+        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == "Add an account" }
+    }
+
+    // Opens the focused row's menu and chooses the row below the one in use.
+    private fun chooseBelow() {
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+    }
+
+    private fun hold() = CountDownLatch(1).also { held += it }
+
+    private fun CountDownLatch.waitThen(answer: MockResponse?): MockResponse? {
+        await(TIMEOUT, TimeUnit.MILLISECONDS)
+        return answer
+    }
+}

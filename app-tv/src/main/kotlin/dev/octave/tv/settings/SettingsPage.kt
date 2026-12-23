@@ -34,7 +34,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
@@ -75,12 +74,11 @@ import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 
 // The page's places, in canvas pixels, as the Settings boards draw them.
-private val TOP = 150.tvDp
+private val TOP = 97.tvDp
 private val SECTIONS_WIDTH = 520.tvDp
 private val PANES_APART = 120.tvDp
 private val CHOICES_WIDTH = 720.tvDp
 private val UNDER_HEADING = 56.tvDp
-private val SECTIONS_GAP = 8.tvDp
 private val SWITCH_ABOVE = 40.tvDp
 internal val NOTE_ABOVE = 32.tvDp
 private val FACTS_GAP = 20.tvDp
@@ -121,7 +119,6 @@ internal fun SettingsPage(state: SettingsState, kept: () -> KeptChoices, account
     LaunchedEffect(activeAccount) { state.bindAccount(activeAccount) }
     DisposableEffect(state) { onDispose { state.dispose() } }
     var pageOrigin by remember { mutableStateOf(Offset.Zero) }
-    var pageSize by remember { mutableStateOf(IntSize.Zero) }
     // Leaving Settings before the server answers cancels the request.
     val release by produceState<ServerRelease>(ServerRelease.Asking, account) {
         snapshotFlow { state.section }.first { it == Section.About }
@@ -134,10 +131,8 @@ internal fun SettingsPage(state: SettingsState, kept: () -> KeptChoices, account
         Modifier
             .fillMaxSize()
             .background(OctaveColors.ground)
-            .onGloballyPositioned {
-                pageOrigin = it.positionInRoot()
-                pageSize = it.size
-            }
+            .onGloballyPositioned { pageOrigin = it.positionInRoot() }
+            .onFocusChanged { state.hasFocus = it.hasFocus }
             .onPreviewKeyEvent { event ->
                 // Settings acts as a key goes down; its release goes nowhere else.
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent event.key in KEYS
@@ -158,18 +153,15 @@ internal fun SettingsPage(state: SettingsState, kept: () -> KeptChoices, account
                 OctaveColors.textDisplay,
             )
             Row(Modifier.weight(1f, fill = false).padding(top = UNDER_HEADING - RING_ROOM)) {
-                Column(Modifier.width(SECTIONS_WIDTH)) {
-                    Rows(SECTIONS_GAP) { state.sections.forEach { Section(state, it, choices, version) } }
-                }
+                Box(Modifier.width(SECTIONS_WIDTH)) { Sections(state, choices, version) }
                 Column(Modifier.padding(start = PANES_APART).width(CHOICES_WIDTH)) {
                     Spacer(Modifier.height(RING_ROOM))
                     Pane(state, choices, release, version)
                 }
             }
         }
-        state.confirmingDevice?.let { device ->
-            DeviceSignOutLayer(state, device, pageOrigin, pageSize)
-        }
+        state.confirmingDevice?.let { device -> DeviceSignOutLayer(state, device, pageOrigin) }
+        state.languageMenu?.let { menu -> LanguageMenuLayer(state, menu, pageOrigin) }
     }
 }
 
@@ -178,46 +170,12 @@ private val KEYS = setOf(
     Key.DirectionCenter, Key.Enter, Key.NumPadEnter,
 )
 
-@Composable
-private fun Section(state: SettingsState, section: Section, choices: KeptChoices, version: String) {
-    val name = when (section) {
-        Section.Playback -> stringResource(SharedR.string.heading_playback)
-        Section.Sound -> stringResource(R.string.settings_sound)
-        Section.SharedScreen -> stringResource(R.string.settings_shared_screen)
-        Section.SignedInDevices -> stringResource(R.string.settings_signed_in_devices)
-        Section.About -> stringResource(R.string.settings_about)
-    }
-    val value = when (section) {
-        Section.Playback -> sharedWords(R.string.settings_skip_by, "count" to choices.skipStep)
-        Section.Sound -> stringResource(soundValue(choices))
-        Section.SharedScreen -> sharedScreenWords(state)
-        Section.SignedInDevices -> signedInDevicesWords(state)
-        Section.About -> sharedWords(R.string.settings_octave_version, "version" to version)
-    }
-    SectionRow(state, section, name, value)
-}
-
-@Composable
-private fun signedInDevicesWords(state: SettingsState): String = when {
-    state.devicesFailed -> stringResource(SharedR.string.info_unknown)
-    !state.devicesLoaded || (state.devicesLoading && state.deviceRows.isEmpty()) -> stringResource(SharedR.string.state_loading)
-    else -> sharedWords(R.string.settings_devices_count, "count" to state.deviceRows.size)
-}
-
-@Composable
-private fun sharedScreenWords(state: SettingsState): String = stringResource(
-    when {
-        state.goesStraight -> R.string.settings_straight_this_account
-        state.straightToAnother != null -> R.string.settings_straight_another_account
-        else -> SharedR.string.settings_ask_each_time
-    },
-)
-
 // The right of the page: the open section's choices, or a step deeper in About.
 @Composable
 private fun ColumnScope.Pane(state: SettingsState, choices: KeptChoices, release: ServerRelease, version: String) {
     when (state.pane) {
         Pane.Choices -> when (state.section) {
+            Section.Languages -> LanguagesChoices(state)
             Section.Playback -> PlaybackChoices(state, choices)
             Section.Sound -> SoundChoices(state, choices)
             Section.SharedScreen -> SharedScreenChoices(state)
@@ -320,13 +278,13 @@ private fun versionName(): String {
     }
 }
 
-// Scrolls the focused row into view with room past it, so the row next to it always shows a little: a row that lies
+// Scrolls the focused row into view with room `past` it, so the row next to it always shows a little: a row that lies
 // wholly outside the list as it takes focus is missing from what accessibility services can see until the list has
 // scrolled. The first and last rows stop at the list's ends.
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun rememberNextInView(): BringIntoViewSpec {
-    val room = with(LocalDensity.current) { NEXT_ROOM.toPx() }
+internal fun rememberNextInView(past: Dp = NEXT_ROOM): BringIntoViewSpec {
+    val room = with(LocalDensity.current) { past.toPx() }
     return remember(room) {
         object : BringIntoViewSpec {
             override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {

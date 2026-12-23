@@ -116,13 +116,13 @@ private fun spokenName(locale: Locale, viewer: Locale): String? {
 // nothing is claimed for it. The script and region the file gave are kept: "zho-Hant" reads "Chinese (Traditional)".
 private fun localeOf(tag: String): Locale {
     val language = tag.substringBefore('-')
-    val known = if (language.length == 3) ISO_639_1_BY_ISO_3[language.lowercase()] else language
+    val known = if (language.length == 3) LANGUAGES_BY_ISO_3[language.lowercase()] else language
     if (known == null) return Locale.forLanguageTag(language)
     return Locale.forLanguageTag(known + tag.drop(language.length))
 }
 
 // Each two-letter code the locale data has, by the three-letter name it gives it. Built once, on first use.
-private val ISO_639_1_BY_ISO_3: Map<String, String> by lazy {
+internal val LANGUAGES_BY_ISO_3: Map<String, String> by lazy {
     Locale.getISOLanguages().mapNotNull { code ->
         val name: String? = runCatching { Locale.forLanguageTag(code).getISO3Language() }.getOrNull()
         if (name.isNullOrEmpty()) null else name to code

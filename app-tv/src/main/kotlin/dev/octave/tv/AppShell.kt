@@ -150,6 +150,7 @@ internal fun AppShell(
             scope,
             latestChoices,
             shown,
+            viewer,
             readReported = { ServerPlaying.tvSound(context.applicationContext).reported },
             soundOutputChanges = soundOutputChanges(context),
             openTvSoundSettings = { openTvSoundSettings(context) },

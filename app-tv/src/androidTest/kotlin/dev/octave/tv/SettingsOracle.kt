@@ -11,11 +11,15 @@ import android.view.KeyEvent.KEYCODE_DPAD_UP
 
 // What a viewer expects to have focus on the Settings page. Written from the intended behavior, with its own copy of
 // the names: it shares nothing with the app.
-private const val PLAYBACK = 0
-private const val SOUND = 1
-private const val SHARED_SCREEN = 2
-private const val SIGNED_IN_DEVICES = 3
-private const val ABOUT = 4
+private const val LANGUAGES = 0
+private const val PLAYBACK = 1
+private const val SOUND = 2
+private const val SHARED_SCREEN = 3
+private const val SIGNED_IN_DEVICES = 4
+private const val ABOUT = 5
+
+// The sections that ask the server.
+private val ASKED = listOf(LANGUAGES, SIGNED_IN_DEVICES)
 private val STEPS = listOf(5, 10, 30)
 private const val AUTOMATIC = "Automatic"
 private const val CHOOSE_SOUND = "Choose them myself"
@@ -50,9 +54,9 @@ private val LICENCES = listOf(
 // Octave offers its own Match frame rate only before Android 12, where the system's own setting decides.
 private val MATCHES_FRAME_RATE = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
 
-// A choice, 48 dp tall, its whole touch target, and a section, 44 dp, which Android reports at its 48 dp touch target.
+// A choice, 48 dp tall, its whole touch target, and a section, 46 dp, which Android reports at its 48 dp touch target.
 private const val ROW_HEIGHT = 48
-private const val SECTION_HEIGHT = 44
+private const val SECTION_HEIGHT = 46
 private const val TRY_AGAIN_HEIGHT = 36
 
 private enum class SettingsPane { Choices, Licences, Text, Credits }
@@ -61,14 +65,13 @@ private enum class SettingsPane { Choices, Licences, Text, Credits }
 internal enum class SettingsPress { Stays, ToRail }
 
 internal class SettingsOracle {
-    private var section = PLAYBACK
-    private var inChoices = false
+    // The sample server this TV is signed in to is absent, so Languages and Signed-in devices fail at once and put
+    // focus on Try again, as Settings opens on Languages and whenever either is reached.
+    private var section = LANGUAGES
+    private var inChoices = true
     private var pane = SettingsPane.Choices
     private var row = 0
     private var licence = 0
-
-    // The sample server this TV is signed in to is absent, so Signed-in devices fails at once and shows Try again.
-    private var devicesFailed = false
 
     // A licence's row and a text are taller than a touch target, and reported as drawn.
     val expected: Expected
@@ -95,6 +98,7 @@ internal class SettingsOracle {
 
     // The section's name, then its value. About's value, Octave's version, changes from build to build.
     private fun sectionExpected(): Expected = when (section) {
+        LANGUAGES -> Expected.Control("Languages, Unknown", height = SECTION_HEIGHT)
         PLAYBACK -> Expected.Control("Playback, Skip by $step seconds", height = SECTION_HEIGHT)
         SOUND -> Expected.Control("Sound, ${soundValue()}", height = SECTION_HEIGHT)
         SHARED_SCREEN -> Expected.Control("Shared screen, ${sharedScreenValue()}", height = SECTION_HEIGHT)
@@ -110,7 +114,7 @@ internal class SettingsOracle {
         PLAYBACK -> STEPS.map { "$it seconds" } + listOfNotNull("Match frame rate".takeIf { MATCHES_FRAME_RATE })
         SOUND -> listOf(AUTOMATIC, CHOOSE_SOUND) + SOUND_FORMATS.takeIf { soundChosen }.orEmpty()
         SHARED_SCREEN -> listOf(ASK, STRAIGHT)
-        SIGNED_IN_DEVICES -> listOf(TRY_AGAIN)
+        in ASKED -> listOf(TRY_AGAIN)
         else -> ABOUT_ROWS
     }
 
@@ -136,16 +140,14 @@ internal class SettingsOracle {
         return SettingsPress.Stays
     }
 
-    // Each section opens as focus reaches it; a failed device list puts focus on Try again at once. A text scrolls,
-    // focus staying on it.
+    // Each section opens as focus reaches it; one that failed puts focus on Try again at once. A text scrolls, focus
+    // staying on it.
     private fun move(step: Int) {
         if (!inChoices) {
-            section = (section + step).coerceIn(PLAYBACK, ABOUT)
-            if (section == SIGNED_IN_DEVICES) {
-                devicesFailed = true
-                inChoices = true
-                row = 0
-            }
+            val reached = (section + step).coerceIn(LANGUAGES, ABOUT)
+            if (reached == section) return
+            section = reached
+            if (section in ASKED) enterChoices()
             return
         }
         when (pane) {
@@ -234,8 +236,9 @@ internal class SettingsOracle {
     }
 }
 
-// From Settings' first section: Up going nowhere, the sections down and back, Signed-in devices failing and Try again
-// retried and Back out; Right into the skip step, 5, 30 and 10 seconds chosen, the ends going nowhere and Left out;
+// From Languages, which failed as Settings opened: Try again retried and Back out, Up going nowhere, into Languages
+// again from Playback and Left out; the sections down and back, Signed-in devices failing and Try again retried and
+// Back out; Right into the skip step, 5, 30 and 10 seconds chosen, the ends going nowhere and Left out;
 // Sound, Choose them myself chosen, every format reached and Automatic again; Shared screen, Go straight to this
 // account chosen and Ask each time again; About, Credits' text and Back, every
 // licence, the last one's text scrolled, FFmpeg's text, Left out of it; Left from the sections to the menu and Right
@@ -244,6 +247,13 @@ internal fun settingsWalk(): List<Step> = buildList {
     addAll(
         taps(
             KEYCODE_DPAD_UP,
+            KEYCODE_DPAD_CENTER,
+            KEYCODE_BACK,
+            KEYCODE_DPAD_UP,
+            KEYCODE_DPAD_DOWN,
+            KEYCODE_DPAD_UP,
+            KEYCODE_DPAD_LEFT,
+            KEYCODE_DPAD_DOWN,
             KEYCODE_DPAD_DOWN,
             KEYCODE_DPAD_DOWN,
             KEYCODE_DPAD_DOWN,

@@ -5,6 +5,7 @@ import dev.octave.player.SoundFormat
 import dev.octave.tv.settings.KeptChoices
 import dev.octave.tv.settings.KeptSettings
 import dev.octave.tv.settings.SettingsState
+import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
@@ -40,6 +41,7 @@ class SoundReportTest {
             scope,
             choices = { KeptChoices() },
             account = null,
+            viewer = Locale.US,
             readReported = {
                 val saw = synchronized(reads) { reads.removeFirst() }
                 if (saw == BEFORE) firstMayEnd.await(5, TimeUnit.SECONDS)

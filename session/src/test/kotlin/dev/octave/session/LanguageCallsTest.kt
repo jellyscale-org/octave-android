@@ -2,19 +2,26 @@ package dev.octave.session
 
 import dev.octave.contract.LanguagePreferences
 import dev.octave.contract.Profile
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
 import okhttp3.Dns
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.net.InetAddress
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 private const val CREDENTIAL = "language-test-credential"
 private val ENGLISH_WHEN_NEEDED = LanguagePreferences("preferred", "eng", "eng", "when-needed")
@@ -58,6 +65,28 @@ class LanguageCallsTest {
         assertEquals("eng", sent.getString("preferredAudioLanguage"))
         assertEquals("eng", sent.getString("preferredSubtitleLanguage"))
         assertEquals("when-needed", sent.getString("subtitleMode"))
+    }
+
+    // Read while a save is on its way, the languages would be the ones it is about to replace.
+    @Test
+    fun aReadWaitsForASaveOnItsWay(): Unit = runBlocking(Dispatchers.Default) {
+        val release = CountDownLatch(1)
+        val kept = json(200, ContractExamples.answer("setLanguagePreferences", 200))
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                if (request.method == "PUT") release.await(5, TimeUnit.SECONDS)
+                return kept
+            }
+        }
+        val signedIn = signedIn()
+        val save = async { signedIn.keepLanguagePreferences(ENGLISH_WHEN_NEEDED) }
+        assertEquals("PUT", server.takeRequest().method)
+
+        val read = async { signedIn.languagePreferences() }
+        assertNull(server.takeRequest(300, TimeUnit.MILLISECONDS))
+        release.countDown()
+        assertEquals(Answered.Ok(ENGLISH_WHEN_NEEDED), read.await())
+        assertEquals(Answered.Ok(ENGLISH_WHEN_NEEDED), save.await())
     }
 
     @Test

@@ -18,6 +18,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -36,6 +37,9 @@ import org.json.JSONObject
 
 internal const val PLAYBACKS = "/api/v1/playbacks"
 internal const val CONTINUE_WATCHING = "/api/v1/continue-watching"
+internal const val LANGUAGES = "/api/v1/preferences/languages"
+internal const val PROFILES = "/api/v1/profiles"
+internal const val NO_LANGUAGES_SET = """{"audioMode":"original","subtitleMode":"off"}"""
 internal const val NOTHING_TO_CONTINUE = """{"entries":[],"next":null}"""
 
 // The viewer's place on the server, 45:12 into the film, where Play without a start begins.
@@ -68,6 +72,16 @@ internal class PlaybackJellyscale : Dispatcher() {
     @Volatile var signOut: ((Sent) -> MockResponse)? = null
     @Volatile var deviceListAnswer: ((Sent) -> MockResponse)? = null
     @Volatile var deviceSignOutAnswer: ((Sent) -> MockResponse)? = null
+
+    // The languages each sign-in's profile keeps, by its Authorization, as JSON; a profile that set none has the
+    // film's own audio and no subtitles.
+    val languages = ConcurrentHashMap<String, String>()
+
+    // Whole answers in place of the kept languages', and of the contract example's profiles, "Ada" the current one.
+    // A null answer leaves it to the rest.
+    @Volatile var languagesAnswer: ((Sent) -> MockResponse?)? = null
+    @Volatile var keepLanguagesAnswer: ((Sent) -> MockResponse?)? = null
+    @Volatile var profilesAnswer: ((Sent) -> MockResponse?)? = null
 
     // While set, Play waits for it before answering.
     @Volatile var playWaitsFor: CountDownLatch? = null
@@ -150,6 +164,8 @@ internal class PlaybackJellyscale : Dispatcher() {
     val continueWatchingAsks get() = requests.filter { it.path == CONTINUE_WATCHING }
     val deviceLists get() = requests.filter { it.method == "GET" && it.path == "/api/v1/devices" }
     val deviceSignOuts get() = requests.filter { it.method == "DELETE" && it.path.startsWith("/api/v1/devices/") }
+    val languageAsks get() = requests.filter { it.method == "GET" && it.path == LANGUAGES }
+    val languagesSent get() = requests.filter { it.method == "PUT" && it.path == LANGUAGES }
     val subtitleTexts get() = requests.filter { it.path.endsWith("/subtitles/selected.vtt") }
 
     override fun dispatch(request: RecordedRequest): MockResponse {
@@ -163,6 +179,8 @@ internal class PlaybackJellyscale : Dispatcher() {
         val isTitle = asked.method == "GET" && path.startsWith("/api/v1/titles/")
         titleAnswer?.takeIf { isTitle }?.invoke(path)?.let { return it }
         identityAnswer?.takeIf { asked.method == "GET" && path == "/api" }?.let { return it() }
+        if (path == LANGUAGES) return keptLanguages(asked)
+        profilesAnswer?.takeIf { path == PROFILES }?.invoke(asked)?.let { return it }
         return when {
             asked.method == "GET" && path == "/api" && (takesAudioPick || takesSubtitlePick || takesPicturePick || servesIdentity) ->
                 answer(200, identity())
@@ -185,6 +203,16 @@ internal class PlaybackJellyscale : Dispatcher() {
             asked.path == "/api/v1/sign-out" -> signOut?.invoke(asked) ?: answer(401, NOT_SIGNED_IN_REFUSAL)
             else -> answer(404, """{"action":"check-address","reason":"unknown-address","service":"jellyscale"}""")
         }
+    }
+
+    private fun keptLanguages(asked: Sent): MockResponse {
+        val signIn = asked.authorization.orEmpty()
+        if (asked.method == "GET") {
+            return languagesAnswer?.invoke(asked) ?: answer(200, languages[signIn] ?: NO_LANGUAGES_SET)
+        }
+        keepLanguagesAnswer?.invoke(asked)?.let { return it }
+        languages[signIn] = asked.body
+        return answer(200, asked.body)
     }
 
     // The playback's link for the nth Play: a path inside its own folder, 43 characters of secret.

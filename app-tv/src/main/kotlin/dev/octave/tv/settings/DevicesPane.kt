@@ -1,63 +1,42 @@
 package dev.octave.tv.settings
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.octave.contract.SignedInDevice
 import dev.octave.tv.R
-import dev.octave.tv.grid.Icon
 import dev.octave.tv.grid.TonightClock
 import dev.octave.tv.sharedWords
 import dev.octave.tv.signin.ButtonLook
@@ -66,11 +45,8 @@ import dev.octave.tv.title.drawnOnlyWhole
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
-import dev.octave.tv.ui.theme.cornerShape
 import dev.octave.tv.ui.theme.focusRing
 import dev.octave.tv.ui.theme.tvDp
-import kotlin.math.roundToInt
-import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 
 private val DEVICE_ROW_MIN = 96.tvDp
@@ -78,22 +54,12 @@ private val DEVICE_ROW_PADDING_Y = 14.tvDp
 private val DEVICE_CORNER = 12.tvDp
 private val WORDS_GAP = 4.tvDp
 private val TRAILING_GAP = 16.tvDp
-private val ALERT = 28.tvDp
 private val ERROR_GAP = 16.tvDp
 private val ERROR_PADDING_Y = 8.tvDp
 
-// The confirmation menu: 560 wide, corners 28, padding 40, on the raised tone over a 30% black dim.
-private val MENU_WIDTH = 560.tvDp
-private val MENU_PADDING = Tokens.sysSpaceL.tvDp
-private val MENU_CORNERS = 28.tvDp
-private const val MENU_HEADING_SIZE = 32
-private val MENU_HEADING = OctaveType.label.copy(fontSize = (MENU_HEADING_SIZE / 2f).sp, fontWeight = FontWeight.SemiBold)
-private val MENU_ABOVE_ROW = 16.tvDp
 private val MENU_HEADING_GAP = 12.tvDp
 private val MENU_BUTTONS_GAP = 28.tvDp
 private val MENU_BUTTON_GAP = 16.tvDp
-private val MENU_SIDE = 24.dp
-private val DIM = Color.Black.copy(alpha = 0.3f)
 
 @Composable
 internal fun ColumnScope.SignedInDevicesChoices(state: SettingsState) {
@@ -101,7 +67,8 @@ internal fun ColumnScope.SignedInDevicesChoices(state: SettingsState) {
     GroupLabel(stringResource(R.string.settings_signed_in_as_you))
     Rows(ROW_GAP) {
         if (state.devicesFailed) {
-            LoadDevicesError(state)
+            val words = stringResource(R.string.settings_devices_load_failed)
+            LoadError(words, state.requester(Choice.DevicesRetry.key), onRetry = state::retryDevices)
             return@Rows
         }
         val shown = state.deviceRows
@@ -116,27 +83,20 @@ internal fun ColumnScope.SignedInDevicesChoices(state: SettingsState) {
     }
 }
 
+// Why a section's choices didn't load, over Try again.
 @Composable
-private fun LoadDevicesError(state: SettingsState) {
-    val words = stringResource(R.string.settings_devices_load_failed)
+internal fun LoadError(words: String, tryAgain: FocusRequester, onRetry: () -> Unit) {
     Column(
         Modifier.padding(horizontal = ROW_PADDING_X, vertical = ERROR_PADDING_Y),
         verticalArrangement = Arrangement.spacedBy(ERROR_GAP),
     ) {
-        Row(
-            Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Assertive },
-            horizontalArrangement = Arrangement.spacedBy(8.tvDp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(SharedR.drawable.ic_alert, ALERT, OctaveColors.textPrimary)
-            OctaveText(words, OctaveType.meta, color = OctaveColors.textPrimary)
-        }
+        FailedLine(words, Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Assertive })
         SignInButton(
             sharedWords(SharedR.string.action_try_again),
-            state.requester(Choice.DevicesRetry.key),
+            tryAgain,
             ButtonLook.Secondary,
             roomForLift = false,
-            onClick = state::retryDevices,
+            onClick = onRetry,
         )
     }
 }
@@ -174,7 +134,7 @@ private fun DeviceSignOutRow(state: SettingsState, device: SignedInDevice, nowMi
         Modifier
             .fillMaxWidth()
             .drawnOnlyWhole()
-            .onGloballyPositioned { state.rememberDeviceRow(device.id, it.boundsInRoot()) }
+            .onGloballyPositioned { state.rowBounds[choice.key] = it.boundsInRoot() }
             .focusRequester(state.requester(choice.key))
             .onFocusChanged { focused = it.isFocused }
             .clickable(interactionSource = null, indication = null, role = Role.Button) { state.openConfirm(device.id) }
@@ -197,14 +157,7 @@ private fun RowScope.DeviceWords(name: String?, status: String, failed: Boolean)
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(WORDS_GAP)) {
         name?.let { OctaveText(it, OctaveType.body, color = OctaveColors.textPrimary) }
         if (failed) {
-            Row(
-                Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Assertive },
-                horizontalArrangement = Arrangement.spacedBy(8.tvDp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(SharedR.drawable.ic_alert, ALERT, OctaveColors.textPrimary)
-                OctaveText(status, OctaveType.meta, color = OctaveColors.textPrimary)
-            }
+            FailedLine(status, Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Assertive })
             return@Column
         }
         OctaveText(status, OctaveType.meta, color = OctaveColors.textSecondary)
@@ -229,45 +182,12 @@ private fun deviceDatesLine(device: SignedInDevice, nowMillis: Long): String {
 
 // The confirmation menu at its row: heading, what happens, Cancel focused over Sign out, over the 30% dim.
 @Composable
-internal fun DeviceSignOutLayer(state: SettingsState, device: SignedInDevice, origin: Offset, pageSize: IntSize) {
-    val density = LocalDensity.current
-    val screen = LocalConfiguration.current
-    val simulatedWidth = with(density) { screen.screenWidthDp.dp.toPx() }.roundToInt()
-    val simulatedHeight = with(density) { screen.screenHeightDp.dp.toPx() }.roundToInt()
-    val screenWidth = pageSize.width.takeIf { it > 0 } ?: simulatedWidth
-    val screenHeight = pageSize.height.takeIf { it > 0 } ?: simulatedHeight
-    var menuHeight by remember { mutableIntStateOf(0) }
+internal fun DeviceSignOutLayer(state: SettingsState, device: SignedInDevice, origin: Offset) {
     val shownName = deviceName(device) ?: stringResource(SharedR.string.approve_device)
     val title = sharedWords(R.string.settings_devices_sign_out_title, "name" to shownName)
     val body = stringResource(R.string.settings_devices_sign_out_body)
-    val row = state.deviceRowBounds(device.id)
-    val insetY = with(density) { Tokens.sysSpaceInsetY.tvDp.toPx() }
-    val side = with(density) { MENU_SIDE.toPx() }
-    val gap = with(density) { MENU_ABOVE_ROW.toPx() }
-    val width = with(density) { MENU_WIDTH.toPx() }
-    val fallbackLeft = with(density) { 760.tvDp.toPx() }
-    val fallbackTop = with(density) { 150.tvDp.toPx() }
-    val wantedLeft = ((row?.left ?: fallbackLeft) - origin.x).coerceIn(side, (screenWidth - side - width).coerceAtLeast(side))
-    val wantedTop = ((row?.top ?: fallbackTop) - origin.y - gap)
-    val tallestTop = (screenHeight - insetY - menuHeight).coerceAtLeast(insetY)
-    val top = wantedTop.coerceIn(insetY, tallestTop)
-    val maxMenuHeight = (screenHeight - 2 * insetY).coerceAtLeast(0f)
-    Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().background(DIM).clearAndSetSemantics {})
-        Column(
-            Modifier
-                .offset { IntOffset(wantedLeft.roundToInt(), top.roundToInt()) }
-                .width(MENU_WIDTH)
-                .heightIn(max = with(density) { maxMenuHeight.toDp() })
-                .onSizeChanged { menuHeight = it.height }
-                .semantics { paneTitle = title }
-                .clip(RoundedCornerShape(MENU_CORNERS))
-                .background(OctaveColors.surfaceRaised)
-                .focusProperties { onExit = { cancelFocusChange() } }
-                .focusGroup()
-                .verticalScroll(rememberScrollState())
-                .padding(MENU_PADDING),
-        ) {
+    SettingsMenu(state.rowBounds[Choice.Device(device.id).key], origin, title) {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
             OctaveText(title, MENU_HEADING, Modifier.semantics { heading() }, OctaveColors.textPrimary)
             Spacer(Modifier.height(MENU_HEADING_GAP))
             OctaveText(body, OctaveType.body, color = OctaveColors.textPrimary)
