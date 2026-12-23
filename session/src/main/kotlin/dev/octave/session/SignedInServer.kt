@@ -1,16 +1,21 @@
 package dev.octave.session
 
 import android.content.Context
+import dev.octave.contract.LanguagePreferences
 import dev.octave.contract.Me
+import dev.octave.contract.Profile
 import dev.octave.contract.SignedInDevice
 import dev.octave.contract.decodeDeviceList
+import dev.octave.contract.decodeLanguagePreferences
 import dev.octave.contract.decodeMe
+import dev.octave.contract.decodeProfileList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
 import okhttp3.Dns
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
@@ -32,6 +37,8 @@ internal const val REPORT_LIMIT_SECONDS = 30L
 private const val ME_PATH = "/api/v1/me"
 private const val SIGN_OUT_PATH = "/api/v1/sign-out"
 private const val DEVICES_PATH = "/api/v1/devices"
+private const val PROFILES_PATH = "/api/v1/profiles"
+private const val LANGUAGES_PATH = "/api/v1/preferences/languages"
 private const val NOT_SIGNED_IN = "not-signed-in"
 
 private const val HEX = "0123456789ABCDEF"
@@ -224,9 +231,26 @@ class SignedInServer internal constructor(
     /** The devices signed in as this person, newest sign-in first; a malformed answer is a failure. */
     suspend fun listDevices(): Answered<List<SignedInDevice>> {
         val reply = http.exchange(getRequest(server.at(DEVICES_PATH)))
-        if (reply?.status != 200) return failureOf(reply)
-        val devices = runCatching { decodeDeviceList(reply.body).devices }.getOrNull() ?: return Answered.Failed
-        return Answered.Ok(devices)
+        return decoded(reply) { decodeDeviceList(it).devices }
+    }
+
+    /** The profiles of this account; the one marked current is the one this device is signed in as. */
+    suspend fun listProfiles(): Answered<List<Profile>> {
+        val reply = http.exchange(getRequest(server.at(PROFILES_PATH)))
+        return decoded(reply) { decodeProfileList(it).profiles }
+    }
+
+    /** The languages the current profile keeps, on every device it is chosen on. */
+    suspend fun languagePreferences(): Answered<LanguagePreferences> {
+        val reply = http.exchange(getRequest(server.at(LANGUAGES_PATH)))
+        return decoded(reply, ::decodeLanguagePreferences)
+    }
+
+    /** Keeps the whole of [languages] for the current profile, and answers what was kept. */
+    suspend fun keepLanguagePreferences(languages: LanguagePreferences): Answered<LanguagePreferences> {
+        val json = Json.encodeToString(LanguagePreferences.serializer(), languages)
+        val reply = http.exchange(putRequest(server.at(LANGUAGES_PATH), json))
+        return decoded(reply, ::decodeLanguagePreferences)
     }
 
     /** Ends the sign-in of [deviceId], escaped as one path segment. */
@@ -301,6 +325,12 @@ class SignedInServer internal constructor(
         val held = credential ?: throw IOException("Signed out")
         return request.newBuilder().header("Authorization", "Bearer $held").build()
     }
+}
+
+// A malformed answer is a failure.
+private fun <T : Any> decoded(reply: Reply?, decode: (String) -> T): Answered<T> {
+    if (reply?.status != 200) return failureOf(reply)
+    return runCatching { decode(reply.body) }.getOrNull()?.let { Answered.Ok(it) } ?: Answered.Failed
 }
 
 private fun failureOf(reply: Reply?): Answered<Nothing> {

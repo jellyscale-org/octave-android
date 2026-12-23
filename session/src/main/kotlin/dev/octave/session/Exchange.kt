@@ -37,6 +37,8 @@ internal fun getRequest(url: HttpUrl): Request = Request.Builder().url(url).buil
 
 internal fun postRequest(url: HttpUrl, json: String): Request = Request.Builder().url(url).post(json.toRequestBody(JSON)).build()
 
+internal fun putRequest(url: HttpUrl, json: String): Request = Request.Builder().url(url).put(json.toRequestBody(JSON)).build()
+
 internal fun deleteRequest(url: HttpUrl): Request = Request.Builder().url(url).delete().build()
 
 /** Null for no answer. Cancelling the caller cancels the request. */
