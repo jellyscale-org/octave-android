@@ -80,7 +80,6 @@ private fun ProfileLabel(profile: ProfileLanguages?) {
     ) {
         val known = profile != null && (profile.profile != null || profile.failed)
         if (!known) {
-            OctaveText("", OctaveType.label)
             Placeholders(loading = true) { WordsBlock(OctaveType.label, NAME_BLOCK) }
             return@Row
         }
