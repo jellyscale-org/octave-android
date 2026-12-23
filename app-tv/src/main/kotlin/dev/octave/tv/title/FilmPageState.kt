@@ -61,11 +61,14 @@ internal class FilmPageState(
         ?.let { id -> page.versions.firstOrNull { it.id == id } }
         ?.takeIf { it.playsHere != false }
 
+    // The version More shows as in use: never one that can't play on this TV.
+    private val shownInUse = current ?: firstThatPlays ?: page.versions.firstOrNull { it.playsHere != false }
+
     // More holds Version, and shows only where there are two versions or more.
     val more = MoreMenu(
         page.versions,
         gate,
-        initialChosen = choosingIndex((current ?: firstThatPlays)?.id),
+        initialChosen = choosingIndex(shownInUse?.id),
         initialPicked = current,
         openAt = choosingIndex(versionChoice?.focusVersionId).takeIf { versionChoice?.focusVersionId != null },
     )
@@ -162,7 +165,10 @@ internal class FilmPageState(
 
     // Every direction stays on the page, but Left from its leftmost item, which answers false.
     override fun press(key: Key): Boolean {
-        if (why.open) return true
+        if (why.open) {
+            why.press(key)
+            return true
+        }
         if (more.open) {
             more.press(key)
             return true

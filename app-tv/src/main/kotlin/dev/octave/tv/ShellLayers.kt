@@ -10,7 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import dev.octave.tv.library.Library
 import dev.octave.tv.library.LibraryLists
-import dev.octave.tv.library.markedPlayableHere
+import dev.octave.tv.library.titlePlayableHere
 import dev.octave.tv.library.placeIn
 import dev.octave.tv.player.KIND_EPISODE
 import dev.octave.tv.player.PlayAsk
@@ -105,7 +105,7 @@ internal class ShellLayers(
         LaunchedEffect(waiting) {
             val opening = waiting ?: return@LaunchedEffect
             val loaded = withContext(Dispatchers.IO) {
-                library.title(opening.id).markedPlayableHere(library.plays) { ServerPlaying.device(context) }
+                library.titlePlayableHere(opening.id, opening.kind) { ServerPlaying.device(context) }
             }
             page = loadedPage(opening.id, opening.name, opening.kind, loaded, gate, ::play, opening.versionChoice, continuing)
             // Under a film, as when Android rebuilds Octave mid-film, the page takes no focus: presses stay the player's.

@@ -57,7 +57,7 @@ private fun AboutFocus(state: FilmPageState) {
 private fun FilmPlayButton(state: FilmPageState) {
     val resume = state.resume
     val place = state.page.film.place?.takeIf { state.hasPlace }
-    val words = if (resume != null) resumeFilmWords(resume.minutesLeft) else filmPlayWords(state)
+    val words = if (resume != null) resumeFilmWords(resume.minutesLeft, state.namedVersion?.name) else filmPlayWords(state)
     PlayButton(
         words.action,
         words.line,
@@ -82,12 +82,7 @@ private fun filmPlayWords(state: FilmPageState): PlayWords {
     val action = stringResource(if (place != null) SharedR.string.action_resume else SharedR.string.action_play)
     val line = playWords(place?.minutesLeft, minutes, now, spoken = false)
     val spoken = playWords(place?.minutesLeft, minutes, now, spoken = true)
-    if (version == null) return PlayWords(action, line, spokenPlay(action, spoken))
-    return PlayWords(
-        action,
-        metaLine(listOfNotNull(version.name, line)),
-        spokenPlay(action, spoken?.let { twoFacts(version.name, it) } ?: version.name),
-    )
+    return namedPlayWords(action, version?.name, line, spoken)
 }
 
 // From the start, the running time and when it ends: "1 h 43 min, ends at 10:12 PM"; from a place, its own words.

@@ -38,14 +38,22 @@ private val PLAY_ACTIONS = EpisodeActions(
 )
 
 // A film's Resume: "Resume" over "1 h 12 min left, ends at 10:52 PM", or "Resume" alone where the server doesn't give
-// the length.
+// the length. A version, where the page names one, comes first on the line.
 @Composable
-internal fun resumeFilmWords(minutesLeft: Int?): PlayWords {
+internal fun resumeFilmWords(minutesLeft: Int?, version: String? = null): PlayWords {
     val action = stringResource(SharedR.string.action_resume)
-    if (minutesLeft == null) return PlayWords(action, null, action)
+    if (minutesLeft == null) return namedPlayWords(action, version, null, null)
     val now = currentMinute()
     val spoken = endsAt(spokenTimeLeft(minutesLeft), now, minutesLeft)
-    return PlayWords(action, endsAt(timeLeft(minutesLeft), now, minutesLeft), spokenPlay(action, spoken))
+    return namedPlayWords(action, version, endsAt(timeLeft(minutesLeft), now, minutesLeft), spoken)
+}
+
+// A film's button words, its line and spoken line led by the version's name where there is one to name.
+@Composable
+internal fun namedPlayWords(action: String, version: String?, line: String?, spoken: String?): PlayWords {
+    if (version == null) return PlayWords(action, line, spokenPlay(action, spoken))
+    val named = spoken?.let { twoFacts(version, it) } ?: version
+    return PlayWords(action, metaLine(listOfNotNull(version, line)), spokenPlay(action, named))
 }
 
 // An episode from Continue watching, named as `episodeAction` names it. From a place, "Resume “The Night Ferry”" over

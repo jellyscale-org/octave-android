@@ -3,12 +3,13 @@ package dev.octave.tv.title
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -31,10 +31,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
@@ -42,7 +40,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -50,7 +47,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -66,7 +62,6 @@ import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveCorners
 import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
-import dev.octave.tv.ui.theme.cornerShape
 import dev.octave.tv.ui.theme.focusRing
 import dev.octave.tv.ui.theme.tokenColor
 import dev.octave.tv.ui.theme.tvDp
@@ -235,23 +230,14 @@ internal fun MoreMenuLayer(menu: MoreMenu, moreButton: FocusRequester) {
                 .clearAndSetSemantics {},
         )
         OpenMoreFace(menu, origin, density)
-        val width = menuWidth(menu)
-        var height by remember { mutableIntStateOf(0) }
-        val place = menuPlace(menu.button, tallest(menu.versions))
-        val top = place.top(height) - origin.y
-        Column(
-            Modifier
-                .offset(x = ((menu.button.left - origin.x) / density).dp, y = (top / density).dp)
-                .width(width.tvDp)
-                .heightIn(max = (place.room / density).dp)
-                .onSizeChanged { height = it.height }
-                .semantics { paneTitle = title }
-                .clip(cornerShape(MENU_CORNERS))
-                .background(OctaveColors.surfaceRaised)
-                .focusProperties { onExit = { cancelFocusChange() } }
-                .focusGroup()
-                .padding(horizontal = MENU_PADDING, vertical = MENU_PADDING - RING_REACH),
-            verticalArrangement = Arrangement.spacedBy(ROW_GAP),
+        MenuPanel(
+            menu.button,
+            origin,
+            menuWidth(menu).tvDp,
+            title,
+            PaddingValues(horizontal = MENU_PADDING, vertical = MENU_PADDING - RING_REACH),
+            tallest(menu.versions),
+            Arrangement.spacedBy(ROW_GAP),
         ) {
             if (menu.level == MoreMenu.Level.Versions) {
                 Versions(menu)
@@ -285,15 +271,17 @@ private fun OpenMoreFace(menu: MoreMenu, origin: Offset, density: Float) {
     }
 }
 
-// "Version", the one in use under it, and a caret: Select steps into the versions.
+// "Version", the one in use under it, and a caret: Select steps into the versions. Where none can play on this TV,
+// none is in use.
 @Composable
 private fun VersionRow(menu: MoreMenu) {
     val name = stringResource(R.string.heading_version)
-    val value = menu.versions[menu.chosen].name
-    MenuRow(menu.versionRow, "$name, $value", onFocused = {}, onClick = menu::openVersions) {
+    val value = menu.versions[menu.chosen].takeIf { it.playsHere != false }?.name
+    val spoken = listOfNotNull(name, value).joinToString(", ")
+    MenuRow(menu.versionRow, spoken, onFocused = {}, onClick = menu::openVersions) {
         Column(Modifier.weight(1f)) {
             OctaveText(name, OctaveType.body)
-            OctaveText(value, OctaveType.meta, color = OctaveColors.textSecondary)
+            value?.let { OctaveText(it, OctaveType.meta, color = OctaveColors.textSecondary) }
         }
         Icon(SharedR.drawable.ic_down, ICON_SIZE.tvDp, OctaveColors.textPrimary, Modifier.rotate(CARET_RIGHT))
     }
@@ -336,7 +324,7 @@ private fun VersionItem(menu: MoreMenu, index: Int, version: SampleVersion) {
         listOfNotNull(version.name, version.facts, refusal).joinToString(", "),
         onFocused = { menu.focused(index) },
         onClick = { menu.choose(index) },
-        selected = chosen,
+        selected = chosen.takeIf { refusal == null },
         enabled = refusal == null,
     ) {
         val style = if (chosen) OctaveType.body.copy(fontWeight = FontWeight.SemiBold) else OctaveType.body
@@ -372,14 +360,20 @@ private fun MenuRow(
                 focused = it.isFocused
                 if (it.isFocused) onFocused()
             }
-            .semantics {
+            .semantics(mergeDescendants = true) {
                 contentDescription = spoken
                 selected?.let { this.selected = it }
                 if (!enabled) disabled()
             }
-            .clickable(interactionSource = null, indication = null, onClick = onClick)
+            .pressedBy(enabled, onClick)
             .focusRing(focused, OctaveColors.focusRing, corner = OctaveCorners.small)
             .padding(horizontal = Tokens.sysSpaceM.tvDp, vertical = if (enabled) 0.dp else Tokens.sysSpaceS.tvDp),
         verticalAlignment = Alignment.CenterVertically,
     ) { content() }
+}
+
+// Select presses an enabled row; a disabled one only takes focus, offering a screen reader nothing to press.
+private fun Modifier.pressedBy(enabled: Boolean, onClick: () -> Unit): Modifier {
+    if (!enabled) return focusable()
+    return clickable(interactionSource = null, indication = null, onClick = onClick)
 }
