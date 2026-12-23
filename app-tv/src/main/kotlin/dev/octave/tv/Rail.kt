@@ -53,7 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
-import dev.octave.tv.accounts.AccountDisc
+import dev.octave.tv.accounts.ProfileDisc
 import dev.octave.tv.grid.Icon
 import dev.octave.tv.ui.theme.BUTTON_LIFT
 import dev.octave.tv.ui.theme.OctaveColors
@@ -74,7 +74,11 @@ enum class Tab(@StringRes val label: Int, @DrawableRes val icon: Int, @DrawableR
     Shows(SharedR.string.nav_shows, SharedR.drawable.ic_show, SharedR.drawable.ic_show_fill),
 }
 
-// The side menu's rows, top to bottom: the account in the top slot, Search above the screens, Settings at the foot.
+// The profile in use as the menu's top row shows it; with no `id` where it has no name of its own, so its account's
+// label stands beside the plain icon instead of a disc.
+internal data class RailProfile(val name: String, val id: String?)
+
+// The side menu's rows, top to bottom: the profile in the top slot, Search above the screens, Settings at the foot.
 enum class MenuRow { Account, Search, Home, Films, Shows, Settings }
 
 val Tab.row: MenuRow
@@ -124,9 +128,8 @@ private const val HOME_TOP = 412
 private const val SETTINGS_TOP = 948
 private const val ROW_STEP = BUTTON + 16
 
-// The account's disc in its slot, and the icon on it.
+// The profile's disc in its slot.
 private const val DISC = 48
-private const val DISC_ICON = 28
 
 // A row's name: 28 SemiBold.
 private val ROW_NAME = OctaveType.label.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -201,8 +204,8 @@ internal fun Modifier.pushedBy(opening: () -> Float): Modifier = graphicsLayer {
 }
 
 // The TV's navigation, down the left edge. Closed, a column of icons; with focus, it opens to every row's name on the
-// ground. `current` is the row of the screen shown. `account` draws the account's disc in the top slot, where the
-// build has an account. Left from a screen's leftmost item enters it on the current row; nothing else enters it by
+// ground. `current` is the row of the screen shown. `profile` is the one in use, in the top slot, where the build has
+// accounts. Left from a screen's leftmost item enters it on the current row; nothing else enters it by
 // position. Up and Down move along it, Right goes back to the screen (`onRight`), and Left stays. The menu is drawn
 // inside the screen it lies on, so it is moved back by what moves the screen aside (`opening`).
 @Composable
@@ -210,7 +213,7 @@ internal fun Rail(
     state: RailState,
     current: MenuRow,
     accountOpen: Boolean,
-    account: Account?,
+    profile: RailProfile?,
     opening: () -> Float,
     onSelect: (MenuRow) -> Unit,
     onRight: () -> Unit,
@@ -238,20 +241,17 @@ internal fun Rail(
         OpenGround(opening)
         MenuRow.entries.filter(state::shows).forEach { row ->
             val icon = rowIcon(row, row == current)
+            val named = profile?.takeIf { row == MenuRow.Account }
             MenuButton(
                 row = row,
-                name = stringResource(rowName(row)),
+                name = named?.name ?: stringResource(rowName(row)),
                 top = rowTop(row),
                 current = row == current || row == MenuRow.Account && accountOpen,
                 state = state,
                 opening = opening,
                 onClick = { onSelect(row) },
             ) {
-                if (row == MenuRow.Account && account != null) {
-                    AccountSlot(account)
-                } else {
-                    RowIcon(icon, row == current)
-                }
+                if (named?.id != null) ProfileSlot(named.name, named.id) else RowIcon(icon, row == current)
             }
         }
     }
@@ -376,12 +376,10 @@ private fun RowIcon(@DrawableRes icon: Int, current: Boolean) {
     Box(Modifier.padding(start = ICON_PADDING.tvDp)) { Icon(icon, ICON.tvDp, color) }
 }
 
-// The account's disc, centered in the round button as an icon is.
+// The profile's disc, centered in the round button as an icon is.
 @Composable
-private fun AccountSlot(account: Account) {
-    Box(Modifier.padding(start = ((BUTTON - DISC) / 2).tvDp)) {
-        AccountDisc(account.address.orEmpty(), account.signedInOnMillis ?: 0L, disc = DISC, icon = DISC_ICON)
-    }
+private fun ProfileSlot(name: String, id: String) {
+    Box(Modifier.padding(start = ((BUTTON - DISC) / 2).tvDp)) { ProfileDisc(name, id, DISC) }
 }
 
 // As wide as the menu is open: `closed` canvas pixels closed, `open` open, measured afresh as it opens without

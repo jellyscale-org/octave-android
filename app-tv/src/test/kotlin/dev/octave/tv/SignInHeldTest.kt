@@ -13,7 +13,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-// A sign-in kept from before Octave started: once the account is chosen on Choose an account, Home opens on the
+// A sign-in kept from before Octave started: once the account is chosen on Who's watching?, Home opens on the
 // server's titles, with no sign-in and no note.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

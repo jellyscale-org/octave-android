@@ -106,7 +106,7 @@ class SignInCodeTest {
         assertFalse("the address was logged", logged.contains("media.example.com"))
     }
 
-    // After a restart with a server kept and no sign-in held: Choose an account with only Add an account, which opens
+    // After a restart with a server kept and no sign-in held: Who's watching? with only Add an account, which opens
     // a new code for the server kept, asking nothing first.
     @Test
     fun afterARestartAddAnAccountOpensACode() {
@@ -120,9 +120,9 @@ class SignInCodeTest {
         assertEquals(0, server.checks.get())
     }
 
-    // Choose an account is the first screen: Back leaves Octave.
+    // Who's watching? is the first screen: Back leaves Octave.
     @Test
-    fun backOnChooseAnAccountLeavesOctave() {
+    fun backOnWhosWatchingLeavesOctave() {
         keepServer()
         compose.openWithRemote(compose.activityRule.scenario)
         compose.waitForFocus("Add an account")
@@ -131,9 +131,9 @@ class SignInCodeTest {
         assertTrue(compose.activity.isFinishing)
     }
 
-    // Back from the code screen returns to Choose an account, Add an account focused.
+    // Back from the code screen returns to Who's watching?, Add an account focused.
     @Test
-    fun backFromTheCodeReturnsToChooseAnAccount() {
+    fun backFromTheCodeReturnsToWhosWatching() {
         keepServer()
         compose.openWithRemote(compose.activityRule.scenario)
         compose.addAnAccount()

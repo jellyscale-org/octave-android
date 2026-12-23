@@ -25,11 +25,11 @@ internal fun OpenGateOnReturn(cover: Any?) {
     }
 }
 
-// Once the account menu has closed, the screen under it may take its opening focus as it is drawn again; the account's
+// Once Who's watching? has closed, the screen under it may take its opening focus as it is drawn again; the profile's
 // row takes it back, by the frame after, and the presses that waited go on to it. The presses go before `done`, so a
-// Back held while the menu closed is judged with the row focused and the menu's own flag still set.
+// Back held while it closed is judged with the row focused and its own flag still set.
 @Composable
-internal fun BackOnTheAccountButton(closed: Boolean, rail: RailState, done: () -> Unit) {
+internal fun BackOnTheProfileRow(closed: Boolean, rail: RailState, done: () -> Unit) {
     val openGate = rememberOpenGate()
     LaunchedEffect(closed) {
         if (!closed) return@LaunchedEffect
@@ -43,8 +43,8 @@ internal fun BackOnTheAccountButton(closed: Boolean, rail: RailState, done: () -
 
 // Back goes to the rail, unless `goToRail` answers that it didn't; with focus already there it is the system's, and
 // leaves Octave, unless `leavesRail` takes it. Where focus is gets read when Back is pressed: a handler switched on
-// and off by recomposition is a frame late for a quick key pair. `stays` answers whether the screen kept Back for itself. Back waits behind presses the gate
-// holds.
+// and off by recomposition is a frame late for a quick key pair. `stays` answers whether the screen kept Back for
+// itself. Back waits behind presses the gate holds.
 @Composable
 internal fun BackToRail(
     gate: KeyGate,

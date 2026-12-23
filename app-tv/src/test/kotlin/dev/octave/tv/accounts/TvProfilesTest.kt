@@ -1,0 +1,344 @@
+package dev.octave.tv.accounts
+
+import dev.octave.contract.Profile
+import dev.octave.session.Answered
+import dev.octave.session.ParsedAddress
+import dev.octave.session.ServerAddress
+import dev.octave.session.SignIns
+import dev.octave.session.SignedInServer
+import dev.octave.tv.player.ServerPlaying
+import dev.octave.tv.settings.fingerprintOf
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
+import okhttp3.Dns
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+// Nothing answers at these, so a sign-out sent there fails on this computer.
+private const val FIRST = "http://127.0.0.1:1"
+private const val SECOND = "http://127.0.0.1:2"
+
+private fun SignIns.hold(address: String, day: Long): SignedInServer {
+    val server = (ServerAddress.parse(address) as ParsedAddress.NeedsWarning).address
+    add(server, "credential-$day", Dns.SYSTEM, day)
+    return signedIn.value.last()
+}
+
+// Which profile this TV is in, through everything a server may answer. Two accounts: the first has Maya, whom the
+// server has this TV act as, and Sam; the second has Leo.
+class TvProfilesTest {
+    private val signIns = SignIns()
+    private val first = signIns.hold(FIRST, day = 1)
+    private val second = signIns.hold(SECOND, day = 2)
+    private val server = ScriptedProfiles().apply {
+        has(first, MAYA to "Maya", SAM to "Sam")
+        has(second, LEO to "Leo")
+    }
+    private val profiles = TvProfiles(signIns, server)
+
+    private fun shown(account: SignedInServer) = (profiles.profilesOf(account) as AccountProfiles.Ready).profiles
+
+    private fun choice(account: SignedInServer, id: String) =
+        AccountProfile(account, shown(account).first { it.id == id })
+
+    private suspend fun openMaya() {
+        profiles.refreshAll()
+        assertTrue(profiles.open(choice(first, MAYA)))
+    }
+
+    @Test
+    fun aProfileIsInUseOnlyOnceTheServerSaysSo() = runBlocking {
+        val answer = CompletableDeferred<Unit>()
+        profiles.refreshAll()
+        server.selection = { _, _ -> answer.await(); null }
+
+        val opening = async { profiles.open(choice(first, SAM)) }
+        while (server.asked.none { it.startsWith("select") }) yield()
+        assertNull(profiles.inUse)
+        assertEquals("Sam", profiles.opening?.profile?.name)
+
+        answer.complete(Unit)
+        assertTrue(opening.await())
+        assertEquals(SAM, profiles.inUse?.profile?.id)
+        assertEquals(first, signIns.active.value)
+        assertNull(profiles.opening)
+    }
+
+    // The server keeps a report only while this TV acts as the profile it was made under.
+    @Test
+    fun aSwitchWaitsForTheLastReportOfWhatWasPlaying() = runBlocking {
+        openMaya()
+        server.asked.clear()
+        ServerPlaying.reports.execute {
+            Thread.sleep(200)
+            server.asked += "last report"
+        }
+
+        profiles.open(choice(first, SAM))
+
+        assertEquals(listOf("last report", "select $SAM"), server.asked)
+    }
+
+    @Test
+    fun aRefusedSwitchStaysInTheProfileInUse() = runBlocking {
+        openMaya()
+        server.selection = { _, _ -> BUSY }
+
+        assertFalse(profiles.open(choice(first, SAM)))
+
+        assertEquals(MAYA, profiles.inUse?.profile?.id)
+        assertEquals(OpenProblem.Couldnt("Sam", still = "Maya", noAnswer = false), profiles.problem)
+        assertFalse(profiles.unsure)
+    }
+
+    @Test
+    fun aRefusedFirstProfileLeavesNoneInUse() = runBlocking {
+        profiles.refreshAll()
+        server.selection = { _, _ -> BUSY }
+
+        assertFalse(profiles.open(choice(first, SAM)))
+
+        assertNull(profiles.inUse)
+        assertEquals(OpenProblem.Couldnt("Sam", still = null, noAnswer = false), profiles.problem)
+    }
+
+    // The answer was lost, but the server made the switch: it is found out by asking, not guessed.
+    @Test
+    fun aSwitchWhoseAnswerIsLostOpensOnceTheServerSaysItWasMade() = runBlocking {
+        openMaya()
+        server.selection = { account, id -> server.make(account, id); Answered.NoAnswer }
+
+        assertTrue(profiles.open(choice(first, SAM)))
+
+        assertEquals(SAM, profiles.inUse?.profile?.id)
+        assertNull(profiles.problem)
+    }
+
+    // With no answer at all, this TV can't know which profile the server has it in until it asks again.
+    @Test
+    fun aSwitchNobodyAnswersIsUnsureUntilTheServerIsBack() = runBlocking {
+        openMaya()
+        server.selection = { account, id -> server.make(account, id); Answered.NoAnswer }
+        server.list = { Answered.NoAnswer }
+
+        assertFalse(profiles.open(choice(first, SAM)))
+        assertTrue(profiles.unsure)
+        assertEquals(OpenProblem.Couldnt("Sam", still = "Maya", noAnswer = true), profiles.problem)
+
+        server.list = { null }
+        profiles.recheck()
+
+        // The switch had been made, so Maya's screens go.
+        assertNull(profiles.inUse)
+        assertFalse(profiles.unsure)
+    }
+
+    @Test
+    fun aProfileRemovedElsewhereIsSaidAndLeavesTheRow() = runBlocking {
+        openMaya()
+        server.remove(first, SAM)
+
+        assertFalse(profiles.open(AccountProfile(first, Profile(current = false, id = SAM, name = "Sam"))))
+
+        assertEquals(OpenProblem.Removed("Sam"), profiles.problem)
+        assertEquals(listOf(MAYA), shown(first).map { it.id })
+        assertEquals(MAYA, profiles.inUse?.profile?.id)
+    }
+
+    @Test
+    fun theProfileInUseRemovedElsewhereIsLeft() = runBlocking {
+        openMaya()
+        server.remove(first, MAYA)
+
+        profiles.recheck()
+
+        assertNull(profiles.inUse)
+        assertEquals(OpenProblem.Removed("Maya"), profiles.problem)
+    }
+
+    @Test
+    fun aRecheckNobodyAnswersChangesNothing() = runBlocking {
+        openMaya()
+        server.list = { Answered.NoAnswer }
+
+        profiles.recheck()
+
+        assertEquals(MAYA, profiles.inUse?.profile?.id)
+        assertEquals(listOf(MAYA, SAM), shown(first).map { it.id })
+    }
+
+    // A list asked for before a switch, and answered after it, names the profile of before.
+    @Test
+    fun aListAskedForBeforeASwitchDoesNotUndoIt() = runBlocking {
+        openMaya()
+        val answer = CompletableDeferred<Unit>()
+        val before = server.of(first)
+        server.list = { answer.await(); Answered.Ok(before) }
+        val late = async { profiles.recheck() }
+        while (server.asked.count { it == "list" } < 3) yield()
+
+        server.list = { null }
+        assertTrue(profiles.open(choice(first, SAM)))
+        answer.complete(Unit)
+        late.await()
+
+        assertEquals(SAM, profiles.inUse?.profile?.id)
+    }
+
+    @Test
+    fun oneSignInEndedByItsServerLeavesTheOther() = runBlocking {
+        server.list = { account -> SESSION_ENDED.takeIf { account === first } }
+
+        profiles.refreshAll()
+
+        assertEquals(listOf(second), profiles.stillHeld(signIns.signedIn.value))
+        assertEquals(listOf("http://127.0.0.1:1"), profiles.signedOutOf)
+        assertEquals(listOf(LEO), shown(second).map { it.id })
+        assertTrue(profiles.open(choice(second, LEO)))
+        assertEquals(emptyList<String>(), profiles.signedOutOf)
+    }
+
+    @Test
+    fun aSignInEndedAsAProfileIsChosenIsGivenUp() = runBlocking {
+        openMaya()
+        server.selection = { _, _ -> SESSION_ENDED }
+
+        assertFalse(profiles.open(choice(first, SAM)))
+
+        assertNull(profiles.inUse)
+        assertNull(profiles.problem)
+        assertEquals(listOf("http://127.0.0.1:1"), profiles.signedOutOf)
+    }
+
+    @Test
+    fun oneAccountThatDoesNotAnswerLeavesTheOther() = runBlocking {
+        server.list = { account -> Answered.NoAnswer.takeIf { account === first } }
+
+        profiles.refreshAll()
+
+        assertEquals(AccountProfiles.Failed(noAnswer = true), profiles.profilesOf(first))
+        assertEquals(listOf(LEO), shown(second).map { it.id })
+    }
+
+    // Every account has a profile, so a server that names none has answered wrongly.
+    @Test
+    fun anEmptyListIsAFailure() = runBlocking {
+        server.list = { Answered.Ok(emptyList()) }
+
+        profiles.refreshAll()
+
+        assertEquals(AccountProfiles.Failed(noAnswer = false), profiles.profilesOf(first))
+    }
+
+    @Test
+    fun aProfileWithNoNameGoesByItsAccounts() = runBlocking {
+        server.has(first, MAYA to "")
+        server.has(second, LEO to "\u202E ")
+        server.named(second, "Leo\u202E Example")
+
+        profiles.refreshAll()
+
+        assertEquals("http://127.0.0.1:1", profiles.nameOf(choice(first, MAYA)))
+        assertEquals("Leo Example", profiles.nameOf(choice(second, LEO)))
+    }
+
+    @Test
+    fun theProfileKeptInSettingsOpensWithoutAsking() = runBlocking {
+        profiles.openWithoutAsking(Entering(first, Wanted.Kept(fingerprintOf(first, SAM))))
+
+        profiles.enter()
+
+        assertEquals(SAM, profiles.inUse?.profile?.id)
+        assertEquals(SAM, server.selected(first))
+        assertNull(profiles.entering)
+    }
+
+    // The profile the server has this TV in already opens with no selection sent.
+    @Test
+    fun aChoiceKeptBeforeProfilesOpensTheOneTheAccountIsOn() = runBlocking {
+        server.make(first, SAM)
+        profiles.openWithoutAsking(Entering(first, Wanted.Current))
+
+        profiles.enter()
+
+        assertEquals(SAM, profiles.inUse?.profile?.id)
+        assertEquals(listOf("list"), server.asked)
+    }
+
+    @Test
+    fun aKeptProfileRemovedSinceAsksInstead() = runBlocking {
+        profiles.openWithoutAsking(Entering(first, Wanted.Kept(fingerprintOf(first, LEO))))
+
+        profiles.enter()
+
+        assertNull(profiles.inUse)
+        assertNull(profiles.entering)
+        assertEquals(OpenProblem.Removed(name = null), profiles.problem)
+    }
+
+    @Test
+    fun theKeptProfileOpensOnceTheServerIsReached() = runBlocking {
+        profiles.openWithoutAsking(Entering(first, Wanted.Kept(fingerprintOf(first, MAYA))))
+        server.list = { Answered.NoAnswer }
+
+        profiles.enter()
+        assertEquals(AccountProfiles.Failed(noAnswer = true), profiles.enterFailed)
+        assertNull(profiles.inUse)
+
+        server.list = { null }
+        profiles.enter()
+        assertEquals(MAYA, profiles.inUse?.profile?.id)
+        assertNull(profiles.enterFailed)
+    }
+
+    @Test
+    fun aNewSignInWithOneProfileOpensIt() = runBlocking {
+        profiles.openWithoutAsking(Entering(second, Wanted.OnlyOne))
+
+        profiles.enter()
+
+        assertEquals(LEO, profiles.inUse?.profile?.id)
+    }
+
+    @Test
+    fun aNewSignInWithMoreAsks() = runBlocking {
+        profiles.openWithoutAsking(Entering(first, Wanted.OnlyOne))
+
+        profiles.enter()
+
+        assertNull(profiles.inUse)
+        assertNull(profiles.entering)
+        assertNull(profiles.problem)
+    }
+
+    // The viewer went to Who's watching? while the server was slow to answer: the late answer opens nothing.
+    @Test
+    fun anAnswerThatComesOnceTheViewerAskedToChooseOpensNothing() = runBlocking {
+        val answer = CompletableDeferred<Unit>()
+        server.list = { answer.await(); null }
+        profiles.openWithoutAsking(Entering(first, Wanted.Current))
+        val entering = async { profiles.enter() }
+        while (server.asked.isEmpty()) yield()
+
+        profiles.ask()
+        answer.complete(Unit)
+        entering.await()
+
+        assertNull(profiles.inUse)
+    }
+
+    @Test
+    fun signingOutOfTheAccountInUseLeavesNoProfile() = runBlocking {
+        openMaya()
+
+        profiles.signedOut(first, notice = false)
+
+        assertNull(profiles.inUse)
+        assertEquals(emptyList<String>(), profiles.signedOutOf)
+    }
+}

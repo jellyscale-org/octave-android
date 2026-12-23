@@ -52,15 +52,26 @@
     <string name="settings_about">About</string>
     <string name="settings_skip_by">{count, plural, one {Skip by # second} other {Skip by # seconds}}</string>
     <string name="settings_octave_version">Octave {version}</string>
-    <!-- Settings, Shared screen: whether Octave opens on Choose an account or straight to the account in use. -->
+    <!-- Settings, Shared screen: whether Octave opens on Who's watching? or straight to the profile in use, by its name. -->
     <string name="settings_when_octave_opens">When Octave opens</string>
-    <string name="settings_go_straight_this_account">Go straight to this account</string>
-    <!-- Settings, Shared screen: the account the whole TV goes straight to, when it isn't the one in use; the address. -->
+    <string name="settings_ask_whos_watching">Ask who’s watching</string>
     <string name="settings_go_straight_to">Go straight to %1$s</string>
+    <!-- Settings, Shared screen: the profile the whole TV goes straight to, while its name isn't known. -->
+    <string name="settings_go_straight_to_another">Go straight to another profile</string>
     <!-- Settings, Shared screen's value beneath the section, as Octave opens. -->
-    <string name="settings_straight_this_account">Straight to this account</string>
-    <string name="settings_straight_another_account">Straight to another account</string>
-    <string name="settings_shared_screen_help">Ask each time keeps each account’s history hidden until someone chooses. Going straight shows this account’s history at once, to anyone looking.</string>
+    <string name="settings_straight_to">Straight to %1$s</string>
+    <string name="settings_straight_to_another">Straight to another profile</string>
+    <string name="settings_shared_screen_help">Ask who’s watching keeps each profile’s history hidden until someone chooses. Going straight shows that profile’s history at once, to anyone looking.</string>
+    <!-- Settings, Account: the account's name and address, and its two choices, each with a question first. -->
+    <string name="settings_account">Account</string>
+    <string name="account_use_another_address">Use another address</string>
+    <string name="account_use_another_address_title">Use another address?</string>
+    <string name="account_use_another_address_body">Signing in at another address signs out every account on this TV.</string>
+    <string name="account_signing_out">Signing out…</string>
+    <!-- Settings, Account: why the account wasn't signed out; its address. -->
+    <string name="account_still_signed_in_no_answer">Couldn’t reach %1$s, so this TV is still signed in.</string>
+    <string name="account_still_signed_in_busy">%1$s is busy right now, so this TV is still signed in.</string>
+    <string name="account_still_signed_in">Couldn’t sign out, so this TV is still signed in.</string>
     <!-- Settings, About: the versions, as text, and who to give them to. "jellyscale" is the server's name. -->
     <string name="about_octave">Octave</string>
     <string name="about_server">Server</string>
@@ -124,12 +135,25 @@
     <string name="sign_in_approval_page_unusable">Octave can’t show where to approve this TV: the server’s approval page is too long to scan. Ask whoever runs the server to fix it.</string>
     <!-- What a screen reader says for the code, letter by letter: "Code B D F G H J K L". -->
     <string name="sign_in_code_spoken">Code {letters}</string>
-    <!-- Who's watching? with nobody signed in. -->
-    <string name="who_nobody">Nobody is signed in here.</string>
-    <string name="who_nobody_next_unnamed">Add a person to sign in.</string>
-    <!-- Choose an account: this TV's sign-ins, by address and the day each was signed in. -->
-    <string name="account_choose_title">Choose an account</string>
-    <string name="account_signed_in_on">Signed in on %1$s</string>
+    <!-- Who's watching?: an account's label where it needs its sign-in's day, and its time where another of the same name
+         was signed in that day. The name, or the address of an account with none; then the day; then the time. -->
+    <string name="account_label_day">%1$s · signed in on %2$s</string>
+    <string name="account_label_time">%1$s · signed in on %2$s at %3$s</string>
+    <!-- Who's watching?: in a profile's name's place while it takes a while to open. -->
+    <string name="who_opening">Opening…</string>
+    <!-- Who's watching?: why the profile chosen didn't open; its name, and the name of the one still in use. -->
+    <string name="who_couldnt_switch">Couldn’t switch to %1$s. You’re still watching as %2$s.</string>
+    <string name="who_couldnt_open">Couldn’t open %1$s’s profile. Try again.</string>
+    <string name="who_profile_removed">%1$s’s profile was removed.</string>
+    <string name="who_that_profile_removed">That profile was removed.</string>
+    <!-- Who's watching?: a sign-in the server ended, by its address. -->
+    <string name="who_signed_out_of">You were signed out of %1$s.</string>
+    <!-- Who's watching?: in place of an account's profiles, by its address. -->
+    <string name="who_cant_reach">Can’t reach %1$s.</string>
+    <string name="who_went_wrong">Something went wrong on %1$s.</string>
+    <!-- Opening straight to a profile whose server doesn't answer: counting down to the next try, then trying. -->
+    <string name="who_may_be_off">It may be off, or this TV may be offline. Octave will try again in %1$s.</string>
+    <string name="who_may_be_off_trying">It may be off, or this TV may be offline. Trying again…</string>
     <string name="account_add">Add an account</string>
     <!-- A title page's description, facts and cast, and More's menu. -->
     <string name="a11y_title_description">%1$s: description</string>
@@ -144,10 +168,6 @@
     <!-- An episode's still card, as a screen reader names it: "Episode 4: The Night Ferry, 54 minutes". -->
     <string name="a11y_episode_card">%1$s: %2$s</string>
     <string name="heading_version">Version</string>
-    <!-- The account menu: the question before the address step, and a sign-out the server didn't hear. -->
-    <string name="account_use_another_server_title">Use another server?</string>
-    <string name="account_sign_out_failed">Couldn’t sign out. Try again.</string>
-    <string name="account_signing_out">Signing out…</string>
     <!-- Audio format names for How it plays beyond the picker's short set. -->
     <string name="how_format_ac3_ex">Dolby Digital EX</string>
     <string name="how_format_dts_x">DTS:X</string>

@@ -9,6 +9,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
+import dev.octave.tv.accounts.LEO
+import dev.octave.tv.accounts.MAYA
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import mockwebserver3.MockResponse
@@ -29,7 +31,7 @@ private const val SAVE_FAILED = "Couldn’t save this. Try again."
 private const val FAILED = """{"action":"retry","reason":"failed","service":"jellyscale"}"""
 private const val JAPANESE = """{"audioMode":"preferred","preferredAudioLanguage":"jpn","subtitleMode":"off"}"""
 
-// Languages in Settings while the server is slow, fails, or the sign-in changes under it.
+// Languages in Settings while the server is slow, fails, or another account takes the place of the one in use.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P, application = SignOutApp::class)
@@ -97,7 +99,7 @@ class SettingsLanguagesAnswersTest {
     // Whose languages these are is part of the answer.
     @Test
     fun aProfileThatDidNotLoadIsTheSameFailure() {
-        app.jellyscale.profilesAnswer = { answer(500, FAILED) }
+        app.jellyscale.profiles.list = { answer(500, FAILED) }
         compose.openSettingsFromHome()
         compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == "Try again" }
         compose.onNode(hasText(LOAD_FAILED)).assertIsDisplayed()
@@ -178,24 +180,23 @@ class SettingsLanguagesAnswersTest {
         repeat(3) { compose.press(KEYCODE_BACK) }
         release.countDown()
         compose.waitUntil(TIMEOUT) { app.jellyscale.languagesSent.size == 2 }
-        compose.waitUntil(TIMEOUT) { app.jellyscale.languages["Bearer credential-1"].orEmpty().contains("when-needed") }
-        assertTrue(app.jellyscale.languages.getValue("Bearer credential-1").contains(""""preferredAudioLanguage":"eng""""))
+        compose.waitUntil(TIMEOUT) { app.jellyscale.languages[MAYA].orEmpty().contains("when-needed") }
+        assertTrue(app.jellyscale.languages.getValue(MAYA).contains(""""preferredAudioLanguage":"eng""""))
     }
 
-    // A save on its way when the sign-in changes belongs to the profile it was made for: the other one shows its own.
+    // A save on its way when another account is chosen belongs to the profile it was made for: the other one shows its own.
     @Test
-    fun anotherSignInNeverShowsOrSendsTheFirstOnesLanguages() {
+    fun anotherAccountNeverShowsOrSendsTheFirstOnesLanguages() {
         val release = hold()
-        app.jellyscale.languages["Bearer credential-2"] = JAPANESE
+        anotherAccountKeepsJapanese()
         app.jellyscale.keepLanguagesAnswer = { release.waitThen(answer(500, FAILED)) }
         compose.openLanguages(NOTHING_SET)
         compose.press(KEYCODE_DPAD_RIGHT)
         chooseBelow()
         compose.waitUntil(TIMEOUT) { app.jellyscale.languagesSent.isNotEmpty() }
-        compose.press(KEYCODE_DPAD_CENTER)
 
-        app.signInToServer()
-        compose.waitForLanguages("Japanese audio, no subtitles")
+        switchToTheOtherAccount()
+        compose.openLanguages("Japanese audio, no subtitles")
         release.countDown()
         Thread.sleep(300)
         compose.waitForIdle()
@@ -210,15 +211,15 @@ class SettingsLanguagesAnswersTest {
     @Test
     fun aSignInThatEndedAfterAnotherTookItsPlaceChangesNothing() {
         val release = hold()
-        app.jellyscale.languages["Bearer credential-2"] = JAPANESE
+        anotherAccountKeepsJapanese()
         app.jellyscale.keepLanguagesAnswer = { release.waitThen(answer(401, NOT_SIGNED_IN_REFUSAL)) }
         compose.openLanguages(NOTHING_SET)
         compose.press(KEYCODE_DPAD_RIGHT)
         chooseBelow()
         compose.waitUntil(TIMEOUT) { app.jellyscale.languagesSent.isNotEmpty() }
 
-        app.signInToServer()
-        compose.waitForLanguages("Japanese audio, no subtitles")
+        switchToTheOtherAccount()
+        compose.openLanguages("Japanese audio, no subtitles")
         release.countDown()
         Thread.sleep(300)
         compose.waitForIdle()
@@ -241,6 +242,28 @@ class SettingsLanguagesAnswersTest {
         compose.press(KEYCODE_DPAD_CENTER)
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
+    }
+
+    // A second account on this TV, whose only profile, Leo, keeps Japanese audio; the first stays the one in use.
+    private fun anotherAccountKeepsJapanese() {
+        val first = checkNotNull(app.signIns.active.value)
+        app.jellyscale.profiles.has("credential-2", LEO to "Leo")
+        app.jellyscale.languages[LEO] = JAPANESE
+        app.signInToServer()
+        app.signIns.choose(first)
+        compose.waitForIdle()
+    }
+
+    // From a languages row: the sections, the menu, up to Maya's own row and Who's watching?, then the row below hers.
+    private fun switchToTheOtherAccount() {
+        repeat(2) { compose.press(KEYCODE_BACK) }
+        repeat(RAIL_BUTTONS.size) { if (compose.focusedName() != "Maya") compose.press(KEYCODE_DPAD_UP) }
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitForWhosWatching()
+        compose.waitUntil(TIMEOUT) { compose.hasDisc("Leo") }
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitForFocus("Play")
     }
 
     private fun hold() = CountDownLatch(1).also { held += it }

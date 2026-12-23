@@ -194,6 +194,10 @@ internal fun AndroidComposeTestRule<*, *>.waitForCard(name: String) =
 internal fun AndroidComposeTestRule<*, *>.hasWords(words: String) =
     onAllNodes(hasText(words)).fetchSemanticsNodes().isNotEmpty()
 
+// Whether something on the screen is read out as exactly `words`.
+internal fun AndroidComposeTestRule<*, *>.reads(words: String) =
+    onAllNodes(hasContentDescription(words)).fetchSemanticsNodes().isNotEmpty()
+
 internal fun AndroidComposeTestRule<*, *>.focusedNameOrNull(): String? = runCatching { focusedName() }.getOrNull()
 
 internal fun AndroidComposeTestRule<*, *>.waitForFocus(name: String, timeout: Long = TIMEOUT) =

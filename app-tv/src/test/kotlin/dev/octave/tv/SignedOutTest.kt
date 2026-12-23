@@ -43,10 +43,10 @@ class SignedOutTest {
         compose.waitForLead("The Quiet Coast")
     }
 
-    // The account's sign-in ended, so Choose an account comes back with nothing left to choose, Add an account
+    // The account's sign-in ended, so Who's watching? comes back with nothing left to choose, Add an account
     // focused: the viewer is never left on a screen showing a library that is gone.
     @Test
-    fun anEndedSignInComesBackToChooseAnAccount() {
+    fun anEndedSignInComesBackToWhosWatching() {
         app.signedIn = false
         compose.openTheLead()
 
@@ -71,7 +71,7 @@ class SignedOutTest {
     }
 
     @Test
-    fun backOnChooseAnAccountLeavesOctave() {
+    fun backOnWhosWatchingLeavesOctave() {
         app.signedIn = false
         compose.openTheLead()
         compose.waitForFocus(ADD_AN_ACCOUNT)
@@ -90,7 +90,7 @@ class NoSignInHeldTest {
     val compose = createAndroidComposeRule<MainActivity>()
 
     @Test
-    fun homeGivesWayToChooseAnAccount() {
+    fun homeGivesWayToWhosWatching() {
         compose.openSignedIn(ApplicationProvider.getApplicationContext<NoSignInHeldApp>().signIn, FIRST_CODE)
 
         compose.waitForFocus(ADD_AN_ACCOUNT)
@@ -112,7 +112,7 @@ internal fun AndroidComposeTestRule<ActivityScenarioRule<MainActivity>, MainActi
     approve(signIn, code)
 }
 
-// With a server kept and no sign-in held, Octave opens on Choose an account with Add an account focused;
+// With a server kept and no sign-in held, Octave opens on Who's watching? with Add an account focused;
 // Select opens the code screen, asking nothing first.
 internal fun AndroidComposeTestRule<*, MainActivity>.addAnAccount() {
     waitForFocus("Add an account")

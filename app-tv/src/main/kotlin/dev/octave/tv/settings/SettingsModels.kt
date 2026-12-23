@@ -1,10 +1,11 @@
 package dev.octave.tv.settings
 
 import android.os.Build
+import androidx.compose.ui.input.key.Key
 import dev.octave.player.SoundFormat
 
 // The sections down the left of the page, in the design's order.
-internal enum class Section { Languages, Playback, Sound, SharedScreen, SignedInDevices, About }
+internal enum class Section { Languages, Playback, Sound, SharedScreen, SignedInDevices, Account, About }
 
 // What the right of the page shows for the open section: its choices, or About's licences, a licence's text, or the
 // credits.
@@ -43,15 +44,15 @@ internal sealed interface Choice {
         override val key: String get() = "sound-${format.name}"
     }
 
-    data object AskEachTime : Choice {
-        override val key = "ask-each-time"
+    data object AskWhosWatching : Choice {
+        override val key = "ask-whos-watching"
     }
 
     data object GoStraight : Choice {
         override val key = "go-straight"
     }
 
-    // The account another sign-in goes straight to, shown checked: choosing it changes nothing.
+    // Another profile than the one in use, which the TV goes straight to, shown checked: choosing it changes nothing.
     data object StraightToAnother : Choice {
         override val key = "straight-to-another"
     }
@@ -71,7 +72,18 @@ internal sealed interface Choice {
     data object DevicesRetry : Choice {
         override val key = "devices-retry"
     }
+
+    data object UseAnotherAddress : Choice {
+        override val key = "use-another-address"
+    }
+
+    data object SignOut : Choice {
+        override val key = "sign-out"
+    }
 }
+
+// What presses what has focus.
+internal val SELECT = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
 
 internal enum class ConfirmFocus { Cancel, SignOut }
 

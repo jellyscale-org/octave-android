@@ -16,8 +16,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
-// The sign-in Octave opens straight to is kept as a fingerprint; anything else kept there opens nothing, so Octave asks
-// which account.
+// The sign-in and the profile Octave opens straight to are kept as fingerprints; anything else kept there opens
+// nothing, so Octave asks who's watching.
 class KeptSettingsTest {
     @get:Rule
     val folder = TemporaryFolder()
@@ -31,15 +31,23 @@ class KeptSettingsTest {
     fun stop() = scope.cancel()
 
     @Test
-    fun onlyAFingerprintOpensStraightToASignIn() = runBlocking {
+    fun onlyFingerprintsOpenStraightToAProfile() = runBlocking {
         val fingerprint = "0123456789abcdef".repeat(4)
-        kept.openStraightTo(fingerprint)
+        val profile = fingerprint.reversed()
+        kept.openStraightTo(fingerprint, profile)
         assertEquals(fingerprint, kept.choices.first().straightTo)
+        assertEquals(profile, kept.choices.first().straightToProfile)
 
         listOf("not a fingerprint", fingerprint.uppercase(), fingerprint.dropLast(1)).forEach { garbled ->
-            kept.openStraightTo(garbled)
+            kept.openStraightTo(garbled, garbled)
             assertNull(garbled, kept.choices.first().straightTo)
+            assertNull(garbled, kept.choices.first().straightToProfile)
         }
+
+        kept.openStraightTo(fingerprint, profile)
+        kept.askWhosWatching()
+        assertNull(kept.choices.first().straightTo)
+        assertNull(kept.choices.first().straightToProfile)
     }
 
     // The TV's own settings decide until the viewer chooses; the formats they turned off are kept while it does, and

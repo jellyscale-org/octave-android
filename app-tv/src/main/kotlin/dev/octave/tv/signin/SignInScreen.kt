@@ -29,7 +29,7 @@ import dev.octave.tv.ui.theme.OctaveColors
 @Composable
 internal fun SignInScreen(
     signIn: TvSignIn,
-    signedIn: () -> Unit,
+    signedIn: suspend () -> Unit,
     again: Boolean = false,
     atAddress: Boolean = false,
     onBack: (() -> Unit)? = null,
@@ -53,7 +53,7 @@ private fun SignInScreen(model: SignInModel, gate: KeyGate, onBack: (() -> Unit)
     val opening = remember(screen) { FocusRequester() }
     val codeFocus = remember(screen) { CodeFocus() }
     val openGate = rememberOpenGate()
-    BackInSignIn(gate) { model.approved || codeFocus.back() || model.back() || backOutOfSignIn(onBack) }
+    BackBehindGate(gate) { model.approved || codeFocus.back() || model.back() || backOutOfSignIn(onBack) }
     // Each new screen takes its opening focus before the presses that waited for it.
     LaunchedEffect(screen) {
         when (model.step) {
@@ -93,10 +93,10 @@ private fun backOutOfSignIn(onBack: (() -> Unit)?): Boolean {
     return true
 }
 
-// Back steps back through sign-in; where `stays` says it didn't, it is the system's, and leaves Octave. It waits
-// behind presses the gate holds.
+// Back on a screen without the side menu: `stays` answers whether the screen kept it; otherwise it is the system's, and
+// leaves Octave. It waits behind presses the gate holds.
 @Composable
-private fun BackInSignIn(gate: KeyGate, stays: () -> Boolean) {
+internal fun BackBehindGate(gate: KeyGate, stays: () -> Boolean) {
     val dispatcher = checkNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
     val latestStays by rememberUpdatedState(stays)
     DisposableEffect(dispatcher) {

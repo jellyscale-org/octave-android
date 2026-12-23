@@ -14,23 +14,23 @@ import dev.octave.tv.settings.SettingsState
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineScope
 
-// Which screen the side menu has open: a tab's, Search, Settings, or the account menu beside the menu. Kept while
+// Which screen the side menu has open: a tab's, Search or Settings, and whether Who's watching? lies over it. Kept while
 // Android rebuilds Octave.
 internal class MenuScreens {
     var tab by mutableStateOf(Tab.Home)
     var searchOpen by mutableStateOf(false)
     var settingsOpen by mutableStateOf(false)
-    var accountMenuOpen by mutableStateOf(false)
+    var whosWatchingOpen by mutableStateOf(false)
 
     companion object {
         val saver = listSaver<MenuScreens, Any>(
-            save = { listOf(it.tab.name, it.searchOpen, it.settingsOpen, it.accountMenuOpen) },
+            save = { listOf(it.tab.name, it.searchOpen, it.settingsOpen, it.whosWatchingOpen) },
             restore = { saved ->
                 MenuScreens().apply {
                     tab = Tab.valueOf(saved[0] as String)
                     searchOpen = saved[1] as Boolean
                     settingsOpen = saved[2] as Boolean
-                    accountMenuOpen = saved[3] as Boolean
+                    whosWatchingOpen = saved[3] as Boolean
                 }
             },
         )
@@ -90,7 +90,7 @@ internal class ShellNavigation(
 ) {
     // Select on a row of the side menu.
     fun select(row: MenuRow) = when (row) {
-        MenuRow.Account -> openAccountMenu()
+        MenuRow.Account -> openWhosWatching()
         MenuRow.Search -> openSearch()
         MenuRow.Home -> choose(Tab.Home)
         MenuRow.Films -> choose(Tab.Films)
@@ -149,7 +149,6 @@ internal class ShellNavigation(
         if (drawnAlready && !menu.settingsOpen) return goRight()
         val stillDrawn = layers.page == null && !menu.searchOpen && isComposed(selected)
         menu.settingsOpen = false
-        menu.accountMenuOpen = false
         menu.searchOpen = false
         focus.rowChosen()
         if (layers.page != null) layers.closePage()
@@ -173,7 +172,6 @@ internal class ShellNavigation(
             shown.focusHere()
             return
         }
-        menu.accountMenuOpen = false
         menu.searchOpen = false
         focus.rowChosen()
         if (layers.page != null) layers.closePage()
@@ -196,7 +194,6 @@ internal class ShellNavigation(
     // row opens it.
     private fun openSearch() {
         menu.settingsOpen = false
-        menu.accountMenuOpen = false
         focus.rowChosen()
         search.leaveResults()
         // Search already drawn, under Settings or the menu at most, takes focus at once: it is not drawn again.
@@ -219,20 +216,18 @@ internal class ShellNavigation(
         return true
     }
 
-    // From the side menu beside Settings, the account menu takes Settings' place, which opens afresh from its row.
-    private fun openAccountMenu() {
-        if (menu.accountMenuOpen) return
-        account?.account?.clearEndFailure()
-        menu.settingsOpen = false
-        menu.accountMenuOpen = true
+    // Who's watching? over the whole screen, which stays as it is underneath for Back.
+    private fun openWhosWatching() {
+        account?.profiles?.clearNotices()
+        menu.whosWatchingOpen = true
         gate.close()
     }
 
-    // Back from the account menu's choices closes it, with focus on the Account row.
-    fun closeAccountMenu(): Boolean {
-        if (!menu.accountMenuOpen) return false
-        menu.accountMenuOpen = false
-        focus.accountMenuClosed()
+    // Back from Who's watching? shows the screen again, with focus on the profile's row.
+    fun closeWhosWatching(): Boolean {
+        if (!menu.whosWatchingOpen) return false
+        menu.whosWatchingOpen = false
+        focus.whosWatchingClosed()
         gate.close()
         return true
     }

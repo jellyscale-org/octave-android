@@ -17,7 +17,7 @@ import kotlinx.coroutines.flow.flow
 // slow (a long check), unreachable, web (not jellyscale), old (can't approve TVs), outdated (version not served), busy (58 s, then a
 // code), update (invalid-request), off (a code, account-off while waiting, then still asking: approved later), plain (an approval page on public
 // plain http), approve (a code, approved after 20 s). Any other address gets a code that is never approved. An approval
-// adds the account to `signIns`, which lives while the app runs, so Choose an account can hold several by hand.
+// adds the account to `signIns`, which lives while the app runs, so Who's watching? can hold several by hand.
 internal class FakeTvSignIn(private val signIns: SignIns) : TvSignIn {
     override val keepsSignIn = false
 

@@ -39,7 +39,7 @@ internal class SignInModel(
     private val remembered: RememberedServer,
     private val scope: CoroutineScope,
     private val holdPresses: () -> Unit,
-    private val signedIn: () -> Unit,
+    private val signedIn: suspend () -> Unit,
     private val again: Boolean = false,
 ) {
     val typed = TextFieldState()
@@ -293,10 +293,10 @@ internal class SignInModel(
         }
         try {
             remembered.keep(server.address)
+            signedIn()
         } finally {
             saying.cancel()
         }
-        signedIn()
     }
 
     private fun restart(server: Server, next: suspend () -> Unit) {

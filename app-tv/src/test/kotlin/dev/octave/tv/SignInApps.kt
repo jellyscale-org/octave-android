@@ -6,6 +6,7 @@ import dev.octave.session.SignInState
 import android.app.Application
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
@@ -85,19 +86,25 @@ internal fun AndroidComposeTestRule<*, MainActivity>.typeAddress(address: String
 
 private const val WAIT_MILLIS = 5_000L
 
-// Opens Octave holding a sign-in: Choose an account asks first, its first row focused, and Select opens Home for it,
+// Opens Octave holding a sign-in: Who's watching? asks first, its first profile focused, and Select opens Home for it,
 // on its lead's Play.
 internal fun AndroidComposeTestRule<ActivityScenarioRule<MainActivity>, MainActivity>.openAsTheAccount() {
     openWithRemote(activityRule.scenario)
-    waitForAnAccountRow()
+    waitForWhosWatching()
     press(KEYCODE_DPAD_CENTER)
     waitForLead("The Quiet Coast")
 }
 
-// Choose an account's rows say their address and the day they were signed in; the first one takes focus as it opens.
-internal fun AndroidComposeTestRule<*, MainActivity>.waitForAnAccountRow() {
-    waitUntil(WAIT_MILLIS) { focusedNameOrNull()?.contains(", Signed in on ") == true }
+// The first account's only profile, which takes focus as Who's watching? opens; with more accounts, the first one's
+// label follows the name.
+internal fun AndroidComposeTestRule<*, MainActivity>.waitForWhosWatching() {
+    waitUntil(WAIT_MILLIS) { focusedNameOrNull()?.substringBefore(",") == "Maya" && hasWords("Who’s watching?") }
+    waitForIdle()
 }
+
+// Whether a profile of this name shows, its account's label after the name.
+internal fun AndroidComposeTestRule<*, *>.hasDisc(name: String): Boolean =
+    onAllNodes(hasContentDescription("$name, ", substring = true)).fetchSemanticsNodes().isNotEmpty()
 
 // Names resolve to these addresses, written as literals so nothing is looked up.
 internal fun namesResolveTo(vararg addresses: String) {

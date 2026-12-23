@@ -69,7 +69,7 @@ class ServerOpeningTest {
         val films = first.library.films() as Loaded.Ready
         assertEquals(listOf("The Quiet Coast"), films.value.map { it.title })
         assertEquals(listOf("Bearer the-credential"), jellyscale.listsAskedWith.distinct())
-        // A start after it opens on Choose an account, the sign-in still held.
+        // A start after it opens on Who's watching?, the sign-in still held.
         assertEquals(1, checkNotNull(serverOpening(context).signIns).signedIn.value.size)
     }
 

@@ -682,7 +682,7 @@ class ServerPlaybackTest {
 
         moveOn(10_000)
 
-        // The account's sign-in ended, so Choose an account comes back with nothing left to choose.
+        // The account's sign-in ended, so Who's watching? comes back with nothing left to choose.
         compose.waitForFocus("Add an account")
         assertTrue(player.released)
         assertTrue(app.signIns.signedIn.value.isEmpty())

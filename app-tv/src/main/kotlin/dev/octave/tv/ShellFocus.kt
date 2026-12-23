@@ -13,7 +13,7 @@ internal class ShellFocus(private val rail: RailState, private val menu: MenuScr
     private var rightWaiting by mutableStateOf(false)
     var enterWhenUncovered by mutableStateOf(false)
 
-    // The account menu, closing, returns focus to the account's row; `swallowBackOnReturn` keeps the Back that arrived
+    // Who's watching?, closing, returns focus to the profile's row; `swallowBackOnReturn` keeps the Back that arrived
     // meanwhile from leaving the screen a second time.
     var returnedToAccount by mutableStateOf(false)
         private set
@@ -36,7 +36,7 @@ internal class ShellFocus(private val rail: RailState, private val menu: MenuScr
         rightWaiting = true
     }
 
-    fun accountMenuClosed() {
+    fun whosWatchingClosed() {
         returnedToAccount = true
         swallowBackOnReturn = true
     }
@@ -46,7 +46,7 @@ internal class ShellFocus(private val rail: RailState, private val menu: MenuScr
         swallowBackOnReturn = false
     }
 
-    // A Back that arrived while the account menu was closing, held until focus reached the Account row, stops there.
+    // A Back that arrived while Who's watching? was closing, held until focus reached the Account row, stops there.
     fun swallowReturnedBack(): Boolean {
         if (!swallowBackOnReturn) return false
         swallowBackOnReturn = false
@@ -75,11 +75,11 @@ internal class ShellFocus(private val rail: RailState, private val menu: MenuScr
         rail.focus(menu.tab)
     }
 
-    // Settings or the account menu, open or closing, keeps focus from everything drawn under it.
-    fun away() = menu.accountMenuOpen || menu.settingsOpen || returnedToAccount
+    // Settings or Who's watching?, open or closing, keeps focus from everything drawn under it.
+    fun away() = menu.whosWatchingOpen || menu.settingsOpen || returnedToAccount
 
     // A list loading, or with nothing in it, leaves focus on the menu: on the row the viewer is on, else on the current
-    // one, never taken from Settings or the account menu. Back to Home has left it there already.
+    // one, never taken from Settings or Who's watching?. Back to Home has left it there already.
     fun restListOnRail() {
         railHolds = false
         if (away() || rail.hasFocus) return

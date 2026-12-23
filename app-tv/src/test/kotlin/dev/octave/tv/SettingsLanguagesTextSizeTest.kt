@@ -7,6 +7,7 @@ import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
+import dev.octave.tv.accounts.MAYA
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -32,7 +33,7 @@ class SettingsLanguagesTextSizeTest(private val textScale: Float) {
     @Before
     fun open() {
         RuntimeEnvironment.setFontScale(textScale)
-        app.jellyscale.languages["Bearer credential-1"] =
+        app.jellyscale.languages[MAYA] =
             """{"audioMode":"preferred","preferredAudioLanguage":"jpn","preferredSubtitleLanguage":"eng",""" +
             """"subtitleMode":"when-needed"}"""
         compose.openAsTheAccount()
@@ -44,11 +45,11 @@ class SettingsLanguagesTextSizeTest(private val textScale: Float) {
 
     @Test
     fun theSectionsAndLanguagesAreWhole() {
-        listOf("Languages", "Playback", "Sound", "Shared screen", "Signed-in devices", "About").forEach {
+        listOf("Languages", "Playback", "Sound", "Shared screen", "Signed-in devices", "Account", "About").forEach {
             assertFocusedWhole(it)
             compose.press(KEYCODE_DPAD_DOWN)
         }
-        repeat(5) { compose.press(KEYCODE_DPAD_UP) }
+        repeat(6) { compose.press(KEYCODE_DPAD_UP) }
         assertFocusedWhole("Languages")
 
         compose.press(KEYCODE_DPAD_RIGHT)

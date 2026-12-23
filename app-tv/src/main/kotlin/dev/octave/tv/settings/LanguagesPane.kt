@@ -64,7 +64,7 @@ internal fun ColumnScope.LanguagesChoices(state: SettingsState) {
         languages.rows.forEach { row -> LanguageRow(state, languages, row, failed = row in profile.unsaved) }
     }
     Note(
-        sharedWords(R.string.settings_languages_note, "name" to profile.shownName),
+        sharedWords(R.string.settings_languages_note, "name" to state.nameOf(profile)),
         Modifier.padding(top = NOTE_BELOW_ROWS - RING_ROOM),
     )
 }

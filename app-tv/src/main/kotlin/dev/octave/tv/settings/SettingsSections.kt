@@ -59,12 +59,13 @@ internal fun Sections(state: SettingsState, choices: KeptChoices, version: Strin
         ) {
             state.sections.forEach { section ->
                 when (section) {
-                    Section.Languages -> ProfileLabel(state.shownLanguages)
+                    Section.Languages -> ProfileLabel(state)
                     Section.Playback -> ThisTvLabel()
                     ungrouped -> Spacer(Modifier.height(ABOVE_THE_UNGROUPED))
                     else -> Unit
                 }
-                SectionRow(state, section, sectionName(section), sectionValue(state, section, choices, version))
+                if (section == Section.Account) AccountSectionRow(state, sectionName(section))
+                else SectionRow(state, section, sectionName(section), sectionValue(state, section, choices, version))
             }
         }
     }
@@ -72,7 +73,8 @@ internal fun Sections(state: SettingsState, choices: KeptChoices, version: Strin
 
 // The profile's disc and name; their room while the server hasn't said.
 @Composable
-private fun ProfileLabel(profile: ProfileLanguages?) {
+private fun ProfileLabel(state: SettingsState) {
+    val profile = state.shownLanguages
     Row(
         Modifier.padding(horizontal = SECTION_PADDING_X).heightIn(min = DISC.tvDp),
         horizontalArrangement = Arrangement.spacedBy(DISC_GAP),
@@ -83,15 +85,15 @@ private fun ProfileLabel(profile: ProfileLanguages?) {
             Placeholders(loading = true) { WordsBlock(OctaveType.label, NAME_BLOCK) }
             return@Row
         }
-        val name = profile.shownName
+        val name = state.nameOf(profile)
         ProfileDisc(name, profile.profile?.id ?: name, DISC)
         OctaveText(name, OctaveType.label, Modifier.semantics { heading() }, OctaveColors.textSecondary)
     }
 }
 
-// The profile's name, or its account's address where the server gives none.
-internal val ProfileLanguages.shownName: String
-    get() = shownPlainly(profile?.name.orEmpty()).trim().ifEmpty { shownAddress(signedIn.server) }
+// The profile's name; where the server gives none, its account's, or that account's address.
+internal fun SettingsState.nameOf(languages: ProfileLanguages): String =
+    shownPlainly(languages.profile?.name.orEmpty()).ifEmpty { accountName ?: shownAddress(languages.signedIn.server) }
 
 @Composable
 private fun ThisTvLabel() {
@@ -110,6 +112,7 @@ private fun sectionName(section: Section): String = when (section) {
     Section.Sound -> stringResource(R.string.settings_sound)
     Section.SharedScreen -> stringResource(R.string.settings_shared_screen)
     Section.SignedInDevices -> stringResource(R.string.settings_signed_in_devices)
+    Section.Account -> stringResource(R.string.settings_account)
     Section.About -> stringResource(R.string.settings_about)
 }
 
@@ -122,6 +125,7 @@ private fun sectionValue(state: SettingsState, section: Section, choices: KeptCh
         Section.Sound -> stringResource(soundValue(choices))
         Section.SharedScreen -> sharedScreenWords(state)
         Section.SignedInDevices -> signedInDevicesWords(state)
+        Section.Account -> state.accountAddress
         Section.About -> sharedWords(R.string.settings_octave_version, "version" to version)
     }
 
@@ -131,12 +135,3 @@ private fun signedInDevicesWords(state: SettingsState): String = when {
     !state.devicesLoaded || (state.devicesLoading && state.deviceRows.isEmpty()) -> stringResource(SharedR.string.state_loading)
     else -> sharedWords(R.string.settings_devices_count, "count" to state.deviceRows.size)
 }
-
-@Composable
-private fun sharedScreenWords(state: SettingsState): String = stringResource(
-    when {
-        state.goesStraight -> R.string.settings_straight_this_account
-        state.straightToAnother != null -> R.string.settings_straight_another_account
-        else -> SharedR.string.settings_ask_each_time
-    },
-)

@@ -51,13 +51,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.octave.tv.Account
+import dev.octave.tv.AccountChoices
 import dev.octave.tv.CONTENT_START
 import dev.octave.tv.R
 import dev.octave.tv.rememberOpenGate
 import dev.octave.tv.sharedWords
 import dev.octave.tv.signin.GroundWordmark
-import dev.octave.tv.signin.shownAddress
 import dev.octave.tv.title.LocalShownArea
 import dev.octave.tv.title.MoreBelow
 import dev.octave.tv.title.ShownArea
@@ -105,12 +104,12 @@ private sealed interface ServerRelease {
 
 // Settings: its own page on the neutral ground with the faint wordmark, beside the menu with Settings current. The
 // sections at the left, the open one's choices at the right; directions and Select move only as SettingsState says.
-// Presses wait until a new pane is focused. `account` is the account in use, whose server About names.
+// Presses wait until a new pane is focused. `account` holds the account in use, whose server About names.
 @Composable
-internal fun SettingsPage(state: SettingsState, kept: () -> KeptChoices, account: Account?) {
+internal fun SettingsPage(state: SettingsState, kept: () -> KeptChoices, account: AccountChoices?) {
     val choices = kept()
     val openGate = rememberOpenGate()
-    val activeAccount = account?.active?.collectAsStateWithLifecycle()?.value
+    val activeAccount = account?.account?.active?.collectAsStateWithLifecycle()?.value
     LaunchedEffect(state.panesOpened) {
         state.focusHere()
         withFrameNanos {}
@@ -120,9 +119,9 @@ internal fun SettingsPage(state: SettingsState, kept: () -> KeptChoices, account
     DisposableEffect(state) { onDispose { state.dispose() } }
     var pageOrigin by remember { mutableStateOf(Offset.Zero) }
     // Leaving Settings before the server answers cancels the request.
-    val release by produceState<ServerRelease>(ServerRelease.Asking, account) {
+    val release by produceState<ServerRelease>(ServerRelease.Asking, account?.account) {
         snapshotFlow { state.section }.first { it == Section.About }
-        value = account?.serverRelease()?.let(ServerRelease::Known) ?: ServerRelease.Unknown
+        value = account?.account?.serverRelease()?.let(ServerRelease::Known) ?: ServerRelease.Unknown
     }
     ReadsTvSound(state)
     val version = versionName()
@@ -180,6 +179,7 @@ private fun ColumnScope.Pane(state: SettingsState, choices: KeptChoices, release
             Section.Sound -> SoundChoices(state, choices)
             Section.SharedScreen -> SharedScreenChoices(state)
             Section.SignedInDevices -> SignedInDevicesChoices(state)
+            Section.Account -> AccountSectionChoices(state)
             Section.About -> AboutChoices(state, release, version)
         }
         Pane.Licences -> {
@@ -231,22 +231,6 @@ private fun ColumnScope.PlaybackChoices(state: SettingsState, choices: KeptChoic
             }
         }
     }
-}
-
-// Whether Octave opens on Choose an account or straight to this one, and what going straight shows. One choice for the
-// whole TV: on an account the TV doesn't go straight to, the one it does shows checked below.
-@Composable
-private fun ColumnScope.SharedScreenChoices(state: SettingsState) {
-    val straight = state.goesStraight
-    val another = state.straightToAnother
-    GroupLabel(stringResource(R.string.settings_when_octave_opens))
-    Rows(ROW_GAP) {
-        val ask = another == null && !straight
-        ChoiceRow(state, Choice.AskEachTime, stringResource(SharedR.string.settings_ask_each_time), ask)
-        ChoiceRow(state, Choice.GoStraight, stringResource(R.string.settings_go_straight_this_account), straight)
-        another?.let { StraightToAnotherRow(state, shownAddress(it.server), it.signedInOnMillis) }
-    }
-    Note(stringResource(R.string.settings_shared_screen_help), Modifier.padding(top = NOTE_ABOVE - RING_ROOM))
 }
 
 // The versions as text, then Licenses and Credits, then who to give them to.
@@ -303,11 +287,13 @@ internal fun rememberNextInView(past: Dp = NEXT_ROOM): BringIntoViewSpec {
 private val NEXT_ROOM = (Tokens.sysSpaceM + Tokens.sysSpaceL).tvDp
 
 // A list of rows, scrolled to keep the focused one whole, with its ring, showing only whole rows, with a chevron
-// below where more lies beyond it. A list that shows its own cue for more above takes its `scroll` in.
+// below where more lies beyond it. A list that shows its own cue for more above takes its `scroll` in; one whose rows
+// lift with focus takes in more `ringRoom`.
 @Composable
 internal fun ColumnScope.Rows(
     gap: Dp,
     scroll: ScrollState = rememberScrollState(),
+    ringRoom: Dp = RING_ROOM,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val shown = remember { ShownArea() }
@@ -315,9 +301,9 @@ internal fun ColumnScope.Rows(
         Column(
             Modifier
                 .weight(1f, fill = false)
-                .showsItemsIn(shown, inset = with(LocalDensity.current) { RING_ROOM.roundToPx() })
+                .showsItemsIn(shown, inset = with(LocalDensity.current) { ringRoom.roundToPx() })
                 .verticalScroll(scroll, enabled = false)
-                .padding(vertical = RING_ROOM),
+                .padding(vertical = ringRoom),
             verticalArrangement = Arrangement.spacedBy(gap),
             content = content,
         )

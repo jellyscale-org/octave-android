@@ -52,13 +52,12 @@ class SharedScreenTextSizeTest(private val textScale: Float) {
         repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
         assertFocusedWhole("Shared screen")
         compose.press(KEYCODE_DPAD_RIGHT)
-        assertFocusedWhole("Ask each time")
+        assertFocusedWhole("Ask who’s watching")
         compose.press(KEYCODE_DPAD_DOWN)
-        assertFocusedWhole("Go straight to this account")
+        assertFocusedWhole("Go straight to Maya")
         compose.press(KEYCODE_BACK)
 
-        compose.press(KEYCODE_DPAD_DOWN)
-        compose.press(KEYCODE_DPAD_DOWN)
+        repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
         assertFocusedWhole("About")
         compose.waitUntil(TIMEOUT) { compose.hasWords("jellyscale 1.0.0") }
         listOf("Octave", "0.1.0", "Server", "jellyscale 1.0.0", "Contract", "v1").forEach(::assertShownWhole)

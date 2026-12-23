@@ -5,6 +5,7 @@ import android.content.Intent
 import dev.octave.session.ParsedAddress
 import dev.octave.session.ServerAddress
 import dev.octave.session.SignIns
+import dev.octave.tv.accounts.TvProfiles
 import dev.octave.tv.library.Plays
 import dev.octave.tv.library.buildLibrary
 import dev.octave.tv.signin.FakeTvSignIn
@@ -22,9 +23,10 @@ private const val FAKE = "fake"
 private const val SERVER = "server"
 private const val SAMPLE = "sample"
 
-// The stand-in sign-in's accounts, which last while the app runs.
+// The stand-in sign-ins' accounts and their profiles, which last while the app runs.
 private var fakeSignIns: SignIns? = null
 private var sampleSignIns: SignIns? = null
+private val sampleProfiles = SampleProfiles()
 
 // A server this computer has nothing on: a sign-out asked of it fails at once, leaving the account signed in.
 private const val SAMPLE_ADDRESS = "http://127.0.0.1:1/"
@@ -34,14 +36,20 @@ internal suspend fun buildOpening(context: Context, intent: Intent?): Opening =
     when (intent?.getStringExtra(SIGN_IN_EXTRA)) {
         SERVER -> serverOpening(context, ::ThisComputerOnly) { Plays.FromServer(it) }
         FAKE -> {
-            // Held only while the app runs, and for the whole run: the stand-in's approvals add accounts, which Choose
-            // an account lists and a rebuilt screen still holds.
+            // Held only while the app runs, and for the whole run: the stand-in's approvals add accounts, which Who's
+            // watching? lists and a rebuilt screen still holds.
             val signIns = fakeSignIns ?: SignIns().also { fakeSignIns = it }
-            Opening(buildLibrary(context, intent), FakeTvSignIn(signIns), signIns, keepsServer = keepsAServer(context))
+            Opening(
+                buildLibrary(context, intent),
+                FakeTvSignIn(signIns),
+                signIns,
+                profiles = TvProfiles(signIns, sampleProfiles),
+                keepsServer = keepsAServer(context),
+            )
         }
         SAMPLE -> {
-            // One sign-in, held while the app runs, that no server answers: Choose an account lists it, and the account
-            // menu's sign-outs fail as an offline TV's do.
+            // One sign-in, held while the app runs, that no server answers: Who's watching? lists its sample profiles,
+            // and Settings' sign-outs fail as an offline TV's do.
             val signIns = sampleSignIns ?: SignIns().also { held ->
                 val address = (ServerAddress.parse(SAMPLE_ADDRESS) as ParsedAddress.NeedsWarning).address
                 held.add(address, "sample-credential", Dns.SYSTEM, SAMPLE_SIGNED_IN_ON)
@@ -52,6 +60,7 @@ internal suspend fun buildOpening(context: Context, intent: Intent?): Opening =
                 FakeTvSignIn(signIns),
                 signIns,
                 Account(signIns),
+                TvProfiles(signIns, sampleProfiles),
                 keepsServer = true,
             )
         }
