@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import dev.octave.tv.CONTENT_START
 import dev.octave.tv.LocalRailEntry
+import dev.octave.tv.LocalTakesOver
 import dev.octave.tv.leaveForRail
 import dev.octave.tv.player.PlayAsk
 import dev.octave.tv.sample.SampleCard
@@ -197,6 +198,7 @@ private fun LeadActions(
 ) {
     val railEntry = LocalRailEntry.current
     val play = leadPlayWords(lead)
+    val takesOver = LocalTakesOver.current && home.topRow == ON_LEAD && !home.onDetails
     val details = stringResource(SharedR.string.action_details)
     Row(
         modifier
@@ -232,7 +234,7 @@ private fun LeadActions(
             watched = lead.progress?.watched,
             home.play,
             modifier = leadRingPlaced(home) { !home.onDetails },
-            drawsFocus = { focused -> home.drawsRing(ON_LEAD, isPlace = !home.onDetails, focused) },
+            drawsFocus = { focused -> home.drawsRing(ON_LEAD, isPlace = !home.onDetails, focused || takesOver) },
             onFocused = {
                 home.onDetails = false
                 home.onTryAgain = false

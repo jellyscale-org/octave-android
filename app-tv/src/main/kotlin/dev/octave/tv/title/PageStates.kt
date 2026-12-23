@@ -1,28 +1,16 @@
 package dev.octave.tv.title
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.ScrollState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.disabled
-import androidx.compose.ui.semantics.semantics
+import dev.octave.tv.FocusPlace
 import dev.octave.tv.sharedWords
 import dev.octave.tv.ui.theme.BUTTON_LIFT
 import dev.octave.tv.ui.theme.OctaveColors
-import dev.octave.tv.ui.theme.focusLift
-import dev.octave.tv.ui.theme.focusRing
 import dev.octave.design.R as SharedR
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -82,24 +70,14 @@ internal fun PlayPlace(
     height: Dp = playButtonHeight(LocalDensity.current.fontScale).tvDp,
     modifier: Modifier = Modifier,
 ) {
-    var focused by remember { mutableStateOf(false) }
-    val name = "${stringResource(SharedR.string.action_play)}, ${sharedWords(SharedR.string.state_loading)}"
-    val corner = height / 2
-    Box(
-        modifier
-            // Play's own room for its lifted ring, so it stands where Play will.
-            .liftRoom()
-            .size(width.tvDp, height)
-            .focusRequester(requester)
-            .onFocusChanged { focused = it.isFocused }
-            .semantics {
-                contentDescription = name
-                disabled()
-            }
-            .focusable()
-            .focusLift(focused, BUTTON_LIFT)
-            .focusRing(focused, OctaveColors.focusRing, corner = corner)
-            .background(OctaveColors.placeholder, CircleShape),
+    FocusPlace(
+        requester,
+        name = "${stringResource(SharedR.string.action_play)}, ${sharedWords(SharedR.string.state_loading)}",
+        tone = OctaveColors.placeholder,
+        corner = height / 2,
+        lift = BUTTON_LIFT,
+        // Play's own room for its lifted ring, so it stands where Play will.
+        modifier = modifier.liftRoom().size(width.tvDp, height),
     )
 }
 

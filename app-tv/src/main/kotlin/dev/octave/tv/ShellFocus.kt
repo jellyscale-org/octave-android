@@ -3,6 +3,7 @@ package dev.octave.tv
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 
 // Where focus waits between the side menu and the screen beside it, kept while the shell is drawn: the flags that say
 // what the next screen drawn does with focus, and the rules that read them.
@@ -53,36 +54,52 @@ internal class ShellFocus(private val rail: RailState, private val menu: MenuScr
         return true
     }
 
-    // Whether a screen takes focus as it is drawn: from a page or the player, where Right was pressed before it was
-    // drawn, or where its titles arrive while the viewer waits on its button; never otherwise after it was chosen,
-    // when focus stays on the rail, taken back there if a page closing took it away.
-    fun takesFocus(shown: Tab): Boolean {
-        if (rightWaiting) {
-            rightWaiting = false
-            railHolds = false
-            return true
-        }
-        if (railHolds) {
-            railHolds = false
-            if (!rail.hasFocus) rail.focus(shown)
+    // Whether what is drawn of a screen takes focus as it comes: its placeholders, its titles, or a failed list's Try
+    // again. The first of them settles it: focus goes to it from a page or the player, where Right was pressed before
+    // it was drawn, or where the viewer is still on the row that chose it; a hold leaves focus on the menu, taken back
+    // there if a page closing took it away. What replaces it, and a Home built anew, only takes focus over from it: a
+    // viewer who has gone into the menu stays there.
+    fun takesFocus(tab: Tab, shown: ShownScreen): Boolean {
+        // Another tab was chosen as the answer landed.
+        if (menu.tab != tab) return false
+        val first = !shown.drawn
+        val enters = rightWaiting
+        val holds = railHolds
+        shown.drawn = true
+        rightWaiting = false
+        railHolds = false
+        if (away()) return false
+        if (enters) return true
+        if (holds) {
+            if (!rail.hasFocus) rail.focus(tab)
             return false
         }
-        return !rail.hasFocus || rail.isOn(shown)
-    }
-
-    // While nothing on the screen can take focus, it rests on the rail's current button.
-    fun restOnRail() {
-        rail.focus(menu.tab)
+        return !rail.hasFocus || first && rail.isOn(tab)
     }
 
     // Settings or Who's watching?, open or closing, keeps focus from everything drawn under it.
     fun away() = menu.whosWatchingOpen || menu.settingsOpen || returnedToAccount
 
-    // A list loading, or with nothing in it, leaves focus on the menu: on the row the viewer is on, else on the current
-    // one, never taken from Settings or Who's watching?. Back to Home has left it there already.
-    fun restListOnRail() {
+    // A list with nothing in it has nothing to take focus, so it goes to the menu: to the current row, unless the viewer
+    // is on another, and never from Settings or Who's watching?. Back to Home has left it there already.
+    fun restOnRail() {
         railHolds = false
         if (away() || rail.hasFocus) return
-        restOnRail()
+        rail.focus(menu.tab)
+    }
+}
+
+// One of the menu's screens, from when it is shown until another takes its place: whether anything of it has been drawn,
+// its placeholders included, and whether its placeholders stand, or stood until what is replacing them now.
+internal class ShownScreen {
+    var drawn = false
+    var hadPlaceholders by mutableStateOf(false)
+        private set
+
+    // Told each time the screen starts or stops loading.
+    suspend fun loadingChanged(loading: Boolean) {
+        // Focus reaches what replaces the placeholders in the frame that draws it, and shows there in the next.
+        if (!loading) repeat(2) { withFrameNanos {} }
+        hadPlaceholders = loading
     }
 }

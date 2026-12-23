@@ -383,3 +383,36 @@ internal class SlowSampleApp : Application(), LibraryOwner {
 }
 
 private const val LIST_WAIT_SECONDS = 30L
+
+// Every list waits, each time it is asked, until the test says what the server answers; a title's own page answers at
+// once.
+internal open class AnswersWhenToldApp : Application(), LibraryOwner {
+    @Volatile private var told = CountDownLatch(1)
+    @Volatile private var server: ServerCall = examples
+
+    override val library = libraryOf { path, query ->
+        if (isTitle(path)) return@libraryOf examples.get(path, query)
+        told.await(LIST_WAIT_SECONDS, TimeUnit.SECONDS)
+        server.get(path, query)
+    }
+
+    fun answer(with: ServerCall = examples) {
+        server = with
+        told.countDown()
+    }
+
+    // The next lists asked for wait again.
+    fun holdAgain() {
+        told = CountDownLatch(1)
+    }
+}
+
+// As AnswersWhenToldApp, holding a sign-in, so Octave opens on Choose an account.
+internal class AnswersWhenToldSignedInApp : AnswersWhenToldApp(), SignInOwner {
+    override val signIn = ScriptedSignIn(keepsSignIn = true)
+
+    override val signIns = SignIns().apply { add(HELD_ACCOUNT, "held-credential", Dns.SYSTEM, HELD_SIGNED_IN_ON) }
+}
+
+// A server that refuses everything for now.
+internal val refusingServer = ServerCall { _, _ -> ServerAnswer.Answer(503, UNAVAILABLE) }
