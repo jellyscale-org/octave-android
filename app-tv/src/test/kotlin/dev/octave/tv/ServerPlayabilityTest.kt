@@ -225,6 +225,24 @@ class ServerPlayabilityTest {
         assertEquals(REFUSED_4K, compose.focusedName())
     }
 
+    // The list opens at the version Play takes, even where that row starts below the fold.
+    @Test
+    fun aTallVersionListOpensScrolledToTheVersionPlayTakes() {
+        jellyscale.titles = ::withFourVersionsReady
+        val refused = listOf(FIRST_VERSION_ID, SECOND_VERSION_ID, TWO_MORE_VERSION_IDS[0])
+        jellyscale.playability = {
+            playabilityOf(*(refused.map { it to false } + (TWO_MORE_VERSION_IDS[1] to true)).toTypedArray())
+        }
+        openTheFilm()
+
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.press(KEYCODE_DPAD_CENTER)
+
+        assertEquals("1080p, 1080p · SDR", compose.focusedName())
+        assertHeadingAndFocusAreInside()
+    }
+
     @Test
     fun aFilmContinuedFromElsewhereThatCannotPlayOffersNoResume() {
         jellyscale.continueWatching = null
