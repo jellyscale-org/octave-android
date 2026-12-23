@@ -175,7 +175,7 @@ internal fun ReasonMenuLayer(menu: ReasonMenu, pill: FocusRequester) {
             PillFace(heading, tokenColor(Tokens.refColorAmbientNeutralGround))
         }
         var height by remember { mutableIntStateOf(0) }
-        val top = menuTop(menu.pill, height, height.toFloat()) - origin.y
+        val top = menuPlace(menu.pill, height.toFloat()).top(height) - origin.y
         Column(
             Modifier
                 .offset(x = ((menu.pill.left - origin.x) / density).dp, y = (top / density).dp)

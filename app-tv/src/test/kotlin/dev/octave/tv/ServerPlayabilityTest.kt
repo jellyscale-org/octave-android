@@ -8,14 +8,18 @@ import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import dev.octave.contract.DeviceStatement
 import dev.octave.tv.player.Players
 import dev.octave.tv.player.ServerPlaying
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -36,6 +40,20 @@ private const val REFUSED_4K = "4K HDR, 2160p · HDR10, Can’t play on this TV.
 private const val REFUSED_1080P = "1080p, 1080p · SDR, Can’t play on this TV. $REASON"
 private const val PLAIN_PLAY = "Play, 1 hour 35 minutes"
 private const val PAST_THE_SHORT_WAIT_MS = 9_000L
+private val TWO_MORE_VERSION_IDS = listOf(
+    "a1b2c3d4-0001-4a6c-8e0a-2c4e6a8b0d1f",
+    "a1b2c3d4-0002-4a6c-8e0a-2c4e6a8b0d1f",
+)
+
+// The example film with its 1080p version three times over, so its Version list is taller than the screen holds.
+private fun withFourVersionsReady(body: String): String {
+    val title = JSONObject(withASecondVersionReady(body))
+    if (title.getString("kind") != "film") return body
+    val versions = title.getJSONArray("versions")
+    val second = versions.getJSONObject(1).toString()
+    TWO_MORE_VERSION_IDS.forEach { versions.put(JSONObject(second).put("id", it)) }
+    return title.toString()
+}
 
 // A film's page where the server says which versions play on this TV, signed in through Session's real client to a
 // jellyscale on this computer.
@@ -180,12 +198,67 @@ class ServerPlayabilityTest {
         assertEquals(PILL, compose.focusedName())
     }
 
+    // Rows that say why are tall: where four don't fit, the list scrolls under its heading, and focus stays whole.
+    @Test
+    fun aVersionListTooTallForTheScreenScrollsUnderItsHeading() {
+        jellyscale.titles = ::withFourVersionsReady
+        val refused = listOf(FIRST_VERSION_ID, SECOND_VERSION_ID) + TWO_MORE_VERSION_IDS
+        jellyscale.playability = { playabilityOf(*refused.map { it to false }.toTypedArray()) }
+        openTheUnplayableFilm()
+
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.press(KEYCODE_DPAD_CENTER)
+        assertEquals(REFUSED_4K, compose.focusedName())
+        assertHeadingAndFocusAreInside()
+
+        repeat(3) {
+            compose.press(KEYCODE_DPAD_DOWN)
+            assertHeadingAndFocusAreInside()
+        }
+        compose.onAllNodes(hasContentDescription(REFUSED_1080P))[2].assertIsFocused()
+
+        repeat(3) {
+            compose.press(KEYCODE_DPAD_UP)
+            assertHeadingAndFocusAreInside()
+        }
+        assertEquals(REFUSED_4K, compose.focusedName())
+    }
+
     @Test
     fun aFilmContinuedFromElsewhereThatCannotPlayOffersNoResume() {
         jellyscale.continueWatching = null
         jellyscale.playability = { playabilityOf(FIRST_VERSION_ID to false) }
 
         openTheUnplayableFilm()
+    }
+
+    // Played from Home with no version asked for, the player can only guess which was in use: a guess that can't
+    // play here is not taken up again.
+    @Test
+    fun choosingAnotherVersionNeverTakesUpOneThatCannotPlay() {
+        jellyscale.titles = ::withASecondVersionReady
+        jellyscale.playability = { playabilityOf(FIRST_VERSION_ID to false, SECOND_VERSION_ID to true) }
+        jellyscale.play = {
+            answer(422, """{"action":"choose-another","reason":"machines-too-slow","service":"jellyscale"}""")
+        }
+        compose.openAsTheAccount()
+        compose.waitForFocus("Play, 1 hour 35 minutes, ends at ")
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitForFocus("Choose another version")
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitForFocus("1080p, 1080p · SDR")
+
+        compose.press(KEYCODE_BACK)
+        compose.waitForFocus("Version, 1080p")
+        compose.press(KEYCODE_BACK)
+        compose.waitForFocus("More")
+        compose.press(KEYCODE_DPAD_LEFT)
+        compose.waitForFocus("Play, 1080p, 1 hour 35 minutes")
+        compose.press(KEYCODE_DPAD_CENTER)
+
+        compose.waitUntil(TIMEOUT) { jellyscale.plays.size == 2 }
+        assertEquals(SECOND_VERSION_ID, jellyscale.plays.last().json.getString("versionId"))
     }
 
     @Test
@@ -271,6 +344,13 @@ class ServerPlayabilityTest {
     private fun openTheUnplayableFilm() {
         openTheLead()
         compose.waitForFocus(PILL)
+    }
+
+    private fun assertHeadingAndFocusAreInside() {
+        val heading = compose.onNode(hasText("Version") and isHeading()).fetchSemanticsNode().boundsInRoot
+        assertTrue("heading: $heading", heading.top >= PAGE_SAFE_TOP)
+        compose.assertFocusedInsideTheSafeArea(compose.focusedName())
+        compose.assertRingAroundControl()
     }
 
     private fun play() {
