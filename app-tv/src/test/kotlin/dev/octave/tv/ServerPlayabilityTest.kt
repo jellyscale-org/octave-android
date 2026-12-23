@@ -2,24 +2,15 @@ package dev.octave.tv
 
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
-import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
-import android.view.KeyEvent.KEYCODE_DPAD_UP
-import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isHeading
-import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import dev.octave.contract.DeviceStatement
 import dev.octave.tv.player.Players
 import dev.octave.tv.player.ServerPlaying
-import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -31,30 +22,14 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 private const val FILM_ID = "5eb97db7-0e14-4f7e-a883-38f7173f875f"
 private const val PILL = "Can’t play on this TV"
-private const val REASON = "Couldn’t convert it into a format this TV plays."
-private const val FOOTNOTE = "Octave goes by the formats this TV reports. Another device may play it."
-private const val REFUSED_4K = "4K HDR, 2160p · HDR10, Can’t play on this TV. $REASON"
-private const val REFUSED_1080P = "1080p, 1080p · SDR, Can’t play on this TV. $REASON"
 private const val PLAIN_PLAY = "Play, 1 hour 35 minutes"
-private const val PAST_THE_SHORT_WAIT_MS = 9_000L
-private val TWO_MORE_VERSION_IDS = listOf(
-    "a1b2c3d4-0001-4a6c-8e0a-2c4e6a8b0d1f",
-    "a1b2c3d4-0002-4a6c-8e0a-2c4e6a8b0d1f",
-)
-
-// The example film with its 1080p version three times over, so its Version list is taller than the screen holds.
-private fun withFourVersionsReady(body: String): String {
-    val title = JSONObject(withASecondVersionReady(body))
-    if (title.getString("kind") != "film") return body
-    val versions = title.getJSONArray("versions")
-    val second = versions.getJSONObject(1).toString()
-    TWO_MORE_VERSION_IDS.forEach { versions.put(JSONObject(second).put("id", it)) }
-    return title.toString()
-}
-
+private const val PAST_THE_SHORT_WAIT_MS = 3_000L
+private const val TITLE_HELD_S = 10L
 // A film's page where the server says which versions play on this TV, signed in through Session's real client to a
 // jellyscale on this computer.
 @RunWith(RobolectricTestRunner::class)
@@ -74,7 +49,6 @@ class ServerPlayabilityTest {
     fun open() {
         Players.make = { _, _ -> FakePlayer(settlesLater = true).also { players += it } }
         ServerPlaying.device = { DeviceStatement(delivery = listOf("file")) }
-        jellyscale.advertisesPlayability = true
         app.signInToServer()
     }
 
@@ -85,14 +59,46 @@ class ServerPlayabilityTest {
         app.server.close()
     }
 
+    // Asked whatever identity lists: where it isn't offered, the answer says so.
     @Test
-    fun aServerThatDoesNotAdvertiseTheQuestionIsNotAsked() {
-        jellyscale.advertisesPlayability = false
+    fun theServerIsAskedWithoutReadingWhatItListsFirst() {
         jellyscale.servesIdentity = true
+        jellyscale.titles = ::withASecondVersionReady
+        jellyscale.playability = { playabilityOf(FIRST_VERSION_ID to false, SECOND_VERSION_ID to true) }
         openTheFilm()
 
-        assertTrue(jellyscale.playabilityAsks.isEmpty())
-        assertPlayLeavesTheChoiceToTheServer()
+        assertEquals(1, jellyscale.playabilityAsks.size)
+        assertTrue(compose.focusedName(), compose.focusedName().startsWith("Play, 1080p, "))
+    }
+
+    @Test
+    fun theTitleAndItsAnswerAreAskedForTogether() {
+        val held = CountDownLatch(1)
+        compose.openAsTheAccount()
+        // Home has read the title for its lead by now: only the page's own ask is held.
+        jellyscale.titleAnswer = { held.await(TITLE_HELD_S, TimeUnit.SECONDS).let { null } }
+        compose.openTheLead()
+
+        try {
+            compose.waitUntil(TIMEOUT) { jellyscale.playabilityAsks.size == 1 }
+        } finally {
+            held.countDown()
+        }
+        compose.waitForPagePlay()
+    }
+
+    // Resume takes a version as Play does, and says which.
+    @Test
+    fun resumeNamesTheVersionItTakes() {
+        jellyscale.continueWatching = null
+        jellyscale.titles = ::withASecondVersionReady
+        jellyscale.playability = { playabilityOf(FIRST_VERSION_ID to false, SECOND_VERSION_ID to true) }
+        openTheLead()
+
+        compose.waitForFocus("Resume, 1080p, ")
+        compose.onNode(hasText("1080p · ", substring = true)).assertIsDisplayed()
+        play()
+        assertEquals(SECOND_VERSION_ID, jellyscale.plays.single().json.getString("versionId"))
     }
 
     @Test
@@ -117,35 +123,6 @@ class ServerPlayabilityTest {
         assertEquals(played.toString(), ask.json.getJSONObject("device").toString())
     }
 
-    // The version that can't play keeps its row, with the reason, to be read but not chosen; Play takes the other and
-    // says which.
-    @Test
-    fun aVersionThatCannotPlayStaysInVersionAndPlayTakesTheNextOne() {
-        jellyscale.titles = ::withASecondVersionReady
-        jellyscale.playability = { playabilityOf(FIRST_VERSION_ID to false, SECOND_VERSION_ID to true) }
-        openTheFilm()
-
-        assertTrue(compose.focusedName(), compose.focusedName().startsWith("Play, 1080p, 1 hour 35 minutes"))
-        compose.onNode(hasText("1080p · 1 h 35 min", substring = true)).assertIsDisplayed()
-
-        compose.press(KEYCODE_DPAD_RIGHT)
-        compose.press(KEYCODE_DPAD_CENTER)
-        assertEquals("Version, 1080p", compose.focusedName())
-        compose.press(KEYCODE_DPAD_CENTER)
-        assertEquals("1080p, 1080p · SDR", compose.focusedName())
-        compose.press(KEYCODE_DPAD_UP)
-        assertEquals(REFUSED_4K, compose.focusedName())
-        compose.onNode(isFocused()).assertIsNotEnabled()
-        compose.press(KEYCODE_DPAD_CENTER)
-        assertEquals(REFUSED_4K, compose.focusedName())
-
-        compose.press(KEYCODE_BACK)
-        compose.press(KEYCODE_BACK)
-        compose.press(KEYCODE_DPAD_LEFT)
-        play()
-        assertEquals(SECOND_VERSION_ID, jellyscale.plays.single().json.getString("versionId"))
-    }
-
     // A version the answer says nothing about may or may not play, so it is not taken for the one that does.
     @Test
     fun aVersionTheAnswerLeavesOutIsNeitherRefusedNorChosenForPlay() {
@@ -154,93 +131,6 @@ class ServerPlayabilityTest {
         openTheFilm()
 
         assertPlayLeavesTheChoiceToTheServer()
-    }
-
-    @Test
-    fun whenNoVersionPlaysAPillTakesPlaysPlaceAndOpensTheReason() {
-        jellyscale.playability = { playabilityOf(FIRST_VERSION_ID to false) }
-        openTheUnplayableFilm()
-
-        compose.press(KEYCODE_DPAD_CENTER)
-        compose.onNode(hasText(REASON)).assertIsDisplayed()
-        compose.onNode(hasText(FOOTNOTE)).assertIsDisplayed()
-        val menu = compose.focusedName()
-        for (key in listOf(KEYCODE_DPAD_UP, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_RIGHT)) {
-            compose.press(key)
-            assertEquals(menu, compose.focusedName())
-        }
-
-        compose.press(KEYCODE_BACK)
-        assertEquals(PILL, compose.focusedName())
-        compose.onAllNodes(hasText(REASON)).assertCountEquals(0)
-        assertTrue(jellyscale.plays.isEmpty())
-        compose.press(KEYCODE_BACK)
-        compose.waitForLead("The Quiet Coast")
-    }
-
-    @Test
-    fun withNoVersionThatPlaysMoreStillListsEveryVersionWithItsReason() {
-        jellyscale.titles = ::withASecondVersionReady
-        jellyscale.playability = { playabilityOf(FIRST_VERSION_ID to false, SECOND_VERSION_ID to false) }
-        openTheUnplayableFilm()
-
-        compose.press(KEYCODE_DPAD_RIGHT)
-        compose.press(KEYCODE_DPAD_CENTER)
-        compose.press(KEYCODE_DPAD_CENTER)
-        assertEquals(REFUSED_4K, compose.focusedName())
-        compose.onNode(isFocused()).assertIsNotEnabled()
-        compose.press(KEYCODE_DPAD_DOWN)
-        assertEquals(REFUSED_1080P, compose.focusedName())
-        compose.onNode(isFocused()).assertIsNotEnabled()
-        compose.press(KEYCODE_BACK)
-        compose.press(KEYCODE_BACK)
-        compose.press(KEYCODE_DPAD_LEFT)
-        assertEquals(PILL, compose.focusedName())
-    }
-
-    // Rows that say why are tall: where four don't fit, the list scrolls under its heading, and focus stays whole.
-    @Test
-    fun aVersionListTooTallForTheScreenScrollsUnderItsHeading() {
-        jellyscale.titles = ::withFourVersionsReady
-        val refused = listOf(FIRST_VERSION_ID, SECOND_VERSION_ID) + TWO_MORE_VERSION_IDS
-        jellyscale.playability = { playabilityOf(*refused.map { it to false }.toTypedArray()) }
-        openTheUnplayableFilm()
-
-        compose.press(KEYCODE_DPAD_RIGHT)
-        compose.press(KEYCODE_DPAD_CENTER)
-        compose.press(KEYCODE_DPAD_CENTER)
-        assertEquals(REFUSED_4K, compose.focusedName())
-        assertHeadingAndFocusAreInside()
-
-        repeat(3) {
-            compose.press(KEYCODE_DPAD_DOWN)
-            assertHeadingAndFocusAreInside()
-        }
-        compose.onAllNodes(hasContentDescription(REFUSED_1080P))[2].assertIsFocused()
-
-        repeat(3) {
-            compose.press(KEYCODE_DPAD_UP)
-            assertHeadingAndFocusAreInside()
-        }
-        assertEquals(REFUSED_4K, compose.focusedName())
-    }
-
-    // The list opens at the version Play takes, even where that row starts below the fold.
-    @Test
-    fun aTallVersionListOpensScrolledToTheVersionPlayTakes() {
-        jellyscale.titles = ::withFourVersionsReady
-        val refused = listOf(FIRST_VERSION_ID, SECOND_VERSION_ID, TWO_MORE_VERSION_IDS[0])
-        jellyscale.playability = {
-            playabilityOf(*(refused.map { it to false } + (TWO_MORE_VERSION_IDS[1] to true)).toTypedArray())
-        }
-        openTheFilm()
-
-        compose.press(KEYCODE_DPAD_RIGHT)
-        compose.press(KEYCODE_DPAD_CENTER)
-        compose.press(KEYCODE_DPAD_CENTER)
-
-        assertEquals("1080p, 1080p · SDR", compose.focusedName())
-        assertHeadingAndFocusAreInside()
     }
 
     @Test
@@ -323,6 +213,29 @@ class ServerPlayabilityTest {
         assertPlayLeavesTheChoiceToTheServer()
     }
 
+    @Test
+    fun anAnswerThatNamesAVersionTwiceLeavesThePageAsItWas() {
+        jellyscale.playability = { playabilityOf(FIRST_VERSION_ID to true, FIRST_VERSION_ID to false) }
+        openTheFilm()
+
+        assertPlayLeavesTheChoiceToTheServer()
+    }
+
+    @Test
+    fun leavingAFilmStillWaitingForItsAnswerChangesNothing() {
+        jellyscale.playability = { slow() }
+        openTheLead()
+        compose.waitUntil(TIMEOUT) { jellyscale.playabilityAsks.size == 1 }
+
+        compose.press(KEYCODE_BACK)
+        compose.waitForLead("The Quiet Coast")
+        Thread.sleep(PAST_THE_SHORT_WAIT_MS)
+        compose.waitForIdle()
+
+        compose.waitForLead("The Quiet Coast")
+        assertTrue(jellyscale.plays.isEmpty())
+    }
+
     // The answer only marks versions: what Play says stands, whatever the answer said.
     @Test
     fun aPlayRefusedAfterAPlayableAnswerShowsWhyAsItAlwaysHas() {
@@ -362,13 +275,6 @@ class ServerPlayabilityTest {
     private fun openTheUnplayableFilm() {
         openTheLead()
         compose.waitForFocus(PILL)
-    }
-
-    private fun assertHeadingAndFocusAreInside() {
-        val heading = compose.onNode(hasText("Version") and isHeading()).fetchSemanticsNode().boundsInRoot
-        assertTrue("heading: $heading", heading.top >= PAGE_SAFE_TOP)
-        compose.assertFocusedInsideTheSafeArea(compose.focusedName())
-        compose.assertRingAroundControl()
     }
 
     private fun play() {

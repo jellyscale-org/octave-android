@@ -94,9 +94,7 @@ internal class PlaybackJellyscale : Dispatcher() {
     // Whether identity answers, as it does when the server takes either pick.
     @Volatile var servesIdentity = false
 
-    // Whether identity lists getTitlePlayability among its operations, and what that operation answers; a null answer
-    // names no version at all.
-    @Volatile var advertisesPlayability = false
+    // What getTitlePlayability answers; a null answer names no version at all.
     @Volatile var playability: ((Sent) -> MockResponse)? = null
 
     // Identity's whole answer as the test sets it, before anything else answers it; null leaves it to the rest.
@@ -166,7 +164,7 @@ internal class PlaybackJellyscale : Dispatcher() {
         titleAnswer?.takeIf { isTitle }?.invoke(path)?.let { return it }
         identityAnswer?.takeIf { asked.method == "GET" && path == "/api" }?.let { return it() }
         return when {
-            asked.method == "GET" && path == "/api" && (takesAudioPick || takesSubtitlePick || takesPicturePick || servesIdentity || advertisesPlayability) ->
+            asked.method == "GET" && path == "/api" && (takesAudioPick || takesSubtitlePick || takesPicturePick || servesIdentity) ->
                 answer(200, identity())
             asked.method == "GET" && path == "/api/v1/devices" -> deviceListAnswer?.invoke(asked) ?: answer(200, DEFAULT_DEVICES)
             asked.method == "DELETE" && path.startsWith("/api/v1/devices/") -> deviceSignOutAnswer?.invoke(asked) ?: empty(204)
@@ -203,12 +201,7 @@ internal class PlaybackJellyscale : Dispatcher() {
             "\"subtitleTrackId\"".takeIf { takesSubtitlePick },
             "\"device.cannotPlay.picture\"".takeIf { takesPicturePick },
         )
-        val operations = listOfNotNull(
-            "\"identity\"",
-            "\"contract\"",
-            "\"getTitlePlayability\"".takeIf { advertisesPlayability },
-        )
-        return """{"release":"$release","service":"jellyscale","versions":[{"operations":$operations,""" +
+        return """{"release":"$release","service":"jellyscale","versions":[{"operations":["identity","contract"],""" +
             """"optionalFields":{"startPlayback":[${fields.joinToString(",")}]},"version":"v1"}]}"""
     }
 

@@ -1,37 +1,38 @@
 package dev.octave.tv.title
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -39,7 +40,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -52,7 +52,6 @@ import dev.octave.tv.ui.theme.BUTTON_LIFT
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
-import dev.octave.tv.ui.theme.cornerShape
 import dev.octave.tv.ui.theme.focusLift
 import dev.octave.tv.ui.theme.focusRing
 import dev.octave.tv.ui.theme.tokenColor
@@ -74,7 +73,8 @@ private const val REASON_WORDS = 26
 private const val LINE_ICON = 28
 private const val LINE_ICON_GAP = 12
 
-// The pill's menu: why no version plays. Its one place for focus keeps it until Back.
+// The pill's menu: why no version plays. Its one place for focus keeps it until Back; Up and Down scroll a reason
+// longer than the screen holds.
 internal class ReasonMenu(private val gate: KeyGate) {
     var open by mutableStateOf(false)
         private set
@@ -84,9 +84,22 @@ internal class ReasonMenu(private val gate: KeyGate) {
     // Where the pill is on screen, so the menu hangs under it.
     var pill by mutableStateOf(Rect.Zero)
 
+    var scroll = ScrollState(0)
+        private set
+
     fun takeMove(): Boolean = moved.also { moved = false }
 
-    fun show() = moveTo(true)
+    fun show() {
+        scroll = ScrollState(0)
+        moveTo(true)
+    }
+
+    // Half of what shows at a press, so each line stays in view for one more.
+    fun press(key: Key) {
+        val step = scroll.viewportSize / 2f
+        if (key == Key.DirectionUp) scroll.dispatchRawDelta(-step)
+        if (key == Key.DirectionDown) scroll.dispatchRawDelta(step)
+    }
 
     // Answers whether the menu was open.
     fun back(): Boolean {
@@ -110,6 +123,7 @@ internal fun CantPlayPill(state: FilmPageState) {
     val words = stringResource(R.string.cant_play_here)
     Box(
         Modifier
+            .liftRoom()
             .onGloballyPositioned { at -> state.why.pill = Rect(at.positionInRoot(), at.size.toSize()) }
             .focusRequester(state.playButton)
             .onFocusChanged {
@@ -174,38 +188,52 @@ internal fun ReasonMenuLayer(menu: ReasonMenu, pill: FocusRequester) {
         ) {
             PillFace(heading, tokenColor(Tokens.refColorAmbientNeutralGround))
         }
-        var height by remember { mutableIntStateOf(0) }
-        val top = menuPlace(menu.pill, height.toFloat()).top(height) - origin.y
-        Column(
-            Modifier
-                .offset(x = ((menu.pill.left - origin.x) / density).dp, y = (top / density).dp)
-                .width(REASON_MENU_WIDTH.tvDp)
-                .onSizeChanged { height = it.height }
-                .focusRequester(menu.panel)
-                .semantics(mergeDescendants = true) { paneTitle = heading }
-                .focusable()
-                .clip(cornerShape(MENU_CORNERS))
-                .background(OctaveColors.surfaceRaised)
-                .padding(horizontal = MENU_PADDING + Tokens.sysSpaceM.tvDp, vertical = MENU_PADDING),
-            verticalArrangement = Arrangement.spacedBy(Tokens.sysSpaceS.tvDp),
+        MenuPanel(
+            menu.pill,
+            origin,
+            REASON_MENU_WIDTH.tvDp,
+            heading,
+            PaddingValues(horizontal = MENU_PADDING + Tokens.sysSpaceM.tvDp, vertical = MENU_PADDING),
         ) {
-            ReasonWords(heading)
+            ReasonWords(menu, heading)
         }
     }
 }
 
+// The heading stays; the reason under it scrolls where the screen can't hold it all.
 @Composable
-private fun ReasonWords(heading: String) {
-    OctaveText(
-        heading,
-        OctaveType.body.copy(fontSize = (REASON_HEADING / 2f).sp, fontWeight = FontWeight.SemiBold),
-        Modifier.semantics { heading() },
-    )
-    OctaveText(
-        stringResource(R.string.cant_play_here_reason),
-        OctaveType.body.copy(fontSize = (REASON_WORDS / 2f).sp),
-    )
-    OctaveText(stringResource(R.string.cant_play_here_note), OctaveType.meta, color = OctaveColors.textSecondary)
+private fun ColumnScope.ReasonWords(menu: ReasonMenu, heading: String) {
+    Column(
+        Modifier
+            .weight(1f, fill = false)
+            .focusRequester(menu.panel)
+            .semantics(mergeDescendants = true) {}
+            .focusable(),
+        verticalArrangement = Arrangement.spacedBy(Tokens.sysSpaceS.tvDp),
+    ) {
+        OctaveText(
+            heading,
+            OctaveType.body.copy(fontSize = (REASON_HEADING / 2f).sp, fontWeight = FontWeight.SemiBold),
+            Modifier.semantics { heading() },
+        )
+        Column(
+            Modifier
+                .weight(1f, fill = false)
+                .fadesWhereHidden(menu.scroll, OctaveColors.surfaceRaised)
+                .verticalScroll(menu.scroll),
+            verticalArrangement = Arrangement.spacedBy(Tokens.sysSpaceS.tvDp),
+        ) {
+            OctaveText(
+                stringResource(R.string.cant_play_here_reason),
+                OctaveType.body.copy(fontSize = (REASON_WORDS / 2f).sp),
+            )
+            OctaveText(
+                stringResource(R.string.cant_play_here_note),
+                OctaveType.meta,
+                color = OctaveColors.textSecondary,
+            )
+        }
+    }
 }
 
 // Under a version's facts in Version: the alert icon, that it can't play on this TV, and why.

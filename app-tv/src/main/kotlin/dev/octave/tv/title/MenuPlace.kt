@@ -10,6 +10,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import dev.octave.tv.sample.SampleVersion
 import dev.octave.tv.ui.theme.tvDp
 import kotlin.math.roundToInt
@@ -35,12 +36,10 @@ internal class MenuPlace(private val under: Boolean, private val beside: Float, 
     fun top(height: Int): Float = if (under) beside else beside - height
 }
 
-@Composable
-internal fun menuPlace(button: Rect, tallest: Float): MenuPlace {
-    val density = LocalDensity.current
-    val gap = with(density) { MENU_TOP_GAP.toPx() }
-    val inset = with(density) { Tokens.sysSpaceInsetY.tvDp.toPx() }
-    val canvas = with(density) { CANVAS_HEIGHT.tvDp.toPx() }
+internal fun Density.menuPlace(button: Rect, tallest: Float): MenuPlace {
+    val gap = MENU_TOP_GAP.toPx()
+    val inset = Tokens.sysSpaceInsetY.tvDp.toPx()
+    val canvas = CANVAS_HEIGHT.tvDp.toPx()
     val below = canvas - inset - button.bottom - gap
     val above = button.top - gap - inset
     if (tallest <= below || below > above) return MenuPlace(under = true, button.bottom + gap, below)
