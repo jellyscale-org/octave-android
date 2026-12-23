@@ -144,15 +144,24 @@ jobs:
           validate-wrappers: false
       - name: Install the compile SDK and build tools
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0"'
-      - run: ./gradlew assembleRelease
+      # The release APK, the bundle uploaded to Google Play with the APK bundletool makes from it, and the dogfood APK.
+      - run: ./gradlew assembleRelease :app-tv:bundleRelease :app-tv:packageReleaseUniversalApk :app-tv:assembleDogfood
       - run: app-tv/scripts/check-release-apk.sh
+      - run: app-tv/scripts/check-release-bundle.sh
+      - name: The dogfood APK passes the release checks under its own ID and name
+        run: >-
+          app-tv/scripts/check-release-apk.sh app-tv/build/outputs/apk/dogfood/app-tv-dogfood-unsigned.apk
+          app-tv/build/outputs/mapping/dogfood/mapping.txt cloud.jellyscale.octave.dogfood "Octave Dev"
+      - run: app-tv/scripts/test-build-play-bundle.sh
+      # With a throwaway key it makes itself; CI has no upload key.
+      - run: app-tv/scripts/test-upload-signing.sh
       - name: Collect the failure reports
         id: reports
         if: failure()
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: .github/scripts/collect-failure-reports.py "android-tv-release-apk" "mise exec -- ./gradlew assembleRelease && app-tv/scripts/check-release-apk.sh"
+        run: .github/scripts/collect-failure-reports.py "android-tv-release-apk" "mise exec -- ./gradlew assembleRelease :app-tv:bundleRelease :app-tv:packageReleaseUniversalApk :app-tv:assembleDogfood && app-tv/scripts/check-release-apk.sh && app-tv/scripts/check-release-bundle.sh"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure() && steps.reports.outcome == 'success'
         with:

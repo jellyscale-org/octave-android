@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Builds the signed app bundle to upload to Google Play, checks it and leaves it in app-tv/build/outputs/play/. A run
+# that fails leaves no bundle. The upload key is named by OCTAVE_UPLOAD_SIGNING_PROPERTIES (app-tv/README.md).
+# Usage: build-play-bundle.sh
+set -euo pipefail
+
+cd "$(dirname "$0")/../.."
+outputs=app-tv/build/outputs
+
+stop() {
+  echo "No bundle: $1" >&2
+  exit 1
+}
+
+# Earlier bundles go first, so that none is left to upload by mistake.
+rm -rf "$outputs/play" "$outputs/bundle/release"
+# A bundle stays only where a run that passed every check moves it.
+trap 'rm -rf "$outputs/bundle/release" "$outputs/apk_from_bundle/release"' EXIT
+
+# The commits of main up to this one, then a last digit for the form factor: 1 is Android TV. It rises with every
+# commit, and Google Play takes a version code once only, so each upload needs a newer commit than the last.
+version_code() {
+  local changes commits
+  [[ "$(git rev-parse --is-shallow-repository)" == false ]] ||
+    stop "this is a shallow clone, so main's commits cannot be counted; run: git fetch --unshallow"
+  changes="$(git status --porcelain --untracked-files=normal)" || stop "git status failed"
+  [[ -z $changes ]] || stop "there are uncommitted changes; build from a clean checkout of main"
+  git fetch --quiet origin main || stop "origin's main cannot be fetched"
+  git merge-base --is-ancestor HEAD FETCH_HEAD || stop "this commit is not on origin's main"
+  commits="$(git rev-list --count HEAD)" || stop "the commits cannot be counted"
+  echo $((commits * 10 + 1))
+}
+
+[[ -n ${OCTAVE_UPLOAD_SIGNING_PROPERTIES:-} ]] ||
+  stop "no upload key is named; set OCTAVE_UPLOAD_SIGNING_PROPERTIES to its properties file"
+code="$(version_code)"
+
+# No configuration cache: it would keep the key's passwords inside the checkout.
+./gradlew --no-configuration-cache -PoctaveVersionCode="$code" \
+  :app-tv:bundleRelease :app-tv:packageReleaseUniversalApk ||
+  stop "the build failed; Gradle's message above says why"
+
+bundle="$outputs/bundle/release/app-tv-release.aab"
+signature="$("${JAVA_HOME:?}/bin/jarsigner" -verify "$bundle")" || stop "the bundle's signature does not verify"
+[[ $signature == *"jar verified"* ]] || stop "the bundle is not signed"
+app-tv/scripts/check-release-bundle.sh "$bundle" "$outputs/apk_from_bundle/release/app-tv-release-universal.apk" \
+  "$code" || stop "the bundle failed the release checks"
+certificate="$("$JAVA_HOME/bin/keytool" -printcert -jarfile "$bundle")" || stop "the signer cannot be read"
+
+mkdir -p "$outputs/play"
+mv "$bundle" "$outputs/play/octave-tv-$code.aab"
+echo "Upload: $outputs/play/octave-tv-$code.aab (version code $code)"
+echo "Signed with this certificate, which Play Console shows under Upload key certificate:"
+grep 'SHA256:' <<<"$certificate"

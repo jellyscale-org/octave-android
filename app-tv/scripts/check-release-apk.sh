@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
-# Checks what the built release APK actually holds. Usage: check-release-apk.sh [apk [mapping]]
+# Checks what the built release APK actually holds. The dogfood APK, which differs from release only in its ID and name,
+# is checked by giving both. Usage: check-release-apk.sh [apk [mapping [id name]]]
 set -euo pipefail
 
 outputs="$(dirname "$0")/../build/outputs"
 apk="${1:-$outputs/apk/release/app-tv-release-unsigned.apk}"
 mapping="${2:-$outputs/mapping/release/mapping.txt}"
+id="${3:-cloud.jellyscale.octave}"
+name="${4:-Octave}"
 tools="${ANDROID_HOME:?}/build-tools/36.0.0"
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
@@ -21,6 +24,18 @@ fail() {
 unzip -Z1 "$apk" >"$scratch/entries"
 unzip -p "$apk" 'classes*.dex' >"$scratch/dex"
 package="$(sed -n "s/^package: name='\([^']*\)'.*/\1/p" "$scratch/badging")"
+
+# Google Play keeps the ID for good. The leanback launcher, the banner and no need of a touchscreen are what it asks of
+# a TV app.
+check_identity() {
+  [[ $package == "$id" ]] || fail "the application ID is $package, not $id"
+  grep -qxF "application-label:'$name'" "$scratch/badging" || fail "the name is not $name"
+  grep -q "^application: .* banner='res/" "$scratch/badging" || fail "no banner"
+  grep -q "^leanback-launchable-activity:" "$scratch/badging" || fail "no TV launcher activity"
+  grep -qF "uses-feature: name='android.software.leanback'" "$scratch/badging" || fail "leanback is not required"
+  grep -qF "uses-feature-not-required: name='android.hardware.touchscreen'" "$scratch/badging" ||
+    fail "a touchscreen is required"
+}
 
 check_debuggable() {
   if grep -q '^application-debuggable' "$scratch/badging"; then
@@ -146,6 +161,7 @@ check_sign_in() {
   fi
 }
 
+check_identity
 check_debuggable
 check_permissions
 check_exported

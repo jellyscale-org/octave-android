@@ -1,3 +1,4 @@
+import java.security.KeyStore
 import java.util.Properties
 import javax.inject.Inject
 
@@ -16,6 +17,7 @@ android {
     }
 
     defaultConfig {
+        // Release overrides this (below), so a build type is the dogfood app unless it is release.
         applicationId = "cloud.jellyscale.octave.dogfood"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
@@ -63,6 +65,16 @@ androidComponents.onVariants { variant ->
 androidComponents.onVariants { variant ->
     if (variant.buildType == "debug") return@onVariants
     variant.sources.kotlin?.addStaticSourceDirectory("src/withoutSampleFeatures/kotlin")
+}
+
+// Google Play takes a version code once only; app-tv/scripts/build-play-bundle.sh decides it.
+val versionCodeGiven = providers.gradleProperty("octaveVersionCode")
+
+// Only release is Octave under its own ID, and only it takes the upload key and the version code given for Google Play.
+androidComponents.onVariants(androidComponents.selector().withBuildType("release")) { variant ->
+    variant.applicationId.set("cloud.jellyscale.octave")
+    android.signingConfigs.findByName("upload")?.let(variant.signingConfig::setConfig)
+    versionCodeGiven.orNull?.let { code -> variant.outputs.forEach { it.versionCode.set(code.toInt()) } }
 }
 
 // The sample, the stand-in sign-in and the sign-in to a development server (README, Signing in) are in debug's own
@@ -130,6 +142,11 @@ dependencies {
 }
 
 // The format lab (README): a developer tool with its own build type, source set and application id, never in release.
+// The dogfood build (README): what the owner's TV runs from main, beside the install from Google Play; release under
+// the dogfood ID and name.
+
+// A signing key is named by an environment variable holding the path of a properties file outside every checkout: one
+// variable for the upload key to Google Play, which signs release only, and one for the lab's key.
 
 interface LabBuildServices {
     @get:Inject val features: BuildFeatures
@@ -139,11 +156,10 @@ interface LabBuildServices {
 val configurationCacheOn = objects.newInstance<LabBuildServices>().features.configurationCache.active.get()
 
 /** Null when no key is named. A key that cannot be used fails, naming why, never a value or a path. */
-fun readLabSigning(): Map<String, String>? {
+fun readSigning(variable: String): Map<String, String>? {
     fun inCheckout(file: File) =
         generateSequence(file.canonicalFile.parentFile) { it.parentFile }.any { it.resolve(".git").exists() }
 
-    val variable = "OCTAVE_SIGNING_PROPERTIES"
     val path = providers.environmentVariable(variable).orNull
     if (path.isNullOrEmpty()) return null
     require(!configurationCacheOn) { "pass --no-configuration-cache, so that the passwords are not stored" }
@@ -164,17 +180,42 @@ fun readLabSigning(): Map<String, String>? {
     return values + ("storeFile" to store.path)
 }
 
-val labSigning = runCatching { readLabSigning() }
+/** The build would fail on a wrong password or alias too, but in a message that names the key file. */
+fun requireKeyOpens(key: Map<String, String>) {
+    val store = runCatching {
+        KeyStore.getInstance(File(key.getValue("storeFile")), key.getValue("storePassword").toCharArray())
+    }.getOrNull()
+    requireNotNull(store) { "storePassword does not open storeFile" }
+    val alias = key.getValue("keyAlias")
+    require(store.isKeyEntry(alias)) { "keyAlias names no key in storeFile" }
+    val opened = runCatching { store.getKey(alias, key.getValue("keyPassword").toCharArray()) }
+    require(opened.isSuccess) { "keyPassword does not open the key" }
+}
+
+val labSigning = runCatching { readSigning("OCTAVE_SIGNING_PROPERTIES") }
+val uploadSigning = runCatching {
+    readSigning("OCTAVE_UPLOAD_SIGNING_PROPERTIES")?.also { key ->
+        requireKeyOpens(key)
+        require(versionCodeGiven.isPresent) {
+            "no version code is given; build the bundle with app-tv/scripts/build-play-bundle.sh"
+        }
+    }
+}
 
 android {
-    val labKey = labSigning.getOrNull()?.let { values ->
-        signingConfigs.create("lab") {
+    fun signingConfigFor(name: String, signing: Result<Map<String, String>?>) = signing.getOrNull()?.let { values ->
+        signingConfigs.create(name) {
             storeFile = File(values.getValue("storeFile"))
             storePassword = values.getValue("storePassword")
             keyAlias = values.getValue("keyAlias")
             keyPassword = values.getValue("keyPassword")
         }
     }
+
+    // Given to the release variant alone, above: set on the release build type, the build types made from it would
+    // take it too.
+    signingConfigFor("upload", uploadSigning)
+    val labKey = signingConfigFor("lab", labSigning)
     buildTypes.create("lab") {
         // Only until finalizeDsl below: the lab is not debuggable, so it installs on a physical TV.
         isDebuggable = true
@@ -182,20 +223,37 @@ android {
         matchingFallbacks += "release"
         signingConfig = labKey
     }
+    buildTypes.create("dogfood") {
+        initWith(buildTypes.getByName("release"))
+        // Only until finalizeDsl below, as the lab.
+        isDebuggable = true
+        matchingFallbacks += "release"
+    }
+    // A Baseline Profile generated for release is dogfood's too.
+    sourceSets.getByName("dogfood").baselineProfiles.srcDir("src/release/generated/baselineProfiles")
 }
 
-// A named key that cannot be used stops the lab's signing tasks only, even when their output is up to date.
-// With no key named the APK is unsigned.
-val labSigningProblem = labSigning.exceptionOrNull()?.message
-tasks.matching { it.name == "packageLab" || it.name == "signLabBundle" }.configureEach {
-    val problem = labSigningProblem
-    outputs.upToDateWhen { problem == null }
-    doFirst { check(problem == null) { "The lab cannot be signed: $problem" } }
+// A named key that cannot be used stops its own signing tasks only, even when their output is up to date. With no key
+// named the output is unsigned.
+fun stopWhenUnusable(signing: Result<*>, what: String, vararg signingTasks: String) {
+    val problem = signing.exceptionOrNull()?.message
+    tasks.matching { it.name in signingTasks }.configureEach {
+        outputs.upToDateWhen { problem == null }
+        doFirst { check(problem == null) { "$what: $problem" } }
+    }
 }
 
-// It writes the passwords to a file under build/, for test and feature modules; the lab has neither.
-tasks.matching { it.name == "signingConfigWriterLab" }.configureEach { enabled = false }
+stopWhenUnusable(labSigning, "The lab cannot be signed", "packageLab", "signLabBundle")
+stopWhenUnusable(
+    uploadSigning, "Release cannot be signed", "packageRelease", "signReleaseBundle", "packageReleaseUniversalApk",
+)
+
+// It writes the passwords to a file under build/, for test and feature modules; neither the lab nor release has one.
+tasks.matching { it.name == "signingConfigWriterLab" || it.name == "signingConfigWriterRelease" }
+    .configureEach { enabled = false }
 
 // The baseline profile plugin derives build types and generate tasks from every build type that is not debuggable
-// when its own finalizeDsl runs. This one runs after it, so the plugin never takes the lab for one to measure.
-androidComponents.finalizeDsl { it.buildTypes.getByName("lab").isDebuggable = false }
+// when its own finalizeDsl runs. This one runs after it, so the plugin never takes these two for ones to measure.
+androidComponents.finalizeDsl { dsl ->
+    listOf("lab", "dogfood").forEach { dsl.buildTypes.getByName(it).isDebuggable = false }
+}

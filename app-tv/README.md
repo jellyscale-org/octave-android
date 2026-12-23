@@ -5,7 +5,7 @@
 - The tools `mise.toml` pins, including Temurin 25 (Robolectric needs Java 21 or later for API 36); see the root README
 - Android SDK platform `android-37.1` and build tools 36.0.0, found through `ANDROID_HOME`
 
-`.github/workflows/android.yml` runs the lint, unit tests, builds and release APK check.
+`.github/workflows/android.yml` runs the lint, unit tests, builds and release checks.
 
 ## Commands
 
@@ -14,25 +14,88 @@ Run from the repository root, each command through `mise exec --` so that it use
 - `mise exec -- ./gradlew check`: lint and unit tests
 - `mise exec -- ./gradlew assembleDebug`: debug APK, in `app-tv/build/outputs/apk/debug/`
 - `mise exec -- ./gradlew assembleRelease`: unsigned release APK, ARM only
+- `mise exec -- ./gradlew :app-tv:assembleDogfood`: unsigned dogfood APK, `app-tv/build/outputs/apk/dogfood/app-tv-dogfood-unsigned.apk`
 
 After a dependency change, refresh the checksums, review the diff, and commit it:
 
 ```sh
-mise exec -- ./gradlew --write-verification-metadata sha256 clean check assembleDebug assembleRelease assembleLab assembleDebugAndroidTest assembleNonMinifiedRelease assembleBenchmarkRelease
+mise exec -- ./gradlew --write-verification-metadata sha256 clean check assembleDebug assembleRelease :app-tv:bundleRelease :app-tv:packageReleaseUniversalApk assembleDogfood assembleLab assembleDebugAndroidTest assembleNonMinifiedRelease assembleBenchmarkRelease
 ```
 
 The checksums cover Linux's `aapt2` only: a macOS or Windows build needs its own added.
+
+## IDs
+
+| Build | Application ID | Name on the TV |
+| --- | --- | --- |
+| `release`, uploaded to Google Play | `cloud.jellyscale.octave` | Octave |
+| `dogfood` | `cloud.jellyscale.octave.dogfood` | Octave Dev, with a DEV banner |
+| `debug`, `nonMinifiedRelease`, `benchmarkRelease` | `cloud.jellyscale.octave.dogfood` | Octave |
+| `lab` | `cloud.jellyscale.octave.dogfood.lab` | Octave lab |
+
+`dogfood` is release under the dogfood ID and name, for a TV that runs `main`: it installs beside the app from Google Play, which has another ID and signer. It has its own sign-in and settings.
 
 ## Release checks and installing
 
 Run from the repository root:
 
 - `app-tv/scripts/check-release-apk.sh`: checks the release APK just built; CI runs it
+- `app-tv/scripts/check-release-bundle.sh`: after `mise exec -- ./gradlew :app-tv:bundleRelease :app-tv:packageReleaseUniversalApk`, checks the bundle through the APK bundletool makes from it; CI runs it
+- `app-tv/scripts/test-build-play-bundle.sh` and `app-tv/scripts/test-upload-signing.sh`: test what the upload's command and signing refuse; CI runs them
 - `app-tv/scripts/install.sh <serial> <apk>`: the only way to install; a physical device must be a TV and the APK signed, not with a debug key, and not debuggable
 
 Never run Gradle's `installDebug`, `installLab` or `connected*AndroidTest` while any device that is not an emulator is attached: they install on every attached device, past the guard. Every connected Gradle command must start with `ANDROID_SERIAL=emulator-NNNN`, using your own emulator's serial, so it cannot target another device. Never run a connected task without it.
 
 The release APK is unsigned. Keep the signing key outside every checkout and sign a copy with the SDK's `apksigner`.
+
+## Uploading to Google Play
+
+The upload key is the publisher's alone: it is never committed, printed or given to CI. Google Play signs what testers install with its own app signing key (Play App Signing), so a lost upload key can be reset in Play Console.
+
+### Make the upload key, once
+
+In a folder outside every checkout:
+
+```sh
+keytool -genkeypair -keystore upload.jks -alias upload -keyalg RSA -keysize 4096 -validity 10000 -dname 'CN=Octave upload'
+```
+
+`keytool` asks for a password. Next to the key, write `upload.properties`, readable by you alone, with that password twice:
+
+```properties
+storeFile=upload.jks
+storePassword=...
+keyAlias=upload
+keyPassword=...
+```
+
+Back up both files somewhere private.
+
+### Build the bundle
+
+From a clean checkout of the latest `main` (not a shallow clone), with `ANDROID_HOME` set:
+
+```sh
+OCTAVE_UPLOAD_SIGNING_PROPERTIES=/absolute/path/upload.properties mise exec -- app-tv/scripts/build-play-bundle.sh
+```
+
+It prints where the bundle is, `app-tv/build/outputs/play/octave-tv-<version code>.aab`, and the signing certificate's SHA-256. It leaves no bundle when the key or the version code is missing or wrong, or when a release check fails.
+
+The version code is ten times the number of commits on `main` up to the one built, plus 1 for Android TV; a phone app sharing this ID takes another last digit. Google Play takes a code once only and at most 2100000000.
+
+### Upload the first time
+
+1. In Play Console, create the app with the package name `cloud.jellyscale.octave`. It can never be changed.
+2. Under Test and release, Advanced settings, Form factors, add Android TV, which asks for a TV screenshot. A dedicated Android TV release track keeps a later phone app's releases apart; choosing it cannot be undone.
+3. Create an internal testing release on that track and upload the bundle. Keep Play App Signing's default, a key Google generates.
+4. Under Testers, add up to 100 testers by email address and a feedback address, then copy the opt-in link. The link can take a few hours to work the first time.
+5. Each tester opens the link with the Google account their TV uses, accepts, and installs Octave from Google Play on the TV.
+
+Play Console shows the upload key certificate's SHA-256 on its app signing page; it matches what the build printed.
+
+### Upload again
+
+Once `main` has at least one more commit, pull it, run the same command and upload the new bundle to a new release on the same track. Testers get it as an update.
 
 ## The debug build
 
