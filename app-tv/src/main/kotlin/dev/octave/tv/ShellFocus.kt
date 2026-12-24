@@ -83,6 +83,7 @@ internal class ShellFocus(private val rail: RailState, private val menu: MenuScr
     // A list with nothing in it has nothing to take focus, so it goes to the menu: to the current row, unless the viewer
     // is on another, and never from Settings or Who's watching?. Back to Home has left it there already.
     fun restOnRail() {
+        rightWaiting = false
         railHolds = false
         if (away() || rail.hasFocus) return
         rail.focus(menu.tab)
