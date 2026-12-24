@@ -1,5 +1,7 @@
 package dev.octave.tv
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.view.KeyEvent
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.getOrNull
@@ -37,11 +39,12 @@ internal fun AndroidComposeTestRule<*, MainActivity>.settledShades(): Shades {
         (shades().words ?: SAFE_STRENGTH) < SAFE_STRENGTH
     }
     mainClock.advanceTimeBy(1_000)
-    waitForIdle()
+    draw()
     return shades()
 }
 
-// The shades in each frame after a press, with the clock stopped.
+// The shades in each frame after a press, with the clock stopped. Each frame is drawn, as on a TV: stepping the clock
+// alone draws nothing here, and the shade eases on from what was drawn.
 internal fun AndroidComposeTestRule<*, MainActivity>.shadesAfter(key: Int, frames: Int = SHADE_FRAMES): List<Shades> {
     waitForIdle()
     mainClock.autoAdvance = false
@@ -51,6 +54,13 @@ internal fun AndroidComposeTestRule<*, MainActivity>.shadesAfter(key: Int, frame
     }
     return List(frames) {
         mainClock.advanceTimeByFrame()
+        draw()
         shades()
     }
+}
+
+// Draws the window as it stands, to a canvas nobody looks at.
+private fun AndroidComposeTestRule<*, MainActivity>.draw() {
+    waitForIdle()
+    runOnUiThread { activity.window.decorView.draw(Canvas(Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888))) }
 }

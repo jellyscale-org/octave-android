@@ -96,13 +96,14 @@ internal fun EpisodeTiles(state: ShowPageState, modifier: Modifier) {
     val reach = if (stills) liftedRingReach(STILL_WIDTH, PICTURE_LIFT) else liftedRingReach(TILE_WIDTH, BUTTON_LIFT)
     val room = (Tokens.sysSpaceInsetX + reach).tvDp
     val ringRoom = rememberRingInView(room)
+    val stillRing = liftedRingReach(STILL_HEIGHT, PICTURE_LIFT).tvDp
     key(season) {
         CompositionLocalProvider(LocalBringIntoViewSpec provides ringRoom) {
             Row(
                 modifier
                     .fillMaxWidth()
                     // A still card's ring lands anywhere along the row, in any season, so the shade is held to all of it.
-                    .then(if (state.hasStills) Modifier.stageMark(OctaveColors.focusRing, EDGE_RATIO) else Modifier)
+                    .then(if (state.hasStills) Modifier.stageMark(OctaveColors.focusRing, EDGE_RATIO, stillRing) else Modifier)
                     .horizontalScroll(state.row(season))
                     // The first episode stands as far in as its lifted ring needs to stay inside the safe area, and
                     // the last scrolls in as far as the first stands.

@@ -25,7 +25,7 @@ private const val FOOT_STRENGTH = 0.94f
 private const val FOOT_MIDDLE_STRENGTH = 0.86f
 private const val FOOT_MIDDLE_AT = 0.6f
 private const val FADE_ABOVE = 240
-private const val FADE_ACROSS = 480
+internal const val FADE_ACROSS = 480
 
 // The marks over the title: those wholly above the first words that need 4.5:1, the line under it.
 internal fun ofTitle(marks: List<Mark>): List<Mark> {
