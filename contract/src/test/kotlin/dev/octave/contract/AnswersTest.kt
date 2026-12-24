@@ -307,6 +307,28 @@ class AnswersTest {
         }
     }
 
+    @Test
+    fun aPlayRequestSendsItsDataCapOnlyWhereOneIsSet() {
+        val statement = DeviceStatement(delivery = listOf("file"))
+        val capped = PlayRequest(device = statement, titleId = "film", maxBitrate = 4_128_000)
+
+        val sent = Json.encodeToString(PlayRequest.serializer(), capped)
+        val uncapped = Json.encodeToString(PlayRequest.serializer(), capped.copy(maxBitrate = null))
+
+        assertEquals("4128000", Json.parseToJsonElement(sent).jsonObject.getValue("maxBitrate").jsonPrimitive.content)
+        assertNull(Json.parseToJsonElement(uncapped).jsonObject["maxBitrate"])
+    }
+
+    @Test
+    fun anIdentitySaysTheSmallestDataCapItsServerHolds() {
+        val identity = decodeIdentity(
+            """{"service":"jellyscale","release":"1.0.0","versions":[{"version":"v1","operations":[],""" +
+                """"minimums":{"startPlayback":{"maxBitrate":1006800}}}]}""",
+        )
+
+        assertEquals(1_006_800L, identity.versions.single().minimums?.get("startPlayback")?.get("maxBitrate"))
+    }
+
     private fun vectors(group: String): List<Pair<String, JsonObject>> =
         cases.getValue(group).jsonArray.map { it.jsonObject.getValue("name").jsonPrimitive.content to it.jsonObject }
 
