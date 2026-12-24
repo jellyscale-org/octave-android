@@ -7,10 +7,13 @@ import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ApplicationProvider
 import dev.octave.catalog.Catalog
 import dev.octave.catalog.ServerAnswer
@@ -194,6 +197,26 @@ class WhosWatchingTest {
 
         compose.waitForFocusedName("Maya, Family · signed in on December 3")
         compose.onNode(hasContentDescription("Leo, Family · signed in on December 9")).assertIsDisplayed()
+    }
+
+    // A name too long for its line gives way, never the day that tells the two accounts apart.
+    @Test
+    fun theDayShowsWholeAfterALongName() {
+        val name = List(6) { "Featherstonehaugh-Konstantinopoulou" }.joinToString(" ")
+        listOf(app.first, app.second).forEach { app.profileCalls.named(it, name) }
+        listOf(1f, 2f).forEach { textSize ->
+            RuntimeEnvironment.setFontScale(textSize)
+            open()
+            compose.waitForFocusedName("Maya, $name · signed in on December 3")
+            listOf("December 3", "December 9").forEach { day -> assertShowsWhole(" · signed in on $day") }
+        }
+    }
+
+    private fun assertShowsWhole(words: String) {
+        val drawn = mutableListOf<TextLayoutResult>()
+        val node = compose.onNode(hasText(words), useUnmergedTree = true).assertIsDisplayed()
+        node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(drawn) }
+        assertFalse(words, drawn.single().hasVisualOverflow || drawn.single().isLineEllipsized(0))
     }
 
     @Test

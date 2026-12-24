@@ -7,6 +7,7 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,8 +36,10 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import dev.octave.session.SignedInServer
 import dev.octave.tv.LocalKeyGate
 import dev.octave.tv.R
@@ -150,14 +153,15 @@ private fun TakeFocus(
     }
 }
 
-// Presses wait while a profile opens. One that didn't leaves focus on its disc, and the presses go on.
+// Presses do nothing while a profile opens. One that didn't leaves focus on its disc, and presses work again, unless
+// another is opening by then: a choice made with no remote can come at any time.
 @Composable
 private fun rememberChoose(profiles: TvProfiles, onOpened: () -> Unit): (AccountProfile) -> Unit {
     val scope = rememberCoroutineScope()
     val gate = LocalKeyGate.current
     val openGate = rememberOpenGate()
     return { chosen ->
-        gate.close()
+        gate.closeAndDrop()
         scope.launch {
             if (profiles.open(chosen)) {
                 onOpened()
@@ -166,7 +170,7 @@ private fun rememberChoose(profiles: TvProfiles, onOpened: () -> Unit): (Account
             // The rows may have changed with the answer: focus is put right by the frame after.
             withFrameNanos {}
             withFrameNanos {}
-            openGate()
+            if (profiles.opening == null) openGate()
         }
     }
 }
@@ -184,8 +188,8 @@ private fun AccountRows(
     accounts.forEachIndexed { at, account ->
         BroughtIntoViewWhole {
             if (at == 0) Heading(profiles.signedOutOf, several)
-            labels[account]?.let { AccountLabel(it) }
-            AccountRow(profiles, account, labels[account], state, onChoose)
+            labels[account]?.let { LabelLine(it) }
+            AccountRow(profiles, account, labels[account]?.whole, state, onChoose)
             if (account != accounts.last()) Spacer(Modifier.height(ROWS_APART.tvDp))
         }
     }
@@ -224,15 +228,20 @@ private fun Heading(signedOutOf: List<String>, several: Boolean) {
     }
 }
 
+// On one line, read as one. A long name gives way, never the day or time that tells two accounts apart.
 @Composable
-private fun AccountLabel(label: String) {
-    OctaveText(
-        label,
-        OctaveType.meta.copy(fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center),
-        Modifier.padding(horizontal = Tokens.sysSpaceInsetX.tvDp).padding(bottom = LABEL_GAP.tvDp),
-        color = OctaveColors.textSecondary,
-        maxLines = 1,
-    )
+private fun LabelLine(label: AccountLabel) {
+    val style = OctaveType.meta.copy(fontWeight = FontWeight.SemiBold)
+    Row(
+        Modifier
+            .padding(horizontal = Tokens.sysSpaceInsetX.tvDp)
+            .padding(bottom = LABEL_GAP.tvDp)
+            .clearAndSetSemantics { text = AnnotatedString(label.whole) },
+    ) {
+        val nameFirst = Modifier.weight(1f, fill = false)
+        OctaveText(label.name, style, nameFirst, color = OctaveColors.textSecondary, maxLines = 1)
+        OctaveText(label.signedIn, style, color = OctaveColors.textSecondary, maxLines = 1)
+    }
 }
 
 @Composable

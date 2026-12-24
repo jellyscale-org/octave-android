@@ -23,14 +23,32 @@ internal class KeyGate {
     private val held = ArrayDeque<Held>()
     private var closed = false
     private var replaying = false
+    private var dropping = false
+
+    // The keys whose last press was dropped before its release came: the rest of it is dropped too.
+    private val droppedDown = mutableSetOf<Int>()
 
     // From now until `open`, presses wait.
     fun close() {
         closed = true
     }
 
-    // Answers whether the press waits: while the gate is closed, or behind presses still waiting.
+    // From now until `open`, presses do nothing, nor do those waiting: they aren't meant for the screen to come.
+    fun closeAndDrop() {
+        closed = true
+        dropping = true
+        held.filterIsInstance<Held.Key>().forEach { drop(it.event) }
+        held.clear()
+    }
+
+    // Answers whether the press goes no further now: while the gate is closed, or behind presses still waiting.
     fun holds(event: KeyEvent): Boolean {
+        if (replaying) return false
+        if (dropping || isRestOfDropped(event)) {
+            drop(event)
+            return true
+        }
+        droppedDown -= event.keyCode
         if (!waits()) return false
         held.addLast(Held.Key(KeyEvent(event)))
         return true
@@ -39,6 +57,7 @@ internal class KeyGate {
     // Back reaches the app through its own path, so it waits in the same line as the keys.
     fun holdsBack(handle: () -> Unit): Boolean {
         if (!waits()) return false
+        if (dropping) return true
         held.addLast(Held.Back(handle))
         return true
     }
@@ -48,10 +67,21 @@ internal class KeyGate {
         return closed || held.isNotEmpty()
     }
 
+    private fun drop(event: KeyEvent) {
+        if (event.action == KeyEvent.ACTION_UP) droppedDown -= event.keyCode else droppedDown += event.keyCode
+    }
+
+    // A repeat or the release of a press whose start was dropped, rather than a new press.
+    private fun isRestOfDropped(event: KeyEvent): Boolean {
+        val startsAPress = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
+        return !startsAPress && event.keyCode in droppedDown
+    }
+
     // Hands the waiting presses on, in order. One that replaces the screen again closes the gate, and the rest wait
     // for that screen.
     fun open(dispatch: (KeyEvent) -> Unit) {
         closed = false
+        dropping = false
         while (!closed) {
             val next = held.removeFirstOrNull() ?: return
             replaying = true

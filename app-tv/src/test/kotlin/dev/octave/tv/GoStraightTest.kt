@@ -213,6 +213,44 @@ class GoStraightTest {
         assertFalse(compose.hasWords("That profile was removed."))
     }
 
+    // The same where the viewer finds it out, by choosing the profile on Who's watching?.
+    @Test
+    fun aProfileFoundRemovedAsItIsChosenIsNoLongerOpened() {
+        served.list = { Answered.NoAnswer }
+        openStraightToSam()
+        compose.waitForFocus(TRY_AGAIN)
+        served.list = { null }
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitForFocus("Sam, ")
+        served.remove(app.first, SAM)
+
+        compose.press(KEYCODE_DPAD_CENTER)
+
+        compose.waitForText("Sam’s profile was removed.")
+        assertOctaveAsksFromThenOn()
+    }
+
+    // And where the profile goes while its Home is open.
+    @Test
+    fun aProfileRemovedWhileInUseIsNoLongerOpened() {
+        openStraightToSam()
+        compose.waitForLead(FIRST_LEAD)
+        served.remove(app.first, SAM)
+
+        compose.leaveAndReturn()
+
+        compose.waitForText("Sam’s profile was removed.")
+        assertOctaveAsksFromThenOn()
+    }
+
+    private fun assertOctaveAsksFromThenOn() {
+        compose.waitUntil(TIMEOUT) { kept().straightTo == null && kept().straightToProfile == null }
+        compose.openAfterItsProcessEnded(scenario)
+        compose.waitForWhosWatching()
+        assertFalse(compose.hasWords("That profile was removed."))
+    }
+
     @Test
     fun aSignInEndedElsewhereLeavesTheOtherAccount() {
         served.list = { asked -> SESSION_ENDED.takeIf { asked === app.first } }

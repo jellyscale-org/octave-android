@@ -69,6 +69,27 @@ class TvProfilesTest {
         assertNull(profiles.opening)
     }
 
+    // Nor does the second choice clear what the viewer hasn't seen yet.
+    @Test
+    fun aSecondChoiceIsRefusedWhileTheFirstOpens() = runBlocking {
+        val answer = CompletableDeferred<Unit>()
+        profiles.refreshAll()
+        server.selection = { _, id -> if (id == MAYA) answer.await(); null }
+        val opening = async { profiles.open(choice(first, MAYA)) }
+        while (server.asked.none { it.startsWith("select") }) yield()
+        server.list = { account -> SESSION_ENDED.takeIf { account === second } }
+        profiles.refresh(second)
+
+        assertFalse(profiles.open(choice(first, SAM)))
+
+        assertEquals(listOf("http://127.0.0.1:2"), profiles.signedOutOf)
+        assertEquals(MAYA, profiles.opening?.profile?.id)
+        answer.complete(Unit)
+        assertTrue(opening.await())
+        assertEquals(MAYA, profiles.inUse?.profile?.id)
+        assertEquals(listOf("select $MAYA"), server.asked.filter { it.startsWith("select") })
+    }
+
     // The server keeps a report only while this TV acts as the profile it was made under.
     @Test
     fun aSwitchWaitsForTheLastReportOfWhatWasPlaying() = runBlocking {
@@ -201,6 +222,18 @@ class TvProfilesTest {
         assertEquals(listOf(LEO), shown(second).map { it.id })
         assertTrue(profiles.open(choice(second, LEO)))
         assertEquals(emptyList<String>(), profiles.signedOutOf)
+    }
+
+    // Two accounts on one server: signing out of one leaves what is said of the other.
+    @Test
+    fun signingOutOfOneAccountKeepsTheNoticeOfAnotherOnItsServer() = runBlocking {
+        val third = signIns.hold(FIRST, day = 3)
+        server.list = { account -> SESSION_ENDED.takeIf { account === first } }
+        profiles.refreshAll()
+
+        profiles.signedOut(third, notice = false)
+
+        assertEquals(listOf("http://127.0.0.1:1"), profiles.signedOutOf)
     }
 
     @Test
