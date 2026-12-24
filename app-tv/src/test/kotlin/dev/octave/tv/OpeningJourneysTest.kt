@@ -375,30 +375,3 @@ class OpeningJourneysTest {
         assertTrue(opening.last().menuClosed)
     }
 }
-
-// Choosing an account opens Home the same way.
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = TV_1080P, application = AnswersWhenToldSignedInApp::class)
-class OpeningFromAnAccountTest {
-    @get:Rule
-    val compose = createAndroidComposeRule<MainActivity>()
-
-    private val app get() = ApplicationProvider.getApplicationContext<AnswersWhenToldSignedInApp>()
-
-    @Test
-    fun homeOpensOnPlaysPlaceAndPlayArrivesThere() {
-        compose.openWithRemote(compose.activityRule.scenario)
-        compose.waitForFocus("media.example.com")
-        compose.mainClock.autoAdvance = false
-        compose.pressUndrawn(KEYCODE_DPAD_CENTER)
-        // From the first frame with the menu, which the account screen has none of.
-        val loading = compose.watch(WHILE).dropWhile { it.menuWidth == null }
-        app.answer()
-        val all = loading + compose.watch(WHILE)
-
-        all.assertMenuStaysClosed()
-        all.assertFocusNeverMoves()
-        assertTrue("${all.last()}", all.last().focus!!.startsWith(PLAY))
-    }
-}

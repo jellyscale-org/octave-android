@@ -4,6 +4,8 @@ import android.app.Application
 import dev.octave.catalog.Catalog
 import dev.octave.catalog.ServerAnswer
 import dev.octave.catalog.ServerCall
+import dev.octave.tv.accounts.MAYA
+import dev.octave.tv.accounts.SAM
 import dev.octave.tv.accounts.ScriptedProfiles
 import dev.octave.tv.library.CatalogLibrary
 import dev.octave.tv.library.ContractExamples
@@ -407,11 +409,15 @@ internal open class AnswersWhenToldApp : Application(), LibraryOwner {
     }
 }
 
-// As AnswersWhenToldApp, holding a sign-in, so Octave opens on Choose an account.
+// As AnswersWhenToldApp, holding a sign-in with two profiles, so Octave opens on Who's watching?.
 internal class AnswersWhenToldSignedInApp : AnswersWhenToldApp(), SignInOwner {
     override val signIn = ScriptedSignIn(keepsSignIn = true)
+    override val signIns = SignIns()
+    override val account = Account(signIns)
 
-    override val signIns = SignIns().apply { add(HELD_ACCOUNT, "held-credential", Dns.SYSTEM, HELD_SIGNED_IN_ON) }
+    override val profileCalls = ScriptedProfiles().apply {
+        has(signIns.add(HELD_ACCOUNT, "held-credential", Dns.SYSTEM, HELD_SIGNED_IN_ON), MAYA to "Maya", SAM to "Sam")
+    }
 }
 
 // A server that refuses everything for now.
