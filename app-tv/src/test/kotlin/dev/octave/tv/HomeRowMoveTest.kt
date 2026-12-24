@@ -100,9 +100,11 @@ class HomeRowMoveTest(private val textScale: Float) : HomeQuickPresses(textScale
         val steps = seen.zipWithNext { before, after -> after.page - before.page }
         if (steps.any { it != 0f }) {
             val lastMove = steps.indexOfLast { it != 0f } + 1
-            val landing = landingFrame(abs(seen.last().page - seen.first().page))
+            val distance = abs(seen.last().page - seen.first().page)
+            val landing = landingFrame(distance)
             val moved = "$name: the page last moved $lastMove frames after the key, not about $landing"
             assertTrue(moved, abs(lastMove - landing) <= 1)
+            assertEasedOutMidway(name, abs(seen[MIDWAY].page - seen.first().page), distance)
             val directions = steps.filter { it != 0f }.map { sign(it) }.distinct()
             assertEquals("$name: the page turned back on its way: $steps", 1, directions.size)
         }
@@ -112,12 +114,21 @@ class HomeRowMoveTest(private val textScale: Float) : HomeQuickPresses(textScale
 
     // The frame after the key in which a glide this long comes to rest on its last whole pixel: easing out over 200 ms,
     // a short one is within half a pixel of its place sooner than a long one.
-    private fun landingFrame(distance: Float): Int {
+    private fun landingFrame(distance: Float): Int =
+        (1..GLIDE_FRAMES).first { frame -> distance * (1f - eased(frame)) < 0.5f }
+
+    // Halfway through its time the page has come as far as easing out takes it, most of the way, give or take a frame
+    // and half a pixel.
+    private fun assertEasedOutMidway(name: String, come: Float, distance: Float) {
+        val least = distance * eased(MIDWAY - 1) - 0.5f
+        val most = distance * eased(MIDWAY + 1) + 0.5f
+        assertTrue("$name: $MIDWAY frames after the key the page had come $come of $distance px", come in least..most)
+    }
+
+    // How much of its way a glide has come that many frames after the key.
+    private fun eased(frame: Int): Float {
         val (startX, startY, endX, endY) = OctaveTokensTvDark.sysMotionEasingEnter.toList()
-        val easing = CubicBezierEasing(startX, startY, endX, endY)
-        return (1..GLIDE_FRAMES).first { frame ->
-            distance * (1f - easing.transform(frame / GLIDE_FRAMES.toFloat())) < 0.5f
-        }
+        return CubicBezierEasing(startX, startY, endX, endY).transform(frame / GLIDE_FRAMES.toFloat())
     }
 
     // Some ring in every frame, on the control left and then, once and for good, on the one reached; whole at the
@@ -197,6 +208,7 @@ class HomeRowMoveTest(private val textScale: Float) : HomeQuickPresses(textScale
 
         // 200 ms at 60 frames a second.
         private const val GLIDE_FRAMES = 12
+        private const val MIDWAY = GLIDE_FRAMES / 2
 
         // As the focus gate reads a ring on a 1080p TV.
         private const val RING_LEAST = 48
