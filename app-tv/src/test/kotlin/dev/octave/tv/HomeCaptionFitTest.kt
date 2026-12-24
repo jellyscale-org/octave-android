@@ -3,6 +3,7 @@ package dev.octave.tv
 import android.app.Application
 import android.content.res.AssetManager
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
+import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -57,13 +58,13 @@ class HomeCaptionFitTest {
     fun withSlightlyBiggerTextTheCaptionsStillFit() = compose.assertRowUnderTheLead(captioned = true)
 
     @Test
-    fun downOntoARowInFullViewMovesNothing() = assertDownMovesNothing()
+    fun downOntoARowInFullViewAndBackUpMovesNothing() = assertDownAndUpMoveNothing()
 
     @Test
     @Config(fontScale = 1.15f)
-    fun downOntoARowInFullViewMovesNothingWithSlightlyBiggerText() = assertDownMovesNothing()
+    fun downOntoARowInFullViewAndBackUpMovesNothingWithSlightlyBiggerText() = assertDownAndUpMoveNothing()
 
-    private fun assertDownMovesNothing() {
+    private fun assertDownAndUpMoveNothing() {
         compose.assertRowUnderTheLead(captioned = true)
         val before = compose.headingTop()
 
@@ -71,7 +72,13 @@ class HomeCaptionFitTest {
         compose.mainClock.advanceTimeBy(1_000)
 
         compose.assertFocused("East of the Orchard")
-        assertEquals("the page moved", before, compose.headingTop())
+        assertEquals("the page moved on Down", before, compose.headingTop())
+
+        compose.press(KEYCODE_DPAD_UP)
+        compose.mainClock.advanceTimeBy(1_000)
+
+        compose.assertFocused("Play")
+        assertEquals("the page moved on Up", before, compose.headingTop())
     }
 
     @Test
