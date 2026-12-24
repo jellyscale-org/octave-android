@@ -1,6 +1,8 @@
 package dev.octave.player
 
+import android.content.Context
 import android.net.Uri
+import android.util.Pair
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.Format
@@ -12,6 +14,9 @@ import androidx.media3.datasource.ByteArrayDataSource
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.exoplayer.trackselection.ExoTrackSelection
+import androidx.media3.exoplayer.trackselection.MappingTrackSelector.MappedTrackInfo
 import androidx.media3.extractor.ExtractorsFactory
 import androidx.media3.extractor.text.CuesWithTiming
 import androidx.media3.extractor.text.SubtitleExtractor
@@ -57,6 +62,34 @@ fun readableWebVtt(text: String): Boolean {
 // (MergingMediaPeriod.onPrepared in Media3 1.11.1).
 internal const val MERGED_TEXT_ID = "1:$TEXT_ID"
 internal const val MERGED_FILM_PREFIX = "0:"
+
+// Selects the text handed in, when the viewer chose it, at Media3's first selection, before the app has heard of any
+// track. Chosen any later, Media3 has begun to cancel the text's load and must start it again, and 1.11.1 can fail there
+// and stop the film.
+// shortcut: text turned off and on again while it is still being read can still fail; fixed by Media3 1.12.0
+// (https://github.com/androidx/media/commit/253391e8fe), so upgrade once it is released.
+@OptIn(UnstableApi::class)
+internal class HandedInTextSelector(context: Context) : DefaultTrackSelector(context) {
+    @Volatile
+    var textChosen = false
+
+    override fun selectTextTrack(
+        mappedTrackInfo: MappedTrackInfo,
+        rendererFormatSupports: Array<out Array<IntArray>>,
+        params: Parameters,
+        selectedAudioLanguage: String?,
+    ): Pair<ExoTrackSelection.Definition, Int>? = mappedTrackInfo.takeIf { textChosen }?.handedInText()
+        ?: super.selectTextTrack(mappedTrackInfo, rendererFormatSupports, params, selectedAudioLanguage)
+
+    private fun MappedTrackInfo.handedInText(): Pair<ExoTrackSelection.Definition, Int>? {
+        for (renderer in 0 until rendererCount) {
+            val groups = getTrackGroups(renderer)
+            val text = (0 until groups.length).map(groups::get).firstOrNull { it.getFormat(0).id == MERGED_TEXT_ID }
+            if (text != null) return Pair.create(ExoTrackSelection.Definition(text, 0), renderer)
+        }
+        return null
+    }
+}
 
 // The film with the text beside it, the way Media3's DefaultMediaSourceFactory side-loads a subtitle: a source that
 // reads the text whole and parses it while extracting, merged with the film's.

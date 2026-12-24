@@ -59,6 +59,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
     private var failure: PlayerFailure? = null
     private var firstFrameShown = false
     private val subtitles = Subtitles(context)
+    private val trackSelector = HandedInTextSelector(context)
     private var audioId: String? = null
     private var subtitleChoice: SubtitleChoice = SubtitleChoice.Automatic
 
@@ -149,6 +150,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         player = ExoPlayer.Builder(context, renderers)
             .setLooper(Looper.getMainLooper())
             .setLoadControl(loadControl)
+            .setTrackSelector(trackSelector)
             .setAudioAttributes(movieSound, true)
             .setHandleAudioBecomingNoisy(true)
             // No playback reports to the platform's metrics service.
@@ -389,6 +391,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
 
     private fun applyChoices() {
         val soundOff = reopeningSound || screenSwitch.holdsSound
+        trackSelector.textChosen = subtitleChoice == SubtitleChoice.Text
         player.trackSelectionParameters = player.trackSelectionParameters.choosing(player.currentTracks, audioId, subtitleChoice, soundOff)
     }
 
