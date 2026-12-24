@@ -73,6 +73,8 @@ internal class ShowOracle(private val show: ShowModel) : PageOracle {
     // episode Resume plays.
     private val last = show.resume?.let { mutableMapOf(it.season to it.episode) } ?: mutableMapOf()
 
+    override val castShown get() = spot == ShowSpot.Cast
+
     // Select on Play or a tile plays, which only a scripted walk might do; the gate's walks don't.
     override val maySelect: Boolean
         get() = more.open || !(spot == ShowSpot.Play || spot is ShowSpot.Tile)

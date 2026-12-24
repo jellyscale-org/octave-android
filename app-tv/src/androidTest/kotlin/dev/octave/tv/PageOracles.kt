@@ -22,6 +22,9 @@ internal sealed interface PageOracle {
     // Whether Select has opened the player here, whose band hides by itself while playing.
     val playing: Boolean get() = false
 
+    // Whether the page has given the screen to its cast and details.
+    val castShown: Boolean get() = false
+
     // Every key does something or nothing harmless on a page.
     val movingKeys: List<Int>
         get() = listOfNotNull(

@@ -25,10 +25,11 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.random.Random
 
-private const val PRESSES = 500
+private const val PRESSES = 537
 
-// The scripted tour is longer than PRESSES, so it stops early to leave every seed its own random presses.
-private const val TOUR_TAPS = 400
+// The scripted tour is longer than PRESSES, so it stops early, once Films' grid is walked, to leave every seed its own
+// random presses.
+private const val TOUR_TAPS = 437
 
 // Longer than any address the sign-in walk types.
 private const val FIELD_LENGTH = 40
@@ -91,7 +92,7 @@ private val CLOCK_TIME = Regex("""^\d{1,2}:\d{2}( ?[APap]\.?[Mm]\.?)?$""")
 
 private val DIRECTIONS = listOf(KEYCODE_DPAD_UP, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_RIGHT)
 
-// The binding gate: no wrong, lost or invisible focus in three runs of 500 checked single taps, the sign-in's first.
+// The binding gate: no wrong, lost or invisible focus in three runs of PRESSES checked single taps, the sign-in's first.
 @RunWith(AndroidJUnit4::class)
 @SdkSuppress(minSdkVersion = 34)
 class FocusTest {
@@ -115,7 +116,7 @@ class FocusTest {
         val random = Random(seed)
         val tour = ArrayDeque(tour())
         val history = ArrayDeque<String>()
-        // The sign-in's taps are on top of the 500.
+        // The sign-in's taps are on top of PRESSES.
         val signInTaps = walkSignIn(seed)
         var taps = 0
         // Every counted press, so the three seeds can be compared once they have all finished.
@@ -125,7 +126,7 @@ class FocusTest {
         check(oracle, SCREEN_QUIET_MILLIS) { "seed $seed, at start" }
 
         while (taps < PRESSES) {
-            // Held keys and bursts are extra: only individually checked single taps count towards 500.
+            // Held keys and bursts are extra: only individually checked single taps count towards PRESSES.
             val scripted = taps < TOUR_TAPS && tour.isNotEmpty()
             val step = if (scripted) tour.removeFirst() else randomStep(random, oracle)
             history.addLast(describe(step))
@@ -394,24 +395,24 @@ class FocusTest {
         failShowing(lastShot ?: screenshot(), "$NO_FOCUS right after ${keyCodeToString(key)}: $why\n${context()}")
     }
 
-    // Answers everything the step had focus on, from where it began. A held Select is one press past the long-press
-    // time, not a run of Selects.
-    private fun tell(oracle: HomeOracle, step: Step): List<Expected> {
-        val start = oracle.expected
+    // Answers whether any of the step's keys showed a title's cast or left it. A held Select is one press past the
+    // long-press time, not a run of Selects.
+    private fun tell(oracle: HomeOracle, step: Step): Boolean {
         if (step is Step.Hold && step.key == KEYCODE_DPAD_CENTER) {
             oracle.holdSelect()
-            return listOf(start, oracle.expected)
+            return false
         }
-        return listOf(start) + step.keys.map { key ->
+        val shown = listOf(oracle.castShown) + step.keys.map { key ->
             oracle.press(key)
-            oracle.expected
+            oracle.castShown
         }
+        return shown.zipWithNext().any { (before, after) -> before != after }
     }
 
     // Up and Down change the whole screen too where they show a title's cast or leave it. The page is only drawn on its
     // way there, so the tree's focus is still before the screen is.
-    private fun quietAfter(step: Step, passed: List<Expected> = emptyList()): Long {
-        if (passed.any { it is Expected.ReadOnlyPanel }) return SCREEN_QUIET_MILLIS
+    private fun quietAfter(step: Step, showsOrLeavesCast: Boolean = false): Long {
+        if (showsOrLeavesCast) return SCREEN_QUIET_MILLIS
         val changesScreen = step.keys.any { it == KEYCODE_DPAD_CENTER || it == KEYCODE_BACK || it == KEYCODE_MENU }
         if (changesScreen) return SCREEN_QUIET_MILLIS
         return MOVE_QUIET_MILLIS
@@ -676,7 +677,7 @@ class FocusTest {
     }
 }
 
-// The gate's three runs share one process: the last to finish proves every seed pressed all 500 of its taps, each
+// The gate's three runs share one process: the last to finish proves every seed pressed all PRESSES of its taps, each
 // on its own steps. A filtered single-run check leaves this waiting for runs that never come.
 private object GateRuns {
     private const val RUNS = 3
