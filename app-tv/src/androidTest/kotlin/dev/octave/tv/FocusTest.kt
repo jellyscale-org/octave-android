@@ -1,8 +1,10 @@
 package dev.octave.tv
 
+import android.app.Instrumentation
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Rect
+import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent.KEYCODE_BACK
@@ -90,8 +92,6 @@ private const val SHEET_ROW_HEIGHT = 36
 private const val SHEET_ROW_PITCH = 40
 private val CLOCK_TIME = Regex("""^\d{1,2}:\d{2}( ?[APap]\.?[Mm]\.?)?$""")
 
-private val DIRECTIONS = listOf(KEYCODE_DPAD_UP, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_RIGHT)
-
 // The binding gate: no wrong, lost or invisible focus in three runs of PRESSES checked single taps, the sign-in's first.
 @RunWith(AndroidJUnit4::class)
 @SdkSuppress(minSdkVersion = 34)
@@ -133,12 +133,14 @@ class FocusTest {
             if (history.size > HISTORY) history.removeFirst()
 
             val context = { "seed $seed, tap $taps of $PRESSES\nlast steps: ${history.joinToString()}" }
-            perform(step, context)
-            val quietMillis = try {
-                quietAfter(step, tell(oracle, step))
+            // Told before the press, so the read right after it knows a key to or from a title's cast.
+            val toOrFromCast = try {
+                oracle.tell(step)
             } catch (failure: IllegalStateException) {
                 throw IllegalStateException("${failure.message}\n${context()}", failure)
             }
+            perform(step, toOrFromCast, context)
+            val quietMillis = quietAfter(step, toOrFromCast)
             if (!scripted && KEYCODE_DPAD_CENTER in step.keys) leavePlayer(oracle)
             check(oracle, quietMillis) {
                 "seed $seed, tap $taps of $PRESSES\nlast steps: ${history.joinToString()}"
@@ -150,7 +152,11 @@ class FocusTest {
             }
         }
         GateRuns.record(seed, presses)
-        Log.i("FocusTest", "seed $seed: $signInTaps + $taps checked single taps, no wrong, lost or clipped focus")
+        val summary = "seed $seed: $signInTaps + $taps checked single taps, no wrong, lost or clipped focus; " +
+            "${remote.secondReads} keys to or from a title's cast read twice"
+        Log.i("FocusTest", summary)
+        // In what the gate prints too.
+        instrumentation.sendStatus(0, Bundle().apply { putString(Instrumentation.REPORT_KEY_STREAMRESULT, "\n$summary") })
     }
 
     // The sample with one account this TV holds, opened from Who's watching? as the profile with focus there, which it
@@ -320,30 +326,9 @@ class FocusTest {
         addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_LEFT, KEYCODE_BACK))
     }
 
-    private fun randomStep(random: Random, oracle: HomeOracle): Step {
-        if (oracle.onRail) return randomRailStep(random, oracle)
-        val roll = random.nextInt(100)
-        if (roll < 66) return Step.Tap(oracle.movingKeys.random(random))
-        if (roll < 76) return Step.Hold(DIRECTIONS.random(random), random.nextInt(3, 10))
-        if (roll < 86) return Step.Burst(List(random.nextInt(3, 7)) { DIRECTIONS.random(random) })
-        // Select in Finish by's sheet would choose a time.
-        if (roll < 92 && !oracle.maySelect) return Step.Tap(oracle.movingKeys.random(random))
-        if (roll < 88) return Step.Burst(listOf(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_CENTER))
-        if (roll < 92) return Step.Burst(listOf(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_RIGHT))
-        if (roll < 96) return Step.Burst(listOf(KEYCODE_DPAD_DOWN, KEYCODE_BACK))
-        return Step.Burst(listOf(KEYCODE_BACK, KEYCODE_DPAD_DOWN))
-    }
-
-    // Back on the menu leaves Octave unless it closes a page, so in a burst it only follows a Right that leaves the
-    // menu first.
-    private fun randomRailStep(random: Random, oracle: HomeOracle): Step {
-        if (random.nextInt(100) < 15) return Step.Burst(listOf(KEYCODE_DPAD_RIGHT, KEYCODE_BACK))
-        return Step.Tap(oracle.movingKeys.random(random))
-    }
-
-    private fun perform(step: Step, context: () -> String) {
+    private fun perform(step: Step, toOrFromCast: Boolean, context: () -> String) {
         when (step) {
-            is Step.Tap -> tapChecked(step.key, context)
+            is Step.Tap -> tapChecked(step.key, context, toOrFromCast && step.key in listOf(KEYCODE_DPAD_UP, KEYCODE_DPAD_DOWN))
             is Step.Hold -> remote.hold(step.key, step.presses)
             // Nothing is read between a burst's keys, which would slow them down: focus is checked after the burst.
             is Step.Burst -> step.keys.forEach(remote::tap)
@@ -371,17 +356,17 @@ class FocusTest {
             focused = remote.focusNow()
         }
         // One Back leaves the player in the oracle, whatever the band took on screen.
-        if (oracle.playing) tell(oracle, Step.Tap(KEYCODE_BACK))
+        if (oracle.playing) oracle.tell(Step.Tap(KEYCODE_BACK))
     }
 
     // Sample focus immediately after any single key that is not a screen change. Where the tree has not caught up,
     // the screen must show a focus ring at every read until it has; the last screen read is kept for a failure.
-    private fun tapChecked(key: Int, context: () -> String) {
+    private fun tapChecked(key: Int, context: () -> String, toOrFromCast: Boolean = false) {
         val pressedAt = SystemClock.uptimeMillis()
         remote.tap(key)
         if (key == KEYCODE_DPAD_CENTER || key == KEYCODE_BACK || key == KEYCODE_MENU) return
         var lastShot: Bitmap? = null
-        val result = remote.focusRightAfterKey(pressedAt, ringDrawn = {
+        val result = remote.focusRightAfterKey(key, pressedAt, toOrFromCast, ringDrawn = {
             lastShot?.recycle()
             val shot = screenshot()
             lastShot = shot
@@ -393,20 +378,6 @@ class FocusTest {
         }
         val why = (result as AfterKey.Gap).why
         failShowing(lastShot ?: screenshot(), "$NO_FOCUS right after ${keyCodeToString(key)}: $why\n${context()}")
-    }
-
-    // Answers whether any of the step's keys showed a title's cast or left it. A held Select is one press past the
-    // long-press time, not a run of Selects.
-    private fun tell(oracle: HomeOracle, step: Step): Boolean {
-        if (step is Step.Hold && step.key == KEYCODE_DPAD_CENTER) {
-            oracle.holdSelect()
-            return false
-        }
-        val shown = listOf(oracle.castShown) + step.keys.map { key ->
-            oracle.press(key)
-            oracle.castShown
-        }
-        return shown.zipWithNext().any { (before, after) -> before != after }
     }
 
     // Up and Down change the whole screen too where they show a title's cast or leave it. The page is only drawn on its

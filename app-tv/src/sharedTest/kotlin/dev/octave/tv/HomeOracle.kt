@@ -471,3 +471,17 @@ internal class HomeOracle(private var profile: String) {
         )
     }
 }
+
+// Tells the oracle of a step's keys, and answers whether any of them showed a title's cast or left it. A held Select is
+// one press past the long-press time, not a run of Selects.
+internal fun HomeOracle.tell(step: Step): Boolean {
+    if (step is Step.Hold && step.key == KeyEvent.KEYCODE_DPAD_CENTER) {
+        holdSelect()
+        return false
+    }
+    val shown = listOf(castShown) + step.keys.map { key ->
+        press(key)
+        castShown
+    }
+    return shown.zipWithNext().any { (before, after) -> before != after }
+}

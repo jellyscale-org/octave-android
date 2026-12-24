@@ -178,6 +178,22 @@ class CastScreenTest {
         assertFoundInEveryFrame(KEYCODE_DPAD_UP)
     }
 
+    // The same from an episode reached with a held Right, the cast shown for the first time and then again.
+    @Test
+    fun focusIsFoundInEveryFrameFromAnEpisodeToTheCastAndBack() {
+        compose.openSaltmarshRadio()
+        repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
+        compose.holdDown(KEYCODE_DPAD_RIGHT, repeats = 8, everyMillis = 50).release()
+        val episode = compose.focusedName()
+
+        repeat(2) {
+            assertFoundInEveryFrame(KEYCODE_DPAD_DOWN)
+            assertTrue(compose.focusedName(), compose.focusedName().startsWith("Cast"))
+            assertFoundInEveryFrame(KEYCODE_DPAD_UP)
+            assertEquals(episode, compose.focusedName())
+        }
+    }
+
     // Down and Up pressed faster than the page moves: each press counts, in order, and focus is never lost.
     @Test
     fun quickPressesBothWaysEachCount() {

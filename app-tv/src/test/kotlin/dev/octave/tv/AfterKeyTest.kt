@@ -6,7 +6,7 @@ import org.junit.Test
 
 // The focus gate's read right after a key: a tree that lags a drawn ring is waited for; focus that is neither in the
 // tree nor drawn is a gap, failed at once however soon after the key and however soon the tree would report focus
-// again; and a tree that never reports focus fails at the limit.
+// again; and a tree that never reports focus fails at the limit. A key to or from a title's cast has one more read.
 class AfterKeyTest {
     // Each read and screen takes this long, as a screenshot does on the emulator.
     private val step = 80
@@ -74,7 +74,36 @@ class AfterKeyTest {
         assertEquals(AfterKey.Gap("no focus in the tree 2100 ms after the key"), result)
     }
 
-    private fun readAfterKey(reads: List<String?>, rings: List<Boolean>): AfterKey<String> {
+    // The read a move to or from the cast caught part-way. No ring is asked for and nothing waits before the next.
+    @Test
+    fun aKeyToOrFromTheCastHasOneMoreReadAtOnce() {
+        val result = readAfterKey(reads = listOf(null, "Cast"), rings = emptyList(), mayReadAgain = true)
+
+        assertEquals(AfterKey.Found("Cast", 0), result)
+    }
+
+    @Test
+    fun focusMissingFromBothReadsIsAGap() {
+        val result = readAfterKey(reads = listOf(null, null, "Cast"), rings = listOf(false), mayReadAgain = true)
+
+        assertEquals(AfterKey.Gap("no focus in the tree and no ring on the screen 0 ms after the key"), result)
+    }
+
+    // A ring drawn after the second read is waited on as for any key, and its going is a gap: no further read is given.
+    @Test
+    fun aKeyToOrFromTheCastHasOnlyOneMoreRead() {
+        val reads = listOf(null, null, null, "Cast")
+
+        val result = readAfterKey(reads, rings = listOf(true, false), mayReadAgain = true)
+
+        assertEquals(AfterKey.Gap("no focus in the tree and no ring on the screen $step ms after the key"), result)
+    }
+
+    private fun readAfterKey(
+        reads: List<String?>,
+        rings: List<Boolean>,
+        mayReadAgain: Boolean = false,
+    ): AfterKey<String> {
         val unread = ArrayDeque(reads)
         val screens = ArrayDeque(rings)
         return focusAfterKey(
@@ -82,6 +111,7 @@ class AfterKeyTest {
             ringDrawn = { screens.removeFirst() },
             elapsed = { clock },
             pause = { clock += step },
+            mayReadAgain = mayReadAgain,
         )
     }
 }
