@@ -149,7 +149,8 @@ class CastScreenTest {
         assertTrue("$places", places.zipWithNext { one, next -> one.right <= next.left }.all { it })
     }
 
-    // The page fades out as the cast fades in, over several frames; with reduced motion they change in one.
+    // The page fades out as the cast fades in, over several frames; with reduced motion they change in one,
+    // and the next drops the last of the page, which was too faint to see.
     @Test
     fun theCastComesOverSeveralFramesOrAtOnceWithReducedMotion() {
         compose.openNineWintersNorth()
@@ -248,10 +249,12 @@ class CastScreenTest {
         compose.waitForIdle()
     }
 
-    // How many different pictures of the screen the frames after a press draw.
+    // How many different pictures of the screen the frames after a press draw. The one before it doesn't count: Compose
+    // draws it once more where it hears of the press a frame late, as it does in some test runs.
     private fun framesOf(key: Int): Int {
         compose.waitForIdle()
         compose.mainClock.autoAdvance = false
+        val before = look()
         send(key)
         val looks = List(FRAMES) {
             compose.mainClock.advanceTimeByFrame()
@@ -259,7 +262,7 @@ class CastScreenTest {
         }
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
-        return looks.distinct().size
+        return (looks.distinct() - before).size
     }
 
     private fun look(): Int {
