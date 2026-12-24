@@ -277,6 +277,8 @@ class WhosWatchingAnswersTest {
         openWhosWatchingFromTheMenu()
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_CENTER)
+        // Playback's own thread lets the switch go; the clock jumping first would give up with nothing asked.
+        compose.waitUntil(TIMEOUT) { "select $SAM" in served.asked }
         compose.mainClock.advanceTimeBy(21_000)
         compose.waitForText("Couldn’t switch to Sam. You’re still watching as Maya.")
 
