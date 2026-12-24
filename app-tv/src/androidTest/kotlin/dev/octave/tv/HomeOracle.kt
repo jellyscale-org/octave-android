@@ -176,6 +176,9 @@ internal class HomeOracle(private var profile: String) {
     // Whether Home's Select has opened the player.
     val playing get() = page?.playing == true || player != null
 
+    // Whether a title's cast and details have the screen: they keep it while focus is on the rail beside them.
+    val castShown get() = page?.castShown == true
+
     // Select on a card opens the title's page, where the gate holds a copy of it; on a Continue watching card it plays.
     private fun maySelectInRows(): Boolean = !ROWS[row].plays && ROWS[row].titles[columns[row]] in PAGES
 

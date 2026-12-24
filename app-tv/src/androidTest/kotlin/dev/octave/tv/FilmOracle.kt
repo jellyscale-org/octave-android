@@ -35,6 +35,8 @@ internal class FilmOracle(private val film: FilmModel) : PageOracle {
 
     override val playing get() = player != null
 
+    override val castShown get() = spot == FilmSpot.Cast
+
     // Play's name goes on with the time left, or the running time, and when it ends.
     private val playName = if (film.resumes) "Resume, " else "Play, "
 
