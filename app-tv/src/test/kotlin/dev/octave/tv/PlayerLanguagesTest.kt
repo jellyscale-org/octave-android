@@ -155,6 +155,7 @@ class PlayerLanguagesTest {
         jellyscale.keep(audio = "fra", subtitles = "eng")
         viewer.playTheFilm()
 
+        waitForTheNamedSubtitles()
         assertEquals("fra", jellyscale.plays.single().audioLanguage)
         assertEquals(listOf("1"), player.audioChoices)
         assertEquals(SubtitleChoice.Off, player.media?.subtitles)
@@ -164,12 +165,35 @@ class PlayerLanguagesTest {
         assertEquals(listOf("French, AAC"), checkedAudio())
     }
 
+    // The title's tracks come after the player has opened: the subtitles the answer named are switched to as they
+    // arrive, with nothing pressed.
+    @Test
+    fun theProfilesSubtitlesShowWhereTheTitlesTracksComeAfterThePlayerOpens() {
+        val tracksCome = CountDownLatch(1)
+        playedAsAFile()
+        jellyscale.keep(subtitles = "eng")
+        openTheFilm()
+        jellyscale.titleAnswer = {
+            tracksCome.await(TIMEOUT, TimeUnit.MILLISECONDS)
+            null
+        }
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { players.isNotEmpty() && player.media != null }
+        compose.waitForIdle()
+        assertTrue(player.subtitleChoices.isEmpty())
+
+        tracksCome.countDown()
+        waitForTheNamedSubtitles()
+        assertEquals(listOf(SubtitleChoice.Track("s0")), player.subtitleChoices)
+    }
+
     // A later playback the server names no subtitles for doesn't switch to the ones of the playback before it.
     @Test
     fun aPlaybackWithoutThoseSubtitlesLeavesThePlayerToChoose() {
         playedAsAFile()
         jellyscale.keep(subtitles = "eng")
         viewer.playTheFilm()
+        waitForTheNamedSubtitles()
         assertEquals(listOf(SubtitleChoice.Track("s0")), player.subtitleChoices)
 
         jellyscale.namesSubtitles = null
@@ -243,6 +267,9 @@ class PlayerLanguagesTest {
         compose.openTheLead()
         compose.waitForPagePlay()
     }
+
+    // They are switched to once the title's tracks come, which are asked for beside Play.
+    private fun waitForTheNamedSubtitles() = compose.waitUntil(TIMEOUT) { player.subtitleChoices.isNotEmpty() }
 
     private fun late(answer: MockResponse, afterMs: Long): MockResponse =
         answer.newBuilder().headersDelay(afterMs, TimeUnit.MILLISECONDS).build()
