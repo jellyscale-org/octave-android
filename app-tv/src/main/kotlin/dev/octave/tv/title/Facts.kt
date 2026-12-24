@@ -28,6 +28,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import dev.octave.tv.R
 import dev.octave.tv.pictures.DrawnPicture
@@ -39,6 +41,7 @@ import dev.octave.tv.sharedWords
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
+import dev.octave.tv.ui.theme.TightText
 import dev.octave.tv.ui.theme.tvDp
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -179,7 +182,10 @@ private fun Monogram(name: String, pixels: Int, modifier: Modifier = Modifier) {
             .background(OctaveColors.textPrimary.copy(alpha = MONOGRAM_FILL), CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        OctaveText(initials(name, LocalConfiguration.current.locales[0]), OctaveType.meta, color = OctaveColors.textSecondary)
+        // The disc keeps its size at large text, so the initials do too, whole inside it; the name beside it grows.
+        val size = with(LocalDensity.current) { OctaveType.meta.fontSize.value.dp.toSp() }
+        val style = OctaveType.meta.copy(fontSize = size, lineHeight = 1.em)
+        TightText(initials(name, LocalConfiguration.current.locales[0]), style, color = OctaveColors.textSecondary)
     }
 }
 
