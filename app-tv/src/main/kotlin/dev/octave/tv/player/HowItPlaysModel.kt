@@ -2,6 +2,7 @@ package dev.octave.tv.player
 
 import dev.octave.contract.How
 import dev.octave.contract.Track
+import dev.octave.playback.PictureLimit
 import dev.octave.player.DynamicRange
 import dev.octave.player.PictureFacts
 import dev.octave.player.SoundFacts
@@ -57,6 +58,8 @@ internal data class HowItPlaysInput(
     val soundNotSent: Set<SoundFormat> = emptySet(),
     // The film's tracks are still on their way: nothing that depends on them can be said yet.
     val tracksPending: Boolean = false,
+    // The picture limit Play was asked under; null for none.
+    val limit: PictureLimit? = null,
     val locale: Locale = Locale.US,
 )
 
@@ -134,7 +137,9 @@ internal fun howItPlays(input: HowItPlaysInput, words: HowItPlaysWords): HowItPl
 
     val shownRangeCode = effectiveShownRange(how, input.playerPicture)
     val decodedOnTv = soundDecodedOnTv(how, input.soundTrack, input.playerSound)
-    val placed = collectReasons(how, input, shownRangeCode, decodedOnTv, words)
+    // The limit is named only where it changed what is delivered, which the server says with data-cap.
+    val limitSize = input.limit?.takeIf { "data-cap" in how.why }?.let { words.lines(it.height) }
+    val placed = collectReasons(how, input, shownRangeCode, decodedOnTv, limitSize, words)
 
     val hereSize = sizeName(how.picture.width, words)
     val filmSize = if (asItIs(how.picture.sent)) hereSize else sizeName(how.picture.filmWidth, words)
@@ -153,11 +158,27 @@ internal fun howItPlays(input: HowItPlaysInput, words: HowItPlaysWords): HowItPl
 
     val soundShown = rows.any { it.part == words.sound }
     return HowItPlaysView(
-        summary = summaryLine(how, rangeChangedOnTv, decodedOnTv, soundShown, words),
+        summary = limitSize?.let { limitSummary(how, soundShown, it, words) }
+            ?: summaryLine(how, rangeChangedOnTv, decodedOnTv, soundShown, words),
         notes = placed.getValue(ReasonPlace.File) + listOfNotNull(input.versionNote),
         rows = rows,
     )
 }
+
+// What the limit is to blame for; null where it changed neither the picture nor the sound.
+private fun limitSummary(how: How, soundShown: Boolean, size: String, words: HowItPlaysWords): String? {
+    val pictureConverted = !asItIs(how.picture.sent)
+    if (!soundShown) return words.summaryLimitPictureOnly(size).takeIf { pictureConverted }
+    val soundConverted = !asItIs(how.sound.sent)
+    val forThisTv = soundNotPlayedHere(how)
+    if (pictureConverted && soundConverted && forThisTv) return words.summaryLimitPictureTvSound(size)
+    if (pictureConverted && soundConverted) return words.summaryLimitBoth(size)
+    if (pictureConverted) return words.summaryLimitPicture(size)
+    if (soundConverted && !forThisTv) return words.summaryLimitSound
+    return null
+}
+
+private fun soundNotPlayedHere(how: How): Boolean = how.why.any { it == "sound-not-played" || it == "sound-did-not-start" }
 
 private fun summaryLine(
     how: How,
@@ -193,15 +214,20 @@ private fun collectReasons(
     input: HowItPlaysInput,
     shownRangeCode: String,
     decodedOnTv: Boolean,
+    limitSize: String?,
     words: HowItPlaysWords,
 ): Map<ReasonPlace, List<String>> {
     val placed = ReasonPlace.entries.associateWith { mutableListOf<String>() }
     val pictureSentAsItIs = asItIs(how.picture.sent)
     for (code in how.why) {
         if (pictureSentAsItIs && code in PICTURE_NOT_PLAYED_WAYS) continue
-        val reason = reasonFor(code, how, input.soundTrack, words) ?: continue
+        val reason = reasonFor(code, how, input.soundTrack, limitSize, words) ?: continue
         val bucket = placed.getValue(reason.place)
         if (reason.text !in bucket) bucket += reason.text
+    }
+    val loweredForLimit = limitSize != null && !asItIs(how.sound.sent) && !soundNotPlayedHere(how)
+    if (loweredForLimit && placed.getValue(ReasonPlace.Sound).isEmpty()) {
+        placed.getValue(ReasonPlace.Sound) += words.whyLimitSound
     }
     val noHdr = asItIs(how.picture.sent) && shownRangeCode == "sdr" && hdrName(how.picture.hdr, words) != null
     if (noHdr && placed.getValue(ReasonPlace.Range).isEmpty()) {
@@ -233,9 +259,12 @@ private fun reasonFor(
     code: String,
     how: How,
     track: Track?,
+    limitSize: String?,
     words: HowItPlaysWords,
 ): PlacedReason? = when (code) {
-    "data-cap" -> PlacedReason(ReasonPlace.Picture, words.whyDataCap)
+    "data-cap" -> dataCapReason(how, limitSize, words)
+    // Only a picture limit asks for a rendition, and data-cap says it.
+    "rendition-chosen" -> null
     "picture-not-played" -> if (how.why.any { it in PICTURE_WAYS }) null else pictureNotPlayed(words)
     "size-not-played" -> {
         val delivered = sizeName(how.picture.width, words)
@@ -250,12 +279,26 @@ private fun reasonFor(
     "failed-on-device" -> PlacedReason(ReasonPlace.Picture, words.whyFailedOnDevice)
     "picture-not-kept" -> PlacedReason(ReasonPlace.Picture, words.whyPictureNotKept)
     "range-not-converted" -> PlacedReason(ReasonPlace.Range, words.whyRangeNotConverted)
-    "standard-range" -> PlacedReason(ReasonPlace.Range, words.whyStandardRange)
+    "standard-range" -> standardRangeReason(how, limitSize, words)
     "sound-not-played" -> soundReason(how, track, words)
     "fewer-lines", "fewer-channels" -> null
     "container-not-played" -> PlacedReason(ReasonPlace.File, words.whyContainerNotPlayed)
     "player-misreads-file" -> PlacedReason(ReasonPlace.File, words.whyPlayerMisreadsFile)
     else -> PlacedReason(ReasonPlace.File, words.whyConvertedUnknown)
+}
+
+// Under a picture limit of this TV, only a converted picture is the limit's doing.
+private fun dataCapReason(how: How, limitSize: String?, words: HowItPlaysWords): PlacedReason? {
+    if (limitSize == null) return PlacedReason(ReasonPlace.Picture, words.whyDataCap)
+    if (asItIs(how.picture.sent)) return null
+    return PlacedReason(ReasonPlace.Picture, words.whyLimit(limitSize))
+}
+
+// HDR lost under a limit is the limit's doing, unless the TV or the film already ruled it out.
+private fun standardRangeReason(how: How, limitSize: String?, words: HowItPlaysWords): PlacedReason {
+    val ruledOut = how.why.any { it == "range-not-played" || it == "range-not-converted" }
+    if (limitSize == null || ruledOut) return PlacedReason(ReasonPlace.Range, words.whyStandardRange)
+    return PlacedReason(ReasonPlace.Range, words.whyLimitRange)
 }
 
 private fun pictureNotPlayed(words: HowItPlaysWords) = PlacedReason(ReasonPlace.Picture, words.whyPictureNotPlayed)

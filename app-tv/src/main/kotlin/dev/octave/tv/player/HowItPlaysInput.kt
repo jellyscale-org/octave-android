@@ -57,6 +57,7 @@ internal fun rememberHowItPlaysInput(
 
     return HowItPlaysInput(
         how = playback.how,
+        limit = playback.limit,
         delivery = playback.delivery,
         soundTrack = soundTrack,
         subtitleLabel = subtitleInfo.label,
