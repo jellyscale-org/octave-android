@@ -127,6 +127,26 @@ class ReadDescriptionTest {
         assertTrue("$closing", closing.all { it == READ_MORE || it == READ_LESS } && closing.last() == READ_MORE)
     }
 
+    // While it closes the word stays Less for as long as the whole text shows; More is only ever at the end of two lines.
+    @Test
+    fun lessStaysUntilTheDescriptionHasClosed() {
+        compose.openNineWintersNorth()
+        compose.press(KEYCODE_DPAD_UP)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.mainClock.autoAdvance = false
+
+        compose.pressTogether(KEYCODE_DPAD_CENTER)
+        val shown = List(MOVE_FRAMES) {
+            compose.mainClock.advanceTimeByFrame()
+            val whole = compose.description().textLayout().layoutInput.text.text.startsWith(NOTE)
+            whole to compose.onAllNodes(hasText("Less"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.mainClock.autoAdvance = true
+
+        assertTrue("whole to Less: $shown", shown.all { (whole, less) -> whole == less })
+        assertTrue("whole to Less: $shown", shown.first().first && !shown.last().first)
+    }
+
     // Back from the player: Play has focus again under the description as it was left.
     @Test
     fun playWithItOpenAndComeBack() {

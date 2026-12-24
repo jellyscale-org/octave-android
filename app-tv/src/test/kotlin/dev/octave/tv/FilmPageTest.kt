@@ -77,7 +77,7 @@ class FilmPageTest {
         assertEquals(PLAY, compose.focusedName())
         compose.onNode(hasText("2 h 28 min, ends at 00:08")).assertIsDisplayed()
         compose.onNode(hasText("Drama, Adventure · 2021")).assertIsDisplayed()
-        listOf("TMDB", "Cast & Crew", "DIRECTED BY", SOURCES)
+        listOf("TMDB", "Cast & Crew", "Directed by", SOURCES)
             .forEach { compose.onNode(hasText(it, substring = true)).assertDoesNotExist() }
         compose.assertRingAroundControl(lift = BUTTON_LIFT)
         listOf("Resume", "Audio", "Subtitles", "Quality", "Cast").forEach { compose.onNode(hasText(it)).assertDoesNotExist() }
@@ -158,8 +158,8 @@ class FilmPageTest {
             compose.assertNoRing()
             compose.onNode(hasText("Nine Winters North")).assertIsDisplayed()
             listOf(
-                "Cast & Crew", "Ingrid Hale", "Maren Voss", "DIRECTED BY", "STUDIO", "Northlight Pictures",
-                "TMDB RATING", "7.6 / 10", SOURCES,
+                "Cast & Crew", "Ingrid Hale", "Maren Voss", "Directed by", "Studio", "Northlight Pictures",
+                "TMDB rating", "7.6 / 10", SOURCES,
             ).forEach { compose.onNode(hasText(it), useUnmergedTree = true).assertIsDisplayed() }
             compose.onNode(hasText(DESCRIPTION_START, substring = true)).assertDoesNotExist()
         }
@@ -325,7 +325,7 @@ class FilmPageTest {
 
         assertTrue(compose.focusedName(), compose.focusedName().startsWith("Play, 1 hour 34 minutes"))
         compose.onNode(hasText("2021")).assertIsDisplayed()
-        listOf("Cast", "Cast & Crew", "DIRECTED BY").forEach { compose.onNode(hasText(it)).assertDoesNotExist() }
+        listOf("Cast", "Cast & Crew", "Directed by").forEach { compose.onNode(hasText(it)).assertDoesNotExist() }
         compose.onNode(hasText("TMDB", substring = true)).assertDoesNotExist()
     }
 

@@ -157,7 +157,7 @@ internal fun DescriptionText(
     val shown = if (whole) open else rest
     val color = OctaveColors.textPrimary
     val inline = shown.placeholder?.let { place ->
-        mapOf(WORD to InlineTextContent(place) { ReadWord(description, onWordFocused) })
+        mapOf(WORD to InlineTextContent(place) { ReadWord(description, whole, onWordFocused) })
     }.orEmpty()
     BasicText(
         shown.text,
@@ -183,13 +183,12 @@ internal fun DescriptionText(
     )
 }
 
-// More, or Less while the description is open, part of its last line: the ring round it as a capsule with focus, no lift
-// and no fill.
+// More, or Less at the end of the `whole` description, part of its last line: the ring round it as a capsule with focus,
+// no lift and no fill. A screen reader is told what Select does next, which changes at once with the press.
 @Composable
-private fun ReadWord(description: PageDescription, onFocused: () -> Unit) {
+private fun ReadWord(description: PageDescription, whole: Boolean, onFocused: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    val open = description.open
-    val spoken = stringResource(if (open) R.string.a11y_read_less else R.string.a11y_read_more)
+    val spoken = stringResource(if (description.open) R.string.a11y_read_less else R.string.a11y_read_more)
     val ring = with(LocalDensity.current) { (Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth).tvDp.toPx() }
     Box(
         Modifier
@@ -211,7 +210,7 @@ private fun ReadWord(description: PageDescription, onFocused: () -> Unit) {
         // It lies inside the lines, whose own mark covers it.
         WithoutMarks {
             OctaveText(
-                stringResource(if (open) SharedR.string.action_less_text else SharedR.string.action_more_text),
+                stringResource(if (whole) SharedR.string.action_less_text else SharedR.string.action_more_text),
                 wordStyle,
                 // As tall as a line of the description, past the capsule's own height.
                 Modifier.wrapContentHeight(unbounded = true),

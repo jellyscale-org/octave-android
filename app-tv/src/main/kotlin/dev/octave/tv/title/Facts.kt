@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -26,6 +27,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -65,6 +67,7 @@ private const val PORTRAIT = 140
 private const val PORTRAIT_COLUMN = 180
 private const val PORTRAIT_GAP = 28
 private const val PORTRAIT_TO_NAME = 14
+private const val PORTRAIT_INITIALS = 40
 private const val HEADING_GAP = 24
 private const val STRIP_COLUMN_GAP = 56
 private const val STRIP_LABEL_GAP = 8
@@ -111,7 +114,12 @@ private fun PersonPill(person: SamplePerson) {
         horizontalArrangement = Arrangement.spacedBy(PILL_GAP.tvDp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Monogram(person.name, PERSON_DISC)
+        Monogram(
+            person.name,
+            OctaveType.meta,
+            OctaveColors.textSecondary,
+            Modifier.size(PERSON_DISC.tvDp).background(OctaveColors.textPrimary.copy(alpha = MONOGRAM_FILL), CircleShape),
+        )
         OctaveText(person.name, OctaveType.meta.copy(fontWeight = FontWeight.SemiBold).unhyphenated())
         if (person.directs) {
             OctaveText(stringResource(R.string.fact_director), OctaveType.meta, color = OctaveColors.textSecondary)
@@ -161,7 +169,12 @@ private fun PortraitPicture(person: SamplePerson) {
     when (state) {
         is PictureState.Shown -> Image(state.picture, null, round, contentScale = ContentScale.Crop)
         PictureState.Loading -> Box(round.background(OctaveColors.placeholder))
-        PictureState.Missing -> Monogram(person.name, PORTRAIT, round)
+        PictureState.Missing -> Monogram(
+            person.name,
+            OctaveType.meta.copy(fontSize = (PORTRAIT_INITIALS / 2f).sp, fontWeight = FontWeight.SemiBold),
+            OctaveColors.textPrimary,
+            round.background(OctaveColors.surfaceControl),
+        )
     }
 }
 
@@ -172,20 +185,14 @@ private fun credit(person: SamplePerson): String? {
     return person.roles.joinToString(", ").takeIf { it.isNotEmpty() }
 }
 
-// Up to two initials in secondary text on a muted disc that takes the title's ground through it; never rose.
+// Up to two initials in a disc, which a screen reader passes over: the name is beside it.
 @Composable
-private fun Monogram(name: String, pixels: Int, modifier: Modifier = Modifier) {
-    Box(
-        modifier
-            .size(pixels.tvDp)
-            .clearAndSetSemantics {}
-            .background(OctaveColors.textPrimary.copy(alpha = MONOGRAM_FILL), CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
+private fun Monogram(name: String, type: TextStyle, color: Color, disc: Modifier) {
+    Box(disc.clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
         // The disc keeps its size at large text, so the initials do too, whole inside it; the name beside it grows.
-        val size = with(LocalDensity.current) { OctaveType.meta.fontSize.value.dp.toSp() }
-        val style = OctaveType.meta.copy(fontSize = size, lineHeight = 1.em)
-        TightText(initials(name, LocalConfiguration.current.locales[0]), style, color = OctaveColors.textSecondary)
+        val size = with(LocalDensity.current) { type.fontSize.value.dp.toSp() }
+        val style = type.copy(fontSize = size, lineHeight = 1.em)
+        TightText(initials(name, LocalConfiguration.current.locales[0]), style, color = color)
     }
 }
 
@@ -195,7 +202,7 @@ internal fun initials(name: String, locale: Locale): String = name.split(' ')
     .take(2)
     .joinToString("") { word -> String(Character.toChars(word.codePointAt(0))).uppercase(locale) }
 
-// "DIRECTED BY" and "STUDIO" in muted capitals over their values, side by side between hairlines, each only where
+// "Directed by" and "Studio" in muted text over their values, side by side between hairlines, each only where
 // reported; nothing where neither is.
 @Composable
 internal fun DetailsStrip(facts: SampleFacts, modifier: Modifier = Modifier) {
@@ -214,7 +221,7 @@ internal fun DetailsStrip(facts: SampleFacts, modifier: Modifier = Modifier) {
                     .drawnOnlyWhole(),
                 verticalArrangement = Arrangement.spacedBy(STRIP_LABEL_GAP.tvDp),
             ) {
-                OctaveText(column.label.uppercase(locale), OctaveType.meta, color = OctaveColors.textSecondary)
+                OctaveText(column.label, OctaveType.meta, color = OctaveColors.textSecondary)
                 OctaveText(column.value, OctaveType.body.copy(fontWeight = FontWeight.SemiBold).unhyphenated())
             }
         }
