@@ -31,10 +31,15 @@ interface PlaybackCalls {
     fun report(path: String, body: String, limitMs: Long): ServerAnswer
 
     fun delete(path: String): ServerAnswer
+
+    fun get(path: String): ServerAnswer
 }
 
 // The server's own paths, as the contract names them.
 internal const val startPath = "/api/v1/playbacks"
+internal const val identityPath = "/api"
+
+internal fun playabilityPath(titleId: String) = "/api/v1/titles/${pathSegment(titleId)}/playability"
 
 internal fun reportPath(playbackId: String) = "$startPath/${pathSegment(playbackId)}/reports"
 

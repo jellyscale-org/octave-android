@@ -20,6 +20,8 @@ internal class SignedInPlayback(private val signedIn: SignedInServer?) : Playbac
 
     override fun delete(path: String): ServerAnswer = sent { it.delete(path) }
 
+    override fun get(path: String): ServerAnswer = sent { it.get(path) }
+
     private fun sent(request: (SignedInServer) -> ServerReply): ServerAnswer {
         // None is held after Android ended Octave and brought its screen back: the sign-in lived in memory only.
         val server = signedIn ?: return ServerAnswer.Answer(UNAUTHORIZED, NOT_SIGNED_IN_ANSWER)

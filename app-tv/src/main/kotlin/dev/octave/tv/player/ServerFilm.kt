@@ -15,6 +15,7 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import dev.octave.contract.Action
 import dev.octave.contract.DeviceStatement
 import dev.octave.playback.PickedSubtitle
+import dev.octave.playback.PictureLimit
 import dev.octave.playback.PlaybackState
 import dev.octave.playback.StartedPlayback
 import dev.octave.playback.PlayerPoint
@@ -26,6 +27,7 @@ import dev.octave.player.SubtitleText
 import dev.octave.session.serverClient
 import dev.octave.tv.library.GENERAL_REASON
 import dev.octave.tv.library.Loaded
+import dev.octave.tv.settings.KeptSettings
 import dev.octave.tv.signin.shownAddress
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -52,6 +54,7 @@ internal class ServerFeed(
     private val device: () -> DeviceStatement,
     private val readTvSound: () -> TvSound,
     private val failed: FailedPaths,
+    pictureLimit: () -> PictureLimit? = { null },
 ) : FilmFeed {
     override var link by mutableStateOf<FilmLink?>(null)
         private set
@@ -68,6 +71,8 @@ internal class ServerFeed(
         request.positionMs,
         request.subtitleTrackId,
         request.subtitlesOff,
+        request.limitOff,
+        pictureLimit,
     ) { failed.stated(serverUrl, device()) }
 
     override val address: String? = viewing.server?.let(::shownAddress)
@@ -274,6 +279,11 @@ internal class ServerFeed(
         viewing.retry(paused = false)
     }
 
+    override fun playWithoutLimit() {
+        request.limitOff = true
+        viewing.playWithoutLimit()
+    }
+
     override fun stopHere() {
         val last = point(paused = true)
         halted = true
@@ -294,6 +304,10 @@ internal class ServerFeed(
             }
             is PlaybackState.Playing -> play(state)
             is PlaybackState.Refused -> refused(state)
+            is PlaybackState.LimitNotMet -> {
+                drop()
+                controls.unplayable = Unplayable.OverLimit(state.limit, state.largerPicked, state.filmWidth)
+            }
             is PlaybackState.EndsSoon -> controls.endsSoon = state.coming
             is PlaybackState.ConversionStopped -> {
                 drop()
@@ -548,6 +562,7 @@ internal fun serverFeed(
             { ServerPlaying.device(context) },
             { ServerPlaying.tvSound(context).decodingFor(controls.soundNotSent(), controls.soundChosen()) },
             ServerPlaying.failed,
+            { KeptSettings.of(context).pictureLimitNow() },
         )
     }
     val signInEnded by rememberUpdatedState(onSignInEnded)

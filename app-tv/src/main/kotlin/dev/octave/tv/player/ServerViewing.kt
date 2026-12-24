@@ -5,6 +5,7 @@ import android.os.SystemClock
 import dev.octave.contract.Action
 import dev.octave.contract.DeviceStatement
 import dev.octave.playback.Clock
+import dev.octave.playback.PictureLimit
 import dev.octave.playback.PlaybackSession
 import dev.octave.playback.PlaybackState
 import dev.octave.playback.PlaybackTarget
@@ -48,12 +49,15 @@ internal object ServerPlaying {
 // stopped. The account it starts under is the one every call goes with, so a stop queued after the player leaves cannot
 // reach another account's server. A TV holding no sign-in hears at once that it must sign in.
 // `subtitleTrackId`: the subtitle picked earlier in this play, kept as Android rebuilt the app; `subtitlesOff`: the
-// viewer turned subtitles off in it.
+// viewer turned subtitles off in it. `limitOff`: the viewer asked earlier in this play to play without the picture
+// limit. `limit`: this TV's picture limit, asked on the reporting thread for each Play.
 internal class ServerViewing(
     source: PlaySource.Server,
     startMs: Long?,
     subtitleTrackId: String? = null,
     subtitlesOff: Boolean = false,
+    limitOff: Boolean = false,
+    limit: () -> PictureLimit? = { null },
     device: () -> DeviceStatement,
 ) {
     private val signedIn = source.signIns.active.value
@@ -71,10 +75,19 @@ internal class ServerViewing(
             calls = SignedInPlayback(signIn),
             server = signIn.server,
             clock = ServerPlaying.clock,
-            target = PlaybackTarget(source.titleId, source.versionId, startMs, subtitleTrackId, subtitlesOff),
+            target = PlaybackTarget(
+                source.titleId,
+                source.versionId,
+                startMs,
+                subtitleTrackId,
+                subtitlesOff,
+                versionPicked = source.versionPicked,
+                limitOff = limitOff,
+            ),
             device = device,
             onState = ::heard,
             languages = languages,
+            limit = limit,
         )
     }
 
@@ -103,6 +116,8 @@ internal class ServerViewing(
     }
 
     fun retry(paused: Boolean) = send { it.retry(paused) }
+
+    fun playWithoutLimit() = send { it.playWithoutLimit() }
 
     fun chooseAudio(trackId: String, point: PlayerPoint) = send { it.chooseAudio(trackId, point) }
 

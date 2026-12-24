@@ -18,6 +18,10 @@ data class PlaybackTarget(
     val subtitleTrackId: String? = null,
     /** The viewer turned subtitles off earlier in this viewing: no Play asks for any until the viewer picks one. */
     val subtitlesOff: Boolean = false,
+    /** The viewer picked [versionId] by hand, so a picture limit converts it and never swaps it. */
+    val versionPicked: Boolean = false,
+    /** The viewer asked earlier in this viewing to play without the picture limit. */
+    val limitOff: Boolean = false,
 )
 
 /**
@@ -76,6 +80,8 @@ class StartedPlayback internal constructor(
     val link: MediaLink,
     /** Where the player starts, on its own clock. */
     val playerStartMs: Long,
+    /** The picture limit Play was asked under; null for none. */
+    val limit: PictureLimit?,
 ) {
     override fun toString(): String = "StartedPlayback(titleId=$titleId, versionId=$versionId)"
 }
@@ -128,6 +134,13 @@ sealed interface PlaybackState {
     /** The server refused, and says what this app may do about it. */
     data class Refused(val reason: String, val action: Action) : PlaybackState
 
+    /**
+     * The film can't play within the viewer's picture limit. [largerPicked]: a version the viewer holds the film to
+     * is larger than it. [filmWidth]: how wide the film's picture is, where the server said.
+     * [playWithoutLimit][PlaybackSession.playWithoutLimit] then [retry][PlaybackSession.retry] plays it anyway.
+     */
+    data class LimitNotMet(val limit: PictureLimit, val largerPicked: Boolean, val filmWidth: Int?) : PlaybackState
+
     /** The server started a playback in a delivery this release does not know. The playback has been ended. */
     data object UnknownDelivery : PlaybackState
 
@@ -169,6 +182,8 @@ internal fun startedPlayback(
     subtitlePicked: Boolean,
     startMs: Long = playback.startMs.toLong(),
     subtitleTrackId: String? = playback.selectedSubtitleTrackId,
+    limit: PictureLimit? = null,
+    chosen: Chosen? = playback.chosen,
 ) = StartedPlayback(
     titleId = playback.titleId,
     versionId = playback.versionId,
@@ -179,7 +194,7 @@ internal fun startedPlayback(
     subtitle = pickedSubtitleOf(playback, server, link, subtitleTrackId),
     askedAudioLanguage = asked.audioLanguage,
     askedSubtitleLanguage = asked.subtitleLanguage,
-    chosen = playback.chosen,
+    chosen = chosen,
     how = playback.how,
     audio = playback.audio,
     subtitles = playback.subtitles,
@@ -187,6 +202,7 @@ internal fun startedPlayback(
     mimeType = playback.mimeType,
     link = link,
     playerStartMs = maxOf(0L, startMs - playerZeroMs(playback)),
+    limit = limit,
 )
 
 // Where the player's position 0 sits on the version's clock.
