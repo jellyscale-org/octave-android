@@ -24,6 +24,10 @@ internal class Remote(private val automation: UiAutomation) {
     // reports no focus event as a card takes focus, and reading the tree between a burst's keys would slow them.
     val trail = KeyTrail()
 
+    // How many keys to or from a title's cast needed their second read: a rise means reads or that move got slower.
+    var secondReads = 0
+        private set
+
     fun tap(key: Int) = hold(key, presses = 1)
 
     // A held key: one down, then repeats at a remote's pace. Each one is a press.
@@ -74,18 +78,31 @@ internal class Remote(private val automation: UiAutomation) {
 
     // The read straight after a key pressed at `pressedAt`, by the system's uptime. Where the tree has not caught up
     // with the screen, reads repeat while `ringDrawn` finds a ring on the screen at each one, until it reports focus.
-    fun focusRightAfterKey(pressedAt: Long, ringDrawn: () -> Boolean): AfterKey<Focused> {
-        var reads = 0
+    // A key to or from a title's cast (`toOrFromCast`) has one more read before that.
+    fun focusRightAfterKey(key: Int, pressedAt: Long, toOrFromCast: Boolean, ringDrawn: () -> Boolean): AfterKey<Focused> {
+        val elapsed = { (SystemClock.uptimeMillis() - pressedAt).toInt() }
+        // When each read began and ended.
+        val reads = mutableListOf<IntRange>()
         val result = focusAfterKey(
             read = {
-                reads++
-                focusNow()?.takeIf { it.visible }
+                val began = elapsed()
+                val seen = focusNow()?.takeIf { it.visible }
+                reads += began..elapsed()
+                seen
             },
             ringDrawn = ringDrawn,
-            elapsed = { (SystemClock.uptimeMillis() - pressedAt).toInt() },
+            elapsed = elapsed,
             pause = { SystemClock.sleep(TREE_AGAIN_MILLIS) },
+            mayReadAgain = toOrFromCast,
         )
-        if (result is AfterKey.Found && reads > 1) {
+        if (toOrFromCast && reads.size > 1) {
+            secondReads++
+            val (first, second) = reads
+            val line = "${KeyEvent.keyCodeToString(key)} to or from the cast read twice, $first then $second ms after the key"
+            Log.i("FocusTest", line)
+            trail.add(line)
+        }
+        if (result is AfterKey.Found && reads.size > 1) {
             Log.i("FocusTest", "focus came back to the tree ${result.waitedMillis} ms after the key: ${result.focused.label}")
         }
         return result

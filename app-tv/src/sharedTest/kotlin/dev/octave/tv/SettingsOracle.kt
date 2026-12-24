@@ -11,7 +11,7 @@ import android.view.KeyEvent.KEYCODE_DPAD_UP
 
 // What a viewer expects to have focus on the Settings page. Written from the intended behavior, with its own copy of
 // the names: it shares nothing with the app.
-private const val LANGUAGES = 0
+private const val LANGUAGES_SECTION = 0
 private const val PLAYBACK = 1
 private const val SOUND = 2
 private const val SHARED_SCREEN = 3
@@ -20,7 +20,7 @@ private const val ACCOUNT = 5
 private const val ABOUT = 6
 
 // The sections that ask the server.
-private val ASKED = listOf(LANGUAGES, SIGNED_IN_DEVICES)
+private val ASKED = listOf(LANGUAGES_SECTION, SIGNED_IN_DEVICES)
 private val STEPS = listOf(5, 10, 30)
 private const val AUTOMATIC = "Automatic"
 private const val CHOOSE_SOUND = "Choose them myself"
@@ -79,7 +79,7 @@ internal class SettingsOracle(profile: String) {
 
     // The sample server this TV is signed in to is absent, so Languages and Signed-in devices fail at once and put
     // focus on Try again, as Settings opens on Languages and whenever either is reached.
-    private var section = LANGUAGES
+    private var section = LANGUAGES_SECTION
     private var inChoices = true
     private var pane = SettingsPane.Choices
     private var row = 0
@@ -114,7 +114,7 @@ internal class SettingsOracle(profile: String) {
 
     // The section's name, then its value. About's value, Octave's version, changes from build to build.
     private fun sectionExpected(): Expected = when (section) {
-        LANGUAGES -> Expected.Control("Languages, Couldn’t load", height = SECTION_HEIGHT)
+        LANGUAGES_SECTION -> Expected.Control("Languages, Couldn’t load", height = SECTION_HEIGHT)
         PLAYBACK -> Expected.Control("Playback, Skip by $step seconds", height = SECTION_HEIGHT)
         SOUND -> Expected.Control("Sound, ${soundValue()}", height = SECTION_HEIGHT)
         SHARED_SCREEN -> Expected.Control("Shared screen, ${sharedScreenValue()}", height = SECTION_HEIGHT)
@@ -167,7 +167,7 @@ internal class SettingsOracle(profile: String) {
     // staying on it.
     private fun move(step: Int) {
         if (!inChoices) {
-            val reached = (section + step).coerceIn(LANGUAGES, ABOUT)
+            val reached = (section + step).coerceIn(LANGUAGES_SECTION, ABOUT)
             if (reached == section) return
             section = reached
             if (section in ASKED) enterChoices()
