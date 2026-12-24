@@ -13,6 +13,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
+import dev.octave.playback.PictureLimit
 import dev.octave.player.DECODED_UNLESS_CHOSEN
 import dev.octave.player.SoundFormat
 import dev.octave.tv.grid.Collection
@@ -22,7 +23,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.runBlocking
 import java.io.IOException
 import kotlin.coroutines.CoroutineContext
 
@@ -34,7 +37,7 @@ private const val DEFAULT_SKIP_STEP = 10
 // Octave opens straight to, and the profile used last, each by its fingerprint only. `matchFrameRate` lets the TV
 // change its display mode for a film. `soundChosen`: the viewer chooses which sound formats go to the sound system as
 // they are, rather than the TV's own settings deciding; `soundOff` holds the formats they turned off, which stay kept
-// while the TV decides.
+// while the TV decides. `pictureLimit`: the largest picture Play asks for, for a slow connection; none until chosen.
 internal data class KeptChoices(
     val skipStep: Int = DEFAULT_SKIP_STEP,
     val matchFrameRate: Boolean = false,
@@ -45,6 +48,7 @@ internal data class KeptChoices(
     val lastProfile: String? = null,
     val soundChosen: Boolean = false,
     val soundOff: Set<SoundFormat> = emptySet(),
+    val pictureLimit: PictureLimit? = null,
 ) {
     val skipMs: Long get() = skipStep * 1000L
 
@@ -66,6 +70,7 @@ private val STRAIGHT_TO_PROFILE = stringPreferencesKey("straightToProfile")
 private val LAST_PROFILE = stringPreferencesKey("lastProfile")
 private val SOUND_CHOSEN = booleanPreferencesKey("soundChosen")
 private val SOUND_OFF = stringSetPreferencesKey("soundOff")
+private val PICTURE_LIMIT = stringPreferencesKey("pictureLimit")
 
 // A fingerprint is a SHA-256 in hexadecimal; anything else stored there opens nothing.
 private val FINGERPRINT = Regex("^[0-9a-f]{64}$")
@@ -91,6 +96,7 @@ internal class KeptSettings(private val store: DataStore<Preferences>) {
                 lastProfile = stored[LAST_PROFILE]?.takeIf { FINGERPRINT.matches(it) },
                 soundChosen = stored[SOUND_CHOSEN] ?: false,
                 soundOff = soundOffOf(stored[SOUND_OFF]),
+                pictureLimit = PictureLimit.entries.firstOrNull { it.name == stored[PICTURE_LIMIT] },
             )
         }
         .catch { problem ->
@@ -114,6 +120,13 @@ internal class KeptSettings(private val store: DataStore<Preferences>) {
         val next = if (format in off) off - format else off + format
         kept[SOUND_OFF] = next.mapTo(mutableSetOf()) { it.name }
     }
+
+    suspend fun choosePictureLimit(limit: PictureLimit?): Boolean = save { kept ->
+        if (limit == null) kept.remove(PICTURE_LIMIT) else kept[PICTURE_LIMIT] = limit.name
+    }
+
+    // For the reporting thread, which asks as each Play is sent; never for the main thread.
+    fun pictureLimitNow(): PictureLimit? = runBlocking { choices.first().pictureLimit }
 
     suspend fun keepSort(collection: Collection, sort: Sort): Boolean = save { it[sortKey(collection)] = sort.name }
 

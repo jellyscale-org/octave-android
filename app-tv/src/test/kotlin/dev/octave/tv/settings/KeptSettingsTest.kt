@@ -1,6 +1,9 @@
 package dev.octave.tv.settings
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import dev.octave.playback.PictureLimit
 import dev.octave.player.DECODED_UNLESS_CHOSEN
 import dev.octave.player.SoundFormat
 import kotlinx.coroutines.CoroutineScope
@@ -23,9 +26,10 @@ class KeptSettingsTest {
     val folder = TemporaryFolder()
 
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-    private val kept by lazy {
-        KeptSettings(PreferenceDataStoreFactory.create(scope = scope) { folder.root.resolve("playback.preferences_pb") })
+    private val store by lazy {
+        PreferenceDataStoreFactory.create(scope = scope) { folder.root.resolve("playback.preferences_pb") }
     }
+    private val kept by lazy { KeptSettings(store) }
 
     @After
     fun stop() = scope.cancel()
@@ -48,6 +52,20 @@ class KeptSettingsTest {
         kept.askWhosWatching()
         assertNull(kept.choices.first().straightTo)
         assertNull(kept.choices.first().straightToProfile)
+    }
+
+    @Test
+    fun thePictureLimitIsKeptUntilChangedAndAValueNotKnownIsNoLimit() = runBlocking {
+        assertNull(kept.choices.first().pictureLimit)
+
+        kept.choosePictureLimit(PictureLimit.UpTo720)
+        assertEquals(PictureLimit.UpTo720, kept.choices.first().pictureLimit)
+
+        kept.choosePictureLimit(null)
+        assertNull(kept.choices.first().pictureLimit)
+
+        store.edit { it[stringPreferencesKey("pictureLimit")] = "UpTo480" }
+        assertNull(kept.choices.first().pictureLimit)
     }
 
     // The TV's own settings decide until the viewer chooses; the formats they turned off are kept while it does, and
