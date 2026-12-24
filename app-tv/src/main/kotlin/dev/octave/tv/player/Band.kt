@@ -134,8 +134,8 @@ private fun Modifier.fadeAbove(ground: Color): Modifier = drawBehind {
     )
 }
 
-// The title, and under it where the film resumed, for a while. Its cap line is `l`
-// under the scrim's solid top, and the line under it `s` under the title's baseline.
+// The title, and under it where the film resumed, until the bar hides. Its cap line is `l` under the scrim's solid top,
+// and the line under it `s` under the title's baseline.
 @Composable
 private fun TitleLines(title: String, status: String?, modifier: Modifier) {
     Column(modifier) {

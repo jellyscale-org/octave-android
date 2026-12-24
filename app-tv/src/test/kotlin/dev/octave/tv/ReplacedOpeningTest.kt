@@ -2,6 +2,7 @@ package dev.octave.tv
 
 import android.view.KeyEvent
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
+import android.view.KeyEvent.KEYCODE_DPAD_UP
 import android.view.KeyEvent.KEYCODE_MEDIA_PLAY
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
@@ -164,6 +165,23 @@ class ReplacedOpeningTest {
 
         assertOpensThroughTheOAndPlays()
         compose.onNode(hasText("Resumed at 46:12")).assertIsDisplayed()
+    }
+
+    // Where the film resumed stays on the bar until the bar hides, so that nothing on it moves while it shows.
+    @Test
+    fun whereItResumedStaysUntilTheBarHides() {
+        askForTheFilm()
+        showFirstFrame()
+        move(OPENED_MS + 4_500)
+        compose.onNode(hasText("The Quiet Coast")).assertIsDisplayed()
+        compose.onNode(hasText("Resumed at 45:12")).assertIsDisplayed()
+
+        move(1_000)
+        compose.onNode(hasText("The Quiet Coast")).assertDoesNotExist()
+
+        press(KEYCODE_DPAD_UP)
+        compose.onNode(hasText("The Quiet Coast")).assertIsDisplayed()
+        compose.onNode(hasText("Resumed at", substring = true)).assertDoesNotExist()
     }
 
     // A film that stopped in its first second starts at 0:00 again, which is no place to have resumed at.

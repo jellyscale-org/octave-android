@@ -297,8 +297,8 @@ private class OpenedLink {
     var link: FilmLink? = null
 }
 
-// Where the film is and how far it is loaded, read as it plays; the band hiding after five quiet seconds; "Resumed
-// at" for a while once the film has `opened`.
+// Where the film is and how far it is loaded, read as it plays; the band hiding after five quiet seconds, and
+// "Resumed at" going with it once the film has `opened`, so that nothing on the band moves while it shows.
 @Composable
 private fun PlayerTimers(request: PlayRequest, controls: PlayerControls, opened: Boolean) {
     LaunchedEffect(controls) {
@@ -315,10 +315,8 @@ private fun PlayerTimers(request: PlayRequest, controls: PlayerControls, opened:
         delay(BAND_HIDES_MS)
         controls.quiet()
     }
-    LaunchedEffect(controls.resumedAt, opened) {
-        if (controls.resumedAt == null || !opened) return@LaunchedEffect
-        delay(Tokens.sysMotionDurationLinger.toLong())
-        controls.resumedAt = null
+    LaunchedEffect(controls.shown, opened) {
+        if (opened && controls.shown == Shown.Nothing) controls.resumedAt = null
     }
 }
 
