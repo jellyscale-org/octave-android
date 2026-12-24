@@ -81,11 +81,11 @@ private fun LeadBlocks(play: FocusRequester) {
     val railEntry = LocalRailEntry.current
     val control = (if (isLargeText()) Tokens.sysLargeTextControl else Tokens.sysSizeControl).tvDp
     val title = rememberStageTitle(ONE_LINE_TITLE, grows = isLargeText()).style
-    Column(Modifier.padding(start = CONTENT_START.tvDp, top = leadTop().tvDp)) {
+    Column(Modifier.leadPlaced().padding(start = CONTENT_START.tvDp)) {
         LineBlock(title, TITLE_BLOCK_WIDTH.tvDp, tight = true, tag = LOADING_TITLE_TAG)
         LineBlock(OctaveType.meta, FACTS_BLOCK_WIDTH.tvDp, tight = false, Modifier.padding(top = LEAD_TITLE_TO_FACTS.tvDp))
         Row(
-            Modifier.padding(top = FACTS_TO_BUTTONS.tvDp),
+            Modifier.padding(top = FACTS_TO_BUTTONS.tvDp).leadButtons(),
             horizontalArrangement = Arrangement.spacedBy(Tokens.sysSpaceGutter.tvDp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

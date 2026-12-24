@@ -25,11 +25,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.HorizontalAlignmentLine
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.rememberTextMeasurer
 import dev.octave.tv.CONTENT_START
 import dev.octave.tv.LocalRailEntry
 import dev.octave.tv.LocalTakesOver
@@ -66,11 +69,15 @@ import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
 import dev.octave.tv.ui.theme.isLargeText
 import dev.octave.tv.ui.theme.tvDp
+import kotlin.math.max
+import kotlin.math.min
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 
-// The lead's words on the 1920 by 1080 canvas: from x 120 and 150 px down, at 200% text from the top of the safe
-// area; its buttons 40 under the fact line.
+// The lead on the 1920 by 1080 canvas, from x 120. Its buttons stand 372 px down whatever its title, 40 under the
+// words that stack upward from them. From 130% text the words start 150 px down instead, and at 200% from the top of
+// the safe area, with the buttons under them.
+private const val BUTTONS_TOP = 372
 private const val LEAD_TOP = 150
 internal const val FACTS_TO_BUTTONS = 40
 internal const val LEAD_TITLE_TO_FACTS = 18
@@ -84,9 +91,27 @@ private const val ROWS_SCRIM_FADE = 160
 // shortcut: no board draws Home's lead with only a poster; this keeps it clear of Recently added until one does.
 private val LEAD_PICTURE = StageShape(STAGE_HEIGHT, fadeIn = 0, posterWidth = 290, posterHeight = 435, Tokens.sysSpaceInsetY)
 
-// Where the lead's words start at this text size, in canvas pixels.
+// The top of the lead's buttons, which `leadPlaced` reads from inside the lead.
+private val ButtonsTop = HorizontalAlignmentLine(::min)
+
+// Marks the lead's buttons, or their placeholders, for `leadPlaced`.
+internal fun Modifier.leadButtons(): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    layout(placeable.width, placeable.height, mapOf(ButtonsTop to 0)) { placeable.place(0, 0) }
+}
+
+// Places the lead, or its placeholders, down the screen by its buttons, so they stand still whatever words arrive
+// above them. Words too tall for the room above the buttons keep to the safe area and push the buttons down.
 @Composable
-internal fun leadTop(): Int = if (LocalDensity.current.fontScale >= LARGEST_TEXT) Tokens.sysSpaceInsetY else LEAD_TOP
+internal fun Modifier.leadPlaced(): Modifier {
+    val wordsTop = if (LocalDensity.current.fontScale >= LARGEST_TEXT) Tokens.sysSpaceInsetY else LEAD_TOP
+    if (isLargeText()) return padding(top = wordsTop.tvDp)
+    return layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints)
+        val top = max(Tokens.sysSpaceInsetY.tvDp.roundToPx(), BUTTONS_TOP.tvDp.roundToPx() - placeable[ButtonsTop])
+        layout(placeable.width, top + placeable.height) { placeable.place(0, top) }
+    }
+}
 
 // The gap from the lead's buttons to the first row's heading: one step wider than any gap inside the lead, and from
 // 130% text a step wider again.
@@ -137,7 +162,8 @@ internal fun HomeHead(
         }
         Column(
             Modifier
-                .padding(start = CONTENT_START.tvDp, top = leadTop().tvDp)
+                .leadPlaced()
+                .padding(start = CONTENT_START.tvDp)
                 .widthIn(max = wordsWidth().tvDp)
                 .onGloballyPositioned {
                     val at = it.positionInRoot()
@@ -158,7 +184,8 @@ internal fun HomeHead(
 private fun LeadHeading(title: String, facts: String?) {
     // From 130% the title is measured against the wider column, so it keeps the size the larger text gives it.
     val measure = if (isLargeText()) wordsWidth() else TITLE_WIDTH
-    StageTitle(title, Modifier.drawnOnlyWhole(), rememberStageTitle(title, measure, grows = isLargeText()), measure)
+    val set = rememberStageTitle(title, measure, grows = isLargeText(), room = titleRoom(facts))
+    StageTitle(title, Modifier.drawnOnlyWhole(), set, measure)
     if (facts == null) return
     OctaveText(
         facts,
@@ -168,6 +195,19 @@ private fun LeadHeading(title: String, facts: String?) {
             .drawnOnlyWhole(),
         OctaveColors.textSecondary,
     )
+}
+
+// The height the title has between the top of the safe area and what stands under it, in pixels. Large text has no
+// limit, its buttons giving way.
+@Composable
+private fun titleRoom(facts: String?): Int {
+    if (isLargeText()) return Int.MAX_VALUE
+    val measurer = rememberTextMeasurer()
+    return with(LocalDensity.current) {
+        val words = (BUTTONS_TOP - FACTS_TO_BUTTONS - Tokens.sysSpaceInsetY).tvDp.roundToPx()
+        if (facts == null) return words
+        words - LEAD_TITLE_TO_FACTS.tvDp.roundToPx() - measurer.measure(facts, OctaveType.meta).size.height
+    }
 }
 
 // Its kind and year, each where reported: "Film · 2022".
@@ -202,6 +242,7 @@ private fun LeadActions(
     val details = stringResource(SharedR.string.action_details)
     Row(
         modifier
+            .leadButtons()
             .focusProperties {
                 // Up from the rows lands on Play, whichever button is nearer.
                 onEnter = { if (requestedFocusDirection == FocusDirection.Up) home.play.requestFocus() }
