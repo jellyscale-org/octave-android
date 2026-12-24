@@ -79,6 +79,14 @@ internal fun Loaded<TitleData>.withFacts(facts: SampleFacts?): Loaded<TitleData>
     return Loaded.Ready(TitleData.Film(film.page.copy(facts = facts)))
 }
 
+// The same show, its first season with no episodes yet.
+internal fun Loaded<TitleData>.withNoEpisodesInTheFirstSeason(): Loaded<TitleData> {
+    val show = (this as? Loaded.Ready)?.value as? TitleData.Show ?: return this
+    val seasons = show.page.seasons
+    val first = seasons.first().copy(episodes = emptyList())
+    return Loaded.Ready(TitleData.Show(show.page.copy(seasons = listOf(first) + seasons.drop(1))))
+}
+
 // The shade over a show's picture is worked out once, for every place its words come to rest, so moving focus through
 // its buttons, seasons and episodes never changes it.
 @RunWith(RobolectricTestRunner::class)

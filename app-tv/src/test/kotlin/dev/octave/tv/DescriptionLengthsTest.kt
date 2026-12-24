@@ -3,9 +3,11 @@ package dev.octave.tv
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
+import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import dev.octave.tv.ui.theme.BUTTON_LIFT
 import org.junit.Assert.assertEquals
@@ -19,7 +21,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-// A film's description of any length, at any text size: More shows only where two lines cut it, and what Select opens is
+// A title's description of any length, at any text size: More shows only where two lines cut it, and what Select opens is
 // read whole, scrolled where it is taller than the screen.
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -96,6 +98,45 @@ class DescriptionLengthsTest(private val textScale: Float) {
         assertTrue(compose.focusedName(), compose.focusedName().startsWith("Play"))
         compose.assertFocusedInsideTheSafeArea("Play under the open description")
         compose.assertRingAroundControl(lift = BUTTON_LIFT)
+    }
+
+    // Left open and read to its foot, it is closed by going to the cast, here one Down from a season with no episodes yet.
+    // The way back finds the page where it was before it opened, whether the viewer stays at the cast or turns straight back.
+    @Test
+    fun theCastAndBackFindsThePageWhereItWasBeforeItOpened() {
+        val note = words(TALL)
+        app.changed = { it.withNote(note).withNoEpisodesInTheFirstSeason() }
+        compose.openSaltmarshRadio()
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_LEFT)
+        assertEquals("Season 1", compose.focusedName())
+        val before = pageTop()
+
+        readToItsFootAndOnToTheSeason(note)
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertTrue(compose.focusedName(), compose.focusedName().startsWith("Cast"))
+        compose.press(KEYCODE_DPAD_UP)
+        assertEquals("Season 1", compose.focusedName())
+        assertEquals("back from the cast", before, pageTop(), 1f)
+
+        readToItsFootAndOnToTheSeason(note)
+        compose.pressTogether(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_UP)
+        assertEquals("Season 1", compose.focusedName())
+        assertEquals("turned straight back", before, pageTop(), 1f)
+    }
+
+    private fun readToItsFootAndOnToTheSeason(note: String) {
+        repeat(2) { compose.press(KEYCODE_DPAD_UP) }
+        compose.press(KEYCODE_DPAD_CENTER)
+        tops(KEYCODE_DPAD_DOWN, note)
+        repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
+        assertEquals("Season 1", compose.focusedName())
+    }
+
+    // Where the page's own title rests, which scrolls with it.
+    private fun pageTop(): Float {
+        compose.mainClock.advanceTimeBy(SETTLE)
+        return compose.onNode(hasText("Saltmarsh Radio") and isHeading()).fetchSemanticsNode().positionInRoot.y
     }
 
     // Written right to left, it is cut and opened the same way, its More and Less whole.

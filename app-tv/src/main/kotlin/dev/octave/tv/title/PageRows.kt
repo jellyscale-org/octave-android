@@ -75,6 +75,8 @@ internal class PageRows(
 
     fun enter(row: PageRow) {
         val from = at
+        // Closed by going to the cast, it takes the page back to its top as Less does; on the episodes focus takes it.
+        if (row == PageRow.Cast && description.open) glide.to(0)
         if (row >= PageRow.Episodes) description.close()
         val backToTheWords = row < from && row <= PageRow.Buttons && from != PageRow.Cast
         when {
@@ -96,13 +98,19 @@ internal class PageRows(
     private fun returnFromCast(row: PageRow) {
         at = row
         shade.turn()
+        // Still on its way to its top as the viewer turns back, it is there at once, before focus moves it again.
+        if (glide.target != null) jumpToTheTop()
         waitFor(row)
     }
 
     private fun returnToTheTop(row: PageRow) {
         shade.turn()
-        scroll.dispatchRawDelta(-scroll.value.toFloat())
+        jumpToTheTop()
         waitFor(row)
+    }
+
+    private fun jumpToTheTop() {
+        scroll.dispatchRawDelta(-scroll.value.toFloat())
     }
 
     private fun waitFor(row: PageRow) {
