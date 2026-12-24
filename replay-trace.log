@@ -1,0 +1,44 @@
+    FRAME [0, 2, 13, 1] after key 0: Resume “ 372, Glasshou 585, The Long 979 :: first 0+0 visible [0@0+468,1@468+408,2@876+1080] measured 45 times, asks again false
+    FRAME [0, 2, 13, 1] after key 1: Resume “ 372, Glasshou 585, The Long 979 :: first 0+0 visible [0@0+468,1@468+408,2@876+1080] measured 45 times, asks again false
+    FRAME [0, 2, 13, 1] after key 1 frame 1: Resume “ 39, Glasshou 252, The Long 646 :: first 0+333 visible [0@-333+468,1@135+408,2@543+1080] measured 46 times, asks again false
+    FRAME [0, 2, 13, 1] after key 1 frame 2: Resume “ -96, Glasshou 117, The Long 511 :: first 1+0 visible [1@0+408,2@408+1080] measured 47 times, asks again true
+    FRAME [0, 2, 13, 1] after key 2: Resume “ -96, Glasshou 117, The Long 511 :: first 1+0 visible [1@0+408,2@408+1080] measured 48 times, asks again false
+    FRAME [0, 2, 13, 1] after key 2 frame 1: Resume “ -96, Glasshou 24, The Long 418 :: first 1+93 visible [1@-93+408,2@315+1080] measured 49 times, asks again false
+    FRAME [0, 2, 13, 1] after key 2 frame 2: Resume “ -96, Glasshou -45, The Long 349 :: first 1+162 visible [1@-162+408,2@246+1080] measured 50 times, asks again false
+    FRAME [0, 2, 13, 1] after key 2 frame 3: Resume “ -96, Glasshou -98, The Long 296 :: first 1+215 visible [1@-215+408,2@193+1080] measured 51 times, asks again false
+    FRAME [0, 2, 13, 1] after key 2 frame 4: Resume “ -96, Glasshou -139, The Long 255 :: first 1+256 visible [1@-256+408,2@152+1080] measured 52 times, asks again false
+    FRAME [0, 2, 13, 1] after key 2 frame 5: Resume “ -96, Glasshou -171, The Long 223 :: first 1+288 visible [1@-288+408,2@120+1080] measured 53 times, asks again false
+    FRAME [0, 2, 13, 1] after key 2 frame 6: Resume “ -96, Glasshou -195, The Long 199 :: first 1+312 visible [1@-312+408,2@96+1080] measured 54 times, asks again false
+    FRAME [0, 2, 13, 1] after key 2 frame 7: Resume “ -96, Glasshou -213, The Long 181 :: first 1+330 visible [1@-330+408,2@78+1080] measured 55 times, asks again false
+    FRAME [0, 2, 13, 1] after key 2 frame 8: Resume “ -96, Glasshou -225, The Long 169 :: first 1+342 visible [1@-342+408,2@66+1080] measured 56 times, asks again false
+    FRAME [0, 2, 13, 1] after key 2 frame 9: Resume “ -96, Glasshou -233, The Long 161 :: first 1+350 visible [1@-350+408,2@58+1080] measured 57 times, asks again false
+    FRAME [0, 2, 13, 1] after key 2 frame 10: Resume “ -96, Glasshou -237, The Long 157 :: first 1+354 visible [1@-354+408,2@54+1080] measured 58 times, asks again false
+    FRAME [0, 2, 13, 1] after key 2 frame 11: Resume “ -96, Glasshou -237, The Long 157 :: first 1+354 visible [1@-354+408,2@54+1080] measured 58 times, asks again false
+    FRAME [0, 2, 13, 1] after key 2 frame 12: Resume “ -96, Glasshou -237, The Long 157 :: first 1+354 visible [1@-354+408,2@54+1080] measured 58 times, asks again false
+    FRAME [0, 2, 13, 1] after key 2 frame 13: Resume “ -96, Glasshou -237, The Long 157 :: first 1+354 visible [1@-354+408,2@54+1080] measured 58 times, asks again false
+    FRAME [0, 2, 13, 1] rights=0 before Up: Resume “ -96, Glasshou -237, The Long 157 :: first 1+354 visible [1@-354+408,2@54+1080] measured 58 times, asks again false
+    FRAME [0, 2, 13, 1] after key 3: Resume “ -96, Glasshou -237, The Long 157 :: first 1+354 visible [1@-354+408,2@54+1080] measured 58 times, asks again false
+    FRAME [0, 2, 13, 1] after key 3 frame 1: Resume “ -96, Glasshou 97, The Long 491 :: first 1+20 visible [1@-20+408,2@388+1080] measured 59 times, asks again false
+    FRAME [0, 2, 13, 1] after key 4: Resume “ -96, Glasshou 97, The Long 491 :: first 1+20 visible [1@-20+408,2@388+1080] measured 59 times, asks again false
+    FRAME [0, 2, 13, 1] after key 0: Resume “ 372, Glasshou 585, The Long 979 :: first 0+0 visible [0@0+468,1@468+408,2@876+1080] measured 28 times, asks again false
+    FRAME [0, 2, 13, 1] after key 1: Resume “ 372, Glasshou 585, The Long 979 :: first 0+0 visible [0@0+468,1@468+408,2@876+1080] measured 28 times, asks again false
+    FRAME [0, 2, 13, 1] after key 1 frame 1: Resume “ 39, Glasshou 252, The Long 646 :: first 0+333 visible [0@-333+468,1@135+408,2@543+1080] measured 29 times, asks again false
+    FRAME [0, 2, 13, 1] after key 1 frame 2: Resume “ -96, Glasshou 117, The Long 511 :: first 1+0 visible [1@0+408,2@408+1080] measured 30 times, asks again true
+    FRAME [0, 2, 13, 1] after key 2: Resume “ -96, Glasshou 117, The Long 511 :: first 1+0 visible [1@0+408,2@408+1080] measured 31 times, asks again false
+    FRAME [0, 2, 13, 1] after key 2 frame 1: Resume “ -96, Glasshou 24, The Long 418 :: first 1+93 visible [1@-93+408,2@315+1080] measured 32 times, asks again false
+    FRAME [0, 2, 13, 1] after key 2 frame 2: Resume “ -96, Glasshou -45, The Long 349 :: first 1+162 visible [1@-162+408,2@246+1080] measured 33 times, asks again false
+    FRAME [0, 2, 13, 1] after key 2 frame 3: Resume “ -96, Glasshou -98, The Long 296 :: first 1+215 visible [1@-215+408,2@193+1080] measured 34 times, asks again false
+    FRAME [0, 2, 13, 1] after key 2 frame 4: Resume “ -96, Glasshou -139, The Long 255 :: first 1+256 visible [1@-256+408,2@152+1080] measured 35 times, asks again false
+    FRAME [0, 2, 13, 1] after key 2 frame 5: Resume “ -96, Glasshou -171, The Long 223 :: first 1+288 visible [1@-288+408,2@120+1080] measured 36 times, asks again false
+    FRAME [0, 2, 13, 1] after key 2 frame 6: Resume “ -96, Glasshou -195, The Long 199 :: first 1+312 visible [1@-312+408,2@96+1080] measured 37 times, asks again false
+    FRAME [0, 2, 13, 1] after key 2 frame 7: Resume “ -96, Glasshou -213, The Long 181 :: first 1+330 visible [1@-330+408,2@78+1080] measured 38 times, asks again false
+    FRAME [0, 2, 13, 1] after key 2 frame 8: Resume “ -96, Glasshou -225, The Long 169 :: first 1+342 visible [1@-342+408,2@66+1080] measured 39 times, asks again false
+    FRAME [0, 2, 13, 1] after key 2 frame 9: Resume “ -96, Glasshou -233, The Long 161 :: first 1+350 visible [1@-350+408,2@58+1080] measured 40 times, asks again false
+    FRAME [0, 2, 13, 1] after key 2 frame 10: Resume “ -96, Glasshou -237, The Long 157 :: first 1+354 visible [1@-354+408,2@54+1080] measured 41 times, asks again false
+    FRAME [0, 2, 13, 1] after key 2 frame 11: Resume “ -96, Glasshou -237, The Long 157 :: first 1+354 visible [1@-354+408,2@54+1080] measured 41 times, asks again false
+    FRAME [0, 2, 13, 1] after key 2 frame 12: Resume “ -96, Glasshou -237, The Long 157 :: first 1+354 visible [1@-354+408,2@54+1080] measured 41 times, asks again false
+    FRAME [0, 2, 13, 1] after key 2 frame 13: Resume “ -96, Glasshou -237, The Long 157 :: first 1+354 visible [1@-354+408,2@54+1080] measured 41 times, asks again false
+    FRAME [0, 2, 13, 1] rights=1 before Up: Resume “ -450, Glasshou -237, The Long 157 :: first 1+354 visible [1@-354+408,2@54+1080] measured 42 times, asks again false
+    FRAME [0, 2, 13, 1] after key 3: Resume “ -450, Glasshou -237, The Long 157 :: first 1+354 visible [1@-354+408,2@54+1080] measured 42 times, asks again false
+    FRAME [0, 2, 13, 1] after key 3 frame 1: Resume “ -450, Glasshou 97, The Long 491 :: first 1+20 visible [1@-20+408,2@388+1080] measured 43 times, asks again false
+    FRAME [0, 2, 13, 1] after key 4: Resume “ -450, Glasshou 97, The Long 491 :: first 1+20 visible [1@-20+408,2@388+1080] measured 43 times, asks again false
