@@ -8,6 +8,8 @@ import dev.octave.tv.home.spokenTimeLeft
 import dev.octave.tv.home.timeLeft
 import dev.octave.tv.sample.SampleFirstEpisode
 import dev.octave.tv.sample.SampleProgress
+import dev.octave.tv.settings.LocalPictureLimit
+import dev.octave.tv.settings.limitName
 import dev.octave.tv.sharedWords
 import dev.octave.design.R as SharedR
 
@@ -37,7 +39,14 @@ private val PLAY_ACTIONS = EpisodeActions(
     SharedR.string.action_play_episode_number,
 )
 
-// A film's Resume: "Resume" over "1 h 12 min left, ends at 10:52 PM", or "Resume" alone where the server doesn't give
+// "Up to 720p" while this TV keeps a picture limit.
+@Composable
+internal fun keptLimitName(): String? {
+    val limit = LocalPictureLimit.current() ?: return null
+    return limitName(limit)
+}
+
+// A film's Resume:"Resume" over "1 h 12 min left, ends at 10:52 PM", or "Resume" alone where the server doesn't give
 // the length. A version, where the page names one, comes first on the line.
 @Composable
 internal fun resumeFilmWords(minutesLeft: Int?, version: String? = null): PlayWords {
@@ -60,24 +69,32 @@ internal fun namedPlayWords(action: String, version: String?, line: String?, spo
 // "Season 2, episode 4 · 38 min left, ends at 10:20 PM"; at its start, "Play “The Night Ferry”" over "Season 2,
 // episode 4 · Ends at 10:20 PM". Where the server doesn't give the length, the season and episode alone.
 @Composable
-internal fun continueEpisodeWords(episode: SampleFirstEpisode, progress: SampleProgress): PlayWords {
+internal fun continueEpisodeWords(episode: SampleFirstEpisode, progress: SampleProgress, limit: String? = null): PlayWords {
     val actions = if (progress.started) RESUME_ACTIONS else PLAY_ACTIONS
     val action = episodeAction(actions, episode.season, episode.number, episode.name)
     val which = episodeWhich(episode.season, episode.number)
     val now = currentMinute()
     val line = placeLine(progress, now, spoken = false)?.let { factPair(which, it) } ?: which
     val spoken = placeLine(progress, now, spoken = true)?.let { factPair(which, it) } ?: which
-    return PlayWords(action, line, spokenPlay(action, spoken))
+    return namedPlayWords(action, limit, line, spoken)
 }
 
 // A show's Play from its start: "Play episode 1" over "Season 1, episode 1 · 51 min", the running time where
 // reported; "Play Specials, episode 3" over "Specials, episode 3" for a special.
 @Composable
-internal fun playEpisodeWords(season: Int, number: Int?, minutes: Int?): PlayWords {
+internal fun playEpisodeWords(season: Int, number: Int?, minutes: Int?, limit: String? = null): PlayWords {
     val action = episodeAction(PLAY_ACTIONS, season, number, name = null)
     val which = episodeWhich(season, number)
     val line = minutes?.let { factPair(which, runningTime(it)) } ?: which
-    return PlayWords(action, line, spokenPlay(action, line))
+    return namedPlayWords(action, limit, line, line)
+}
+
+// The words as they are, or where a picture limit leads them, breaking only between the line's parts when it is too
+// long for one.
+internal fun PlayWords.wholeParts(limit: String?): PlayWords {
+    if (limit == null) return this
+    val whole = line?.split(" · ")?.joinToString(" · ") { it.replace(' ', ' ') }
+    return PlayWords(action, whole, spoken)
 }
 
 @Composable

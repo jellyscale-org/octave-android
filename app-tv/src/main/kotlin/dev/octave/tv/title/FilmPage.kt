@@ -30,7 +30,11 @@ internal fun FilmPage(state: FilmPageState, rail: @Composable () -> Unit) {
 private fun FilmPlayButton(state: FilmPageState) {
     val resume = state.resume
     val place = state.page.film.place?.takeIf { state.hasPlace }
-    val words = if (resume != null) resumeFilmWords(resume.minutesLeft, state.namedVersion?.name) else filmPlayWords(state)
+    // A picture limit is said in the place of the version's name.
+    val limit = keptLimitName()
+    val version = limit ?: state.namedVersion?.name
+    val named = if (resume != null) resumeFilmWords(resume.minutesLeft, version) else filmPlayWords(state, version)
+    val words = named.wholeParts(limit)
     PlayButton(
         words.action,
         words.line,
@@ -46,16 +50,15 @@ private fun FilmPlayButton(state: FilmPageState) {
 // "Play" over "1 h 43 min, ends at 10:12 PM"; where a version can't play on this TV, the line names the one Play
 // takes: "1080p · 1 h 43 min, ends at 10:12 PM".
 @Composable
-private fun filmPlayWords(state: FilmPageState): PlayWords {
+private fun filmPlayWords(state: FilmPageState, lead: String?): PlayWords {
     val film = state.page.film
     val place = film.place?.takeIf { state.hasPlace }
-    val version = state.namedVersion
-    val minutes = version?.minutes ?: film.minutes
+    val minutes = state.namedVersion?.minutes ?: film.minutes
     val now = currentMinute()
     val action = stringResource(if (place != null) SharedR.string.action_resume else SharedR.string.action_play)
     val line = playWords(place?.minutesLeft, minutes, now, spoken = false)
     val spoken = playWords(place?.minutesLeft, minutes, now, spoken = true)
-    return namedPlayWords(action, version?.name, line, spoken)
+    return namedPlayWords(action, lead, line, spoken)
 }
 
 // From the start, the running time and when it ends: "1 h 43 min, ends at 10:12 PM"; from a place, its own words.

@@ -95,11 +95,13 @@ private fun ShowPlayButton(state: ShowPageState) {
     val facts = page.episode(at)
     val episode = state.resume?.firstEpisode
     val progress = state.resume?.progress
-    val words = if (episode != null && progress != null) {
-        continueEpisodeWords(episode.copy(name = facts.title ?: episode.name), progress)
+    val limit = keptLimitName()
+    val named = if (episode != null && progress != null) {
+        continueEpisodeWords(episode.copy(name = facts.title ?: episode.name), progress, limit)
     } else {
-        playEpisodeWords(page.seasons[at.season].number, facts.number, facts.minutes)
+        playEpisodeWords(page.seasons[at.season].number, facts.number, facts.minutes, limit)
     }
+    val words = named.wholeParts(limit)
     PlayButton(
         words.action,
         words.line,

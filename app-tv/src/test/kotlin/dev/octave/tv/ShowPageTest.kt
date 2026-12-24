@@ -15,14 +15,18 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.test.core.app.ApplicationProvider
+import dev.octave.playback.PictureLimit
 import dev.octave.tv.library.Library
 import dev.octave.tv.library.SampleLibrary
 import dev.octave.tv.pictures.AssetPictures
 import dev.octave.tv.pictures.Fetched
 import dev.octave.tv.pictures.PictureSource
 import dev.octave.tv.player.Players
+import dev.octave.tv.settings.KeptSettings
 import dev.octave.tv.ui.theme.BUTTON_LIFT
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -82,6 +86,16 @@ class ShowPageTest {
 
         assertEquals(1, players.size)
         assertEquals(0L, players.last().position)
+    }
+
+    @Test
+    fun aPictureLimitLeadsPlaysLine() {
+        val kept = KeptSettings.of(ApplicationProvider.getApplicationContext())
+        runBlocking { kept.choosePictureLimit(PictureLimit.UpTo720) }
+
+        compose.openSaltmarshRadio()
+
+        assertEquals("Play episode 1, Up to 720p, Season 1, episode 1 · 52 min", compose.focusedName())
     }
 
     // Saltmarsh Radio's episodes come in two versions, so More stands beside Play: its versions are named over what
