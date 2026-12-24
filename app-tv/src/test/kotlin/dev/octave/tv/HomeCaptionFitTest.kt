@@ -2,8 +2,10 @@ package dev.octave.tv
 
 import android.app.Application
 import android.content.res.AssetManager
+import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import dev.octave.contract.Action
@@ -19,6 +21,7 @@ import dev.octave.tv.sample.SampleCard
 import dev.octave.tv.sample.SampleKind
 import dev.octave.tv.sample.SampleRow
 import dev.octave.tv.sample.SampleTitle
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -51,8 +54,25 @@ class HomeCaptionFitTest {
 
     @Test
     @Config(fontScale = 1.15f)
-    fun withSlightlyBiggerTextTheCaptionsWouldPassTheFootSoThePicturesShowAlone() =
-        compose.assertRowUnderTheLead(captioned = false)
+    fun withSlightlyBiggerTextTheCaptionsStillFit() = compose.assertRowUnderTheLead(captioned = true)
+
+    @Test
+    fun downOntoARowInFullViewMovesNothing() = assertDownMovesNothing()
+
+    @Test
+    @Config(fontScale = 1.15f)
+    fun downOntoARowInFullViewMovesNothingWithSlightlyBiggerText() = assertDownMovesNothing()
+
+    private fun assertDownMovesNothing() {
+        compose.assertRowUnderTheLead(captioned = true)
+        val before = compose.headingTop()
+
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.mainClock.advanceTimeBy(1_000)
+
+        compose.assertFocused("East of the Orchard")
+        assertEquals("the page moved", before, compose.headingTop())
+    }
 
     @Test
     @Config(fontScale = 1.29f)
@@ -75,6 +95,9 @@ class HomeCaptionFitLongLeadTest {
     @Test
     fun aTallerLeadLeavesTheRowUnderItWithItsCaptions() = compose.assertRowUnderTheLead(captioned = true)
 }
+
+private fun AndroidComposeTestRule<*, *>.headingTop(): Float =
+    onNode(hasText("Recently added")).fetchSemanticsNode().positionInRoot.y
 
 // With Play focused: the row's captions drawn under its pictures, or nothing under them, and never anything past the
 // safe area's foot.

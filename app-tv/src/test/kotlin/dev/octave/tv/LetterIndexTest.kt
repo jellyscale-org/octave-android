@@ -119,7 +119,7 @@ class LetterIndexTest {
         compose.press(KEYCODE_DPAD_CENTER)
 
         compose.assertFocused("Midnight Laundromat")
-        assertEquals(455f, compose.focusedArea("card-picture").top, 1f)
+        assertEquals(461f, compose.focusedArea("card-picture").top, 1f)
         assertEquals(sort, compose.card("Sort: Title, A to Z").fetchSemanticsNode().boundsInRoot)
         assertEquals(letter, compose.card("Jump to M").fetchSemanticsNode().boundsInRoot)
         compose.assertFocusedCaption()

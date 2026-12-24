@@ -9,6 +9,8 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.octave.tv.home.CAPTION_LINES
+import dev.octave.tv.home.captionGap
 import dev.octave.tv.home.pictureHeight
 import dev.octave.tv.ui.theme.OctaveType
 import dev.octave.tv.ui.theme.PICTURE_LIFT
@@ -59,9 +61,10 @@ internal fun gridFit(height: Dp): GridFit {
     val full = Tokens.sysSizePosterWidth
     return remember(scale, height, density.density) {
         val available = (height.value * 2).roundToInt() - Tokens.sysSpaceInsetY
-        // The budget takes the widest poster's ring, so that whatever the posters give way to, its room is kept.
+        // The budget takes the widest poster's ring and caption, so that whatever the posters give way to, their room
+        // is kept.
         val widestRoom = liftedRingReach(pictureHeight(full.tvDp, wide = false), PICTURE_LIFT) + LIFT_GROUND
-        val caption = captionRoom(scale)
+        val caption = captionRoom(scale, pictureHeight(full.tvDp, wide = false))
         val plateNeeds = SORT_PILL_HEIGHT + worstPlateWords(measurer, density)
         val widest = ((available - widestRoom - caption - plateNeeds) / PICTURE_RATIO).toInt()
         if (scale >= LINES_FROM_SCALE || widest < full * 3 / 4) {
@@ -76,9 +79,10 @@ internal fun gridFit(height: Dp): GridFit {
         } else {
             // An even width, so a poster's height is a whole pixel.
             val poster = min(full, widest) / 2 * 2
-            val row = (poster * PICTURE_RATIO).roundToInt() + caption
+            val tall = pictureHeight(poster.tvDp, wide = false)
+            val row = (poster * PICTURE_RATIO).roundToInt() + captionRoom(scale, tall)
             // The room above a row is the ring round the poster it draws, plus the ground: exactly decision 85's.
-            val roomAbove = liftedRingReach(pictureHeight(poster.tvDp, wide = false), PICTURE_LIFT) + LIFT_GROUND
+            val roomAbove = liftedRingReach(tall, PICTURE_LIFT) + LIFT_GROUND
             GridFit(
                 layout = GridLayout.Plated,
                 columns = if (scale >= FOUR_ACROSS_FROM_SCALE) FOUR_ACROSS_COLUMNS else Tokens.sysLayoutColumns,
@@ -91,18 +95,16 @@ internal fun gridFit(height: Dp): GridFit {
     }
 }
 
-// The room a card's caption takes under its picture at this text size, in canvas pixels: `l` to the title's cap line,
-// its lines, `s` to the year's, ending on the year's last baseline. A caption is one line, two at most, at every size
-// (components.md, Posters, cards and captions), and the room is the worst case, so no title's caption moves a row.
-internal fun captionRoom(scale: Float): Int = (
-    Tokens.sysSpaceL +
+// The room a card's caption takes under a picture that tall at this text size, in canvas pixels: the gap to the
+// title's cap line, its lines, `s` to the year's, ending on the year's last baseline. A caption is one line, two at
+// most, at every size (components.md, Posters, cards and captions), and the room is the worst case, so no title's
+// caption moves a row.
+internal fun captionRoom(scale: Float, pictureHeight: Dp): Int = (
+    captionGap(pictureHeight) +
         (CAPTION_LINES * Tokens.sysTypeCardTitleFontSize * Tokens.sysTypeCardTitleLineHeight * scale).roundToInt() +
         Tokens.sysSpaceS +
         (Tokens.sysTypeMetaFontSize * Tokens.sysTypeMetaLineHeight * scale).roundToInt()
     )
-
-// A card's caption is one line, two at most, at every text size (components.md), and its rows keep that room.
-internal const val CAPTION_LINES = 2
 
 // The plate's words at their tallest, in canvas pixels: the title at the largest step, with the facts on its baseline.
 internal fun worstPlateWords(measurer: TextMeasurer, density: Density): Int {

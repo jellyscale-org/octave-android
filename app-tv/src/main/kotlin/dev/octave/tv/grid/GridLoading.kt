@@ -113,7 +113,7 @@ private fun PosterPlace(width: Dp, focus: FocusRequester?) {
 private fun PosterBlocks(poster: Dp, focus: FocusRequester?) {
     Column {
         PosterPlace(poster, focus)
-        CaptionBlocks()
+        CaptionBlocks(pictureHeight(poster, wide = false))
     }
 }
 

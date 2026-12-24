@@ -210,8 +210,9 @@ private fun PlaceholderRow() {
     Row(horizontalArrangement = Arrangement.spacedBy(gutter)) {
         repeat(ACROSS) {
             Column {
-                PictureBlock(poster.tvDp, pictureHeight(poster.tvDp, wide = false))
-                CaptionBlocks()
+                val tall = pictureHeight(poster.tvDp, wide = false)
+                PictureBlock(poster.tvDp, tall)
+                CaptionBlocks(tall)
             }
         }
     }

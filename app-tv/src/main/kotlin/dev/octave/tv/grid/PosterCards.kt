@@ -4,7 +4,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -21,9 +20,7 @@ import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.Dp
 import dev.octave.tv.home.Artwork
 import dev.octave.tv.home.CardCaption
-import dev.octave.tv.home.PlaceLine
 import dev.octave.tv.home.pictureHeight
-import dev.octave.tv.home.placeGapCanvas
 import dev.octave.tv.sample.SampleArt
 import dev.octave.tv.sample.SampleTitle
 import dev.octave.tv.ui.theme.OctaveColors
@@ -38,7 +35,7 @@ import dev.octave.design.OctaveTokensTvDark as Tokens
 
 // The poster, with the ring round it while focused; a type card where there is none.
 @Composable
-private fun Poster(title: SampleTitle, width: Dp, focused: Boolean, showTitle: () -> Boolean) {
+private fun Poster(title: SampleTitle, width: Dp, focused: Boolean, place: Float? = null, showTitle: () -> Boolean) {
     Artwork(
         title.title,
         SampleArt(poster = title.poster),
@@ -47,11 +44,12 @@ private fun Poster(title: SampleTitle, width: Dp, focused: Boolean, showTitle: (
         height = pictureHeight(width, wide = false),
         modifier = Modifier.focusLift(focused, PICTURE_LIFT).focusRing(focused, OctaveColors.focusRing, corner = OctaveCorners.poster),
         showTitle = showTitle,
+        place = place,
     )
 }
 
-// A card in the grid: the poster, the viewer's place where they have one, then its caption, whose second line is
-// `meta`. `showWords` is false where the words would be cut. Select opens the title's page.
+// A card in the grid: the poster, with the viewer's place on it where they have one, then its caption, whose second
+// line is `meta`. `showWords` is false where the words would be cut. Select opens the title's page.
 @Composable
 internal fun PosterCard(
     title: SampleTitle,
@@ -74,13 +72,9 @@ internal fun PosterCard(
             .semantics { contentDescription = name }
             .clickable(interactionSource = null, indication = null, onClick = onSelect),
     ) {
-        Poster(title, width, focused || takesOver, showWords)
-        // The caption sits `l` under the picture; with a place line between, its gap gives back the line's room.
         val place = title.place?.takeIf { WATCH_CONTROLS_OFFERED }?.watched
-        val placeGap = placeGapCanvas(pictureHeight(width, wide = false))
-        place?.let { PlaceLine(it, width, Modifier.padding(top = placeGap.tvDp)) }
-        val gapAbove = if (place != null) Tokens.sysSpaceL - placeGap - Tokens.sysSizeProgress else Tokens.sysSpaceL
-        CardCaption(title.title, meta, showWords, OctaveType.meta, 1, gapAbove, titleLines = CAPTION_LINES)
+        Poster(title, width, focused || takesOver, place, showWords)
+        CardCaption(title.title, meta, pictureHeight(width, wide = false), showWords)
     }
 }
 
@@ -105,7 +99,7 @@ internal fun LineCard(
             .clickable(interactionSource = null, indication = null, onClick = onSelect),
         horizontalArrangement = Arrangement.spacedBy(Tokens.sysSpaceGutter.tvDp),
     ) {
-        Poster(title, width, focused || takesOver, showWords)
+        Poster(title, width, focused || takesOver, showTitle = showWords)
         Column(
             Modifier
                 .weight(1f)

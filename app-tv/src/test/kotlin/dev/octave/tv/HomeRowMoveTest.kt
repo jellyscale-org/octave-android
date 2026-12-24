@@ -5,6 +5,7 @@ import android.provider.Settings
 import android.view.KeyEvent
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_UP
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onRoot
+import dev.octave.design.OctaveTokensTvDark
 import dev.octave.tv.home.PICTURE_TAG
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -22,6 +24,7 @@ import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sign
 
@@ -97,12 +100,24 @@ class HomeRowMoveTest(private val textScale: Float) : HomeQuickPresses(textScale
         val steps = seen.zipWithNext { before, after -> after.page - before.page }
         if (steps.any { it != 0f }) {
             val lastMove = steps.indexOfLast { it != 0f } + 1
-            assertTrue("$name: the page last moved $lastMove frames after the key", lastMove * FRAME_MILLIS in 176..208)
+            val landing = landingFrame(abs(seen.last().page - seen.first().page))
+            val moved = "$name: the page last moved $lastMove frames after the key, not about $landing"
+            assertTrue(moved, abs(lastMove - landing) <= 1)
             val directions = steps.filter { it != 0f }.map { sign(it) }.distinct()
             assertEquals("$name: the page turned back on its way: $steps", 1, directions.size)
         }
         assertRingInEveryFrame(seen)
         assertSettled(name)
+    }
+
+    // The frame after the key in which a glide this long comes to rest on its last whole pixel: easing out over 200 ms,
+    // a short one is within half a pixel of its place sooner than a long one.
+    private fun landingFrame(distance: Float): Int {
+        val (startX, startY, endX, endY) = OctaveTokensTvDark.sysMotionEasingEnter.toList()
+        val easing = CubicBezierEasing(startX, startY, endX, endY)
+        return (1..GLIDE_FRAMES).first { frame ->
+            distance * (1f - easing.transform(frame / GLIDE_FRAMES.toFloat())) < 0.5f
+        }
     }
 
     // Some ring in every frame, on the control left and then, once and for good, on the one reached; whole at the
@@ -179,7 +194,9 @@ class HomeRowMoveTest(private val textScale: Float) : HomeQuickPresses(textScale
     companion object {
         // Long enough for any glide to have finished.
         private const val FRAMES = 30
-        private const val FRAME_MILLIS = 16
+
+        // 200 ms at 60 frames a second.
+        private const val GLIDE_FRAMES = 12
 
         // As the focus gate reads a ring on a 1080p TV.
         private const val RING_LEAST = 48

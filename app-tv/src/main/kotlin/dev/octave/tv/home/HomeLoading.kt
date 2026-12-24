@@ -131,7 +131,8 @@ private fun LineBlock(style: TextStyle, width: Dp, tight: Boolean, modifier: Mod
 private fun RowBlocks() {
     val place = rowPlace(wide = false, if (isLargeText()) CardLayout.Peeking else CardLayout.Card)
     val density = LocalDensity.current
-    val reach = with(density) { pictureHeight(place.picture, wide = false).roundToPx() } + fullCaptionReach()
+    val tall = pictureHeight(place.picture, wide = false)
+    val reach = with(density) { tall.roundToPx() } + fullCaptionReach(tall)
     val safe = with(density) { Tokens.sysSpaceInsetY.tvDp.roundToPx() }
     var fits by remember { mutableStateOf(false) }
     val captioned = place.captioned && fits
@@ -155,8 +156,8 @@ private fun RowBlocks() {
         ) {
             repeat(ROW_BLOCKS) {
                 Column {
-                    PictureBlock(place.picture, pictureHeight(place.picture, wide = false))
-                    if (captioned) CaptionBlocks()
+                    PictureBlock(place.picture, tall)
+                    if (captioned) CaptionBlocks(tall)
                 }
             }
         }
