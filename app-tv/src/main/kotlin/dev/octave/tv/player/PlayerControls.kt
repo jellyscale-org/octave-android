@@ -211,7 +211,7 @@ internal class PlayerControls(
     // A film that was playing holds its frame while Left or Right is held, still meaning to play.
     private var frameHeld by mutableStateOf(false)
 
-    // "Resumed at" on the band, for a while after a start partway through.
+    // "Resumed at" on the band after a start partway through, until the band hides.
     var resumedAt by mutableStateOf<Long?>(null)
 
     // Counts presses, so the band's five seconds start again at each.
