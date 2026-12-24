@@ -204,6 +204,7 @@ data class How(
 
 @Serializable
 data class IdentityVersion(
+    val minimums: Map<String, Map<String, Long>>? = null,
     val operations: List<String>,
     val optionalFields: Map<String, List<String>>? = null,
     val version: String,
@@ -278,6 +279,7 @@ data class PlayableVersion(
 data class PlayRequest(
     val audioTrackId: String? = null,
     val device: DeviceStatement,
+    val maxBitrate: Long? = null,
     val preferredAudioLanguage: String? = null,
     val preferredSubtitleLanguage: String? = null,
     val renditionId: String? = null,
