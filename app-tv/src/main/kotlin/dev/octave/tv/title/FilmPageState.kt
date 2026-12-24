@@ -199,6 +199,7 @@ internal class FilmPageState(
     // The first section takes focus once the page has drawn it under the buttons; presses wait meanwhile.
     private fun showAbout() {
         if (!hasAbout) return
+        shade.turn()
         aboutAt = 0
         spot = FilmSpot.About
         gate.close()
@@ -221,6 +222,7 @@ internal class FilmPageState(
 
     // Play takes focus at once, before the sections leave, so no frame is drawn with nothing focused.
     private fun leaveAbout() {
+        shade.turn()
         scroll.dispatchRawDelta(-scroll.value.toFloat())
         playButton.requestFocus()
         spot = FilmSpot.Play

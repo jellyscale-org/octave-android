@@ -43,7 +43,7 @@ internal fun firstWordsTop(marks: List<Mark>): Float? = marks.filter { it.ratio 
 
 // The foot scrim and the scrim behind the words.
 @Composable
-internal fun StackScrims(words: WordsScrim) {
+internal fun StackScrims(scrim: () -> WordsScrim) {
     val ground = OctaveColors.ground
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Canvas(Modifier.fillMaxSize()) {
@@ -64,6 +64,7 @@ internal fun StackScrims(words: WordsScrim) {
             .fillMaxSize()
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen },
     ) {
+        val words = scrim()
         val unit = 1.tvDp.toPx()
         val title = ground.copy(alpha = words.titleStrength)
         val rest = ground.copy(alpha = words.restStrength)

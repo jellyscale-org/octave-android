@@ -95,7 +95,7 @@ internal fun stageForm(art: SampleArt, wideFailed: Boolean): StageForm = when {
 internal fun Stage(
     title: String,
     art: SampleArt,
-    words: Rect,
+    words: () -> Rect,
     marks: StageMarks,
     shape: StageShape = PAGE_STAGE,
     page: PageStand? = null,
@@ -108,7 +108,7 @@ internal fun Stage(
     val unit = with(LocalDensity.current) { 1.tvDp.toPx() }
     val fades = StageFades(shape.height * unit, unit, shape.fadeIn * unit)
     if (page != null && form == StageForm.Wide) ReadPageShade(picture?.source, marks, fades, page)
-    val behindWords = page?.takeIf { form != StageForm.Poster }?.let { wordsScrim(words, marks, it) }
+    val behindWords = page?.takeIf { form != StageForm.Poster }?.let { rememberWordsScrim(words, marks, it) }
     val corner = when {
         page != null || form == StageForm.Poster -> null
         form == StageForm.Wide -> scrimStrength(picture?.source, marks, fades)
@@ -119,8 +119,9 @@ internal fun Stage(
             .size(STAGE_WIDTH.tvDp, shape.height.tvDp)
             .onGloballyPositioned { marks.stageAt(it.positionInRoot()) }
             .clearAndSetSemantics {
-                (behindWords?.restStrength ?: corner)?.let { scrimStrength = it }
-                behindWords?.let { titleScrimStrength = it.titleStrength }
+                val stacked = behindWords?.invoke()
+                (stacked?.restStrength ?: corner)?.let { scrimStrength = it }
+                stacked?.let { titleScrimStrength = it.titleStrength }
             },
     ) {
         when (form) {
@@ -131,7 +132,7 @@ internal fun Stage(
             }
         }
         behindWords?.let { StackScrims(it) }
-        corner?.let { Scrim(words, it, shape.height) }
+        corner?.let { Scrim(words(), it, shape.height) }
         if (form != StageForm.Poster) overPicture()
     }
 }

@@ -98,7 +98,7 @@ internal fun sectionGap() = if (isLargeText()) Tokens.sysSpace2xl.tvDp else Toke
 @Composable
 internal fun LeadPicture(lead: SampleCard, words: Rect, ringTop: Float?, marks: StageMarks) {
     if (isLargeText()) return
-    Stage(lead.title, lead.art, words, marks, LEAD_PICTURE) { ringTop?.let { RowsScrim(it) } }
+    Stage(lead.title, lead.art, { words }, marks, LEAD_PICTURE) { ringTop?.let { RowsScrim(it) } }
 }
 
 // From `top` canvas pixels down, across the whole width under the rows' rings and captions, the ground at the fixed

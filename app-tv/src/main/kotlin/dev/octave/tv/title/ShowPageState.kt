@@ -311,6 +311,7 @@ internal class ShowPageState(
     private fun showAbout() {
         if (!hasAbout) return
         scrolledBeforeAbout = scroll.value
+        shade.turn()
         aboutAt = 0
         spot = ShowSpot.About
         gate.close()
@@ -336,6 +337,7 @@ internal class ShowPageState(
 
     // The page goes straight back to where it stood, not by way of its top, which would flash its shade.
     private fun leaveAbout() {
+        shade.turn()
         scroll.dispatchRawDelta((scrolledBeforeAbout - scroll.value).toFloat())
         spot = if (noEpisodes) ShowSpot.NoEpisodes else ShowSpot.Episode(EpisodeAt(season, lastInSeason[season] ?: 0))
         leavingAbout = true
@@ -359,6 +361,7 @@ internal class ShowPageState(
             playButton.requestFocus()
             return
         }
+        shade.turn()
         scroll.dispatchRawDelta(-scroll.value.toFloat())
         returningToPlay = true
         gate.close()
