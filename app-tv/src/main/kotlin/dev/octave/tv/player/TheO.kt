@@ -75,11 +75,15 @@ internal class TheO(private val screen: Density) {
     private val turning = Matrix()
     private val lights = lightsShader()
     private val lightsBrush = ShaderBrush(lights)
-    private val glow = listOf(Shadow(ROSE, 0.4f, blur = 9, down = 0), Shadow(MAGENTA, 0.3f, blur = 9, down = 0))
+    private val softLights = softLightsShader()
+    private val glow = listOf(
+        Shadow(ROSE, 0.4f, blur = 9, down = 0, softLights),
+        Shadow(MAGENTA, 0.3f, blur = 9, down = 0, softLights),
+    )
     // Tight and dark, so the O's edge holds even over mid-grey, where neither light reaches 3:1.
     private val hairline = listOf(
-        Shadow(Color.Black, 0.85f, blur = 1, down = 0),
-        Shadow(Color.Black, 0.6f, blur = 2, down = 0),
+        Shadow(Color.Black, 0.85f, blur = 1, down = 0, lights),
+        Shadow(Color.Black, 0.6f, blur = 2, down = 0, lights),
     )
 
     // The solid O's glow, blurred once: blurring it afresh as the O grows would cost far more than drawing it larger.
@@ -93,6 +97,7 @@ internal class TheO(private val screen: Density) {
         if (shown <= 0f) return
         turning.setRotate(turn * 360f - 90f + TAIL_BEGINS, O_CENTER.x, O_CENTER.y)
         this@TheO.lights.setLocalMatrix(turning)
+        softLights.setLocalMatrix(turning)
         inTheO {
             // Each is what the O draws, blurred, as the design's drop shadows are: strongest at the lights.
             val shadows = if (behind == Behind.Glow) glow else hairline
@@ -151,12 +156,12 @@ internal class TheO(private val screen: Density) {
     }
 
     // A glow or shadow: the O blurred `blur` TV px and moved `down`, in `color` at `strength`. One paint draws the track,
-    // the other the turning lights.
-    private inner class Shadow(color: Color, strength: Float, blur: Int, down: Int) {
+    // the other the turning lights, `lit`.
+    private inner class Shadow(color: Color, strength: Float, blur: Int, down: Int, lit: SweepGradient) {
         private val tint = PorterDuffColorFilter(color.copy(alpha = strength).toArgb(), PorterDuff.Mode.SRC_IN)
         private val blurred = BlurMaskFilter(blurRadius(blur) / unit, BlurMaskFilter.Blur.NORMAL)
         private val track = paint()
-        private val lights = paint().apply { shader = this@TheO.lights }
+        private val lights = paint().apply { shader = lit }
 
         private val drop = with(screen) { down.tvDp.toPx() } / unit
 
@@ -206,6 +211,17 @@ private fun lightsShader(): SweepGradient {
     val colors = listOf(MAGENTA to 0f, MAGENTA to 1f, ROSE to 0f, ROSE to 0f, ROSE to 1f, MAGENTA to 0f, MAGENTA to 0f)
     val argb = colors.map { (color, alpha) -> color.copy(alpha = alpha).toArgb() }.toIntArray()
     val stops = listOf(0, 153, 160, 180, 333, 340, 360).map { it / 360f }.toFloatArray()
+    return SweepGradient(O_CENTER.x, O_CENTER.y, argb, stops)
+}
+
+// How strongly the lights show in the glow. Android's blur softens the O's shape and not the lights on it, so each head
+// would end in a hard ray across the glow. Here it fades as the glow's own blur, along the O, would make it. The glow's
+// color is its own.
+private fun softLightsShader(): SweepGradient {
+    val light = listOf(0 to 0.06f, 12 to 0.09f, 134 to 0.83f, 144 to 0.76f, 160 to 0.38f, 172 to 0.12f)
+    val round = light + light.map { (angle, alpha) -> angle + 180 to alpha } + (360 to 0.06f)
+    val argb = round.map { (_, alpha) -> Color.White.copy(alpha = alpha).toArgb() }.toIntArray()
+    val stops = round.map { (angle, _) -> angle / 360f }.toFloatArray()
     return SweepGradient(O_CENTER.x, O_CENTER.y, argb, stops)
 }
 
