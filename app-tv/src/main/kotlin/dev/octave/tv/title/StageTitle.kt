@@ -35,7 +35,7 @@ private const val WRAPPED_LINE_HEIGHT = 0.95f
 internal class StageTitleSet(val style: TextStyle, val maxLines: Int)
 
 // `grows`: the steps grow in step with the device's text size, as the large-text boards set them, rather than by
-// Android's text scaling, which grows large sizes less than small ones.
+// Android's text scaling, which grows large sizes less than small ones. `room`: the height the title has, in pixels.
 @Composable
 internal fun rememberStageTitle(
     title: String,
@@ -43,6 +43,7 @@ internal fun rememberStageTitle(
     grows: Boolean = false,
     steps: List<Int> = STEPS,
     lastLines: Int = LAST_STEP_LINES,
+    room: Int = Int.MAX_VALUE,
 ): StageTitleSet {
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
@@ -51,12 +52,12 @@ internal fun rememberStageTitle(
     val sizes = steps.map { step ->
         if (grows) with(density) { (step * density.fontScale).roundToInt().tvDp.toSp() } else (step / 2f).sp
     }
-    return remember(title, width, measurer, display, sizes, lastLines) {
-        stageTitleSet(title, display, measurer, width, sizes, lastLines)
+    return remember(title, width, measurer, display, sizes, lastLines, room) {
+        stageTitleSet(title, display, measurer, width, sizes, lastLines, room)
     }
 }
 
-// The largest step that sets the title in two lines with no word wider than the measure. One line keeps the
+// The largest step that sets the title in two lines, inside `room`, with no word wider than the measure. One line keeps the
 // display role's own line height; wrapped lines sit at 0.95. Past the steps, the smallest takes `lastLines`.
 internal fun stageTitleSet(
     title: String,
@@ -65,13 +66,17 @@ internal fun stageTitleSet(
     width: Int,
     sizes: List<TextUnit> = STEPS.map { (it / 2f).sp },
     lastLines: Int = LAST_STEP_LINES,
+    room: Int = Int.MAX_VALUE,
 ): StageTitleSet {
     val fits = sizes.firstNotNullOfOrNull { size ->
         val style = display.atTitleSize(size, WRAPPED_LINE_HEIGHT)
-        val lines = measurer.measure(title, style, constraints = Constraints(maxWidth = width)).lineCount
+        val layout = measurer.measure(title, style, constraints = Constraints(maxWidth = width))
+        val lines = layout.lineCount
         val wordsFit = title.split(" ").all { word -> measurer.measure(word, style).size.width <= width }
         if (lines > STEP_LINES || !wordsFit) return@firstNotNullOfOrNull null
-        if (lines == 1) StageTitleSet(display.atTitleSize(size, display.lineHeight.value), 1) else StageTitleSet(style, STEP_LINES)
+        if (lines == 1) return@firstNotNullOfOrNull StageTitleSet(display.atTitleSize(size, display.lineHeight.value), 1)
+        val height = with(layout.layoutInput.density) { size.toPx() } * WRAPPED_LINE_HEIGHT * lines
+        if (height > room) null else StageTitleSet(style, STEP_LINES)
     }
     return fits ?: StageTitleSet(display.atTitleSize(sizes.last(), WRAPPED_LINE_HEIGHT), lastLines)
 }
