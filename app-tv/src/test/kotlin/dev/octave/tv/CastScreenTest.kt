@@ -28,7 +28,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 private const val PEOPLE = "Cast & Crew"
-private const val DETAILS = "DIRECTED BY"
+private const val DETAILS = "Directed by"
 private const val FOOTNOTE = "Facts and pictures come from"
 
 // A title's cast and details, one screen under its page: how it comes and goes, and how a screen reader reads it.
@@ -92,7 +92,7 @@ class CastScreenTest {
         val episode = compose.focusedName()
 
         assertRingedAfter(KEYCODE_DPAD_DOWN, "Cast")
-        assertRingedAfter(KEYCODE_DPAD_DOWN, "STUDIO")
+        assertRingedAfter(KEYCODE_DPAD_DOWN, "Studio")
         assertRingedAfter(KEYCODE_DPAD_UP, "Cast")
         compose.press(KEYCODE_DPAD_UP)
 

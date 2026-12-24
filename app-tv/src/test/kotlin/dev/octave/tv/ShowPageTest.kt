@@ -273,7 +273,7 @@ class ShowPageTest {
 
         repeat(DOWNS_TO_THE_CAST) { compose.press(KEYCODE_DPAD_DOWN) }
 
-        listOf("Nell Garrow", "STUDIO", "Tidewater Television", "TMDB RATING", "8.1 / 10")
+        listOf("Nell Garrow", "Studio", "Tidewater Television", "TMDB rating", "8.1 / 10")
             .forEach { compose.onNode(hasText(it), useUnmergedTree = true).assertIsDisplayed() }
     }
 

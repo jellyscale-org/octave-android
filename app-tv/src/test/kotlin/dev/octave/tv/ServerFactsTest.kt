@@ -42,7 +42,7 @@ class ServerFactsTest {
         compose.press(KEYCODE_DPAD_DOWN)
         assertTrue(compose.focusedName(), compose.focusedName().startsWith("Cast & Crew"))
         listOf(
-            "Cast & Crew", "Performer A", "Performer B", "DIRECTED BY", "STUDIO", "Studio One", "TMDB RATING", "7.8 / 10", SOURCES,
+            "Cast & Crew", "Performer A", "Performer B", "Directed by", "Studio", "Studio One", "TMDB rating", "7.8 / 10", SOURCES,
         ).forEach { compose.onNode(hasText(it), useUnmergedTree = true).assertIsDisplayed() }
         compose.press(KEYCODE_DPAD_UP)
         assertTrue(compose.focusedName().startsWith("Play, 1 hour 35 minutes"))
@@ -70,7 +70,7 @@ class MarkedFactsTest {
         assertTrue(compose.focusedName(), compose.focusedName().startsWith("Cast, "))
         compose.onNode(hasText("Studio One")).assertExists()
         compose.onNode(hasText("Cast")).assertExists()
-        listOf("Cast & Crew", "DIRECTED BY").forEach { compose.onNode(hasText(it)).assertDoesNotExist() }
+        listOf("Cast & Crew", "Directed by").forEach { compose.onNode(hasText(it)).assertDoesNotExist() }
     }
 }
 
@@ -93,12 +93,12 @@ class RatedOnlyFactsTest {
 
         compose.press(KEYCODE_DPAD_DOWN)
 
-        assertEquals("TMDB RATING, 7.8 / 10", compose.focusedName())
+        assertEquals("TMDB rating, 7.8 / 10", compose.focusedName())
         compose.assertNoRing()
         compose.onNode(hasText(SOURCES)).assertIsDisplayed()
         compose.onNode(hasText("Cast & Crew")).assertDoesNotExist()
         compose.press(KEYCODE_DPAD_DOWN)
-        assertEquals("TMDB RATING, 7.8 / 10", compose.focusedName())
+        assertEquals("TMDB rating, 7.8 / 10", compose.focusedName())
         compose.press(KEYCODE_DPAD_UP)
         assertTrue(compose.focusedName().startsWith("Play, 1 hour 35 minutes"))
     }
