@@ -61,11 +61,30 @@ class SubtitleOpeningTest {
         assertFalse(subtitle().selected)
     }
 
+    @Test
+    fun aFilmWithItsSoundAndSubtitleChosenBeforehandOpensWithBoth() {
+        val film = fileOf(checkNotNull(javaClass.getResource("/choices.mkv")).readBytes())
+        // With text beside it, as the chosen film has, so that the sounds carry the ids it will know them by.
+        player.load(Media(film, subtitleText = SubtitleText("WEBVTT\n")))
+        waitUntil(player) { player.state.audioTracks.size > 1 }
+        val french = player.state.audioTracks[1].id
+
+        playToTheEnd(startPositionMs = 0, film = film, audioId = french)
+
+        assertTrue(player.state.audioTracks.single { it.id == french }.selected)
+        assertTrue(player.state.subtitleTracks.single { it.handedIn }.selected)
+    }
+
     private fun subtitle() = player.state.subtitleTracks.single()
 
-    private fun playToTheEnd(startPositionMs: Long, whileOpening: () -> Unit = {}) {
-        val media = Media(film(), startPositionMs, subtitles = SubtitleChoice.Text, subtitleText = SubtitleText(longText()))
-        player.load(media)
+    private fun playToTheEnd(
+        startPositionMs: Long,
+        film: String = fileOf(wav(5)),
+        audioId: String? = null,
+        whileOpening: () -> Unit = {},
+    ) {
+        val text = SubtitleText(longText())
+        player.load(Media(film, startPositionMs, audioId = audioId, subtitles = SubtitleChoice.Text, subtitleText = text))
         Thread.sleep(BUSY_MS)
         whileOpening()
 
@@ -75,9 +94,9 @@ class SubtitleOpeningTest {
         assertNull(player.state.failure)
     }
 
-    private fun film(): String {
+    private fun fileOf(bytes: ByteArray): String {
         val file = folder.newFile()
-        file.writeBytes(wav(5))
+        file.writeBytes(bytes)
         return Uri.fromFile(file).toString()
     }
 
