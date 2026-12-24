@@ -230,6 +230,23 @@ class ReplacedOpeningTest {
         assertTrue(player.state.isPlaying)
     }
 
+    // Coming back is no start: the paused film's bar says nothing of where the film resumed earlier, however soon after
+    // that Octave was put away.
+    @Test
+    fun aFilmBroughtBackDoesNotSayWhereItResumed() {
+        askForTheFilm()
+        showFirstFrame()
+        move(OPENED_MS + 1_000)
+        compose.onNode(hasText("Resumed at 45:12")).assertIsDisplayed()
+
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        moveUntil { players.size == 2 && player.media != null }
+
+        compose.onNode(hasText("The Quiet Coast")).assertIsDisplayed()
+        compose.onNode(hasText("Resumed at", substring = true)).assertDoesNotExist()
+    }
+
     // A film the viewer paused while it was held stays paused in the playback that replaces it.
     @Test
     fun aFilmPausedBeforeItOpensStaysPausedWhenReplaced() {
