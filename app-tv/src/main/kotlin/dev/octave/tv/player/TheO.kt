@@ -117,8 +117,10 @@ internal class TheO(private val screen: Density) {
         val outside = outsideTheCounter()
         inTheO(growth) {
             drawPath(outside, Color.Black)
-            clipPath(COUNTER_PATH, ClipOp.Difference) { drawSolidGlow(glow) }
-            clipPath(COUNTER_PATH) { drawSolidGlow(glow * (1f - film)) }
+            if (glow > 0f) {
+                clipPath(COUNTER_PATH, ClipOp.Difference) { drawSolidGlow(glow) }
+                clipPath(COUNTER_PATH) { drawSolidGlow(glow * (1f - film)) }
+            }
             drawPath(O_PATH, ROSE)
         }
     }
