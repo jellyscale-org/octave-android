@@ -89,6 +89,25 @@ class PlaybackSubtitlesTest {
 
     private fun fileLinkOf(number: Int) = "https://films.example${folder(number)}film.mkv"
 
+    // A change of picture limit stops listening for the answer on its way, and then asks again.
+    @Test
+    fun picksStillBeingAskedForAreKeptByTheNextPlay() {
+        val session = session()
+        session.start()
+
+        server.duringStart = { session.halt() }
+        session.chooseAudio("french-sound", PlayerPoint(1_000, paused = false, link = linkOf(1)))
+        server.duringStart = {}
+        session.relimit(PlayerPoint(2_000, paused = false))
+        assertEquals("french-sound", server.startRequests.last().getValue("audioTrackId").jsonPrimitive.content)
+
+        server.duringStart = { session.halt() }
+        session.chooseSubtitles(ENGLISH, PlayerPoint(3_000, paused = false))
+        server.duringStart = {}
+        session.relimit(PlayerPoint(4_000, paused = false))
+        assertEquals(ENGLISH, asked().last())
+    }
+
     @Test
     fun aPickAsksForANewPlayAndThePlaybackPlayingGoesOnUntilTheNewOneTakesOver() {
         val session = session()
