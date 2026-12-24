@@ -1,55 +1,28 @@
 package dev.octave.tv.title
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import dev.octave.tv.home.runningTime
-import dev.octave.tv.rememberOpenGate
 import dev.octave.tv.sample.SampleFilmPage
 import dev.octave.design.R as SharedR
 
-// A film's page: its picture, the title, the fact line and the description, then Play and More;
-// Down shows the description whole, the facts and the cast under them. The rail lies over the page, under More's
-// menu.
+// A film's page: its picture, the title, the fact line and the description, then Play and More; Down shows the cast and
+// details. The rail lies over the page, under More's menu.
 @Composable
 internal fun FilmPage(state: FilmPageState, rail: @Composable () -> Unit) {
-    AboutFocus(state)
-    val about = state.aboutShown
     val film = state.page.film
-    TitleBackdrop(film.title, state.page.art, state.scroll, about, state.shade) {
-        PageHeading(film.title, filmMeta(state.page), about)
-        if (!about) RestingDescription(state.page.note) { state.descriptionCut = it }
-        PageButtons(about) {
+    TitleBackdrop(film.title, state.page.art, state.rows) { widest, opened ->
+        PageWords(film.title, filmMeta(state.page), state.rows, widest, opened)
+        PageButtons {
             if (state.noVersionPlays) CantPlayPill(state) else FilmPlayButton(state)
             if (state.hasMore) MoreButton(state.more, state.moreButton) { state.focused(FilmSpot.More) }
         }
-        if (about) {
-            AboutSection(
-                film.title,
-                PageAbout(state.page.note, state.page.facts),
-                state.aboutRequesters,
-                onFocused = state::focusedAbout,
-            )
-        }
     }
+    RowsFocus(state.rows)
     rail()
     MoreMenuLayer(state.more, state.moreButton)
     ReasonMenuLayer(state.why, state.playButton)
-}
-
-// Once Down has drawn the description under the buttons, it takes focus, and once Up has drawn the page at rest
-// again, Play does; the presses held meanwhile go on to it.
-@Composable
-private fun AboutFocus(state: FilmPageState) {
-    val openGate = rememberOpenGate()
-    LaunchedEffect(state.aboutShown) {
-        if (!state.aboutShown && !state.leavingAbout) return@LaunchedEffect
-        withFrameNanos {}
-        if (state.aboutShown) state.aboutRequesters.first().requestFocus() else state.focusAfterAbout()
-        openGate()
-    }
 }
 
 // "Play" with "1 h 43 min, ends at 10:12 PM"; Resume where Continue watching has the film.

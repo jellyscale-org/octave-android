@@ -1,6 +1,5 @@
 package dev.octave.tv.title
 
-import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -16,11 +15,11 @@ import dev.octave.tv.sample.SampleProgress
 import dev.octave.tv.sample.SampleVersion
 import dev.octave.tv.title.stage.PageShade
 
-// Where focus is on a film's page, outside More's menu: Play, More, or the description, facts and cast under them.
-internal enum class FilmSpot { Play, More, About }
+// A film's buttons, side by side.
+internal enum class FilmSpot { Play, More }
 
-// A film's page. Down from the buttons shows the description, facts and cast under
-// them, and Up returns to the buttons. Back closes More's menu, else leaves the page.
+// A film's page: its description, the buttons under it, then the cast and details on their own screen. Back closes an
+// open menu, or the description from Less; otherwise the page leaves.
 internal class FilmPageState(
     val page: SampleFilmPage,
     private val gate: KeyGate,
@@ -43,10 +42,6 @@ internal class FilmPageState(
 
     val playButton = FocusRequester()
     val moreButton = FocusRequester()
-    // One for each section under the buttons, which take focus in turn.
-    val aboutRequesters = List(aboutParts(PageAbout(page.note, page.facts))) { FocusRequester() }
-    var aboutAt = 0
-        private set
 
     private val someCantPlay = page.versions.any { it.playsHere == false }
 
@@ -91,22 +86,19 @@ internal class FilmPageState(
     // The version Play's line names: the one it takes, where some version can't play.
     val namedVersion: SampleVersion? get() = taken.takeIf { someCantPlay }
 
-    // Whether the description at rest is cut short, which the page hears once it has laid the description out.
-    var descriptionCut by mutableStateOf(false)
+    // The button focus is on, or was before it left them.
+    private var spot by mutableStateOf(FilmSpot.Play)
 
-    // Whether anything waits under the buttons: more of the description than shows at rest, or any fact from the
-    // server's source, whose address at least waits there. Without either, Down does nothing.
-    val hasAbout: Boolean get() = descriptionCut || page.facts != null
+    val rows = PageRows(
+        gate,
+        page.note,
+        page.facts,
+        PageShade(),
+        own = { listOf(PageRow.Buttons) },
+        focusOwn = { focusButton() },
+    )
 
-    var spot by mutableStateOf(FilmSpot.Play)
-        private set
-
-    // With the description, facts and cast shown, the title shrinks and the description moves under the buttons.
-    val aboutShown: Boolean get() = spot == FilmSpot.About
-
-    // The page's column, and the shade over its picture.
-    val scroll = ScrollState(0)
-    val shade = PageShade()
+    private fun focusButton() = if (spot == FilmSpot.More) moreButton.requestFocus() else playButton.requestFocus()
 
     override fun focusOpening() {
         playButton.requestFocus()
@@ -121,11 +113,7 @@ internal class FilmPageState(
             more.focusLevel(moreButton)
             return
         }
-        when (spot) {
-            FilmSpot.Play -> playButton.requestFocus()
-            FilmSpot.More -> moreButton.requestFocus()
-            FilmSpot.About -> aboutRequesters[aboutAt].requestFocus()
-        }
+        rows.focusLast()
     }
 
     override fun openVersionChoice(choice: VersionChoice): Boolean {
@@ -138,11 +126,7 @@ internal class FilmPageState(
 
     fun focused(at: FilmSpot) {
         spot = at
-    }
-
-    fun focusedAbout(section: Int) {
-        aboutAt = section
-        spot = FilmSpot.About
+        rows.focused(PageRow.Buttons)
     }
 
     // Plays from the start; Resume from the place once the release that shows places comes. A film the server says
@@ -178,63 +162,18 @@ internal class FilmPageState(
             more.press(key)
             return true
         }
-        if (key == Key.DirectionLeft && spot != FilmSpot.More) return false
-        when (spot) {
-            FilmSpot.Play -> pressOnButtons(key, right = { if (hasMore) moreButton.requestFocus() })
-            FilmSpot.More -> pressOnButtons(key, left = { playButton.requestFocus() })
-            FilmSpot.About -> pressOnAbout(key)
+        val onButtons = rows.at == PageRow.Buttons
+        when (key) {
+            Key.DirectionLeft -> {
+                if (!onButtons || spot == FilmSpot.Play) return false
+                playButton.requestFocus()
+            }
+            Key.DirectionRight -> if (onButtons && hasMore) moreButton.requestFocus()
+            else -> rows.press(key)
         }
         return true
     }
 
-    private fun pressOnButtons(key: Key, left: () -> Unit = {}, right: () -> Unit = {}) {
-        when (key) {
-            Key.DirectionLeft -> left()
-            Key.DirectionRight -> right()
-            Key.DirectionDown -> showAbout()
-            else -> Unit
-        }
-    }
-
-    // The first section takes focus once the page has drawn it under the buttons; presses wait meanwhile.
-    private fun showAbout() {
-        if (!hasAbout) return
-        shade.turn()
-        aboutAt = 0
-        spot = FilmSpot.About
-        gate.close()
-    }
-
-    // Up returns to Play, the page scrolling back; Down moves focus on to the next section, the page bringing it into
-    // view.
-    private fun pressOnAbout(key: Key) {
-        when (key) {
-            Key.DirectionUp -> leaveAbout()
-            Key.DirectionDown -> aboutRequesters.getOrNull(aboutAt + 1)?.requestFocus()
-            else -> Unit
-        }
-    }
-
-    // Whether Up has left the sections under the buttons: presses wait until the page is drawn at rest again, Play
-    // focused where it then stands.
-    var leavingAbout = false
-        private set
-
-    // Play takes focus at once, before the sections leave, so no frame is drawn with nothing focused.
-    private fun leaveAbout() {
-        shade.turn()
-        scroll.dispatchRawDelta(-scroll.value.toFloat())
-        playButton.requestFocus()
-        spot = FilmSpot.Play
-        leavingAbout = true
-        gate.close()
-    }
-
-    fun focusAfterAbout() {
-        leavingAbout = false
-        playButton.requestFocus()
-    }
-
-    // Back closes the reason, or More's menu a level at a time; otherwise the page leaves.
-    override fun back(): Boolean = why.back() || more.back()
+    // Back closes the reason, More's menu a level at a time, or the description from Less; otherwise the page leaves.
+    override fun back(): Boolean = why.back() || more.back() || rows.back()
 }

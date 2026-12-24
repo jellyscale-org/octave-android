@@ -39,7 +39,7 @@ class HeroTitleTest {
     fun draw() {
         compose.setContent {
             OctaveTheme(higherContrast = false, reducedMotion = false) {
-                Column { PageHeading(shown, meta = null, about = false) }
+                Column { PageHeading(shown, meta = null) }
             }
         }
     }

@@ -54,7 +54,7 @@ internal sealed interface Expected {
     // directly. Read as the film's title.
     data class Picture(override val name: String) : Expected
 
-    // A read-only panel that holds focus with no ring drawn while Back steps out of it. Read by its start.
+    // A read-only panel, or a page's cast and details, that holds focus with no ring drawn. Read by its start.
     data class ReadOnlyPanel(override val name: String) : Expected
 
     // A profile on Who's watching?, read as its name: its disc, `size` dp across at the top of what Android reports,

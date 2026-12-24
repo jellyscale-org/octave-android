@@ -144,72 +144,44 @@ class FilmPageTest {
         assertEquals(0L, players.last().position)
     }
 
-    // Down from the buttons shows the description whole under them, once, then Cast & Crew, the Details strip and
-    // where the facts come from; the description takes focus. Up returns to Play and the page as it was.
+    // One Down past the buttons shows the cast and details, all on one screen with nothing ringed, the description left
+    // behind; Down again does nothing. Up returns to Play and the page as it was.
     @Test
-    fun downShowsTheDescriptionCastAndDetailsAndUpReturnsToPlay() {
+    fun downShowsTheCastAndDetailsOnOneScreenAndUpReturnsToPlay() {
         compose.openNineWintersNorth()
+        val play = compose.focusedBounds()
 
-        compose.press(KEYCODE_DPAD_DOWN)
+        repeat(2) {
+            compose.press(KEYCODE_DPAD_DOWN)
 
-        assertEquals(DESCRIPTION, compose.focusedName())
-        compose.assertRingAroundControl()
-        compose.onAllNodes(hasText(DESCRIPTION_START, substring = true)).assertCountEquals(1)
-        listOf(
-            "Cast & Crew", "Petra Lind", "Ingrid Hale", "Maren Voss", "DIRECTED BY", "STUDIO", "Northlight Pictures",
-            "TMDB RATING", "7.6 / 10",
-        ).forEach { assertTrue(it, compose.hasWords(it)) }
-        compose.onNode(hasText(SOURCES)).assertExists()
+            assertTrue(compose.focusedName(), compose.focusedName().startsWith("Cast & Crew"))
+            compose.assertNoRing()
+            compose.onNode(hasText("Nine Winters North")).assertIsDisplayed()
+            listOf(
+                "Cast & Crew", "Ingrid Hale", "Maren Voss", "DIRECTED BY", "STUDIO", "Northlight Pictures",
+                "TMDB RATING", "7.6 / 10", SOURCES,
+            ).forEach { compose.onNode(hasText(it), useUnmergedTree = true).assertIsDisplayed() }
+            compose.onNode(hasText(DESCRIPTION_START, substring = true)).assertDoesNotExist()
+        }
         compose.press(KEYCODE_DPAD_UP)
         assertEquals(PLAY, compose.focusedName())
+        assertEquals(play, compose.focusedBounds())
         compose.onNode(hasText("Cast & Crew")).assertDoesNotExist()
         compose.onAllNodes(hasText(DESCRIPTION_START, substring = true)).assertCountEquals(1)
     }
 
-    // Down moves focus on, section by section, to Cast & Crew, the Details strip and the address the facts come from,
-    // which the long description leaves below the screen; each comes whole into the safe area with its ring. Up
-    // returns to Play.
+    // Down to the cast and details, and Up from them to the button they were left from: no frame is drawn with nothing
+    // focused.
     @Test
-    fun downFromTheDescriptionMovesThroughEachSectionWithItsRing() {
+    fun theWayToTheCastAndBackNeverLeavesThePageWithoutFocus() {
         compose.openNineWintersNorth()
-        compose.press(KEYCODE_DPAD_DOWN)
-        assertEquals(DESCRIPTION, compose.focusedName())
+        compose.press(KEYCODE_DPAD_RIGHT)
 
-        compose.press(KEYCODE_DPAD_DOWN)
-        assertTrue(compose.focusedName(), compose.focusedName().startsWith("Cast & Crew"))
-        compose.assertFocusedInsideTheSafeArea("Cast & Crew")
-        compose.assertRingAroundControl()
-        compose.onNode(hasText("Ingrid Hale")).assertIsDisplayed()
+        val down = compose.focusFrameByFrame(KEYCODE_DPAD_DOWN)
+        val up = compose.focusFrameByFrame(KEYCODE_DPAD_UP)
 
-        compose.press(KEYCODE_DPAD_DOWN)
-        assertTrue(compose.focusedName(), compose.focusedName().startsWith("DIRECTED BY"))
-        compose.assertFocusedInsideTheSafeArea("Details")
-        compose.assertRingAroundControl()
-
-        compose.press(KEYCODE_DPAD_DOWN)
-        assertEquals(SOURCES, compose.focusedName())
-        compose.assertFocusedInsideTheSafeArea("the address")
-        compose.assertRingAroundControl()
-
-        compose.press(KEYCODE_DPAD_DOWN)
-        assertEquals(SOURCES, compose.focusedName())
-        compose.press(KEYCODE_DPAD_UP)
-        assertEquals(PLAY, compose.focusedName())
-        compose.onNode(hasText("Ingrid Hale")).assertDoesNotExist()
-    }
-
-    // Up from any section under the buttons hands focus straight back to Play: no frame is drawn with nothing focused.
-    @Test
-    fun upFromASectionNeverLeavesThePageWithoutFocus() {
-        compose.openNineWintersNorth()
-        listOf(1, 4).forEach { downs ->
-            repeat(downs) { compose.press(KEYCODE_DPAD_DOWN) }
-
-            val frames = compose.focusFrameByFrame(KEYCODE_DPAD_UP)
-
-            assertTrue("after $downs Down: $frames", frames.none { it == null })
-            assertEquals(PLAY, frames.last())
-        }
+        assertTrue("$down", down.none { it == null } && down.last()!!.startsWith("Cast & Crew"))
+        assertTrue("$up", up.all { it == "More" })
     }
 
     // More holds Version, its value the version in use; Version lists each by its name over what it holds, the one
@@ -274,9 +246,9 @@ class FilmPageTest {
         compose.onNode(hasText("39 films")).assertIsDisplayed()
     }
 
-    // Back from the description leaves the page at once, for the poster that opened it.
+    // Back from the cast and details leaves the page at once, for the poster that opened it.
     @Test
-    fun backFromTheDescriptionLeavesThePage() {
+    fun backFromTheCastLeavesThePage() {
         compose.openNineWintersNorth()
         compose.press(KEYCODE_DPAD_DOWN)
 
@@ -324,7 +296,7 @@ class FilmPageTest {
         }
     }
 
-    // At 4K, as at 1080p, More, Version and the description are reached whole inside the safe area.
+    // At 4K, as at 1080p, More, Version and the description's own More are reached whole inside the safe area.
     @Test
     @Config(qualifiers = TV_4K)
     fun at4kEveryControlIsReachedWhole() {
@@ -339,8 +311,8 @@ class FilmPageTest {
         compose.assertFocusedInsideTheSafeAreaAt4k("1080p")
         compose.press(KEYCODE_BACK)
         compose.press(KEYCODE_BACK)
-        compose.press(KEYCODE_DPAD_DOWN)
-        compose.assertFocusedInsideTheSafeAreaAt4k(DESCRIPTION)
+        compose.press(KEYCODE_DPAD_UP)
+        compose.assertFocusedInsideTheSafeAreaAt4k(READ_MORE)
     }
 
     // A film with no facts from TMDB, whose description shows whole at rest, has nothing below its buttons: no rating,
@@ -368,7 +340,7 @@ class FilmPageTest {
         compose.onNode(hasContentDescription("More")).assertDoesNotExist()
     }
 
-    // Left from Play, or from the description, reaches the rail's Films; Right returns where focus was.
+    // Left from Play, or from the cast and details, reaches the rail's Films; Right returns where focus was.
     @Test
     fun leftReachesTheRailAndRightReturns() {
         compose.openNineWintersNorth()
@@ -381,12 +353,11 @@ class FilmPageTest {
         compose.press(KEYCODE_DPAD_LEFT)
         assertEquals("Films", compose.focusedName())
         compose.press(KEYCODE_DPAD_RIGHT)
-        assertEquals(DESCRIPTION, compose.focusedName())
+        assertTrue(compose.focusedName(), compose.focusedName().startsWith("Cast & Crew"))
     }
 
     private companion object {
         const val PLAY = "Play, 2 hours 28 minutes, ends at 00:08"
-        const val DESCRIPTION = "Nine Winters North: description"
         const val DESCRIPTION_START = "A surveyor sent to map"
         const val FOUR_K = "4K HDR, 2160p · HDR10 · 62 GB"
         const val SOURCES = "Facts and pictures come from media.example.com, which may take them from TMDB."

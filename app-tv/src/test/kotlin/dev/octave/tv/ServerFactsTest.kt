@@ -2,6 +2,7 @@ package dev.octave.tv
 
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_UP
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -16,10 +17,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 private const val SOURCES = "Facts and pictures come from $FACTS_ADDRESS, which may take them from TMDB."
-private const val DESCRIPTION = "The Quiet Coast: description"
 
 // A server's film with the facts its server reports: TMDB's rating and genres beside the fact line, its description
-// under Play, and Down to its cast, its director and studio, and where they came from.
+// over Play, and Down to its cast, its director and studio, and where they came from, on one screen.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P, application = FactsApp::class)
@@ -40,15 +40,10 @@ class ServerFactsTest {
         listOf("Cast & Crew", "TMDB").forEach { compose.onNode(hasText(it, substring = true)).assertDoesNotExist() }
 
         compose.press(KEYCODE_DPAD_DOWN)
-        assertEquals(DESCRIPTION, compose.focusedName())
-        listOf("Cast & Crew", "Performer A", "Performer B", "DIRECTED BY", "Director A", "STUDIO", "Studio One", SOURCES)
-            .forEach { assertTrue(it, compose.hasWords(it)) }
-        // Each section in turn, the address last.
-        val details = "DIRECTED BY, Director A, STUDIO, Studio One, TMDB RATING, 7.8 / 10"
-        listOf("Cast & Crew", details, SOURCES).forEach { section ->
-            compose.press(KEYCODE_DPAD_DOWN)
-            assertTrue(compose.focusedName(), compose.focusedName().startsWith(section))
-        }
+        assertTrue(compose.focusedName(), compose.focusedName().startsWith("Cast & Crew"))
+        listOf(
+            "Cast & Crew", "Performer A", "Performer B", "DIRECTED BY", "STUDIO", "Studio One", "TMDB RATING", "7.8 / 10", SOURCES,
+        ).forEach { compose.onNode(hasText(it), useUnmergedTree = true).assertIsDisplayed() }
         compose.press(KEYCODE_DPAD_UP)
         assertTrue(compose.focusedName().startsWith("Play, 1 hour 35 minutes"))
     }
@@ -72,7 +67,7 @@ class MarkedFactsTest {
 
         compose.press(KEYCODE_DPAD_DOWN)
 
-        assertEquals(DESCRIPTION, compose.focusedName())
+        assertTrue(compose.focusedName(), compose.focusedName().startsWith("Cast, "))
         compose.onNode(hasText("Studio One")).assertExists()
         compose.onNode(hasText("Cast")).assertExists()
         listOf("Cast & Crew", "DIRECTED BY").forEach { compose.onNode(hasText(it)).assertDoesNotExist() }
@@ -80,7 +75,7 @@ class MarkedFactsTest {
 }
 
 // A film whose server reports only its genres and rating has the rating and the address they come from under its
-// buttons: Down reaches each, whole with its ring, and Up returns to Play.
+// buttons: one Down shows both, and Up returns to Play.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P, application = RatedOnlyApp::class)
@@ -92,22 +87,18 @@ class RatedOnlyFactsTest {
     fun open() = compose.openWithRemote(compose.activityRule.scenario)
 
     @Test
-    fun downReachesTheRatingThenTheAddressTheFactsComeFrom() {
+    fun downShowsTheRatingAndTheAddressTheFactsComeFrom() {
         compose.openTheQuietCoast()
         compose.onNode(hasText("TMDB", substring = true)).assertDoesNotExist()
 
         compose.press(KEYCODE_DPAD_DOWN)
 
         assertEquals("TMDB RATING, 7.8 / 10", compose.focusedName())
-        compose.assertFocusedInsideTheSafeArea("the rating")
-        compose.assertRingAroundControl()
-        compose.press(KEYCODE_DPAD_DOWN)
-        assertEquals(SOURCES, compose.focusedName())
-        compose.assertFocusedInsideTheSafeArea("the address")
-        compose.assertRingAroundControl()
+        compose.assertNoRing()
+        compose.onNode(hasText(SOURCES)).assertIsDisplayed()
         compose.onNode(hasText("Cast & Crew")).assertDoesNotExist()
         compose.press(KEYCODE_DPAD_DOWN)
-        assertEquals(SOURCES, compose.focusedName())
+        assertEquals("TMDB RATING, 7.8 / 10", compose.focusedName())
         compose.press(KEYCODE_DPAD_UP)
         assertTrue(compose.focusedName().startsWith("Play, 1 hour 35 minutes"))
     }

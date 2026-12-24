@@ -7,6 +7,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
@@ -153,6 +154,8 @@ internal fun TitleRowTheme(row: AmbientRow, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalOctaveTheme provides titled, content = content)
 }
 
+private val LocalScreenReader = compositionLocalOf { false }
+
 // Follows the device's settings for as long as it is shown.
 @Composable
 internal fun DeviceOctaveTheme(content: @Composable () -> Unit) {
@@ -162,7 +165,9 @@ internal fun DeviceOctaveTheme(content: @Composable () -> Unit) {
         val stop = settings.watch()
         onDispose { stop() }
     }
-    OctaveTheme(settings.higherContrast, settings.reducedMotion, content)
+    CompositionLocalProvider(LocalScreenReader provides settings.screenReader) {
+        OctaveTheme(settings.higherContrast, settings.reducedMotion, content)
+    }
 }
 
 val OctaveColors: OctavePalette
@@ -181,6 +186,11 @@ internal fun isReducedMotion(): Boolean = LocalOctaveTheme.current.reducedMotion
 @Composable
 @ReadOnlyComposable
 internal fun isHigherContrast(): Boolean = LocalOctaveTheme.current.higherContrast
+
+// Whether a screen reader is on.
+@Composable
+@ReadOnlyComposable
+internal fun isScreenReaderOn(): Boolean = LocalScreenReader.current
 
 // Soft corners, sized to what they round. Pictures take `poster` (12 px); small is for what a ring defaults to.
 object OctaveCorners {

@@ -133,8 +133,8 @@ class ShowWithoutEpisodesTest {
     }
 }
 
-// With a note, the page shows it in three lines at most and opens on the words that say there are no episodes; Down
-// shows the whole note under them, and Up returns. Back from either leaves the page.
+// With a note, the page cuts it after two lines and opens on the words that say there are no episodes; Up reaches the
+// note's More, which opens it whole, and Down returns.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P, application = EmptyShowWithNoteApp::class)
@@ -158,12 +158,16 @@ class EmptyShowWithNoteTest {
         compose.card("Season 1").assertDoesNotExist()
         compose.assertRingAroundControl()
 
-        // Down shows the whole note, which takes focus; Up returns.
-        compose.press(KEYCODE_DPAD_DOWN)
-        compose.waitForFocus("The Harbour: description")
-        compose.onNode(hasText(NOTE)).assertIsDisplayed()
+        // Up reaches More, Select opens the note over the words, and Down returns; Down again has nowhere to go.
         compose.press(KEYCODE_DPAD_UP)
-        compose.waitForFocus("No episodes yet")
+        compose.waitForFocus(READ_MORE)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitForFocus(READ_LESS)
+        compose.onNode(hasText(NOTE)).assertIsDisplayed()
+        repeat(2) {
+            compose.press(KEYCODE_DPAD_DOWN)
+            compose.waitForFocus("No episodes yet")
+        }
 
         // Back leaves the page.
         compose.press(KEYCODE_BACK)
@@ -194,7 +198,7 @@ class EmptyShowWithNoteTest {
     }
 }
 
-// At the largest text the page keeps its words whole, down to the message, and the note under it.
+// At the largest text the page keeps its words whole, down to the message, and the note's More over it.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P, fontScale = 2f, application = EmptyShowWithNoteApp::class)
@@ -215,9 +219,10 @@ class EmptyShowLargeTextTest {
 
         compose.onNode(hasContentDescription(NO_EPISODES)).assertIsDisplayed()
         compose.assertFocusedInsideTheSafeArea("the message at 200%")
-        compose.press(KEYCODE_DPAD_DOWN)
-        compose.waitForFocus("The Harbour: description")
         compose.press(KEYCODE_DPAD_UP)
+        compose.waitForFocus(READ_MORE)
+        compose.assertFocusedInsideTheSafeArea("More at 200%")
+        compose.press(KEYCODE_DPAD_DOWN)
         compose.waitForFocus("No episodes yet")
     }
 }

@@ -79,7 +79,7 @@ private fun SeasonTab(state: ShowPageState, index: Int, name: String) {
                 if (it.isFocused) state.focused(ShowSpot.Season(index))
             }
             .semantics { selected = open }
-            .clickable(interactionSource = null, indication = null, role = Role.Tab) { state.focusEpisodes(index) }
+            .clickable(interactionSource = null, indication = null, role = Role.Tab) { state.enterEpisodes() }
             .focusRing(focused, colors.focusRing)
             .drawBehind {
                 if (!open) return@drawBehind

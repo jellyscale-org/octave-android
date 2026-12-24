@@ -474,7 +474,8 @@ class FocusTest {
             is Expected.Block -> problemWithBlock(focused.bounds, screenshot)
             is Expected.Disc -> problemWithDisc(focused.bounds, expected, screenshot)
             is Expected.TimeRow -> problemWithTimeRow(focused, expected, screenshot)
-            is Expected.Picture, is Expected.ReadOnlyPanel -> null
+            is Expected.ReadOnlyPanel -> "A RING WHERE NONE SHOWS".takeIf { ringOnScreen(screenshot) }
+            is Expected.Picture -> null
         }
     }
 

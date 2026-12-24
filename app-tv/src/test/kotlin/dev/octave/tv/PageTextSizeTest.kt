@@ -41,7 +41,8 @@ class PageTextSizeTest(private val textScale: Float) {
     @After
     fun restore() = restoreTheClock()
 
-    // Play and More, More's Version and the versions, then the description under the buttons.
+    // Play and More, More's Version and the versions, the description's More and Less, then the cast and details, read to
+    // their foot.
     @Test
     fun everyControlOnAFilmsPageIsReachedWhole() {
         compose.openNineWintersNorth()
@@ -60,15 +61,9 @@ class PageTextSizeTest(private val textScale: Float) {
         compose.press(KEYCODE_DPAD_LEFT)
         assertFocusedWhole("Play", lift = BUTTON_LIFT)
 
-        compose.press(KEYCODE_DPAD_DOWN)
-        assertFocusedWhole("Nine Winters North: description")
-        compose.press(KEYCODE_DPAD_DOWN)
-        assertFocusedWhole("Cast & Crew")
-        compose.press(KEYCODE_DPAD_DOWN)
-        assertFocusedWhole("DIRECTED BY")
-        compose.press(KEYCODE_DPAD_DOWN)
-        assertFocusedWhole("Facts and pictures come from")
-        compose.press(KEYCODE_DPAD_UP)
+        assertDescriptionOpensAndCloses()
+        assertFocusedWhole("Play", lift = BUTTON_LIFT)
+        assertCastReadToItsFoot("Cast & Crew")
         assertFocusedWhole("Play", lift = BUTTON_LIFT)
         compose.press(KEYCODE_BACK)
         compose.assertFocused("Nine Winters North")
@@ -91,12 +86,55 @@ class PageTextSizeTest(private val textScale: Float) {
         assertEquals("the title's height at ${textScale * 100}%", expected, title.height.toFloat(), 2f)
     }
 
-    // Play, each season's tab, the episode cards along a row, then the description, cast, details and address under
-    // them, and back up.
+    // Up from a button to More; Select, and Less is reached whole, scrolled to where the text is taller than the
+    // screen; Down from it to the button, whole; then closed again, and back on the button.
+    private fun assertDescriptionOpensAndCloses() {
+        val button = compose.focusedName()
+        compose.press(KEYCODE_DPAD_UP)
+        assertFocusedWhole(READ_MORE)
+        compose.press(KEYCODE_DPAD_CENTER)
+        assertEquals(READ_LESS, compose.focusedName())
+        repeat(MOST_SCREENS) { if (!wordShows()) compose.press(KEYCODE_DPAD_DOWN) }
+        assertFocusedWhole(READ_LESS)
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertFocusedWhole(button, lift = BUTTON_LIFT)
+        compose.press(KEYCODE_DPAD_UP)
+        assertFocusedWhole(READ_LESS)
+        compose.press(KEYCODE_DPAD_CENTER)
+        assertFocusedWhole(READ_MORE)
+        compose.press(KEYCODE_DPAD_DOWN)
+    }
+
+    // A description that fits has no More, and Up from the buttons goes nowhere.
+    private fun assertDescriptionFits() {
+        compose.press(KEYCODE_DPAD_UP)
+        assertTrue("the description's More shows", !compose.reads(READ_MORE))
+    }
+
+    private fun wordShows(): Boolean {
+        compose.mainClock.advanceTimeBy(SETTLE)
+        val bounds = compose.focusedBounds()
+        return !bounds.isEmpty && bounds.bottom <= SAFE_FOOT
+    }
+
+    // One Down to the cast and details, with no ring; Down reads them to their foot where the text makes them taller than
+    // the screen, and Up goes back through them and out.
+    private fun assertCastReadToItsFoot(name: String) {
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertTrue(compose.focusedName(), compose.focusedName().startsWith(name))
+        compose.assertNoRing()
+        compose.readTheCastToItsFoot()
+        repeat(MOST_SCREENS) { if (compose.focusedName().startsWith(name)) compose.press(KEYCODE_DPAD_UP) }
+    }
+
+    // Play, the description's More and Less, each season's tab, the episode cards along a row, then the cast and details
+    // under them, and back up.
     @Test
     fun everyControlOnAShowsPageIsReachedWhole() {
         compose.openSaltmarshRadio()
 
+        assertFocusedWhole("Play episode 1", lift = BUTTON_LIFT)
+        if (textScale == NOTE_FITS_AT) assertDescriptionFits() else assertDescriptionOpensAndCloses()
         assertFocusedWhole("Play episode 1", lift = BUTTON_LIFT)
         compose.press(KEYCODE_DPAD_DOWN)
         listOf("Season 1", "Season 2", "Season 3").forEachIndexed { index, tab ->
@@ -110,15 +148,7 @@ class PageTextSizeTest(private val textScale: Float) {
             if (index > 0) compose.press(KEYCODE_DPAD_RIGHT)
             assertCardWhole("Episode ${index + 1}: $episode")
         }
-        compose.press(KEYCODE_DPAD_DOWN)
-        assertFocusedWhole("Saltmarsh Radio: description")
-        compose.press(KEYCODE_DPAD_DOWN)
-        assertFocusedWhole("Cast")
-        compose.press(KEYCODE_DPAD_DOWN)
-        assertFocusedWhole("STUDIO")
-        compose.press(KEYCODE_DPAD_DOWN)
-        assertFocusedWhole("Facts and pictures come from")
-        compose.press(KEYCODE_DPAD_UP)
+        assertCastReadToItsFoot("Cast")
         assertCardWhole("Episode 5: Interference")
         compose.press(KEYCODE_DPAD_UP)
         compose.press(KEYCODE_DPAD_UP)
@@ -147,6 +177,10 @@ class PageTextSizeTest(private val textScale: Float) {
 
     companion object {
         private const val SETTLE = 1_000L
+        private const val MOST_SCREENS = 8
+
+        // The words' column is at its widest and the text not yet at its largest, so the show's note runs to two lines.
+        private const val NOTE_FITS_AT = 1.3f
 
         // The display role's line height on one line, and wrapped lines'.
         private const val ONE_LINE = 1.02f

@@ -32,19 +32,34 @@ internal class DeviceSettings(context: Context) {
     var higherContrast by mutableStateOf(readHigherContrast())
         private set
 
-    // Starts following both settings, reading them afresh; the function handed back stops it.
+    // A screen reader that takes over the remote, as TalkBack does: other accessibility services leave it to the app.
+    var screenReader by mutableStateOf(readScreenReader())
+        private set
+
+    // Starts following the settings, reading them afresh; the function handed back stops it.
     fun watch(): () -> Unit {
         val stopMotion = observe(Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE)) {
             reducedMotion = readReducedMotion()
         }
         val stopContrast = watchContrast()
+        val stopReader = watchScreenReader()
         reducedMotion = readReducedMotion()
         higherContrast = readHigherContrast()
+        screenReader = readScreenReader()
         return {
             stopMotion()
             stopContrast()
+            stopReader()
         }
     }
+
+    private fun watchScreenReader(): () -> Unit {
+        val listener = AccessibilityManager.TouchExplorationStateChangeListener { screenReader = it }
+        accessibility?.addTouchExplorationStateChangeListener(listener)
+        return { accessibility?.removeTouchExplorationStateChangeListener(listener) }
+    }
+
+    private fun readScreenReader(): Boolean = accessibility?.isTouchExplorationEnabled == true
 
     private fun watchContrast(): () -> Unit {
         val manager = accessibility

@@ -50,20 +50,30 @@ internal fun homePages(): List<Step> = buildList {
 }
 
 // From a film's page on Play: the player and back; More's Version and the versions, a version chosen, and Back out a
-// level at a time, where the film has More; Left from Play to the rail and Right back; Down through the description
-// and the sections under it where the page has more to say, Left to the rail and back, Select there, and Up to Play;
-// quick pairs; and Back to the card. Where nothing waits below, Down stays on Play, so Select, which would play, is left out.
+// level at a time, where the film has More; Left from Play to the rail and Right back; Down to the cast and details
+// where the page has any, which Down again doesn't leave, Left to the rail and back, Select there, and Up to Play; the
+// description where it is cut; quick pairs; and Back to the card. Where nothing waits below, Down stays on Play, so
+// Select, which would play, is left out.
 private fun filmWalk(hasMore: Boolean, hasAbout: Boolean): List<Step> = buildList {
     addAll(playerWalk())
     if (hasMore) addAll(moreWalk()) else add(Step.Tap(KEYCODE_DPAD_RIGHT))
     addAll(taps(KEYCODE_DPAD_LEFT, KEYCODE_DPAD_RIGHT))
-    addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_RIGHT))
+    addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_RIGHT))
     if (hasAbout) add(Step.Tap(KEYCODE_DPAD_CENTER))
     add(Step.Tap(KEYCODE_DPAD_UP))
+    if (hasAbout) addAll(descriptionWalk())
     add(Step.Burst(listOf(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_UP)))
     add(Step.Burst(listOf(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN)))
     add(Step.Burst(listOf(KEYCODE_DPAD_UP, KEYCODE_DPAD_UP)))
     add(Step.Tap(KEYCODE_BACK))
+}
+
+// From Play, and back to it: Up to the description's More, opened with Select and closed with Less, opened again and
+// closed with Back; then opened and left open, Down to Play and Up to Less, and closed; and Left to the rail and back.
+private fun descriptionWalk(): List<Step> = buildList {
+    addAll(taps(KEYCODE_DPAD_UP, KEYCODE_DPAD_UP, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_CENTER))
+    addAll(taps(KEYCODE_DPAD_CENTER, KEYCODE_BACK, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_UP))
+    addAll(taps(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_DOWN))
 }
 
 // From Play: More, its Version row, the versions along and the second chosen, the menu again on it, and Back out a
@@ -150,8 +160,8 @@ internal fun showsFromShows(): List<Step> = buildList {
 // From Resume, opened on the resumed episode's season, the second of three: Right, with no More beside Resume, going
 // nowhere; Down to that season's tab and Down again to the resumed episode, then Up to the tab; along the tabs to the
 // last, which stops there; its tiles to their end; the season of stills entered with Select, at the resumed episode,
-// and its cards to their end; the description, the page moved on, and Up to the card last focused, its tab and Resume;
-// Down to the open season's tab and its card last focused, Left along the cards and Up; Left and Down, and Right twice,
+// and its cards to their end; the cast and details, and Up to the card last focused, its tab and Resume; the
+// description; Down to the open season's tab and its card last focused, Left along the cards and Up; Left and Down, and Right twice,
 // together; Left to the rail and back; and Back out.
 private fun resumingShowWalk(): List<Step> = buildList {
     add(Step.Tap(KEYCODE_DPAD_RIGHT))
@@ -159,8 +169,9 @@ private fun resumingShowWalk(): List<Step> = buildList {
     addAll(taps(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_DOWN))
     addAll(taps(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_UP, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_CENTER))
     add(Step.Hold(KEYCODE_DPAD_RIGHT, 8))
-    addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_UP, KEYCODE_DPAD_UP))
-    addAll(taps(KEYCODE_DPAD_UP, KEYCODE_DPAD_DOWN))
+    addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_UP, KEYCODE_DPAD_UP, KEYCODE_DPAD_UP))
+    addAll(descriptionWalk())
+    add(Step.Tap(KEYCODE_DPAD_DOWN))
     addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_UP))
     add(Step.Burst(listOf(KEYCODE_DPAD_LEFT, KEYCODE_DPAD_DOWN)))
     add(Step.Burst(listOf(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_RIGHT)))
