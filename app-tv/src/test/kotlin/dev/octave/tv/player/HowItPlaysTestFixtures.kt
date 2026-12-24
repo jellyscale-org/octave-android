@@ -162,6 +162,7 @@ internal fun startedPlaybackForTest(
         "video/x-matroska",
         link,
         0L,
+        null,
     ) as StartedPlayback
 }
 
@@ -210,6 +211,16 @@ internal class EnglishHowWords : HowItPlaysWords {
     override val summaryTvChangesSound = "Sent as it is. This TV changes the sound."
     override val summaryTvChangesBoth = "Sent as it is. This TV changes the range and sound."
     override val whyDataCap = "A data limit is set for this play, so picture and sound are converted to stay under it."
+    override val whyLimitRange = "Converted to fit your limit."
+    override val whyLimitSound = "Lowered to fit your limit."
+    override val summaryLimitSound = "Sound lowered to fit your limit. Picture plays as it is."
+    override fun lines(lines: Int) = "${lines}p"
+    override fun whyLimit(size: String) = "Converted to fit your limit of $size."
+    override fun summaryLimitPicture(size: String) = "Picture converted to fit your limit of $size. Sound plays as it is."
+    override fun summaryLimitPictureOnly(size: String) = "Picture converted to fit your limit of $size."
+    override fun summaryLimitBoth(size: String) = "Picture and sound converted to fit your limit of $size."
+    override fun summaryLimitPictureTvSound(size: String) =
+        "Picture converted to fit your limit of $size. Sound converted for this TV."
     override val whyInterlacedNotPlayed = "This TV doesn’t support interlaced pictures, so the picture is converted."
     override val whyFrameRateNotPlayed = "This TV doesn’t support this frame rate, so the picture is converted."
     override val whyFailedOnDevice = "The picture didn’t play on this TV, so it’s converted."

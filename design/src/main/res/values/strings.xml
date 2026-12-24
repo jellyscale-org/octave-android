@@ -736,6 +736,14 @@
   <string name="picture_limit_up_to">Up to {size}</string>
   <string name="picture_limit_for">For {speed} Mbps or faster</string>
   <string name="picture_limit_help">A film larger than your limit, or one that needs more than its speed, is converted to fit, and may play without HDR or surround sound.</string>
+  <string name="how_why_limit">Converted to fit your limit of {size}.</string>
+  <string name="how_why_limit_range">Converted to fit your limit.</string>
+  <string name="how_why_limit_sound">Lowered to fit your limit.</string>
+  <string name="how_summary_limit_picture">Picture converted to fit your limit of {size}. Sound plays as it is.</string>
+  <string name="how_summary_limit_picture_only">Picture converted to fit your limit of {size}.</string>
+  <string name="how_summary_limit_sound">Sound lowered to fit your limit. Picture plays as it is.</string>
+  <string name="how_summary_limit_both">Picture and sound converted to fit your limit of {size}.</string>
+  <string name="how_summary_limit_picture_tv_sound">Picture converted to fit your limit of {size}. Sound converted for this TV.</string>
   <string name="picture_size_lines">{lines}p</string>
   <string name="player_over_limit_title">{title} can’t play within your limit</string>
   <string name="player_over_limit_picked">That picture is larger than your limit.</string>

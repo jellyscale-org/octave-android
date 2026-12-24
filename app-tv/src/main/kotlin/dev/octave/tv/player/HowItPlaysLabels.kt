@@ -56,6 +56,15 @@ internal interface HowItPlaysWords {
     val summaryTvChangesSound: String
     val summaryTvChangesBoth: String
     val whyDataCap: String
+    val whyLimitRange: String
+    val whyLimitSound: String
+    val summaryLimitSound: String
+    fun lines(lines: Int): String
+    fun whyLimit(size: String): String
+    fun summaryLimitPicture(size: String): String
+    fun summaryLimitPictureOnly(size: String): String
+    fun summaryLimitBoth(size: String): String
+    fun summaryLimitPictureTvSound(size: String): String
     val whyInterlacedNotPlayed: String
     val whyFrameRateNotPlayed: String
     val whyFailedOnDevice: String
