@@ -1,20 +1,20 @@
-opens                  words 6.8 Drama, Adventure · 2021; 10.2 2 h 28 min, ends at 5:03 AM; 10.3 Nine Winters North
+opens                  words 6.8 Drama, Adventure · 2021; 10.2 2 h 28 min, ends at 6:10 AM; 10.3 Nine Winters North
                        ring  (103, 854, 479, 116) top 8.5 foot 8.6 left 8.5 right 4.9
-more-button            words 6.8 Drama, Adventure · 2021; 10.2 2 h 28 min, ends at 5:03 AM; 10.3 Nine Winters North
+more-button            words 6.8 Drama, Adventure · 2021; 10.2 2 h 28 min, ends at 6:10 AM; 10.3 Nine Winters North
                        ring  (580, 867, 90, 90) top 8.7 foot 8.7 left 8.7 right 8.7
-description-more       words 6.8 Drama, Adventure · 2021; 10.2 2 h 28 min, ends at 5:03 AM; 10.3 Nine Winters North
+description-more       words 6.8 Drama, Adventure · 2021; 10.2 2 h 28 min, ends at 6:10 AM; 10.3 Nine Winters North
                        ring  (737, 781, 105, 44) top 8.6 foot 8.7 left 8.6 right 8.5
-less                   words 6.5 Drama, Adventure · 2021; 10.2 Nine Winters North; 10.2 2 h 28 min, ends at 5:04 AM
+less                   words 6.5 Drama, Adventure · 2021; 10.2 Nine Winters North; 10.2 2 h 28 min, ends at 6:10 AM
                        ring  (202, 781, 98, 44) top 8.8 foot 8.8 left 8.8 right 8.7
-more-button-open       words 6.5 Drama, Adventure · 2021; 10.2 Nine Winters North; 10.2 2 h 28 min, ends at 5:04 AM
+more-button-open       words 6.5 Drama, Adventure · 2021; 10.2 Nine Winters North; 10.2 2 h 28 min, ends at 6:10 AM
                        ring  (580, 867, 90, 90) top 8.7 foot 8.7 left 8.7 right 8.7
-play-open              words 6.5 Drama, Adventure · 2021; 10.2 Nine Winters North; 10.2 2 h 28 min, ends at 5:04 AM
+play-open              words 6.5 Drama, Adventure · 2021; 10.2 Nine Winters North; 10.2 2 h 28 min, ends at 6:10 AM
                        ring  (103, 854, 479, 116) top 8.5 foot 8.6 left 8.5 right 4.9
 cast                   words 12.0 Erik; 12.2 Her father; 12.2 Kari
                        ring  none
-play-back              words 6.8 Drama, Adventure · 2021; 10.2 2 h 28 min, ends at 5:04 AM; 10.3 Nine Winters North
+play-back              words 6.8 Drama, Adventure · 2021; 10.2 2 h 28 min, ends at 6:10 AM; 10.3 Nine Winters North
                        ring  (103, 854, 479, 116) top 8.5 foot 8.6 left 8.5 right 4.9
-description-more-back  words 6.8 Drama, Adventure · 2021; 10.2 2 h 28 min, ends at 5:04 AM; 10.3 Nine Winters North
+description-more-back  words 6.8 Drama, Adventure · 2021; 10.2 2 h 28 min, ends at 6:10 AM; 10.3 Nine Winters North
                        ring  (737, 781, 105, 44) top 8.6 foot 8.7 left 8.6 right 8.5
 opens                  words 7.0 Drama · 2023 · 3 seasons; 7.7 Season 3; 7.7 Season 2
                        ring  (103, 610, 485, 116) top 9.0 foot 8.5 left 8.6 right 5.0
@@ -38,7 +38,7 @@ tile-2                 words 7.0 Drama · 2023 · 3 seasons; 7.7 Season 2; 7.8 S
                        ring  (536, 851, 432, 174) top 8.6 foot 8.6 left 8.6 right 9.0
 tile-last              words 7.0 Drama · 2023 · 3 seasons; 7.7 Season 2; 7.8 Season 1
                        ring  (536, 851, 432, 174) top 8.6 foot 8.6 left 8.6 right 9.0
-cast                   words 12.3 TMDB RATING; 12.4 Facts and pictures come from media; 12.4 STUDIO
+cast                   words 12.4 Facts and pictures come from media; 12.4 TMDB rating; 12.4 Studio
                        ring  none
 tile-last-back         words 7.0 Drama · 2023 · 3 seasons; 7.7 Season 2; 7.8 Season 1
                        ring  (536, 851, 432, 174) top 8.6 foot 8.6 left 8.6 right 9.0
@@ -50,7 +50,7 @@ still-first            words 6.9 Season 3; 7.0 Drama · 2023 · 3 seasons; 7.3 S
                        ring  (97, 540, 534, 308) top 7.8 foot 9.1 left 7.0 right 7.6
 still-last             words 6.9 Season 3; 7.0 Drama · 2023 · 3 seasons; 7.3 Season 1
                        ring  (1281, 540, 534, 308) top 1.0 foot 8.1 left 5.0 right 2.9
-cast-again             words 12.3 TMDB RATING; 12.4 Facts and pictures come from media; 12.4 STUDIO
+cast-again             words 12.4 Facts and pictures come from media; 12.4 TMDB rating; 12.4 Studio
                        ring  none
 still-last-back        words 6.9 Season 3; 7.0 Drama · 2023 · 3 seasons; 7.3 Season 1
                        ring  (1281, 540, 534, 308) top 1.0 foot 8.1 left 5.0 right 2.9
