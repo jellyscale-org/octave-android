@@ -243,7 +243,7 @@ class ShowPageTest {
 
         val frames = compose.focusFrameByFrame(KEYCODE_DPAD_UP)
 
-        assertTrue("$frames", frames.all { it == FIRST_EPISODE })
+        assertHandedStraightTo(FIRST_EPISODE, frames)
     }
 
     // A season of tall still cards is left whole too: Up from the cast brings the card back inside the safe area with
@@ -260,7 +260,7 @@ class ShowPageTest {
 
         val frames = compose.focusFrameByFrame(KEYCODE_DPAD_UP)
 
-        assertTrue("$frames", frames.all { it == SEASON_2_FIRST })
+        assertHandedStraightTo(SEASON_2_FIRST, frames)
         assertEquals(card, compose.focusedBounds())
         compose.assertRingAroundFocus()
     }

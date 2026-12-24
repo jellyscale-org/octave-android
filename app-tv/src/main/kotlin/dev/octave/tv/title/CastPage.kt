@@ -25,7 +25,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import dev.octave.tv.CONTENT_START
 import dev.octave.tv.sample.SampleFacts
@@ -111,7 +110,7 @@ internal class CastScreen(val facts: SampleFacts?) {
 internal fun CastLayer(title: String, rows: PageRows, moved: () -> Float) {
     val cast = rows.cast
     val facts = cast.facts ?: return
-    val shows by remember(rows, moved) { derivedStateOf { rows.castShown || moved() > 0f } }
+    val shows by remember(rows, moved) { derivedStateOf { rows.castShown || rows.castTold || moved() > 0f } }
     if (!shows) return
     val reader = isScreenReaderOn()
     SideEffect { cast.steps = reader }
@@ -123,8 +122,7 @@ internal fun CastLayer(title: String, rows: PageRows, moved: () -> Float) {
     CompositionLocalProvider(LocalBringIntoViewSpec provides rememberRingInView(inset), LocalShownArea provides area) {
         Column(
             Modifier
-                .then(if (rows.castShown) Modifier else Modifier.clearAndSetSemantics {})
-                .arriving(moved)
+                .arriving(rows.castTold, moved)
                 .fillMaxSize()
                 .showsItemsIn(area, insetPixels)
                 .verticalScroll(cast.scroll)

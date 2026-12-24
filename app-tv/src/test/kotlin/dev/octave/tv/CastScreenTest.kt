@@ -157,12 +157,24 @@ class CastScreenTest {
         assertTrue("$moving looks", moving > SEVERAL)
         compose.press(KEYCODE_DPAD_UP)
 
-        compose.runOnUiThread {
-            Settings.Global.putFloat(compose.activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
-        }
+        turnMotionOff()
 
         val still = framesOf(KEYCODE_DPAD_DOWN)
         assertTrue("$still looks", still <= 2)
+    }
+
+    // From the press on, a screen reader finds what has focus in every frame of the way there and back: never on a page
+    // it is not told of, or can't see.
+    @Test
+    fun aScreenReaderAlwaysFindsWhatHasFocusOnTheWay() {
+        compose.openNineWintersNorth()
+        assertFoundInEveryFrame(KEYCODE_DPAD_DOWN)
+        assertFoundInEveryFrame(KEYCODE_DPAD_UP)
+
+        turnMotionOff()
+
+        assertFoundInEveryFrame(KEYCODE_DPAD_DOWN)
+        assertFoundInEveryFrame(KEYCODE_DPAD_UP)
     }
 
     // Down and Up pressed faster than the page moves: each press counts, in order, and focus is never lost.
@@ -212,6 +224,23 @@ class CastScreenTest {
         assertTrue(compose.focusedName(), compose.focusedName().startsWith(part))
         compose.assertFocusedInsideTheSafeArea(part, roomHangs = true)
         compose.assertRingAroundControl()
+    }
+
+    private fun assertFoundInEveryFrame(key: Int) {
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        send(key)
+        val found = listOf(compose.findsFocusInTheTree()) + List(FRAMES) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.findsFocusInTheTree()
+        }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertTrue("found in each frame after ${KeyEvent.keyCodeToString(key)}: $found", found.all { it })
+    }
+
+    private fun turnMotionOff() = compose.runOnUiThread {
+        Settings.Global.putFloat(compose.activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
     }
 
     private fun screenReader(on: Boolean) {

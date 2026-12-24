@@ -132,7 +132,7 @@ internal fun Stage(
     ) {
         when (form) {
             StageForm.Wide -> picture?.let { WidePicture(it, shape) }
-            StageForm.Poster -> PosterPlace(title, art, shape, page?.let { Modifier.leaving(it.moved) } ?: Modifier)
+            StageForm.Poster -> PosterPlace(title, art, shape, page?.let { Modifier.leaving(told = false, it.moved) } ?: Modifier)
             StageForm.TypeCard -> Box(Modifier.fades(shape)) {
                 TypeCard(title, STAGE_WIDTH.tvDp, shape.height.tvDp, corner = 0.dp, wordless = true)
             }

@@ -11,6 +11,7 @@ import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.octave.tv.pictures.Pictures
 import kotlin.coroutines.EmptyCoroutineContext
+import org.junit.Assert.assertTrue
 
 // A 1080p Android TV: 960x540 dp at xhdpi.
 const val TV_1080P = "w960dp-h540dp-land-television-xhdpi-notouch-dpad"
@@ -162,4 +163,10 @@ internal fun AndroidComposeTestRule<*, MainActivity>.focusFrameByFrame(key: Int,
     mainClock.autoAdvance = true
     waitForIdle()
     return focused
+}
+
+// What had focus before keeps it until `name` takes it: nothing between, and never nothing.
+internal fun assertHandedStraightTo(name: String, frames: List<String?>) {
+    val held = frames.distinct()
+    assertTrue("$frames", null !in held && held.size <= 2 && held.last() == name)
 }
