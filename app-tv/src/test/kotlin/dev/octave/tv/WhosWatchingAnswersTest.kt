@@ -6,12 +6,15 @@ import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import dev.octave.session.Answered
 import dev.octave.session.SignedInServer
@@ -201,10 +204,9 @@ class WhosWatchingAnswersTest {
         compose.onNode(hasText("You were signed out of films.example.net.")).assertIsDisplayed()
     }
 
-    // A profile that takes a while says it is opening, in its name's place, and the presses made meanwhile wait for
-    // Home.
+    // A profile that takes a while says it is opening, in its name's place, and the presses made meanwhile do nothing.
     @Test
-    fun aSlowProfileSaysItIsOpeningAndPressesWait() {
+    fun aSlowProfileSaysItIsOpeningAndPressesDoNothing() {
         open()
         compose.waitForWhosWatching()
         served.selection = { _, _ -> held.await(); null }
@@ -214,11 +216,77 @@ class WhosWatchingAnswersTest {
         compose.mainClock.advanceTimeBy(1_100)
         compose.onNode(isFocused()).assert(hasStateDescription("Opening…"))
         assertEquals("Maya, $FIRST_LABEL", compose.focusedName())
+        compose.press(KEYCODE_BACK)
+        assertFalse(compose.activity.isFinishing)
         held.complete(Unit)
 
-        // The Right that waited went to Home, and chose nobody else.
         compose.waitForLead(FIRST_LEAD)
+        compose.waitForFocus("Play")
         assertEquals(MAYA, served.selected(app.first))
+    }
+
+    // TalkBack and touch choose without the remote: a second profile chosen while the first opens is not opened, and
+    // the remote's presses still do nothing until the first has.
+    @Test
+    fun aSecondProfileOfTheAccountIsNotOpenedWhileTheFirstOpens() = chooseMayaThen("Sam, $FIRST_LABEL")
+
+    @Test
+    fun anotherAccountsProfileIsNotOpenedWhileTheFirstOpens() = chooseMayaThen("Leo, $SECOND_LABEL")
+
+    private fun chooseMayaThen(second: String) {
+        open()
+        compose.waitForWhosWatching()
+        served.selection = { _, _ -> held.await(); null }
+
+        listOf("Maya, $FIRST_LABEL", second).forEach { name ->
+            compose.onNode(hasContentDescription(name)).performSemanticsAction(SemanticsActions.OnClick)
+        }
+        compose.mainClock.advanceTimeBy(500)
+        compose.press(KEYCODE_DPAD_RIGHT)
+        assertEquals("Maya, $FIRST_LABEL", compose.focusedName())
+        held.complete(Unit)
+
+        compose.waitForLead(FIRST_LEAD)
+        assertEquals(listOf("select $MAYA"), served.asked.filter { it.startsWith("select") })
+    }
+
+    // A server that never answers is given up on after 20 seconds, however many requests that takes.
+    @Test
+    fun aProfileThatNeverOpensIsGivenUp() {
+        open()
+        compose.waitForWhosWatching()
+        served.selection = { _, _ -> held.await(); null }
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.press(KEYCODE_DPAD_CENTER)
+
+        compose.mainClock.advanceTimeBy(15_000)
+        compose.onNode(isFocused()).assert(hasStateDescription("Opening…"))
+        compose.mainClock.advanceTimeBy(6_000)
+
+        compose.waitForText("Couldn’t open Sam’s profile. Try again.")
+        assertEquals("Sam, $FIRST_LABEL", compose.focusedName())
+        compose.press(KEYCODE_BACK)
+        assertTrue(compose.activity.isFinishing)
+    }
+
+    // The server made the switch but its answer never came: Octave asks again, and Maya's Home is not gone back to.
+    @Test
+    fun aSwitchGivenUpOnIsFoundOutAbout() {
+        openMaya()
+        served.selection = { account, id -> served.make(account, id); held.await(); null }
+        openWhosWatchingFromTheMenu()
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.mainClock.advanceTimeBy(21_000)
+        compose.waitForText("Couldn’t switch to Sam. You’re still watching as Maya.")
+
+        val before = served.asked.count { it == "list" }
+        compose.mainClock.advanceTimeBy(16_000)
+        compose.waitUntil(TIMEOUT) { served.asked.count { it == "list" } > before }
+        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() != null }
+
+        compose.press(KEYCODE_BACK)
+        assertTrue(compose.activity.isFinishing)
     }
 
     // A first profile the server refuses leaves none in use, and the viewer where they were, told so.

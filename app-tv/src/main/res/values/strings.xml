@@ -137,8 +137,8 @@
     <string name="sign_in_code_spoken">Code {letters}</string>
     <!-- Who's watching?: an account's label where it needs its sign-in's day, and its time where another of the same name
          was signed in that day. The name, or the address of an account with none; then the day; then the time. -->
-    <string name="account_label_day">%1$s · signed in on %2$s</string>
-    <string name="account_label_time">%1$s · signed in on %2$s at %3$s</string>
+    <string name="account_label_day">"\u0020· signed in on %1$s"</string>
+    <string name="account_label_time">"\u0020· signed in on %1$s at %2$s"</string>
     <!-- Who's watching?: in a profile's name's place while it takes a while to open. -->
     <string name="who_opening">Opening…</string>
     <!-- Who's watching?: why the profile chosen didn't open; its name, and the name of the one still in use. -->

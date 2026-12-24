@@ -9,7 +9,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import dev.octave.session.SignedInServer
-import dev.octave.tv.accounts.OpenProblem
 import dev.octave.tv.accounts.SignOuts
 import dev.octave.tv.accounts.TvProfiles
 import dev.octave.tv.settings.KeptChoices
@@ -71,8 +70,8 @@ internal fun RecheckAroundPlaying(playing: Any?, profiles: TvProfiles) {
     }
 }
 
-// What going straight found is kept: the profile that a choice made before accounts had profiles stands for, and that
-// the profile chosen has gone, so Octave asks from then on.
+// Keeps what is found of the profile Octave goes straight to: the one that a choice made before accounts had profiles
+// stands for, and that it was removed, wherever that is found, so Octave asks from then on.
 @Composable
 internal fun KeepsWhatGoingStraightFound(store: KeptSettings, kept: KeptChoices, profiles: TvProfiles) {
     val inUse = profiles.inUse
@@ -82,8 +81,8 @@ internal fun KeepsWhatGoingStraightFound(store: KeptSettings, kept: KeptChoices,
         if (kept.straightTo != account || kept.straightToProfile != null) return@LaunchedEffect
         store.openStraightTo(account, shown.fingerprint)
     }
-    // Only a profile opened without asking goes with its name never known.
-    val removed = profiles.problem == OpenProblem.Removed(name = null)
+    val removed = kept.straightTo != null && kept.straightToProfile != null &&
+        profiles.hasRemoved(kept.straightTo, kept.straightToProfile)
     LaunchedEffect(removed) {
         if (removed) store.askWhosWatching()
     }

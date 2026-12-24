@@ -13,16 +13,19 @@ import dev.octave.tv.settings.endsSession
 import dev.octave.tv.settings.fingerprintOf
 import dev.octave.tv.shownPlainly
 import dev.octave.tv.signin.shownAddress
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 // Lives as long as the app: telling a server that a sign-in is given up goes on after its screen has gone.
 private val givingUp = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+// How long a choice may take to open, its requests and what they wait for together, before the viewer is told it didn't.
+private const val OPENING_MILLIS = 20_000L
 
 // A profile, and the account it belongs to.
 internal data class AccountProfile(val account: SignedInServer, val profile: Profile) {
@@ -91,9 +94,9 @@ internal class TvProfiles(private val signIns: SignIns, private val calls: Profi
     var problem by mutableStateOf<OpenProblem?>(null)
         private set
 
-    // The addresses of accounts found signed out, until the viewer goes on.
-    var signedOutOf by mutableStateOf<List<String>>(emptyList())
-        private set
+    // The accounts found signed out, until the viewer goes on, and their addresses, each once.
+    private var foundSignedOut by mutableStateOf<List<SignedInServer>>(emptyList())
+    val signedOutOf: List<String> get() = foundSignedOut.map { shownAddress(it.server) }.distinct()
 
     // What Octave opens without asking, until it has, or the viewer asks for Who's watching? instead.
     var entering by mutableStateOf<Entering?>(null)
@@ -129,6 +132,13 @@ internal class TvProfiles(private val signIns: SignIns, private val calls: Profi
             ?.firstOrNull { it.fingerprint == fingerprint }
     }
 
+    // Whether an account's server has said, since Octave started, that it has a profile no longer. Both by fingerprint.
+    fun hasRemoved(account: String, profile: String): Boolean = lists.any { (signedIn, known) ->
+        fingerprintOf(signedIn) == account &&
+            known is AccountProfiles.Ready &&
+            known.profiles.none { fingerprintOf(signedIn, it.id) == profile }
+    }
+
     // Every account at once, so one that doesn't answer keeps no other waiting.
     suspend fun refreshAll() = coroutineScope {
         stillHeld(signIns.signedIn.value).forEach { launch { refresh(it) } }
@@ -145,22 +155,31 @@ internal class TvProfiles(private val signIns: SignIns, private val calls: Profi
         if (account !in names) readName(account)
     }
 
-    // Asks again which profile this TV acts as: another device may have removed the one in use.
-    suspend fun recheck() {
-        val shown = inUse ?: return
-        read(shown.account)
+    // Asks again which profile this TV acts as: another device may have removed the one in use. Answers the account's
+    // profiles, or null once that one is in use no more.
+    suspend fun recheck(): Answered<List<Profile>>? {
+        val shown = inUse ?: return null
+        val answer = read(shown.account)
+        return answer.takeIf { shown.isSameAs(inUse) }
     }
 
     // Opens the profile, once whatever is playing has sent its last report: the server keeps a report only while this
-    // TV acts as the profile it was made under. Answers false where another profile, or none, is still in use.
+    // TV acts as the profile it was made under. Answers false where another profile, or none, is still in use. One at a
+    // time: a choice made while another opens changes nothing.
     suspend fun open(chosen: AccountProfile): Boolean {
+        if (opening != null) return false
         clearNotices()
         entering = null
         if (chosen.isSameAs(inUse) && !unsure) return true
         opening = chosen
         try {
-            withContext(ServerPlaying.reports.asCoroutineDispatcher()) {}
-            return select(chosen)
+            val opened = withTimeoutOrNull(OPENING_MILLIS) {
+                lastReportSent()
+                select(chosen)
+            }
+            // Whether the server made the switch all the same, `recheck` finds out.
+            if (opened == null) problem = OpenProblem.Couldnt(nameOf(chosen), inUse?.let(::nameOf), noAnswer = true)
+            return opened == true
         } finally {
             opening = null
         }
@@ -209,8 +228,7 @@ internal class TvProfiles(private val signIns: SignIns, private val calls: Profi
         if (inUse?.account === account) inUse = null
         if (entering?.account === account) ask()
         unsure = false
-        val address = shownAddress(account.server)
-        signedOutOf = if (notice) (signedOutOf + address).distinct() else signedOutOf - address
+        foundSignedOut = if (notice) foundSignedOut + account else foundSignedOut - account
     }
 
     // The viewer left the profile in use to sign in to an account.
@@ -222,7 +240,14 @@ internal class TvProfiles(private val signIns: SignIns, private val calls: Profi
     // What the viewer has seen, or goes on from.
     fun clearNotices() {
         problem = null
-        signedOutOf = emptyList()
+        foundSignedOut = emptyList()
+    }
+
+    // Waited for without holding on to the reporting thread, so the wait can be given up at once.
+    private suspend fun lastReportSent() {
+        val sent = CompletableDeferred<Unit>()
+        ServerPlaying.reports.execute { sent.complete(Unit) }
+        sent.await()
     }
 
     private fun enterFailedBy(asked: Entering, noAnswer: Boolean) {

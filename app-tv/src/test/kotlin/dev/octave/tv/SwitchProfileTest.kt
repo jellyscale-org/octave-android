@@ -212,6 +212,53 @@ class SwitchProfileTest {
         assertTrue(jellyscale.profiles.reportsDropped.isEmpty())
     }
 
+    // A film's last report that never gets through holds the switch up for 20 seconds at most, and nothing is switched.
+    @Test
+    fun aLastReportThatNeverArrivesEndsTheWait() {
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { players.isNotEmpty() && players.last().media != null }
+        compose.waitForIdle()
+        jellyscale.report = {
+            held.await(TIMEOUT, TimeUnit.MILLISECONDS)
+            empty(204)
+        }
+        repeat(2) { compose.press(KEYCODE_BACK) }
+        waitForMayasHome()
+        val before = selections()
+
+        switchToSam()
+        compose.mainClock.advanceTimeBy(21_000)
+
+        compose.waitForText("Couldn’t switch to Sam. You’re still watching as Maya.")
+        assertEquals("Sam", compose.focusedName())
+        assertEquals(before, selections())
+        compose.press(KEYCODE_BACK)
+        assertEquals("Maya", compose.focusedName())
+    }
+
+    // What is pressed while Sam opens is not meant for Sam's Home: a second Select plays nothing there, nor does one
+    // still held down as Home comes. The next press works.
+    @Test
+    fun pressesMadeWhileAProfileOpensDoNothingOnItsHome() {
+        jellyscale.profiles.selection = {
+            held.await(TIMEOUT, TimeUnit.MILLISECONDS)
+            null
+        }
+        switchToSam()
+        compose.pressTogether(KEYCODE_DPAD_CENTER, KEYCODE_BACK, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_CENTER)
+        val select = compose.holdDown(KEYCODE_DPAD_CENTER, repeats = 1, everyMillis = 50)
+        held.countDown()
+
+        waitForSamsHome()
+        select.repeat()
+        select.release()
+        compose.waitForIdle()
+        assertTrue(players.isEmpty())
+        waitForSamsHome()
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { players.isNotEmpty() }
+    }
+
     // Another device removed Maya while a film played: once it closes, Octave asks who's watching rather than go on as
     // whoever the server now has this TV on.
     @Test
