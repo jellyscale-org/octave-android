@@ -31,6 +31,7 @@ private val SOUND_FORMATS = listOf(
     "DTS",
     "DTS-HD MA",
 )
+private val LIMITS = listOf("Best for this TV") + listOf(1080, 720, 540, 360, 240).map { "Up to ${it}p" }
 private const val ASK = "Ask who’s watching"
 private const val SIGNED_IN_DEVICES_NAME = "Signed-in devices"
 private const val TRY_AGAIN = "Try again"
@@ -115,7 +116,7 @@ internal class SettingsOracle(profile: String) {
     // The section's name, then its value. About's value, Octave's version, changes from build to build.
     private fun sectionExpected(): Expected = when (section) {
         LANGUAGES_SECTION -> Expected.Control("Languages, Couldn’t load", height = SECTION_HEIGHT)
-        PLAYBACK -> Expected.Control("Playback, Skip by $step seconds", height = SECTION_HEIGHT)
+        PLAYBACK -> Expected.Control("Playback, ${playbackValue()}", height = SECTION_HEIGHT)
         SOUND -> Expected.Control("Sound, ${soundValue()}", height = SECTION_HEIGHT)
         SHARED_SCREEN -> Expected.Control("Shared screen, ${sharedScreenValue()}", height = SECTION_HEIGHT)
         SIGNED_IN_DEVICES -> Expected.Control("$SIGNED_IN_DEVICES_NAME, Couldn’t load", height = SECTION_HEIGHT)
@@ -123,12 +124,18 @@ internal class SettingsOracle(profile: String) {
         else -> Expected.Control("About, Octave ", height = SECTION_HEIGHT, named = Naming.Start)
     }
 
+    private fun playbackValue(): String {
+        val skip = "Skip by $step seconds"
+        val chosen = limit ?: return skip
+        return "$skip · $chosen"
+    }
+
     private fun soundValue(): String = if (soundChosen) "Chosen by you" else AUTOMATIC
 
     private fun sharedScreenValue(): String = if (straight) straightHere else ASK
 
     private fun choices(): List<String> = when (section) {
-        PLAYBACK -> STEPS.map { "$it seconds" } + listOfNotNull("Match frame rate".takeIf { MATCHES_FRAME_RATE })
+        PLAYBACK -> STEPS.map { "$it seconds" } + listOfNotNull("Match frame rate".takeIf { MATCHES_FRAME_RATE }) + LIMITS
         SOUND -> listOf(AUTOMATIC, CHOOSE_SOUND) + SOUND_FORMATS.takeIf { soundChosen }.orEmpty()
         SHARED_SCREEN -> listOf(ASK, goStraight)
         in ASKED -> listOf(TRY_AGAIN)
@@ -141,7 +148,7 @@ internal class SettingsOracle(profile: String) {
         val name = choices()[row]
         if (name == "Match frame rate") return Expected.Block("$name, ")
         // Automatic has a line beneath it, and a format a line or a switch, so each is as tall as its words.
-        if (name == AUTOMATIC || name in SOUND_FORMATS) return Expected.Block("$name, ")
+        if (name == AUTOMATIC || name in SOUND_FORMATS || name in LIMITS) return Expected.Block("$name, ")
         if (name == TRY_AGAIN) return Expected.Control(name, height = TRY_AGAIN_HEIGHT, lift = LIFT_BUTTON)
         return Expected.Control(name, height = ROW_HEIGHT)
     }
@@ -224,6 +231,7 @@ internal class SettingsOracle(profile: String) {
             }
             "Credits" -> pane = SettingsPane.Credits
             "Match frame rate" -> Unit
+            in LIMITS -> limit = name.takeIf { row != choices().size - LIMITS.size }
             else -> step = STEPS[row]
         }
     }
@@ -255,6 +263,7 @@ internal class SettingsOracle(profile: String) {
         // Kept on the device, so they last from one run to the next. The gate starts from cleared app data, at the
         // defaults.
         private var step = 10
+        private var limit: String? = null
         private var straight = false
         private var soundChosen = false
     }
@@ -286,7 +295,8 @@ private class AccountQuestionOracle(action: String) {
 
 // From Languages, which failed as Settings opened: Try again retried and Back out, Up going nowhere, into Languages
 // again from Playback and Left out; the sections down and back, Signed-in devices failing and Try again retried and
-// Back out; Right into the skip step, 5, 30 and 10 seconds chosen, the ends going nowhere and Left out; Sound, Choose
+// Back out; Right into the skip step, 5 and 30 seconds chosen, the last picture limit and Best for this TV chosen, 10
+// seconds chosen again, the ends going nowhere and Left out; Sound, Choose
 // them myself chosen, every format reached and Automatic again; Shared screen, Go straight to the profile chosen and
 // Ask who's watching again; Account's two questions; About, Credits' text and Back, every licence, the last one's text
 // scrolled, FFmpeg's text, Left out of it; Left from the sections to the menu and Right back; then Back a step at a
@@ -324,7 +334,10 @@ internal fun settingsWalk(): List<Step> = buildList {
     )
     addAll(taps(KEYCODE_DPAD_RIGHT))
     addAll(taps(KEYCODE_DPAD_UP, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER))
-    addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_UP, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_LEFT))
+    // Down past the picture limits to the last, chosen, then Best for this TV again, and up to 10 seconds.
+    addAll(taps(*IntArray(8) { KEYCODE_DPAD_DOWN }, KEYCODE_DPAD_CENTER))
+    addAll(taps(*IntArray(5) { KEYCODE_DPAD_UP }, KEYCODE_DPAD_CENTER))
+    addAll(taps(*IntArray(5) { KEYCODE_DPAD_UP }, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_LEFT))
     addAll(
         taps(
             KEYCODE_DPAD_DOWN,

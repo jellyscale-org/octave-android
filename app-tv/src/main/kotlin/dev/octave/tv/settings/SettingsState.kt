@@ -337,6 +337,7 @@ internal class SettingsState(
             Choice.LanguagesRetry -> shownLanguages?.load() ?: Unit
             is Choice.Step -> save { chooseSkipStep(choice.seconds) }
             Choice.MatchFrameRate -> save { toggleMatchFrameRate() }
+            is Choice.Limit -> save { choosePictureLimit(choice.limit) }
             Choice.SoundAutomatic -> save { chooseSound(false) }
             Choice.SoundChosen -> save { chooseSound(true) }
             is Choice.Sound -> chooseFormat(choice.format)

@@ -23,6 +23,7 @@ import dev.octave.tv.R
 import dev.octave.tv.WordsBlock
 import dev.octave.tv.accounts.ProfileDisc
 import dev.octave.tv.sharedWords
+import dev.octave.tv.title.factPair
 import dev.octave.tv.shownPlainly
 import dev.octave.tv.signin.shownAddress
 import dev.octave.tv.ui.theme.OctaveColors
@@ -121,13 +122,21 @@ private fun sectionName(section: Section): String = when (section) {
 private fun sectionValue(state: SettingsState, section: Section, choices: KeptChoices, version: String): String? =
     when (section) {
         Section.Languages -> languagesWords(state)
-        Section.Playback -> sharedWords(R.string.settings_skip_by, "count" to choices.skipStep)
+        Section.Playback -> playbackValue(choices)
         Section.Sound -> stringResource(soundValue(choices))
         Section.SharedScreen -> sharedScreenWords(state)
         Section.SignedInDevices -> signedInDevicesWords(state)
         Section.Account -> state.accountAddress
         Section.About -> sharedWords(R.string.settings_octave_version, "version" to version)
     }
+
+// The skip step, and the picture limit while one is set.
+@Composable
+private fun playbackValue(choices: KeptChoices): String {
+    val skip = sharedWords(R.string.settings_skip_by, "count" to choices.skipStep)
+    val limit = choices.pictureLimit ?: return skip
+    return factPair(skip, limitName(limit))
+}
 
 @Composable
 private fun signedInDevicesWords(state: SettingsState): String = when {
