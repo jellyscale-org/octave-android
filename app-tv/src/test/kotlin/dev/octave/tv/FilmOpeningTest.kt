@@ -13,7 +13,6 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.Lifecycle
 import dev.octave.tv.player.FilmOpens
 import dev.octave.tv.player.FilmStart
-import dev.octave.tv.player.FilmStarts
 import dev.octave.tv.player.Players
 import kotlinx.coroutines.Dispatchers
 import org.junit.After
@@ -52,7 +51,6 @@ class FilmOpeningTest {
     private val player get() = players.last()
     private val madeBefore = Players.make
     private val linkedBefore = Players.linkContext
-    private val startBefore = FilmStarts.tested
 
     @Before
     fun open() {
@@ -66,7 +64,6 @@ class FilmOpeningTest {
     fun restore() {
         Players.make = madeBefore
         Players.linkContext = linkedBefore
-        FilmStarts.tested = startBefore
         compose.runOnUiThread {
             Settings.Global.putFloat(compose.activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
         }
@@ -131,8 +128,8 @@ class FilmOpeningTest {
         assertTrue(checkNotNull(player.shownOn).keepScreenOn)
     }
 
-    // The film opens through the O: it holds its first frame, paused, while Play lands, plays as the O grows, and
-    // the opening is over in about 800 ms.
+    // The film opens through the O in about 1.8 s, holding its first frame, paused, until the O has opened: no sound
+    // comes while the O still covers the picture.
     @Test
     fun theFilmOpensThroughTheOHoldingItsFirstFrame() {
         playTheFilm()
@@ -140,29 +137,12 @@ class FilmOpeningTest {
 
         assertTrue(opensWith(FilmStart.OpensThroughTheO))
         assertFalse(isLoading())
-        compose.mainClock.advanceTimeBy(300)
+        compose.mainClock.advanceTimeBy(1_700)
+        assertTrue(isOpening())
         assertFalse(player.state.playWhenReady)
         compose.mainClock.advanceTimeBy(200)
-        assertTrue(player.state.isPlaying)
-        compose.mainClock.advanceTimeBy(400)
         assertFalse(isOpening())
-    }
-
-    // The switch for testing with viewers: the light draws Play, holding the first frame as long, and is over in
-    // about 650 ms.
-    @Test
-    fun theTestedStartCanBeTheLightDrawingPlay() {
-        FilmStarts.tested = FilmStart.LightDrawsPlay
-        playTheFilm()
-        showFirstFrame()
-
-        assertTrue(opensWith(FilmStart.LightDrawsPlay))
-        compose.mainClock.advanceTimeBy(300)
-        assertFalse(player.state.playWhenReady)
-        compose.mainClock.advanceTimeBy(200)
         assertTrue(player.state.isPlaying)
-        compose.mainClock.advanceTimeBy(250)
-        assertFalse(isOpening())
     }
 
     // With reduced motion the O still shows a wait, and the film opens with a 200 ms crossfade, playing at once.
@@ -189,7 +169,7 @@ class FilmOpeningTest {
         compose.waitForIdle()
         compose.mainClock.advanceTimeBy(500)
         assertFalse(player.state.playWhenReady)
-        compose.mainClock.advanceTimeBy(1_500)
+        compose.mainClock.advanceTimeBy(2_600)
 
         assertTrue(player.state.isPlaying)
         assertFalse(isLoading())
@@ -203,7 +183,7 @@ class FilmOpeningTest {
         assertFalse(player.state.playWhenReady)
 
         pressNow(KEYCODE_DPAD_CENTER)
-        compose.mainClock.advanceTimeBy(1_000)
+        compose.mainClock.advanceTimeBy(2_000)
 
         assertFalse(player.state.playWhenReady)
         assertEquals("Timeline", compose.focusedName())
@@ -260,11 +240,11 @@ class FilmOpeningTest {
     fun aKeyWhileTheOGrowsShowsTheBar() {
         playTheFilm()
         showFirstFrame()
-        compose.mainClock.advanceTimeBy(500)
+        compose.mainClock.advanceTimeBy(1_200)
         assertTrue(opensWith(FilmStart.OpensThroughTheO))
 
         pressNow(KEYCODE_DPAD_UP)
-        compose.mainClock.advanceTimeBy(600)
+        compose.mainClock.advanceTimeBy(700)
 
         assertFalse(isOpening())
         assertEquals("Timeline", compose.focusedName())
@@ -279,7 +259,7 @@ class FilmOpeningTest {
         compose.mainClock.advanceTimeBy(200)
 
         compose.runOnUiThread { player.buffer() }
-        compose.mainClock.advanceTimeBy(1_400)
+        compose.mainClock.advanceTimeBy(2_400)
 
         assertFalse(isOpening())
         assertTrue(isLoading())
@@ -331,7 +311,7 @@ class FilmOpeningTest {
         playTheFilm()
         showFirstFrame()
         // Past the bar that says where the film resumed.
-        compose.mainClock.advanceTimeBy(7_000)
+        compose.mainClock.advanceTimeBy(8_000)
 
         compose.runOnUiThread { player.buffer() }
         compose.mainClock.advanceTimeBy(PATIENCE_MS - 100)

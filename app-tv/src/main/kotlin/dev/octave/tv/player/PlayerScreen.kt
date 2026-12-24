@@ -304,7 +304,7 @@ private fun PlayerTimers(request: PlayRequest, controls: PlayerControls, opened:
             delay(POSITION_EVERY_MS)
         }
     }
-    LaunchedEffect(controls.shown, controls.presses, controls.paused) {
+    LaunchedEffect(controls.shown, controls.presses, controls.waitsOnViewer) {
         delay(BAND_HIDES_MS)
         controls.quiet()
     }
