@@ -25,6 +25,9 @@ private const val TWO_LINES = "Nine Winters North"
 private const val THREE_LINES =
     "The Extraordinary Lighthouse Keepers of the Northern Coast and Their Long Watch Through Winter"
 
+// Longer than three lines hold at any size, so it ends with an ellipsis.
+private const val LONGEST = "$THREE_LINES, $THREE_LINES, $THREE_LINES"
+
 // The top of the TV's safe area, in canvas pixels.
 private const val SAFE_TOP = 54f
 
@@ -70,6 +73,19 @@ class LeadArrivalTest {
     @Test
     fun aTitleOnThreeLinesArrivesOverPlay() = assertArrivesOverPlay(THREE_LINES, newestFilmNamed(THREE_LINES))
 
+    @Test
+    fun theLongestTitleArrivesOverPlay() = assertArrivesOverPlay(LONGEST, newestFilmNamed(LONGEST))
+
+    // At this size the buttons give way to the title.
+    @Test
+    @Config(fontScale = 2f)
+    fun atTheLargestTextTheLongestTitleStaysInsideTheSafeArea() {
+        app.answer(with = newestFilmNamed(LONGEST))
+        compose.watch(WHILE)
+
+        assertInsideSafeAreaOverPlay(LONGEST)
+    }
+
     private fun assertArrivesOverPlay(title: String, server: ServerCall) {
         val placeholder = compose.drawnRing()!!
         val posters = topOfRow(LOADING_PICTURE_TAG, placeholder)
@@ -77,11 +93,16 @@ class LeadArrivalTest {
         app.answer(with = server)
         compose.watch(WHILE)
 
-        val words = compose.onNode(hasText(title)).fetchSemanticsNode().boundsInRoot
         val ring = compose.drawnRing()!!
         assertEquals("the ring's top", placeholder.top, ring.top, 1f)
         assertEquals("the ring's foot", placeholder.bottom, ring.bottom, 1f)
         assertEquals("the row's pictures", posters, topOfRow("card-picture", ring), WIDE_CARDS_RISE)
+        assertInsideSafeAreaOverPlay(title)
+    }
+
+    private fun assertInsideSafeAreaOverPlay(title: String) {
+        val words = compose.onNode(hasText(title)).fetchSemanticsNode().boundsInRoot
+        val ring = compose.drawnRing()!!
         assertTrue("the title, at $words, is past the safe area's top", words.top >= SAFE_TOP)
         assertTrue("the title, at $words, runs into Play", words.bottom < ring.top)
     }

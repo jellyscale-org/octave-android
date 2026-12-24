@@ -60,8 +60,8 @@ class HomeCaptionFitTest {
         compose.assertRowUnderTheLead(captioned = false)
 }
 
-// At the default text size a lead whose title takes three lines pushes the row down until its captions would pass the
-// safe area's foot: its pictures show alone.
+// At the default text size a lead whose title takes three lines grows upward, so the row under it stays where a short
+// title has it, with its captions.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P, application = LongLeadTitleApp::class)
@@ -73,7 +73,7 @@ class HomeCaptionFitLongLeadTest {
     fun open() = compose.openWithRemote(compose.activityRule.scenario)
 
     @Test
-    fun aTallerLeadLeavesTheRowUnderItWithoutCaptions() = compose.assertRowUnderTheLead(captioned = false)
+    fun aTallerLeadLeavesTheRowUnderItWithItsCaptions() = compose.assertRowUnderTheLead(captioned = true)
 }
 
 // With Play focused: the row's captions drawn under its pictures, or nothing under them, and never anything past the
