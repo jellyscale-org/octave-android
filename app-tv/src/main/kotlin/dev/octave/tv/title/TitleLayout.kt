@@ -127,8 +127,6 @@ internal fun TitleBackdrop(
     scroll: ScrollState,
     about: Boolean,
     shade: PageShade = remember { PageShade() },
-    // Whether the page is going straight back to its top.
-    toTop: Boolean = false,
     footAt: Int = REST_FOOT,
     belowAt: Int? = null,
     below: @Composable () -> Unit = {},
@@ -151,8 +149,11 @@ internal fun TitleBackdrop(
             // The scrim behind the words reaches the title's column, or past it where the words run wider: across the
             // screen where the description opens under still cards, whose own words then lie all along the picture.
             val column = if (about && shade.wordsRise) STAGE_WIDTH else CONTENT_START + TITLE_COLUMN
-            val scrimmed = placed.copy(right = maxOf(placed.right, column.toFloat()))
-            Stage(title, art, scrimmed, marks, PAGE_PICTURE, PageStand(shade, scroll, about, toTop))
+            // It is where the page has scrolled the words as it is drawn, never a frame behind them.
+            val scrimmed = {
+                placed.translate(0f, -scroll.value / unit).let { it.copy(right = maxOf(it.right, column.toFloat())) }
+            }
+            Stage(title, art, scrimmed, marks, PAGE_PICTURE, PageStand(shade, scroll, about))
         }
         OnStage(marks) {
             CompositionLocalProvider(LocalBringIntoViewSpec provides ringInView, LocalShownArea provides shown) {
@@ -163,8 +164,8 @@ internal fun TitleBackdrop(
                                 Modifier
                                     .padding(start = CONTENT_START.tvDp)
                                     .widthIn(max = wordsWidth().tvDp)
-                                    // On the canvas: below where the words start, less what the page has scrolled.
-                                    .placedOnCanvas { placed = it.translate(0f, top - scroll.value / unit) },
+                                    // On the canvas, before the page scrolls: below where the words start.
+                                    .placedOnCanvas { placed = it.translate(0f, top.toFloat()) },
                             ) { words() }
                         },
                         { Column { below() } },

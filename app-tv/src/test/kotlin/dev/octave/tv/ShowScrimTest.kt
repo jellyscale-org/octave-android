@@ -116,9 +116,7 @@ class ShowScrimTest {
     @Test
     fun closingTheDescriptionBringsTheScrimStraightBackToTheEpisode() {
         compose.openSaltmarshRadio()
-        compose.runOnUiThread {
-            Settings.Global.putFloat(compose.activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
-        }
+        reduceMotion()
         compose.settledShades()
         listOf(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_DOWN).forEach(compose::press)
         val atTheEpisode = besideTheWords()
@@ -132,6 +130,41 @@ class ShowScrimTest {
         assertEquals("$frames", atTheEpisode, frames.last())
         val steps = (listOf(open) + frames).zipWithNext { before, after -> after - before }
         assertTrue("it went past and back: $frames", steps.all { it >= -1 })
+    }
+
+    // With reduced motion the shade is always the one for where the page stands: no frame shows one moved and the other
+    // not.
+    @Test
+    fun withReducedMotionTheScrimMovesInTheSameFrameAsThePage() {
+        compose.openSaltmarshRadio()
+        compose.settledShades()
+        reduceMotion()
+        listOf(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_RIGHT).forEach(compose::press)
+
+        // To an episode, which scrolls the page, on to the description, back, up to the tabs and to Play.
+        listOf(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_UP, KEYCODE_DPAD_UP, KEYCODE_DPAD_UP).forEach { key ->
+            val before = tabsTop() to besideTheWords()
+            compose.waitForIdle()
+            compose.mainClock.autoAdvance = false
+            compose.pressTogether(key)
+            val frames = List(SHADE_FRAMES) {
+                compose.mainClock.advanceTimeByFrame()
+                tabsTop() to besideTheWords()
+            }
+            compose.mainClock.autoAdvance = true
+
+            val shown = (listOf(before) + frames).distinct()
+            assertEquals("after key $key: $shown", shown.distinctBy { (page, _) -> page }, shown)
+        }
+    }
+
+    private fun tabsTop(): Float = compose.card("Season 2").fetchSemanticsNode().boundsInRoot.top
+
+    private fun reduceMotion() {
+        compose.runOnUiThread {
+            Settings.Global.putFloat(compose.activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        }
+        compose.waitForIdle()
     }
 
     private fun AndroidComposeTestRule<*, MainActivity>.lightAfter(key: Int): List<Int> {

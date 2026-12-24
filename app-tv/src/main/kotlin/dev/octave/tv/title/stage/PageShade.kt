@@ -5,8 +5,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -38,11 +38,20 @@ private val SAFE = Strengths(SAFE_STRENGTH, SAFE_STRENGTH)
 internal class PageShade(val wordsRise: Boolean = false) {
     // None until the picture has been read under the page's words.
     var strengths by mutableStateOf<Strengths?>(null)
+
+    // How many times the page has turned: the shade eases on from what is drawn at each.
+    var turns by mutableIntStateOf(0)
+        private set
+
+    // The page goes to its description, facts and cast, back from them, or straight to its top. Called as it scrolls,
+    // so nothing is drawn of the new place before the ease to it.
+    fun turn() {
+        turns++
+    }
 }
 
-// Where a title's page stands: its shade, how far it has scrolled, whether it shows the description, facts and cast,
-// and whether it is going straight back to its top.
-internal class PageStand(val shade: PageShade, val scroll: ScrollState, val about: Boolean, val toTop: Boolean)
+// Where a title's page stands: its shade, how far it has scrolled, and whether it shows the description, facts and cast.
+internal class PageStand(val shade: PageShade, val scroll: ScrollState, val about: Boolean)
 
 // Reads the picture once under the words of the page at rest, when they have held still for `duration.dwell`. A page
 // whose words rise is read everywhere they can come to rest, so no focus stop needs more.
@@ -113,21 +122,33 @@ private fun lerp(from: WordsScrim, to: WordsScrim, at: Float) = WordsScrim(
 
 // The page's shade, strength and shape as one, following the words as the page scrolls. It eases from what is drawn
 // when the page turns to its description, facts and cast, at 94%, when it goes back, and when its picture has been
-// read; until then, and with more contrast, it is at 94%.
+// read; until then, and with more contrast, it is at 94%. Read as it is drawn, once the words are placed, it is never a
+// frame behind them.
 @Composable
-internal fun wordsScrim(words: Rect, marks: StageMarks, page: PageStand): WordsScrim {
+internal fun rememberWordsScrim(words: () -> Rect, marks: StageMarks, page: PageStand): () -> WordsScrim {
     val strengths = page.shade.strengths?.takeUnless { page.about || isHigherContrast() } ?: SAFE
     val unit = with(LocalDensity.current) { 1.tvDp.toPx() }
-    val next = wordsScrim(words, marks.onStage(), unit, strengths)
     val drawn = remember { Drawn() }
-    val from = remember(strengths, page.about, page.toTop) { drawn.last }
-    // Nothing drawn yet: the page opens under its shade.
-    val ease = remember(strengths, page.about, page.toTop) { Animatable(if (from == null) 1f else 0f) }
-    val spec = tween<Float>(OctaveTokens.sysMotionDurationCrossfade, easing = standardEasing(OctaveTokens))
+    val turns = page.shade.turns
+    val from = remember(strengths, page.about, turns) { drawn.last }
+    val duration = OctaveTokens.sysMotionDurationCrossfade
+    val ease = remember(strengths, page.about, turns) { Animatable(0f) }
+    val spec = tween<Float>(duration, easing = standardEasing(OctaveTokens))
     LaunchedEffect(ease) { ease.animateTo(1f, spec) }
-    val now = if (from == null) next else lerp(from, next, ease.value)
-    SideEffect { drawn.last = now }
-    return now
+    return {
+        val next = wordsScrim(words(), marks.onStage(), unit, strengths)
+        val last = drawn.last
+        val now = when {
+            // With reduced motion, and until something is drawn, it is there at once.
+            duration == 0 || last == null -> next
+            // The page has just turned and its ease has yet to start.
+            page.shade.turns != turns -> last
+            from == null -> next
+            else -> lerp(from, next, ease.value)
+        }
+        drawn.last = now
+        now
+    }
 }
 
 private class Drawn(var last: WordsScrim? = null)
