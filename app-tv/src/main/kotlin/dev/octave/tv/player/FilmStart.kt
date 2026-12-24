@@ -63,9 +63,14 @@ private fun DrawScope.opensThroughTheO(o: TheO, ms: Float, turn: Float): Unit = 
     )
 }
 
+// A hair under full, which no one can tell from it. The graphics driver draws full strength and anything less in two
+// ways, and the lights would stand still while it prepares the second just as the film comes. So the O waits for a
+// crossfade already drawn as the crossfade draws it.
+private const val JUST_UNDER_FULL = 0.995f
+
 // The O, on black, gives way to the film in 200 ms; its lights keep turning.
 private fun DrawScope.crossfade(o: TheO, ms: Float, turn: Float): Unit = with(o) {
-    val shown = 1f - through(ms, 0f, FilmStart.Crossfade.lastsMs.toFloat())
+    val shown = JUST_UNDER_FULL * (1f - through(ms, 0f, FilmStart.Crossfade.lastsMs.toFloat()))
     drawRect(Color.Black, alpha = shown)
     drawTheO(turn, solid = 0f, Behind.Glow, shown)
 }

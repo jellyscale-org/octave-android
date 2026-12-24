@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.semantics
 import dev.octave.player.PlayerPhase
 import dev.octave.player.PlayerState
 import dev.octave.tv.sharedWords
+import dev.octave.tv.ui.theme.isReducedMotion
 import dev.octave.tv.ui.theme.tvDp
 import kotlinx.coroutines.delay
 import dev.octave.design.R as SharedR
@@ -78,7 +79,7 @@ internal fun BoxScope.Loader(controls: PlayerControls, opening: Opening, waiting
         if (!readyToOpen(controls.state)) {
             // The picture stays hidden until the film opens, though the player may show it a moment before it says so.
             Spacer(Modifier.matchParentSize().background(Color.Black))
-            return WaitingO(Behind.Glow, lights)
+            return WaitingO(Behind.Glow, lights, crossfades = isReducedMotion())
         }
         return Opens(opening.start, lights) {
             opening.done = true
@@ -120,8 +121,9 @@ internal class Lights {
 
 // The O, its lights turning, at the screen's center. Screen readers hear "Loading" as it appears. The lab shows it on
 // demand, to check it over a picture that never waits.
+// `crossfades`: a crossfade follows, so the O waits as that begins.
 @Composable
-internal fun BoxScope.WaitingO(behind: Behind, lights: Lights = remember { Lights() }) {
+internal fun BoxScope.WaitingO(behind: Behind, lights: Lights = remember { Lights() }, crossfades: Boolean = false) {
     // The frame clock, not an animation: with reduced motion animations end at once, and the lights still turn.
     LaunchedEffect(lights) {
         while (true) lights.frameMs = withInfiniteAnimationFrameMillis { it }
@@ -137,7 +139,9 @@ internal fun BoxScope.WaitingO(behind: Behind, lights: Lights = remember { Light
                 liveRegion = LiveRegionMode.Polite
             },
     ) {
-        with(o) { drawTheO(turnAt(lights.frameMs), solid = 0f, behind) }
+        val turn = turnAt(lights.frameMs)
+        if (crossfades) return@Canvas drawFilmStart(o, FilmStart.Crossfade, ms = 0f, turn)
+        with(o) { drawTheO(turn, solid = 0f, behind) }
     }
 }
 
