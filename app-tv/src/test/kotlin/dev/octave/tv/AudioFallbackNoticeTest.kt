@@ -211,6 +211,40 @@ class AudioFallbackNoticeTest {
         assertFalse(noticeShown())
     }
 
+    // Picked and failed before the title's tracks came to name it: the notice comes with them. The sound isn't tried again,
+    // and the next playback asks for the one that plays.
+    @Test
+    fun aSoundThatFailedBeforeTheTitlesTracksCameIsNotTriedAgain() {
+        val tracksCome = CountDownLatch(1)
+        compose.openTheLead()
+        compose.waitForPagePlay()
+        jellyscale.titleAnswer = {
+            tracksCome.await(TIMEOUT, TimeUnit.MILLISECONDS)
+            null
+        }
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { players.isNotEmpty() && player.media != null }
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.press(KEYCODE_DPAD_RIGHT)
+        pickNextRow()
+        compose.press(KEYCODE_BACK)
+        assertEquals(listOf("1"), player.audioChoices)
+        failSound()
+
+        tracksCome.countDown()
+        compose.waitUntil(TIMEOUT) { noticeShown() }
+        compose.onNode(hasText(COULD_NOT_PLAY_FRENCH)).assertIsDisplayed()
+        assertEquals(listOf("1"), player.audioChoices)
+
+        jellyscale.report = { answer(410, PLAYBACK_ENDED) }
+        moveOn(10_000)
+        compose.waitUntil(TIMEOUT) { players.size == 2 && player.media != null }
+        compose.waitForIdle()
+        assertEquals(ENGLISH, jellyscale.plays.last().audioTrackId)
+        assertFalse("1" in player.audioChoices)
+    }
+
     // The warning that the film may stop soon outranks it: with that up, the notice doesn't show, and when the warning
     // arrives while it shows, the warning replaces it, and the notice doesn't return when the warning clears.
     @Test
