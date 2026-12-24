@@ -107,8 +107,9 @@ internal fun Stage(
     val picture = (load as? StageLoad.Shown)?.picture
     val unit = with(LocalDensity.current) { 1.tvDp.toPx() }
     val fades = StageFades(shape.height * unit, unit, shape.fadeIn * unit)
-    if (page != null && form == StageForm.Wide) ReadPageShade(picture?.source, marks, fades, page)
-    val behindWords = page?.takeIf { form != StageForm.Poster }?.let { rememberWordsScrim(words, marks, it) }
+    if (page != null && form == StageForm.Wide) ReadPageShade(picture?.source, words, marks, fades, page)
+    val drawn = remember { DrawnScrim() }
+    val behindWords = page?.takeIf { form != StageForm.Poster }?.let { rememberWordsScrim(words, marks, it, drawn) }
     val corner = when {
         page != null || form == StageForm.Poster -> null
         form == StageForm.Wide -> scrimStrength(picture?.source, marks, fades)
@@ -131,7 +132,7 @@ internal fun Stage(
                 TypeCard(title, STAGE_WIDTH.tvDp, shape.height.tvDp, corner = 0.dp, wordless = true)
             }
         }
-        behindWords?.let { StackScrims(it) }
+        behindWords?.let { scrim -> StackScrims { scrim().also { drawn.last = it } } }
         corner?.let { Scrim(words(), it, shape.height) }
         if (form != StageForm.Poster) overPicture()
     }

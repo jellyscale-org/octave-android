@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Rect
 import android.provider.Settings
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
@@ -14,7 +15,9 @@ import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import dev.octave.tv.library.Library
+import dev.octave.tv.library.Loaded
 import dev.octave.tv.library.SampleLibrary
+import dev.octave.tv.library.TitleData
 import dev.octave.tv.pictures.AssetPictures
 import dev.octave.tv.pictures.Fetched
 import dev.octave.tv.pictures.PictureSource
@@ -31,12 +34,17 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-// The sample, every wide picture black but for a white band above the words as the page opens: words lie on it only
-// once a season's still cards scroll the page. The wide pictures wait on `gate`.
+// The sample, every wide picture black but for a white part, `bright`: at first a band above the words as the page opens,
+// so words lie on it only once a season's still cards scroll the page. The wide pictures wait on `gate`; `changed` is what
+// a title's page gets of the sample's.
 internal class BrightAboveTheWordsApp : Application(), LibraryOwner {
     var gate = CompletableDeferred(Unit)
+    var bright = Rect(0, 60, 1920, 200)
+    var changed: (Loaded<TitleData>) -> Loaded<TitleData> = { it }
 
     override val library: Library = object : Library by SampleLibrary {
+        override fun title(id: String): Loaded<TitleData> = changed(SampleLibrary.title(id))
+
         override fun pictures(assets: AssetManager): PictureSource = object : PictureSource {
             private val art = AssetPictures(assets)
 
@@ -45,16 +53,16 @@ internal class BrightAboveTheWordsApp : Application(), LibraryOwner {
             override suspend fun fetch(name: String): Fetched {
                 if (!name.startsWith("b-")) return art.fetch(name)
                 gate.await()
-                return Fetched.Bytes(brightAboveTheWords)
+                return Fetched.Bytes(blackBut(bright))
             }
         }
     }
 }
 
-private val brightAboveTheWords: ByteArray by lazy {
+private fun blackBut(bright: Rect): ByteArray {
     val bitmap = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLACK) }
-    Canvas(bitmap).drawRect(0f, 60f, 1920f, 200f, Paint().apply { color = Color.WHITE })
-    ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+    Canvas(bitmap).drawRect(bright, Paint().apply { color = Color.WHITE })
+    return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
 }
 
 // The shade over a show's picture is worked out once, for every place its words come to rest, so moving focus through
@@ -215,6 +223,39 @@ class ShowScrimTest {
         assertEquals(LIGHTEST, compose.settledShades().words)
     }
 
+    // Right of where an episode's ring comes to rest and above it, over the page's own words' right, no word or ring ever
+    // stands.
+    @Test
+    fun aBrightPartNoWordOrRingRisesToLeavesTheLightestScrim() {
+        app.bright = Rect(1000, 60, 1440, 400)
+        compose.openSaltmarshRadio()
+
+        assertEquals(LIGHTEST, compose.settledShades().words)
+    }
+
+    // The episodes run on past the words' scrim, where a stronger one would darken the rest of the picture and help none.
+    @Test
+    fun aBrightPartPastTheScrimLeavesTheLightestScrim() {
+        app.bright = Rect(1480, 0, 1920, 1080)
+        compose.openSaltmarshRadio()
+
+        assertEquals(LIGHTEST, compose.settledShades().words)
+    }
+
+    // The tallest card, its name and description on two lines each in the largest text the picture shows with, scrolls the
+    // page the furthest: a bright line just where its ring comes to rest still counts.
+    @Test
+    @Config(fontScale = 1.29f)
+    fun aBrightPartUnderTheTallestEpisodesRingIsShaded() {
+        app.changed = ::withLongWords
+        app.bright = Rect(1000, 441, 1100, 444)
+        compose.openSaltmarshRadio()
+
+        val shades = compose.settledShades()
+
+        assertTrue("$shades", shades.words!! > LIGHTEST)
+    }
+
     // Down to an episode and on to the description before the picture has come: the shade stays at its strongest, and
     // once the page is back at rest eases to what the page needs.
     @Test
@@ -234,7 +275,16 @@ class ShowScrimTest {
         assertTrue(compose.settledShades().words!! < SAFE_STRENGTH)
     }
 
+    private fun withLongWords(title: Loaded<TitleData>): Loaded<TitleData> {
+        val page = ((title as? Loaded.Ready)?.value as? TitleData.Show)?.page ?: return title
+        val seasons = page.seasons.map { season ->
+            season.copy(episodes = season.episodes.map { it.copy(title = LONG_WORDS, note = LONG_WORDS) })
+        }
+        return Loaded.Ready(TitleData.Show(page.copy(seasons = seasons)))
+    }
+
     private companion object {
+        val LONG_WORDS = "The night the lighthouse called ".repeat(5)
         const val LIGHTEST = 0.4f
         const val BRIGHTER = 30
 
