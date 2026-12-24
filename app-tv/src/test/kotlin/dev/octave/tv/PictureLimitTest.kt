@@ -19,6 +19,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -140,6 +141,18 @@ class PictureLimitTest {
         val play = jellyscale.plays.single().json
         assertEquals(PictureLimit.UpTo720.maxBitrate, play.getLong("maxBitrate"))
         assertEquals(SECOND_VERSION_ID, play.getString("versionId"))
+    }
+
+    @Test
+    fun theTitlePageSaysTheLimitAheadOfPlaysLineAndHomeDoesNot() {
+        assertFalse(compose.focusedName().contains("Up to"))
+
+        openTheFilm()
+
+        val play = compose.focusedName()
+        assertTrue(play, play.startsWith("Play, Up to 720p, "))
+        // Too long for one line, it breaks between its parts.
+        compose.onNode(hasText("Up to 720p · ", substring = true)).assertIsDisplayed()
     }
 
     private fun playability(vararg versions: String) {

@@ -1,6 +1,7 @@
 package dev.octave.tv.settings
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.res.stringResource
 import dev.octave.playback.PictureLimit
 import dev.octave.tv.sharedWords
@@ -8,6 +9,9 @@ import kotlin.math.roundToInt
 import dev.octave.design.R as SharedR
 
 // The picture limit's words, as Settings, a title's Play line and How it plays say it.
+
+// The limit this TV keeps, for a screen that says it away from Settings.
+internal val LocalPictureLimit = compositionLocalOf<() -> PictureLimit?> { { null } }
 
 // "720p".
 @Composable

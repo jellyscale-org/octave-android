@@ -47,6 +47,7 @@ import dev.octave.tv.player.ServerPlaying
 import dev.octave.tv.sample.SampleArt
 import dev.octave.tv.settings.KeptChoices
 import dev.octave.tv.settings.KeptSettings
+import dev.octave.tv.settings.LocalPictureLimit
 import dev.octave.tv.settings.SettingsPage
 import dev.octave.tv.settings.SettingsState
 import dev.octave.tv.settings.openTvSoundSettings
@@ -226,8 +227,11 @@ internal fun AppShell(
                 // A title's page, unless Settings is open over it, which it gives way to.
                 if (shownPage != null && settings == null) {
                     val pageRail = PageRail(hasFocus = { rail.hasFocus }, enter = rail::focusCurrent, draw = shownRail)
-                    key(shownPage) {
-                        TitlePage(shownPage, onRetry = layers::retryPage, onBack = layers::closePage, rail = pageRail)
+                    val limit = remember { { latestChoices().pictureLimit } }
+                    CompositionLocalProvider(LocalPictureLimit provides limit) {
+                        key(shownPage) {
+                            TitlePage(shownPage, onRetry = layers::retryPage, onBack = layers::closePage, rail = pageRail)
+                        }
                     }
                 } else {
                     // A grid's screen takes the color of the title its plate shows; the rail lies on it too. Settings is a
