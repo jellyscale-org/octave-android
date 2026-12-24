@@ -6,6 +6,7 @@ import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -74,7 +75,7 @@ class SwitchLanguagesTest {
     fun theLanguagesShownAndTheNextPlayAreTheNewProfiles() {
         compose.openLanguages(NOTHING_SET)
         compose.press(KEYCODE_BACK)
-        choose(KEYCODE_DPAD_RIGHT)
+        choose("Sam", KEYCODE_DPAD_RIGHT)
         waitForHomeAs(SAM)
 
         compose.openLanguages(JAPANESE_WORDS)
@@ -94,7 +95,7 @@ class SwitchLanguagesTest {
         jellyscale.keepLanguagesAnswer = { waitThen(null) }
         chooseEnglishAudioAndSubtitles()
 
-        choose(KEYCODE_DPAD_RIGHT)
+        choose("Sam", KEYCODE_DPAD_RIGHT)
         compose.mainClock.advanceTimeBy(500)
         compose.waitForIdle()
         assertEquals(MAYA, jellyscale.profiles.actingAs(jellyscale.languagesSent.first()))
@@ -118,7 +119,7 @@ class SwitchLanguagesTest {
         jellyscale.keepLanguagesAnswer = { waitThen(null) }
         chooseEnglishAudioAndSubtitles()
 
-        choose(KEYCODE_DPAD_DOWN)
+        choose("Leo", KEYCODE_DPAD_DOWN)
         waitForHomeAs(LEO)
         held.countDown()
 
@@ -136,7 +137,7 @@ class SwitchLanguagesTest {
         }
         compose.openLanguages("Loading…")
         compose.press(KEYCODE_BACK)
-        choose(KEYCODE_DPAD_RIGHT)
+        choose("Sam", KEYCODE_DPAD_RIGHT)
         waitForHomeAs(SAM)
         compose.openLanguages(JAPANESE_WORDS)
 
@@ -172,16 +173,15 @@ class SwitchLanguagesTest {
         compose.press(KEYCODE_DPAD_CENTER)
     }
 
-    // From the menu: Who's watching?, then the disc one press away from Maya's.
-    private fun choose(towards: Int) {
+    // From the menu: Who's watching?, then this profile's disc, one press away from Maya's once its account's have come.
+    private fun choose(profile: String, towards: Int) {
         repeat(RAIL_BUTTONS.size) { if (compose.focusedName() != "Maya") compose.press(KEYCODE_DPAD_UP) }
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitForWhosWatching()
-        val before = compose.focusedName()
-        compose.waitUntil(TIMEOUT) {
-            if (compose.focusedName() == before) compose.press(towards)
-            compose.focusedName() != before
-        }
+        val disc = hasContentDescription(profile, substring = true)
+        compose.waitUntil(TIMEOUT) { compose.onAllNodes(disc).fetchSemanticsNodes().isNotEmpty() }
+        compose.press(towards)
+        compose.waitForFocus(profile)
         compose.press(KEYCODE_DPAD_CENTER)
     }
 
