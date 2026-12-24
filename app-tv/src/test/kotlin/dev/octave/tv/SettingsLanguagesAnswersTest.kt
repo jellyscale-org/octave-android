@@ -11,6 +11,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import dev.octave.tv.accounts.LEO
 import dev.octave.tv.accounts.MAYA
+import dev.octave.tv.accounts.SAM
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import mockwebserver3.MockResponse
@@ -235,6 +236,51 @@ class SettingsLanguagesAnswersTest {
 
         compose.waitUntil(TIMEOUT) { app.signIns.signedIn.value.isEmpty() }
         compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == "Add an account" }
+    }
+
+    // Another device removed Maya, so the server now has this TV on Sam: Settings neither shows nor changes Sam's.
+    @Test
+    fun aProfileRemovedBeforeSettingsOpensIsLeft() {
+        mayaIsRemovedElsewhere()
+        compose.openSettingsFromHome()
+
+        compose.waitForText("Maya’s profile was removed.")
+        assertFalse(compose.hasWords("Japanese"))
+    }
+
+    @Test
+    fun aProfileRemovedWhileSettingsIsOpenIsLeftAsLanguagesOpens() {
+        compose.openLanguages(NOTHING_SET)
+        compose.press(KEYCODE_DPAD_DOWN)
+        mayaIsRemovedElsewhere()
+        compose.press(KEYCODE_DPAD_UP)
+
+        compose.waitForText("Maya’s profile was removed.")
+    }
+
+    // A choice made before the server has said whose languages these are now waits for that, and goes to nobody else.
+    @Test
+    fun aQuickChoiceIsNotKeptForAnotherProfile() {
+        compose.openLanguages(NOTHING_SET)
+        compose.press(KEYCODE_DPAD_DOWN)
+        mayaIsRemovedElsewhere()
+        val release = hold()
+        app.jellyscale.profiles.list = { release.waitThen(null) }
+        compose.press(KEYCODE_DPAD_UP)
+        compose.press(KEYCODE_DPAD_RIGHT)
+        chooseBelow()
+        assertEquals("Audio language: English", compose.focusedName())
+        release.countDown()
+
+        compose.waitForText("Maya’s profile was removed.")
+        Thread.sleep(300)
+        compose.waitForIdle()
+        assertTrue(app.jellyscale.languagesSent.isEmpty())
+    }
+
+    private fun mayaIsRemovedElsewhere() {
+        app.jellyscale.profiles.has("credential-1", SAM to "Sam")
+        app.jellyscale.languages[SAM] = JAPANESE
     }
 
     // Opens the focused row's menu and chooses the row below the one in use.
