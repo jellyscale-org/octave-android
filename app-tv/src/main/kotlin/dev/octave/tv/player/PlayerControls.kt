@@ -215,6 +215,9 @@ internal class PlayerControls(
     // "Resumed at" on the band after a start partway through, until the band hides.
     var resumedAt by mutableStateOf<Long?>(null)
 
+    // The film hasn't opened yet, so where it is taken to is where it starts.
+    private var starting = false
+
     // Counts presses, so the band's five seconds start again at each.
     var presses by mutableIntStateOf(0)
         private set
@@ -478,12 +481,14 @@ internal class PlayerControls(
     // The film starts at this place: in its first second it reads as 0:00, which is no place to have resumed at.
     fun startsAt(placeMs: Long) {
         resumedAt = placeMs.takeIf { it >= 1_000 }
+        starting = true
     }
 
     // The film has opened: held, it plays from its first frame, or once a key held on the timeline is let go. The next
     // report says so, at the usual cadence. Resumed at a place, the bar shows where, as after a skip, and hides by itself.
     fun filmOpened() {
         covered = false
+        starting = false
         if (resumedAt != null && shown == Shown.Nothing) shown = Shown.Timeline
         if (!holding) return
         holding = false
@@ -544,9 +549,15 @@ internal class PlayerControls(
     // Playing or paused, the state is kept.
     fun seekTo(place: Long) {
         val open = player ?: return
+        jump(open, place)
+        onMoved(paused)
+    }
+
+    // Taken back to its start before it has opened, the film resumes nowhere.
+    private fun jump(open: VideoPlayer, place: Long) {
         open.seekTo(place)
         jumps++
-        onMoved(paused)
+        if (starting && place < 1_000) resumedAt = null
     }
 
     // Select pauses and shows the band on the timeline, or plays where Back hid the paused band; Down shows the band on
@@ -869,8 +880,7 @@ internal class PlayerControls(
     private fun skip(by: Long) {
         val open = player ?: return
         val end = state.durationMs ?: return
-        open.seekTo((open.positionMs() + by).coerceIn(0, end))
-        jumps++
+        jump(open, (open.positionMs() + by).coerceIn(0, end))
         positionMs = open.positionMs()
         onMoved(paused)
         if (shown == Shown.Nothing) shown = Shown.Timeline
@@ -913,8 +923,7 @@ internal class PlayerControls(
     private fun playFromTimeline() {
         val open = player ?: return
         seekingTo?.let { place ->
-            open.seekTo(place)
-            jumps++
+            jump(open, place)
             positionMs = place
         }
         seekingTo = null
