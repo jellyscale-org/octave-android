@@ -4,6 +4,7 @@ import android.view.KeyEvent
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_MEDIA_PLAY
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.Lifecycle
@@ -152,16 +153,30 @@ class ReplacedOpeningTest {
         assertOpensThroughTheOAndPlays()
     }
 
-    // Try again on a film that stopped once it was playing is a start too.
+    // Try again on a film that stopped once it was playing is a start too, and the bar says where it picks up.
     @Test
     fun tryAgainOnAFilmThatStoppedOpensThroughTheO() {
         askForTheFilm()
         showFirstFrame()
         move(OPENED_MS)
-        compose.runOnUiThread { player.fail() }
+        failAt(SERVER_PLACE_MS + 60_000)
         pressTryAgain()
 
         assertOpensThroughTheOAndPlays()
+        compose.onNode(hasText("Resumed at 46:12")).assertIsDisplayed()
+    }
+
+    // A film that stopped in its first second starts at 0:00 again, which is no place to have resumed at.
+    @Test
+    fun tryAgainAtTheVeryStartShowsNoBar() {
+        askForTheFilm()
+        showFirstFrame()
+        move(OPENED_MS)
+        failAt(400)
+        pressTryAgain()
+
+        assertOpensThroughTheOAndPlays()
+        compose.onNode(hasText("Resumed at", substring = true)).assertDoesNotExist()
     }
 
     // A second start that never shows a frame is given up on as a first is, though the film had begun to open before.
@@ -241,6 +256,11 @@ class ReplacedOpeningTest {
         aReportIsDue()
         moveUntil(betweenFrames = ::reportsSent) { players.size == before + 1 && player.media != null }
         jellyscale.report = null
+    }
+
+    private fun failAt(positionMs: Long) = compose.runOnUiThread {
+        player.position = positionMs
+        player.fail()
     }
 
     private fun aReportIsDue() {

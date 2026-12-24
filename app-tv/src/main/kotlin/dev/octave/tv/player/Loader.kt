@@ -51,6 +51,9 @@ internal class Opening {
         private set
     var done by mutableStateOf(false)
 
+    // Whether the film is starting, rather than coming back paused or playing on.
+    val isStart: Boolean get() = !done && !cameBack
+
     // A player has opened. Answers whether it holds its first frame for the start.
     fun playerOpened(returning: Boolean, start: FilmStart): Boolean {
         cameBack = cameBack || returning

@@ -139,7 +139,7 @@ class EndsSoonTest {
     }
 
     // The stop screen says the title stopped and offers Play from the place the film was, focused, which plays from
-    // there with no other Play before it.
+    // there with no other Play before it, and says so on the bar.
     @Test
     fun theStopOffersPlayFromWhereTheFilmWas() {
         playTheFilm()
@@ -158,6 +158,8 @@ class EndsSoonTest {
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitUntil(TIMEOUT) { jellyscale.plays.size == 2 }
         assertEquals(SERVER_PLACE_MS + 10_000, jellyscale.plays[1].json.getLong("startMs"))
+        compose.waitUntil(TIMEOUT) { players.size == 2 && player.media != null }
+        compose.onNode(hasText("Resumed at 45:22")).assertIsDisplayed()
     }
 
     // Back to the title leaves the film for the title's page.

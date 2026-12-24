@@ -415,11 +415,7 @@ internal class ServerFeed(
         val text = (ready ?: awaitingSubtitle { loadText(started) }).takeIf { started.subtitle is PickedSubtitle.Text }
         if (halted) return
         subtitlesPlaying(started, text)
-        // "Resumed at" only as the film first starts.
-        if (!begun) {
-            controls.resumedAt = started.playerStartMs.takeIf { it > 0 }
-            controls.positionMs = started.playerStartMs
-        }
+        if (!begun) controls.positionMs = started.playerStartMs
         begun = true
         playing = started
         restarting = false
