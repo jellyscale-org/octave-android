@@ -21,6 +21,7 @@ import dev.octave.tv.library.TitleData
 import dev.octave.tv.pictures.AssetPictures
 import dev.octave.tv.pictures.Fetched
 import dev.octave.tv.pictures.PictureSource
+import dev.octave.tv.sample.SampleFacts
 import dev.octave.tv.title.stage.SAFE_STRENGTH
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.CompletableDeferred
@@ -65,6 +66,19 @@ private fun blackBut(bright: Rect): ByteArray {
     return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
 }
 
+// The same title with another description.
+internal fun Loaded<TitleData>.withNote(note: String?): Loaded<TitleData> = when (val title = (this as? Loaded.Ready)?.value) {
+    is TitleData.Film -> Loaded.Ready(TitleData.Film(title.page.copy(note = note)))
+    is TitleData.Show -> Loaded.Ready(TitleData.Show(title.page.copy(note = note)))
+    null -> this
+}
+
+// The same film with other facts.
+internal fun Loaded<TitleData>.withFacts(facts: SampleFacts?): Loaded<TitleData> {
+    val film = (this as? Loaded.Ready)?.value as? TitleData.Film ?: return this
+    return Loaded.Ready(TitleData.Film(film.page.copy(facts = facts)))
+}
+
 // The shade over a show's picture is worked out once, for every place its words come to rest, so moving focus through
 // its buttons, seasons and episodes never changes it.
 @RunWith(RobolectricTestRunner::class)
@@ -79,7 +93,8 @@ class ShowScrimTest {
     @Before
     fun open() = compose.openWithRemote(compose.activityRule.scenario)
 
-    // Play, More, the tabs, a season of text tiles, a season of still cards, which scrolls the page, and back up.
+    // Play, More, the tabs, a season of text tiles, a season of still cards, which scrolls the page, and back up to the
+    // description's More.
     @Test
     fun focusThroughTheButtonsSeasonsAndEpisodesNeverChangesTheScrim() {
         compose.openSaltmarshRadio()
@@ -88,7 +103,7 @@ class ShowScrimTest {
         val keys = listOf(
             KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_UP,
             KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_UP,
-            KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_UP,
+            KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_UP, KEYCODE_DPAD_UP,
         )
         val stops = keys.map { key ->
             val shades = compose.shadesAfter(key)
@@ -97,7 +112,7 @@ class ShowScrimTest {
 
         assertEquals("Episode 1: Back on Air, 51 min", stops[6].first)
         assertEquals("Season 3", stops[10].first)
-        assertTrue(stops.last().first, stops.last().first.startsWith("Play episode 1"))
+        assertEquals(listOf("More", READ_MORE), stops.takeLast(2).map { (stop, _) -> stop })
         assertEquals(stops.map { (stop, _) -> stop to listOf(settled) }, stops)
     }
 
@@ -118,11 +133,11 @@ class ShowScrimTest {
         assertTrue("it jumped: $frames", steps.all { it in -1..(frames.last() - scrolled) / 3 })
     }
 
-    // Up from the description goes straight back to the episode it was opened from, never by way of the page's top: the
+    // Up from the cast and details goes straight back to the episode they were opened from, never by way of the page's top: the
     // picture beside the words brightens to where it settles, and never past it. With reduced motion the shade keeps up
     // with the page at once, so it would show any place the page passed through.
     @Test
-    fun closingTheDescriptionBringsTheScrimStraightBackToTheEpisode() {
+    fun leavingTheCastBringsTheScrimStraightBackToTheEpisode() {
         compose.openSaltmarshRadio()
         reduceMotion()
         compose.settledShades()
@@ -134,7 +149,7 @@ class ShowScrimTest {
         val frames = compose.lightAfter(KEYCODE_DPAD_UP)
 
         assertEquals("Episode 1: Back on Air, 51 min", compose.focusedName())
-        assertTrue("$open with the description open, $atTheEpisode without", atTheEpisode > open + BRIGHTER)
+        assertTrue("$open with the cast shown, $atTheEpisode without", atTheEpisode > open + BRIGHTER)
         assertEquals("$frames", atTheEpisode, frames.last())
         val steps = (listOf(open) + frames).zipWithNext { before, after -> after - before }
         assertTrue("it went past and back: $frames", steps.all { it >= -1 })
@@ -149,15 +164,15 @@ class ShowScrimTest {
         reduceMotion()
         listOf(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_RIGHT).forEach(compose::press)
 
-        // To an episode, which scrolls the page, on to the description, back, up to the tabs and to Play.
+        // To an episode, which scrolls the page, on to the cast and details, back, up to the tabs and to Play.
         listOf(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_UP, KEYCODE_DPAD_UP, KEYCODE_DPAD_UP).forEach { key ->
-            val before = tabsTop() to besideTheWords()
+            val before = standing() to besideTheWords()
             compose.waitForIdle()
             compose.mainClock.autoAdvance = false
             compose.pressTogether(key)
             val frames = List(SHADE_FRAMES) {
                 compose.mainClock.advanceTimeByFrame()
-                tabsTop() to besideTheWords()
+                standing() to besideTheWords()
             }
             compose.mainClock.autoAdvance = true
 
@@ -166,7 +181,9 @@ class ShowScrimTest {
         }
     }
 
-    private fun tabsTop(): Float = compose.card("Season 2").fetchSemanticsNode().boundsInRoot.top
+    // Where the page stands: the top of its tabs, or none with the cast and details in their place.
+    private fun standing(): Float? =
+        if (compose.hasWords("Tidewater Television")) null else compose.card("Season 2").fetchSemanticsNode().boundsInRoot.top
 
     private fun reduceMotion() {
         compose.runOnUiThread {
@@ -188,10 +205,9 @@ class ShowScrimTest {
     // How light, of 255, the white band is right of the words, where their scrim thins out.
     private fun besideTheWords(): Int = Color.red(compose.screen().getPixel(1200, 130))
 
-    // With the description open the still cards stay above it, each with its own words, all along the picture: the shade
-    // is as strong behind the last card in view as behind the first.
+    // The cast and details lie all along the picture: the shade is as strong at its end as at its start.
     @Test
-    fun theOpenDescriptionKeepsThePictureShadedBehindEveryEpisode() {
+    fun theCastKeepsThePictureShadedAllAcross() {
         compose.openSaltmarshRadio()
         compose.settledShades()
         listOf(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_DOWN).forEach(compose::press)
@@ -201,7 +217,7 @@ class ShowScrimTest {
         assertEquals(SAFE_STRENGTH, shades.last().words!!, ROUNDING)
         val picture = compose.screen()
         val (first, last) = listOf(900, 1800).map { Color.red(picture.getPixel(it, 130)) }
-        assertEquals("$first behind the first cards, $last behind the last", first, last)
+        assertEquals("$first at the start, $last at the end", first, last)
     }
 
     // Saltmarsh Radio's second season has stills, which lift the words onto the bright band: the page opens under the
@@ -256,7 +272,7 @@ class ShowScrimTest {
         assertTrue("$shades", shades.words!! > LIGHTEST)
     }
 
-    // Down to an episode and on to the description before the picture has come: the shade stays at its strongest, and
+    // Down to an episode and on to the cast and details before the picture has come: the shade stays at its strongest, and
     // once the page is back at rest eases to what the page needs.
     @Test
     fun pressesBeforeThePictureComesKeepTheScrimAtItsStrongest() {

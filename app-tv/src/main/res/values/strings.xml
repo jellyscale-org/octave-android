@@ -156,7 +156,9 @@
     <string name="who_may_be_off_trying">It may be off, or this TV may be offline. Trying again…</string>
     <string name="account_add">Add an account</string>
     <!-- A title page's description, facts and cast, and More's menu. -->
-    <string name="a11y_title_description">%1$s: description</string>
+    <!-- What a screen reader says for More and Less at the end of a description. -->
+    <string name="a11y_read_more">Read the whole description</string>
+    <string name="a11y_read_less">Show less of the description</string>
     <string name="heading_cast">Cast</string>
     <!-- A person's credit in Cast & Crew, and the Details strip's columns over their values. -->
     <string name="fact_director">Director</string>

@@ -1,7 +1,6 @@
 package dev.octave.tv.title
 
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -35,15 +34,13 @@ internal sealed interface ShowSpot {
 
     data class Episode(val at: EpisodeAt) : ShowSpot
 
-    // The description, facts and cast under the episodes.
-    data object About : ShowSpot
-
     // "No episodes yet", in Play's place on a show with none, read as one block.
     data object NoEpisodes : ShowSpot
 }
 
-// A show's page: Play, then Down to the season tabs, the open season's episodes, and the description, facts and
-// cast under them. A season opens as soon as its tab has focus. Select on an episode plays it. Back leaves the page.
+// A show's page: its description, Play, the season tabs and the open season's episodes, then the cast and details on
+// their own screen. A season opens as soon as its tab has focus. Select on an episode plays it. Back closes an open menu,
+// or the description from Less; otherwise the page leaves.
 internal class ShowPageState(
     val page: SampleShowPage,
     private val gate: KeyGate,
@@ -72,10 +69,8 @@ internal class ShowPageState(
     val resumeAt: EpisodeAt?
         get() = continuing(page.show.id)?.firstEpisode?.let(page::resumeEpisode)?.takeIf { page.episode(it).ready }
 
-    var spot: ShowSpot by mutableStateOf(if (noEpisodes) ShowSpot.NoEpisodes else ShowSpot.Play)
-        private set
-
-    val aboutShown: Boolean get() = spot == ShowSpot.About
+    // What focus is on in Play's row, or was before it left it: Play, More, or the words where there are no episodes.
+    private var button: ShowSpot by mutableStateOf(if (noEpisodes) ShowSpot.NoEpisodes else ShowSpot.Play)
 
     val playButton = FocusRequester()
     val moreButton = FocusRequester()
@@ -96,39 +91,49 @@ internal class ShowPageState(
 
     private fun choosingIndex(versionId: String?): Int =
         page.versions.indexOfFirst { it.id == versionId }.takeIf { it >= 0 } ?: 0
+
     val noEpisodesWords = FocusRequester()
-    // One for each section under the episodes, which take focus in turn.
-    val aboutRequesters = List(aboutParts(PageAbout(page.note, page.facts))) { FocusRequester() }
-    var aboutAt = 0
-        private set
     val seasons = List(page.seasons.size) { FocusRequester() }
     private val episodes = mutableMapOf<EpisodeAt, FocusRequester>()
-    private val episodesInView = mutableMapOf<EpisodeAt, BringIntoViewRequester>()
 
     // Each season's row of episodes, scrolled along, and the episode last focused in it: at first, in the resumed
     // season, the episode Resume plays.
-    private val rows = mutableMapOf<Int, ScrollState>()
+    private val episodeRows = mutableMapOf<Int, ScrollState>()
     private val lastInSeason = resumeAt?.let { mutableMapOf(it.season to it.episode) } ?: mutableMapOf()
 
     // Whether any season's episodes show stills: its cards scroll the page, and the words over the picture with it.
     val hasStills: Boolean = page.seasons.any { it.hasStills }
 
-    // The page's column, and the shade over its picture.
-    val scroll = ScrollState(0)
-    val shade = PageShade(wordsRise = hasStills)
+    val rows = PageRows(
+        gate,
+        page.note,
+        page.facts,
+        PageShade(wordsRise = hasStills),
+        own = ::ownRows,
+        focusOwn = ::focusOwn,
+    )
 
-    // Whether the description at rest is cut short, which the page hears once it has laid the description out.
-    var descriptionCut by mutableStateOf(false)
+    // With one season there are no tabs; a season with nothing in it yet has no episodes to reach.
+    private fun ownRows(): List<PageRow> = listOfNotNull(
+        PageRow.Buttons,
+        PageRow.Seasons.takeIf { seasons.size > 1 },
+        PageRow.Episodes.takeIf { page.seasons.getOrNull(season)?.episodes?.isNotEmpty() == true },
+    )
 
-    // Whether anything waits under the episodes: more of the description than shows at rest, or any fact from the
-    // server's source, whose address at least waits there. Without either, Down does nothing.
-    val hasAbout: Boolean get() = descriptionCut || page.facts != null
+    private fun focusOwn(row: PageRow) = when (row) {
+        PageRow.Seasons -> seasons[season].requestFocus()
+        PageRow.Episodes -> episode(lastEpisode()).requestFocus()
+        else -> focusButton()
+    }
 
-    fun row(season: Int): ScrollState = rows.getOrPut(season) { ScrollState(0) }
+    private fun focusButton() = if (button == ShowSpot.More && hasMore) moreButton.requestFocus() else focusAtRest()
+
+    // The open season's episode last focused, else its first.
+    private fun lastEpisode() = EpisodeAt(season, lastInSeason[season] ?: 0)
+
+    fun row(season: Int): ScrollState = episodeRows.getOrPut(season) { ScrollState(0) }
 
     fun episode(at: EpisodeAt): FocusRequester = episodes.getOrPut(at) { FocusRequester() }
-
-    fun episodeInView(at: EpisodeAt): BringIntoViewRequester = episodesInView.getOrPut(at) { BringIntoViewRequester() }
 
     override fun focusOpening() {
         focusAtRest()
@@ -144,13 +149,7 @@ internal class ShowPageState(
             more.focusLevel(moreButton)
             return
         }
-        when (val at = spot) {
-            ShowSpot.Play, ShowSpot.NoEpisodes -> focusAtRest()
-            ShowSpot.More -> moreButton.requestFocus()
-            ShowSpot.About -> aboutRequesters[aboutAt].requestFocus()
-            is ShowSpot.Season -> seasons[at.season].requestFocus()
-            is ShowSpot.Episode -> episode(at.at).requestFocus()
-        }
+        rows.focusLast()
     }
 
     override fun openVersionChoice(choice: VersionChoice): Boolean {
@@ -165,22 +164,29 @@ internal class ShowPageState(
     var seasonOpening by mutableStateOf(false)
         private set
 
-    // A season's tab with focus opens its season at once. While Up leaves the description, focus may pass through
-    // whatever stands first on the page as the description goes; that opens nothing.
+    // A season's tab with focus opens its season at once.
     fun focused(at: ShowSpot) {
-        if (leavingAbout) return
-        spot = at
-        if (at is ShowSpot.Episode) lastInSeason[at.at.season] = at.at.episode
-        if (at !is ShowSpot.Season || at.season == season) return
-        season = at.season
-        seasonOpening = true
-        gate.close()
+        when (at) {
+            is ShowSpot.Season -> {
+                rows.focused(PageRow.Seasons)
+                openSeason(at.season)
+            }
+            is ShowSpot.Episode -> {
+                rows.focused(PageRow.Episodes)
+                lastInSeason[at.at.season] = at.at.episode
+            }
+            else -> {
+                rows.focused(PageRow.Buttons)
+                button = at
+            }
+        }
     }
 
-    fun focusedAbout(section: Int) {
-        if (leavingAbout) return
-        aboutAt = section
-        spot = ShowSpot.About
+    private fun openSeason(index: Int) {
+        if (index == season) return
+        season = index
+        seasonOpening = true
+        gate.close()
     }
 
     fun seasonOpened() {
@@ -231,147 +237,39 @@ internal class ShowPageState(
             more.press(key)
             return true
         }
-        return pressOn(spot, key)
-    }
-
-    private fun pressOn(at: ShowSpot, key: Key): Boolean = when (at) {
-        ShowSpot.Play -> pressOnPlay(key)
-        ShowSpot.More -> pressOnMore(key)
-        ShowSpot.NoEpisodes -> pressOnNoEpisodes(key)
-        ShowSpot.About -> pressOnAbout(key)
-        is ShowSpot.Season -> pressOnTab(at.season, key)
-        is ShowSpot.Episode -> pressOnEpisode(at.at, key)
-    }
-
-    private fun pressOnPlay(key: Key): Boolean {
-        when (key) {
-            Key.DirectionLeft -> return false
-            Key.DirectionRight -> if (hasMore) moreButton.requestFocus()
-            Key.DirectionDown -> focusSeason(season)
-        }
-        return true
-    }
-
-    // Left to Play, Down to the seasons.
-    private fun pressOnMore(key: Key): Boolean {
-        when (key) {
-            Key.DirectionLeft -> playButton.requestFocus()
-            Key.DirectionDown -> focusSeason(season)
-        }
-        return true
-    }
-
-    private fun pressOnNoEpisodes(key: Key): Boolean {
-        if (key == Key.DirectionLeft) return false
-        if (key == Key.DirectionDown) showAbout()
-        return true
-    }
-
-    // Down from Play reaches the open season's tab; with one season there are no tabs, so its episodes.
-    private fun focusSeason(index: Int) {
-        if (seasons.size > 1) seasons[index].requestFocus() else focusEpisodes(index)
-    }
-
-    // Along the tabs; Up to Play, Down to the season's episodes.
-    private fun pressOnTab(index: Int, key: Key): Boolean {
-        when (key) {
-            Key.DirectionLeft -> seasons.getOrNull(index - 1)?.requestFocus() ?: return false
-            Key.DirectionRight -> seasons.getOrNull(index + 1)?.requestFocus()
-            Key.DirectionUp -> focusPlay()
-            Key.DirectionDown -> focusEpisodes(index)
-        }
-        return true
-    }
-
-    // The episode last focused in a season, else its first.
-    fun focusEpisodes(index: Int) {
-        if (page.seasons[index].episodes.isEmpty()) return
-        episode(EpisodeAt(index, lastInSeason[index] ?: 0)).requestFocus()
-    }
-
-    // Along the episodes; Up to the tabs, Down to the description, facts and cast.
-    private fun pressOnEpisode(at: EpisodeAt, key: Key): Boolean {
-        val count = page.seasons[at.season].episodes.size
-        when (key) {
-            Key.DirectionLeft -> {
-                if (at.episode == 0) return false
-                episode(at.copy(episode = at.episode - 1)).requestFocus()
+        return when (key) {
+            Key.DirectionLeft -> moveAlong(-1)
+            Key.DirectionRight -> {
+                moveAlong(1)
+                true
             }
-            Key.DirectionRight -> if (at.episode < count - 1) episode(at.copy(episode = at.episode + 1)).requestFocus()
-            Key.DirectionUp -> if (seasons.size > 1) seasons[at.season].requestFocus() else focusPlay()
-            Key.DirectionDown -> showAbout()
+            else -> {
+                rows.press(key)
+                true
+            }
         }
-        return true
     }
 
-    // How far the page had scrolled when the description opened.
-    private var scrolledBeforeAbout = 0
-
-    // The first section takes focus once the page has drawn it; presses wait meanwhile.
-    private fun showAbout() {
-        if (!hasAbout) return
-        scrolledBeforeAbout = scroll.value
-        shade.turn()
-        aboutAt = 0
-        spot = ShowSpot.About
-        gate.close()
-    }
-
-    // Up returns to the episodes, the page scrolling back; Down moves focus on to the next section, the page bringing
-    // it into view.
-    private fun pressOnAbout(key: Key): Boolean {
-        when (key) {
-            Key.DirectionLeft -> return false
-            Key.DirectionUp -> leaveAbout()
-            Key.DirectionDown -> aboutRequesters.getOrNull(aboutAt + 1)?.requestFocus()
-            else -> Unit
+    // Focus moves along its row; answers false at the row's end, where it stays.
+    private fun moveAlong(by: Int): Boolean {
+        val beside = when (rows.at) {
+            PageRow.Buttons -> listOfNotNull(playButton, moreButton.takeIf { hasMore })
+                .getOrNull((if (button == ShowSpot.More) 1 else 0) + by)
+            PageRow.Seasons -> seasons.getOrNull(season + by)
+            PageRow.Episodes -> {
+                val next = lastEpisode().let { it.copy(episode = it.episode + by) }
+                next.takeIf { it.episode in page.seasons[season].episodes.indices }?.let(::episode)
+            }
+            PageRow.Description, PageRow.Cast -> null
         }
-        return true
+        beside?.requestFocus()
+        return beside != null
     }
 
-    // Whether Up has left the description: presses wait until the page is drawn at rest again. The open season's
-    // episode last focused, or the words that say there are no episodes, take focus at once, before the description
-    // leaves, so no frame is drawn with nothing focused; the episode is then brought into view where it stands at rest.
-    var leavingAbout = false
-        private set
-
-    // The page goes straight back to where it stood, not by way of its top, which would flash its shade.
-    private fun leaveAbout() {
-        shade.turn()
-        scroll.dispatchRawDelta((scrolledBeforeAbout - scroll.value).toFloat())
-        spot = if (noEpisodes) ShowSpot.NoEpisodes else ShowSpot.Episode(EpisodeAt(season, lastInSeason[season] ?: 0))
-        leavingAbout = true
-        gate.close()
-        if (noEpisodes) focusAtRest() else focusEpisodes(season)
+    // Select on a season's tab goes on to its episodes, as Down does.
+    fun enterEpisodes() {
+        if (PageRow.Episodes in ownRows()) rows.enter(PageRow.Episodes)
     }
 
-    suspend fun leftAbout() {
-        leavingAbout = false
-        if (noEpisodes) return
-        episodeInView(EpisodeAt(season, lastInSeason[season] ?: 0)).bringIntoView()
-    }
-
-    // Whether Up is taking focus back to Play on a page a still card's words scrolled: Play takes it once the page is
-    // drawn at its top again, so it is brought into view where it then stands. Presses wait meanwhile.
-    var returningToPlay by mutableStateOf(false)
-        private set
-
-    private fun focusPlay() {
-        if (scroll.value == 0) {
-            playButton.requestFocus()
-            return
-        }
-        shade.turn()
-        scroll.dispatchRawDelta(-scroll.value.toFloat())
-        returningToPlay = true
-        gate.close()
-    }
-
-    fun focusPlayAtTop() {
-        returningToPlay = false
-        playButton.requestFocus()
-    }
-
-    // Back closes More's menu a level at a time; otherwise the page leaves.
-    override fun back(): Boolean = more.back()
+    override fun back(): Boolean = more.back() || rows.back()
 }

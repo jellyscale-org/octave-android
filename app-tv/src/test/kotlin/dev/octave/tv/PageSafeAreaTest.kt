@@ -1,5 +1,6 @@
 package dev.octave.tv
 
+import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.unit.toSize
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -46,27 +48,51 @@ class PageSafeAreaTest(private val textScale: Float) {
     fun aFilmsPageShowsOnlyWholeItemsInsideTheSafeArea() {
         compose.openNineWintersNorth()
         assertNothingPartlyShown("Resume")
-        // Audio, Subtitles, Version, Quality, the people and facts.
+        // The cast and details, on to their foot.
         repeat(5) { step ->
             compose.press(KEYCODE_DPAD_DOWN)
             assertNothingPartlyShown("Down ${step + 1}")
         }
-        repeat(4) { compose.press(KEYCODE_DPAD_UP) }
+        upTo("Play")
+        compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_CENTER)
         assertNothingPartlyShown("a menu open")
+        compose.press(KEYCODE_BACK)
+        assertDescriptionShowsOnlyWholeItems()
     }
 
     @Test
     fun aShowsPageShowsOnlyWholeItemsInsideTheSafeArea() {
         compose.openSaltmarshRadio()
         assertNothingPartlyShown("Resume")
-        // Audio, Subtitles, Quality, the season's tab, its card.
+        // The season's tab, its card, then the cast and details on to their foot.
         repeat(5) { step ->
             compose.press(KEYCODE_DPAD_DOWN)
             assertNothingPartlyShown("Down ${step + 1}")
         }
+        upTo("1, Dead Air")
         compose.press(KEYCODE_DPAD_RIGHT)
         assertNothingPartlyShown("the next card")
+        upTo("Play")
+        // At 130% the show's note fits, and has no More.
+        if (textScale > 1.3f) assertDescriptionShowsOnlyWholeItems()
+    }
+
+    private fun upTo(name: String) {
+        repeat(MOST_PRESSES) { if (!compose.focusedName().startsWith(name)) compose.press(KEYCODE_DPAD_UP) }
+        assertTrue(compose.focusedName(), compose.focusedName().startsWith(name))
+    }
+
+    // From a button: the description's More, then the whole description read down to its foot and past it, and closed.
+    private fun assertDescriptionShowsOnlyWholeItems() {
+        compose.press(KEYCODE_DPAD_UP)
+        assertNothingPartlyShown("the description's More")
+        compose.press(KEYCODE_DPAD_CENTER)
+        assertNothingPartlyShown("the description open")
+        repeat(3) { step ->
+            compose.press(KEYCODE_DPAD_DOWN)
+            assertNothingPartlyShown("Down ${step + 1} from the description open")
+        }
     }
 
     // No words beyond the ring's reach above or below the safe area, and no control or words drawn where they are
@@ -80,17 +106,9 @@ class PageSafeAreaTest(private val textScale: Float) {
         // An open sheet's words are drawn over the page's: the page's are read only beside the sheet.
         val inSheet = hasAnyAncestor(SemanticsMatcher.keyIsDefined(SemanticsProperties.PaneTitle))
         val sheetLeft = compose.onAllNodes(inSheet).fetchSemanticsNodes().minOfOrNull { it.boundsInRoot.left } ?: WIDTH
-        compose.onAllNodes(SemanticsMatcher("words") { it.hasWords() }).fetchSemanticsNodes()
+        compose.onAllNodes(SemanticsMatcher("words") { it.hasWords() }, useUnmergedTree = true).fetchSemanticsNodes()
             .filter { it.isPartlyShown() }
             .forEach { node ->
-                val spoken = node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
-                if (spoken.any { it.startsWith(CAST) }) {
-                    // The cast's pictures may hang past the foot; their names and roles still draw whole
-                    // inside the safe area, so no words of theirs may land in the part below it.
-                    val cut = Rect(node.boundsInRoot.left, SAFE_FOOT, node.boundsInRoot.right, HEIGHT)
-                    assertEquals("$context: Cast and crew's words below the safe area", 0, screen.inkIn(cut))
-                    return@forEach
-                }
                 // A row's cards are cut by the screen's sides, words and all, as every row's are.
                 val whole = Rect(node.positionInRoot, node.size.toSize())
                 if ((whole.left < 0f || whole.right > WIDTH) && node.boundsInRoot.top >= ABOVE &&
@@ -110,6 +128,8 @@ class PageSafeAreaTest(private val textScale: Float) {
         val config = config
         val scrollsItself = config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null
         if (scrollsItself) return false
+        // Unmerged, the tree still holds the page whose place the cast and details have taken.
+        if (generateSequence(parent) { it.parent }.any { it.config.isClearingSemantics }) return false
         return config.getOrNull(SemanticsProperties.Text) != null ||
             config.getOrNull(SemanticsProperties.ContentDescription) != null
     }
@@ -124,14 +144,13 @@ class PageSafeAreaTest(private val textScale: Float) {
 
     companion object {
         private const val SETTLE = 1_000L
+        private const val MOST_PRESSES = 10
         private const val WIDTH = 1920f
         private const val HEIGHT = 1080f
 
         // The safe area less the ring's reach, which may draw beyond it.
-        private const val CAST = "Cast and crew."
         private const val ABOVE = 54f - 8f
         private const val BELOW = 1080f - 54f + 8f
-        private const val SAFE_FOOT = BELOW
 
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "text at {0}")

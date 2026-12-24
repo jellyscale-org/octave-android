@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -134,7 +133,6 @@ private fun EpisodeTile(state: ShowPageState, at: EpisodeAt, facts: SampleEpisod
             .drawnOnlyWhole()
             .width(scaled(TILE_WIDTH))
             .heightIn(min = scaled(TILE_HEIGHT))
-            .bringIntoViewRequester(state.episodeInView(at))
             .focusRequester(state.episode(at))
             .onFocusChanged {
                 focused = it.isFocused
@@ -203,7 +201,6 @@ private fun StillCard(state: ShowPageState, at: EpisodeAt, facts: SampleEpisodeF
     Column(
         Modifier
             .width(STILL_WIDTH.tvDp)
-            .bringIntoViewRequester(state.episodeInView(at))
             .focusRequester(state.episode(at))
             .onFocusChanged {
                 focused = it.isFocused

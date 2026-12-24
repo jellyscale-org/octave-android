@@ -7,9 +7,11 @@ import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 
@@ -99,6 +101,30 @@ internal fun AndroidComposeTestRule<*, *>.assertRingAroundControl(lift: Float = 
     val problem = screen.pixels().ringProblem(liftedRing(bounds, lift), ringStroke(lift), safe, ::isRing)
     assertNull("focused control at $bounds", problem)
 }
+
+// No focus ring is drawn anywhere on the screen.
+internal fun AndroidComposeTestRule<*, *>.assertNoRing() {
+    val shown = screen().pixels()
+    val rose = (0 until shown.height).sumOf { line -> (0 until shown.width).count { isRing(shown[it, line]) } }
+    assertEquals("$rose pixels of a ring round ${focusedName()}", 0, rose)
+}
+
+// Down on the cast and details until their foot shows whole, where they are taller than the screen.
+internal fun AndroidComposeTestRule<*, MainActivity>.readTheCastToItsFoot() {
+    repeat(MOST_CAST_PRESSES) {
+        if (sourcesNoteShows()) return
+        press(KEYCODE_DPAD_DOWN)
+    }
+    throw AssertionError("where the facts come from never shows")
+}
+
+private fun AndroidComposeTestRule<*, *>.sourcesNoteShows(): Boolean {
+    mainClock.advanceTimeBy(1_000)
+    val note = onNode(hasText("Facts and pictures come from", substring = true), useUnmergedTree = true).fetchSemanticsNode()
+    return note.positionInRoot.y >= PAGE_SAFE_TOP && note.positionInRoot.y + note.size.height <= SAFE_FOOT
+}
+
+private const val MOST_CAST_PRESSES = 12
 
 // What has focus lies wholly inside the safe area; a bare control's focus room, as a choice's on the stage, may hang
 // `s` (16 px) past its sides.

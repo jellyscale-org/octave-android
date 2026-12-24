@@ -49,11 +49,17 @@ internal fun rememberStageTitle(
     val density = LocalDensity.current
     val width = with(density) { measure.tvDp.roundToPx() }
     val display = OctaveType.display
-    val sizes = steps.map { step ->
-        if (grows) with(density) { (step * density.fontScale).roundToInt().tvDp.toSp() } else (step / 2f).sp
-    }
+    val sizes = stageTitleSizes(steps, grows)
     return remember(title, width, measurer, display, sizes, lastLines, room) {
         stageTitleSet(title, display, measurer, width, sizes, lastLines, room)
+    }
+}
+
+@Composable
+internal fun stageTitleSizes(steps: List<Int> = STEPS, grows: Boolean = false): List<TextUnit> {
+    val density = LocalDensity.current
+    return steps.map { step ->
+        if (grows) with(density) { (step * density.fontScale).roundToInt().tvDp.toSp() } else (step / 2f).sp
     }
 }
 

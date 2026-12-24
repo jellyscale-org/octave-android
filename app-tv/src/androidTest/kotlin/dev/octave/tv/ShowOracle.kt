@@ -18,15 +18,16 @@ private const val STILL_HEIGHT = 135
 
 // A show's seasons, each a list of its episodes' names as a tile starts its name: "4, The Night Ferry", or in a
 // season with stills (`stillSeasons`, counted from 0) as a card starts it: "Episode 4: The Night Ferry". `versions`
-// are those of the first episode, which Play plays; with two or more, More shows beside Play. `about`: what the page
-// says under the episodes, each section as its name starts: the description, cut at rest, then its cast and details.
+// are those of the first episode, which Play plays; with two or more, More shows beside Play. `cutDescription`: whether
+// two lines cut its description, so More stands at their end. `cast`: how the name of its cast and details starts.
 // `resume`: the episode the viewer is part-way through, where there is one.
 internal class ShowModel(
     val title: String,
     val seasons: List<List<String>>,
     val versions: List<String> = emptyList(),
     val stillSeasons: Set<Int> = emptySet(),
-    val about: List<String> = emptyList(),
+    val cutDescription: Boolean = false,
+    val cast: String? = null,
     val resume: ResumeAt? = null,
 )
 
@@ -34,6 +35,8 @@ internal class ShowModel(
 internal class ResumeAt(val season: Int, val episode: Int, val name: String)
 
 private sealed interface ShowSpot {
+    data object Description : ShowSpot
+
     data object Play : ShowSpot
 
     data object More : ShowSpot
@@ -42,17 +45,23 @@ private sealed interface ShowSpot {
 
     data class Tile(val season: Int, val episode: Int) : ShowSpot
 
-    data class About(val section: Int) : ShowSpot
+    data object Cast : ShowSpot
 }
 
 // Play, for the first episode, and More beside it where the episode has two versions or more; or, where the viewer is
 // part-way through an episode, Resume for it in Play's place, with no More, and its season open; the season tabs, with one
-// season its heading alone; the open season's tiles or cards; then, where the page has more to say, the description
-// and the sections under it. A tab with focus opens its season at once. Down runs from Play to the tabs, the episodes
-// and each section; Up from any section returns to the episode last focused. Back closes the page from anywhere on it.
+// season its heading alone; the open season's tiles or cards; then, where the page has any, the cast and details, one
+// screen with no ring. A tab with focus opens its season at once. Up from the buttons reaches the description's own
+// More, where it is cut. Down runs from there to the buttons, the tabs, the episodes and the cast; Up goes back the
+// same way, to what was left in each. Going on to the episodes closes the description, as Back on it does; Back
+// elsewhere closes the page.
 internal class ShowOracle(private val show: ShowModel) : PageOracle {
     private val oneSeason = show.seasons.size == 1
+    private val description = DescriptionModel(show.cutDescription)
     private var spot: ShowSpot = ShowSpot.Play
+
+    // Play or More, whichever had focus last.
+    private var button: ShowSpot = ShowSpot.Play
     private var open = show.resume?.season ?: 0
 
     // More's versions are the first episode's, so Resume, which plays another, has none beside it.
@@ -66,18 +75,19 @@ internal class ShowOracle(private val show: ShowModel) : PageOracle {
 
     // Select on Play or a tile plays, which only a scripted walk might do; the gate's walks don't.
     override val maySelect: Boolean
-        get() = more.open || spot is ShowSpot.Tab || spot is ShowSpot.About || spot == ShowSpot.More
+        get() = more.open || !(spot == ShowSpot.Play || spot is ShowSpot.Tile)
 
     override val expected: Expected
         get() = if (more.open) more.expected else spotExpected(spot)
 
     private fun spotExpected(at: ShowSpot): Expected =
         when (at) {
+            ShowSpot.Description -> description.expected
             ShowSpot.More -> Expected.Control("More", ROUND_BUTTON_SIZE, ROUND_BUTTON_SIZE, lift = LIFT_BUTTON)
             ShowSpot.Play -> Expected.Control(playName, height = PLAY_BUTTON_HEIGHT, named = Naming.Start, lift = LIFT_BUTTON)
             is ShowSpot.Tab -> Expected.Control("Season ${at.season + 1}", height = TAB_ROOM_HEIGHT, hangs = TAB_HANG)
             is ShowSpot.Tile -> tileExpected(at)
-            is ShowSpot.About -> Expected.Block(show.about[at.section])
+            ShowSpot.Cast -> Expected.ReadOnlyPanel(checkNotNull(show.cast))
         }
 
     private fun tileExpected(at: ShowSpot.Tile): Expected {
@@ -91,23 +101,31 @@ internal class ShowOracle(private val show: ShowModel) : PageOracle {
             more.press(key)
             return false
         }
-        if (key == KeyEvent.KEYCODE_BACK) return true
+        if (key == KeyEvent.KEYCODE_BACK) return back()
         when (val at = spot) {
+            ShowSpot.Description -> pressOnDescription(key)
             ShowSpot.Play -> pressOnPlay(key)
             ShowSpot.More -> pressOnMore(key)
             is ShowSpot.Tab -> pressOnTab(at.season, key)
             is ShowSpot.Tile -> pressOnTile(at, key)
-            is ShowSpot.About -> pressOnAbout(at.section, key)
+            ShowSpot.Cast -> if (key == KeyEvent.KEYCODE_DPAD_UP) spot = entered(open)
         }
         return false
     }
 
-    // Play, the first tab and the first tile have nothing to their left, nor has the description.
+    // Answers whether it closed the page.
+    private fun back(): Boolean {
+        if (spot != ShowSpot.Description || !description.open) return true
+        description.close()
+        return false
+    }
+
+    // Play, the first tab and the first tile have nothing to their left, nor have the description and the cast.
     override fun leavesForRail(key: Int): Boolean {
         if (key != KeyEvent.KEYCODE_DPAD_LEFT || more.open) return false
         return when (val at = spot) {
             ShowSpot.More -> false
-            ShowSpot.Play, is ShowSpot.About -> true
+            ShowSpot.Description, ShowSpot.Play, ShowSpot.Cast -> true
             is ShowSpot.Tab -> at.season == 0
             is ShowSpot.Tile -> at.episode == 0
         }
@@ -116,26 +134,40 @@ internal class ShowOracle(private val show: ShowModel) : PageOracle {
     private fun pressOnPlay(key: Int) {
         when (key) {
             KeyEvent.KEYCODE_DPAD_RIGHT -> if (more.shows) spot = ShowSpot.More
-            KeyEvent.KEYCODE_DPAD_DOWN -> spot = belowPlay()
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> leaveButtons(key)
         }
     }
 
-    // Left to Play, Down to the seasons, Select opens the menu.
+    // Up to the description where it is cut; Down to the seasons.
+    private fun leaveButtons(key: Int) {
+        button = spot
+        if (key == KeyEvent.KEYCODE_DPAD_DOWN) spot = belowButtons()
+        if (key == KeyEvent.KEYCODE_DPAD_UP && description.cut) spot = ShowSpot.Description
+    }
+
+    private fun pressOnDescription(key: Int) {
+        when (key) {
+            KeyEvent.KEYCODE_DPAD_DOWN -> spot = button
+            KeyEvent.KEYCODE_DPAD_CENTER -> description.toggle()
+        }
+    }
+
+    // Left to Play, Up and Down as from Play, Select opens the menu.
     private fun pressOnMore(key: Int) {
         when (key) {
             KeyEvent.KEYCODE_DPAD_LEFT -> spot = ShowSpot.Play
-            KeyEvent.KEYCODE_DPAD_DOWN -> spot = belowPlay()
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> leaveButtons(key)
             KeyEvent.KEYCODE_DPAD_CENTER -> more.openMenu()
         }
     }
 
     // The open season's tab; with one season, its tiles.
-    private fun belowPlay(): ShowSpot = if (oneSeason) entered(open) else ShowSpot.Tab(open)
+    private fun belowButtons(): ShowSpot = if (oneSeason) entered(open) else ShowSpot.Tab(open)
 
     // Along the tabs, each opening its season as it takes focus; Down and Select enter the season.
     private fun pressOnTab(season: Int, key: Int) {
         when (key) {
-            KeyEvent.KEYCODE_DPAD_UP -> spot = ShowSpot.Play
+            KeyEvent.KEYCODE_DPAD_UP -> spot = button
             KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_CENTER -> spot = entered(season)
             KeyEvent.KEYCODE_DPAD_LEFT -> if (season > 0) focusTab(season - 1)
             KeyEvent.KEYCODE_DPAD_RIGHT -> if (season < show.seasons.lastIndex) focusTab(season + 1)
@@ -147,22 +179,17 @@ internal class ShowOracle(private val show: ShowModel) : PageOracle {
         open = season
     }
 
-    // Down to the next section, where there is one; Up to the episode last focused.
-    private fun pressOnAbout(section: Int, key: Int) {
-        when (key) {
-            KeyEvent.KEYCODE_DPAD_UP -> spot = entered(open)
-            KeyEvent.KEYCODE_DPAD_DOWN -> if (section < show.about.lastIndex) spot = ShowSpot.About(section + 1)
-        }
+    // A season entered at the episode last focused there, else its first, which closes the description.
+    private fun entered(season: Int): ShowSpot.Tile {
+        description.close()
+        return ShowSpot.Tile(season, last[season] ?: 0)
     }
-
-    // A season entered at the episode last focused there, else its first.
-    private fun entered(season: Int): ShowSpot.Tile = ShowSpot.Tile(season, last[season] ?: 0)
 
     private fun pressOnTile(at: ShowSpot.Tile, key: Int) {
         val lastEpisode = show.seasons[at.season].lastIndex
         when (key) {
-            KeyEvent.KEYCODE_DPAD_UP -> spot = if (oneSeason) ShowSpot.Play else ShowSpot.Tab(at.season)
-            KeyEvent.KEYCODE_DPAD_DOWN -> if (show.about.isNotEmpty()) spot = ShowSpot.About(0)
+            KeyEvent.KEYCODE_DPAD_UP -> spot = if (oneSeason) button else ShowSpot.Tab(at.season)
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (show.cast != null) spot = ShowSpot.Cast
             KeyEvent.KEYCODE_DPAD_LEFT -> if (at.episode > 0) focusTile(at.copy(episode = at.episode - 1))
             KeyEvent.KEYCODE_DPAD_RIGHT -> if (at.episode < lastEpisode) focusTile(at.copy(episode = at.episode + 1))
         }

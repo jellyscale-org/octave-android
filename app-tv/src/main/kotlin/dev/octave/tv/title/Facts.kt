@@ -24,11 +24,11 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
 import dev.octave.tv.R
 import dev.octave.tv.pictures.DrawnPicture
 import dev.octave.tv.pictures.PictureState
@@ -41,6 +41,7 @@ import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
 import dev.octave.tv.ui.theme.tvDp
 import java.util.Locale
+import kotlin.math.roundToInt
 import dev.octave.design.R as SharedR
 
 // The quiet fills and edges the facts sit in, as shares of the text tone over the title's own ground.
@@ -58,11 +59,11 @@ private const val PERSON_PADDING_END = 24
 private const val PERSON_PADDING_Y = 8
 private const val PERSON_GAP = 16
 private const val PORTRAIT = 140
-private const val PORTRAIT_COLUMN = 200
-private const val PORTRAIT_GAP = 32
-private const val PORTRAIT_TO_NAME = 16
+private const val PORTRAIT_COLUMN = 180
+private const val PORTRAIT_GAP = 28
+private const val PORTRAIT_TO_NAME = 14
 private const val HEADING_GAP = 24
-private const val STRIP_COLUMN_GAP = 40
+private const val STRIP_COLUMN_GAP = 56
 private const val STRIP_LABEL_GAP = 8
 
 // "Cast & Crew", or "Cast" where nobody is named for directing it, then each person: a portrait over their name and
@@ -75,7 +76,7 @@ internal fun CastAndCrew(people: List<SamplePerson>, modifier: Modifier = Modifi
     Column(modifier) {
         OctaveText(
             heading,
-            OctaveType.label,
+            OctaveType.label.copy(fontSize = (HEADING_SIZE / 2f).sp),
             Modifier
                 .padding(bottom = HEADING_GAP.tvDp)
                 .semantics { heading() }
@@ -101,7 +102,6 @@ private fun PersonPill(person: SamplePerson) {
     Row(
         Modifier
             .drawnOnlyWhole()
-            .semantics(mergeDescendants = true) {}
             .background(OctaveColors.textPrimary.copy(alpha = PERSON_FILL), CircleShape)
             .border(EDGE.tvDp, OctaveColors.textPrimary.copy(alpha = EDGE_TONE), CircleShape)
             .padding(start = PERSON_PADDING_START.tvDp, end = PERSON_PADDING_END.tvDp, top = PERSON_PADDING_Y.tvDp, bottom = PERSON_PADDING_Y.tvDp),
@@ -116,24 +116,23 @@ private fun PersonPill(person: SamplePerson) {
     }
 }
 
+// One row of the people who fit whole, in columns that grow with the text.
 @Composable
 private fun Portraits(people: List<SamplePerson>) {
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(PORTRAIT_GAP.tvDp),
-        verticalArrangement = Arrangement.spacedBy(PORTRAIT_GAP.tvDp),
-    ) {
-        people.forEach { person -> Portrait(person) }
+    val column = (PORTRAIT_COLUMN * maxOf(1f, LocalDensity.current.fontScale)).roundToInt()
+    val fit = (CAST_WIDTH + PORTRAIT_GAP) / (column + PORTRAIT_GAP)
+    Row(horizontalArrangement = Arrangement.spacedBy(PORTRAIT_GAP.tvDp)) {
+        people.take(fit).forEach { person -> Portrait(person, column) }
     }
 }
 
 // A round portrait, or the initials where there is no photo or it can't be shown, over the name and the credit.
 @Composable
-private fun Portrait(person: SamplePerson) {
+private fun Portrait(person: SamplePerson, width: Int) {
     Column(
         Modifier
-            .width(PORTRAIT_COLUMN.tvDp)
-            .drawnOnlyWhole()
-            .semantics(mergeDescendants = true) {},
+            .width(width.tvDp)
+            .drawnOnlyWhole(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         PortraitPicture(person)
@@ -210,7 +209,7 @@ internal fun DetailsStrip(facts: SampleFacts, modifier: Modifier = Modifier) {
                 verticalArrangement = Arrangement.spacedBy(STRIP_LABEL_GAP.tvDp),
             ) {
                 OctaveText(column.label.uppercase(locale), OctaveType.meta, color = OctaveColors.textSecondary)
-                OctaveText(column.value, OctaveType.body.unhyphenated())
+                OctaveText(column.value, OctaveType.body.copy(fontWeight = FontWeight.SemiBold).unhyphenated())
             }
         }
     }

@@ -205,10 +205,10 @@ class ShowPageTest {
         }
     }
 
-    // Down goes from Play to the tabs, to the episodes, to the description, the cast and the details, each whole with its
-    // ring; Up comes back the same way, from any of those to the episode it was left from.
+    // Down goes from Play to the tabs, to the episodes, then to the cast and details, one screen with nothing ringed; Up
+    // comes back the same way, to the episode they were left from, and on past Play to the description's More.
     @Test
-    fun downRunsFromPlayThroughTheSeasonsAndEpisodesToTheDescription() {
+    fun downRunsFromPlayToTheCastAndUpComesBackTheSameWay() {
         compose.openSaltmarshRadio()
 
         compose.press(KEYCODE_DPAD_DOWN)
@@ -218,17 +218,11 @@ class ShowPageTest {
         compose.assertRingAroundControl(lift = BUTTON_LIFT)
         compose.press(KEYCODE_DPAD_RIGHT)
         assertEquals(SECOND_EPISODE, compose.focusedName())
-        compose.press(KEYCODE_DPAD_DOWN)
-        assertEquals("Saltmarsh Radio: description", compose.focusedName())
-        compose.press(KEYCODE_DPAD_DOWN)
-        assertTrue(compose.focusedName(), compose.focusedName().startsWith("Cast"))
-        compose.assertFocusedInsideTheSafeArea("Cast")
-        compose.assertRingAroundControl()
-        compose.onNode(hasText("Nell Garrow")).assertIsDisplayed()
-        compose.press(KEYCODE_DPAD_DOWN)
-        assertTrue(compose.focusedName(), compose.focusedName().startsWith("STUDIO, Tidewater Television"))
-        compose.assertFocusedInsideTheSafeArea("Details")
-        compose.assertRingAroundControl()
+        repeat(2) {
+            compose.press(KEYCODE_DPAD_DOWN)
+            assertTrue(compose.focusedName(), compose.focusedName().startsWith("Cast, "))
+            compose.assertNoRing()
+        }
 
         compose.press(KEYCODE_DPAD_UP)
         assertEquals("the row keeps its place", SECOND_EPISODE, compose.focusedName())
@@ -236,54 +230,51 @@ class ShowPageTest {
         compose.assertFocused("Season 1")
         compose.press(KEYCODE_DPAD_UP)
         assertEquals(PLAY, compose.focusedName())
+        compose.press(KEYCODE_DPAD_UP)
+        assertEquals(READ_MORE, compose.focusedName())
     }
 
-    // Up from any section under the episodes hands focus straight back to the episode: no frame is drawn with nothing
-    // focused, and none with focus passing through whatever stands first on the page.
+    // Up from the cast hands focus straight back to the episode: no frame is drawn with nothing focused, and none with
+    // focus passing through whatever stands first on the page.
     @Test
-    fun upFromASectionNeverLeavesThePageWithoutFocus() {
+    fun upFromTheCastNeverLeavesThePageWithoutFocus() {
         compose.openSaltmarshRadio()
-        compose.press(KEYCODE_DPAD_DOWN)
-        compose.press(KEYCODE_DPAD_DOWN)
-        listOf(1, 4).forEach { downs ->
-            repeat(downs) { compose.press(KEYCODE_DPAD_DOWN) }
+        repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
 
-            val frames = compose.focusFrameByFrame(KEYCODE_DPAD_UP)
+        val frames = compose.focusFrameByFrame(KEYCODE_DPAD_UP)
 
-            assertTrue("after $downs Down: $frames", frames.all { it == FIRST_EPISODE })
-        }
+        assertTrue("$frames", frames.all { it == FIRST_EPISODE })
     }
 
-    // A season of tall still cards is left whole too: Up from any section brings the card back inside the safe area
-    // with its ring, once the page is drawn at rest again, and no frame before is drawn with focus anywhere else.
+    // A season of tall still cards is left whole too: Up from the cast brings the card back inside the safe area with
+    // its ring, and no frame before is drawn with focus anywhere else.
     @Test
-    fun upFromASectionBringsAStillCardBackWhole() {
+    fun upFromTheCastBringsAStillCardBackWhole() {
         compose.openSaltmarshRadio()
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_DOWN)
         assertEquals(SEASON_2_FIRST, compose.focusedName())
-        (1..4).forEach { downs ->
-            repeat(downs) { compose.press(KEYCODE_DPAD_DOWN) }
+        val card = compose.focusedBounds()
+        compose.press(KEYCODE_DPAD_DOWN)
 
-            val frames = compose.focusFrameByFrame(KEYCODE_DPAD_UP)
+        val frames = compose.focusFrameByFrame(KEYCODE_DPAD_UP)
 
-            assertTrue("after $downs Down: $frames", frames.all { it == SEASON_2_FIRST })
-            compose.assertFocusedInsideTheSafeArea("the first episode after $downs Down")
-            compose.assertRingAroundFocus()
-        }
+        assertTrue("$frames", frames.all { it == SEASON_2_FIRST })
+        assertEquals(card, compose.focusedBounds())
+        compose.assertRingAroundFocus()
     }
 
-    // The show's TMDB rating is a column of its Details strip, under the episodes; none of it is over them.
+    // The show's studio and TMDB rating are in its details, on the cast's screen; none of it is on the page itself.
     @Test
     fun theShowsRatingIsInItsDetails() {
         compose.openSaltmarshRadio()
         compose.onNode(hasText("TMDB", substring = true)).assertDoesNotExist()
 
-        repeat(DOWNS_TO_THE_DETAILS) { compose.press(KEYCODE_DPAD_DOWN) }
+        repeat(DOWNS_TO_THE_CAST) { compose.press(KEYCODE_DPAD_DOWN) }
 
-        assertEquals("STUDIO, Tidewater Television, TMDB RATING, 8.1 / 10", compose.focusedName())
-        compose.assertFocusedInsideTheSafeArea("Details")
+        listOf("Nell Garrow", "STUDIO", "Tidewater Television", "TMDB RATING", "8.1 / 10")
+            .forEach { compose.onNode(hasText(it), useUnmergedTree = true).assertIsDisplayed() }
     }
 
     // A season whose episodes have stills shows them as cards, each reached whole with its ring round its still; an
@@ -410,8 +401,8 @@ class ShowPageTest {
         const val SEASON_2_FIRST = "Episode 1: Back on Air, 51 min"
         const val SPRING_TIDE = "Episode 2: Spring Tide, 53 min"
 
-        // The seasons, the first episode, the description, the cast, then the details.
-        const val DOWNS_TO_THE_DETAILS = 5
+        // The seasons, the first episode, then the cast and details.
+        const val DOWNS_TO_THE_CAST = 3
     }
 }
 

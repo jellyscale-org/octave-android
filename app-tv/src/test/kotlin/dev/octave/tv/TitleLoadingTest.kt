@@ -1,6 +1,8 @@
 package dev.octave.tv
 
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
+import android.view.KeyEvent.KEYCODE_DPAD_DOWN
+import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -101,6 +103,43 @@ class FilmLoadingTest {
         )
         assertEquals("Play moved up or down as the page filled in", place.top, compose.focusedBounds().top, 1f)
         assertEquals("the title moved up or down as the page filled in", title, compose.titleTop("The Quiet Coast"), 1f)
+    }
+}
+
+// Keys pressed while a film's page waits for its description and facts go nowhere, and the page opens on Play as ever.
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = TV_1080P, application = SlowFactsApp::class)
+class KeysWhileLoadingTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<MainActivity>()
+
+    private val app get() = ApplicationProvider.getApplicationContext<SlowFactsApp>()
+
+    @Before
+    fun open() = compose.openWithRemote(compose.activityRule.scenario)
+
+    @After
+    fun answer() = app.answerTitle.countDown()
+
+    @Test
+    fun upAndDownWaitWithThePage() {
+        compose.waitForLead("The Quiet Coast")
+        app.holds = true
+        compose.openTheLead()
+        compose.waitForFocus("Play, Loading")
+        listOf(KEYCODE_DPAD_UP, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN).forEach { key ->
+            compose.press(key)
+            assertTrue(compose.focusedName(), compose.focusedName().startsWith("Play, Loading"))
+        }
+
+        app.answerTitle.countDown()
+
+        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull()?.startsWith("Play, 1 hour") == true }
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.assertNoRing()
+        compose.press(KEYCODE_DPAD_UP)
+        assertTrue(compose.focusedName(), compose.focusedName().startsWith("Play, 1 hour"))
     }
 }
 

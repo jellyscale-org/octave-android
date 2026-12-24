@@ -45,7 +45,7 @@ class ScrimSilentTest {
     // the stage was read once they had moved.
     @Test
     fun readingTheStageAsThePageTurnsLeavesTheScrimWhereItWasDrawn() {
-        val stand = PageStand(shade, ScrollState(0), about = false)
+        val stand = PageStand(shade, ScrollState(0))
         compose.setContent {
             OctaveTheme(higherContrast = false, reducedMotion = false) {
                 Stage("Glasshouse", SampleArt(), { Rect(120f, wordsTop, 980f, 960f) }, StageMarks(), page = stand)

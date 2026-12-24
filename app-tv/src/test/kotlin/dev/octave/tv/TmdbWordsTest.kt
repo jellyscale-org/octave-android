@@ -7,7 +7,9 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.text.TextLayoutResult
 import dev.octave.tv.title.PageHeading
-import dev.octave.tv.title.RestingDescription
+import dev.octave.tv.title.PageRows
+import dev.octave.tv.title.PageWords
+import dev.octave.tv.title.stage.PageShade
 import dev.octave.tv.ui.theme.OctaveTheme
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -28,8 +30,11 @@ class TmdbWordsTest {
 
     @Test
     fun theDescriptionBreaksOnlyBetweenWords() {
+        val rows = PageRows(KeyGate(), LONG_WORDS, facts = null, PageShade(), own = { emptyList() }, focusOwn = {})
         compose.setContent {
-            OctaveTheme(higherContrast = false, reducedMotion = false) { RestingDescription(LONG_WORDS) }
+            OctaveTheme(higherContrast = false, reducedMotion = false) {
+                Column { PageWords("Glasshouse", meta = null, rows, widest = 1160, moved = { 0f }) }
+            }
         }
 
         assertBreaksOnlyBetweenWords(layoutOf(LONG_WORDS))
@@ -39,7 +44,7 @@ class TmdbWordsTest {
     fun theMetaLinesGenresBreakOnlyBetweenWords() {
         compose.setContent {
             OctaveTheme(higherContrast = false, reducedMotion = false) {
-                Column { PageHeading("Glasshouse", LONG_WORDS, about = false) }
+                Column { PageHeading("Glasshouse", LONG_WORDS) }
             }
         }
 

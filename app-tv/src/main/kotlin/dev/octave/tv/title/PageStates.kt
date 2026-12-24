@@ -2,9 +2,7 @@ package dev.octave.tv.title
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.ScrollState
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.runtime.remember
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.res.stringResource
 import dev.octave.tv.FocusPlace
@@ -52,12 +50,11 @@ internal fun LoadingTitle(state: LoadingPage) {
         Box(pageInsets) { PlayPlace(state.play, modifier = Modifier.alpha(0f)) }
         return
     }
-    val scroll = remember { ScrollState(0) }
     val foot = if (kind == TitleKind.Show) SHOW_FOOT else REST_FOOT
-    TitleBackdrop(state.name, art = null, scroll, about = false, footAt = foot) {
-        PageHeading(state.name, meta = "", about = false)
+    TitleBackdrop(state.name, art = null, rows = null, footAt = foot) { _, _ ->
+        PageHeading(state.name, meta = "")
         if (kind == TitleKind.Film) DescriptionRoom()
-        PageButtons(about = false) { PlayPlace(state.play) }
+        PageButtons { PlayPlace(state.play) }
     }
 }
 

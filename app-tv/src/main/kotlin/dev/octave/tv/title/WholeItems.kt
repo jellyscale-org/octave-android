@@ -14,6 +14,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.toSize
 import dev.octave.tv.ui.theme.tvDp
+import kotlin.math.ceil
+import kotlin.math.floor
 import dev.octave.design.OctaveTokensTvDark as Tokens
 
 // Where a scrolling part of a page shows its items, in the root: an item that lies only partly inside is not drawn,
@@ -37,6 +39,27 @@ internal fun Modifier.drawnOnlyWhole(): Modifier {
     val placed = remember { PlacedBounds() }
     return onGloballyPositioned { placed.bounds = Rect(it.positionInRoot(), it.size.toSize()) }
         .drawWithContent { if (isWhole(placed.bounds, area.bounds)) drawContent() }
+}
+
+// Drawn as `drawnOnlyWhole`, or `byLine` with every line that lies wholly inside the area, as a description taller than
+// the screen is. While its foot is `moving` nothing shows past it; still, the ring round its last words does.
+@Composable
+internal fun Modifier.drawnInWholeLines(byLine: Boolean, moving: () -> Boolean, lineHeight: () -> Int): Modifier {
+    if (!byLine) return drawnOnlyWhole()
+    val area = LocalShownArea.current
+    val placed = remember { PlacedBounds() }
+    return onGloballyPositioned { placed.bounds = Rect(it.positionInRoot(), it.size.toSize()) }
+        .drawWithContent {
+            val ring = (Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth).tvDp.toPx()
+            val foot = if (moving()) size.height else size.height + ring
+            val line = lineHeight()
+            val shown = area?.bounds?.translate(0f, -placed.bounds.top)?.takeIf { line > 0 }
+            val firstLine = shown?.let { ceil((it.top - 1) / line) * line } ?: 0f
+            val lastLine = shown?.takeIf { it.bottom < size.height - 1 }?.let { floor((it.bottom + 1) / line) * line } ?: foot
+            clipRect(-ring, if (firstLine > 0f) firstLine else -ring, size.width + ring, lastLine) {
+                this@drawWithContent.drawContent()
+            }
+        }
 }
 
 private class PlacedBounds {

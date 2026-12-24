@@ -39,82 +39,39 @@ private const val WORDS_TO_SEASONS = 64
 internal const val SHOW_FOOT = SEASONS_AT - WORDS_TO_SEASONS
 
 // A show's page: its picture, the title, the fact line and the description, then Play; the season tabs and the open
-// season's episodes under them; Down past them shows the description, facts and cast. The rail lies over the page.
+// season's episodes under them; Down past them shows the cast and details. The rail lies over the page.
 @Composable
 internal fun ShowPage(state: ShowPageState, rail: @Composable () -> Unit) {
-    AboutFocus(state)
-    PlayFocus(state)
     SeasonOpens(state)
-    val about = state.aboutShown
     val page = state.page
     TitleBackdrop(
         page.show.title,
         page.art,
-        state.scroll,
-        about,
-        state.shade,
+        state.rows,
         // With no seasons the words end where a film's do.
         footAt = if (state.noEpisodes) REST_FOOT else SHOW_FOOT,
         belowAt = SEASONS_AT,
-        below = { UnderTheButtons(state) },
-    ) {
-        PageHeading(page.show.title, showMeta(page), about)
-        if (!about) RestingDescription(page.note) { state.descriptionCut = it }
+        below = { if (!state.noEpisodes) SeasonsAndEpisodes(state) },
+    ) { widest, opened ->
+        PageWords(page.show.title, showMeta(page), state.rows, widest, opened)
         if (state.noEpisodes) {
             NoEpisodes(state, Modifier.padding(top = Tokens.sysSpaceL.tvDp))
         } else {
-            PageButtons(about) {
+            PageButtons {
                 ShowPlayButton(state)
                 if (state.hasMore) MoreButton(state.more, state.moreButton) { state.focused(ShowSpot.More) }
             }
         }
     }
+    RowsFocus(state.rows)
     rail()
     MoreMenuLayer(state.more, state.moreButton)
 }
 
-// The seasons and episodes, then, once Down reaches them, the description, facts and cast.
 @Composable
-private fun UnderTheButtons(state: ShowPageState) {
-    if (!state.noEpisodes) {
-        SeasonTabs(state, Modifier.padding(start = CONTENT_START.tvDp))
-        EpisodeTiles(state, Modifier.padding(top = TABS_TO_TILES.tvDp))
-    }
-    if (!state.aboutShown) return
-    // In the words' width, as on a film's page, so no section runs past the safe area.
-    Column(Modifier.padding(start = CONTENT_START.tvDp).widthIn(max = wordsWidth().tvDp)) {
-        AboutSection(
-            state.page.show.title,
-            PageAbout(state.page.note, state.page.facts),
-            state.aboutRequesters,
-            onFocused = state::focusedAbout,
-        )
-    }
-}
-
-// Once Down has drawn the description under the episodes, it takes focus; once Up has drawn the page at rest again,
-// the presses held meanwhile go on to the episode last focused.
-@Composable
-private fun AboutFocus(state: ShowPageState) {
-    val openGate = rememberOpenGate()
-    LaunchedEffect(state.aboutShown) {
-        if (!state.aboutShown && !state.leavingAbout) return@LaunchedEffect
-        withFrameNanos {}
-        if (state.aboutShown) state.aboutRequesters.first().requestFocus() else state.leftAbout()
-        openGate()
-    }
-}
-
-// Once Up has drawn the page at its top again, Play takes focus; the presses held meanwhile go on to it.
-@Composable
-private fun PlayFocus(state: ShowPageState) {
-    val openGate = rememberOpenGate()
-    LaunchedEffect(state.returningToPlay) {
-        if (!state.returningToPlay) return@LaunchedEffect
-        withFrameNanos {}
-        state.focusPlayAtTop()
-        openGate()
-    }
+private fun SeasonsAndEpisodes(state: ShowPageState) {
+    SeasonTabs(state, Modifier.padding(start = CONTENT_START.tvDp))
+    EpisodeTiles(state, Modifier.padding(top = TABS_TO_TILES.tvDp))
 }
 
 // A season opened by its tab is drawn before the presses that waited go on, so Down reaches its episodes.

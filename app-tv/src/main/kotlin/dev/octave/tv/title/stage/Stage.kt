@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import dev.octave.tv.home.Artwork
 import dev.octave.tv.home.TypeCard
 import dev.octave.tv.sample.SampleArt
+import dev.octave.tv.title.leaving
 import dev.octave.tv.ui.theme.OctaveCorners
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.tvDp
@@ -99,11 +101,14 @@ internal fun Stage(
     marks: StageMarks,
     shape: StageShape = PAGE_STAGE,
     page: PageStand? = null,
+    // Hears what the stage shows, which changes where its wide picture can't be had.
+    onForm: (StageForm) -> Unit = {},
     overPicture: @Composable () -> Unit = {},
 ) {
     val wide = art.wide
     val load = if (wide == null) StageLoad.Failed else rememberWidePicture(wide, shape.height)
     val form = stageForm(art, wideFailed = load is StageLoad.Failed)
+    SideEffect { onForm(form) }
     val picture = (load as? StageLoad.Shown)?.picture
     val unit = with(LocalDensity.current) { 1.tvDp.toPx() }
     val fades = StageFades(shape.height * unit, unit, shape.fadeIn * unit)
@@ -127,7 +132,7 @@ internal fun Stage(
     ) {
         when (form) {
             StageForm.Wide -> picture?.let { WidePicture(it, shape) }
-            StageForm.Poster -> PosterPlace(title, art, shape)
+            StageForm.Poster -> PosterPlace(title, art, shape, page?.let { Modifier.leaving(it.moved) } ?: Modifier)
             StageForm.TypeCard -> Box(Modifier.fades(shape)) {
                 TypeCard(title, STAGE_WIDTH.tvDp, shape.height.tvDp, corner = 0.dp, wordless = true)
             }
@@ -201,9 +206,9 @@ private fun fadeBrush(shape: StageShape): Brush {
 }
 
 @Composable
-private fun PosterPlace(title: String, art: SampleArt, shape: StageShape) {
+private fun PosterPlace(title: String, art: SampleArt, shape: StageShape, modifier: Modifier) {
     Box(
-        Modifier
+        modifier
             .fillMaxSize()
             .padding(top = shape.posterTop.tvDp, end = Tokens.sysSpaceInsetX.tvDp),
         contentAlignment = Alignment.TopEnd,
