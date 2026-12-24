@@ -43,26 +43,32 @@ private const val NO_PICTURE_MS = 1_000L
 internal val FilmOpens = SemanticsPropertyKey<FilmStart>("FilmOpens")
 private var SemanticsPropertyReceiver.filmOpens by FilmOpens
 
-// A film's opening, once per player screen: whether the first player opened the film rather than bringing it back, and
-// whether the opening is over.
+// A film's opening: the start it opens with, and whether that is over. Each player made before it is over opens the
+// film afresh; one made after plays on. A film that came back paused opens with no O, until Try again.
 internal class Opening {
-    private var anyOpened = false
-    var opensFilm by mutableStateOf(false)
+    private var cameBack = false
+    var start by mutableStateOf(FilmStart.LightsOut)
         private set
     var done by mutableStateOf(false)
 
     // A player has opened. Answers whether it holds its first frame for the start.
     fun playerOpened(returning: Boolean, start: FilmStart): Boolean {
-        opensFilm = !anyOpened && !returning
-        anyOpened = true
-        return opensFilm && start.holds
+        cameBack = cameBack || returning
+        this.start = if (cameBack) FilmStart.LightsOut else start
+        return !done && this.start.holds
+    }
+
+    // Try again is a start of its own.
+    fun again() {
+        cameBack = false
+        done = false
     }
 }
 
-// The O while the film is coming: on black with its glow until the film opens, then through `start`; after that,
+// The O while the film is coming: on black with its glow until the film opens, then through its start; after that,
 // over the picture once a wait has lasted (`waiting`), its lights fading out as the wait ends.
 @Composable
-internal fun BoxScope.Loader(controls: PlayerControls, opening: Opening, start: FilmStart, waiting: Boolean) {
+internal fun BoxScope.Loader(controls: PlayerControls, opening: Opening, waiting: Boolean) {
     if (controls.failed) return
     val lights = remember { Lights() }
     if (!opening.done) {
@@ -71,8 +77,7 @@ internal fun BoxScope.Loader(controls: PlayerControls, opening: Opening, start: 
             Spacer(Modifier.matchParentSize().background(Color.Black))
             return WaitingO(Behind.Glow, lights)
         }
-        val opensWith = if (opening.opensFilm) start else FilmStart.LightsOut
-        return Opens(opensWith, lights) {
+        return Opens(opening.start, lights) {
             opening.done = true
             controls.filmOpened()
         }
@@ -81,7 +86,7 @@ internal fun BoxScope.Loader(controls: PlayerControls, opening: Opening, start: 
 }
 
 // Whether the film can open: its first frame has shown, or it has been ready a while without one, as a film with no
-// picture is.
+// picture is. One whose player failed waits, while the server judges it, for the player that comes next.
 @Composable
 private fun readyToOpen(state: PlayerState): Boolean {
     val readyWithoutFrame = state.phase == PlayerPhase.READY && !state.firstFrameShown
@@ -91,7 +96,7 @@ private fun readyToOpen(state: PlayerState): Boolean {
         delay(NO_PICTURE_MS)
         value = true
     }
-    return state.firstFrameShown || noPicture
+    return state.phase != PlayerPhase.FAILED && (state.firstFrameShown || noPicture)
 }
 
 // The O over the picture while the film waits for more; its lights fade out when it no longer does.

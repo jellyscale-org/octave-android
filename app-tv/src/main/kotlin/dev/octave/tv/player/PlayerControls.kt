@@ -26,7 +26,7 @@ internal enum class Shown {
     // The picture alone, with nothing focused: every key acts directly.
     Nothing,
 
-    // The band without its buttons, nothing focused: while a skip or a try again shows where the film is.
+    // The band without its buttons, nothing focused: while a skip shows where the film is.
     Timeline,
 
     // The whole band, a control focused.
@@ -500,12 +500,12 @@ internal class PlayerControls(
         if (play) open.play() else open.pause()
     }
 
-    // Try again shows only the timeline until the new player has the film.
+    // Try again is a start: nothing shows over the O.
     fun tryAgain() {
         unplayable = null
-        shown = Shown.Timeline
+        shown = Shown.Nothing
         dropSeek()
-        // A new start: until its player opens, nothing waits paused.
+        // Until its player opens, nothing waits paused.
         asked = null
         pausedStart = false
     }
