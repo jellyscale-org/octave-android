@@ -77,6 +77,8 @@ private fun KeyEvent.isSidewaysPress(): Boolean =
 @Composable
 internal fun LazyItemScope.HomeRow(
     state: RowState,
+    // The row Up goes to; none above the first.
+    above: RowState?,
     large: Boolean,
     // Rows below the one with focus show their pictures only.
     captioned: () -> Boolean,
@@ -145,10 +147,13 @@ internal fun LazyItemScope.HomeRow(
                         // A row is entered at the card it last had, drawn since then or not.
                         onEnter = { state.focusPlace() }
                         // Right stops at the row's end, never jumping to another row; Left from its first card
-                        // reaches the rail.
+                        // reaches the rail. Up goes to the row above by name, not by which control is drawn
+                        // nearest: the lead, kept composed off screen, stays where the page last measured it, which
+                        // can be nearer than that row.
                         onExit = {
                             if (requestedFocusDirection == FocusDirection.Right) cancelFocusChange()
                             if (requestedFocusDirection == FocusDirection.Left) leaveForRail(railEntry)
+                            if (requestedFocusDirection == FocusDirection.Up) above?.focusPlace()
                         }
                     }
                     .focusGroup()
