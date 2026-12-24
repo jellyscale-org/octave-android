@@ -171,3 +171,5 @@ Octave for Android is the Android TV and Android phone app for jellyscale, built
 - Merge only with green CI.
 - Fill in every section of the pull-request template; name the plan, or the reported problem the change fixes.
 - State the security implications, list every device and server you did not test, and include screenshots for visible UI changes.
+- TV: follow `.agents/skills/walking-tv-journeys/SKILL.md` when building or reviewing anything a viewer watches change over time.
+- For each such change, put the journey table in the pull request with a recording of each changed journey from your own emulator, pushed to a separate branch `pr-assets/<PR number>`, never merged and never in the pull request's branch.

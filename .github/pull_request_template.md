@@ -20,7 +20,7 @@
 
 ## Screenshots
 
-<!-- Required for visible UI changes; otherwise "none". -->
+<!-- Required for visible UI changes; otherwise "none". For a change to what a TV viewer watches change over time, add the journey table and a recording of each changed journey. -->
 
 ## Testing
 
