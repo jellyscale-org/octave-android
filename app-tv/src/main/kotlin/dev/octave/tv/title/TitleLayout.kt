@@ -41,7 +41,8 @@ import dev.octave.tv.sample.SampleArt
 import dev.octave.tv.sample.SampleFacts
 import dev.octave.tv.title.stage.OnStage
 import dev.octave.tv.title.stage.STAGE_WIDTH
-import dev.octave.tv.title.stage.ScrimShape
+import dev.octave.tv.title.stage.PageShade
+import dev.octave.tv.title.stage.PageStand
 import dev.octave.tv.title.stage.Stage
 import dev.octave.tv.title.stage.StageMarks
 import dev.octave.tv.title.stage.StageShape
@@ -125,6 +126,9 @@ internal fun TitleBackdrop(
     art: SampleArt?,
     scroll: ScrollState,
     about: Boolean,
+    shade: PageShade = remember { PageShade() },
+    // Whether the page is going straight back to its top.
+    toTop: Boolean = false,
     footAt: Int = REST_FOOT,
     belowAt: Int? = null,
     below: @Composable () -> Unit = {},
@@ -144,9 +148,11 @@ internal fun TitleBackdrop(
     val unit = with(LocalDensity.current) { 1.tvDp.toPx() }
     Box(Modifier.fillMaxSize()) {
         if (art != null && !isLargeText()) {
-            // The scrim behind the words reaches the title's column, or past it where the words run wider.
-            val scrimmed = placed.copy(right = maxOf(placed.right, (CONTENT_START + TITLE_COLUMN).toFloat()))
-            Stage(title, art, scrimmed, marks, PAGE_PICTURE, ScrimShape.Stack)
+            // The scrim behind the words reaches the title's column, or past it where the words run wider: across the
+            // screen where the description opens under still cards, whose own words then lie all along the picture.
+            val column = if (about && shade.wordsRise) STAGE_WIDTH else CONTENT_START + TITLE_COLUMN
+            val scrimmed = placed.copy(right = maxOf(placed.right, column.toFloat()))
+            Stage(title, art, scrimmed, marks, PAGE_PICTURE, PageStand(shade, scroll, about, toTop))
         }
         OnStage(marks) {
             CompositionLocalProvider(LocalBringIntoViewSpec provides ringInView, LocalShownArea provides shown) {

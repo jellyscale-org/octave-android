@@ -1,0 +1,56 @@
+package dev.octave.tv
+
+import android.view.KeyEvent
+import androidx.compose.ui.semantics.SemanticsPropertyKey
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.junit4.AndroidComposeTestRule
+import dev.octave.tv.title.stage.SAFE_STRENGTH
+import dev.octave.tv.title.stage.ScrimStrength
+import dev.octave.tv.title.stage.TitleScrimStrength
+
+// Frames watched after a press: past `duration.dwell` and an ease after it, so a shade that rose to read the picture
+// again would be seen to.
+internal const val SHADE_FRAMES = 40
+
+// How strong the shade over a title page's picture is: behind the title, and behind the words under it.
+internal data class Shades(val title: Float?, val words: Float?)
+
+internal val STRONGEST = Shades(SAFE_STRENGTH, SAFE_STRENGTH)
+
+// What an ease's arithmetic may lose of a strength.
+internal const val ROUNDING = 0.0001f
+
+internal fun AndroidComposeTestRule<*, MainActivity>.shades(): Shades = Shades(read(TitleScrimStrength), read(ScrimStrength))
+
+private fun AndroidComposeTestRule<*, MainActivity>.read(strength: SemanticsPropertyKey<Float>): Float? =
+    onAllNodes(SemanticsMatcher.keyIsDefined(strength), useUnmergedTree = true)
+        .fetchSemanticsNodes()
+        .singleOrNull()
+        ?.config
+        ?.getOrNull(strength)
+
+// Waits for the picture to be read and the shade to ease to its strength.
+internal fun AndroidComposeTestRule<*, MainActivity>.settledShades(): Shades {
+    waitUntil(timeoutMillis = 10_000) {
+        mainClock.advanceTimeBy(100)
+        (shades().words ?: SAFE_STRENGTH) < SAFE_STRENGTH
+    }
+    mainClock.advanceTimeBy(1_000)
+    waitForIdle()
+    return shades()
+}
+
+// The shades in each frame after a press, with the clock stopped.
+internal fun AndroidComposeTestRule<*, MainActivity>.shadesAfter(key: Int, frames: Int = SHADE_FRAMES): List<Shades> {
+    waitForIdle()
+    mainClock.autoAdvance = false
+    runOnUiThread {
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key))
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key))
+    }
+    return List(frames) {
+        mainClock.advanceTimeByFrame()
+        shades()
+    }
+}

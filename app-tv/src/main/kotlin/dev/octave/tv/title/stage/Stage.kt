@@ -75,10 +75,6 @@ private const val FADE_ACROSS_SHARE = 0.45f
 private const val FADE_UP_SHARE = 0.5f
 private val RAMP = listOf(0f to 1f, 0.15f to 0.93f, 0.35f to 0.72f, 0.55f to 0.45f, 0.75f to 0.2f, 0.9f to 0.06f, 1f to 0f)
 
-// The scrim's shape: one soft corner from the bottom leading corner, as Home's lead draws it; or, on a title's page, one
-// at the foot and one shaped to the words.
-internal enum class ScrimShape { Corner, Stack }
-
 // What a title's stage shows: its wide picture under the scrim; only a poster, the poster whole beside the words with
 // no scrim; neither, its type card under the scrim.
 internal enum class StageForm { Wide, Poster, TypeCard }
@@ -90,9 +86,11 @@ internal fun stageForm(art: SampleArt, wideFailed: Boolean): StageForm = when {
 }
 
 // The stage behind a title's words. `words` is where the words are, in canvas pixels from the stage's top left; the
-// scrim, of `scrim`'s shape, reaches past them. `marks` are the words, icons, edges and rings laid over it, whose contrast sets the scrim's
-// strength over a wide picture. `overPicture` is drawn over a wide picture or a type card; a lone poster, on the ground
-// alone, stays whole over everything. Decorative to a screen reader: the page's heading names the title.
+// scrim reaches past them: one soft corner from the bottom leading corner, as Home's lead draws it, or, on a title's
+// `page`, one at the foot and one shaped to the words. `marks` are the words, icons, edges and rings laid over it, whose
+// contrast sets the scrim's strength over a wide picture. `overPicture` is drawn over a wide picture or a type card; a
+// lone poster, on the ground alone, stays whole over everything. Decorative to a screen reader: the page's heading names
+// the title.
 @Composable
 internal fun Stage(
     title: String,
@@ -100,7 +98,7 @@ internal fun Stage(
     words: Rect,
     marks: StageMarks,
     shape: StageShape = PAGE_STAGE,
-    scrim: ScrimShape = ScrimShape.Corner,
+    page: PageStand? = null,
     overPicture: @Composable () -> Unit = {},
 ) {
     val wide = art.wide
@@ -109,23 +107,21 @@ internal fun Stage(
     val picture = (load as? StageLoad.Shown)?.picture
     val unit = with(LocalDensity.current) { 1.tvDp.toPx() }
     val fades = StageFades(shape.height * unit, unit, shape.fadeIn * unit)
-    val stack = scrim == ScrimShape.Stack
-    // On a title's page the title, large, is read apart from the words under it, which need more.
-    val strength = when (form) {
-        StageForm.Wide -> scrimStrength(picture?.source, marks, fades, if (stack) ::underTitle else { all -> all })
-        StageForm.TypeCard -> SAFE_STRENGTH
-        StageForm.Poster -> null
-    }
-    val titleStrength = when {
-        !stack || form == StageForm.Poster -> null
-        form == StageForm.Wide -> scrimStrength(picture?.source, marks, fades, ::ofTitle)
+    if (page != null && form == StageForm.Wide) ReadPageShade(picture?.source, marks, fades, page)
+    val behindWords = page?.takeIf { form != StageForm.Poster }?.let { wordsScrim(words, marks, it) }
+    val corner = when {
+        page != null || form == StageForm.Poster -> null
+        form == StageForm.Wide -> scrimStrength(picture?.source, marks, fades)
         else -> SAFE_STRENGTH
     }
     Box(
         Modifier
             .size(STAGE_WIDTH.tvDp, shape.height.tvDp)
             .onGloballyPositioned { marks.stageAt(it.positionInRoot()) }
-            .clearAndSetSemantics { strength?.let { scrimStrength = it } },
+            .clearAndSetSemantics {
+                (behindWords?.restStrength ?: corner)?.let { scrimStrength = it }
+                behindWords?.let { titleScrimStrength = it.titleStrength }
+            },
     ) {
         when (form) {
             StageForm.Wide -> picture?.let { WidePicture(it, shape) }
@@ -134,16 +130,18 @@ internal fun Stage(
                 TypeCard(title, STAGE_WIDTH.tvDp, shape.height.tvDp, corner = 0.dp, wordless = true)
             }
         }
-        strength?.let {
-            if (stack) StackScrims(words, marks, titleStrength ?: it, it) else Scrim(words, it, shape.height)
-        }
+        behindWords?.let { StackScrims(it) }
+        corner?.let { Scrim(words, it, shape.height) }
         if (form != StageForm.Poster) overPicture()
     }
 }
 
-// The scrim's strength on a stage, for a test to read; the stage itself is silent to a screen reader.
+// The scrim's strength on a stage, and on a title's page its strength behind the title, for a test to read; the stage
+// itself is silent to a screen reader.
 internal val ScrimStrength = SemanticsPropertyKey<Float>("ScrimStrength")
 private var SemanticsPropertyReceiver.scrimStrength by ScrimStrength
+internal val TitleScrimStrength = SemanticsPropertyKey<Float>("TitleScrimStrength")
+private var SemanticsPropertyReceiver.titleScrimStrength by TitleScrimStrength
 
 @Composable
 private fun rememberWidePicture(name: String, height: Int): StageLoad {

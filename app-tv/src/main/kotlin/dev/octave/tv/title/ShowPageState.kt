@@ -14,10 +14,15 @@ import dev.octave.tv.player.KIND_EPISODE
 import dev.octave.tv.player.PlayAsk
 import dev.octave.tv.sample.EpisodeAt
 import dev.octave.tv.sample.SampleCard
+import dev.octave.tv.sample.SampleSeason
 import dev.octave.tv.sample.SampleShowPage
 import dev.octave.tv.sample.episode
 import dev.octave.tv.sample.firstReady
 import dev.octave.tv.sample.nextEpisode
+import dev.octave.tv.title.stage.PageShade
+
+// A season keeps one shape: still cards where any of its episodes has a still, else text tiles.
+internal val SampleSeason.hasStills: Boolean get() = episodes.any { !it.still.isNullOrBlank() }
 
 // Where focus is on a show's page.
 internal sealed interface ShowSpot {
@@ -105,8 +110,12 @@ internal class ShowPageState(
     private val rows = mutableMapOf<Int, ScrollState>()
     private val lastInSeason = resumeAt?.let { mutableMapOf(it.season to it.episode) } ?: mutableMapOf()
 
-    // The page's column.
+    // Whether any season's episodes show stills: its cards scroll the page, and the words over the picture with it.
+    val hasStills: Boolean = page.seasons.any { it.hasStills }
+
+    // The page's column, and the shade over its picture.
     val scroll = ScrollState(0)
+    val shade = PageShade(wordsRise = hasStills)
 
     // Whether the description at rest is cut short, which the page hears once it has laid the description out.
     var descriptionCut by mutableStateOf(false)
@@ -295,9 +304,13 @@ internal class ShowPageState(
         return true
     }
 
+    // How far the page had scrolled when the description opened.
+    private var scrolledBeforeAbout = 0
+
     // The first section takes focus once the page has drawn it; presses wait meanwhile.
     private fun showAbout() {
         if (!hasAbout) return
+        scrolledBeforeAbout = scroll.value
         aboutAt = 0
         spot = ShowSpot.About
         gate.close()
@@ -321,8 +334,9 @@ internal class ShowPageState(
     var leavingAbout = false
         private set
 
+    // The page goes straight back to where it stood, not by way of its top, which would flash its shade.
     private fun leaveAbout() {
-        scroll.dispatchRawDelta(-scroll.value.toFloat())
+        scroll.dispatchRawDelta((scrolledBeforeAbout - scroll.value).toFloat())
         spot = if (noEpisodes) ShowSpot.NoEpisodes else ShowSpot.Episode(EpisodeAt(season, lastInSeason[season] ?: 0))
         leavingAbout = true
         gate.close()

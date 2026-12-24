@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -40,16 +39,13 @@ internal fun underTitle(marks: List<Mark>): List<Mark> {
     return marks.filter { it.box.bottom > wordsTop }
 }
 
-private fun firstWordsTop(marks: List<Mark>): Float? = marks.filter { it.ratio >= WORDS_RATIO }.minOfOrNull { it.box.top }
+internal fun firstWordsTop(marks: List<Mark>): Float? = marks.filter { it.ratio >= WORDS_RATIO }.minOfOrNull { it.box.top }
 
-// The foot scrim and the scrim behind the words, at `title` behind the title and `rest` from the line under it.
+// The foot scrim and the scrim behind the words.
 @Composable
-internal fun StackScrims(words: Rect, marks: StageMarks, title: Float, rest: Float) {
+internal fun StackScrims(words: WordsScrim) {
     val ground = OctaveColors.ground
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val placed = marks.onStage()
-    val wordsTop = firstWordsTop(placed)
-    val titleFoot = wordsTop?.let { top -> placed.filter { it.box.bottom <= top }.maxOfOrNull { it.box.bottom } }
     Canvas(Modifier.fillMaxSize()) {
         val foot = size.height - FOOT_HEIGHT * 1.tvDp.toPx()
         drawRect(
@@ -69,21 +65,19 @@ internal fun StackScrims(words: Rect, marks: StageMarks, title: Float, rest: Flo
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen },
     ) {
         val unit = 1.tvDp.toPx()
-        val top = words.top * unit
-        val restFrom = wordsTop ?: top
-        val titleTo = (titleFoot ?: restFrom).coerceIn(top, restFrom)
-        val fadeFrom = top - FADE_ABOVE * unit
+        val title = ground.copy(alpha = words.titleStrength)
+        val rest = ground.copy(alpha = words.restStrength)
+        val fadeFrom = words.top - FADE_ABOVE * unit
         val reach = size.height - fadeFrom
         fun at(y: Float) = ((y - fadeFrom) / reach).coerceIn(0f, 1f)
-        val right = words.right * unit
         scale(scaleX = if (rtl) -1f else 1f, scaleY = 1f) {
             drawRect(
                 Brush.verticalGradient(
                     0f to Color.Transparent,
-                    at(top) to ground.copy(alpha = title),
-                    at(titleTo) to ground.copy(alpha = title),
-                    at(restFrom) to ground.copy(alpha = rest),
-                    1f to ground.copy(alpha = rest),
+                    at(words.top) to title,
+                    at(words.titleTo) to title,
+                    at(words.restFrom) to rest,
+                    1f to rest,
                     startY = fadeFrom,
                     endY = size.height,
                 ),
@@ -91,8 +85,8 @@ internal fun StackScrims(words: Rect, marks: StageMarks, title: Float, rest: Flo
             drawRect(
                 Brush.horizontalGradient(
                     listOf(Color.Black, Color.Transparent),
-                    startX = right,
-                    endX = right + FADE_ACROSS * unit,
+                    startX = words.right,
+                    endX = words.right + FADE_ACROSS * unit,
                 ),
                 blendMode = BlendMode.DstIn,
             )

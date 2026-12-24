@@ -18,7 +18,7 @@ internal fun FilmPage(state: FilmPageState, rail: @Composable () -> Unit) {
     AboutFocus(state)
     val about = state.aboutShown
     val film = state.page.film
-    TitleBackdrop(film.title, state.page.art, state.scroll, about) {
+    TitleBackdrop(film.title, state.page.art, state.scroll, about, state.shade) {
         PageHeading(film.title, filmMeta(state.page), about)
         if (!about) RestingDescription(state.page.note) { state.descriptionCut = it }
         PageButtons(about) {

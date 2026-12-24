@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import dev.octave.tv.sample.SampleSeason
+import dev.octave.tv.title.stage.wordsMark
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
@@ -95,7 +96,13 @@ private fun SeasonTab(state: ShowPageState, index: Int, name: String) {
             .padding(horizontal = room, vertical = TAB_PADDING_Y),
         contentAlignment = Alignment.Center,
     ) {
-        OctaveText(name, OctaveType.label, color = if (open) colors.tabTextSelected else colors.tabTextRest)
+        OctaveText(
+            name,
+            OctaveType.label,
+            // Any tab may be at rest, in the dimmer color, once another season opens.
+            Modifier.wordsMark(colors.tabTextRest),
+            color = if (open) colors.tabTextSelected else colors.tabTextRest,
+        )
     }
 }
 

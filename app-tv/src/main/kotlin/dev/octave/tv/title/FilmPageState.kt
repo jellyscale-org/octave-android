@@ -14,6 +14,7 @@ import dev.octave.tv.sample.SampleCard
 import dev.octave.tv.sample.SampleFilmPage
 import dev.octave.tv.sample.SampleProgress
 import dev.octave.tv.sample.SampleVersion
+import dev.octave.tv.title.stage.PageShade
 
 // Where focus is on a film's page, outside More's menu: Play, More, or the description, facts and cast under them.
 internal enum class FilmSpot { Play, More, About }
@@ -103,8 +104,9 @@ internal class FilmPageState(
     // With the description, facts and cast shown, the title shrinks and the description moves under the buttons.
     val aboutShown: Boolean get() = spot == FilmSpot.About
 
-    // The page's column.
+    // The page's column, and the shade over its picture.
     val scroll = ScrollState(0)
+    val shade = PageShade()
 
     override fun focusOpening() {
         playButton.requestFocus()
