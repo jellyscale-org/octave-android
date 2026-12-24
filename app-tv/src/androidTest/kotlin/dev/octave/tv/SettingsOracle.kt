@@ -62,6 +62,9 @@ private val MATCHES_FRAME_RATE = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
 // A choice, 48 dp tall, its whole touch target, and a section, 46 dp, which Android reports at its 48 dp touch target.
 private const val ROW_HEIGHT = 48
 private const val SECTION_HEIGHT = 46
+
+// Account's section has a third line, the server's address.
+private const val ACCOUNT_SECTION_HEIGHT = 62
 private const val TRY_AGAIN_HEIGHT = 36
 private const val QUESTION_BUTTON_HEIGHT = 36
 
@@ -116,8 +119,7 @@ internal class SettingsOracle(profile: String) {
         SOUND -> Expected.Control("Sound, ${soundValue()}", height = SECTION_HEIGHT)
         SHARED_SCREEN -> Expected.Control("Shared screen, ${sharedScreenValue()}", height = SECTION_HEIGHT)
         SIGNED_IN_DEVICES -> Expected.Control("$SIGNED_IN_DEVICES_NAME, Couldn’t load", height = SECTION_HEIGHT)
-        // On three lines, so taller than the others, and as tall as its words.
-        ACCOUNT -> Expected.Block("Account, $ACCOUNT_NAME, ")
+        ACCOUNT -> Expected.Control("Account, $ACCOUNT_NAME, ", height = ACCOUNT_SECTION_HEIGHT, named = Naming.Start)
         else -> Expected.Control("About, Octave ", height = SECTION_HEIGHT, named = Naming.Start)
     }
 
