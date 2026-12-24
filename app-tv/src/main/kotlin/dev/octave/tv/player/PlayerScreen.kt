@@ -184,6 +184,8 @@ internal fun PlayerScreen(
                 why,
                 request,
                 onTryAgain = {
+                    // A start of its own, though no player had yet brought the film back.
+                    request.returning = false
                     opening.again()
                     controls.tryAgain()
                     feed.tryAgain()
