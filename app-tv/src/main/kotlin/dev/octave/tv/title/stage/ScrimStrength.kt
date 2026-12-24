@@ -25,7 +25,7 @@ import kotlinx.coroutines.withContext
 // are read within 2 s or the scrim stays at 94%.
 internal const val SAFE_STRENGTH = 0.94f
 private const val LEAST_STRENGTH = 0.40f
-private const val READ_LIMIT_NANOS = 2_000_000_000L
+internal const val READ_LIMIT_NANOS = 2_000_000_000L
 
 private const val HUE_BINS = 24
 
@@ -54,10 +54,19 @@ internal suspend fun strengthFor(
     tones: ToneBounds,
     fades: StageFades,
     deadline: Long,
-): Float {
+): Float = strengthsFor(source, listOf(marks), tones, fades, deadline).single()
+
+// The same for each group of marks, from one read of the picture; 94% for a group with none.
+internal suspend fun strengthsFor(
+    source: StageSource,
+    groups: List<List<Mark>>,
+    tones: ToneBounds,
+    fades: StageFades,
+    deadline: Long,
+): List<Float> {
+    val marks = groups.flatten()
     val boxes = marks.map { source.under(it.box) }
-    val bytes = source.bytes() ?: return SAFE_STRENGTH
-    val brightest = readBrightest(bytes, boxes, deadline) ?: return SAFE_STRENGTH
+    val brightest = source.bytes()?.let { readBrightest(it, boxes, deadline) } ?: return groups.map { SAFE_STRENGTH }
     val needs = marks.mapIndexed { index, mark ->
         val share = pictureShare(mark.box.top, fades.height, fades.unit, fades.fadeIn)
         // The picture fades onto the page's tone at the stage's foot; with none of it under the mark, the tone alone.
@@ -66,19 +75,21 @@ internal suspend fun strengthFor(
         val fill = mark.fill?.let { it.copy(color = brighter(it.color, tones.control)) }
         Need(under ?: tones.backdrop, mark.color, mark.ratio, fill)
     }
-    return leastStrength(needs, tones.scrim, LEAST_STRENGTH, SAFE_STRENGTH)
+    val starts = groups.runningFold(0) { start, group -> start + group.size }
+    return groups.mapIndexed { index, group ->
+        if (group.isEmpty()) return@mapIndexed SAFE_STRENGTH
+        leastStrength(needs.subList(starts[index], starts[index + 1]), tones.scrim, LEAST_STRENGTH, SAFE_STRENGTH)
+    }
 }
 
-// The scrim's strength over a wide picture: 94% until the picture is read, then eased down to what the marks need.
+// The scrim's strength over Home's wide picture: 94% until the picture is read, then eased down to what the marks need.
 // When the marks move, it rises to 94% at once and is read again once they have held still for `duration.dwell`.
-// With more contrast, and while there is nothing to read, it stays at 94%. With reduced motion it jumps. `pick` takes
-// the marks this scrim lies under, every one unless it says.
+// With more contrast, and while there is nothing to read, it stays at 94%. With reduced motion it jumps.
 @Composable
 internal fun scrimStrength(
     source: StageSource?,
     marks: StageMarks,
     fades: StageFades,
-    pick: (List<Mark>) -> List<Mark> = { it },
 ): Float {
     val strength = remember { Animatable(SAFE_STRENGTH) }
     val tokens = OctaveTokens
@@ -87,7 +98,7 @@ internal fun scrimStrength(
     LaunchedEffect(source, higherContrast, tokens, fades) {
         strength.snapTo(SAFE_STRENGTH)
         if (source == null || higherContrast) return@LaunchedEffect
-        snapshotFlow { pick(marks.onStage()) }
+        snapshotFlow { marks.onStage() }
             .distinctUntilChanged()
             .collectLatest { placed ->
                 strength.snapTo(SAFE_STRENGTH)
@@ -97,10 +108,13 @@ internal fun scrimStrength(
                 val target = withContext(Dispatchers.Default) {
                     strengthFor(source, placed, tones, fades, deadline)
                 }
-                val curve = tokens.sysMotionEasingStandard
-                val easing = CubicBezierEasing(curve[0], curve[1], curve[2], curve[3])
-                strength.animateTo(target, tween(tokens.sysMotionDurationCrossfade, easing = easing))
+                strength.animateTo(target, tween(tokens.sysMotionDurationCrossfade, easing = standardEasing(tokens)))
             }
     }
     return strength.value
+}
+
+internal fun standardEasing(tokens: TvDarkTokens): CubicBezierEasing {
+    val curve = tokens.sysMotionEasingStandard
+    return CubicBezierEasing(curve[0], curve[1], curve[2], curve[3])
 }

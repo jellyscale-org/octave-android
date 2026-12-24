@@ -2,18 +2,15 @@ package dev.octave.tv
 
 import android.content.Context
 import android.provider.Settings
-import android.view.KeyEvent
+import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
-import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import dev.octave.tv.title.stage.SAFE_STRENGTH
-import dev.octave.tv.title.stage.ScrimStrength
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -27,11 +24,17 @@ import org.robolectric.shadows.ShadowLooper
 
 private const val HIGH_TEXT_CONTRAST = "high_text_contrast_enabled"
 
-// Frames watched after a press: past `duration.dwell`, so a scrim that rose to read again would be seen at 94%.
-private const val FRAMES_WATCHED = 40
+// The most a shade changes in one frame of an ease of `duration.crossfade`: over a fifth of the way from 40% to 94%.
+private const val LARGEST_STEP = 0.12f
+
+// The press's own frame, and the next, which draws the new shade.
+private const val FRAMES_TO_JUMP = 2
+
+// No title's page is on screen.
+private val NONE = Shades(null, null)
 
 // The scrim over a film's wide picture settles at the strength the words over it need, and keeps it while focus
-// moves; it goes back to 94% when the words change or the viewer asks for more contrast.
+// moves; it eases to 94% with the description, facts and cast, and when the viewer asks for more contrast.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = TV_1080P)
@@ -47,68 +50,87 @@ class StageScrimTest {
 
     @Test
     fun movingFocusAlongTheButtonsLeavesTheScrimAsItIs() {
-        val settled = settledStrength()
+        val settled = compose.settledShades()
 
         // Onto More, where its caption shows, and back to Play, twice.
         listOf(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_LEFT).forEach { key ->
-            assertEquals("after key $key", List(FRAMES_WATCHED) { settled }, strengthsAfter(key))
+            assertEquals("after key $key", List(SHADE_FRAMES) { settled }, compose.shadesAfter(key))
         }
     }
 
-    // Down to the description moves the words: the scrim rises to 94% at once, then the picture is read again and it
-    // eases back down.
+    // Down to the description, facts and cast eases the shade once to its strongest, where it stays; Up eases it once
+    // back to exactly what it was. No frame jumps, and nothing is read again.
     @Test
-    fun wordsThatMoveRaiseTheScrimThenItIsReadAgain() {
-        settledStrength()
+    fun downEasesTheScrimOnceToItsStrongestAndUpOnceBack() {
+        val settled = compose.settledShades()
 
-        val strengths = strengthsAfter(KEYCODE_DPAD_DOWN)
+        val down = compose.shadesAfter(KEYCODE_DPAD_DOWN)
+        val up = compose.shadesAfter(KEYCODE_DPAD_UP)
 
-        assertTrue("the scrim did not rise: $strengths", SAFE_STRENGTH in strengths)
-        assertTrue(settledStrength() < SAFE_STRENGTH)
+        assertEasesOnce("Down", settled, down, STRONGEST)
+        assertEasesOnce("Up", STRONGEST, up, settled)
+    }
+
+    // Up while Down's ease is under way goes back from the shade as it is drawn.
+    @Test
+    fun turningBackPartwayCarriesOnFromTheScrimDrawn() {
+        val settled = compose.settledShades()
+        val partway = compose.shadesAfter(KEYCODE_DPAD_DOWN, frames = 8).last()
+        assertTrue("the ease was over: $partway", partway.words!! > settled.words!! && partway.words < SAFE_STRENGTH)
+
+        val up = compose.shadesAfter(KEYCODE_DPAD_UP)
+
+        assertEasesOnce("Up", partway, up, settled)
+    }
+
+    // The page's reading outlives the player: the page comes back under the shade it had, from its first frame.
+    @Test
+    fun theScrimIsAsItWasFromTheFirstFrameAfterThePlayer() {
+        val settled = compose.settledShades()
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { compose.shades() == NONE }
+
+        val back = compose.shadesAfter(KEYCODE_BACK).toMutableList()
+        // The first Back hides the player's band where it shows.
+        if (compose.shades() == NONE) back += compose.shadesAfter(KEYCODE_BACK)
+
+        assertEquals(listOf(settled), back.filter { it != NONE }.distinct())
+    }
+
+    @Test
+    fun withReducedMotionTheScrimReachesTheSameEndsAtOnce() {
+        val settled = compose.settledShades()
+        compose.runOnUiThread {
+            Settings.Global.putFloat(compose.activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        }
+        compose.waitForIdle()
+
+        assertEquals(listOf(STRONGEST), compose.shadesAfter(KEYCODE_DPAD_DOWN).drop(FRAMES_TO_JUMP).distinct())
+        assertEquals(listOf(settled), compose.shadesAfter(KEYCODE_DPAD_UP).drop(FRAMES_TO_JUMP).distinct())
     }
 
     @Test
     fun withMoreContrastTheScrimStaysAtItsStrongest() {
-        assertTrue(settledStrength() < SAFE_STRENGTH)
+        assertTrue(checkNotNull(compose.settledShades().words) < SAFE_STRENGTH)
 
         setHighTextContrast(true)
         compose.mainClock.advanceTimeBy(2_000)
         compose.waitForIdle()
 
-        assertEquals(SAFE_STRENGTH, strength())
+        assertEquals(STRONGEST, compose.shades())
     }
 
-    private fun strength(): Float? = compose
-        .onNode(SemanticsMatcher.keyIsDefined(ScrimStrength), useUnmergedTree = true)
-        .fetchSemanticsNode()
-        .config
-        .getOrNull(ScrimStrength)
-
-    // Waits for the picture to be read and the scrim to ease to its strength.
-    private fun settledStrength(): Float {
-        compose.waitUntil(timeoutMillis = 10_000) {
-            compose.mainClock.advanceTimeBy(100)
-            (strength() ?: SAFE_STRENGTH) < SAFE_STRENGTH
+    // From the shade before the press, never turning back and never far in one frame, to `end`, where it stays.
+    private fun assertEasesOnce(press: String, start: Shades, frames: List<Shades>, end: Shades) {
+        val shown = listOf(start) + frames
+        listOf(Shades::title, Shades::words).forEach { part ->
+            val strengths = shown.map { checkNotNull(part(it)) }
+            val rising = part(end)!! > part(start)!!
+            val steps = strengths.zipWithNext { before, after -> if (rising) after - before else before - after }
+            assertTrue("after $press the shade turned back: $strengths", steps.all { it >= -ROUNDING })
+            assertTrue("after $press the shade jumped: $strengths", steps.all { it <= LARGEST_STEP })
         }
-        compose.mainClock.advanceTimeBy(1_000)
-        compose.waitForIdle()
-        return checkNotNull(strength())
-    }
-
-    // The strength in each frame after a press, with the clock stopped.
-    private fun strengthsAfter(key: Int): List<Float?> {
-        compose.waitForIdle()
-        compose.mainClock.autoAdvance = false
-        compose.runOnUiThread {
-            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key))
-            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key))
-        }
-        val strengths = List(FRAMES_WATCHED) {
-            compose.mainClock.advanceTimeByFrame()
-            strength()
-        }
-        compose.mainClock.autoAdvance = true
-        return strengths
+        assertEquals("after $press", end, frames.last())
     }
 
     private fun setHighTextContrast(enabled: Boolean) {

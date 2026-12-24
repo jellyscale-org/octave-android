@@ -52,6 +52,8 @@ internal fun ShowPage(state: ShowPageState, rail: @Composable () -> Unit) {
         page.art,
         state.scroll,
         about,
+        state.shade,
+        toTop = state.returningToPlay,
         // With no seasons the words end where a film's do.
         footAt = if (state.noEpisodes) REST_FOOT else SHOW_FOOT,
         belowAt = SEASONS_AT,

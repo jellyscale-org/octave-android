@@ -48,7 +48,9 @@ import dev.octave.tv.pictures.rememberPictureState
 import dev.octave.tv.sample.EpisodeAt
 import dev.octave.tv.sample.SampleEpisodeFacts
 import dev.octave.tv.sharedWords
+import dev.octave.tv.title.stage.EDGE_RATIO
 import dev.octave.tv.title.stage.OnFill
+import dev.octave.tv.title.stage.stageMark
 import dev.octave.tv.ui.theme.BUTTON_LIFT
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
@@ -89,7 +91,7 @@ private const val FALLBACK_PADDING = 24
 internal fun EpisodeTiles(state: ShowPageState, modifier: Modifier) {
     val season = state.season
     val episodes = state.page.seasons[season].episodes
-    val stills = episodes.any { !it.still.isNullOrBlank() }
+    val stills = state.page.seasons[season].hasStills
     // The safe area's side, and the lift past an episode's edge; the ring's own reach is the spec's.
     val reach = if (stills) liftedRingReach(STILL_WIDTH, PICTURE_LIFT) else liftedRingReach(TILE_WIDTH, BUTTON_LIFT)
     val room = (Tokens.sysSpaceInsetX + reach).tvDp
@@ -99,6 +101,8 @@ internal fun EpisodeTiles(state: ShowPageState, modifier: Modifier) {
             Row(
                 modifier
                     .fillMaxWidth()
+                    // A still card's ring lands anywhere along the row, in any season, so the shade is held to all of it.
+                    .then(if (state.hasStills) Modifier.stageMark(OctaveColors.focusRing, EDGE_RATIO) else Modifier)
                     .horizontalScroll(state.row(season))
                     // The first episode stands as far in as its lifted ring needs to stay inside the safe area, and
                     // the last scrolls in as far as the first stands.

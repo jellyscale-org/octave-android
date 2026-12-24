@@ -1,0 +1,211 @@
+package dev.octave.tv
+
+import android.app.Application
+import android.content.res.AssetManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.provider.Settings
+import android.view.KeyEvent.KEYCODE_DPAD_DOWN
+import android.view.KeyEvent.KEYCODE_DPAD_LEFT
+import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+import android.view.KeyEvent.KEYCODE_DPAD_UP
+import androidx.compose.ui.test.junit4.AndroidComposeTestRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import dev.octave.tv.library.Library
+import dev.octave.tv.library.SampleLibrary
+import dev.octave.tv.pictures.AssetPictures
+import dev.octave.tv.pictures.Fetched
+import dev.octave.tv.pictures.PictureSource
+import dev.octave.tv.title.stage.SAFE_STRENGTH
+import java.io.ByteArrayOutputStream
+import kotlinx.coroutines.CompletableDeferred
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+// The sample, every wide picture black but for a white band above the words as the page opens: words lie on it only
+// once a season's still cards scroll the page. The wide pictures wait on `gate`.
+internal class BrightAboveTheWordsApp : Application(), LibraryOwner {
+    var gate = CompletableDeferred(Unit)
+
+    override val library: Library = object : Library by SampleLibrary {
+        override fun pictures(assets: AssetManager): PictureSource = object : PictureSource {
+            private val art = AssetPictures(assets)
+
+            override val server = "bright-above-the-words"
+
+            override suspend fun fetch(name: String): Fetched {
+                if (!name.startsWith("b-")) return art.fetch(name)
+                gate.await()
+                return Fetched.Bytes(brightAboveTheWords)
+            }
+        }
+    }
+}
+
+private val brightAboveTheWords: ByteArray by lazy {
+    val bitmap = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLACK) }
+    Canvas(bitmap).drawRect(0f, 60f, 1920f, 200f, Paint().apply { color = Color.WHITE })
+    ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+}
+
+// The shade over a show's picture is worked out once, for every place its words come to rest, so moving focus through
+// its buttons, seasons and episodes never changes it.
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = TV_1080P, application = BrightAboveTheWordsApp::class)
+class ShowScrimTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<MainActivity>()
+
+    private val app get() = compose.activity.application as BrightAboveTheWordsApp
+
+    @Before
+    fun open() = compose.openWithRemote(compose.activityRule.scenario)
+
+    // Play, More, the tabs, a season of text tiles, a season of still cards, which scrolls the page, and back up.
+    @Test
+    fun focusThroughTheButtonsSeasonsAndEpisodesNeverChangesTheScrim() {
+        compose.openSaltmarshRadio()
+        val settled = compose.settledShades()
+
+        val keys = listOf(
+            KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_UP,
+            KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_UP,
+            KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_UP,
+        )
+        val stops = keys.map { key ->
+            val shades = compose.shadesAfter(key)
+            compose.focusedName() to shades.distinct()
+        }
+
+        assertEquals("Episode 1: Back on Air, 51 min", stops[6].first)
+        assertEquals("Season 3", stops[10].first)
+        assertTrue(stops.last().first, stops.last().first.startsWith("Play episode 1"))
+        assertEquals(stops.map { (stop, _) -> stop to listOf(settled) }, stops)
+    }
+
+    // Up from the tabs of a scrolled page goes straight back to its top, and the words with it. The shade shaped to them
+    // follows in one ease: the picture beside the words, where no word lies, brightens a little each frame.
+    @Test
+    fun goingStraightBackToPlayEasesTheScrimWithTheWords() {
+        compose.openSaltmarshRadio()
+        compose.settledShades()
+        listOf(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_UP).forEach(compose::press)
+        val scrolled = besideTheWords()
+
+        val frames = compose.lightAfter(KEYCODE_DPAD_UP)
+
+        assertTrue(compose.focusedName(), compose.focusedName().startsWith("Play episode 1"))
+        val steps = (listOf(scrolled) + frames).zipWithNext { before, after -> after - before }
+        assertTrue("the picture brightened from $scrolled: $frames", frames.last() > scrolled + BRIGHTER)
+        assertTrue("it jumped: $frames", steps.all { it in -1..(frames.last() - scrolled) / 3 })
+    }
+
+    // Up from the description goes straight back to the episode it was opened from, never by way of the page's top: the
+    // picture beside the words brightens to where it settles, and never past it. With reduced motion the shade keeps up
+    // with the page at once, so it would show any place the page passed through.
+    @Test
+    fun closingTheDescriptionBringsTheScrimStraightBackToTheEpisode() {
+        compose.openSaltmarshRadio()
+        compose.runOnUiThread {
+            Settings.Global.putFloat(compose.activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        }
+        compose.settledShades()
+        listOf(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_DOWN).forEach(compose::press)
+        val atTheEpisode = besideTheWords()
+        compose.press(KEYCODE_DPAD_DOWN)
+        val open = besideTheWords()
+
+        val frames = compose.lightAfter(KEYCODE_DPAD_UP)
+
+        assertEquals("Episode 1: Back on Air, 51 min", compose.focusedName())
+        assertTrue("$open with the description open, $atTheEpisode without", atTheEpisode > open + BRIGHTER)
+        assertEquals("$frames", atTheEpisode, frames.last())
+        val steps = (listOf(open) + frames).zipWithNext { before, after -> after - before }
+        assertTrue("it went past and back: $frames", steps.all { it >= -1 })
+    }
+
+    private fun AndroidComposeTestRule<*, MainActivity>.lightAfter(key: Int): List<Int> {
+        waitForIdle()
+        mainClock.autoAdvance = false
+        pressTogether(key)
+        return List(SHADE_FRAMES) {
+            mainClock.advanceTimeByFrame()
+            besideTheWords()
+        }
+    }
+
+    // How light, of 255, the white band is right of the words, where their scrim thins out.
+    private fun besideTheWords(): Int = Color.red(compose.screen().getPixel(1200, 130))
+
+    // With the description open the still cards stay above it, each with its own words, all along the picture: the shade
+    // is as strong behind the last card in view as behind the first.
+    @Test
+    fun theOpenDescriptionKeepsThePictureShadedBehindEveryEpisode() {
+        compose.openSaltmarshRadio()
+        compose.settledShades()
+        listOf(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_DOWN).forEach(compose::press)
+
+        val shades = compose.shadesAfter(KEYCODE_DPAD_DOWN)
+
+        assertEquals(SAFE_STRENGTH, shades.last().words!!, ROUNDING)
+        val picture = compose.screen()
+        val (first, last) = listOf(900, 1800).map { Color.red(picture.getPixel(it, 130)) }
+        assertEquals("$first behind the first cards, $last behind the last", first, last)
+    }
+
+    // Saltmarsh Radio's second season has stills, which lift the words onto the bright band: the page opens under the
+    // shade they need there. The title, off the page by then, keeps the lightest.
+    @Test
+    fun aShowWithStillsOpensUnderTheScrimItsWordsNeedOnceTheyRise() {
+        compose.openSaltmarshRadio()
+
+        val shades = compose.settledShades()
+
+        assertTrue("$shades", shades.words!! > OVER_WHITE)
+    }
+
+    // Harbour Lights has no stills: its words never reach the band, and the picture keeps the lightest shade.
+    @Test
+    fun aShowWithoutStillsOpensUnderTheScrimItsWordsNeedWhereTheyAre() {
+        compose.openShowCalled("Harbour Lights")
+
+        assertEquals(LIGHTEST, compose.settledShades().words)
+    }
+
+    // Down to an episode and on to the description before the picture has come: the shade stays at its strongest, and
+    // once the page is back at rest eases to what the page needs.
+    @Test
+    fun pressesBeforeThePictureComesKeepTheScrimAtItsStrongest() {
+        app.gate = CompletableDeferred()
+        compose.openSaltmarshRadio()
+        listOf(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN).forEach { key ->
+            val shades = compose.shadesAfter(key)
+            assertTrue("after key $key: $shades", shades.all { minOf(it.title!!, it.words!!) > SAFE_STRENGTH - ROUNDING })
+        }
+        app.gate.complete(Unit)
+        compose.waitForIdle()
+        val up = compose.shadesAfter(KEYCODE_DPAD_UP)
+        assertEquals(SAFE_STRENGTH, up.first().words!!, ROUNDING)
+
+        compose.mainClock.autoAdvance = true
+        assertTrue(compose.settledShades().words!! < SAFE_STRENGTH)
+    }
+
+    private companion object {
+        const val LIGHTEST = 0.4f
+        const val BRIGHTER = 30
+
+        // Any words that need 4.5:1 over white need at least this much shade.
+        const val OVER_WHITE = 0.6f
+    }
+}
