@@ -153,7 +153,14 @@ internal class PlayerControls(
 
     // The server's subtitle tracks for the Subtitles column, where its Play takes a pick; none for the test film, or a
     // server that takes none, whose column lists the player's own tracks.
-    var serverSubtitles by mutableStateOf<ServerSubtitles?>(null)
+    var serverSubtitles: ServerSubtitles?
+        get() = shownSubtitles
+        set(value) {
+            shownSubtitles = value
+            // As for sound: tracks that come after the player opened switch it to the ones waiting for them.
+            selectWantedSubtitles(heard)
+        }
+    private var shownSubtitles by mutableStateOf<ServerSubtitles?>(null)
 
     // The profile's languages the film playing has nothing in, each said under its column's heading.
     var unmetLanguages by mutableStateOf(UnmetLanguages())
