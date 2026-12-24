@@ -349,6 +349,8 @@ internal class TvProfiles(private val signIns: SignIns, private val calls: Profi
         }
         val another = !now.current && profiles.any { it.current }
         inUse = if (another) null else shown.copy(profile = now)
+        // It says who is still watching, which is true no more.
+        if (another && problem is OpenProblem.Couldnt) problem = null
     }
 
     // The server refuses this sign-in: it is given up here at once, and the server is told without waiting for it.
