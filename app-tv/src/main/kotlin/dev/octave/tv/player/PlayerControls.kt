@@ -251,9 +251,15 @@ internal class PlayerControls(
     var pausedStart = false
         private set
 
-    // The film waits paused on its first frame until it opens through the O, and plays then, unless the viewer has
-    // played or paused it meanwhile. Until then it is paused, and says so.
-    private var holding = false
+    // The film is still opening through the O, which covers it: it stays paused on its first frame until `filmOpened`,
+    // whatever is pressed, and says so.
+    private var covered = false
+
+    // It plays once it has opened, unless the viewer has paused it meanwhile.
+    private var holding by mutableStateOf(false)
+
+    // Paused until the viewer plays it, as a film that plays by itself once it has opened is not.
+    val waitsOnViewer: Boolean get() = paused && !holding
 
     // Why the film can't play, set by where it comes from: the test film couldn't be read out of the app, or the
     // server refused or said the player can't go on.
@@ -423,13 +429,13 @@ internal class PlayerControls(
 
     // Five seconds without a press: the band hides, never while paused or while a panel is open.
     fun quiet() {
-        if (paused || shown == Shown.Tracks || shown == Shown.Info || shown == Shown.Nothing) return
+        if (waitsOnViewer || shown == Shown.Tracks || shown == Shown.Info || shown == Shown.Nothing) return
         hide()
     }
 
     // A new player has opened. Back from being put away, it waits paused on the band;
     // otherwise focus goes where what shows says, as the message it replaces held it.
-    // `holds`: the film waits on its first frame until `endHold`. `putAway`: it comes back from Octave being put away,
+    // `holds`: the film waits on its first frame until `filmOpened`. `putAway`: it comes back from Octave being put away,
     // rather than in a new playback that starts paused.
     fun opened(opened: VideoPlayer, link: String, returning: Boolean, holds: Boolean = false, putAway: Boolean = returning) {
         player = opened
@@ -443,8 +449,9 @@ internal class PlayerControls(
         wantedSubtitles = pickedSubtitles
         state = opened.state
         pausedStart = returning
-        holding = holds && !returning
-        if (holding) ask(play = false)
+        covered = holds && !returning
+        holding = covered
+        if (covered) ask(play = false)
         // A pick that plays in a new playback keeps the panel open on its row, whose track stays listed.
         val serverColumn = if (column == TrackColumn.Audio) serverAudio else serverSubtitles
         val keepsTracks = !putAway && shown == Shown.Tracks && (serverColumn != null || unloaded(column))
@@ -461,16 +468,27 @@ internal class PlayerControls(
         }
     }
 
-    // The film has opened: it plays from its first frame. The next report says so, at the usual cadence.
-    fun endHold() {
+    // The film has opened: held, it plays from its first frame, or once a key held on the timeline is let go. The next
+    // report says so, at the usual cadence. Resumed at a place, the bar shows where, as after a skip, and hides by itself.
+    fun filmOpened() {
+        covered = false
+        if (resumedAt != null && shown == Shown.Nothing) shown = Shown.Timeline
         if (!holding) return
         holding = false
+        if (hold.repeating) {
+            frameHeld = true
+            return
+        }
         ask(play = true)
     }
 
-    // The film has opened through the O. Resumed at a place, the bar shows where, as after a skip, and hides by itself.
-    fun filmOpened() {
-        if (resumedAt != null && shown == Shown.Nothing) shown = Shown.Timeline
+    // Plays at once, or, with the O still over the film, once it has opened.
+    private fun askToPlay() {
+        if (covered) {
+            holding = true
+            return
+        }
+        ask(play = true)
     }
 
     // Asked first, so that a player that says so at once is heard as agreeing.
@@ -506,10 +524,9 @@ internal class PlayerControls(
     }
 
     private fun play() {
-        holding = false
         if (player == null) return
-        ask(play = true)
-        onMoved(false)
+        askToPlay()
+        onMoved(paused)
     }
 
     // Playing or paused, the state is kept.
@@ -768,9 +785,9 @@ internal class PlayerControls(
         showBand(BandControl.Tracks)
     }
 
-    // A film held on its first frame is meant to play: Select pauses it.
+    // A film still opening is meant to play: Select pauses it.
     private fun togglePlay() {
-        if (paused && !holding) {
+        if (waitsOnViewer) {
             play()
             return
         }
@@ -842,7 +859,7 @@ internal class PlayerControls(
     }
 
     private fun selectOnTimeline() {
-        if (seekingTo == null && !paused) return pause()
+        if (seekingTo == null && !waitsOnViewer) return pause()
         playFromTimeline()
     }
 
@@ -856,8 +873,8 @@ internal class PlayerControls(
         seekingTo = null
         hold.end()
         frameHeld = false
-        ask(play = true)
-        onMoved(false)
+        askToPlay()
+        onMoved(paused)
     }
 
     fun showBand(control: BandControl) {

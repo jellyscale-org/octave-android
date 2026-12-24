@@ -6,8 +6,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -53,7 +55,7 @@ internal class Opening {
     fun playerOpened(returning: Boolean, start: FilmStart): Boolean {
         opensFilm = !anyOpened && !returning
         anyOpened = true
-        return opensFilm && start.holdsMs > 0
+        return opensFilm && start.holds
     }
 }
 
@@ -62,19 +64,20 @@ internal class Opening {
 @Composable
 internal fun BoxScope.Loader(controls: PlayerControls, opening: Opening, start: FilmStart, waiting: Boolean) {
     if (controls.failed) return
+    val lights = remember { Lights() }
     if (!opening.done) {
         if (!readyToOpen(controls.state)) {
             // The picture stays hidden until the film opens, though the player may show it a moment before it says so.
             Spacer(Modifier.matchParentSize().background(Color.Black))
-            return WaitingO(Behind.Glow)
+            return WaitingO(Behind.Glow, lights)
         }
         val opensWith = if (opening.opensFilm) start else FilmStart.LightsOut
-        return Opens(opensWith, onHoldEnds = controls::endHold) {
+        return Opens(opensWith, lights) {
             opening.done = true
             controls.filmOpened()
         }
     }
-    MidFilm(waiting)
+    MidFilm(waiting, lights)
 }
 
 // Whether the film can open: its first frame has shown, or it has been ready a while without one, as a film with no
@@ -93,22 +96,27 @@ private fun readyToOpen(state: PlayerState): Boolean {
 
 // The O over the picture while the film waits for more; its lights fade out when it no longer does.
 @Composable
-private fun BoxScope.MidFilm(waiting: Boolean) {
+private fun BoxScope.MidFilm(waiting: Boolean, lights: Lights) {
     var shown by remember { mutableStateOf(false) }
     if (waiting) {
         SideEffect { shown = true }
-        return WaitingO(Behind.Hairline)
+        return WaitingO(Behind.Hairline, lights)
     }
-    if (shown) Opens(FilmStart.LightsOut, onHoldEnds = {}, onDone = { shown = false })
+    if (shown) Opens(FilmStart.LightsOut, lights) { shown = false }
+}
+
+// The frame the lights were last drawn at, kept as one O gives way to the next, so that they never jump.
+internal class Lights {
+    var frameMs by mutableLongStateOf(0L)
 }
 
 // The O, its lights turning, at the screen's center. Screen readers hear "Loading" as it appears. The lab shows it on
 // demand, to check it over a picture that never waits.
 @Composable
-internal fun BoxScope.WaitingO(behind: Behind) {
+internal fun BoxScope.WaitingO(behind: Behind, lights: Lights = remember { Lights() }) {
     // The frame clock, not an animation: with reduced motion animations end at once, and the lights still turn.
-    val frameMs by produceState(0L) {
-        while (true) value = withInfiniteAnimationFrameMillis { it }
+    LaunchedEffect(lights) {
+        while (true) lights.frameMs = withInfiniteAnimationFrameMillis { it }
     }
     val loading = sharedWords(SharedR.string.state_loading)
     val o = rememberTheO()
@@ -121,37 +129,44 @@ internal fun BoxScope.WaitingO(behind: Behind) {
                 liveRegion = LiveRegionMode.Polite
             },
     ) {
-        with(o) { drawTheO(turnAt(frameMs), lights = 1f, solid = 0f, behind) }
+        with(o) { drawTheO(turnAt(lights.frameMs), solid = 0f, behind) }
     }
 }
 
-// `start` over the whole screen, from the first frame to its end. The film's held first frame plays from
-// `start.holdsMs`.
+// A frame that comes later than this, as while the film's player starts, moves the opening on by this much only, so
+// that no part of it is skipped. A TV at 24 frames a second draws one every 42 ms.
+private const val LONGEST_FRAME_MS = 50L
+
+// How far an opening has come, counted from the first frame it draws.
+internal class OpeningClock {
+    var sinceMs by mutableLongStateOf(0L)
+        private set
+    private var lastFrameMs: Long? = null
+
+    fun frame(atMs: Long) {
+        sinceMs += (atMs - (lastFrameMs ?: atMs)).coerceAtMost(LONGEST_FRAME_MS)
+        lastFrameMs = atMs
+    }
+}
+
+// `start` over the whole screen, from the first frame to its end.
 @Composable
-private fun BoxScope.Opens(start: FilmStart, onHoldEnds: () -> Unit, onDone: () -> Unit) {
-    val holdEnds by rememberUpdatedState(onHoldEnds)
+private fun BoxScope.Opens(start: FilmStart, lights: Lights, onDone: () -> Unit) {
     val done by rememberUpdatedState(onDone)
-    val clock by produceState(OpeningClock(0L, 0L), start) {
-        val began = withFrameMillis { it }
-        var held = false
-        while (true) {
-            val now = withFrameMillis { it }
-            value = OpeningClock(now, now - began)
-            if (!held && now - began >= start.holdsMs) {
-                held = true
-                holdEnds()
-            }
-            if (now - began >= start.lastsMs) break
+    val clock = remember(start) { OpeningClock() }
+    LaunchedEffect(clock) {
+        while (clock.sinceMs < start.lastsMs) {
+            val frameMs = withFrameMillis { it }
+            clock.frame(frameMs)
+            lights.frameMs = frameMs
         }
         done()
     }
     val o = rememberTheO()
     Canvas(Modifier.matchParentSize().semantics { filmOpens = start }) {
-        drawFilmStart(o, start, clock.sinceMs.toFloat(), turnAt(clock.frameMs))
+        drawFilmStart(o, start, clock.sinceMs.toFloat(), turnAt(lights.frameMs))
     }
 }
-
-private class OpeningClock(val frameMs: Long, val sinceMs: Long)
 
 // Where the lights are at a frame: one steady clockwise turn every 1.6 s.
 private fun turnAt(frameMs: Long): Float = (frameMs % TURN_MS) / TURN_MS.toFloat()
