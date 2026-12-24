@@ -233,6 +233,7 @@ private fun HomeList(
                 Box(size.then(apart)) {
                     HomeRow(
                         state = rowState,
+                        above = home.rows.getOrNull(rowIndex - 1),
                         large = large,
                         captioned = captioned,
                         listHeight = listHeight,
