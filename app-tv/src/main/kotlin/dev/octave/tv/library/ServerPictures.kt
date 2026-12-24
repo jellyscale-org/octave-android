@@ -62,8 +62,9 @@ internal class ServerPictures(private val signIns: SignIns) : PictureSource {
         return true
     }
 
-    // One client per sign-in, so its connections are kept between pictures. Once the TV is signed out, or signed in
-    // anew, the former client's pictures stop, its connections close and the pictures drawn from it are forgotten.
+    // One client per sign-in, so its connections are kept between pictures. The first picture asked for once
+    // another sign-in, or none, has taken its place stops the former client's pictures, closes its connections and
+    // forgets the pictures drawn from it. Until then a picture drawn already can still show: posters need no sign-in.
     // Called only under the lock.
     private fun clientFor(signedIn: SignedInServer?): HeldClient? {
         held?.takeIf { it.signedIn === signedIn }?.let { return it }
