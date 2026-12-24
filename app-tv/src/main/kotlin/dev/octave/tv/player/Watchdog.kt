@@ -17,7 +17,8 @@ internal const val FETCHING_BOUND_MS = 60_000L
 internal const val WATCH_EVERY_MS = 1_000L
 
 // What the watchdog sees at a look. `player` is the one open, none while a playback is being asked for.
-// `pausedStart` is a start that waits paused, as one brought back after Octave was put away.
+// `paused` waits on the viewer, as a film held for its opening does not; `pausedStart` is a start that waits paused, as
+// one brought back after Octave was put away.
 internal class Sight(
     val player: PlayerState?,
     val positionMs: Long?,

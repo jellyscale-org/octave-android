@@ -167,7 +167,7 @@ internal fun PlayerScreen(
                     .semantics { pageColor = screen.shown },
             ) {
                 Picture(request.title, controls, surface, subtitles)
-                Loader(controls, opening, start, waiting = waiting(link, controls))
+                Loader(controls, opening, waiting = waiting(link, controls))
                 Band(request.title, controls)
                 TracksOverlay(controls)
                 HowItPlaysOverlay(controls)
@@ -180,6 +180,7 @@ internal fun PlayerScreen(
                 why,
                 request,
                 onTryAgain = {
+                    opening.again()
                     controls.tryAgain()
                     feed.tryAgain()
                 },
@@ -257,6 +258,9 @@ private fun PlayerLifecycle(
         if (link == null) return@LifecycleStartEffect onStopOrDispose {}
         val first = opened.link !== link
         opened.link = link
+        // The server was told that a film still opening is paused, so the playback replacing it starts paused too, though
+        // nothing waits on the viewer. Read before the new player says how it stands.
+        val returning = request.returning || (first && link.startPaused && controls.waitsOnViewer)
         val player = Players.make(surface.context, link.client)
         player.setListener { controls.state = it }
         player.show(surface)
@@ -273,7 +277,6 @@ private fun PlayerLifecycle(
             onlyReported = controls.soundChosen(),
         )
         player.load(media)
-        val returning = request.returning || (first && link.startPaused)
         controls.opened(player, link.url, returning, holds(returning), putAway = request.returning)
         onStopOrDispose {
             request.positionMs = player.positionMs()
@@ -333,7 +336,7 @@ private fun Watch(controls: PlayerControls, feed: FilmFeed) {
                     continue
                 }
                 val open = controls.player
-                val sight = Sight(controls.state.takeIf { open != null }, open?.positionMs(), controls.paused, controls.pausedStart)
+                val sight = Sight(controls.state.takeIf { open != null }, open?.positionMs(), controls.waitsOnViewer, controls.pausedStart)
                 val gaveUp = watchdog.look(sight) ?: continue
                 // Said before the film stops: stopping lets the player go, and what it saw with it.
                 controls.unplayable = stoppedBy(gaveUp, feed.address)
