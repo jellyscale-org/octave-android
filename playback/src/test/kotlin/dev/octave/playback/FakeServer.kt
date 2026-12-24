@@ -57,6 +57,8 @@ class FakeServer(private val clock: FakeClock) : PlaybackCalls {
     var startAnswer: (count: Int, request: JsonObject) -> ServerAnswer = { count, request -> started(count, request) }
     var reportAnswer: (count: Int) -> ServerAnswer = { ServerAnswer.Answer(204, "") }
     var duringStart: () -> Unit = {}
+    var playabilityAnswer: () -> ServerAnswer = { ServerAnswer.Answer(200, """{"versions":[]}""") }
+    var identityAnswer: () -> ServerAnswer = { ServerAnswer.NoAnswer }
     var deleteAnswer: () -> ServerAnswer = { ServerAnswer.Answer(204, "") }
     private var starts = 0
     private var reports = 0
@@ -68,9 +70,15 @@ class FakeServer(private val clock: FakeClock) : PlaybackCalls {
 
     override fun post(path: String, body: String): ServerAnswer {
         calls.add(Call("POST", path, body, clock.now))
+        if (path.endsWith("/playability")) return playabilityAnswer()
         if (path != startPath) return reportAnswer(reports++)
         duringStart()
         return startAnswer(starts++, Json.parseToJsonElement(body).jsonObject)
+    }
+
+    override fun get(path: String): ServerAnswer {
+        calls.add(Call("GET", path, null, clock.now))
+        return identityAnswer()
     }
 
     // The limit each report was given, in order.

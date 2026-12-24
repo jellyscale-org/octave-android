@@ -15,7 +15,8 @@ internal data class TestFilm(val asset: String, val lengthMs: Long)
 // What a title's page asks to play. `place` is the sample's share of the title watched, for Resume; `fromStart` is
 // Start over. `kind` is film or episode, for the words when it can't play. `art` is the page's art, whose poster or
 // wide picture gives the player the title's color, and `showName` the show an episode belongs to, whose picture and
-// name give it too. `versionId` is the version the viewer chose in More; none lets the server choose. `seasonNumber`
+// name give it too. `versionId` is the version Play asks for; none lets the server choose, and `versionPicked` says the
+// viewer chose it in More. `seasonNumber`
 // and `episodeNumber` say where an episode sits in its show, where known. `triedVersionIds` are the versions this
 // play has already tried, carried from Choose another version; `readyVersionIds` are those its title's page offers
 // for Version, where known; `versionChoiceOffered` says the title's page offers a version choice for this title;
@@ -29,6 +30,7 @@ internal data class PlayAsk(
     val art: SampleArt = SampleArt(),
     val showName: String? = null,
     val versionId: String? = null,
+    val versionPicked: Boolean = false,
     val seasonNumber: Int? = null,
     val episodeNumber: Int? = null,
     val showId: String? = null,
@@ -45,7 +47,12 @@ internal const val KIND_EPISODE = "episode"
 internal sealed interface PlaySource {
     data class Bundled(val film: TestFilm) : PlaySource
 
-    data class Server(val titleId: String, val signIns: SignIns, val versionId: String? = null) : PlaySource
+    data class Server(
+        val titleId: String,
+        val signIns: SignIns,
+        val versionId: String? = null,
+        val versionPicked: Boolean = false,
+    ) : PlaySource
 }
 
 // A film being played: its title, where it comes from, the art and name its color comes from, and the place the
@@ -69,7 +76,11 @@ internal class PlayRequest(
     val triedVersionIds: List<String> = emptyList(),
     val readyVersionIds: List<String>? = null,
     val versionChoiceOffered: Boolean = true,
+    limitOff: Boolean = false,
 ) {
+    // The viewer asked to play without the picture limit, which lasts as long as this request.
+    var limitOff: Boolean = limitOff
+
     // The version this play asked for, where the viewer chose one.
     val askedVersionId: String? get() = (source as? PlaySource.Server)?.versionId
 
@@ -107,7 +118,7 @@ internal fun PlayAsk.request(plays: Plays): PlayRequest? = when (plays) {
     // The server keeps the viewer's place, which the page doesn't know: only Start over says where.
     is Plays.FromServer -> {
         val startMs = if (fromStart) 0L else null
-        val server = PlaySource.Server(titleId, plays.signIns, versionId)
+        val server = PlaySource.Server(titleId, plays.signIns, versionId, versionPicked)
         PlayRequest(
             title,
             kind,
@@ -146,6 +157,8 @@ internal fun playRequestSaver(plays: Plays): Saver<PlayRequest?, Any> = Saver(
                 it.showId.orEmpty(),
                 ArrayList(it.triedVersionIds),
                 it.versionChoiceOffered,
+                (it.source as? PlaySource.Server)?.versionPicked == true,
+                it.limitOff,
             )
         }
     },
@@ -170,6 +183,8 @@ internal fun playRequestSaver(plays: Plays): Saver<PlayRequest?, Any> = Saver(
             showId = field(12).ifEmpty { null },
             triedVersionIds = (fields.getOrNull(13) as? List<*>)?.filterIsInstance<String>().orEmpty(),
             versionChoiceOffered = fields.getOrNull(14) as? Boolean ?: true,
+            versionPicked = fields.getOrNull(15) as? Boolean ?: false,
+            limitOff = fields.getOrNull(16) as? Boolean ?: false,
         )
     },
 )
@@ -198,6 +213,8 @@ private fun restored(
     showId: String?,
     triedVersionIds: List<String>,
     versionChoiceOffered: Boolean,
+    versionPicked: Boolean,
+    limitOff: Boolean,
 ): PlayRequest? =
     when (plays) {
         Plays.Nothing -> null
@@ -217,7 +234,7 @@ private fun restored(
         is Plays.FromServer -> PlayRequest(
             title,
             kind,
-            PlaySource.Server(titleId, plays.signIns, versionId),
+            PlaySource.Server(titleId, plays.signIns, versionId, versionPicked),
             startMs = null,
             returning = true,
             art = art,
@@ -230,6 +247,7 @@ private fun restored(
             triedVersionIds = triedVersionIds,
             readyVersionIds = null,
             versionChoiceOffered = versionChoiceOffered,
+            limitOff = limitOff,
         )
     }
 

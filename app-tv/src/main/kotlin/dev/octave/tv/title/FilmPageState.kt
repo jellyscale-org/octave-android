@@ -144,6 +144,7 @@ internal class FilmPageState(
             fromStart = false,
             art = page.art,
             versionId = taken?.id,
+            versionPicked = more.picked != null,
             triedVersionIds = tried,
             readyVersionIds = page.versions.mapNotNull { it.id },
             versionChoiceOffered = true,

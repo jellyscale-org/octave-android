@@ -3,8 +3,10 @@ package dev.octave.playback
 import dev.octave.contract.Action
 import dev.octave.contract.DeviceStatement
 import dev.octave.contract.PlayRequest
+import dev.octave.contract.PlayabilityRequest
 import dev.octave.contract.Playback
 import dev.octave.contract.PlaybackReport
+import dev.octave.contract.encodePlayabilityRequest
 import dev.octave.session.ServerAddress
 import kotlinx.serialization.json.Json
 
@@ -27,6 +29,7 @@ private const val steadyMs = 30_000L
 private const val invalidRequest = "invalid-request"
 private const val trackUnavailable = "track-unavailable"
 private const val accountStreamLimit = "account-stream-limit"
+private const val dataCapNotMet = "data-cap-not-met"
 
 /**
  * One viewing from Play to stop: Play, reports while it plays and while paused, Play again from the viewer's place
@@ -37,7 +40,7 @@ private const val accountStreamLimit = "account-stream-limit"
  * the calling thread. Call [tick] about once a second while the app is in front, with where the player is.
  *
  * [device] states what this device plays; it is asked afresh for each Play. [languages] go with every Play as hints,
- * for the tracks the viewer hasn't picked.
+ * for the tracks the viewer hasn't picked. [limit] is the viewer's picture limit, asked afresh for each Play.
  */
 class PlaybackSession(
     private val calls: PlaybackCalls,
@@ -47,6 +50,7 @@ class PlaybackSession(
     private val device: () -> DeviceStatement,
     private val onState: (PlaybackState) -> Unit,
     languages: ViewerLanguages? = null,
+    private val limit: () -> PictureLimit? = { null },
 ) {
     private val lock = Any()
 
@@ -59,7 +63,21 @@ class PlaybackSession(
     private var halted = false
     private var begun = false
     private var current: Playback? = null
+
+    // The version later Plays name: the one picked by hand, or the last that played where no limit chose it.
     private var versionId = target.versionId
+
+    // The version that played last, the limit's choice included: a picked track belongs to it.
+    private var playedVersionId: String? = null
+
+    // The viewer asked to play without the limit, which lasts until they choose one.
+    private var limitOff = target.limitOff
+
+    // What the last Play held to the limit, for what it brought or why it was refused.
+    private var limited: Limited? = null
+
+    // The server holds no cap under this; asked once, when a Play first needs it.
+    private val smallestCap by lazy { smallestCapOf(calls.get(identityPath)) }
 
     // On the version's own clock.
     private var positionMs: Long? = target.startMs
@@ -136,11 +154,32 @@ class PlaybackSession(
             // Tracks belong to a version, so the pick goes with it.
             if (outOfDate) {
                 versionId = null
+                playedVersionId = null
                 pick = null
                 subtitlePick = null
             }
             hints.load()
             restart(paused)
+        }
+    }
+
+    /** The viewer asked to play what the limit can't: the next Play, asked by [retry], and those after it send none. */
+    fun playWithoutLimit() {
+        synchronized(lock) { limitOff = true }
+    }
+
+    /**
+     * The viewer chose another picture limit: the film plays again under it from where they are, with the picks kept.
+     * A [halt] before it ends whatever a Play still being asked brings, so the last choice is the one that plays.
+     */
+    fun relimit(point: PlayerPoint) {
+        synchronized(lock) {
+            if (stopped || !begun) return
+            val playback = current
+            if (playback != null && !fromElsewhere(playback, point.link)) note(playback, point)
+            limitOff = false
+            halted = false
+            restart(point.paused)
         }
     }
 
@@ -377,6 +416,10 @@ class PlaybackSession(
 
     private fun askFor(tracks: AskedTracks, fromMs: Long?): StartAnswer {
         asked = tracks
+        limited = null
+        // A picked track belongs to the version playing, which holds the film to it.
+        val picked = tracks.audioTrackId != null || tracks.subtitleTrackId != null
+        val ownVersion = if (picked) playedVersionId ?: versionId else versionId
         val request = PlayRequest(
             audioTrackId = tracks.audioTrackId,
             device = device(),
@@ -385,10 +428,33 @@ class PlaybackSession(
             startMs = fromMs?.let(::contractMs),
             subtitleTrackId = tracks.subtitleTrackId,
             titleId = target.titleId,
-            versionId = versionId,
+            versionId = ownVersion,
         )
-        return startAnswerOf(calls.post(startPath, Json.encodeToString(PlayRequest.serializer(), request)))
+        val within = limit.takeUnless { limitOff }?.invoke() ?: return post(request)
+        return askWithin(within, request, held = ownVersion.takeIf { picked || target.versionPicked })
     }
+
+    // Under a limit the Play names a version or a rendition, and a picture larger than the limit is never opened.
+    private fun askWithin(within: PictureLimit, request: PlayRequest, held: String?): StartAnswer {
+        val body = encodePlayabilityRequest(PlayabilityRequest(request.device))
+        val answer = calls.post(playabilityPath(target.titleId), body)
+        val versions = playableVersions(answer) ?: return startAnswerOf(answer)
+        limited = Limited(within, versions, held)
+        val cannot = StartAnswer.Refused(dataCapNotMet, Action.CHOOSE_ANOTHER)
+        val named = limited?.named() ?: return cannot
+        val capped = request.copy(maxBitrate = maxOf(within.maxBitrate, smallestCap))
+        val first = post(capped.copy(versionId = named.versionId, renditionId = named.renditionId))
+        val playback = (first as? StartAnswer.Started)?.playback ?: return first
+        val picture = playback.how.picture
+        if (stopped || halted || within.holds(picture.width, picture.height)) return first
+        // The version asked for couldn't start and a larger one plays: it is asked at the limit's size.
+        calls.delete(endPath(playback.id))
+        val rendition = within.renditionIn(versions.filter { it.id == playback.versionId }) ?: return cannot
+        return post(capped.copy(versionId = playback.versionId, renditionId = rendition))
+    }
+
+    private fun post(request: PlayRequest): StartAnswer =
+        startAnswerOf(calls.post(startPath, Json.encodeToString(PlayRequest.serializer(), request)))
 
     private fun pickSubtitles(trackId: String) {
         subtitlePick = trackId
@@ -421,9 +487,15 @@ class PlaybackSession(
     private fun answered(answer: StartAnswer, paused: Boolean) {
         when (answer) {
             is StartAnswer.Started -> play(answer.playback, paused)
-            is StartAnswer.Refused -> show(PlaybackState.Refused(answer.reason, answer.action))
+            is StartAnswer.Refused -> show(refusalState(answer))
             StartAnswer.Failed -> show(PlaybackState.Failed)
         }
+    }
+
+    private fun refusalState(answer: StartAnswer.Refused): PlaybackState {
+        val under = limited
+        if (answer.reason != dataCapNotMet || under == null) return PlaybackState.Refused(answer.reason, answer.action)
+        return under.notMet()
     }
 
     // `fromMs`: where it starts on the version's clock, its own start unless the film has moved on since it was asked.
@@ -448,12 +520,17 @@ class PlaybackSession(
         }
         current = playback
         hearEndsSoon(false)
-        versionId = playback.versionId
+        playedVersionId = playback.versionId
+        // A version the limit chose is not the viewer's, so it is not kept, nor said to be other than asked for.
+        val limitChose = limited != null && limited?.held == null
+        if (!limitChose) versionId = playback.versionId
         positionMs = fromMs
         startedAtMs = answeredAtMs
         lastReportAtMs = answeredAtMs
         val picked = subtitleTrackId != null && subtitleTrackId == subtitlePick
-        val started = startedPlayback(playback, link, server, asked, picked, fromMs, subtitleTrackId)
+        val chosen = playback.chosen.takeUnless { limitChose }
+        val started =
+            startedPlayback(playback, link, server, asked, picked, fromMs, subtitleTrackId, limited?.limit, chosen)
         show(PlaybackState.Playing(started, paused))
     }
 
@@ -472,7 +549,8 @@ class PlaybackSession(
     private fun hold(playback: Playback, link: MediaLink, trackId: String, shown: Playback, onlySubtitles: Boolean) {
         waiting = Waiting(playback, link, trackId, shown, onlySubtitles, clock.nowMs())
         val picked = onlySubtitles || trackId == subtitlePick
-        tell(PlaybackState.SubtitlesReady(startedPlayback(playback, link, server, asked, picked)))
+        val ready = startedPlayback(playback, link, server, asked, picked, limit = limited?.limit)
+        tell(PlaybackState.SubtitlesReady(ready))
     }
 
     // A playback waiting to take over is no longer wanted: the server hears so at once.

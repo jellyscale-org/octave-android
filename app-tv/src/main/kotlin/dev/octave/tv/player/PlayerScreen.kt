@@ -94,6 +94,9 @@ internal interface FilmFeed {
     // The viewer's Try again, after the message's own.
     fun tryAgain()
 
+    // The viewer's Play without the limit, said before the Try again that sends it.
+    fun playWithoutLimit() {}
+
     // A wait passed its bound: the film stops where it is, and nothing plays until Try again.
     fun stopHere()
 
@@ -184,6 +187,7 @@ internal fun PlayerScreen(
                 why,
                 request,
                 onTryAgain = {
+                    if (why is Unplayable.OverLimit) feed.playWithoutLimit()
                     // A start of its own, though no player had yet brought the film back.
                     request.returning = false
                     opening.again()
@@ -191,7 +195,7 @@ internal fun PlayerScreen(
                     feed.tryAgain()
                 },
                 onBack = {
-                    val toTitle = why is Unplayable.TooSlow || why is Unplayable.ConversionStopped ||
+                    val toTitle = why is Unplayable.TooSlow || why is Unplayable.ConversionStopped || why is Unplayable.OverLimit ||
                         (why is Unplayable.Refused && why.isAccountStreamLimit())
                     if (toTitle) onBackToTitle(request) else leave()
                 },

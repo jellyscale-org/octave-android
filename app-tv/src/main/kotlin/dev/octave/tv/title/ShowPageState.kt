@@ -220,6 +220,7 @@ internal class ShowPageState(
             art = page.art,
             showName = page.show.title,
             versionId = versionId,
+            versionPicked = versionId != null,
             seasonNumber = page.seasons[at.season].number,
             episodeNumber = facts.number,
             showId = page.show.id,

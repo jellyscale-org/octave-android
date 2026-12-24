@@ -14,12 +14,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import dev.octave.contract.Action
+import dev.octave.playback.PictureLimit
 import dev.octave.player.LoadTrouble
 import dev.octave.tv.grid.Icon
 import dev.octave.tv.library.Loaded
@@ -73,6 +76,10 @@ internal sealed interface Unplayable {
     // The conversion fell behind the film and the playback ended: the viewer plays again from `placeMs`, where it
     // stopped. `address` is the server's, where known.
     data class ConversionStopped(val address: String?, val placeMs: Long) : Unplayable
+
+    // The film can't play within this TV's picture limit: the viewer may play it without, this once.
+    // `largerPicked`: the version they chose is larger than it. `filmWidth`: the film's picture, where known.
+    data class OverLimit(val limit: PictureLimit, val largerPicked: Boolean, val filmWidth: Int?) : Unplayable
 }
 
 // The server's reason when the account already plays on as many screens as it allows.
@@ -102,7 +109,8 @@ internal fun stoppedBy(gaveUp: GaveUp, address: String?): Unplayable.Stopped {
 // Octave doesn't know, again with Back to details; Back for choose-another and a title gone; OK for the rest, which
 // return to the page. The account at its screen limit instead names the title, with Try again and Back to it beside
 // it. A film that stopped waiting says why as far as Octave knows, with Try again, which carries on
-// from the same place, and Back to the title beside it: the show's, for an episode.
+// from the same place, and Back to the title beside it: the show's, for an episode. A film over the picture limit offers
+// Play without the limit, and Back to the title.
 @Composable
 internal fun CantPlay(
     why: Unplayable,
@@ -153,6 +161,12 @@ internal fun CantPlay(
             if (why is Unplayable.ConversionStopped) {
                 val place = clockOf(why.placeMs)
                 CantPlayButton(sharedWords(SharedR.string.action_play_from, "place" to place), first, ButtonLook.Primary, onTryAgain)
+                CantPlayButton(backWords(why, backTo), back, ButtonLook.Secondary, onBack)
+                return@Row
+            }
+            if (why is Unplayable.OverLimit) {
+                val without = sharedWords(SharedR.string.action_play_without_limit)
+                CantPlayButton(without, first, ButtonLook.Primary, onTryAgain)
                 CantPlayButton(backWords(why, backTo), back, ButtonLook.Secondary, onBack)
                 return@Row
             }
@@ -227,6 +241,20 @@ private fun wordsFor(why: Unplayable, kind: String, title: String): Words = when
     is Unplayable.TooSlow -> tooSlowWords(why, title)
     is Unplayable.Stopped -> stoppedWords(why, title)
     is Unplayable.ConversionStopped -> conversionStoppedWords(why, title)
+    is Unplayable.OverLimit -> overLimitWords(why, title)
+}
+
+// The limit can't be met: the heading names the title, and the line the cause Octave knows.
+@Composable
+private fun overLimitWords(why: Unplayable.OverLimit, title: String): Words {
+    val heading = sharedWords(SharedR.string.player_over_limit_title, "title" to title)
+    if (why.largerPicked) return Words(heading, sharedWords(SharedR.string.player_over_limit_picked))
+    val size = sharedWords(SharedR.string.picture_size_lines, "lines" to why.limit.height.toString())
+    val body = sharedWords(SharedR.string.player_over_limit_body, "size" to size)
+    val words = ResourceHowWords(LocalContext.current, LocalConfiguration.current.locales[0])
+    val filmSize = sizeName(why.filmWidth, words) ?: return Words(heading, body)
+    val without = sharedWords(SharedR.string.player_over_limit_without, "size" to filmSize)
+    return Words(heading, "$body $without")
 }
 
 // The conversion fell behind the film: the heading names the title, and the line names the server by its address, or
@@ -293,7 +321,8 @@ private fun stoppedWords(why: Unplayable.Stopped, title: String): Words {
 
 @Composable
 private fun backWords(why: Unplayable, backTo: String): String {
-    if (why is Unplayable.Stopped || why is Unplayable.TooSlow || why is Unplayable.ConversionStopped) {
+    val alwaysToTitle = why is Unplayable.Stopped || why is Unplayable.TooSlow || why is Unplayable.OverLimit
+    if (alwaysToTitle || why is Unplayable.ConversionStopped) {
         return sharedWords(SharedR.string.action_back_to_title, "title" to backTo)
     }
     if (why is Unplayable.Refused && why.isAccountStreamLimit()) {
