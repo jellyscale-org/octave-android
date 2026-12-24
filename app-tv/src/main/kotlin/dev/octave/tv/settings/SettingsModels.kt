@@ -2,6 +2,7 @@ package dev.octave.tv.settings
 
 import android.os.Build
 import androidx.compose.ui.input.key.Key
+import dev.octave.playback.PictureLimit
 import dev.octave.player.SoundFormat
 
 // The sections down the left of the page, in the design's order.
@@ -29,6 +30,11 @@ internal sealed interface Choice {
 
     data object MatchFrameRate : Choice {
         override val key = "match-frame-rate"
+    }
+
+    // A picture limit; null for none.
+    data class Limit(val limit: PictureLimit?) : Choice {
+        override val key: String get() = "limit-${limit?.name}"
     }
 
     data object SoundAutomatic : Choice {
@@ -95,7 +101,10 @@ internal fun confirmKey(focus: ConfirmFocus): String = when (focus) {
 // From Android 12 the system's own "match content frame rate" setting decides, so Octave offers its own only before.
 private val matchesFrameRate = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
 
-internal val playbackChoices: List<Choice> =
-    SKIP_STEPS.map(Choice::Step) + listOfNotNull(Choice.MatchFrameRate.takeIf { matchesFrameRate })
+private val pictureLimits: List<PictureLimit?> = listOf(null) + PictureLimit.entries
+
+internal val playbackChoices: List<Choice> = SKIP_STEPS.map(Choice::Step) +
+    listOfNotNull(Choice.MatchFrameRate.takeIf { matchesFrameRate }) +
+    pictureLimits.map(Choice::Limit)
 
 internal fun sectionKey(section: Section): String = "section-${section.name}"

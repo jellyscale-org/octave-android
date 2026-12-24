@@ -124,6 +124,29 @@ class SettingsTest {
         assertEquals("Playback, Skip by 5 seconds", compose.focusedName())
     }
 
+    // The picture limit sits below the skip step: chosen, it applies at once and Playback says it while it is set. The
+    // line about it shows with the last choice.
+    @Test
+    fun aPictureLimitAppliesAtOnceAndPlaybackSaysItWhileSet() {
+        compose.openSettings()
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.onNode(hasContentDescription("Best for this TV, No limit")).assertIsSelected()
+
+        repeat(4) { compose.press(KEYCODE_DPAD_DOWN) }
+        assertEquals("Up to 720p, For 7 Mbps or faster", compose.focusedName())
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.onNode(isFocused()).assertIsSelected()
+        compose.onNode(hasContentDescription("Playback, Skip by 10 seconds · Up to 720p")).assertExists()
+
+        repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
+        assertEquals("Up to 240p, For 1 Mbps or faster", compose.focusedName())
+        compose.onNode(hasText("A film larger than your limit", substring = true)).assertIsDisplayed()
+
+        repeat(5) { compose.press(KEYCODE_DPAD_UP) }
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.onNode(hasContentDescription(PLAYBACK)).assertExists()
+    }
+
     // Each choice is its whole 48 dp touch target, clear of its neighbours', so the ring is round all that can be
     // pressed.
     @Test
@@ -146,10 +169,13 @@ class SettingsTest {
 
         compose.assertNothingMovesAsFocusMoves(KEYCODE_DPAD_DOWN, times = 2)
         assertEquals("30 seconds", compose.focusedName())
+        repeat(6) { compose.press(KEYCODE_DPAD_DOWN) }
+        val last = compose.focusedName()
+        assertEquals("Up to 240p, For 1 Mbps or faster", last)
         compose.press(KEYCODE_DPAD_DOWN)
-        assertEquals("30 seconds", compose.focusedName())
+        assertEquals(last, compose.focusedName())
         compose.press(KEYCODE_DPAD_RIGHT)
-        assertEquals("30 seconds", compose.focusedName())
+        assertEquals(last, compose.focusedName())
     }
 
     // Left from the choices returns to the sections; Left from the sections goes to the menu's Settings row, and

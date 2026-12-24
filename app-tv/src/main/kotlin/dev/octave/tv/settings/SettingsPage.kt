@@ -208,7 +208,8 @@ private fun ColumnScope.Pane(state: SettingsState, choices: KeptChoices, release
     }
 }
 
-// The skip step, one choice of three, and before Android 12 the Match frame rate switch, set apart below.
+// The skip step, one choice of three; before Android 12 the Match frame rate switch, set apart below; then the picture
+// limit, with what it does under the list.
 @Composable
 private fun ColumnScope.PlaybackChoices(state: SettingsState, choices: KeptChoices) {
     GroupLabel(stringResource(SharedR.string.settings_skip_step))
@@ -227,10 +228,19 @@ private fun ColumnScope.PlaybackChoices(state: SettingsState, choices: KeptChoic
                     choices.matchFrameRate,
                     Modifier.padding(top = SWITCH_ABOVE - ROW_GAP),
                 )
+                is Choice.Limit -> {
+                    if (choice.limit == null) {
+                        val label = stringResource(SharedR.string.settings_picture_limit)
+                        GroupLabel(label, Modifier.padding(top = SWITCH_ABOVE - ROW_GAP))
+                    }
+                    val chosen = choice.limit == choices.pictureLimit
+                    ChoiceRow(state, choice, limitName(choice.limit), chosen, under = limitNeeds(choice.limit))
+                }
                 else -> Unit
             }
         }
     }
+    Note(stringResource(SharedR.string.picture_limit_help), Modifier.padding(top = NOTE_ABOVE - RING_ROOM))
 }
 
 // The versions as text, then Licenses and Credits, then who to give them to.

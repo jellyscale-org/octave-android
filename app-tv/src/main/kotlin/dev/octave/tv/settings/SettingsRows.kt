@@ -319,11 +319,11 @@ private fun Switch(on: Boolean, modifier: Modifier) {
 
 // The label over a section's choices, 16 above the first row's top, past the room its list keeps for the ring.
 @Composable
-internal fun GroupLabel(words: String) {
+internal fun GroupLabel(words: String, modifier: Modifier = Modifier) {
     OctaveText(
         words,
         OctaveType.label,
-        Modifier.padding(start = ROW_PADDING_X, end = ROW_PADDING_X, bottom = 8.tvDp).semantics { heading() },
+        modifier.padding(start = ROW_PADDING_X, end = ROW_PADDING_X, bottom = 8.tvDp).semantics { heading() },
         OctaveColors.textSecondary,
     )
 }

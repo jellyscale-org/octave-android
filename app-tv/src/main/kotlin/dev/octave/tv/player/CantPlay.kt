@@ -29,6 +29,7 @@ import dev.octave.tv.library.Loaded
 import dev.octave.tv.library.TITLE_NOT_FOUND
 import dev.octave.tv.reasonBody
 import dev.octave.tv.reasonHeading
+import dev.octave.tv.settings.limitSize
 import dev.octave.tv.sharedWords
 import dev.octave.tv.signin.ALERT_SIZE
 import dev.octave.tv.signin.BUTTONS_APART
@@ -249,8 +250,7 @@ private fun wordsFor(why: Unplayable, kind: String, title: String): Words = when
 private fun overLimitWords(why: Unplayable.OverLimit, title: String): Words {
     val heading = sharedWords(SharedR.string.player_over_limit_title, "title" to title)
     if (why.largerPicked) return Words(heading, sharedWords(SharedR.string.player_over_limit_picked))
-    val size = sharedWords(SharedR.string.picture_size_lines, "lines" to why.limit.height.toString())
-    val body = sharedWords(SharedR.string.player_over_limit_body, "size" to size)
+    val body = sharedWords(SharedR.string.player_over_limit_body, "size" to limitSize(why.limit))
     val words = ResourceHowWords(LocalContext.current, LocalConfiguration.current.locales[0])
     val filmSize = sizeName(why.filmWidth, words) ?: return Words(heading, body)
     val without = sharedWords(SharedR.string.player_over_limit_without, "size" to filmSize)
