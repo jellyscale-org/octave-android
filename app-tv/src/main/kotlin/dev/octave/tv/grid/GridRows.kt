@@ -179,7 +179,7 @@ private fun RowScope.GridCard(
             grid.focusedCard(index)
         }
         .semantics { collectionItemInfo = CollectionItemInfo(rowIndex, 1, column, 1) }
-    val takesOver = LocalTakesOver.current && index == grid.place
+    val takesOver = LocalTakesOver.current && grid.spot == Spot.Card && index == grid.place
     if (layout == GridLayout.Lines) {
         LineCard(title, posterWidth, showWords, onSelect, modifier.weight(1f), takesOver)
     } else {
