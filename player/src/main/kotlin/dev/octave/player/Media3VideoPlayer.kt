@@ -62,6 +62,11 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
     private val trackSelector = HandedInTextSelector(context)
     private var audioId: String? = null
     private var subtitleChoice: SubtitleChoice = SubtitleChoice.Automatic
+        set(value) {
+            field = value
+            // The selector must know before the media is handed over: a player already prepared can start on it at once.
+            trackSelector.textChosen = value == SubtitleChoice.Text
+        }
 
     // Text was handed in beside the media loaded, so its tracks' ids carry their source's place.
     private var merged = false
@@ -391,7 +396,6 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
 
     private fun applyChoices() {
         val soundOff = reopeningSound || screenSwitch.holdsSound
-        trackSelector.textChosen = subtitleChoice == SubtitleChoice.Text
         player.trackSelectionParameters = player.trackSelectionParameters.choosing(player.currentTracks, audioId, subtitleChoice, soundOff)
     }
 

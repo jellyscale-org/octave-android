@@ -75,6 +75,26 @@ class SubtitleOpeningTest {
         assertTrue(player.state.subtitleTracks.single { it.handedIn }.selected)
     }
 
+    @Test
+    fun aFilmWithItsSubtitleChosenOpensAfterOneThatLeftTheChoiceToThePlayer() {
+        player.load(Media(fileOf(wav(5)), subtitleText = SubtitleText("WEBVTT\n")))
+        waitUntil(player) { player.state.subtitleTracks.isNotEmpty() }
+
+        playToTheEnd(startPositionMs = 0)
+
+        assertTrue(subtitle().selected)
+    }
+
+    @Test
+    fun aFilmThatLeavesTheChoiceToThePlayerDoesNotTakeTheLastFilmsSubtitle() {
+        playToTheEnd(startPositionMs = 0)
+
+        player.load(Media(fileOf(wav(5)), subtitleText = SubtitleText("WEBVTT\n")))
+        waitUntil(player) { player.state.subtitleTracks.isNotEmpty() && player.state.phase == PlayerPhase.ENDED }
+
+        assertFalse(subtitle().selected)
+    }
+
     private fun subtitle() = player.state.subtitleTracks.single()
 
     private fun playToTheEnd(

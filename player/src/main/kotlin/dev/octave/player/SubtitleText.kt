@@ -64,10 +64,10 @@ internal const val MERGED_TEXT_ID = "1:$TEXT_ID"
 internal const val MERGED_FILM_PREFIX = "0:"
 
 // Selects the text handed in, when the viewer chose it, at Media3's first selection, before the app has heard of any
-// track. Chosen any later, Media3 has begun to cancel the text's load and must start it again, and 1.11.1 can fail there
-// and stop the film.
-// shortcut: text turned off and on again while it is still being read can still fail; fixed by Media3 1.12.0
-// (https://github.com/androidx/media/commit/253391e8fe), so upgrade once it is released.
+// track. Chosen any later, Media3 has begun to cancel the text's load. 1.11.1 then seeks within what it had read and
+// notes no position to start again from, so it fails its own check when the canceled load ends, and the film stops.
+// shortcut: text turned off and on again while it is still being read can still stop the film; Media3 1.12.0 no longer
+// seeks within what was read while a load is canceling (canSeekInsideBuffer), so upgrade once it is released.
 @OptIn(UnstableApi::class)
 internal class HandedInTextSelector(context: Context) : DefaultTrackSelector(context) {
     @Volatile
