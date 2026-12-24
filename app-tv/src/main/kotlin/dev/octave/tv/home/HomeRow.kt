@@ -127,7 +127,8 @@ internal fun LazyItemScope.HomeRow(
     val density = LocalDensity.current
     val unit = with(density) { 1.tvDp.toPx() }
     // From the row's pictures' room down to the end of a full caption, in pixels.
-    val captionedBelowHeading = with(density) { (place.above + pictureHeight(picture, wide)).roundToPx() } + fullCaptionReach()
+    val tall = pictureHeight(picture, wide)
+    val captionedBelowHeading = with(density) { (place.above + tall).roundToPx() } + fullCaptionReach(tall)
     RestAtPlaceWhenRelaidOut(state, layout)
     Column(modifier.fillMaxWidth().onFocusChanged { if (it.hasFocus) onFocus() }) {
         RowHeading(state, heading, layout, headingPlace)

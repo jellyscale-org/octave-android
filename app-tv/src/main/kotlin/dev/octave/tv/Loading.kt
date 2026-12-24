@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.octave.tv.home.captionGap
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveCorners
 import dev.octave.tv.ui.theme.OctaveType
@@ -191,9 +192,9 @@ internal fun WordsBlock(
 
 // A card's caption still to come: the title's line, then the year's, on the gaps a caption takes.
 @Composable
-internal fun CaptionBlocks() {
+internal fun CaptionBlocks(pictureHeight: Dp) {
     Column {
-        WordsBlock(OctaveType.cardTitle, CAPTION_TITLE_WIDTH.tvDp, gap = Tokens.sysSpaceL.tvDp)
+        WordsBlock(OctaveType.cardTitle, CAPTION_TITLE_WIDTH.tvDp, gap = captionGap(pictureHeight).tvDp)
         WordsBlock(OctaveType.meta, CAPTION_META_WIDTH.tvDp, gap = Tokens.sysSpaceS.tvDp)
     }
 }

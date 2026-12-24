@@ -168,12 +168,14 @@ internal class HomeState(
     }
 
     // The list's item and offset for the place of focus. The lead's buttons show the page from its top. The first row
-    // moves the page up just far enough that its captions, with a ring, end inside the safe area; any other row, and
-    // at large text the first too, sits at the top of the safe area, the rows below peeking.
+    // leaves the page still where it is in full view under the lead; where it is not, it moves the page up just far
+    // enough that its captions, with a ring, end inside the safe area. Any other row, and at large text the first too,
+    // sits at the top of the safe area, the rows below peeking.
     fun pagePlace(): Pair<Int, Int> {
         val row = topRow
         if (row == ON_LEAD) return 0 to 0
         if (row > 0 || measures.rowsAtTop) return itemOf(row) to -measures.safe
+        if (firstRowFitsUnderLead()) return 0 to 0
         val foot = headHeight + (rows.firstOrNull()?.height ?: 0) + measures.ring
         val safeFoot = list.layoutInfo.viewportSize.height - measures.safe
         return 0 to maxOf(0, foot - safeFoot)

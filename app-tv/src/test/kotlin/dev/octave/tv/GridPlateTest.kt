@@ -125,7 +125,7 @@ class GridPlateTest {
     fun theGridShowsFivePostersWithTheirCaptionsInsideTheSafeArea() {
         compose.openFilms()
 
-        assertBounds(compose.focusedArea("card-picture"), left = 140, top = 455, right = 140 + 280, bottom = 455 + 420)
+        assertBounds(compose.focusedArea("card-picture"), left = 140, top = 461, right = 140 + 280, bottom = 461 + 420)
         val caption = compose.focusedArea("card-caption")
         assertTrue("the caption ends at ${caption.bottom}", caption.bottom <= SAFE_FOOT)
         repeat(3) { compose.press(KEYCODE_DPAD_RIGHT) }
@@ -134,9 +134,9 @@ class GridPlateTest {
         assertBounds(
             compose.focusedArea("card-picture"),
             left = 140 + 3 * (280 + 27),
-            top = 455,
+            top = 461,
             right = 140 + 3 * 307 + 280,
-            bottom = 875,
+            bottom = 881,
         )
     }
 

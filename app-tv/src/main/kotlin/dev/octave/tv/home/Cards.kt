@@ -105,21 +105,26 @@ internal fun largePictureWidth(): Dp = Tokens.sysLargeTextPlateWidth.tvDp
 internal fun peekPictureWidth(wide: Boolean): Dp =
     if (wide) Tokens.sysLargeTextThumbWidth.tvDp else Tokens.sysLargeTextCardPosterWidth.tvDp
 
-// A card's title takes a third line above the default text size.
-@Composable
-internal fun captionLines(): Int = if (LocalDensity.current.fontScale > 1f) 3 else 2
+// A caption's title is one line, two at most, at every text size (components.md, Posters, cards and captions).
+internal const val CAPTION_LINES = 2
 
-// How far a card's caption reaches under its picture, in pixels, with a title of two lines and its year: the row under
-// the lead is in full view, and shows its captions, only where this much room is left above the safe area's foot.
+// How far under a picture that tall its caption's words start, in canvas pixels: clear of the lifted picture's ring by
+// `xs`. On every card, and in the room its rows and its placeholders keep for it.
+internal fun captionGap(pictureHeight: Dp): Int = liftedRingReach(pictureHeight, PICTURE_LIFT) + Tokens.sysSpaceXs
+
+// How far a card's caption reaches under a picture that tall, in pixels, with a title of two lines and its year: the
+// row under the lead is in full view, and shows its captions, only where this much room is left above the safe area's
+// foot.
 @Composable
-internal fun fullCaptionReach(): Int {
+internal fun fullCaptionReach(pictureHeight: Dp): Int {
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
-    return remember(density, measurer) {
+    return remember(density, measurer, pictureHeight) {
         val title = measurer.measure("A\nA", OctaveType.cardTitle)
         val year = measurer.measure("A", OctaveType.meta)
         with(density) {
-            val titleTop = capTopBelow(Tokens.sysSpaceL.tvDp, OctaveType.cardTitle, title.firstBaseline.roundToInt())
+            val gap = captionGap(pictureHeight).tvDp
+            val titleTop = capTopBelow(gap, OctaveType.cardTitle, title.firstBaseline.roundToInt())
             val yearTop = capTopBelow(Tokens.sysSpaceS.tvDp, OctaveType.meta, year.firstBaseline.roundToInt())
             titleTop + title.lastBaseline.roundToInt() + yearTop + year.lastBaseline.roundToInt()
         }
@@ -131,12 +136,6 @@ internal const val CAPTION_TAG = "card-caption"
 
 // How far the ring reaches past a picture.
 internal val ringReach = (Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth).tvDp
-
-// How far a lifted picture's ring reaches below it, in canvas pixels, for a picture that tall: the place line
-// sits that far under the picture, so the ring clears it, and the caption then sits `l` under the picture.
-@Composable
-internal fun placeGapCanvas(pictureHeight: Dp): Int =
-    liftedRingReach(pictureHeight, PICTURE_LIFT)
 
 // A card's picture with its ring.
 @Composable
@@ -170,24 +169,22 @@ internal fun HomeCard(
     Column(Modifier.width(pictureWidth(wide))) {
         // A shrunk picture's type card keeps its name where it fits, and its first letter where it doesn't.
         CardPicture(card, wide, shown, focused, pictureModifier) { captioned() }
-        CardCaption(card.title, metaLine(card), captioned)
+        CardCaption(card.title, metaLine(card), pictureHeight(shown, wide), captioned)
     }
 }
 
-// A picture's caption: the title and its meta, one line unless `metaLines` says more. The picture sits `l` above
-// the title's cap line, so a lifted picture and its ring clear the words; each line's baseline to the next cap line
-// is `s`, and the caption ends on its last baseline, so a grid's next row sits `l` under it. Focus changes neither:
-// the picture's ring marks it.
+// A picture's caption: the title and its meta, one line unless `metaLines` says more. The words start `captionGap`
+// under the picture, which is `pictureHeight` tall; each line's baseline to the next cap line is `s`, and the caption
+// ends on its last baseline, so a grid's next row sits `l` under it. Focus changes neither: the picture's ring marks
+// it.
 @Composable
 internal fun CardCaption(
     title: String,
     meta: String,
+    pictureHeight: Dp,
     showWords: () -> Boolean,
     metaStyle: TextStyle = OctaveType.meta,
     metaLines: Int = 1,
-    gapAboveCanvas: Int = Tokens.sysSpaceL,
-    // The title's lines; the grid allows two at every size, the rows keep the same room (components.md).
-    titleLines: Int = captionLines(),
 ) {
     Column(
         Modifier
@@ -199,8 +196,8 @@ internal fun CardCaption(
         OctaveText(
             title,
             titleStyle,
-            Modifier.capLineBelow(gapAboveCanvas.tvDp, titleStyle),
-            maxLines = titleLines,
+            Modifier.capLineBelow(captionGap(pictureHeight).tvDp, titleStyle),
+            maxLines = CAPTION_LINES,
         )
         OctaveText(
             meta,
