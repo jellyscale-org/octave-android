@@ -197,7 +197,11 @@ class PlaybackSession(
             dropWaiting()
             note(playback, point)
             val answer = ask(positionMs, trackId, subtitlePick)
-            if (stopped || halted) return endOrphan(answer)
+            if (stopped || halted) {
+                // The next Play asks for the pick.
+                pick = trackId
+                return endOrphan(answer)
+            }
             if (unavailable(answer)) return refusePick(trackId)
             if (atAccountLimit(answer)) {
                 return replaceAtLimit(playback, point.paused, trackId, subtitlePick) { refusePick(trackId) }
@@ -238,7 +242,11 @@ class PlaybackSession(
             dropWaiting()
             note(playback, point)
             val answer = ask(positionMs, pick, trackId)
-            if (stopped || halted) return endOrphan(answer)
+            if (stopped || halted) {
+                subtitlePick = trackId
+                subtitlesOff = false
+                return endOrphan(answer)
+            }
             if (atAccountLimit(answer)) {
                 return replaceAtLimit(playback, point.paused, pick, trackId) {
                     dropSubtitles()
