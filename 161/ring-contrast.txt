@@ -1,0 +1,16 @@
+plain-before    card 1 ring x 97-630 y 540-847  top min 8.4, 0% of the top under 3
+plain-before    card 2 ring x 609-1142 y 540-847  top min 5.9, 0% of the top under 3
+plain-before    card 3 ring x 1121-1654 y 540-847  top min 1.0, 16% of the top under 3
+plain-before    card 4 ring x 1281-1814 y 540-847  top min 1.0, 19% of the top under 3
+plain-new       card 1 ring x 97-630 y 540-847  top min 7.8, 0% of the top under 3
+plain-new       card 2 ring x 609-1142 y 540-847  top min 4.9, 0% of the top under 3
+plain-new       card 3 ring x 1121-1654 y 540-847  top min 1.0, 16% of the top under 3
+plain-new       card 4 ring x 1281-1814 y 540-847  top min 1.0, 19% of the top under 3
+orchard-before  card 1 ring x 97-630 y 540-847  top min 8.5, 0% of the top under 3
+orchard-before  card 2 ring x 609-1142 y 540-847  top min 5.4, 0% of the top under 3
+orchard-before  card 3 ring x 1121-1654 y 540-847  top min 1.5, 7% of the top under 3
+orchard-before  card 4 ring x 1281-1814 y 540-847  top min 1.5, 6% of the top under 3
+orchard-new     card 1 ring x 97-630 y 540-847  top min 8.5, 0% of the top under 3
+orchard-new     card 2 ring x 609-1142 y 540-847  top min 5.4, 0% of the top under 3
+orchard-new     card 3 ring x 1121-1654 y 540-847  top min 1.5, 7% of the top under 3
+orchard-new     card 4 ring x 1281-1814 y 540-847  top min 1.5, 6% of the top under 3
