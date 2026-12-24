@@ -24,6 +24,7 @@ private const val PLAY_PLACE = "Play, Loading"
 private const val CARD_PLACE = "Loading"
 private const val PLAY = "Play, 1 hour 35 minutes"
 private const val FIRST_FILM = "The Quiet Coast, "
+private const val FIRST_SHOW = "The Harbour, "
 private const val TRY_AGAIN = "Try again"
 
 // Past the half second the other placeholders wait, and past any slide of the menu.
@@ -321,9 +322,14 @@ class OpeningJourneysTest {
     }
 
     @Test
-    fun aFailedFilmsTriedAgainNeverOpensTheMenu() {
+    fun aFailedFilmsTriedAgainNeverOpensTheMenu() = assertTriedAgainNeverOpensTheMenu(steps = 1, FIRST_FILM)
+
+    @Test
+    fun aFailedShowsTriedAgainNeverOpensTheMenu() = assertTriedAgainNeverOpensTheMenu(steps = 2, FIRST_SHOW)
+
+    private fun assertTriedAgainNeverOpensTheMenu(steps: Int, firstCard: String) {
         startCold()
-        choose(steps = 1)
+        choose(steps)
         app.answer(with = refusingServer)
         val failed = compose.watch(WHILE)
         failed.assertEndsOn(TRY_AGAIN)
@@ -333,7 +339,7 @@ class OpeningJourneysTest {
         trying.assertEndsOn(CARD_PLACE)
         app.answer()
         val brought = compose.watch(WHILE)
-        brought.assertEndsOn(FIRST_FILM)
+        brought.assertEndsOn(firstCard)
 
         val all = failed + trying + brought
         all.assertMenuStaysClosed()
