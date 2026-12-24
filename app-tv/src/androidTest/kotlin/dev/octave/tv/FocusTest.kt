@@ -133,13 +133,13 @@ class FocusTest {
 
             val context = { "seed $seed, tap $taps of $PRESSES\nlast steps: ${history.joinToString()}" }
             perform(step, context)
-            try {
-                tell(oracle, step)
+            val quietMillis = try {
+                quietAfter(step, tell(oracle, step))
             } catch (failure: IllegalStateException) {
                 throw IllegalStateException("${failure.message}\n${context()}", failure)
             }
             if (!scripted && KEYCODE_DPAD_CENTER in step.keys) leavePlayer(oracle)
-            check(oracle, quietAfter(step)) {
+            check(oracle, quietMillis) {
                 "seed $seed, tap $taps of $PRESSES\nlast steps: ${history.joinToString()}"
             }
             oracle.settle()
@@ -394,13 +394,24 @@ class FocusTest {
         failShowing(lastShot ?: screenshot(), "$NO_FOCUS right after ${keyCodeToString(key)}: $why\n${context()}")
     }
 
-    // A held Select is one press past the long-press time, not a run of Selects.
-    private fun tell(oracle: HomeOracle, step: Step) {
-        if (step is Step.Hold && step.key == KEYCODE_DPAD_CENTER) return oracle.holdSelect()
-        step.keys.forEach(oracle::press)
+    // Answers everything the step had focus on, from where it began. A held Select is one press past the long-press
+    // time, not a run of Selects.
+    private fun tell(oracle: HomeOracle, step: Step): List<Expected> {
+        val start = oracle.expected
+        if (step is Step.Hold && step.key == KEYCODE_DPAD_CENTER) {
+            oracle.holdSelect()
+            return listOf(start, oracle.expected)
+        }
+        return listOf(start) + step.keys.map { key ->
+            oracle.press(key)
+            oracle.expected
+        }
     }
 
-    private fun quietAfter(step: Step): Long {
+    // Up and Down change the whole screen too where they show a title's cast or leave it. The page is only drawn on its
+    // way there, so the tree's focus is still before the screen is.
+    private fun quietAfter(step: Step, passed: List<Expected> = emptyList()): Long {
+        if (passed.any { it is Expected.ReadOnlyPanel }) return SCREEN_QUIET_MILLIS
         val changesScreen = step.keys.any { it == KEYCODE_DPAD_CENTER || it == KEYCODE_BACK || it == KEYCODE_MENU }
         if (changesScreen) return SCREEN_QUIET_MILLIS
         return MOVE_QUIET_MILLIS
