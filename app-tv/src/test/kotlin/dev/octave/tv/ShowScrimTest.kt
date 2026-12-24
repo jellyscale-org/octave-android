@@ -275,6 +275,22 @@ class ShowScrimTest {
         assertTrue(compose.settledShades().words!! < SAFE_STRENGTH)
     }
 
+    // The picture comes while an episode has focus and the title has scrolled off the page: it is read where the title
+    // rests, so the title is shaded there once focus is back on Play.
+    @Test
+    fun aPictureThatComesAtAnEpisodeIsReadWhereTheTitleRests() {
+        app.gate = CompletableDeferred()
+        app.bright = Rect(0, 340, 900, 430)
+        compose.openSaltmarshRadio()
+        listOf(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_DOWN).forEach(compose::press)
+        app.gate.complete(Unit)
+
+        val shades = compose.settledShades()
+
+        assertEquals("Episode 1: Back on Air, 51 min", compose.focusedName())
+        assertTrue("$shades", shades.title!! > LIGHTEST)
+    }
+
     private fun withLongWords(title: Loaded<TitleData>): Loaded<TitleData> {
         val page = ((title as? Loaded.Ready)?.value as? TitleData.Show)?.page ?: return title
         val seasons = page.seasons.map { season ->
