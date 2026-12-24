@@ -1,9 +1,11 @@
 package dev.octave.tv
 
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ApplicationProvider
 import dev.octave.catalog.ServerAnswer
 import dev.octave.catalog.ServerCall
@@ -21,7 +23,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 private const val NEWEST_FILM = "The Quiet Coast"
-private const val TWO_LINES = "Nine Winters North"
+private const val TWO_LINES = "The Lighthouse Keepers of Winter"
 private const val THREE_LINES =
     "The Extraordinary Lighthouse Keepers of the Northern Coast and Their Long Watch Through Winter"
 
@@ -60,21 +62,24 @@ class LeadArrivalTest {
     fun answer() = app.answer()
 
     @Test
-    fun aRecentlyAddedTitleArrivesOverPlay() = assertArrivesOverPlay(NEWEST_FILM, examples)
+    fun aRecentlyAddedTitleArrivesOverPlay() = assertArrivesOverPlay(NEWEST_FILM, lines = 1, examples)
 
     // It has no line of facts under its title.
     @Test
-    fun aTitleToResumeArrivesOverPlay() =
-        assertArrivesOverPlay(NEWEST_FILM, ContractExamples(File("../spec/contract/contract.json").readText()))
+    fun aTitleToResumeArrivesOverPlay() = assertArrivesOverPlay(NEWEST_FILM, lines = 1, oneToResume)
 
     @Test
-    fun aTitleOnTwoLinesArrivesOverPlay() = assertArrivesOverPlay(TWO_LINES, newestFilmNamed(TWO_LINES))
+    fun aTitleToResumeOnTwoLinesArrivesOverPlay() =
+        assertArrivesOverPlay(TWO_LINES, lines = 2, newestFilmNamed(TWO_LINES, server = oneToResume))
 
     @Test
-    fun aTitleOnThreeLinesArrivesOverPlay() = assertArrivesOverPlay(THREE_LINES, newestFilmNamed(THREE_LINES))
+    fun aTitleOnTwoLinesArrivesOverPlay() = assertArrivesOverPlay(TWO_LINES, lines = 2, newestFilmNamed(TWO_LINES))
 
     @Test
-    fun theLongestTitleArrivesOverPlay() = assertArrivesOverPlay(LONGEST, newestFilmNamed(LONGEST))
+    fun aTitleOnThreeLinesArrivesOverPlay() = assertArrivesOverPlay(THREE_LINES, lines = 3, newestFilmNamed(THREE_LINES))
+
+    @Test
+    fun theLongestTitleArrivesOverPlay() = assertArrivesOverPlay(LONGEST, lines = 3, newestFilmNamed(LONGEST))
 
     // At this size the buttons give way to the title.
     @Test
@@ -86,7 +91,7 @@ class LeadArrivalTest {
         assertInsideSafeAreaOverPlay(LONGEST)
     }
 
-    private fun assertArrivesOverPlay(title: String, server: ServerCall) {
+    private fun assertArrivesOverPlay(title: String, lines: Int, server: ServerCall) {
         val placeholder = compose.drawnRing()!!
         val posters = topOfRow(LOADING_PICTURE_TAG, placeholder)
 
@@ -94,6 +99,7 @@ class LeadArrivalTest {
         compose.watch(WHILE)
 
         val ring = compose.drawnRing()!!
+        assertEquals("the title's lines", lines, linesOf(title))
         assertEquals("the ring's top", placeholder.top, ring.top, 1f)
         assertEquals("the ring's foot", placeholder.bottom, ring.bottom, 1f)
         assertEquals("the row's pictures", posters, topOfRow("card-picture", ring), WIDE_CARDS_RISE)
@@ -107,15 +113,25 @@ class LeadArrivalTest {
         assertTrue("the title, at $words, runs into Play", words.bottom < ring.top)
     }
 
+    private fun linesOf(title: String): Int {
+        val layouts = mutableListOf<TextLayoutResult>()
+        val config = compose.onNode(hasText(title)).fetchSemanticsNode().config
+        config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        return layouts.single().lineCount
+    }
+
     // The top of the pictures under Play's ring.
     private fun topOfRow(tag: String, ring: Rect): Float =
         compose.onAllNodes(hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNodes()
             .map { it.boundsInRoot.top }.filter { it > ring.bottom }.min()
 }
 
-// The contract's examples with nothing to continue, whose newest film has another name.
-private fun newestFilmNamed(name: String) = ServerCall { path, query ->
-    val answer = examples.get(path, query)
+// The contract's examples, with a film to resume.
+private val oneToResume by lazy { ContractExamples(File("../spec/contract/contract.json").readText()) }
+
+// The same server, whose newest film has another name.
+private fun newestFilmNamed(name: String, server: ServerCall = examples) = ServerCall { path, query ->
+    val answer = server.get(path, query)
     if (answer !is ServerAnswer.Answer) return@ServerCall answer
     ServerAnswer.Answer(answer.status, answer.body.replace(NEWEST_FILM, name))
 }
