@@ -211,8 +211,8 @@ internal class PlayerControls(
     // A film that was playing holds its frame while Left or Right is held, still meaning to play.
     private var frameHeld by mutableStateOf(false)
 
-    // "Resumed at" on the band, for a while after the start.
-    var resumedAt by mutableStateOf(startedAtMs.takeIf { it > 0 })
+    // "Resumed at" on the band, for a while after a start partway through.
+    var resumedAt by mutableStateOf<Long?>(null)
 
     // Counts presses, so the band's five seconds start again at each.
     var presses by mutableIntStateOf(0)
@@ -472,6 +472,11 @@ internal class PlayerControls(
             Shown.Info -> focusInfo()
             Shown.Nothing, Shown.Timeline -> picture.requestFocus()
         }
+    }
+
+    // The film starts at this place: in its first second it reads as 0:00, which is no place to have resumed at.
+    fun startsAt(placeMs: Long) {
+        resumedAt = placeMs.takeIf { it >= 1_000 }
     }
 
     // The film has opened: held, it plays from its first frame, or once a key held on the timeline is let go. The next

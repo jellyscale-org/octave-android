@@ -139,7 +139,11 @@ internal fun PlayerScreen(
     val start = filmStart(isReducedMotion())
     val opening = remember(request) { Opening() }
 
-    PlayerLifecycle(request, controls, surface, subtitles, link) { returning -> opening.playerOpened(returning, start) }
+    PlayerLifecycle(request, controls, surface, subtitles, link) { returning, startMs ->
+        val holds = opening.playerOpened(returning, start)
+        if (opening.isStart) controls.startsAt(startMs)
+        holds
+    }
     PlayerTimers(request, controls, opened = opening.done)
     Watch(controls, feed)
     SystemControls(request, controls)
@@ -240,8 +244,8 @@ private fun PlayerControls.handle(event: KeyEvent): Boolean {
 }
 
 // The player, made each time Octave comes to the front and released each time it goes, keeping the place between.
-// A new link gets a new player. `holds` hears whether a player brings the film back, and answers whether it holds its
-// first frame for the film's opening.
+// A new link gets a new player. `holds` hears whether a player brings the film back and where it starts, and answers
+// whether it holds its first frame for the film's opening.
 @Composable
 private fun PlayerLifecycle(
     request: PlayRequest,
@@ -249,7 +253,7 @@ private fun PlayerLifecycle(
     surface: SurfaceView,
     subtitles: FrameLayout,
     link: FilmLink?,
-    holds: (returning: Boolean) -> Boolean,
+    holds: (returning: Boolean, startMs: Long) -> Boolean,
 ) {
     val opened = remember { OpenedLink() }
     // Octave leaving the front ends a hold of Left or Right, whose release may never come.
@@ -277,7 +281,7 @@ private fun PlayerLifecycle(
             onlyReported = controls.soundChosen(),
         )
         player.load(media)
-        controls.opened(player, link.url, returning, holds(returning), putAway = request.returning)
+        controls.opened(player, link.url, returning, holds(returning, startMs), putAway = request.returning)
         onStopOrDispose {
             request.positionMs = player.positionMs()
             controls.player = null
