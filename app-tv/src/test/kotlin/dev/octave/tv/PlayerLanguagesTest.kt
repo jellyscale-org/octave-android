@@ -2,6 +2,7 @@ package dev.octave.tv
 
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
+import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasText
@@ -41,6 +42,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 private const val HUNG_MS = 30_000L
+
+// The player's own rows: Off, the file's three English tracks, then French.
+private const val FRENCH_AMONG_THE_PLAYERS = 4
 
 // The file's two sounds as the Player library lists them, English selected; and the same with one it can't read.
 private val FILE_SOUNDS = listOf(audio("0", "en", selected = true, fileId = "0"), audio("1", "fr", fileId = "1"))
@@ -169,22 +173,29 @@ class PlayerLanguagesTest {
     // arrive, with nothing pressed.
     @Test
     fun theProfilesSubtitlesShowWhereTheTitlesTracksComeAfterThePlayerOpens() {
-        val tracksCome = CountDownLatch(1)
-        playedAsAFile()
-        jellyscale.keep(subtitles = "eng")
-        openTheFilm()
-        jellyscale.titleAnswer = {
-            tracksCome.await(TIMEOUT, TimeUnit.MILLISECONDS)
-            null
-        }
-        compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitUntil(TIMEOUT) { players.isNotEmpty() && player.media != null }
-        compose.waitForIdle()
+        val tracksCome = playBeforeTheTitlesTracksCome()
         assertTrue(player.subtitleChoices.isEmpty())
 
         tracksCome.countDown()
         waitForTheNamedSubtitles()
         assertEquals(listOf(SubtitleChoice.Track("s0")), player.subtitleChoices)
+    }
+
+    // Until the title's tracks come, the column lists the player's own: what the viewer chooses there stays.
+    @Test
+    fun subtitlesChosenBeforeTheTitlesTracksComeStay() {
+        val tracksCome = playBeforeTheTitlesTracksCome()
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        repeat(FRENCH_AMONG_THE_PLAYERS) { compose.press(KEYCODE_DPAD_DOWN) }
+        assertEquals("French", compose.focusedName())
+        compose.press(KEYCODE_DPAD_CENTER)
+
+        tracksCome.countDown()
+        viewer.waitForTracks()
+        compose.waitForIdle()
+        assertEquals(listOf(SubtitleChoice.Track("s3")), player.subtitleChoices)
+        assertEquals(listOf("French"), viewer.checked())
     }
 
     // A later playback the server names no subtitles for doesn't switch to the ones of the playback before it.
@@ -261,6 +272,22 @@ class PlayerLanguagesTest {
         ServerPlaying.reports.execute { free.countDown() }
         assertTrue(free.await(1, TimeUnit.SECONDS))
         assertTrue(jellyscale.plays.isEmpty())
+    }
+
+    // The film plays from its file, its subtitles named, with the title's tracks held back until the latch opens.
+    private fun playBeforeTheTitlesTracksCome(): CountDownLatch {
+        val tracksCome = CountDownLatch(1)
+        playedAsAFile()
+        jellyscale.keep(subtitles = "eng")
+        openTheFilm()
+        jellyscale.titleAnswer = {
+            tracksCome.await(TIMEOUT, TimeUnit.MILLISECONDS)
+            null
+        }
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { players.isNotEmpty() && player.media != null }
+        compose.waitForIdle()
+        return tracksCome
     }
 
     private fun openTheFilm() {

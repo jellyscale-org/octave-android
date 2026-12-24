@@ -655,12 +655,18 @@ internal class PlayerControls(
         val open = player ?: return
         when (choice) {
             is TrackRow.SubtitlesOff -> subtitlesOff(open)
-            is TrackRow.Subtitles -> open.selectSubtitles(SubtitleChoice.Track(choice.track.id))
+            is TrackRow.Subtitles -> pickPlayersSubtitles(open, choice.track.id)
             is TrackRow.Audio -> open.selectAudio(choice.track.id)
             is TrackRow.ServerAudio -> pickAudio(open, choice)
             is TrackRow.ServerSubtitles -> pickSubtitles(open, choice)
             TrackRow.TryAgain -> Unit
         }
+    }
+
+    // One of the player's own rows, before the title's tracks come: they no longer switch it when they do.
+    private fun pickPlayersSubtitles(open: VideoPlayer, id: String) {
+        wantedSubtitles = null
+        open.selectSubtitles(SubtitleChoice.Track(id))
     }
 
     // Off at once, with no new Play.
