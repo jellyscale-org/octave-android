@@ -66,9 +66,10 @@ internal fun List<ShownFrame>.assertFocusNeverMoves() {
     assertEquals("focus stood at", places.take(1), places)
 }
 
-// Where the ring is drawn round what has focus, lift and all, in canvas pixels; null where none is drawn there.
-internal fun AndroidComposeTestRule<*, MainActivity>.drawnRing(): Rect? {
-    val at = focusedBounds().inflate(RING_ROOM)
+// Where the ring is drawn round what stands at `place`, what has focus unless told, lift and all, in canvas pixels; null
+// where none is drawn there.
+internal fun AndroidComposeTestRule<*, MainActivity>.drawnRing(place: Rect = focusedBounds()): Rect? {
+    val at = place.inflate(RING_ROOM)
     val screen = screen()
     val ring = Color(android.graphics.Color.parseColor(Tokens.sysColorFocusRing)).toArgb()
     val columns = at.left.toInt().coerceAtLeast(0) until at.right.toInt().coerceAtMost(screen.width)
