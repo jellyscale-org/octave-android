@@ -57,8 +57,8 @@ internal fun rememberStageTitle(
     }
 }
 
-// The largest step that sets the title in two lines, inside `room`, with no word wider than the measure. One line keeps the
-// display role's own line height; wrapped lines sit at 0.95. Past the steps, the smallest takes `lastLines`.
+// The largest step that sets the title in two lines, inside `room`, with no word wider than the measure. One line
+// keeps the display role's own line height; wrapped lines sit at 0.95. Past the steps, the smallest takes `lastLines`.
 internal fun stageTitleSet(
     title: String,
     display: TextStyle,
