@@ -3,11 +3,13 @@ package dev.octave.tv
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
+import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import dev.octave.contract.DeviceStatement
 import dev.octave.playback.Clock
@@ -198,6 +200,56 @@ class PlayerLanguagesTest {
         assertEquals(listOf("French"), viewer.checked())
     }
 
+    // A sound chosen there stays too, over the profile's language, and is the one checked and asked for from then on.
+    @Test
+    fun aSoundChosenBeforeTheTitlesTracksComeStays() {
+        val tracksCome = playBeforeTheTitlesTracksCome(audio = "fra")
+        openTheSounds()
+        compose.press(KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("0"), player.audioChoices)
+
+        tracksCome.countDown()
+        viewer.waitForTracks()
+        compose.waitForIdle()
+        assertEquals(listOf("0"), player.audioChoices)
+        assertEquals(listOf("English, AAC"), checkedAudio())
+
+        jellyscale.report = { answer(410, PLAYBACK_ENDED) }
+        viewer.moveOn(10_000)
+        compose.waitUntil(TIMEOUT) { players.size == 2 && player.media != null }
+        assertEquals(ENGLISH_SOUND, jellyscale.plays.last().audioTrackId)
+    }
+
+    // Put away before the title's tracks come and brought back, a new player switches to the sound chosen.
+    @Test
+    fun aSoundChosenBeforeTheTitlesTracksComeIsKeptWhenOctaveIsPutAway() {
+        val tracksCome = playBeforeTheTitlesTracksCome()
+        openTheSounds()
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("1"), player.audioChoices)
+
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        compose.waitUntil(TIMEOUT) { players.size == 2 && player.media != null }
+        tracksCome.countDown()
+
+        compose.waitUntil(TIMEOUT) { player.audioChoices.isNotEmpty() }
+        assertEquals(listOf("1"), player.audioChoices)
+    }
+
+    // With nothing chosen, the profile's language applies as the title's tracks come.
+    @Test
+    fun theProfilesSoundPlaysWhereTheTitlesTracksComeAfterThePlayerOpens() {
+        val tracksCome = playBeforeTheTitlesTracksCome(audio = "fra")
+        openTheSounds()
+
+        tracksCome.countDown()
+        compose.waitUntil(TIMEOUT) { player.audioChoices.isNotEmpty() }
+        assertEquals(listOf("1"), player.audioChoices)
+        assertEquals(listOf("French, AAC"), checkedAudio())
+    }
+
     // A later playback the server names no subtitles for doesn't switch to the ones of the playback before it.
     @Test
     fun aPlaybackWithoutThoseSubtitlesLeavesThePlayerToChoose() {
@@ -275,10 +327,10 @@ class PlayerLanguagesTest {
     }
 
     // The film plays from its file, its subtitles named, with the title's tracks held back until the latch opens.
-    private fun playBeforeTheTitlesTracksCome(): CountDownLatch {
+    private fun playBeforeTheTitlesTracksCome(audio: String? = null): CountDownLatch {
         val tracksCome = CountDownLatch(1)
         playedAsAFile()
-        jellyscale.keep(subtitles = "eng")
+        jellyscale.keep(audio = audio, subtitles = "eng")
         openTheFilm()
         jellyscale.titleAnswer = {
             tracksCome.await(TIMEOUT, TimeUnit.MILLISECONDS)
@@ -288,6 +340,14 @@ class PlayerLanguagesTest {
         compose.waitUntil(TIMEOUT) { players.isNotEmpty() && player.media != null }
         compose.waitForIdle()
         return tracksCome
+    }
+
+    // Subtitles and audio opens on Subtitles; Right reaches the sound in use.
+    private fun openTheSounds() {
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.press(KEYCODE_DPAD_RIGHT)
+        assertTrue(compose.focusedName(), compose.focusedName().startsWith("English"))
     }
 
     private fun openTheFilm() {

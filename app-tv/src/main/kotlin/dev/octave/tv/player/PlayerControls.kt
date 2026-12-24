@@ -95,6 +95,7 @@ internal class PlayerControls(
             heard = value
             if (asked == value.playWhenReady) asked = null
             if (pausedItself) pausedForSound()
+            keepPlayersAudio(value)
             selectWantedAudio(value)
             selectWantedSubtitles(value)
             pickLeft(value)
@@ -117,6 +118,7 @@ internal class PlayerControls(
             shownAudio = value
             // Tracks that come after the player opened: the pick waiting for them is switched to now, before the viewer
             // can switch, never by the state that follows their switch.
+            keepPlayersAudio(heard)
             selectWantedAudio(heard)
         }
     private var shownAudio by mutableStateOf<ServerAudio?>(null)
@@ -150,6 +152,9 @@ internal class PlayerControls(
 
     // The pick a new player switches to in the file once it lists its tracks.
     private var wantedAudio: String? = null
+
+    // One of the player's own tracks, picked before the title's tracks came to say which of the server's it is.
+    private var playersAudio: String? = null
 
     // The server's subtitle tracks for the Subtitles column, where its Play takes a pick; none for the test film, or a
     // server that takes none, whose column lists the player's own tracks.
@@ -445,7 +450,8 @@ internal class PlayerControls(
         frameHeld = false
         hold.clear()
         seekingTo = null
-        wantedAudio = pickedAudio
+        // A track picked from the player's own list, before the title's say which it is, outranks the one asked for.
+        wantedAudio = pickedAudio.takeIf { playersAudio == null }
         wantedSubtitles = pickedSubtitles
         state = opened.state
         pausedStart = returning
@@ -673,7 +679,7 @@ internal class PlayerControls(
         when (choice) {
             is TrackRow.SubtitlesOff -> subtitlesOff(open)
             is TrackRow.Subtitles -> pickPlayersSubtitles(open, choice.track.id)
-            is TrackRow.Audio -> open.selectAudio(choice.track.id)
+            is TrackRow.Audio -> pickPlayersAudio(open, choice.track.id)
             is TrackRow.ServerAudio -> pickAudio(open, choice)
             is TrackRow.ServerSubtitles -> pickSubtitles(open, choice)
             TrackRow.TryAgain -> Unit
@@ -684,6 +690,27 @@ internal class PlayerControls(
     private fun pickPlayersSubtitles(open: VideoPlayer, id: String) {
         wantedSubtitles = null
         open.selectSubtitles(SubtitleChoice.Track(id))
+    }
+
+    // The same for sound, which the viewing keeps once the title's tracks say which one was picked.
+    private fun pickPlayersAudio(open: VideoPlayer, id: String) {
+        wantedAudio = null
+        playersAudio = id
+        open.selectAudio(id)
+    }
+
+    // The title's tracks have come: the player's track picked before them is the server's from now on, so that a new
+    // player switches to it and a later Play asks for it. One they can't be matched to plays on, and isn't kept.
+    private fun keepPlayersAudio(heard: PlayerState) {
+        val id = playersAudio ?: return
+        val audio = serverAudio ?: return
+        val tracks = playerTracks(audio)
+        if (tracks.isEmpty()) return
+        playersAudio = null
+        val picked = audio.trackOf(id, tracks)?.id ?: return
+        if (audio.selectedInFile(tracks) != picked) wantedAudio = picked
+        pickedAudio = picked
+        onKeepAudio(picked)
     }
 
     // Off at once, with no new Play.
@@ -737,9 +764,7 @@ internal class PlayerControls(
         if (!audio.inFile(left) || tracks.none { it.selected }) return
         val playing = audio.selectedInFile(tracks)
         if (playing == left) return
-        val failed = heard.failedAudioId?.let { failedId ->
-            audio.tracks.firstOrNull { audio.playerTrack(it.id, tracks)?.id == failedId }
-        }
+        val failed = heard.failedAudioId?.let { audio.trackOf(it, tracks) }
         // A pick made over another can leave the failed track still showing as playing until the tracks say it went back.
         if (failed?.id == playing) return
         pickedAudio = playing
