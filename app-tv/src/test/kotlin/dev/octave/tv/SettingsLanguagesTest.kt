@@ -29,6 +29,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
+private const val MAYA_NOT_CURRENT = """{"current":false,"id":"$MAYA","name":"Maya"}"""
+private const val BEN = """{"current":false,"id":"two","name":"Ben"}"""
+
 // The languages a profile keeps, in Settings: what each row says, choosing in its menu, and what the server is sent.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -223,7 +226,7 @@ class SettingsLanguagesTest {
     // So is one the server doesn't say is this TV's, rather than seeming to load for good.
     @Test
     fun aProfileTheServerDoesNotNameIsCalledByItsAccount() {
-        app.jellyscale.profiles.list = { answer(200, """{"profiles":[{"current":false,"id":"two","name":"Ben"}]}""") }
+        app.jellyscale.profiles.list = { answer(200, """{"profiles":[$MAYA_NOT_CURRENT,$BEN]}""") }
         compose.openLanguages(NOTHING_SET)
 
         compose.onNode(hasText(app.shownAddress) and isHeading()).assertIsDisplayed()

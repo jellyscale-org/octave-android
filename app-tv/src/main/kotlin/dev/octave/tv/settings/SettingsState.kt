@@ -98,6 +98,9 @@ internal class SettingsState(
 
     private val profileInUse: AccountProfile? get() = account?.profiles?.inUse
 
+    // Asks the server again whether that profile still is; null once it isn't.
+    internal suspend fun recheckProfile() = account?.profiles?.recheck()
+
     val profileName: String? get() = profileInUse?.let { account?.profiles?.nameOf(it) }
 
     val accountName: String? get() = activeAccount?.let { account?.profiles?.accountName(it) }

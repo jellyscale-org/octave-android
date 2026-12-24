@@ -22,7 +22,7 @@ internal fun SettingsState.bindLanguages(active: SignedInServer?) {
     if (before?.signedIn === active) return
     before?.stopLoading()
     languageMenu = null
-    languages = active?.let { ProfileLanguages(it, scope, ::languagesAnswered) }
+    languages = active?.let { ProfileLanguages(it, scope, ::recheckProfile, ::languagesAnswered) }
     languages?.load()
     if (before == null || section != Section.Languages) return
     inChoices = false
@@ -30,8 +30,10 @@ internal fun SettingsState.bindLanguages(active: SignedInServer?) {
     refocusOnPage()
 }
 
-// Reaching the section after a failure, Try again has focus.
+// The profile may have been removed elsewhere while another section was open. Reaching this one after a failure, Try
+// again has focus.
 internal fun SettingsState.openLanguagesSection() {
+    shownLanguages?.askWhoseAgain()
     if (shownLanguages?.failed != true) return
     inChoices = true
     row = 0
