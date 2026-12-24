@@ -37,12 +37,17 @@ internal class PageRows(
     var at by mutableStateOf(PageRow.Buttons)
         private set
 
-    // The row that takes focus once the page is drawn as it needs: the cast on its screen, or a row above at the
-    // page's top. Presses wait meanwhile.
+    // The row that takes focus once the page is drawn as it needs: the cast on its screen, or a row above, at the
+    // page's top or back from the cast. Presses wait meanwhile, and what had focus keeps it.
     var waiting by mutableStateOf<PageRow?>(null)
         private set
 
     val castShown: Boolean get() = at == PageRow.Cast
+
+    // Whether Android is told of the cast rather than of the page: a frame after it shows or goes, as focus moves, so a
+    // screen reader always finds what has focus.
+    var castTold by mutableStateOf(false)
+        private set
 
     fun focused(row: PageRow) {
         at = row
@@ -74,7 +79,7 @@ internal class PageRows(
         val backToTheWords = row < from && row <= PageRow.Buttons && from != PageRow.Cast
         when {
             row == PageRow.Cast -> showCast()
-            from == PageRow.Cast -> leaveCast(row)
+            from == PageRow.Cast -> returnFromCast(row)
             // A page scrolled down shows its title again; an open description stays where it has been read to.
             backToTheWords && scroll.value > 0 && !description.open -> returnToTheTop(row)
             else -> focus(row)
@@ -88,10 +93,10 @@ internal class PageRows(
         waitFor(PageRow.Cast)
     }
 
-    // The row left stands where it did, under the cast, and takes focus at once: no frame has nothing focused.
-    private fun leaveCast(row: PageRow) {
+    private fun returnFromCast(row: PageRow) {
+        at = row
         shade.turn()
-        focus(row)
+        waitFor(row)
     }
 
     private fun returnToTheTop(row: PageRow) {
@@ -107,8 +112,12 @@ internal class PageRows(
 
     fun arrive() {
         val row = waiting ?: return
-        waiting = null
+        castTold = row == PageRow.Cast
         focus(row)
+    }
+
+    fun arrived() {
+        waiting = null
     }
 
     fun focusLast() = focus(at)
@@ -134,8 +143,9 @@ internal fun RowsFocus(rows: PageRows) {
     val openGate = rememberOpenGate()
     LaunchedEffect(rows.waiting) {
         if (rows.waiting == null) return@LaunchedEffect
-        withFrameNanos {}
-        rows.arrive()
+        // Within the frame, so what Android is told of changes in the one that moves focus.
+        withFrameNanos { rows.arrive() }
+        rows.arrived()
         openGate()
     }
     Glides(rows.glide)

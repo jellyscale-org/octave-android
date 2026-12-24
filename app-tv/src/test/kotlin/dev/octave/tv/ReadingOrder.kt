@@ -32,6 +32,14 @@ internal fun AndroidComposeTestRule<*, MainActivity>.readingOrder(): List<String
     return generateSequence(first) { next[it] }.mapNotNull { names[it] }.filter { it.isNotEmpty() }.toList()
 }
 
+// Whether the app tells Android of something that has focus and can be seen.
+internal fun AndroidComposeTestRule<*, MainActivity>.findsFocusInTheTree(): Boolean {
+    val provider = activity.window.decorView.nodeProvider() ?: error("no accessibility provider")
+    return onRoot().fetchSemanticsNode().withDescendants()
+        .mapNotNull { provider.createAccessibilityNodeInfo(it.id) }
+        .any { it.isFocused && it.isVisibleToUser }
+}
+
 private fun AccessibilityNodeProvider.nextAfter(id: Int): Int? {
     val info = createAccessibilityNodeInfo(id) ?: return null
     addExtraDataToAccessibilityNodeInfo(id, info, NEXT, null)

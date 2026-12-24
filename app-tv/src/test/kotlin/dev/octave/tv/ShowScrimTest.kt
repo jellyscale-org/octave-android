@@ -165,25 +165,34 @@ class ShowScrimTest {
         listOf(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_RIGHT).forEach(compose::press)
 
         // To an episode, which scrolls the page, on to the cast and details, back, up to the tabs and to Play.
-        listOf(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_UP, KEYCODE_DPAD_UP, KEYCODE_DPAD_UP).forEach { key ->
-            val before = standing() to besideTheWords()
-            compose.waitForIdle()
-            compose.mainClock.autoAdvance = false
-            compose.pressTogether(key)
-            val frames = List(SHADE_FRAMES) {
-                compose.mainClock.advanceTimeByFrame()
-                standing() to besideTheWords()
-            }
-            compose.mainClock.autoAdvance = true
-
-            val shown = (listOf(before) + frames).distinct()
-            assertEquals("after key $key: $shown", shown.distinctBy { (page, _) -> page }, shown)
-        }
+        assertTheScrimKeepsUp(KEYCODE_DPAD_DOWN, ::tabsTop)
+        assertTheScrimKeepsUp(KEYCODE_DPAD_DOWN, ::wordsTop)
+        assertTheScrimKeepsUp(KEYCODE_DPAD_UP, ::wordsTop)
+        repeat(2) { assertTheScrimKeepsUp(KEYCODE_DPAD_UP, ::tabsTop) }
     }
 
-    // Where the page stands: the top of its tabs, or none with the cast and details in their place.
-    private fun standing(): Float? =
-        if (compose.hasWords("Tidewater Television")) null else compose.card("Season 2").fetchSemanticsNode().boundsInRoot.top
+    private fun assertTheScrimKeepsUp(key: Int, place: () -> Number) {
+        val before = place() to besideTheWords()
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        compose.pressTogether(key)
+        val frames = List(SHADE_FRAMES) {
+            compose.mainClock.advanceTimeByFrame()
+            place() to besideTheWords()
+        }
+        compose.mainClock.autoAdvance = true
+
+        val shown = (listOf(before) + frames).distinct()
+        assertEquals("after key $key: $shown", shown.distinctBy { (page, _) -> page }, shown)
+    }
+
+    private fun tabsTop(): Float = compose.card("Season 2").fetchSemanticsNode().boundsInRoot.top
+
+    // Where the words drawn on the screen start, the page's or the cast's: the first row as light as only words are.
+    private fun wordsTop(): Int {
+        val screen = compose.screen()
+        return (0 until screen.height).first { row -> (120..700).any { Color.red(screen.getPixel(it, row)) > WORDS } }
+    }
 
     private fun reduceMotion() {
         compose.runOnUiThread {
@@ -319,6 +328,7 @@ class ShowScrimTest {
         val LONG_WORDS = "The night the lighthouse called ".repeat(5)
         const val LIGHTEST = 0.4f
         const val BRIGHTER = 30
+        const val WORDS = 200
 
         // Any words that need 4.5:1 over white need at least this much shade.
         const val OVER_WHITE = 0.6f

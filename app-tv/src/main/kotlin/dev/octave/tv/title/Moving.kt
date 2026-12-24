@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import dev.octave.tv.title.stage.standardEasing
 import dev.octave.tv.ui.theme.OctaveTokens
 import dev.octave.tv.ui.theme.isReducedMotion
@@ -33,12 +34,20 @@ private const val RISE = 160
 
 // A title's page rises and fades out as its cast and details rise into its place and fade in, `moved` from 0 to 1. Only
 // the drawing moves: the page's places, which its shade is read from, stay where they are.
-internal fun Modifier.leaving(moved: () -> Float): Modifier = passing({ 1f - moved() }, { -moved() })
+// Whichever of the two is `told` is in what the app tells Android is on the screen, for a screen reader to find.
+internal fun Modifier.leaving(told: Boolean, moved: () -> Float): Modifier =
+    passing(told, { 1f - moved() }, { -moved() })
 
-internal fun Modifier.arriving(moved: () -> Float): Modifier = passing(moved) { 1f - moved() }
+internal fun Modifier.arriving(told: Boolean, moved: () -> Float): Modifier =
+    passing(told, moved) { 1f - moved() }
 
-private fun Modifier.passing(shown: () -> Float, lower: () -> Float): Modifier = this
-    .graphicsLayer { alpha = shown() }
+// Android isn't told of a layer that is wholly clear, so one it is to be told of is never less than this: too faint to
+// see, and gone from the next frame.
+private const val FAINTEST = 1f / 255
+
+private fun Modifier.passing(told: Boolean, shown: () -> Float, lower: () -> Float): Modifier = this
+    .then(if (told) Modifier else Modifier.clearAndSetSemantics {})
+    .graphicsLayer { alpha = if (told) shown().coerceAtLeast(FAINTEST) else shown() }
     .drawWithContent { translate(top = lower() * RISE.tvDp.toPx()) { this@drawWithContent.drawContent() } }
 
 // A column that the remote scrolls by steps rather than by focus: each press goes on from where the last one is

@@ -181,7 +181,7 @@ class FilmPageTest {
         val up = compose.focusFrameByFrame(KEYCODE_DPAD_UP)
 
         assertTrue("$down", down.none { it == null } && down.last()!!.startsWith("Cast & Crew"))
-        assertTrue("$up", up.all { it == "More" })
+        assertHandedStraightTo("More", up)
     }
 
     // More holds Version, its value the version in use; Version lists each by its name over what it holds, the one

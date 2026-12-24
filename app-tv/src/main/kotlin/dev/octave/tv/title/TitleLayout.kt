@@ -23,7 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import dev.octave.tv.CONTENT_START
 import dev.octave.tv.sample.SampleArt
 import dev.octave.tv.title.stage.OnStage
@@ -90,8 +89,6 @@ internal fun TitleBackdrop(
     val unit = with(LocalDensity.current) { 1.tvDp.toPx() }
     val widest = if (form == StageForm.Poster) REST_WORDS_WIDTH else OPEN_WIDTH
     val column = if (isLargeText()) LARGE_WORDS_WIDTH else maxOf(REST_WORDS_WIDTH, widest)
-    // The words stay the page's until the cast has focus.
-    val hidden = castShown && rows.waiting == null
     Box(Modifier.fillMaxSize()) {
         if (art != null && rows != null && !isLargeText()) {
             // The scrim behind the words reaches the title's column, or past it where the words run wider. It is where
@@ -108,7 +105,7 @@ internal fun TitleBackdrop(
                 rows,
                 footAt,
                 belowAt,
-                Modifier.then(if (hidden) Modifier.clearAndSetSemantics {} else Modifier).leaving(moved),
+                Modifier.leaving(rows?.castTold != true, moved),
                 words = {
                     Column(
                         Modifier
