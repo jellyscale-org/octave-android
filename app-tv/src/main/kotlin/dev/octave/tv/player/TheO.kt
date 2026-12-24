@@ -51,8 +51,8 @@ private const val O_UNITS_TALL = 736f
 private val O_TALL = 104.tvDp
 
 // The O with room around it for its glow, in the O's units.
-private val GLOW_AT = IntOffset(-88, 194)
-private val GLOW_SIZE = IntSize(971, 1036)
+private val GLOW_AT = IntOffset(-129, 153)
+private val GLOW_SIZE = IntSize(1053, 1118)
 
 private fun parsed(data: String): Path = PathParser().parsePathString(data).toPath()
 
@@ -179,9 +179,9 @@ internal class TheO(private val screen: Density) {
         }
     }
 
-    // One TV px of blur, as CSS's drop-shadow gives it, in the radius Android's blur takes.
+    // TV px of blur as CSS's drop-shadow filter takes them, a standard deviation, in the radius Android's blur takes.
     private fun blurRadius(cssBlur: Int): Float =
-        (with(screen) { cssBlur.tvDp.toPx() } / 2f - 0.5f).coerceAtLeast(0.25f) / 0.57735f
+        (with(screen) { cssBlur.tvDp.toPx() } - 0.5f).coerceAtLeast(0.25f) / 0.57735f
 }
 
 // The O's drawing tools for this screen.
