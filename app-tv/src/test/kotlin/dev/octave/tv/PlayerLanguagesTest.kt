@@ -33,6 +33,7 @@ import java.util.concurrent.atomic.AtomicLong
 import mockwebserver3.MockResponse
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -236,6 +237,24 @@ class PlayerLanguagesTest {
 
         compose.waitUntil(TIMEOUT) { player.audioChoices.isNotEmpty() }
         assertEquals(listOf("1"), player.audioChoices)
+    }
+
+    // One that couldn't play, before Octave was put away, isn't tried again by the new player.
+    @Test
+    fun aSoundThatFailedBeforeOctaveWasPutAwayIsNotTriedAgain() {
+        val tracksCome = playBeforeTheTitlesTracksCome()
+        openTheSounds()
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.runOnUiThread { player.soundFailed(backTo = "0") }
+
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        compose.waitUntil(TIMEOUT) { players.size == 2 && player.media != null }
+        tracksCome.countDown()
+
+        waitForTheNamedSubtitles()
+        assertFalse("1" in player.audioChoices)
     }
 
     // With nothing chosen, the profile's language applies as the title's tracks come.

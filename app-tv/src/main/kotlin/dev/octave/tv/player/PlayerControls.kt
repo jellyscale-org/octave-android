@@ -95,6 +95,7 @@ internal class PlayerControls(
             heard = value
             if (asked == value.playWhenReady) asked = null
             if (pausedItself) pausedForSound()
+            leavePlayersAudio(value)
             keepPlayersAudio(value)
             selectWantedAudio(value)
             selectWantedSubtitles(value)
@@ -704,8 +705,18 @@ internal class PlayerControls(
         open.selectAudio(id)
     }
 
+    // The one picked couldn't play, and the player went back: the one that plays now stands in its place, for whatever
+    // player is open when the title's tracks come.
+    private fun leavePlayersAudio(heard: PlayerState) {
+        if (playersAudio == null || !heard.trackSwitchFailed || heard.switchingTrack) return
+        val playing = heard.audioTracks.firstOrNull { it.selected }?.id ?: return
+        // The player says it went back before its tracks say which plays.
+        if (playing != heard.failedAudioId) playersAudio = playing
+    }
+
     // The title's tracks have come: the player's track picked before them is the server's from now on, so that a new
-    // player switches to it and a later Play asks for it. One they can't be matched to plays on, and isn't kept.
+    // player switches to it and a later Play asks for it. One they can't be matched to plays on, and isn't kept. Where
+    // the one picked couldn't play, it is left as one picked after they came is, and nothing asks for it again.
     private fun keepPlayersAudio(heard: PlayerState) {
         val id = playersAudio ?: return
         val audio = serverAudio ?: return
@@ -713,7 +724,9 @@ internal class PlayerControls(
         if (tracks.isEmpty()) return
         playersAudio = null
         val picked = audio.trackOf(id, tracks)?.id ?: return
-        if (audio.selectedInFile(tracks) != picked) wantedAudio = picked
+        val failed = heard.failedAudioId?.let { audio.trackOf(it, tracks) }
+        if (failed != null && failed.id != picked) return wentBack(audio, failed, picked)
+        if (failed == null && audio.selectedInFile(tracks) != picked) wantedAudio = picked
         pickedAudio = picked
         onKeepAudio(picked)
     }
@@ -772,6 +785,10 @@ internal class PlayerControls(
         val failed = heard.failedAudioId?.let { audio.trackOf(it, tracks) }
         // A pick made over another can leave the failed track still showing as playing until the tracks say it went back.
         if (failed?.id == playing) return
+        wentBack(audio, failed, playing)
+    }
+
+    private fun wentBack(audio: ServerAudio, failed: Track?, playing: String?) {
         pickedAudio = playing
         fellBack = audioFallback(audio, failed, playing)
         onAudioLeft(failed?.id, playing)
