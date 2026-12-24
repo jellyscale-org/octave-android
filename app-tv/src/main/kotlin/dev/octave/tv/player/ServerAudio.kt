@@ -126,6 +126,10 @@ internal data class ServerAudio(
         return fileTracks(playerTracks)?.getOrNull(order)
     }
 
+    // The server's track for the player's own track in the file; none where which one it is isn't known for sure.
+    fun trackOf(playerTrackId: String, playerTracks: List<AudioTrack>): Track? =
+        tracks.firstOrNull { playerTrack(it.id, playerTracks)?.id == playerTrackId }
+
     // The track the Play answer names; none for one named by the profile's language that is in the file, where the
     // player lists its tracks and can't be switched to it, as the player then plays the file's own.
     fun named(playerTracks: List<AudioTrack>): String? {
