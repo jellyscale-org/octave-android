@@ -138,18 +138,21 @@ internal fun BoxScope.WaitingO(behind: Behind, lights: Lights = remember { Light
     }
 }
 
-// A frame that comes later than this, as while the film's player starts, moves the opening on by this much only, so
-// that no part of it is skipped. A TV at 24 frames a second draws one every 42 ms.
+// While the film is held, a frame that comes later than this, as while its player starts, moves the opening on by this
+// much only, so that no part of it is skipped. A TV at 24 frames a second draws one every 42 ms.
 private const val LONGEST_FRAME_MS = 50L
 
 // How far an opening has come, counted from the first frame it draws.
-internal class OpeningClock {
+internal class OpeningClock(start: FilmStart) {
     var sinceMs by mutableLongStateOf(0L)
         private set
     private var lastFrameMs: Long? = null
 
+    // Over a film that already plays, the time is the clock's own: late frames must not keep the O there for longer.
+    private val longestFrameMs = if (start.holds) LONGEST_FRAME_MS else Long.MAX_VALUE
+
     fun frame(atMs: Long) {
-        sinceMs += (atMs - (lastFrameMs ?: atMs)).coerceAtMost(LONGEST_FRAME_MS)
+        sinceMs += (atMs - (lastFrameMs ?: atMs)).coerceAtMost(longestFrameMs)
         lastFrameMs = atMs
     }
 }
@@ -158,7 +161,7 @@ internal class OpeningClock {
 @Composable
 private fun BoxScope.Opens(start: FilmStart, lights: Lights, onDone: () -> Unit) {
     val done by rememberUpdatedState(onDone)
-    val clock = remember(start) { OpeningClock() }
+    val clock = remember(start) { OpeningClock(start) }
     LaunchedEffect(clock) {
         while (clock.sinceMs < start.lastsMs) {
             val frameMs = withFrameMillis { it }
