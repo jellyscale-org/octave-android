@@ -16,6 +16,7 @@ import dev.octave.tv.accounts.SAM
 import dev.octave.tv.settings.KeptSettings
 import dev.octave.tv.settings.fingerprintOf
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -30,6 +31,7 @@ import org.robolectric.annotation.GraphicsMode
 
 private const val MAYA_DISC = "Maya, media.example.com · signed in on December 3"
 private const val SAM_DISC = "Sam, media.example.com · signed in on December 3"
+private const val NAMED_DISC = "Maya, The Reyes"
 private const val TRY_AGAIN = "Try again, media.example.com · signed in on December 3"
 private const val ADD_AN_ACCOUNT = "Add an account"
 private const val LOADING = "Loading…"
@@ -167,6 +169,33 @@ class WhosWatchingArrivalTest {
         open()
 
         assertArrivesRinged(frames(A_MOMENT, TRY_AGAIN))
+    }
+
+    // An account's name is asked beside its profiles and may answer after them: its label never reads as the address
+    // and then changes.
+    @Test
+    fun anAccountsNameArrivesWithItsDiscs() {
+        app.profileCalls.named(app.first, "The Reyes")
+        val named = CompletableDeferred<Unit>()
+        app.profileCalls.naming = {
+            named.await()
+            null
+        }
+        open()
+        answer(app.first, app.second)
+        val before = frames(A_MOMENT, NAMED_DISC)
+        named.complete(Unit)
+
+        assertArrivesRinged(before + frames(A_MOMENT, NAMED_DISC))
+    }
+
+    @Test
+    fun aNameThatNeverAnswersKeepsTheDiscsNoLongerThanAQuickAnswerHas() {
+        app.profileCalls.naming = { awaitCancellation() }
+        open()
+        answer(app.first, app.second)
+
+        assertArrivesRinged(frames(PAST_THE_WAIT, MAYA_DISC))
     }
 
     private fun bounds(node: SemanticsMatcher) = compose.onNode(node).fetchSemanticsNode().boundsInRoot

@@ -26,6 +26,7 @@ internal class ScriptedProfiles : ProfileCalls {
     // Each answers in the server's place; null leaves the server to answer.
     @Volatile var list: suspend (SignedInServer) -> Answered<List<Profile>>? = { null }
     @Volatile var selection: suspend (SignedInServer, String) -> Answered<Unit>? = { _, _ -> null }
+    @Volatile var naming: suspend (SignedInServer) -> Answered<Me>? = { null }
 
     fun has(account: SignedInServer, vararg profiles: Pair<String, String>) {
         kept[account] = profiles.mapIndexed { index, (id, name) -> Profile(index == 0, id, name) }
@@ -65,5 +66,6 @@ internal class ScriptedProfiles : ProfileCalls {
         return Answered.Ok(Unit)
     }
 
-    override suspend fun me(of: SignedInServer): Answered<Me> = Answered.Ok(Me(accountName = names[of], isOperator = false))
+    override suspend fun me(of: SignedInServer): Answered<Me> =
+        naming(of) ?: Answered.Ok(Me(accountName = names[of], isOperator = false))
 }

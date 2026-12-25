@@ -16,10 +16,12 @@ import dev.octave.tv.signin.shownAddress
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import dev.octave.design.OctaveTokensTvDark as Tokens
 
 // Lives as long as the app: telling a server that a sign-in is given up goes on after its screen has gone.
 private val givingUp = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -156,8 +158,8 @@ internal class TvProfiles(private val signIns: SignIns, private val calls: Profi
     }
 
     suspend fun refresh(account: SignedInServer): Unit = coroutineScope {
-        launch { readName(account) }
-        read(account)
+        val named = launch { readName(account) }
+        read(account, named)
     }
 
     // Reads the name of the account in use, where it isn't known yet.
@@ -328,9 +330,11 @@ internal class TvProfiles(private val signIns: SignIns, private val calls: Profi
     }
 
     // The account's profiles, never an empty list: every account has one, so none is a wrong answer.
-    private suspend fun read(account: SignedInServer): Answered<List<Profile>> {
+    private suspend fun read(account: SignedInServer, named: Job? = null): Answered<List<Profile>> {
         val asked = selections
         val answer = calls.profiles(account)
+        // Waited for as long as a quick answer has, so that the account's label doesn't change as its discs show.
+        if (account !in names) withTimeoutOrNull(Tokens.sysMotionDurationPatience.toLong()) { named?.join() }
         if (account in ended) return Answered.Failed
         if (answer is Answered.Refused && endsSession(answer)) {
             endedByServer(account)
