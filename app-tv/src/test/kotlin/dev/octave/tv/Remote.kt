@@ -47,7 +47,7 @@ internal fun AndroidComposeTestRule<ActivityScenarioRule<MainActivity>, MainActi
     waitForIdle()
 }
 
-private fun AndroidComposeTestRule<*, MainActivity>.openAgain(scenario: ActivityScenario<MainActivity>) {
+internal fun AndroidComposeTestRule<*, MainActivity>.openAgain(scenario: ActivityScenario<MainActivity>) {
     drawPicturesInStep()
     InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
     scenario.recreate()

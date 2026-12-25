@@ -1,11 +1,38 @@
 package dev.octave.tv.accounts
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
+import kotlinx.coroutines.delay
+import dev.octave.design.OctaveTokensTvDark as Tokens
 
 // What can take focus in each account's row, by account, in the order drawn.
 internal typealias FocusRows = Map<String, List<String>>
 
 internal const val ADD_KEY = "add"
+
+// The disc or button focus is on its way to. It draws the ring and the lift as if focus had got there, so that the
+// screen's first frame has them.
+internal val LocalAwaited = compositionLocalOf<String?> { null }
+
+// Whether there was still nothing to choose once the time a quick answer has was up: the screen then shows that it is
+// loading.
+@Composable
+internal fun rememberSlow(settled: Boolean): Boolean {
+    val settledNow by rememberUpdatedState(settled)
+    var slow by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(Tokens.sysMotionDurationPatience.toLong())
+        slow = !settledNow
+    }
+    return slow
+}
 
 // Where focus goes on Who's watching? as its rows come, change and go. Each disc and button has a key of its own.
 internal class WhosWatchingFocus {
@@ -15,12 +42,14 @@ internal class WhosWatchingFocus {
     private var focused: String? = null
     private var drawn: FocusRows = emptyMap()
 
-    val placed: Boolean get() = focused != null
+    var placed by mutableStateOf(false)
+        private set
 
     fun requester(key: String): FocusRequester = requesters.getOrPut(key) { FocusRequester() }
 
     fun focused(key: String) {
         focused = key
+        placed = true
     }
 
     fun drawn(rows: FocusRows) {

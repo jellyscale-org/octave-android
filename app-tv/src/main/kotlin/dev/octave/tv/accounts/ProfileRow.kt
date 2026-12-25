@@ -28,6 +28,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -48,6 +49,7 @@ import dev.octave.tv.sharedWords
 import dev.octave.tv.signin.ButtonLook
 import dev.octave.tv.signin.Refusal
 import dev.octave.tv.signin.SignInButton
+import dev.octave.tv.signin.announced
 import dev.octave.tv.ui.theme.BUTTON_LIFT
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
@@ -57,6 +59,7 @@ import dev.octave.tv.ui.theme.focusRing
 import dev.octave.tv.ui.theme.tvDp
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
+import kotlin.math.roundToInt
 
 // How large a row draws its discs, in canvas pixels: `pitch` from one disc's start to the next's, which is also the
 // widest a name can be.
@@ -69,7 +72,6 @@ internal enum class DiscSize(val disc: Int, val pitch: Int, val words: TextUnit)
 }
 
 private const val NAME_GAP = 16
-private const val NAME_ROOM = 40
 private const val INITIAL_SHARE = 0.4f
 
 // How many discs stand in for an account's profiles until they have come.
@@ -131,6 +133,7 @@ private fun ProfileChoice(
     onClick: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
+    val ringed = focused || LocalAwaited.current == tile.key
     val opening = stringResource(R.string.who_opening)
     val spoken = listOfNotNull(tile.name, account).distinct().joinToString()
     Column(
@@ -152,8 +155,8 @@ private fun ProfileChoice(
     ) {
         Box(
             Modifier
-                .focusLift(focused, BUTTON_LIFT)
-                .focusRing(focused, OctaveColors.focusRing, corner = (size.disc / 2).tvDp),
+                .focusLift(ringed, BUTTON_LIFT)
+                .focusRing(ringed, OctaveColors.focusRing, corner = (size.disc / 2).tvDp),
         ) {
             ProfileDisc(tile.name, tile.profile.profile.id, size.disc, INITIAL_SHARE)
         }
@@ -161,21 +164,22 @@ private fun ProfileChoice(
             if (tile.opening) opening else tile.name,
             OctaveType.body.copy(
                 fontSize = size.words,
-                fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Normal,
+                fontWeight = if (ringed) FontWeight.SemiBold else FontWeight.Normal,
                 textAlign = TextAlign.Center,
             ),
             Modifier.fillMaxWidth().padding(top = NAME_GAP.tvDp),
-            color = if (focused) OctaveColors.textPrimary else OctaveColors.textSecondary,
+            color = if (ringed) OctaveColors.textPrimary else OctaveColors.textSecondary,
             maxLines = 1,
         )
     }
 }
 
-// An account's row while its profiles load: nothing at first, then discs in the placeholder tone.
+// An account's row while its profiles load: nothing at first, then discs in the placeholder tone. Where `spoken`, a
+// screen reader says so as they show.
 @Composable
-internal fun LoadingRow(size: DiscSize) {
+internal fun LoadingRow(size: DiscSize, spoken: Boolean) {
     InTheDiscsPlace(size) {
-        Placeholders(loading = true) {
+        Placeholders(loading = true, if (spoken) Modifier.announced() else Modifier.clearAndSetSemantics {}) {
             Row {
                 repeat(PLACEHOLDER_DISCS) {
                     Column(Modifier.width(size.pitch.tvDp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -195,6 +199,7 @@ internal fun FailedRow(
     words: String,
     account: String?,
     requester: FocusRequester,
+    takesOver: Boolean,
     onFocused: () -> Unit,
     retrying: Boolean,
     onRetry: () -> Unit,
@@ -212,6 +217,7 @@ internal fun FailedRow(
                 if (retrying) ButtonLook.Busy else ButtonLook.Secondary,
                 Modifier.onFocusChanged { if (it.isFocused) onFocused() },
                 roomForLift = false,
+                takesOver = takesOver,
                 spoken = listOfNotNull(label, account).joinToString(),
                 onClick = onRetry,
             )
@@ -219,11 +225,12 @@ internal fun FailedRow(
     }
 }
 
-// As tall as a row of discs, so that nothing under it moves as they come.
+// As tall as a row of discs, one line of its name under each, so that nothing under it moves as they come.
 @Composable
 private fun InTheDiscsPlace(size: DiscSize, content: @Composable () -> Unit) {
+    val nameLine = size.words.value * 2f * OctaveType.body.lineHeight.value * LocalDensity.current.fontScale
     Box(
-        Modifier.fillMaxWidth().heightIn(min = (size.disc + NAME_GAP + NAME_ROOM).tvDp),
+        Modifier.fillMaxWidth().heightIn(min = (size.disc + NAME_GAP + nameLine.roundToInt()).tvDp),
         contentAlignment = Alignment.Center,
     ) { content() }
 }
