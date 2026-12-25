@@ -71,7 +71,7 @@ private val HEADING_GAP = Tokens.sysSpaceM.tvDp
 private val RING_REACH = (Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth).tvDp
 private val CHECK_SIZE = 30.tvDp
 
-// 48 dp: a shorter row is reported as a touch target that reaches over its neighbours.
+// 48 dp: a shorter row is reported as a touch target that reaches over its neighbors.
 private val CHOICE_HEIGHT = 96.tvDp
 
 // The Picture limit row of How it plays and the menu it opens: this TV's limit, or none.
