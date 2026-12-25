@@ -4,10 +4,15 @@ import android.graphics.Bitmap
 import android.view.KeyEvent
 import android.view.KeyEvent.KEYCODE_BACK
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onFirst
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
@@ -33,6 +38,9 @@ import org.robolectric.annotation.GraphicsMode
 private const val MAYA_DISC = "Maya, media.example.com · signed in on December 3"
 private const val SAM_DISC = "Sam, media.example.com · signed in on December 3"
 private const val NAMED_DISC = "Maya, The Reyes"
+private const val FIRST_ADDRESS_LABEL = "media.example.com · signed in on December 3"
+private const val SECOND_ADDRESS_LABEL = "films.example.net · signed in on December 9"
+private const val NAME_LABEL = "The Okafors"
 private const val TRY_AGAIN = "Try again, media.example.com · signed in on December 3"
 private const val ADD_AN_ACCOUNT = "Add an account"
 private const val LOADING = "Loading…"
@@ -173,10 +181,12 @@ class WhosWatchingArrivalTest {
         compose.onAllNodes(hasContentDescription(LOADING)).assertCountEquals(1)
         val heading = bounds(hasText(WHOS_WATCHING))
         val addAnAccount = bounds(hasText(ADD_AN_ACCOUNT))
+        val placeholderTop = compose.onAllNodes(hasTestTag(LOADING_PICTURE_TAG)).onFirst().top()
 
         answer(app.first, app.second)
 
         assertEquals(ArrivalFrame.Ringed, frames(PAST_THE_WAIT, MAYA_DISC).last())
+        assertEquals(placeholderTop, bounds(hasContentDescription(MAYA_DISC)).top)
         assertEquals(heading, bounds(hasText(WHOS_WATCHING)))
         assertEquals(addAnAccount, bounds(hasText(ADD_AN_ACCOUNT)))
     }
@@ -216,5 +226,119 @@ class WhosWatchingArrivalTest {
         assertArrivesRinged(frames(PAST_THE_WAIT, MAYA_DISC))
     }
 
+    @Test
+    fun anAccountStillLoadingNeverReadsAsItsAddressBeforeItsNameComes() {
+        val named = CompletableDeferred<Unit>()
+        app.profileCalls.named(app.second, NAME_LABEL)
+        app.profileCalls.naming = {
+            named.await()
+            null
+        }
+        open()
+        frames(PAST_THE_WAIT, MAYA_DISC)
+
+        compose.onAllNodes(hasText(FIRST_ADDRESS_LABEL)).assertCountEquals(0)
+        compose.onAllNodes(hasText(SECOND_ADDRESS_LABEL)).assertCountEquals(0)
+
+        named.complete(Unit)
+        frames(A_MOMENT, MAYA_DISC)
+
+        compose.onAllNodes(hasText(NAME_LABEL)).assertCountEquals(1)
+    }
+
+    // A name already known shows with the discs still to come, and no sooner than they stand in.
+    @Test
+    fun aNameKnownAlreadyShowsAsThePlaceholderDiscsDo() {
+        app.profileCalls.named(app.second, NAME_LABEL)
+        runBlocking { KeptSettings.of(app).rememberLastProfile(fingerprintOf(app.first, SAM)) }
+        open()
+        answer(app.first)
+        frames(A_MOMENT, SAM_DISC)
+
+        compose.onAllNodes(hasText(NAME_LABEL)).assertCountEquals(0)
+
+        frames(PAST_THE_WAIT, SAM_DISC)
+
+        compose.onAllNodes(hasText(NAME_LABEL)).assertCountEquals(1)
+    }
+
+    @Test
+    fun aNameThatComesAfterTheDiscsTakesItsPlaceWithoutMovingThem() {
+        val named = CompletableDeferred<Unit>()
+        app.profileCalls.named(app.first, NAME_LABEL)
+        app.profileCalls.naming = {
+            named.await()
+            null
+        }
+        open()
+        answer(app.first, app.second)
+        assertArrivesRinged(frames(PAST_THE_WAIT, MAYA_DISC))
+        compose.onAllNodes(hasText(FIRST_ADDRESS_LABEL)).assertCountEquals(0)
+        val disc = bounds(hasContentDescription(MAYA_DISC))
+
+        named.complete(Unit)
+        val after = frames(A_MOMENT, "Maya, $NAME_LABEL")
+
+        assertArrivesRinged(after)
+        assertEquals(disc, bounds(hasContentDescription("Maya, $NAME_LABEL")))
+        compose.onAllNodes(hasText(NAME_LABEL)).assertCountEquals(1)
+    }
+
+    // No name to give, or none that could be asked for: the address and the day tell the account apart.
+    @Test
+    fun anAccountWithNoNameReadsAsItsAddress() {
+        app.profileCalls.naming = { if (it == app.second) Answered.Failed else null }
+        open()
+        answer(app.first, app.second)
+        frames(A_MOMENT, MAYA_DISC)
+
+        compose.onAllNodes(hasText(FIRST_ADDRESS_LABEL)).assertCountEquals(1)
+        compose.onAllNodes(hasText(SECOND_ADDRESS_LABEL)).assertCountEquals(1)
+    }
+
+    @Test
+    fun addAnAccountReadsAsDisabledUntilThereIsSomethingToChoose() {
+        open()
+        frames(PAST_THE_WAIT, MAYA_DISC)
+
+        compose.onNode(hasText(ADD_AN_ACCOUNT)).assertIsNotEnabled()
+
+        answer(app.first)
+        frames(A_MOMENT, MAYA_DISC)
+
+        compose.onNode(hasText(ADD_AN_ACCOUNT)).assertIsEnabled()
+    }
+
     private fun bounds(node: SemanticsMatcher) = compose.onNode(node).fetchSemanticsNode().boundsInRoot
 }
+
+// The only account's discs are larger: they too come where their placeholders stood.
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = TV_1080P, application = AnswersWhenToldSignedInApp::class)
+class WhosWatchingOneAccountArrivalTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<MainActivity>()
+
+    private val app get() = ApplicationProvider.getApplicationContext<AnswersWhenToldSignedInApp>()
+
+    @Test
+    fun theDiscsComeWhereTheirPlaceholdersStood() {
+        val told = CompletableDeferred<Unit>()
+        app.profileCalls.list = {
+            told.await()
+            null
+        }
+        compose.openWithRemote(compose.activityRule.scenario)
+        val placeholders = compose.onAllNodes(hasTestTag(LOADING_PICTURE_TAG))
+        compose.waitUntil(OPENING_MILLIS) { placeholders.fetchSemanticsNodes().isNotEmpty() }
+        val placeholderTop = placeholders.onFirst().top()
+
+        told.complete(Unit)
+        compose.waitForFocus("Maya")
+
+        assertEquals(placeholderTop, compose.onNode(hasContentDescription("Maya")).top())
+    }
+}
+
+private fun SemanticsNodeInteraction.top(): Float = fetchSemanticsNode().boundsInRoot.top

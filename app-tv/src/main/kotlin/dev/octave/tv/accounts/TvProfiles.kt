@@ -78,6 +78,9 @@ internal class TvProfiles(private val signIns: SignIns, private val calls: Profi
     private var lists by mutableStateOf<Map<SignedInServer, AccountProfiles>>(emptyMap())
     private var names by mutableStateOf<Map<SignedInServer, String>>(emptyMap())
 
+    // The accounts whose server has answered for the name, with one or without, or failed to.
+    private var nameAnswered by mutableStateOf<Set<SignedInServer>>(emptySet())
+
     // The accounts whose server has ended the sign-in, gone from here before Session has forgotten them.
     private var ended by mutableStateOf<Set<SignedInServer>>(emptySet())
 
@@ -128,6 +131,8 @@ internal class TvProfiles(private val signIns: SignIns, private val calls: Profi
     fun profilesOf(account: SignedInServer): AccountProfiles = lists[account] ?: AccountProfiles.Loading
 
     fun accountName(account: SignedInServer): String? = names[account]
+
+    fun awaitsName(account: SignedInServer): Boolean = account !in nameAnswered
 
     // A profile's own name; an empty one shows its account's instead.
     fun nameOf(shown: AccountProfile): String =
@@ -238,6 +243,7 @@ internal class TvProfiles(private val signIns: SignIns, private val calls: Profi
         ended = ended + account
         lists = lists - account
         names = names - account
+        nameAnswered = nameAnswered - account
         if (inUse?.account === account) inUse = null
         if (entering?.account === account) ask()
         unsure = false
@@ -323,8 +329,11 @@ internal class TvProfiles(private val signIns: SignIns, private val calls: Profi
         return true
     }
 
+    // The client's time limits end a request the server never answers, so the name is not awaited for good.
     private suspend fun readName(account: SignedInServer) {
-        val me = calls.me(account) as? Answered.Ok ?: return
+        val answer = calls.me(account)
+        nameAnswered = nameAnswered + account
+        val me = answer as? Answered.Ok ?: return
         val name = shownPlainly(me.value.accountName.orEmpty())
         names = if (name.isEmpty() || account in ended) names - account else names + (account to name)
     }

@@ -7,7 +7,6 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,16 +31,13 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.text
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import dev.octave.session.SignedInServer
 import dev.octave.tv.LocalKeyGate
 import dev.octave.tv.R
@@ -71,7 +67,6 @@ private const val HEADING_TOP_ONE = 330
 private const val HEADING_TOP_SEVERAL = 185
 private const val UNDER_HEADING_ONE = 88
 private const val UNDER_HEADING_SEVERAL = 57
-private const val LABEL_GAP = 24
 private const val ROWS_APART = 48
 private const val UNDER_ROWS = 88
 private const val ADD_PADDING_X = 44
@@ -203,7 +198,7 @@ private fun AccountRows(
     accounts.forEachIndexed { at, account ->
         BroughtIntoViewWhole {
             if (at == 0) Heading(profiles.signedOutOf, several)
-            labels[account]?.let { LabelLine(it) }
+            labels[account]?.let { AccountLine(it, profiles, account) }
             AccountRow(profiles, account, labels[account]?.whole, account == spoken, state, onChoose)
             if (account != accounts.last()) Spacer(Modifier.height(ROWS_APART.tvDp))
         }
@@ -240,22 +235,6 @@ private fun Heading(signedOutOf: List<String>, several: Boolean) {
             val words = stringResource(R.string.who_signed_out_of, address)
             OctaveText(words, OctaveType.meta, color = OctaveColors.textSecondary)
         }
-    }
-}
-
-// On one line, read as one. A long name gives way, never the day or time that tells two accounts apart.
-@Composable
-private fun LabelLine(label: AccountLabel) {
-    val style = OctaveType.meta.copy(fontWeight = FontWeight.SemiBold)
-    Row(
-        Modifier
-            .padding(horizontal = Tokens.sysSpaceInsetX.tvDp)
-            .padding(bottom = LABEL_GAP.tvDp)
-            .clearAndSetSemantics { text = AnnotatedString(label.whole) },
-    ) {
-        val nameFirst = Modifier.weight(1f, fill = false)
-        OctaveText(label.name, style, nameFirst, color = OctaveColors.textSecondary, maxLines = 1)
-        OctaveText(label.signedIn, style, color = OctaveColors.textSecondary, maxLines = 1)
     }
 }
 
@@ -376,8 +355,13 @@ private fun AddAnAccount(state: WhosWatchingFocus, enabled: Boolean, onClick: ()
                 focused = it.isFocused
                 if (it.isFocused) state.focused(ADD_KEY)
             }
-            .focusProperties { canFocus = enabled }
-            .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick)
+            .clickable(
+                interactionSource = null,
+                indication = null,
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick,
+            )
             .focusLift(ringed, BUTTON_LIFT)
             .focusRing(ringed, OctaveColors.focusRing, corner = (Tokens.sysSizeControl / 2).tvDp)
             .padding(horizontal = ADD_PADDING_X.tvDp),
@@ -386,7 +370,14 @@ private fun AddAnAccount(state: WhosWatchingFocus, enabled: Boolean, onClick: ()
         OctaveText(
             stringResource(R.string.account_add),
             OctaveType.label,
-            color = if (ringed) OctaveColors.textPrimary else OctaveColors.textSecondary,
+            color = addColor(enabled, ringed),
         )
     }
+}
+
+@Composable
+private fun addColor(enabled: Boolean, ringed: Boolean): Color = when {
+    !enabled -> OctaveColors.textDisabled
+    ringed -> OctaveColors.textPrimary
+    else -> OctaveColors.textSecondary
 }
