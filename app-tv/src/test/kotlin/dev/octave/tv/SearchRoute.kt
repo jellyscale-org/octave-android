@@ -7,8 +7,6 @@ import android.view.InputDevice
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
-import android.view.ViewGroup.LayoutParams.MATCH_PARENT
-import android.widget.FrameLayout
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.semantics.SemanticsActions
@@ -39,20 +37,14 @@ internal fun AndroidComposeTestRule<*, MainActivity>.openSearch(
     signInEnded: (() -> Unit)? = null,
 ) {
     runOnUiThread {
-        val keyGate = KeyGate()
         val content = ComposeView(activity).apply {
             setContent {
-                CompositionLocalProvider(LocalKeyGate provides keyGate) {
+                CompositionLocalProvider(LocalKeyGate provides activity.keyGate) {
                     DeviceOctaveTheme { AppShell(library, signInEnded, server = server) }
                 }
             }
         }
-        activity.setContentView(
-            KeyGateLayout(activity).apply {
-                gate = keyGate
-                addView(content, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-            },
-        )
+        activity.setContentView(content)
     }
     // Chosen as a screen reader chooses it; the remote's way there is the side menu's own test.
     onNode(control("Search")).performSemanticsAction(SemanticsActions.OnClick)

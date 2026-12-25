@@ -3,12 +3,9 @@ package dev.octave.tv
 import dev.octave.session.SignIns
 import dev.octave.session.TvSignIn
 import dev.octave.tv.signin.keepsAServer
-import android.content.Context
+import android.annotation.SuppressLint
 import android.os.Bundle
-import android.util.AttributeSet
 import android.view.KeyEvent
-import android.view.ViewGroup.LayoutParams.MATCH_PARENT
-import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.viewModels
 import androidx.core.view.WindowCompat
@@ -23,12 +20,13 @@ import dev.octave.tv.settings.openingWithKeptChoices
 import dev.octave.tv.ui.theme.DeviceOctaveTheme
 
 class MainActivity : ComponentActivity() {
+    internal val keyGate = KeyGate()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // The system keyboard's height reaches the page as an inset, which the sign-in address step lifts clear of;
         // the window must not shrink under the keyboard instead.
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        val keyGate = KeyGate()
         val kept: KeptOpening by viewModels()
         val content = ComposeView(this).apply {
             setContent {
@@ -37,10 +35,16 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        setContentView(KeyGateLayout(this).apply {
-            gate = keyGate
-            addView(content, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        })
+        setContentView(content)
+    }
+
+    // Presses wait while one screen replaces another (see KeyGate). They are caught here, not in a view: no view
+    // gets one while none has focus, as between the focused one's removal and the next focus.
+    // Lint reads this as androidx core's library-only override; it is Android's own public Activity method.
+    @SuppressLint("RestrictedApi")
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (keyGate.holds(event)) return true
+        return super.dispatchKeyEvent(event)
     }
 
     // What the build opens on, unless the application names the library or the sign-in, as the tests' do; with the
@@ -60,18 +64,6 @@ class MainActivity : ComponentActivity() {
 // it is rebuilt then reaches its screen.
 internal class KeptOpening : ViewModel() {
     var opening: Opening? = null
-}
-
-// The activity's content. Every key press passes the gate on its way in: presses wait while one screen replaces
-// another (see KeyGate).
-internal class KeyGateLayout @JvmOverloads constructor(context: Context, attributes: AttributeSet? = null) :
-    FrameLayout(context, attributes) {
-    var gate: KeyGate? = null
-
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (gate?.holds(event) == true) return true
-        return super.dispatchKeyEvent(event)
-    }
 }
 
 // An application that names the library, as the tests' does. Otherwise the build chooses (BuildOpening).
