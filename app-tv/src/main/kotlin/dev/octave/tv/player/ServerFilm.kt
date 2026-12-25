@@ -381,7 +381,8 @@ internal class ServerFeed(
             return nothingShows(notLoaded = trackId)
         }
         readyText = text?.let { next.link.url to it }
-        viewing.takeOver(next.link.url, point(controls.paused))
+        // A change of limit has let the player go, so whether the film was paused is what was read before it did.
+        viewing.takeOver(next.link.url, point(relimitedAt?.paused ?: controls.paused))
     }
 
     // The picked subtitle's text, read off the main thread; none for a pick in the file, or text that didn't load.
