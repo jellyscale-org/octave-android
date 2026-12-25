@@ -48,7 +48,7 @@ private const val COUNTER = "M336 1070Q392 1070 436.0 1039.0Q480 1008 512.5 956.
 // The O's drawing is 736 units tall, centered on this point; on the TV it stands 104 px tall.
 internal val O_CENTER = Offset(397.5f, 712f)
 private const val O_UNITS_TALL = 736f
-private val O_TALL = 104.tvDp
+internal val O_TALL = 104.tvDp
 
 // The O with room around it for its glow, in the O's units.
 private val GLOW_AT = IntOffset(-129, 153)

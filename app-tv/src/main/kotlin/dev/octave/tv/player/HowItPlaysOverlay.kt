@@ -126,7 +126,9 @@ internal fun BoxScope.HowItPlaysOverlay(controls: PlayerControls) {
             .padding(horizontal = Tokens.sysSpaceInsetX.tvDp)
             .onGloballyPositioned {
                 val screen = it.findRootCoordinates().size.height
-                if (screen > 0) controls.infoCovers = (screen - it.boundsInRoot().top) / screen
+                if (screen <= 0) return@onGloballyPositioned
+                controls.infoCovers = (screen - it.boundsInRoot().top) / screen
+                controls.infoCoversTechnical = controls.infoLevel == InfoLevel.Technical
             }
             .drawWithContent { if (open) drawContent() }
             .background(OctaveColors.sheetFill, RoundedCornerShape(topStart = PANEL_CORNER, topEnd = PANEL_CORNER))
