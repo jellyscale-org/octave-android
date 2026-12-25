@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -107,7 +110,7 @@ internal fun BoxScope.HowItPlaysOverlay(controls: PlayerControls) {
     val locale = LocalConfiguration.current.locales[0]
     val words = remember(context, locale) { ResourceTechnicalWords(context, locale) }
     val input = rememberHowItPlaysInput(controls, locale, words.how)
-    val summaryView = remember(input, words) { howItPlays(input, words.how) }
+    val summaryView = keptThroughRestart(controls, remember(input, words) { howItPlays(input, words.how) })
     val technicalView = remember(input, words) { technicalDetails(input, words) }
 
     val panelTitle = sharedWords(SharedR.string.heading_how_it_plays)
@@ -158,6 +161,15 @@ internal fun BoxScope.HowItPlaysOverlay(controls: PlayerControls) {
     }
 }
 
+// While the film starts again, its own facts stay; what this TV makes of it is held empty until the new facts arrive.
+@Composable
+private fun keptThroughRestart(controls: PlayerControls, view: HowItPlaysView): HowItPlaysView {
+    var settled by remember(controls) { mutableStateOf<HowItPlaysView?>(null) }
+    if (view.pending) return settled?.copy(heldEmpty = true) ?: view
+    SideEffect { settled = view }
+    return view
+}
+
 @Composable
 private fun SummaryPane(
     controls: PlayerControls,
@@ -171,6 +183,8 @@ private fun SummaryPane(
     val filmHeader = stringResource(R.string.how_the_film)
     val tvHeader = stringResource(R.string.how_on_this_tv)
     val hiddenContent = if (visible) Modifier else Modifier.clearAndSetSemantics {}
+    // Neither drawn nor read out, and still taking its room.
+    val thisTv = if (view.heldEmpty) Modifier.drawWithContent {}.clearAndSetSemantics {} else Modifier
 
     Column(
         Modifier
@@ -190,7 +204,7 @@ private fun SummaryPane(
             PanelHeading(title)
             view.summary?.let {
                 Spacer(Modifier.height(HEADING_TO_SUMMARY))
-                TightText(it, HOW_TABLE_META, color = colors.textSecondary)
+                TightText(it, HOW_TABLE_META, thisTv, color = colors.textSecondary)
             }
             if (view.pending) {
                 // The summary's line is kept free, so the table doesn't move when the facts arrive.
@@ -201,7 +215,7 @@ private fun SummaryPane(
             }
             view.notes.forEachIndexed { index, note ->
                 val gap = if (view.summary == null && index == 0) HEADING_TO_SUMMARY else HOW_WHY_TOP
-                TightText(note, HOW_TABLE_META, Modifier.padding(top = gap), color = colors.textSecondary)
+                TightText(note, HOW_TABLE_META, Modifier.padding(top = gap).then(thisTv), color = colors.textSecondary)
             }
             if (view.rows.isNotEmpty()) {
                 Spacer(Modifier.height(HOW_SUMMARY_TO_TABLE))
@@ -209,7 +223,7 @@ private fun SummaryPane(
                     InfoTableHeader(columns, filmHeader, tvHeader)
                     view.rows.forEach { row ->
                         InfoHairline()
-                        SummaryTableRow(columns, row)
+                        SummaryTableRow(columns, row, thisTv)
                     }
                 }
             }
@@ -282,7 +296,7 @@ internal fun PanelHeading(title: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun SummaryTableRow(columns: InfoColumns, row: HowRow) {
+private fun SummaryTableRow(columns: InfoColumns, row: HowRow, thisTv: Modifier) {
     val colors = OctaveColors
     InfoTableRow(columns, row.part, Modifier.semantics(mergeDescendants = true) {}) {
         TightText(
@@ -291,7 +305,7 @@ private fun SummaryTableRow(columns: InfoColumns, row: HowRow) {
             Modifier.width(HOW_FILM_WIDTH).alignByBaseline(),
             color = colors.textPrimary,
         )
-        Column(Modifier.weight(1f).alignByBaseline()) {
+        Column(Modifier.weight(1f).alignByBaseline().then(thisTv)) {
             row.here?.let {
                 TightText(
                     it,

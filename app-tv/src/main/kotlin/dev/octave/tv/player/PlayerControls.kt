@@ -670,12 +670,20 @@ internal class PlayerControls(
     // The menu takes focus itself once drawn, on the limit in use.
     fun openLimitMenu() {
         limitRow.onRow = true
-        limitRow.focus(LIMIT_CHOICES.indexOf(pictureLimit()))
+        limitRow.focus(LIMIT_CHOICES.indexOf(limitInUse()))
         infoLevel = InfoLevel.Limit
+    }
+
+    fun limitInUse(): PictureLimit? {
+        val picked = limitRow.picked ?: return pictureLimit()
+        return picked.limit
     }
 
     fun chooseLimit(limit: PictureLimit?) {
         infoLevel = InfoLevel.Summary
+        limitRow.picked = Picked(limit)
+        // Taken while the menu is still drawn, so no frame is drawn without a ring.
+        focusInfo()
         limitRow.save(limit)
     }
 

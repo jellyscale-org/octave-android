@@ -7,6 +7,7 @@ import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import android.view.KeyEvent.KEYCODE_INFO
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertAll
 import androidx.compose.ui.test.assertCountEquals
@@ -23,11 +24,13 @@ import dev.octave.playback.PictureLimit
 import dev.octave.tv.player.Players
 import dev.octave.tv.player.ServerPlaying
 import dev.octave.tv.settings.KeptSettings
+import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -44,6 +47,7 @@ private const val BACK_TO_FILM = "Back to The Quiet Coast"
 private const val ROW_AT_720 = "Picture limit, Up to 720p"
 private const val ROW_AT_1080 = "Picture limit, Up to 1080p"
 private const val RESTART_FRAMES = 90
+private const val AS_IT_IS = "Picture plays as it is."
 
 private fun asItIs(width: Int, height: Int) =
     """{"delivery":"file","id":"original","picture":{"codec":"h264","hdr":"sdr","sent":"as-it-is",""" +
@@ -198,10 +202,52 @@ class PictureLimitTest {
         frames.assertSomethingAlwaysHasFocus()
         // The menu's choice gives way to the row, and nothing else takes focus after it.
         val afterTheMenu = frames.mapNotNull { it.focus }.dropWhile { it.startsWith("Up to 1080p") }
-        assertEquals(emptyList<String>(), afterTheMenu.filterNot { it.startsWith("Picture limit, ") })
+        assertEquals(emptyList<String>(), afterTheMenu.filterNot { it == ROW_AT_1080 })
         assertEquals(ROW_AT_1080, frames.last().focus)
         assertTrue("the frames covered the restart", players.size == 2 && players.last().media != null)
     }
+
+    @Test
+    fun theRowHasItsRingAndTheNewLimitInTheFrameTheMenuCloses() {
+        playSmallFilm()
+        openTheLimitMenu()
+        compose.press(KEYCODE_DPAD_UP)
+
+        compose.mainClock.autoAdvance = false
+        compose.pressUndrawn(KEYCODE_DPAD_CENTER)
+        compose.mainClock.advanceTimeByFrame()
+
+        assertEquals(ROW_AT_1080, compose.focusedName())
+        assertNotNull(compose.drawnRing())
+    }
+
+    // A server can take seconds to answer, and the film itself has not changed meanwhile.
+    @Test
+    fun whileTheFilmStartsAgainItsFactsStayAndWhatThisTvMakesOfItIsHeldEmpty() {
+        playSmallFilm()
+        openTheLimitMenu()
+        compose.press(KEYCODE_DPAD_UP)
+        assertEquals(1, written(AS_IT_IS))
+        val placeBefore = topOf("Subtitles")
+        val answer = CountDownLatch(1)
+        jellyscale.playWaitsFor = answer
+
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { jellyscale.plays.size == 2 }
+
+        assertEquals("the film's own picture stays", 1, written("720p"))
+        assertEquals(0, written(AS_IT_IS))
+        assertEquals("nothing moves", placeBefore, topOf("Subtitles"))
+        answer.countDown()
+        compose.waitUntil(TIMEOUT) { written(AS_IT_IS) == 1 }
+        assertEquals(2, written("720p"))
+    }
+
+    // How often a screen reader is given these words, one node per table row.
+    private fun written(words: String) = compose.onAllNodes(hasText(words)).fetchSemanticsNodes()
+        .sumOf { node -> node.config[SemanticsProperties.Text].count { it.text == words } }
+
+    private fun topOf(words: String) = compose.onAllNodes(hasText(words)).fetchSemanticsNodes().first().boundsInRoot.top
 
     // A subtitle in a file of its own is read before the new playback shows, while no player says whether it plays.
     @Test
