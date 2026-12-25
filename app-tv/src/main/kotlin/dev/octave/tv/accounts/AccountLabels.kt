@@ -63,9 +63,8 @@ internal fun AccountLine(label: AccountLabel, profiles: TvProfiles, account: Sig
 
 private fun awaitsBar(profiles: TvProfiles, account: SignedInServer): Boolean = when (profiles.profilesOf(account)) {
     AccountProfiles.Loading -> profiles.accountName(account) == null
-    // Unreachable, the account is told apart at once, by its name where that is known.
-    is AccountProfiles.Failed -> false
-    is AccountProfiles.Ready -> profiles.awaitsName(account)
+    // Where the account can't be reached, the message under the label gives its address meanwhile.
+    is AccountProfiles.Failed, is AccountProfiles.Ready -> profiles.awaitsName(account)
 }
 
 // What tells each account from the others on this TV: its name alone, or its address and the day it was signed in where

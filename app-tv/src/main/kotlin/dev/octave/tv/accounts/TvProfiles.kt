@@ -342,14 +342,16 @@ internal class TvProfiles(private val signIns: SignIns, private val calls: Profi
     private suspend fun read(account: SignedInServer, named: Job? = null): Answered<List<Profile>> {
         val asked = selections
         val answer = calls.profiles(account)
-        // Waited for as long as a quick answer has, so that the account's label doesn't change as its discs show.
-        if (account !in names) withTimeoutOrNull(Tokens.sysMotionDurationPatience.toLong()) { named?.join() }
+        val profiles = (answer as? Answered.Ok)?.value.orEmpty().distinctBy { it.id }
+        // Waited for as long as a quick answer has, so that the account's label doesn't change as its discs show. With
+        // no discs to show, or the sign-in ended, nothing waits.
+        val awaited = profiles.isNotEmpty() && account !in names && account !in ended
+        if (awaited) withTimeoutOrNull(Tokens.sysMotionDurationPatience.toLong()) { named?.join() }
         if (account in ended) return Answered.Failed
         if (answer is Answered.Refused && endsSession(answer)) {
             endedByServer(account)
             return answer
         }
-        val profiles = (answer as? Answered.Ok)?.value.orEmpty().distinctBy { it.id }
         if (profiles.isEmpty()) {
             // Profiles read before stay: choosing one says whether the server is back.
             val known = lists[account] is AccountProfiles.Ready
