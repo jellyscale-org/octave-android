@@ -181,7 +181,24 @@ class PictureLimitTest {
         assertEquals(40_000, again.getLong("startMs"))
         // How it plays stays open on the row, which says the new limit.
         compose.waitForFocus(ROW_AT_1080)
+        assertTrue("it goes on playing", players.last().state.playWhenReady)
         assertEquals(PictureLimit.UpTo1080, keptLimit())
+    }
+
+    // A subtitle in a file of its own is read before the new playback shows, while no player says whether it plays.
+    @Test
+    fun aPlayingFilmWithASubtitleGoesOnUnderANewLimit() {
+        jellyscale.keep(subtitles = "eng")
+        jellyscale.namesSubtitles = { "sub.en" }
+        playSmallFilm()
+        openTheLimitMenu()
+        compose.press(KEYCODE_DPAD_UP)
+        compose.press(KEYCODE_DPAD_CENTER)
+
+        compose.waitUntil(TIMEOUT) { players.size == 2 && players.last().media != null }
+        compose.waitForFocus(ROW_AT_1080)
+        assertEquals(ONE_CUE, players.last().media?.subtitleText?.text)
+        assertTrue(players.last().state.playWhenReady)
     }
 
     @Test
