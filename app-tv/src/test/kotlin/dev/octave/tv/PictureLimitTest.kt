@@ -208,7 +208,7 @@ class PictureLimitTest {
     }
 
     @Test
-    fun theRowHasItsRingAndTheNewLimitInTheFrameTheMenuCloses() {
+    fun theMenuClosesOntoTheRingTheNewLimitAndNothingOfTheOldPlayback() {
         playSmallFilm()
         openTheLimitMenu()
         compose.press(KEYCODE_DPAD_UP)
@@ -219,6 +219,7 @@ class PictureLimitTest {
 
         assertEquals(ROW_AT_1080, compose.focusedName())
         assertNotNull(compose.drawnRing())
+        assertEquals(0, written(AS_IT_IS))
     }
 
     // A server can take seconds to answer, and the film itself has not changed meanwhile.
