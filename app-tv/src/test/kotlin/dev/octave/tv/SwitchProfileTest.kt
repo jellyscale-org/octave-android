@@ -1,5 +1,6 @@
 package dev.octave.tv
 
+import android.view.KeyEvent
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
@@ -21,6 +22,7 @@ import mockwebserver3.MockResponse
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -114,6 +116,34 @@ class SwitchProfileTest {
             assertEquals(place, left, compose.focusedName())
         }
         assertFalse(compose.activity.isFinishing)
+    }
+
+    // Between Who's watching? going and the menu taking focus, no view has focus. A press then waits like any other.
+    @Test
+    fun aPressWhileNothingHasFocusActsOnTheMenu() {
+        openWhosWatching()
+        compose.mainClock.autoAdvance = false
+        compose.runOnUiThread { sendPress(KEYCODE_BACK) }
+        // One frame draws the picker's last picture, the next takes it away.
+        repeat(2) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+        }
+        assertFalse(compose.hasWords(WHOS_WATCHING))
+        compose.runOnUiThread {
+            // Activity.currentFocus is Robolectric's own stand-in and always null, so ask the window's views.
+            assertNull("a view still has focus, so this order isn't forced", compose.activity.window.decorView.findFocus())
+            sendPress(KEYCODE_DPAD_DOWN)
+        }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+
+        assertEquals("Search", compose.focusedName())
+    }
+
+    private fun sendPress(key: Int) {
+        compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key))
+        compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key))
     }
 
     // Presses quicker than the screens: Back right after Select closes what Select opened, and nothing else.
