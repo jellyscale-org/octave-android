@@ -26,13 +26,16 @@ internal fun waitUntil(player: VideoPlayer, timeoutSeconds: Long = 30, condition
     }
 }
 
-// Media3 names its threads, for playback, loading and decoding alike. One with nothing to do waits.
+// Media3 names its threads, for playback, loading and decoding alike. One with nothing to do waits. One that waits for a
+// server has nothing to do either, but Java calls it runnable: only where it stands tells.
 private fun playerIsWorking(): Boolean {
     val group = checkNotNull(Thread.currentThread().threadGroup)
     val threads = arrayOfNulls<Thread>(group.activeCount() * 2)
     group.enumerate(threads)
-    return threads.filterNotNull().any { it.name.startsWith("ExoPlayer:") && it.state in WORKING }
+    return threads.filterNotNull().any { it.name.startsWith("ExoPlayer:") && it.state in WORKING && !waitsForServer(it) }
 }
+
+private fun waitsForServer(thread: Thread) = thread.stackTrace.firstOrNull()?.className == "sun.nio.ch.Net"
 
 // Silence, 8 kHz mono: 16-bit for PCM, 8-bit for A-law.
 internal fun wav(seconds: Int, format: Int = WAV_PCM): ByteArray {
