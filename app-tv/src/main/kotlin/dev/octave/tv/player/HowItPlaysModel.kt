@@ -141,7 +141,8 @@ internal fun howItPlays(input: HowItPlaysInput, words: HowItPlaysWords): HowItPl
     val limitSize = input.limit?.takeIf { "data-cap" in how.why }?.let { words.lines(it.height) }
     val placed = collectReasons(how, input, shownRangeCode, decodedOnTv, limitSize, words)
 
-    val hereSize = sizeName(how.picture.width, words)
+    val loweredSize = limitSize?.takeUnless { asItIs(how.picture.sent) }?.let { limitedSizeName(how.picture, words) }
+    val hereSize = loweredSize ?: sizeName(how.picture.width, words)
     val filmSize = if (asItIs(how.picture.sent)) hereSize else sizeName(how.picture.filmWidth, words)
     val filmRange = rangeName(how.picture.hdr, words)
     val hereRange = rangeName(shownRangeCode, words)

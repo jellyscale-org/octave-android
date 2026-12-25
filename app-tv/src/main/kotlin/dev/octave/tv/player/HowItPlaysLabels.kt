@@ -1,8 +1,10 @@
 package dev.octave.tv.player
 
 import dev.octave.contract.Chosen
+import dev.octave.contract.HowPicture
 import dev.octave.contract.Picture
 import dev.octave.contract.Track
+import dev.octave.playback.PictureLimit
 import dev.octave.playback.StartedPlayback
 import dev.octave.player.DynamicRange
 import java.util.Locale
@@ -117,6 +119,11 @@ internal fun sizeName(width: Int?, words: HowItPlaysWords): String? {
         else -> words.sizeSd
     }
 }
+
+// A picture converted under a limit is named as the limit sizes are, by the smallest one that holds it: a wide film
+// has fewer lines than that name, and a narrow one is narrower.
+internal fun limitedSizeName(picture: HowPicture, words: HowItPlaysWords): String? =
+    PictureLimit.entries.lastOrNull { it.holds(picture.width, picture.height) }?.let { words.lines(it.height) }
 
 internal fun rangeName(range: String?, words: HowItPlaysWords): String? = when (range) {
     "sdr" -> words.standardRange

@@ -24,17 +24,47 @@ private val KEPT = HowSound(sent = "as-it-is")
 
 // How it plays under a picture limit of 720p.
 class HowItPlaysLimitTest {
-    private fun view(why: List<String>, picture: HowPicture = SMALLER, sound: HowSound = KEPT) = howItPlays(
+    private fun view(
+        why: List<String>,
+        picture: HowPicture = SMALLER,
+        sound: HowSound = KEPT,
+        limit: PictureLimit = PictureLimit.UpTo720,
+    ) = howItPlays(
         HowItPlaysInput(
             how = testConverted(picture, sound, HowContainer(sent = "converted"), why),
             soundTrack = TEST_ATMOS,
             subtitleLabel = "Off",
-            limit = PictureLimit.UpTo720,
+            limit = limit,
         ),
         TEST_WORDS.how,
     )
 
     private fun HowItPlaysView.why(part: String) = rows.firstOrNull { it.part == part }?.why
+
+    private fun HowItPlaysView.pictureHere() = rows.first { it.part == "Picture" }.here
+
+    private fun pictureSent(width: Int, height: Int, limit: PictureLimit) =
+        view(listOf("data-cap", "fewer-lines"), SMALLER.copy(width = width, height = height), limit = limit)
+            .pictureHere()
+
+    @Test
+    fun aPictureLoweredForTheLimitIsNamedByTheSizeDeliveredAsTheSettingNamesIt() {
+        assertEquals("540p", pictureSent(960, 540, PictureLimit.UpTo540))
+        // A wide film has fewer lines than its size's name, and a narrow one is narrower than its box.
+        assertEquals("540p", pictureSent(960, 402, PictureLimit.UpTo540))
+        assertEquals("720p", pictureSent(960, 720, PictureLimit.UpTo720))
+        assertEquals("360p", pictureSent(640, 268, PictureLimit.UpTo360))
+        assertEquals("240p", pictureSent(426, 178, PictureLimit.UpTo240))
+        // Smaller than the limit allows is named for what it is.
+        assertEquals("360p", pictureSent(640, 360, PictureLimit.UpTo540))
+    }
+
+    @Test
+    fun aSmallPictureTheLimitDidNotConvertIsStillSd() {
+        val small = AS_IT_IS_PICTURE.copy(width = 960, height = 540, filmWidth = 960)
+
+        assertEquals("SD", view(listOf("data-cap"), picture = small).pictureHere())
+    }
 
     @Test
     fun aPictureConvertedForTheLimitSaysTheLimit() {
