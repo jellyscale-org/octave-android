@@ -327,4 +327,71 @@ class PlaybackLimitTest {
         assertEquals(0, server.startRequests.size)
         assertEquals(PlaybackState.Failed, states.last())
     }
+
+    private fun serverHolds(smallestCap: Long) = ServerAnswer.Answer(
+        200,
+        """{"service":"jellyscale","release":"1.0.0","versions":[{"version":"v1","operations":[],""" +
+            """"minimums":{"startPlayback":{"maxBitrate":$smallestCap}}}]}""",
+    )
+
+    @Test
+    fun aSmallestCapTheServerDidNotSayIsAskedAgainAtTheNextPlay() {
+        limit = PictureLimit.UpTo1080
+        playability(version("hd", asItIs(1920, 1080)))
+        answers(1920, 1080)
+        val session = session()
+        session.start()
+
+        server.identityAnswer = { serverHolds(20_000_000) }
+        session.retry(paused = false)
+        session.retry(paused = false)
+
+        assertEquals(listOf(AT_1080.toString(), "20000000", "20000000"), sent("maxBitrate"))
+        assertEquals(2, server.calls.count { it.method == "GET" })
+    }
+
+    private fun whileThePlayabilityIsAsked(then: () -> Unit) {
+        playability(large("uhd"))
+        val answer = server.playabilityAnswer
+        server.playabilityAnswer = {
+            then()
+            answer()
+        }
+    }
+
+    @Test
+    fun leavingWhileHowTheTitlePlaysIsAskedAsksNothingMore() {
+        lateinit var session: PlaybackSession
+        whileThePlayabilityIsAsked { session.leave() }
+        session = session()
+
+        session.start()
+
+        assertEquals(listOf(playabilityPath("film")), server.calls.map { it.path })
+    }
+
+    @Test
+    fun givingUpWhileHowTheTitlePlaysIsAskedAsksNothingMore() {
+        lateinit var session: PlaybackSession
+        whileThePlayabilityIsAsked { session.halt() }
+        session = session()
+
+        session.start()
+
+        assertEquals(listOf(playabilityPath("film")), server.calls.map { it.path })
+    }
+
+    @Test
+    fun aRefusalAfterTheServerGaveWayNamesThePictureItGaveWayTo() {
+        playability(version("uhd", asItIs(3840, 2160)), version("hd", asItIs(1280, 720, shown = "hdr10")))
+        // The smaller version can't start, and the larger one has no picture of the limit's size.
+        server.startAnswer = { count, request -> playing(count, request, 3840, 2160, versionId = "uhd") }
+
+        session().start()
+
+        assertEquals(
+            PlaybackState.LimitNotMet(PictureLimit.UpTo720, largerPicked = false, filmWidth = 3840),
+            states.last(),
+        )
+    }
 }
