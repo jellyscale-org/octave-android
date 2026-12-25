@@ -31,7 +31,7 @@ private val SOUND_FORMATS = listOf(
     "DTS",
     "DTS-HD MA",
 )
-private val LIMITS = listOf("Best for this TV") + listOf(1080, 720, 540, 360, 240).map { "Up to ${it}p" }
+internal val LIMITS = listOf("Best for this TV") + listOf(1080, 720, 540, 360, 240).map { "Up to ${it}p" }
 private const val ASK = "Ask who’s watching"
 private const val SIGNED_IN_DEVICES_NAME = "Signed-in devices"
 private const val TRY_AGAIN = "Try again"
@@ -263,7 +263,8 @@ internal class SettingsOracle(profile: String) {
         // Kept on the device, so they last from one run to the next. The gate starts from cleared app data, at the
         // defaults.
         private var step = 10
-        private var limit: String? = null
+        // The player's How it plays chooses it too.
+        var limit: String? = null
         private var straight = false
         private var soundChosen = false
     }
