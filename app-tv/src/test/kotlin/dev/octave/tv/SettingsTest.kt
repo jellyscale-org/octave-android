@@ -9,6 +9,7 @@ import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
@@ -145,6 +146,21 @@ class SettingsTest {
         repeat(5) { compose.press(KEYCODE_DPAD_UP) }
         compose.press(KEYCODE_DPAD_CENTER)
         compose.onNode(hasContentDescription(PLAYBACK)).assertExists()
+    }
+
+    // Picture limit's choices scroll the skip step's away, and their heading goes with them.
+    @Test
+    fun theSkipStepsHeadingScrollsAwayWithItsChoices() {
+        compose.openSettings()
+        compose.press(KEYCODE_DPAD_CENTER)
+        repeat(8) { compose.press(KEYCODE_DPAD_DOWN) }
+        assertEquals("Up to 240p, For 1 Mbps or faster", compose.focusedName())
+        compose.onNode(hasText(SKIP_STEP)).assertIsNotDisplayed()
+
+        repeat(8) { compose.press(KEYCODE_DPAD_UP) }
+        assertEquals("5 seconds", compose.focusedName())
+        val heading = compose.onNode(hasText(SKIP_STEP)).fetchSemanticsNode()
+        assertEquals("the whole heading shows", heading.size.height.toFloat(), heading.boundsInRoot.height)
     }
 
     // Each choice is its whole 48 dp touch target, clear of its neighbours', so the ring is round all that can be
