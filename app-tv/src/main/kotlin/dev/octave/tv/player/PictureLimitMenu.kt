@@ -88,6 +88,9 @@ internal class LimitRow {
     // The choice made here, which stands ahead of the store's word for it.
     var picked by mutableStateOf<Picked?>(null)
 
+    // A choice that starts the film again is on its way to the store.
+    var startingAgain by mutableStateOf(false)
+
     // On the summary, focus rests on this row rather than on Technical details.
     var onRow = false
 
@@ -145,7 +148,10 @@ private fun SaveChoices(menu: LimitRow, feed: FilmFeed) {
         // shortcut: a save that fails leaves the film and the row as they were, saying nothing; say so once the design
         // words it.
         menu.save = { limit ->
-            scope.launch { if (store.choosePictureLimit(limit)) feed.relimit(limit) else menu.picked = null }
+            scope.launch {
+                if (store.choosePictureLimit(limit)) feed.relimit(limit) else menu.picked = null
+                menu.startingAgain = false
+            }
         }
     }
 }

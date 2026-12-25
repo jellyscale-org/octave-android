@@ -165,7 +165,7 @@ internal fun BoxScope.HowItPlaysOverlay(controls: PlayerControls) {
 @Composable
 private fun keptThroughRestart(controls: PlayerControls, view: HowItPlaysView): HowItPlaysView {
     var settled by remember(controls) { mutableStateOf<HowItPlaysView?>(null) }
-    if (view.pending) return settled?.copy(heldEmpty = true) ?: view
+    if (view.pending || controls.limitRow.startingAgain) return settled?.copy(heldEmpty = true) ?: view
     SideEffect { settled = view }
     return view
 }
