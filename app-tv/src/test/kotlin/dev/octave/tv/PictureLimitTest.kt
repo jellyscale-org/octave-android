@@ -210,7 +210,7 @@ class PictureLimitTest {
         assertEquals(1, jellyscale.plays.size)
     }
 
-    // A shorter row is reported as a touch target that reaches past what is drawn, over its neighbours.
+    // A shorter row is reported as a touch target that reaches past what is drawn, over its neighbors.
     @Test
     fun everyChoiceInTheMenuIsAWholeTarget() {
         playSmallFilm()
