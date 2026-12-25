@@ -29,6 +29,12 @@ private val givingUp = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 // How long a choice may take to open, its requests and what they wait for together, before the viewer is told it didn't.
 private const val OPENING_MILLIS = 20_000L
 
+// The refusals the contract gives only where nothing was selected; after any other answer, or none, the server may yet.
+private val SELECTS_NOTHING =
+    setOf("invalid-request", "not-signed-in", "wrong-origin", "version-not-served", "request-timed-out")
+
+private fun selectsNothing(answer: Answered<Unit>) = answer is Answered.Refused && answer.reason in SELECTS_NOTHING
+
 // A profile, and the account it belongs to.
 internal data class AccountProfile(val account: SignedInServer, val profile: Profile) {
     // Names this profile on this TV without saying who it is, for the choices the TV keeps.
@@ -115,13 +121,16 @@ internal class TvProfiles(private val signIns: SignIns, private val calls: Profi
     private var selections = 0
     private var selecting = false
 
+    // The accounts with a choice the server may still make, at any time until it has made a later one.
+    private val maySelect = mutableSetOf<SignedInServer>()
+
     // Stands for the selections made so far, to tell whether one was sent since; null while one is on its way.
     fun selectionMark(): Int? = selections.takeUnless { selecting }
 
     // Whether the server says now that this TV acts as `chosen`. Nothing shown changes: a refusal is left for what
     // shows it.
     suspend fun isSelected(chosen: AccountProfile): Boolean {
-        if (!chosen.profile.current || opening != null || unsure) return false
+        if (!chosen.profile.current || opening != null || unsure || chosen.account in maySelect) return false
         val answer = calls.profiles(chosen.account) as? Answered.Ok ?: return false
         return answer.value.any { it.id == chosen.profile.id && it.current }
     }
@@ -188,7 +197,8 @@ internal class TvProfiles(private val signIns: SignIns, private val calls: Profi
         if (opening != null) return false
         clearNotices()
         entering = null
-        if (chosen.isSameAs(inUse) && !unsure) return true
+        // The profile in use is selected again where an earlier choice may still be made over it.
+        if (chosen.isSameAs(inUse) && !unsure && chosen.account !in maySelect) return true
         opening = chosen
         try {
             val opened = withTimeoutOrNull(OPENING_MILLIS) {
@@ -297,8 +307,12 @@ internal class TvProfiles(private val signIns: SignIns, private val calls: Profi
 
     private suspend fun sendSelection(chosen: AccountProfile): Answered<Unit> {
         selecting = true
+        // Held from before it is sent, so that a choice given up on its way stays held.
+        val noneBefore = maySelect.add(chosen.account)
         try {
-            return calls.select(chosen.account, chosen.profile.id)
+            val answer = calls.select(chosen.account, chosen.profile.id)
+            if (answer is Answered.Ok || (noneBefore && selectsNothing(answer))) maySelect -= chosen.account
+            return answer
         } finally {
             selecting = false
             selections++
