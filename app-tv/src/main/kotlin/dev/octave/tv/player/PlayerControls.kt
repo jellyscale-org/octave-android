@@ -681,11 +681,10 @@ internal class PlayerControls(
 
     fun chooseLimit(limit: PictureLimit?) {
         infoLevel = InfoLevel.Summary
-        limitRow.picked = Picked(limit)
-        limitRow.startingAgain = limit != serverPlayback?.playback?.limit
+        val choice = limitRow.pick(limit, startsAgain = limit != serverPlayback?.playback?.limit)
         // Taken while the menu is still drawn, so no frame is drawn without a ring.
         focusInfo()
-        limitRow.save(limit)
+        limitRow.save(choice)
     }
 
     private fun scrollInfo(direction: Int) {

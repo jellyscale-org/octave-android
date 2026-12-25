@@ -83,13 +83,30 @@ internal class LimitRow {
     var bounds by mutableStateOf(Rect.Zero)
 
     // How a choice is saved, and the film started again under it.
-    var save: (PictureLimit?) -> Unit = {}
+    var save: (Picked) -> Unit = {}
 
     // The choice made here, which stands ahead of the store's word for it.
     var picked by mutableStateOf<Picked?>(null)
+        private set
 
     // A choice that starts the film again is on its way to the store.
     var startingAgain by mutableStateOf(false)
+        private set
+
+    fun pick(limit: PictureLimit?, startsAgain: Boolean): Picked {
+        val choice = Picked(limit)
+        picked = choice
+        startingAgain = startsAgain
+        return choice
+    }
+
+    // The store's answer to a choice: it was kept, or not.
+    fun answered(choice: Picked, kept: Boolean) {
+        // An earlier choice may come back while a newer one is on its way.
+        if (picked !== choice) return
+        if (!kept) picked = null
+        startingAgain = false
+    }
 
     // On the summary, focus rests on this row rather than on Technical details.
     var onRow = false
@@ -108,8 +125,8 @@ internal class LimitRow {
     }
 }
 
-// A choice in the menu; its limit is null for no limit.
-internal data class Picked(val limit: PictureLimit?)
+// One choice made in the menu, its limit null for none. The same limit chosen twice is two choices.
+internal class Picked(val limit: PictureLimit?)
 
 // The menu over How it plays, above its row: the six choices, the one in use checked. The screen is dimmed behind it
 // but for the row, drawn again filled in the text tone.
@@ -147,10 +164,11 @@ private fun SaveChoices(menu: LimitRow, feed: FilmFeed) {
     SideEffect {
         // shortcut: a save that fails leaves the film and the row as they were, saying nothing; say so once the design
         // words it.
-        menu.save = { limit ->
+        menu.save = { choice ->
             scope.launch {
-                if (store.choosePictureLimit(limit)) feed.relimit(limit) else menu.picked = null
-                menu.startingAgain = false
+                val kept = store.choosePictureLimit(choice.limit)
+                if (kept) feed.relimit(choice.limit)
+                menu.answered(choice, kept)
             }
         }
     }
