@@ -7,6 +7,8 @@ import dev.octave.session.ParsedAddress
 import dev.octave.session.ServerAddress
 import dev.octave.session.SignIns
 import dev.octave.session.SignInState
+import dev.octave.session.SignedInServer
+import dev.octave.tv.library.KeptPictures
 import dev.octave.tv.library.ServerPictures
 import dev.octave.tv.pictures.DrawnPicture
 import dev.octave.tv.pictures.Fetched
@@ -46,6 +48,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -75,7 +78,8 @@ class ServerPicturesTest {
     private val server = MockWebServer()
     private val jellyscale = PosterServer()
     private val signIns = SignIns()
-    private val pictures = ServerPictures(signIns)
+    private val kept = KeptPictures(signIns, RuntimeEnvironment.getApplication().cacheDir.resolve("pictures"))
+    private val pictures = ServerPictures(signIns, kept)
 
     @Before
     fun start() {
@@ -407,25 +411,30 @@ class ServerPicturesTest {
 
     private fun fetch(name: String): Fetched = runBlocking { pictures.fetch(name) }
 
-    // Signs the TV in by approval; the server approves the first time it is asked.
     private fun signIn(to: MockWebServer = server) {
-        // The address the server listens on: its URL names "localhost", which may reach another program here first.
-        val address = (ServerAddress.parse("http://127.0.0.1:${to.port}/") as ParsedAddress.NeedsWarning).address
-        val before = signIns.signedIn.value.size
-        runBlocking {
-            withTimeout(TimeUnit.SECONDS.toMillis(WAIT_SECONDS)) {
-                ApprovalSignIn("Test TV", signIns).signIn(address).first { it == SignInState.SignedIn }
-            }
-        }
-        assertEquals(before + 1, signIns.signedIn.value.size)
+        signInTo(signIns, to)
     }
 }
 
+// Signs the TV in by approval; the server approves the first time it is asked.
+internal fun signInTo(signIns: SignIns, to: MockWebServer): SignedInServer {
+    // The address the server listens on: its URL names "localhost", which may reach another program here first.
+    val address = (ServerAddress.parse("http://127.0.0.1:${to.port}/") as ParsedAddress.NeedsWarning).address
+    val before = signIns.signedIn.value.size
+    runBlocking {
+        withTimeout(TimeUnit.SECONDS.toMillis(WAIT_SECONDS)) {
+            ApprovalSignIn("Test TV", signIns).signIn(address).first { it == SignInState.SignedIn }
+        }
+    }
+    assertEquals(before + 1, signIns.signedIn.value.size)
+    return signIns.signedIn.value.last()
+}
+
 // `connection` tells the server's connections apart: two posters asked on the same one share it.
-private class PosterAsked(val path: String, val authorization: String?, val connection: Int)
+internal class PosterAsked(val path: String, val authorization: String?, val connection: Int)
 
 // Starts a code, approves it at once, and answers every poster as the test says.
-private class PosterServer : Dispatcher() {
+internal class PosterServer : Dispatcher() {
     val posters = CopyOnWriteArrayList<PosterAsked>()
 
     @Volatile var answer: (String) -> MockResponse = { picture() }
@@ -438,6 +447,7 @@ private class PosterServer : Dispatcher() {
         val path = request.url.encodedPath
         if (path == "/api/v1/tv-sign-ins") return json(201, started())
         if (path == "/api/v1/tv-sign-ins/finish") return json(201, APPROVED)
+        if (path == "/api/v1/sign-out") return MockResponse.Builder().code(204).build()
         posters.add(PosterAsked(path, request.headers["Authorization"], request.connectionIndex))
         return answer(path)
     }
@@ -454,7 +464,7 @@ private const val APPROVED = """{"credential":"credential-1","device":{"app":"an
     """"signedInAt":"2026-12-04T18:04:11Z"}}"""
 
 // A real picture, which decodes, all of one color: by default clear, which gives no title color.
-private fun picture(color: Int = 0): MockResponse {
+internal fun picture(color: Int = 0): MockResponse {
     val bitmap = Bitmap.createBitmap(400, 600, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
     val png = ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
     return MockResponse.Builder().code(200).addHeader("Content-Type", "image/png").body(Buffer().write(png)).build()

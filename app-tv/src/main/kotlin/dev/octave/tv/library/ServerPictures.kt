@@ -6,7 +6,6 @@ import dev.octave.contract.decodeRefusal
 import dev.octave.contract.nextAction
 import dev.octave.session.SignIns
 import dev.octave.session.SignedInServer
-import dev.octave.session.serverClient
 import dev.octave.tv.pictures.Fetched
 import dev.octave.tv.pictures.KeptColours
 import dev.octave.tv.pictures.PictureSource
@@ -20,28 +19,18 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import java.io.IOException
-import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 
 private const val OK = 200
-
-// The server may hold a picture's request up to 10 seconds at each step before it answers.
-private const val ANSWER_TIMEOUT_SECONDS = 20L
-private const val CALL_LIMIT_SECONDS = 60L
-
-// A picture larger than this is not drawn, and stops downloading as soon as that is known. The server sends a picture
-// as stored, up to 10 MiB; three are fetched at once, so this keeps their bytes to 12 MiB of a low-memory TV's 280 MB.
-// shortcut: a picture between 4 and 10 MiB shows the placeholder; raise this once a TV is measured holding more.
-private const val LARGEST_PICTURE_BYTES = 4L * 1024 * 1024
 
 // A refusal is a few lines; anything longer is no refusal.
 private const val LARGEST_REFUSAL_BYTES = 16L * 1024
 
 // The pictures of the server the TV is latest signed in to. A picture loads without a sign-in (the contract), so its
-// request goes through Session's client for that server that holds no credential: it reaches only the server's
-// origin, follows no redirect and keeps nothing. The credential is never sent with a picture. A picture's address is
-// never logged. A picture no longer wanted stops downloading at once.
-internal class ServerPictures(private val signIns: SignIns) : PictureSource {
+// request goes through Session's client for that server that holds no credential: it reaches only the server's origin
+// and follows no redirect, and [KeptPictures] keeps what it downloads. The credential is never sent with a picture. A
+// picture's address is never logged. A picture no longer wanted stops downloading at once.
+internal class ServerPictures(private val signIns: SignIns, private val kept: KeptPictures) : PictureSource {
     private class HeldClient(val signedIn: SignedInServer, val client: OkHttpClient)
 
     private var held: HeldClient? = null
@@ -69,7 +58,7 @@ internal class ServerPictures(private val signIns: SignIns) : PictureSource {
     private fun clientFor(signedIn: SignedInServer?): HeldClient? {
         held?.takeIf { it.signedIn === signedIn }?.let { return it }
         held?.let(::release)
-        held = signedIn?.let { HeldClient(it, posterClient(it)) }
+        held = signedIn?.let { signedIn -> kept.clientFor(signedIn)?.let { HeldClient(signedIn, it) } }
         return held
     }
 
@@ -80,11 +69,6 @@ internal class ServerPictures(private val signIns: SignIns) : PictureSource {
         KeptColours.forgetAll()
     }
 }
-
-private fun posterClient(signedIn: SignedInServer): OkHttpClient = serverClient(signedIn.server).newBuilder()
-    .readTimeout(ANSWER_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-    .callTimeout(CALL_LIMIT_SECONDS, TimeUnit.SECONDS)
-    .build()
 
 // Cancelling the caller cancels the call, which closes its connection mid-answer.
 private fun Call.answerTo(waiting: CancellableContinuation<Fetched>) {
