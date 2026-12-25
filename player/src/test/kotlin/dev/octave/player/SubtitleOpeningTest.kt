@@ -14,6 +14,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
 
 // As many cues as keep the player busy reading the text for a while, as a long film's text does on a slow TV.
 private const val CUES = 20_000
@@ -111,7 +112,8 @@ class SubtitleOpeningTest {
         // To its end, which it reaches only once the whole text is read.
         waitUntil(player) { player.state.failure != null || player.state.phase == PlayerPhase.ENDED }
 
-        assertNull(player.state.failure)
+        // CI's reports leave out logs, and only the player's log says why a film stopped.
+        assertNull(ShadowLog.getLogsForTag(LOG_TAG).joinToString { it.msg }, player.state.failure)
     }
 
     private fun fileOf(bytes: ByteArray): String {
