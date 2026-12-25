@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -38,6 +39,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import dev.octave.tv.PictureBlock
@@ -184,7 +186,10 @@ internal fun LoadingRow(size: DiscSize, spoken: Boolean) {
                 repeat(PLACEHOLDER_DISCS) {
                     Column(Modifier.width(size.pitch.tvDp), horizontalAlignment = Alignment.CenterHorizontally) {
                         PictureBlock(size.disc.tvDp, size.disc.tvDp, shape = CircleShape)
-                        WordsBlock(OctaveType.body, PLACEHOLDER_NAME.tvDp, gap = (NAME_GAP + NAME_GAP / 2).tvDp)
+                        // As tall as a name's room, so that the disc stands where the one it stands in for will.
+                        Box(Modifier.height(nameRoom(size)), contentAlignment = Alignment.Center) {
+                            WordsBlock(OctaveType.body, PLACEHOLDER_NAME.tvDp, gap = (NAME_GAP + NAME_GAP / 2).tvDp)
+                        }
                     }
                 }
             }
@@ -225,12 +230,18 @@ internal fun FailedRow(
     }
 }
 
-// As tall as a row of discs, one line of its name under each, so that nothing under it moves as they come.
+// The room a name takes under its disc, one line of it.
+@Composable
+private fun nameRoom(size: DiscSize): Dp {
+    val nameLine = size.words.value * 2f * OctaveType.body.lineHeight.value * LocalDensity.current.fontScale
+    return (NAME_GAP + nameLine.roundToInt()).tvDp
+}
+
+// As tall as a row of discs with their names, so that nothing under it moves as they come.
 @Composable
 private fun InTheDiscsPlace(size: DiscSize, content: @Composable () -> Unit) {
-    val nameLine = size.words.value * 2f * OctaveType.body.lineHeight.value * LocalDensity.current.fontScale
     Box(
-        Modifier.fillMaxWidth().heightIn(min = (size.disc + NAME_GAP + nameLine.roundToInt()).tvDp),
+        Modifier.fillMaxWidth().heightIn(min = size.disc.tvDp + nameRoom(size)),
         contentAlignment = Alignment.Center,
     ) { content() }
 }

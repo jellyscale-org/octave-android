@@ -2,16 +2,70 @@ package dev.octave.tv.accounts
 
 import android.content.Context
 import android.text.format.DateFormat
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import dev.octave.session.SignedInServer
 import dev.octave.tv.R
+import dev.octave.tv.WordsBlock
+import dev.octave.tv.rememberPatienceElapsed
 import dev.octave.tv.signin.shownAddress
+import dev.octave.tv.ui.theme.OctaveColors
+import dev.octave.tv.ui.theme.OctaveText
+import dev.octave.tv.ui.theme.OctaveType
+import dev.octave.tv.ui.theme.tvDp
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import dev.octave.design.OctaveTokensTvDark as Tokens
 
 // An account's name or address, and when it was signed in where that is needed. Apart, as only the first may be cut short.
 internal data class AccountLabel(val name: String, val signedIn: String = "") {
     val whole: String get() = name + signedIn
+}
+
+private const val LABEL_GAP = 24
+private const val PLACEHOLDER_LABEL = 240
+
+// An account's line above its row, read as one; a long name gives way, never the day or time that tells two accounts
+// apart. While its profiles load, the line holds its room, empty, until the placeholders come. A placeholder bar stands
+// in for a name still to come, so that an address never turns into a name.
+@Composable
+internal fun AccountLine(label: AccountLabel, profiles: TvProfiles, account: SignedInServer) {
+    val loading = profiles.profilesOf(account) == AccountProfiles.Loading
+    val waited = rememberPatienceElapsed()
+    val empty = loading && !waited
+    val barred = !empty && awaitsBar(profiles, account)
+    val shown = !empty && !barred
+    val style = OctaveType.meta.copy(fontWeight = FontWeight.SemiBold)
+    Box(
+        Modifier.padding(horizontal = Tokens.sysSpaceInsetX.tvDp).padding(bottom = LABEL_GAP.tvDp),
+        contentAlignment = Alignment.Center,
+    ) {
+        // Composed even while unseen, so that the line is as tall whatever stands in it.
+        val read = Modifier.clearAndSetSemantics { if (shown) text = AnnotatedString(label.whole) }
+        Row(read.alpha(if (shown) 1f else 0f)) {
+            val nameFirst = Modifier.weight(1f, fill = false)
+            OctaveText(label.name, style, nameFirst, color = OctaveColors.textSecondary, maxLines = 1)
+            OctaveText(label.signedIn, style, color = OctaveColors.textSecondary, maxLines = 1)
+        }
+        if (barred) WordsBlock(style, PLACEHOLDER_LABEL.tvDp)
+    }
+}
+
+private fun awaitsBar(profiles: TvProfiles, account: SignedInServer): Boolean = when (profiles.profilesOf(account)) {
+    AccountProfiles.Loading -> profiles.accountName(account) == null
+    // Unreachable, the account is told apart at once, by its name where that is known.
+    is AccountProfiles.Failed -> false
+    is AccountProfiles.Ready -> profiles.awaitsName(account)
 }
 
 // What tells each account from the others on this TV: its name alone, or its address and the day it was signed in where
