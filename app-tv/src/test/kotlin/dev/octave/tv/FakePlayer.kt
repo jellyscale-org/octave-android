@@ -28,7 +28,8 @@ private val SUBTITLES = listOf(subtitleTrack("3", "en"), subtitleTrack("4", "fr"
 // pause from its state until `settle`.
 // `audio` and `subtitles` are the sound and subtitles the file offers, as the Player library lists them. Subtitle text
 // handed in with the media is listed after them, as `TEXT_TRACK`. `tracksLater` has a load show no tracks until
-// `tracksArrive`, as the Player library does until it has read the film.
+// `tracksArrive`, as the Player library does until it has read the film. `lengthLater` has a load show no length until
+// `lengthArrives`, for the same reason.
 internal class FakePlayer(
     private val settlesLater: Boolean = false,
     private val firstFrameLater: Boolean = false,
@@ -36,6 +37,7 @@ internal class FakePlayer(
     private val audio: List<AudioTrack> = AUDIO,
     private val subtitles: List<SubtitleTrack> = SUBTITLES,
     private val tracksLater: Boolean = false,
+    private val lengthLater: Boolean = false,
 ) : VideoPlayer {
     override var state = PlayerState()
         private set
@@ -146,7 +148,7 @@ internal class FakePlayer(
                 phase = if (firstFrameLater) PlayerPhase.BUFFERING else PlayerPhase.READY,
                 playWhenReady = true,
                 firstFrameShown = !firstFrameLater,
-                durationMs = FILM_MS,
+                durationMs = FILM_MS.takeUnless { lengthLater },
                 pictureAspectRatio = 16f / 9,
                 audioTracks = if (tracksLater) emptyList() else audio,
                 subtitleTracks = if (tracksLater) emptyList() else selectedSubtitles(media),
@@ -157,6 +159,8 @@ internal class FakePlayer(
 
     private fun selectedSubtitles(media: Media) =
         listedSubtitles(media).map { it.copy(selected = it.id == chosenId(media.subtitles)) }
+
+    fun lengthArrives() = publish(state.copy(durationMs = FILM_MS))
 
     // The film's tracks are read.
     fun tracksArrive() = publish(

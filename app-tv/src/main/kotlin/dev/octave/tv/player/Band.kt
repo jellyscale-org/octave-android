@@ -176,7 +176,7 @@ private fun statusLine(controls: PlayerControls): String? {
 @Composable
 private fun BandButtons(controls: PlayerControls, endRoom: Dp, modifier: Modifier) {
     val step = (controls.skipMs() / 1000).toInt()
-    val playing = !controls.waitsOnViewer
+    val playing = !controls.showsPlay
     // shortcut: Next episode and Quality join the row once Octave can do them; speed and the sleep timer are left out
     // by design, so the player's normal-speed guard for passed-through DTS and TrueHD is never asked to act.
     val buttons = listOf(
