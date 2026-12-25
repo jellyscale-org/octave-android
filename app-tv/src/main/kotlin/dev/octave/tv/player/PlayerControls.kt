@@ -96,6 +96,7 @@ internal class PlayerControls(
         set(value) {
             val pausedItself = value.pausedForSound && !heard.pausedForSound
             heard = value
+            value.durationMs?.let { lengthMs = it }
             if (asked == value.playWhenReady) asked = null
             if (pausedItself) pausedForSound()
             leavePlayersAudio(value)
@@ -105,6 +106,15 @@ internal class PlayerControls(
             pickLeft(value)
         }
     private var heard by mutableStateOf(PlayerState())
+
+    // The film's length as the bar shows it: a playback replacing this one keeps it until its own player knows.
+    var lengthMs by mutableStateOf<Long?>(null)
+
+    // Set while the film starts again from where it was, with no player yet: whether it was paused.
+    var startsAgainPaused by mutableStateOf<Boolean?>(null)
+
+    // What the bar's Pause or Play goes by.
+    val showsPlay: Boolean get() = startsAgainPaused ?: waitsOnViewer
 
     // Play (true) or pause (false), as this screen last asked the player, until its state says so: the player acts at
     // once, and says so a moment later.
@@ -465,6 +475,7 @@ internal class PlayerControls(
         wantedAudio = pickedAudio.takeIf { playersAudio == null }
         wantedSubtitles = pickedSubtitles
         state = opened.state
+        startsAgainPaused = null
         pausedStart = returning
         covered = holds && !returning
         holding = covered
@@ -537,6 +548,8 @@ internal class PlayerControls(
         dropSeek()
         // Until its player opens, nothing waits paused.
         asked = null
+        startsAgainPaused = null
+        lengthMs = null
         pausedStart = false
     }
 

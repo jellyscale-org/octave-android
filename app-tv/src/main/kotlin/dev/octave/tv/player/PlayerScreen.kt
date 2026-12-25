@@ -298,7 +298,10 @@ private fun PlayerLifecycle(
             controls.player = null
             // Put away, as opposed to a try again or a new link making a new player.
             request.returning = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
-            if (request.returning) controls.resumedAt = null
+            if (request.returning) {
+                controls.resumedAt = null
+                controls.lengthMs = null
+            }
             player.release()
         }
     }

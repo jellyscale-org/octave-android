@@ -79,7 +79,7 @@ private const val TOWARD_MARKER_ALPHA = 0.45f
 // held, the bubble shows above the marker. The times stay at the playing place.
 @Composable
 internal fun Timeline(controls: PlayerControls) {
-    val duration = controls.state.durationMs
+    val duration = controls.lengthMs
     val position = controls.positionMs
     val shownAt = controls.seekingTo ?: position
     var focused by remember { mutableStateOf(false) }

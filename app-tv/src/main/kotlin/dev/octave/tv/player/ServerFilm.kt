@@ -296,6 +296,7 @@ internal class ServerFeed(
         // A change made while the last one is on its way starts from the same place.
         val at = relimitedAt ?: point(paused = current != null && controls.paused)
         relimitedAt = at
+        controls.startsAgainPaused = at.paused
         drop()
         viewing.relimit(at)
     }
