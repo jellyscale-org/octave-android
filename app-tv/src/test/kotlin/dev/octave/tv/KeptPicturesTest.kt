@@ -4,12 +4,15 @@ import dev.octave.session.SignIns
 import dev.octave.session.SignedInServer
 import dev.octave.tv.library.KeptPictures
 import dev.octave.tv.library.ServerPictures
+import dev.octave.tv.library.keepingPictures
 import dev.octave.tv.pictures.DrawnPicture
 import dev.octave.tv.pictures.Fetched
 import dev.octave.tv.pictures.KeptColours
 import dev.octave.tv.pictures.Pictures
 import java.io.File
+import java.io.IOException
 import java.net.InetAddress
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,7 +22,16 @@ import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.SocketEffect
+import okhttp3.Cache
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import okio.Buffer
+import okio.FileSystem
+import okio.ForwardingFileSystem
+import okio.ForwardingSource
+import okio.Path
+import okio.Path.Companion.toOkioPath
+import okio.Source
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -41,6 +53,9 @@ private const val TOO_LARGE_BYTES = 4 * 1024 * 1024 + 1
 private const val CHUNK_BYTES = 64 * 1024
 private const val ARRIVES_AFTER_MS = 500L
 private const val SETTLES_WITHIN_MS = 5_000L
+
+// Well under the 5 seconds an ended sign-in's calls are waited for.
+private const val FORGOTTEN_WITHIN_MS = 2_000L
 
 // What the server says of every picture: its address changes when the picture does.
 private const val FOR_A_YEAR = "public, max-age=31536000, immutable"
@@ -154,6 +169,40 @@ class KeptPicturesTest {
     }
 
     @Test
+    fun aGoneAccountsPicturesAreForgottenWithoutWaitingForACallToStop() {
+        val leaving = signInTo(signIns, server)
+        val pictures = started()
+        val drawn = DrawnPicture(POSTER, 200, 300)
+        val address = pictures.server
+        val stalled = CountDownLatch(1)
+        val release = CountDownLatch(1)
+
+        runBlocking {
+            Pictures.load(pictures, drawn)
+            KeptColours.load(address, POSTER, pictures)
+            // Goes on, once answered, on the call's own thread, and holds it.
+            val call = async(Dispatchers.Unconfined) {
+                pictures.fetch(OTHER_POSTER)
+                stalled.countDown()
+                release.await()
+            }
+            assertTrue(stalled.await(SETTLES_WITHIN_MS, TimeUnit.MILLISECONDS))
+            val signingOut = async(Dispatchers.IO) { leaving.signOutOnceTheServerSaysSo() }
+
+            val until = System.currentTimeMillis() + FORGOTTEN_WITHIN_MS
+            while (Pictures.cached(address, drawn) != null && System.currentTimeMillis() < until) delay(10)
+            val picture = Pictures.cached(address, drawn)
+            val colour = KeptColours.kept(address, POSTER)
+            release.countDown()
+            signingOut.await()
+            call.await()
+
+            assertNull(picture)
+            assertNull(colour)
+        }
+    }
+
+    @Test
     fun aSignInTheServerEndsTakesItsPicturesWithIt() {
         val ended = signInTo(signIns, server)
         started().bytesOf(POSTER)
@@ -256,6 +305,29 @@ class KeptPicturesTest {
 
             assertEquals(before + 1, asked())
         }
+    }
+
+    // A failing disk can open a kept picture and then not read it.
+    @Test
+    fun aPictureThatCannotBeReadIsDownloadedAgain() {
+        var failing = false
+        val disk = object : ForwardingFileSystem(FileSystem.SYSTEM) {
+            override fun source(file: Path): Source {
+                val source = super.source(file)
+                if (!failing || !file.name.endsWith(".1")) return source
+                return object : ForwardingSource(source) {
+                    override fun read(sink: Buffer, byteCount: Long): Long = throw IOException("The disk fails")
+                }
+            }
+        }
+        val cache = Cache(disk, folder.toOkioPath(), 1024L * 1024)
+        val client = OkHttpClient.Builder().keepingPictures(cache).build()
+        val request = Request.Builder().url(server.url(POSTER)).build()
+        val downloaded = client.newCall(request).execute().use { it.body.bytes() }
+        failing = true
+
+        assertArrayEquals(downloaded, client.newCall(request).execute().use { it.body.bytes() })
+        assertEquals(2, asked())
     }
 
     @Test

@@ -13,6 +13,7 @@ import okio.Path.Companion.toOkioPath
 import okio.Source
 import java.io.File
 import java.io.FileNotFoundException
+import java.io.IOException
 
 // A picture larger than this is not drawn, and stops downloading as soon as that is known. The server sends a picture
 // as stored, up to 10 MiB; three are fetched at once, so this keeps their bytes to 12 MiB of a low-memory TV's 280 MB.
@@ -67,11 +68,14 @@ private class KeptOrDownloaded(private val cache: Cache) : Interceptor {
     }
 }
 
-// Read where the picture is taken from afterwards, so no second copy of it is held.
-private fun Response.isAsSent(): Boolean {
+// Read where the picture is taken from afterwards, so no second copy of it is held. A file that fails to read is
+// damaged too.
+private fun Response.isAsSent(): Boolean = try {
     val source = body.source()
     source.request(LARGEST_PICTURE_BYTES + 1)
-    return source.buffer.sha256().hex() == header(SUM_HEADER)
+    source.buffer.sha256().hex() == header(SUM_HEADER)
+} catch (_: IOException) {
+    false
 }
 
 // OkHttp writes the first line of a kept picture's record, its address, to the log when it cannot read it as one. A
