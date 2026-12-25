@@ -1,0 +1,105 @@
+package dev.octave.tv
+
+import android.app.Application
+import android.content.res.AssetManager
+import android.graphics.Bitmap
+import android.view.KeyEvent.KEYCODE_DPAD_DOWN
+import android.view.KeyEvent.KEYCODE_DPAD_LEFT
+import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import dev.octave.tv.home.PICTURE_TAG
+import dev.octave.tv.library.Library
+import dev.octave.tv.library.SampleLibrary
+import dev.octave.tv.pictures.AssetPictures
+import dev.octave.tv.pictures.Fetched
+import dev.octave.tv.pictures.PictureSource
+import dev.octave.tv.title.stage.Rgb
+import dev.octave.tv.title.stage.luminance
+import dev.octave.tv.ui.theme.PICTURE_LIFT
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+import kotlinx.coroutines.CompletableDeferred
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+
+import androidx.compose.ui.semantics.SemanticsProperties
+import android.view.KeyEvent.KEYCODE_DPAD_UP
+import dev.octave.tv.library.Loaded
+import dev.octave.tv.library.TitleData
+internal class MeasureApp : Application(), LibraryOwner {
+    var backdrop = "b-snow-day.webp"
+    override val library: Library = object : Library by SampleLibrary {
+        override fun title(id: String): Loaded<TitleData> {
+            val title = SampleLibrary.title(id)
+            val page = ((title as? Loaded.Ready)?.value as? TitleData.Show)?.page ?: return title
+            val seasons = page.seasons
+            if (seasons.size < 3) return title
+            val many = seasons + (4..9).map { seasons[1].copy(number = it) }
+            return Loaded.Ready(TitleData.Show(page.copy(seasons = many)))
+        }
+        override fun pictures(assets: AssetManager): PictureSource = object : PictureSource {
+            private val art = AssetPictures(assets)
+            override val server get() = "measure-$backdrop"
+            override suspend fun fetch(name: String): Fetched = art.fetch(if (name.startsWith("b-")) backdrop else name)
+        }
+    }
+}
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = TV_1080P, application = MeasureApp::class)
+class MeasureOthersTest {
+    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    @Before fun open() = compose.openWithRemote(compose.activityRule.scenario)
+    private fun round(lift: Float, corner: Float): Double {
+        val screen = compose.screen(); val b = compose.focusedBounds()
+        val c = min(corner, b.height / 2) * lift
+        val hw = b.width / 2 * lift - c; val hh = b.height / 2 * lift - c
+        var worst = 99.0
+        for (y in (b.top - 20).toInt()..(b.bottom + 20).toInt()) for (x in (b.left - 20).toInt()..(b.right + 20).toInt()) {
+            if (x !in 0..1919 || y !in 0..1079) continue
+            val a = abs(x + .5f - b.center.x) - hw; val d = abs(y + .5f - b.center.y) - hh
+            val away = hypot(max(a, 0f), max(d, 0f)) + min(max(a, d), 0f) - c
+            if (away !in 0.8f..3.2f) continue
+            val r = luminance(Rgb.of(StandardColors.focusRing)); val o = luminance(Rgb.ofPixel(screen.getPixel(x, y)))
+            worst = min(worst, (max(r, o) + .05) / (min(r, o) + .05))
+        }
+        return worst
+    }
+    private var shot = 0
+    private fun say(what: String, lift: Float, corner: Float) {
+        val backdrop = (compose.activity.application as MeasureApp).backdrop.removePrefix("b-").removeSuffix(".webp")
+        val name = "%02d-%s-%s".format(++shot, what, compose.focusedName().take(24)).lowercase().replace(Regex("[^a-z0-9]+"), "-")
+        val file = java.io.File(System.getenv("SEASONS_OUT"), "$backdrop/$name.png").apply { parentFile.mkdirs() }
+        file.outputStream().use { compose.screen().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        println("MEASURE ${(compose.activity.application as MeasureApp).backdrop} $what | ${compose.focusedName()} | ${"%.2f".format(round(lift, corner))} at ${compose.focusedBounds()}")
+    }
+    private fun all(backdrop: String) {
+        (compose.activity.application as MeasureApp).backdrop = backdrop
+        compose.openSaltmarshRadio(); compose.settledShades()
+        say("play", 1.04f, 99f); compose.press(KEYCODE_DPAD_RIGHT); say("more", 1.04f, 99f)
+        compose.press(KEYCODE_DPAD_DOWN); compose.press(KEYCODE_DPAD_DOWN)
+        repeat(4) { say("text tile", 1.04f, 12f); compose.press(KEYCODE_DPAD_RIGHT) }
+        compose.press(KEYCODE_DPAD_UP)
+        repeat(8) { say("tab at rest", 1f, 8f); compose.press(KEYCODE_DPAD_RIGHT) }
+        compose.press(KEYCODE_DPAD_DOWN); compose.press(KEYCODE_DPAD_UP)
+        repeat(9) { say("tab after an episode", 1f, 8f); compose.press(KEYCODE_DPAD_LEFT) }
+    }
+    @Test fun a() = all("b-snow-day.webp")
+    @Test fun b() = all("b-glasshouse.webp")
+    @Test fun c() = all("b-velvet-static.webp")
+}
