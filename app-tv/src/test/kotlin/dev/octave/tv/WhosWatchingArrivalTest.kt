@@ -1,0 +1,173 @@
+package dev.octave.tv
+
+import android.graphics.Bitmap
+import android.view.KeyEvent.KEYCODE_BACK
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.lifecycle.ViewModelProvider
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
+import dev.octave.session.Answered
+import dev.octave.session.SignedInServer
+import dev.octave.tv.accounts.SAM
+import dev.octave.tv.settings.KeptSettings
+import dev.octave.tv.settings.fingerprintOf
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+private const val MAYA_DISC = "Maya, media.example.com · signed in on December 3"
+private const val SAM_DISC = "Sam, media.example.com · signed in on December 3"
+private const val TRY_AGAIN = "Try again, media.example.com · signed in on December 3"
+private const val ADD_AN_ACCOUNT = "Add an account"
+private const val LOADING = "Loading…"
+
+// Well short of the half second a quick answer has, and well past the second focus waits for another account.
+private const val A_MOMENT = 10
+private const val PAST_THE_WAIT = 75
+
+private const val OPENING_MILLIS = 30_000L
+
+private enum class ArrivalFrame { Blank, Ringed, Ringless }
+
+// Who's watching? as Octave opens, read frame by frame: nothing of it shows before its discs, with the ring on the one
+// that takes focus.
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = TV_1080P, application = TwoAccountsApp::class)
+class WhosWatchingArrivalTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<MainActivity>()
+
+    private val app get() = ApplicationProvider.getApplicationContext<TwoAccountsApp>()
+
+    private val told = mutableMapOf<SignedInServer, CompletableDeferred<Unit>>()
+
+    @Before
+    fun holdTheProfiles() {
+        told[app.first] = CompletableDeferred()
+        told[app.second] = CompletableDeferred()
+        app.profileCalls.list = { account ->
+            told.getValue(account).await()
+            null
+        }
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+    }
+
+    // A cold start with the clock stopped, so that no frame the viewer would see goes by unread.
+    private fun open() {
+        val scenario = compose.activityRule.scenario
+        compose.waitUntil(OPENING_MILLIS) { opened(scenario) }
+        compose.mainClock.autoAdvance = false
+        scenario.onActivity { ViewModelProvider(it)[KeptOpening::class.java].opening = null }
+        compose.openAgain(scenario)
+        compose.waitUntil(OPENING_MILLIS) {
+            compose.mainClock.advanceTimeByFrame()
+            opened(scenario)
+        }
+    }
+
+    private fun answer(vararg accounts: SignedInServer) = accounts.forEach { told.getValue(it).complete(Unit) }
+
+    private fun frames(count: Int, disc: String): List<ArrivalFrame> = List(count) {
+        Thread.sleep(5)
+        compose.mainClock.advanceTimeByFrame()
+        frame(disc)
+    }
+
+    private fun frame(disc: String): ArrivalFrame {
+        if (compose.screen().isOneColor()) return ArrivalFrame.Blank
+        val node = compose.onAllNodes(hasContentDescription(disc)).fetchSemanticsNodes().singleOrNull()
+            ?: return ArrivalFrame.Ringless
+        return if (compose.drawnRing(node.boundsInRoot) == null) ArrivalFrame.Ringless else ArrivalFrame.Ringed
+    }
+
+    private fun Bitmap.isOneColor(): Boolean {
+        val pixels = IntArray(width * height)
+        getPixels(pixels, 0, width, 0, 0, width, height)
+        return pixels.all { it == pixels.first() }
+    }
+
+    private fun assertArrivesRinged(seen: List<ArrivalFrame>) {
+        assertFalse("$seen", ArrivalFrame.Ringless in seen)
+        assertEquals("$seen", ArrivalFrame.Ringed, seen.last())
+    }
+
+    @Test
+    fun theFirstFrameThatShowsTheScreenShowsItsDiscsAndTheRing() {
+        open()
+        val before = frames(A_MOMENT, MAYA_DISC)
+        answer(app.first, app.second)
+
+        val seen = before + frames(A_MOMENT, MAYA_DISC)
+
+        assertEquals("$seen", ArrivalFrame.Blank, seen.first())
+        assertArrivesRinged(seen)
+    }
+
+    @Test
+    fun theProfileUsedLastDoesNotWaitForAnotherAccount() {
+        runBlocking { KeptSettings.of(app).rememberLastProfile(fingerprintOf(app.first, SAM)) }
+        open()
+        answer(app.first)
+
+        assertArrivesRinged(frames(A_MOMENT, SAM_DISC))
+    }
+
+    @Test
+    fun anAccountThatNeverAnswersKeepsNoOtherBack() {
+        open()
+        answer(app.first)
+
+        assertArrivesRinged(frames(PAST_THE_WAIT, MAYA_DISC))
+    }
+
+    @Test
+    fun backLeavesOctaveWhileNothingShows() {
+        open()
+        assertEquals(listOf(ArrivalFrame.Blank), frames(1, MAYA_DISC))
+
+        compose.pressUndrawn(KEYCODE_BACK)
+
+        assertTrue(compose.activity.isFinishing)
+    }
+
+    // A server slow to answer doesn't leave the screen blank for good: it says it is loading, once, and what is
+    // around the discs stays where it is as they come.
+    @Test
+    fun aSlowAnswerShowsTheScreenLoadingAndNothingMovesAsTheDiscsCome() {
+        open()
+        assertEquals(ArrivalFrame.Ringless, frames(PAST_THE_WAIT, MAYA_DISC).last())
+        compose.onAllNodes(hasContentDescription(LOADING)).assertCountEquals(1)
+        val heading = bounds(hasText(WHOS_WATCHING))
+        val addAnAccount = bounds(hasText(ADD_AN_ACCOUNT))
+
+        answer(app.first, app.second)
+
+        assertEquals(ArrivalFrame.Ringed, frames(PAST_THE_WAIT, MAYA_DISC).last())
+        assertEquals(heading, bounds(hasText(WHOS_WATCHING)))
+        assertEquals(addAnAccount, bounds(hasText(ADD_AN_ACCOUNT)))
+    }
+
+    @Test
+    fun profilesThatNeverComeArriveAsTryAgainWithTheRing() {
+        app.profileCalls.list = { Answered.Failed }
+        open()
+
+        assertArrivesRinged(frames(A_MOMENT, TRY_AGAIN))
+    }
+
+    private fun bounds(node: SemanticsMatcher) = compose.onNode(node).fetchSemanticsNode().boundsInRoot
+}

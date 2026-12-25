@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -98,8 +99,14 @@ internal fun WhosWatching(
     val settled = !loading || rows.values.any { it.isNotEmpty() }
     // With nothing to choose yet, focus waits for it, however long that takes; Back works meanwhile.
     val waiting = !settled || loading && !waited
-    TakeFocus(state, rows, preferred, waiting, waited, choosing = { profiles.opening != null })
+    val aim = remember(rows, waiting) { state.aim(rows, preferred, waiting) }
+    TakeFocus(state, rows, aim, waiting, waited, choosing = { profiles.opening != null })
     val choose = rememberChoose(profiles, onOpened)
+    // Nothing of the screen is drawn before the disc that takes focus is, so that they arrive together.
+    val slow = rememberSlow(settled)
+    val shown = state.placed || aim != null || slow
+    // Read once for the whole screen, however many rows are still loading as it shows.
+    val spoken = remember(shown) { accounts.firstOrNull { profiles.profilesOf(it) == AccountProfiles.Loading } }
     Box(
         Modifier
             .fillMaxSize()
@@ -107,13 +114,16 @@ internal fun WhosWatching(
             .focusProperties { onExit = { cancelFocusChange() } }
             .focusGroup(),
     ) {
-        CompositionLocalProvider(LocalBringIntoViewSpec provides rememberNextInView()) {
+        CompositionLocalProvider(
+            LocalBringIntoViewSpec provides rememberNextInView(),
+            LocalAwaited provides aim.takeUnless { state.placed },
+        ) {
             Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                Modifier.fillMaxSize().alpha(if (shown) 1f else 0f).verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 if (accounts.isEmpty()) Heading(profiles.signedOutOf, several = false)
-                AccountRows(profiles, accounts, state, choose)
+                AccountRows(profiles, accounts, spoken, state, choose)
                 Problem(profiles.problem)
                 AddAnAccount(state, enabled = settled, onAdd)
                 Spacer(Modifier.height(Tokens.sysSpaceInsetY.tvDp))
@@ -135,13 +145,12 @@ private fun focusKeys(account: SignedInServer, profiles: AccountProfiles): List<
 private fun TakeFocus(
     state: WhosWatchingFocus,
     rows: FocusRows,
-    preferred: List<String>,
+    aim: String?,
     waiting: Boolean,
     waited: Boolean,
     choosing: () -> Boolean,
 ) {
     val openGate = rememberOpenGate()
-    val aim = remember(rows, waiting) { state.aim(rows, preferred, waiting) }
     SideEffect { state.drawn(rows) }
     LaunchedEffect(rows, waiting) {
         if (aim != null) state.requester(aim).requestFocus()
@@ -180,6 +189,7 @@ private fun rememberChoose(profiles: TvProfiles, onOpened: () -> Unit): (Account
 private fun AccountRows(
     profiles: TvProfiles,
     accounts: List<SignedInServer>,
+    spoken: SignedInServer?,
     state: WhosWatchingFocus,
     onChoose: (AccountProfile) -> Unit,
 ) {
@@ -189,7 +199,7 @@ private fun AccountRows(
         BroughtIntoViewWhole {
             if (at == 0) Heading(profiles.signedOutOf, several)
             labels[account]?.let { LabelLine(it) }
-            AccountRow(profiles, account, labels[account]?.whole, state, onChoose)
+            AccountRow(profiles, account, labels[account]?.whole, account == spoken, state, onChoose)
             if (account != accounts.last()) Spacer(Modifier.height(ROWS_APART.tvDp))
         }
     }
@@ -249,12 +259,13 @@ private fun AccountRow(
     profiles: TvProfiles,
     account: SignedInServer,
     label: String?,
+    spoken: Boolean,
     state: WhosWatchingFocus,
     onChoose: (AccountProfile) -> Unit,
 ) {
     val size = if (label == null) DiscSize.Large else DiscSize.Small
     when (val known = profiles.profilesOf(account)) {
-        AccountProfiles.Loading -> LoadingRow(size)
+        AccountProfiles.Loading -> LoadingRow(size, spoken)
         is AccountProfiles.Failed -> Unreachable(profiles, account, known, label, size, state)
         is AccountProfiles.Ready -> {
             val opening = profiles.opening.takeIf { rememberLasting(profiles.opening != null) }
@@ -285,6 +296,7 @@ private fun Unreachable(
         stringResource(words, shownAddress(account.server)),
         label,
         state.requester(key),
+        takesOver = LocalAwaited.current == key,
         onFocused = { state.focused(key) },
         retrying,
         onRetry = {
@@ -350,6 +362,7 @@ private fun removedWords(name: String?): String {
 @Composable
 private fun AddAnAccount(state: WhosWatchingFocus, enabled: Boolean, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
+    val ringed = focused || LocalAwaited.current == ADD_KEY
     Box(
         Modifier
             .heightIn(min = Tokens.sysSizeControl.tvDp)
@@ -360,15 +373,15 @@ private fun AddAnAccount(state: WhosWatchingFocus, enabled: Boolean, onClick: ()
             }
             .focusProperties { canFocus = enabled }
             .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick)
-            .focusLift(focused, BUTTON_LIFT)
-            .focusRing(focused, OctaveColors.focusRing, corner = (Tokens.sysSizeControl / 2).tvDp)
+            .focusLift(ringed, BUTTON_LIFT)
+            .focusRing(ringed, OctaveColors.focusRing, corner = (Tokens.sysSizeControl / 2).tvDp)
             .padding(horizontal = ADD_PADDING_X.tvDp),
         contentAlignment = Alignment.Center,
     ) {
         OctaveText(
             stringResource(R.string.account_add),
             OctaveType.label,
-            color = if (focused) OctaveColors.textPrimary else OctaveColors.textSecondary,
+            color = if (ringed) OctaveColors.textPrimary else OctaveColors.textSecondary,
         )
     }
 }
