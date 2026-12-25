@@ -1,6 +1,7 @@
 package dev.octave.tv
 
 import android.graphics.Bitmap
+import android.view.KeyEvent
 import android.view.KeyEvent.KEYCODE_BACK
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
@@ -117,6 +118,23 @@ class WhosWatchingArrivalTest {
 
         assertEquals("$seen", ArrivalFrame.Blank, seen.first())
         assertArrivesRinged(seen)
+    }
+
+    // The ring is drawn in the first frame, so a press made on seeing it must not be lost.
+    @Test
+    fun selectInTheFirstFrameThatShowsTheRingOpensThatProfile() {
+        open()
+        answer(app.first, app.second)
+        var frames = 0
+        while (frames(1, MAYA_DISC).single() != ArrivalFrame.Ringed) assertTrue(++frames < PAST_THE_WAIT)
+
+        compose.runOnUiThread {
+            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
+            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER))
+        }
+        compose.mainClock.autoAdvance = true
+
+        compose.waitUntil(OPENING_MILLIS) { app.profileCalls.asked.any { it.startsWith("select") } }
     }
 
     @Test
