@@ -199,6 +199,38 @@ class WhosWatchingArrivalTest {
         assertArrivesRinged(frames(A_MOMENT, TRY_AGAIN))
     }
 
+    // With nothing to choose, there is no disc for a label to change under.
+    @Test
+    fun tryAgainDoesNotWaitForTheAccountsName() {
+        app.profileCalls.naming = { awaitCancellation() }
+        app.profileCalls.list = { Answered.Failed }
+        open()
+
+        assertArrivesRinged(frames(A_MOMENT, TRY_AGAIN))
+    }
+
+    @Test
+    fun anAccountThatCantBeReachedNeverReadsAsItsAddressBeforeItsNameComes() {
+        val named = CompletableDeferred<Unit>()
+        app.profileCalls.named(app.first, NAME_LABEL)
+        app.profileCalls.naming = {
+            named.await()
+            if (it == app.second) Answered.Failed else null
+        }
+        app.profileCalls.list = { Answered.Failed }
+        open()
+        frames(PAST_THE_WAIT, TRY_AGAIN)
+
+        compose.onAllNodes(hasText(FIRST_ADDRESS_LABEL)).assertCountEquals(0)
+        compose.onAllNodes(hasText(SECOND_ADDRESS_LABEL)).assertCountEquals(0)
+
+        named.complete(Unit)
+        frames(A_MOMENT, TRY_AGAIN)
+
+        compose.onAllNodes(hasText(NAME_LABEL)).assertCountEquals(1)
+        compose.onAllNodes(hasText(SECOND_ADDRESS_LABEL)).assertCountEquals(1)
+    }
+
     // An account's name is asked beside its profiles and may answer after them: its label never reads as the address
     // and then changes.
     @Test
