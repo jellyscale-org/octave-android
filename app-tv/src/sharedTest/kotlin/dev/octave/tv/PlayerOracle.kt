@@ -28,7 +28,7 @@ private const val ENGLISH_AUDIO = 0
 private const val TRACKS_BUTTON = 3
 private const val INFO_BUTTON = 4
 
-private enum class PlayerShown { Nothing, Band, Tracks, Info, Technical }
+private enum class PlayerShown { Nothing, Band, Tracks, Info, Limit, Technical }
 
 // The band's spot: the timeline, or a button by its place, left to right.
 private const val TIMELINE = -1
@@ -43,6 +43,11 @@ internal class PlayerOracle(private val title: String) {
     private var chosenSubtitles: Int? = null
     private var audioInUse = ENGLISH_AUDIO
 
+    // How it plays opens on its Picture limit row; the menu's first choice is no limit.
+    private var onLimit = true
+    private var choice = 0
+    private val keptLimit get() = SettingsOracle.limit ?: LIMITS.first()
+
     private val subtitlesInUse get() = chosenSubtitles ?: automaticSubtitles()
 
     private fun automaticSubtitles() = if (audioInUse == ENGLISH_AUDIO) FORCED_ENGLISH else SUBTITLES_OFF
@@ -54,9 +59,12 @@ internal class PlayerOracle(private val title: String) {
             PlayerShown.Nothing -> Expected.Picture(title)
             PlayerShown.Band -> bandExpected()
             PlayerShown.Tracks -> Expected.Control(trackList()[row], height = CONTROL)
-            PlayerShown.Info -> Expected.Control("Technical details", height = CONTROL)
+            PlayerShown.Info -> Expected.Control(infoRow(), height = CONTROL)
+            PlayerShown.Limit -> Expected.Block("${LIMITS[choice]}, ")
             PlayerShown.Technical -> Expected.ReadOnlyPanel("Technical details")
         }
+
+    private fun infoRow() = if (onLimit) "Picture limit, $keptLimit" else "Technical details"
 
     private fun bandExpected(): Expected {
         if (spot == TIMELINE) return Expected.Control("Timeline", height = TIMELINE_HEIGHT)
@@ -87,6 +95,7 @@ internal class PlayerOracle(private val title: String) {
             PlayerShown.Band -> pressInBand(key)
             PlayerShown.Tracks -> pressInTracks(key)
             PlayerShown.Info -> pressInInfo(key)
+            PlayerShown.Limit -> pressInLimitMenu(key)
             PlayerShown.Technical -> pressInTechnical(key)
         }
         return false
@@ -135,6 +144,7 @@ internal class PlayerOracle(private val title: String) {
         if (spot == 1) paused = !paused
         if (spot == INFO_BUTTON) {
             shown = PlayerShown.Info
+            onLimit = true
             return
         }
         if (spot != TRACKS_BUTTON) return
@@ -143,10 +153,35 @@ internal class PlayerOracle(private val title: String) {
         row = subtitlesInUse
     }
 
+    // Its two rows share a line: Left and Right move between them, and Up and Down only scroll.
     private fun pressInInfo(key: Int) {
         when (key) {
-            KeyEvent.KEYCODE_DPAD_CENTER -> shown = PlayerShown.Technical
+            KeyEvent.KEYCODE_DPAD_LEFT -> onLimit = true
+            KeyEvent.KEYCODE_DPAD_RIGHT -> onLimit = false
+            KeyEvent.KEYCODE_DPAD_CENTER -> selectInInfo()
             KeyEvent.KEYCODE_BACK -> showBand(INFO_BUTTON)
+        }
+    }
+
+    // The menu opens on the limit in use.
+    private fun selectInInfo() {
+        if (!onLimit) {
+            shown = PlayerShown.Technical
+            return
+        }
+        shown = PlayerShown.Limit
+        choice = LIMITS.indexOf(keptLimit)
+    }
+
+    private fun pressInLimitMenu(key: Int) {
+        when (key) {
+            KeyEvent.KEYCODE_DPAD_UP -> choice = (choice - 1).coerceAtLeast(0)
+            KeyEvent.KEYCODE_DPAD_DOWN -> choice = (choice + 1).coerceAtMost(LIMITS.lastIndex)
+            KeyEvent.KEYCODE_DPAD_CENTER -> {
+                SettingsOracle.limit = LIMITS[choice].takeIf { choice > 0 }
+                shown = PlayerShown.Info
+            }
+            KeyEvent.KEYCODE_BACK -> shown = PlayerShown.Info
         }
     }
 

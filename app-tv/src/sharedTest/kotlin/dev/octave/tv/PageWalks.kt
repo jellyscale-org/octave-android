@@ -85,7 +85,7 @@ private fun moreWalk(): List<Step> = buildList {
 }
 
 // From Play: the film plays, Select pauses it on the timeline and Down goes to the band's Play, along the buttons to
-// both ends, How it plays and Technical details opened and closed with Back, the timeline and back down, Subtitles and
+// both ends, How it plays with its picture limit menu and Technical details, each closed again, the timeline and back down, Subtitles and
 // audio through both lists, the sound changed while the subtitles are the player's own pick, a subtitle chosen, the
 // sound changed again, closed with Back, then Back hides the band and Back again returns to Play. Paused, the band
 // never hides by itself and the short test film never reaches its end, so nothing but the keys moves focus.
@@ -94,7 +94,9 @@ private fun playerWalk(): List<Step> = buildList {
     addAll(times(2, KEYCODE_DPAD_LEFT))
     addAll(taps(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_CENTER))
     addAll(times(3, KEYCODE_DPAD_RIGHT))
-    addAll(taps(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN, KEYCODE_BACK, KEYCODE_BACK))
+    add(Step.Tap(KEYCODE_DPAD_CENTER))
+    addAll(pictureLimitWalk())
+    addAll(taps(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN, KEYCODE_BACK, KEYCODE_BACK))
     addAll(taps(KEYCODE_DPAD_UP, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_DOWN))
     addAll(taps(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_CENTER))
     addAll(times(4, KEYCODE_DPAD_UP))
@@ -105,6 +107,16 @@ private fun playerWalk(): List<Step> = buildList {
     addAll(soundSwitchWalk())
     addAll(taps(KEYCODE_BACK, KEYCODE_DPAD_DOWN))
     addAll(taps(KEYCODE_BACK, KEYCODE_BACK))
+}
+
+// From How it plays, on its Picture limit row: the directions that go nowhere, the menu opened, both its ends reached
+// and left with Back, 720p chosen and the menu opened on it again, then Best for this TV chosen. It ends on the row.
+private fun pictureLimitWalk(): List<Step> = buildList {
+    addAll(taps(KEYCODE_DPAD_LEFT, KEYCODE_DPAD_UP, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER))
+    addAll(taps(KEYCODE_DPAD_UP, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_RIGHT))
+    add(Step.Hold(KEYCODE_DPAD_DOWN, 8))
+    addAll(taps(KEYCODE_BACK, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER))
+    addAll(taps(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_UP, KEYCODE_DPAD_UP, KEYCODE_DPAD_CENTER))
 }
 
 // From Subtitles and audio's button: French sound chosen and the overlay opened again on the subtitles in use, then
