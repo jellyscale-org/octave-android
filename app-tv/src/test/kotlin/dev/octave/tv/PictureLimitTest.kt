@@ -239,10 +239,9 @@ class PictureLimitTest {
         waitForThePicture()
     }
 
-    // How it plays, up to its Picture limit row, and Select: the menu opens on the limit in use.
+    // How it plays, which opens on its Picture limit row, and Select: the menu opens on the limit in use.
     private fun openTheLimitMenu() {
         compose.press(KEYCODE_INFO)
-        compose.press(KEYCODE_DPAD_UP)
         assertEquals(ROW_AT_720, compose.focusedName())
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitForFocus("Up to 720p, For 7 Mbps or faster")

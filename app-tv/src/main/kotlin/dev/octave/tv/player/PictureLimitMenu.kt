@@ -84,6 +84,9 @@ internal class LimitRow {
     // On the summary, focus rests on this row rather than on Technical details.
     var onRow = false
 
+    // Whether the foot's rows are one above the other, as the panel last laid them out.
+    var stacked = false
+
     // The menu's choice that focus is on, or goes to once the menu is drawn.
     var focused = 0
         private set
@@ -147,7 +150,13 @@ private fun OpenRow(controls: PlayerControls, origin: Offset) {
             .background(OctaveColors.textPrimary, cornerShape(OctaveCorners.small))
             .padding(horizontal = FOOT_ROW_PADDING_X),
         verticalAlignment = Alignment.CenterVertically,
-    ) { FootRowFace(limitName(controls.pictureLimit()), tokenColor(Tokens.refColorAmbientNeutralGround)) }
+    ) {
+        FootRowFace(
+            words = sharedWords(SharedR.string.settings_picture_limit),
+            color = tokenColor(Tokens.refColorAmbientNeutralGround),
+            value = limitName(controls.pictureLimit()),
+        )
+    }
 }
 
 // The heading stays; where the screen can't hold the choices, they scroll under it.
