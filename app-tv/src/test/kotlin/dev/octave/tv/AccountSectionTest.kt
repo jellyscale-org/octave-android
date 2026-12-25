@@ -15,14 +15,16 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import dev.octave.catalog.Catalog
+import dev.octave.playback.PictureLimit
 import dev.octave.session.ApprovalSignIn
 import dev.octave.session.ParsedAddress
 import dev.octave.session.ServerAddress
-import dev.octave.session.SignIns
 import dev.octave.session.SignInState
+import dev.octave.session.SignIns
 import dev.octave.tv.library.CatalogLibrary
 import dev.octave.tv.library.Plays
 import dev.octave.tv.library.SignedInCall
+import dev.octave.tv.settings.KeptSettings
 import dev.octave.tv.signin.RememberedServer
 import dev.octave.tv.signin.shownAddress
 import java.net.InetAddress
@@ -123,6 +125,17 @@ class AccountSectionTest {
         assertFalse(compose.hasWords("The Quiet Coast"))
         assertTrue(held.isEmpty())
         assertEquals("Bearer credential-1", app.jellyscale.signOuts.single().authorization)
+    }
+
+    @Test
+    fun signingOutKeepsTheTvsPictureLimit() {
+        runBlocking { KeptSettings.of(app).choosePictureLimit(PictureLimit.UpTo720) }
+        app.jellyscale.signOut = { empty(204) }
+        signOut()
+        app.signIn.send(waiting())
+
+        compose.waitForFocus("New code")
+        assertEquals(PictureLimit.UpTo720, runBlocking { KeptSettings.of(app).choices.first() }.pictureLimit)
     }
 
     // With another account on this TV, Who's watching? follows, holding only that one; the other stays signed in.
