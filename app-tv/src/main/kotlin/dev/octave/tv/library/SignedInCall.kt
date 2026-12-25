@@ -7,6 +7,7 @@ import dev.octave.contract.decodeRefusal
 import dev.octave.contract.nextAction
 import dev.octave.session.ServerReply
 import dev.octave.session.SignIns
+import dev.octave.session.SignedInServer
 
 // What the server says once a sign-in has ended, given here when this TV holds none.
 internal const val NOT_SIGNED_IN_ANSWER = """{"action":"sign-in","reason":"not-signed-in","service":"jellyscale"}"""
@@ -26,6 +27,13 @@ internal class SignedInCall(private val signIns: SignIns) : ServerCall {
         if (asksToSignIn(reply)) server.signOut()
         return ServerAnswer.Answer(reply.status, reply.body)
     }
+}
+
+// As `account`'s own server answers, whichever sign-in is in use, for loading ahead of a choice. A sign-in found ended
+// is not given up here, unseen: the library in use does that.
+internal fun accountCall(account: SignedInServer) = ServerCall { path, query ->
+    val reply = account.get(path, query) as? ServerReply.Answer ?: return@ServerCall ServerAnswer.NoAnswer
+    ServerAnswer.Answer(reply.status, reply.body)
 }
 
 // As the Catalog library reads an answer: any status but 200 may carry a refusal, and its action is what the screen

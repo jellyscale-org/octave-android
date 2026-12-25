@@ -5,12 +5,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -27,6 +29,7 @@ import dev.octave.tv.accounts.StillSignedIn
 import dev.octave.tv.accounts.TvProfiles
 import dev.octave.tv.accounts.Wanted
 import dev.octave.tv.accounts.WhosWatching
+import dev.octave.tv.library.EarlyHome
 import dev.octave.tv.library.Library
 import dev.octave.tv.library.LibraryLists
 import dev.octave.tv.library.Loaded
@@ -131,6 +134,8 @@ private fun SignedInOctave(opening: Opening, signIn: TvSignIn, signIns: SignIns,
     val accounts = profiles.stillHeld(held)
     val signOuts = remember(profiles) { SignOuts(signIns, profiles) }
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val early = remember(profiles) { EarlyHome(opening.library, profiles, scope, context.assets) }
     val store = remember(context) { KeptSettings.of(context) }
     val kept by store.choices.collectAsStateWithLifecycle(opening.kept)
     val gate = LocalKeyGate.current
@@ -184,6 +189,7 @@ private fun SignedInOctave(opening: Opening, signIn: TvSignIn, signIns: SignIns,
     }
 
     val whosWatching: @Composable () -> Unit = {
+        DisposableEffect(early) { onDispose { early.leave() } }
         WhosWatching(
             profiles,
             accounts,
@@ -193,6 +199,7 @@ private fun SignedInOctave(opening: Opening, signIn: TvSignIn, signIns: SignIns,
                 stage = Stage.App
             },
             onAdd = ::addAccount,
+            onRest = early::rest,
         )
     }
     when (shown) {
@@ -206,8 +213,9 @@ private fun SignedInOctave(opening: Opening, signIn: TvSignIn, signIns: SignIns,
         Stage.App -> if (inUse != null) {
             StaysTheProfileInUse(profiles)
             key(opened, inUse.fingerprint) {
+                val library = remember { early.take(inUse) }
                 AppShell(
-                    opening.library,
+                    library,
                     signInEnded = { profiles.signedOut(inUse.account, notice = true) },
                     opening.account?.let { AccountChoices(it, profiles, ::signOut, ::useAnotherAddress, whosWatching) },
                     shownAddress(inUse.account.server),

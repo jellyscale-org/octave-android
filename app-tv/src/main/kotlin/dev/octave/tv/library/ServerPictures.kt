@@ -30,22 +30,36 @@ private const val LARGEST_REFUSAL_BYTES = 16L * 1024
 // request goes through Session's client for that server that holds no credential: it reaches only the server's origin
 // and follows no redirect, and [KeptPictures] keeps what it downloads. The credential is never sent with a picture. A
 // picture's address is never logged. A picture no longer wanted stops downloading at once.
-internal class ServerPictures(private val signIns: SignIns, private val kept: KeptPictures) : PictureSource {
+internal class ServerPictures(
+    private val signIns: SignIns,
+    private val kept: KeptPictures,
+    // The account whose pictures these fetch ahead of its choice; null for the ones drawn, of the sign-in in use.
+    private val aheadOf: SignedInServer? = null,
+) : PictureSource {
     private class HeldClient(val signedIn: SignedInServer, val client: OkHttpClient)
 
     private var held: HeldClient? = null
 
     override val server: String
-        get() = signIns.active.value?.server?.url?.toString().orEmpty()
+        get() = signedIn()?.server?.url?.toString().orEmpty()
 
-    // A picture's name is its path, as the server gave it.
-    override suspend fun fetch(name: String): Fetched = suspendCancellableCoroutine { waiting ->
+    private fun signedIn(): SignedInServer? = aheadOf ?: signIns.active.value
+
+    // A picture's name is its path, as the server gave it. One wanted while it is downloading ahead is waited for, and
+    // then found in the folder.
+    override suspend fun fetch(name: String): Fetched {
+        signedIn()?.let { kept.downloadedAhead(it, name) }
+        if (aheadOf == null) return download(name)
+        return kept.downloadingAhead(aheadOf, name) { download(name) }
+    }
+
+    private suspend fun download(name: String): Fetched = suspendCancellableCoroutine { waiting ->
         if (!started(name, waiting)) waiting.resume(Fetched.Missing)
     }
 
     // Started under the lock a former client is released under, so no picture is asked of a server once it is left.
     private fun started(name: String, waiting: CancellableContinuation<Fetched>): Boolean = synchronized(this) {
-        val current = clientFor(signIns.active.value) ?: return false
+        val current = clientFor(signedIn()) ?: return false
         val address = pictureAddress(name, current.signedIn.server.url)?.toHttpUrlOrNull() ?: return false
         current.client.newCall(Request.Builder().url(address).build()).answerTo(waiting)
         return true

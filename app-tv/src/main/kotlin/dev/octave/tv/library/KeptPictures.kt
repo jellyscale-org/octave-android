@@ -8,12 +8,14 @@ import dev.octave.tv.pictures.Pictures
 import dev.octave.tv.settings.fingerprintOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import okhttp3.Cache
 import okhttp3.OkHttpClient
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 // The server may hold a picture's request up to 10 seconds at each step before it answers.
@@ -40,6 +42,9 @@ internal class KeptPictures(
 
     private val open = HashMap<String, Kept>()
 
+    // The pictures being downloaded ahead of a choice, by sign-in and name.
+    private val ahead = ConcurrentHashMap<Pair<SignedInServer, String>, Job>()
+
     init {
         scope.launch { signIns.signedIn.collect { deleteEnded() } }
     }
@@ -49,6 +54,23 @@ internal class KeptPictures(
     fun clientFor(signedIn: SignedInServer): OkHttpClient? {
         if (signedIn !in signIns.signedIn.value) return null
         return open.getOrPut(fingerprintOf(signedIn)) { opened(signedIn) }.client
+    }
+
+    /** Runs [download], of [signedIn]'s picture [name] ahead of its choice, which [downloadedAhead] waits for. */
+    suspend fun <T> downloadingAhead(signedIn: SignedInServer, name: String, download: suspend () -> T): T {
+        val done = Job()
+        ahead[signedIn to name] = done
+        try {
+            return download()
+        } finally {
+            ahead.remove(signedIn to name, done)
+            done.complete()
+        }
+    }
+
+    /** Returns once no download of the picture ahead of a choice is under way, so that it is in the folder. */
+    suspend fun downloadedAhead(signedIn: SignedInServer, name: String) {
+        ahead[signedIn to name]?.join()
     }
 
     private fun opened(signedIn: SignedInServer): Kept {

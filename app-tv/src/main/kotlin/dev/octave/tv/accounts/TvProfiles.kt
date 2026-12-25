@@ -110,6 +110,17 @@ internal class TvProfiles(private val signIns: SignIns, private val calls: Profi
     private var selections = 0
     private var selecting = false
 
+    // Stands for the selections made so far, to tell whether one was sent since; null while one is on its way.
+    fun selectionMark(): Int? = selections.takeUnless { selecting }
+
+    // Whether the server says now that this TV acts as `chosen`. Nothing shown changes: a refusal is left for what
+    // shows it.
+    suspend fun isSelected(chosen: AccountProfile): Boolean {
+        if (!chosen.profile.current || opening != null || unsure) return false
+        val answer = calls.profiles(chosen.account) as? Answered.Ok ?: return false
+        return answer.value.any { it.id == chosen.profile.id && it.current }
+    }
+
     fun stillHeld(accounts: List<SignedInServer>): List<SignedInServer> = accounts.filterNot { it in ended }
 
     fun profilesOf(account: SignedInServer): AccountProfiles = lists[account] ?: AccountProfiles.Loading
