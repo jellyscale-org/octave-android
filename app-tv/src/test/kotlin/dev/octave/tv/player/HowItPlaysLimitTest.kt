@@ -48,7 +48,7 @@ class HowItPlaysLimitTest {
             .pictureHere()
 
     @Test
-    fun aPictureLoweredForTheLimitIsNamedByTheSizeDeliveredAsTheSettingNamesIt() {
+    fun aPictureConvertedForTheLimitIsNamedByTheSizeDeliveredAsTheSettingNamesIt() {
         assertEquals("540p", pictureSent(960, 540, PictureLimit.UpTo540))
         // A wide film has fewer lines than its size's name, and a narrow one is narrower than its box.
         assertEquals("540p", pictureSent(960, 402, PictureLimit.UpTo540))
@@ -84,11 +84,11 @@ class HowItPlaysLimitTest {
     }
 
     @Test
-    fun soundLoweredForTheLimitSaysSoAndNothingOfThePicture() {
+    fun soundConvertedForTheLimitSaysSoAndNothingOfThePicture() {
         val view = view(listOf("data-cap", "fewer-channels"), picture = AS_IT_IS_PICTURE, sound = LOWERED)
 
-        assertEquals("Sound lowered to fit your limit. Picture plays as it is.", view.summary)
-        assertEquals("Lowered to fit your limit.", view.why("Sound"))
+        assertEquals("Sound converted to fit your limit. Picture plays as it is.", view.summary)
+        assertEquals("Converted to fit your limit.", view.why("Sound"))
         assertNull(view.why("Picture"))
     }
 
