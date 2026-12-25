@@ -85,6 +85,9 @@ internal class LimitRow {
     // How a choice is saved, and the film started again under it.
     var save: (PictureLimit?) -> Unit = {}
 
+    // The choice made here, which stands ahead of the store's word for it.
+    var picked by mutableStateOf<Picked?>(null)
+
     // On the summary, focus rests on this row rather than on Technical details.
     var onRow = false
 
@@ -101,6 +104,9 @@ internal class LimitRow {
         if (drawn) choices[focused].requestFocus()
     }
 }
+
+// A choice in the menu; its limit is null for no limit.
+internal data class Picked(val limit: PictureLimit?)
 
 // The menu over How it plays, above its row: the six choices, the one in use checked. The screen is dimmed behind it
 // but for the row, drawn again filled in the text tone.
@@ -123,7 +129,8 @@ internal fun PictureLimitMenu(controls: PlayerControls, feed: FilmFeed) {
     Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }) {
         Box(Modifier.fillMaxSize().background(DIM).clearAndSetSemantics {})
         OpenRow(controls, origin)
-        MenuPanel(menu.bounds, origin, MENU_WIDTH, heading, PaddingValues(MENU_PADDING)) {
+        val open = { controls.infoLevel == InfoLevel.Limit }
+        MenuPanel(menu.bounds, origin, MENU_WIDTH, heading, PaddingValues(MENU_PADDING), holdsFocus = open) {
             Choices(controls, heading)
         }
     }
@@ -137,7 +144,9 @@ private fun SaveChoices(menu: LimitRow, feed: FilmFeed) {
     SideEffect {
         // shortcut: a save that fails leaves the film and the row as they were, saying nothing; say so once the design
         // words it.
-        menu.save = { limit -> scope.launch { if (store.choosePictureLimit(limit)) feed.relimit(limit) } }
+        menu.save = { limit ->
+            scope.launch { if (store.choosePictureLimit(limit)) feed.relimit(limit) else menu.picked = null }
+        }
     }
 }
 
@@ -158,7 +167,7 @@ private fun OpenRow(controls: PlayerControls, origin: Offset) {
         FootRowFace(
             words = sharedWords(SharedR.string.settings_picture_limit),
             color = tokenColor(Tokens.refColorAmbientNeutralGround),
-            value = limitName(controls.pictureLimit()),
+            value = limitName(controls.limitInUse()),
         )
     }
 }
@@ -198,7 +207,7 @@ private fun ChoiceItem(controls: PlayerControls, index: Int, choice: PictureLimi
     val menu = controls.limitRow
     val name = limitName(choice)
     val needs = limitNeeds(choice)
-    val chosen = choice == controls.pictureLimit()
+    val chosen = choice == controls.limitInUse()
     MenuRow(
         menu.choices[index],
         "$name, $needs",

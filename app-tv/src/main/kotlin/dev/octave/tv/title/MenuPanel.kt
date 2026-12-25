@@ -24,7 +24,8 @@ import kotlin.math.roundToInt
 
 // A menu hung by the button that opened it, on the raised tone: under it, or over it where there is more room there,
 // never past the safe area, and placed from its first frame. Focus doesn't leave it. `tallest` is the most its levels
-// stand, so all of them open on one side; null takes what its content stands.
+// stand, so all of them open on one side; null takes what its content stands. `holdsFocus` turns false once a choice
+// has closed it, so focus can go on before it is gone.
 @Composable
 internal fun MenuPanel(
     button: Rect,
@@ -34,6 +35,7 @@ internal fun MenuPanel(
     padding: PaddingValues,
     tallest: Float? = null,
     arrangement: Arrangement.Vertical = Arrangement.Top,
+    holdsFocus: () -> Boolean = { true },
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
@@ -52,7 +54,7 @@ internal fun MenuPanel(
             .semantics { paneTitle = title }
             .clip(cornerShape(MENU_CORNERS))
             .background(OctaveColors.surfaceRaised)
-            .focusProperties { onExit = { cancelFocusChange() } }
+            .focusProperties { onExit = { if (holdsFocus()) cancelFocusChange() } }
             .focusGroup()
             .padding(padding),
         verticalArrangement = arrangement,

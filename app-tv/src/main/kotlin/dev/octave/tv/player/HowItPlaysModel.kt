@@ -28,6 +28,8 @@ internal data class HowRow(
 internal data class HowItPlaysView(
     // The film's tracks are still on their way: the table's shape shows, with nothing in it.
     val pending: Boolean = false,
+    // The film starts again: what this TV makes of it keeps its room, shown empty.
+    val heldEmpty: Boolean = false,
     val summary: String? = null,
     // Reasons about the file rather than a row, then which version plays: directly under the summary.
     val notes: List<String> = emptyList(),
@@ -226,8 +228,8 @@ private fun collectReasons(
         val bucket = placed.getValue(reason.place)
         if (reason.text !in bucket) bucket += reason.text
     }
-    val loweredForLimit = limitSize != null && !asItIs(how.sound.sent) && !soundNotPlayedHere(how)
-    if (loweredForLimit && placed.getValue(ReasonPlace.Sound).isEmpty()) {
+    val convertedForLimit = limitSize != null && !asItIs(how.sound.sent) && !soundNotPlayedHere(how)
+    if (convertedForLimit && placed.getValue(ReasonPlace.Sound).isEmpty()) {
         placed.getValue(ReasonPlace.Sound) += words.whyLimitSound
     }
     val noHdr = asItIs(how.picture.sent) && shownRangeCode == "sdr" && hdrName(how.picture.hdr, words) != null

@@ -80,7 +80,7 @@ internal fun FootRows(controls: PlayerControls, technicalTitle: String, visible:
 private fun PictureLimitRow(controls: PlayerControls, visible: Boolean) {
     val menu = controls.limitRow
     val name = sharedWords(SharedR.string.settings_picture_limit)
-    val value = limitName(controls.pictureLimit())
+    val value = limitName(controls.limitInUse())
     FootRow(
         words = name,
         value = value,
