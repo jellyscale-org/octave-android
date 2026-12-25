@@ -154,7 +154,9 @@ internal fun SettingsPage(state: SettingsState, kept: () -> KeptChoices, account
             Row(Modifier.weight(1f, fill = false).padding(top = UNDER_HEADING - RING_ROOM)) {
                 Box(Modifier.width(SECTIONS_WIDTH)) { Sections(state, choices, version) }
                 Column(Modifier.padding(start = PANES_APART).width(CHOICES_WIDTH)) {
-                    Spacer(Modifier.height(RING_ROOM))
+                    // Playback's first heading scrolls with its list, which already leaves this room above it.
+                    val playback = state.pane == Pane.Choices && state.section == Section.Playback
+                    if (!playback) Spacer(Modifier.height(RING_ROOM))
                     Pane(state, choices, release, version)
                 }
             }
@@ -212,8 +214,8 @@ private fun ColumnScope.Pane(state: SettingsState, choices: KeptChoices, release
 // limit, with what it does under the list.
 @Composable
 private fun ColumnScope.PlaybackChoices(state: SettingsState, choices: KeptChoices) {
-    GroupLabel(stringResource(SharedR.string.settings_skip_step))
     Rows(ROW_GAP) {
+        GroupLabel(stringResource(SharedR.string.settings_skip_step))
         playbackChoices.forEach { choice ->
             when (choice) {
                 is Choice.Step -> {
