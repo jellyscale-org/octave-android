@@ -64,7 +64,6 @@ class MatchFrameRateTest {
         compose.openSettings()
         compose.press(KEYCODE_DPAD_RIGHT)
         repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
-        compose.press(KEYCODE_DPAD_DOWN)
         assertEquals("$MATCH_FRAME_RATE, Off, $WHAT_IT_DOES", compose.focusedName())
         // The section's value stays the skip step.
         compose.onNode(hasContentDescription("Playback, Skip by 10 seconds")).assertExists()
@@ -85,10 +84,10 @@ class MatchFrameRateTest {
     fun fromAndroid12PlaybackDoesNotOfferIt() {
         compose.openSettings()
         compose.press(KEYCODE_DPAD_RIGHT)
+        // Past 30 seconds comes the picture limit, with no switch between them.
         repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
-        compose.press(KEYCODE_DPAD_DOWN)
 
-        assertEquals("30 seconds", compose.focusedName())
+        assertEquals("Best for this TV, No limit", compose.focusedName())
         assertTrue(compose.onAllNodes(hasContentDescription(MATCH_FRAME_RATE, substring = true)).fetchSemanticsNodes().isEmpty())
     }
 }

@@ -10,6 +10,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.key.Key
 import dev.octave.contract.Picture
 import dev.octave.contract.Track
+import dev.octave.playback.PictureLimit
 import dev.octave.playback.StartedPlayback
 import dev.octave.player.AudioTrack
 import dev.octave.player.DECODED_UNLESS_CHOSEN
@@ -19,6 +20,7 @@ import dev.octave.player.SoundFormat
 import dev.octave.player.SoundOutput
 import dev.octave.player.SubtitleChoice
 import dev.octave.player.VideoPlayer
+import dev.octave.tv.settings.LIMIT_CHOICES
 import java.util.Locale
 
 // What shows over the picture.
@@ -39,7 +41,7 @@ internal enum class Shown {
     Info,
 }
 
-internal enum class InfoLevel { Summary, Technical }
+internal enum class InfoLevel { Summary, Technical, Limit }
 
 internal enum class BandControl { Timeline, SkipBack, PlayPause, SkipForward, Tracks, Info }
 
@@ -83,6 +85,7 @@ internal class PlayerControls(
     val matchFrameRate: () -> Boolean = { false },
     val soundNotSent: () -> Set<SoundFormat> = { DECODED_UNLESS_CHOSEN },
     val soundChosen: () -> Boolean = { false },
+    val pictureLimit: () -> PictureLimit? = { null },
     val skipMs: () -> Long,
 ) {
     var player: VideoPlayer? = null
@@ -247,6 +250,7 @@ internal class PlayerControls(
     val requesters = BandControl.entries.associateWith { FocusRequester() }
     val infoDetailsRequester = FocusRequester()
     val infoTechnicalRequester = FocusRequester()
+    val limitRow = LimitRow()
     private val rowRequesters = mutableMapOf<String, FocusRequester>()
 
     fun rowRequester(row: TrackRow): FocusRequester = rowRequesters.getOrPut(row.key) { FocusRequester() }
@@ -465,9 +469,15 @@ internal class PlayerControls(
         // A pick that plays in a new playback keeps the panel open on its row, whose track stays listed.
         val serverColumn = if (column == TrackColumn.Audio) serverAudio else serverSubtitles
         val keepsTracks = !putAway && shown == Shown.Tracks && (serverColumn != null || unloaded(column))
+        // A paused film started again under another picture limit keeps How it plays open.
+        val keepsInfo = !putAway && shown == Shown.Info
         if (returning) {
             ask(play = false)
-            if (keepsTracks) focusRow(column, row) else showBand(BandControl.PlayPause)
+            when {
+                keepsTracks -> focusRow(column, row)
+                keepsInfo -> focusInfo()
+                else -> showBand(BandControl.PlayPause)
+            }
             return
         }
         when (shown) {
@@ -609,17 +619,56 @@ internal class PlayerControls(
         }
     }
 
-    // Inside How it plays: Select drills into Technical details; directions keep focus inside the panel.
+    // Inside How it plays: Select opens what the focused row holds; directions keep focus inside the panel.
     private fun pressInInfo(key: Key): Boolean {
+        if (infoLevel == InfoLevel.Limit) return pressInLimitMenu(key)
         when (key) {
-            Key.DirectionCenter, Key.Enter, Key.NumPadEnter ->
-                if (infoLevel == InfoLevel.Summary) openTechnicalDetails()
-            Key.DirectionUp -> scrollInfo(-1)
-            Key.DirectionDown -> scrollInfo(1)
+            Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> selectInInfo()
+            Key.DirectionUp -> stepInfo(-1)
+            Key.DirectionDown -> stepInfo(1)
             Key.DirectionLeft, Key.DirectionRight -> Unit
             else -> return false
         }
         return true
+    }
+
+    private fun selectInInfo() {
+        if (infoLevel != InfoLevel.Summary) return
+        if (limitRow.onRow) openLimitMenu() else openTechnicalDetails()
+    }
+
+    // On the summary, Up goes from Technical details to the Picture limit row above it, and Down back; past either,
+    // the panel's words scroll. Where they are scrolled, Up reads back to the top before it leaves the row, so that
+    // Up always undoes Down.
+    private fun stepInfo(direction: Int) {
+        val toLimit = direction < 0
+        val readingBack = toLimit && infoScroll.value > 0
+        if (infoLevel != InfoLevel.Summary || readingBack || toLimit == limitRow.onRow) return scrollInfo(direction)
+        limitRow.onRow = toLimit
+        focusInfo()
+    }
+
+    private fun pressInLimitMenu(key: Key): Boolean {
+        when (key) {
+            Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> chooseLimit(LIMIT_CHOICES[limitRow.focused])
+            Key.DirectionUp -> limitRow.focus(limitRow.focused - 1)
+            Key.DirectionDown -> limitRow.focus(limitRow.focused + 1)
+            Key.DirectionLeft, Key.DirectionRight -> Unit
+            else -> return false
+        }
+        return true
+    }
+
+    // The menu takes focus itself once drawn, on the limit in use.
+    fun openLimitMenu() {
+        limitRow.onRow = true
+        limitRow.focus(LIMIT_CHOICES.indexOf(pictureLimit()))
+        infoLevel = InfoLevel.Limit
+    }
+
+    fun chooseLimit(limit: PictureLimit?) {
+        infoLevel = InfoLevel.Summary
+        limitRow.save(limit)
     }
 
     private fun scrollInfo(direction: Int) {
@@ -636,19 +685,21 @@ internal class PlayerControls(
 
     fun openInfo() {
         infoLevel = InfoLevel.Summary
+        limitRow.onRow = false
         infoScroll.toTop()
         shown = Shown.Info
         focusInfo()
     }
 
     fun openTechnicalDetails() {
+        limitRow.onRow = false
         infoLevel = InfoLevel.Technical
         infoTechnicalScroll.toTop()
         focusInfo()
     }
 
     private fun backInInfo() {
-        if (infoLevel == InfoLevel.Technical) {
+        if (infoLevel != InfoLevel.Summary) {
             infoLevel = InfoLevel.Summary
             focusInfo()
             return
@@ -661,11 +712,11 @@ internal class PlayerControls(
         showBand(BandControl.Info)
     }
 
-    private fun focusInfo() {
-        if (infoLevel == InfoLevel.Technical) {
-            infoTechnicalRequester.requestFocus()
-        } else {
-            infoDetailsRequester.requestFocus()
+    fun focusInfo() {
+        when (infoLevel) {
+            InfoLevel.Technical -> infoTechnicalRequester.requestFocus()
+            InfoLevel.Limit -> limitRow.focus(limitRow.focused)
+            InfoLevel.Summary -> if (limitRow.onRow) limitRow.row.requestFocus() else infoDetailsRequester.requestFocus()
         }
     }
 

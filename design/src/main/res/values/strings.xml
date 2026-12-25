@@ -735,6 +735,7 @@
   <string name="picture_limit_none">No limit</string>
   <string name="picture_limit_up_to">Up to {size}</string>
   <string name="picture_limit_for">For {speed} Mbps or faster</string>
+  <string name="picture_limit_kept">Kept on this TV for every film. The film starts again where you are.</string>
   <string name="picture_limit_help">A film larger than your limit, or one that needs more than its speed, is converted to fit, and may play without HDR or surround sound.</string>
   <string name="how_why_limit">Converted to fit your limit of {size}.</string>
   <string name="how_why_limit_range">Converted to fit your limit.</string>

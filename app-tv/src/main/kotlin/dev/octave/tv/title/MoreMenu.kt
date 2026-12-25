@@ -341,7 +341,7 @@ private fun VersionItem(menu: MoreMenu, index: Int, version: SampleVersion) {
 // A row of the menu, a control tall or more, `m` at its sides, taking the ring alone. A disabled one still takes focus,
 // so it can be read.
 @Composable
-private fun MenuRow(
+internal fun MenuRow(
     requester: FocusRequester,
     spoken: String,
     onFocused: () -> Unit,

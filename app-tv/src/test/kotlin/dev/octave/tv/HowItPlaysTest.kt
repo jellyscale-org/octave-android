@@ -300,9 +300,13 @@ class HowItPlaysTest {
         assertEquals(labelBounds("Sound").height, labelBounds("Subtitles").height, 0.5f)
         saveInfoCapture(compose.screen(), "how-large-text-scrolled.png")
 
+        // Up reads back to the top, and only from there goes to the row above.
+        compose.press(KEYCODE_DPAD_UP)
+        assertEquals("Technical details", compose.focusedName())
         repeat(presses) { compose.press(KEYCODE_DPAD_UP) }
         compose.onNode(hasText("Picture and sound are converted for this TV.")).assertIsDisplayed()
-        assertEquals("Technical details", compose.focusedName())
+        assertEquals("Picture limit, Best for this TV", compose.focusedName())
+        compose.press(KEYCODE_DPAD_DOWN)
 
         // The drill-in scrolls the same way, from the top of its own table.
         compose.press(KEYCODE_DPAD_CENTER)

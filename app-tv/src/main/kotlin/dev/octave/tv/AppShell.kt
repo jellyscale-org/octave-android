@@ -126,6 +126,7 @@ internal fun AppShell(
                 matchFrameRate = { latestChoices().matchFrameRate },
                 soundNotSent = { latestChoices().soundNotSent },
                 soundChosen = { latestChoices().soundChosen },
+                pictureLimit = { latestChoices().pictureLimit },
             ) { latestChoices().skipMs }
         }
     }
