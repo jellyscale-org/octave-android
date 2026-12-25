@@ -1,6 +1,7 @@
 package dev.octave.tv.library
 
 import android.content.res.AssetManager
+import android.os.SystemClock
 import android.view.ViewConfiguration
 import dev.octave.contract.Action
 import dev.octave.session.SignedInServer
@@ -67,20 +68,14 @@ internal class EarlyHome(
     fun take(chosen: AccountProfile): Library {
         val early = held
         leave()
-        if (early == null || early.account !== chosen.account) return library
+        if (early == null || early.account !== chosen.account || !early.isKept()) return library
         val continuing = early.continuing?.takeIf { it.profile.isSameAs(chosen) && it.isStillItsOwn(profiles) }
         return LoadedEarly(library, early.home, continuing?.answer, early.titles)
     }
 
     private fun earlyFor(account: SignedInServer): Early? {
-        held?.takeIf { it.account === account }?.let { return it }
-        val early = Early(account, library.ofAccount(account) ?: return null)
-        held = early
-        scope.launch {
-            delay(KEPT_MILLIS)
-            if (held === early) held = null
-        }
-        return early
+        held?.takeIf { it.account === account && it.isKept() }?.let { return it }
+        return Early(account, library.ofAccount(account) ?: return null).also { held = it }
     }
 
     private suspend fun load(early: Early, profile: AccountProfile) = coroutineScope {
@@ -146,6 +141,11 @@ private class Early(val account: SignedInServer, val library: Library) {
     val home = lazy { library.home() }
     val titles = ConcurrentHashMap<String, Lazy<Loaded<TitleData>>>()
     var continuing: EarlyContinuing? = null
+
+    // Time the TV spends asleep counts too.
+    private val since = SystemClock.elapsedRealtime()
+
+    fun isKept(): Boolean = SystemClock.elapsedRealtime() - since < KEPT_MILLIS
 }
 
 // One profile's Continue watching. `clean` says, once it has answered, whether it did with no choice sent meanwhile.

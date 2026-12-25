@@ -1,17 +1,23 @@
 package dev.octave.tv
 
+import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ApplicationProvider
+import dev.octave.session.Answered
 import dev.octave.tv.accounts.SAM
 import dev.octave.tv.pictures.Pictures
+import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -19,12 +25,14 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowSystemClock
 
 // Well past the moment focus has to rest on a profile, and short of it.
 private const val RESTED = 700L
 private const val PASSING = 100L
 
 private const val A_MINUTE = 61_000L
+private const val PAST_GIVING_UP = 21_000L
 private const val WAIT_MILLIS = 30_000L
 
 private const val RETRY_REFUSAL = """{"action":"retry","reason":"unavailable","service":"jellyscale"}"""
@@ -77,6 +85,26 @@ class EarlyHomeTest {
     private fun choose(lead: String) {
         compose.pressUndrawn(KEYCODE_DPAD_CENTER)
         until { compose.hasWords(lead) && !compose.hasWords("Who’s watching?") }
+        pass(RESTED)
+    }
+
+    // A TV asleep runs nothing, and its time passes all the same.
+    private fun sleep(millis: Long) = ShadowSystemClock.advanceBy(Duration.ofMillis(millis))
+
+    // Chooses the profile with focus, and says whether Home then shows another profile's film.
+    private fun homeShowsSamsFilmOnChoosing(): Boolean {
+        compose.pressUndrawn(KEYCODE_DPAD_CENTER)
+        until { !compose.hasWords("Who’s watching?") && listOf("Maya", "Sam").any { compose.hasWords("$it's film") } }
+        return compose.hasWords("Sam's film")
+    }
+
+    // With focus on a profile that rests, the server makes Sam's choice late: after its list, before Continue watching.
+    private fun restWhileSamsChoiceLands() {
+        val answer = hold(CONTINUE_WATCHING_ASK)
+        move(KEYCODE_DPAD_LEFT)
+        pass(RESTED)
+        app.profileCalls.make(app.first, SAM)
+        answer.countDown()
         pass(RESTED)
     }
 
@@ -217,15 +245,58 @@ class EarlyHomeTest {
     }
 
     @Test
-    fun whatWasLoadedEarlyIsAskedForAgainAMinuteLater() {
+    fun whatWasLoadedEarlyIsAskedForAgainAfterAMinuteOfSleep() {
         open()
         pass(RESTED)
-        pass(A_MINUTE)
+        sleep(A_MINUTE)
 
         choose("Maya's film")
 
         assertEquals("${app.asked}", 2, times("first $RECENT_FILMS"))
         assertEquals("${app.asked}", 2, times("first $CONTINUE_WATCHING_ASK"))
+    }
+
+    @Test
+    fun aProfileRestedOnAMinuteLaterLoadsItsAccountAgain() {
+        open()
+        pass(RESTED)
+        sleep(A_MINUTE)
+        move(KEYCODE_DPAD_RIGHT)
+        pass(RESTED)
+
+        assertEquals("${app.asked}", 2, times("first $RECENT_FILMS"))
+    }
+
+    // The server may make a choice it never answered, at any time after.
+    @Test
+    fun aChoiceNeverAnsweredAndMadeLateDoesNotPutItsContinueWatchingUnderAnother() {
+        app.profileCalls.selection = { _, id -> if (id == SAM) awaitCancellation() else null }
+        open()
+        move(KEYCODE_DPAD_RIGHT)
+        compose.pressUndrawn(KEYCODE_DPAD_CENTER)
+        pass(PAST_GIVING_UP)
+
+        restWhileSamsChoiceLands()
+
+        assertFalse(homeShowsSamsFilmOnChoosing())
+    }
+
+    @Test
+    fun aChoiceNeverAnsweredAndMadeLateDoesNotFollowTheViewerBackToTheProfileInUse() {
+        app.profileCalls.selection = { _, id -> if (id == SAM) Answered.NoAnswer else null }
+        open()
+        choose("Maya's film")
+        move(KEYCODE_BACK)
+        repeat(RAIL_BUTTONS.size) { if (compose.focusedNameOrNull() != "Maya") move(KEYCODE_DPAD_UP) }
+        compose.pressUndrawn(KEYCODE_DPAD_CENTER)
+        until { compose.hasWords("Who’s watching?") && compose.focusedNameOrNull()?.startsWith("Maya,") == true }
+        move(KEYCODE_DPAD_RIGHT)
+        compose.pressUndrawn(KEYCODE_DPAD_CENTER)
+        pass(RESTED)
+
+        restWhileSamsChoiceLands()
+
+        assertFalse(homeShowsSamsFilmOnChoosing())
     }
 
     @Test
@@ -267,6 +338,21 @@ class EarlyHomeTest {
         assertTrue(compose.hasDisc("Maya"))
 
         choose("Maya's film")
+
+        assertEquals("${app.asked}", 2, times("first $RECENT_FILMS"))
+    }
+
+    @Test
+    fun anotherAccountsHomeOpensWithWhatWasLoadedForIt() {
+        open()
+        move(KEYCODE_DPAD_DOWN)
+        pass(RESTED)
+
+        choose("Leo's film")
+
+        assertEquals("${app.asked}", 1, times("second $RECENT_FILMS"))
+        assertEquals("${app.asked}", 1, times("second $CONTINUE_WATCHING_ASK"))
+        assertEquals(emptyList<String>(), app.drawn.filterNot { it in app.loadedAhead })
     }
 
     @Test
