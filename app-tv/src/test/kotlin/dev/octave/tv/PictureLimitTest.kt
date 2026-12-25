@@ -43,6 +43,7 @@ private const val WITHOUT = "Play without the limit"
 private const val BACK_TO_FILM = "Back to The Quiet Coast"
 private const val ROW_AT_720 = "Picture limit, Up to 720p"
 private const val ROW_AT_1080 = "Picture limit, Up to 1080p"
+private const val RESTART_FRAMES = 90
 
 private fun asItIs(width: Int, height: Int) =
     """{"delivery":"file","id":"original","picture":{"codec":"h264","hdr":"sdr","sent":"as-it-is",""" +
@@ -183,6 +184,23 @@ class PictureLimitTest {
         compose.waitForFocus(ROW_AT_1080)
         assertTrue("it goes on playing", players.last().state.playWhenReady)
         assertEquals(PictureLimit.UpTo1080, keptLimit())
+    }
+
+    @Test
+    fun howItPlaysKeepsFocusInEveryFrameWhileTheFilmStartsAgain() {
+        playSmallFilm()
+        openTheLimitMenu()
+        compose.press(KEYCODE_DPAD_UP)
+
+        compose.pressUndrawn(KEYCODE_DPAD_CENTER)
+        val frames = compose.watch(RESTART_FRAMES)
+
+        frames.assertSomethingAlwaysHasFocus()
+        // The menu's choice gives way to the row, and nothing else takes focus after it.
+        val afterTheMenu = frames.mapNotNull { it.focus }.dropWhile { it.startsWith("Up to 1080p") }
+        assertEquals(emptyList<String>(), afterTheMenu.filterNot { it.startsWith("Picture limit, ") })
+        assertEquals(ROW_AT_1080, frames.last().focus)
+        assertTrue("the frames covered the restart", players.size == 2 && players.last().media != null)
     }
 
     // A subtitle in a file of its own is read before the new playback shows, while no player says whether it plays.
