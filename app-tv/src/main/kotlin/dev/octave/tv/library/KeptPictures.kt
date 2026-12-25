@@ -63,9 +63,10 @@ internal class KeptPictures(
 
     private fun deleteEnded() {
         val ended = takeEnded()
-        ended.forEach(::stop)
-        // After its calls have stopped, so none of its pictures is drawn or kept in memory again.
+        // At once, as a stalled call takes seconds to stop. A picture still on its way was asked for before this, so it
+        // is not kept in memory.
         if (ended.isNotEmpty()) forgetDrawn()
+        ended.forEach(::stop)
         // Listed before the sign-ins are read, so the folder of one added meanwhile is not taken for an ended one's.
         val folders = folder.listFiles().orEmpty()
         val held = heldFingerprints()
