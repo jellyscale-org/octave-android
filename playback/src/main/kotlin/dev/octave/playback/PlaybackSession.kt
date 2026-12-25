@@ -76,8 +76,8 @@ class PlaybackSession(
     // What the last Play held to the limit, for what it brought or why it was refused.
     private var limited: Limited? = null
 
-    // The server holds no cap under this; asked once, when a Play first needs it.
-    private val smallestCap by lazy { smallestCapOf(calls.get(identityPath)) }
+    // The server holds no cap under this; asked when a Play first needs it, and again until the server says.
+    private var smallestCap: Long? = null
 
     // On the version's own clock.
     private var positionMs: Long? = target.startMs
@@ -446,19 +446,30 @@ class PlaybackSession(
     private fun askWithin(within: PictureLimit, request: PlayRequest, held: String?): StartAnswer {
         val body = encodePlayabilityRequest(PlayabilityRequest(request.device))
         val answer = calls.post(playabilityPath(target.titleId), body)
+        // The viewer left, or the film stopped, while that was asked: nothing more is.
+        if (stopped || halted) return StartAnswer.Failed
         val versions = playableVersions(answer) ?: return startAnswerOf(answer)
-        limited = Limited(within, versions, held)
+        val under = Limited(within, versions, held)
+        limited = under
         val cannot = StartAnswer.Refused(dataCapNotMet, Action.CHOOSE_ANOTHER)
-        val named = limited?.named() ?: return cannot
-        val capped = request.copy(maxBitrate = maxOf(within.maxBitrate, smallestCap))
+        val named = under.named() ?: return cannot
+        val capped = request.copy(maxBitrate = maxOf(within.maxBitrate, smallestCap()))
         val first = post(capped.copy(versionId = named.versionId, renditionId = named.renditionId))
         val playback = (first as? StartAnswer.Started)?.playback ?: return first
         val picture = playback.how.picture
         if (stopped || halted || within.holds(picture.width, picture.height)) return first
         // The version asked for couldn't start and a larger one plays: it is asked at the limit's size.
         calls.delete(endPath(playback.id))
+        under.fellBackTo = playback.versionId
         val rendition = within.renditionIn(versions.filter { it.id == playback.versionId }) ?: return cannot
         return post(capped.copy(versionId = playback.versionId, renditionId = rendition))
+    }
+
+    private fun smallestCap(): Long {
+        smallestCap?.let { return it }
+        val said = smallestCapOf(calls.get(identityPath))
+        smallestCap = said
+        return said ?: 0
     }
 
     private fun post(request: PlayRequest): StartAnswer =

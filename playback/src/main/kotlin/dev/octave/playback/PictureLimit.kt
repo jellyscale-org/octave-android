@@ -25,7 +25,10 @@ enum class PictureLimit(val width: Int, val height: Int, val maxBitrate: Long) {
 internal data class Named(val versionId: String? = null, val renditionId: String? = null)
 
 // What a Play held to the limit: the versions as they play here, and the one the viewer holds the film to.
-internal class Limited(val limit: PictureLimit, val versions: List<PlayableVersion>, val held: String?)
+internal class Limited(val limit: PictureLimit, val versions: List<PlayableVersion>, val held: String?) {
+    // The version the server played instead of the one asked for.
+    var fellBackTo: String? = null
+}
 
 // What to name so that nothing larger than the limit plays; null where the limit can't be met.
 internal fun Limited.named(): Named? {
@@ -64,7 +67,8 @@ private fun PictureLimit.isOfThisSize(rendition: Rendition): Boolean {
 
 internal fun Limited.notMet(): PlaybackState.LimitNotMet {
     val heldSize = versions.find { it.id == held }?.filmSize()
-    val size = heldSize ?: versions.filter { it.playableHere.playable }.maxWithOrNull(bestFirst)?.filmSize()
+    val fellBackSize = versions.find { it.id == fellBackTo }?.filmSize()
+    val size = fellBackSize ?: heldSize ?: versions.filter { it.playableHere.playable }.maxWithOrNull(bestFirst)?.filmSize()
     val largerPicked = heldSize != null && !limit.holds(heldSize.width, heldSize.height)
     return PlaybackState.LimitNotMet(limit, largerPicked, size?.width)
 }
@@ -90,10 +94,10 @@ internal fun playableVersions(answer: ServerAnswer): List<PlayableVersion>? {
     return runCatching { decodePlayabilityAnswer(answer.body).versions }.getOrNull()
 }
 
-// The smallest cap the server says it holds, or none where it says nothing.
-internal fun smallestCapOf(answer: ServerAnswer): Long {
-    if (answer !is ServerAnswer.Answer || answer.status != 200) return 0
-    val identity = runCatching { decodeIdentity(answer.body) }.getOrNull() ?: return 0
+// The smallest cap the server says it holds, 0 where it names none, or null where it didn't answer.
+internal fun smallestCapOf(answer: ServerAnswer): Long? {
+    if (answer !is ServerAnswer.Answer || answer.status != 200) return null
+    val identity = runCatching { decodeIdentity(answer.body) }.getOrNull() ?: return null
     val minimums = identity.versions.find { it.version == "v1" }?.minimums
     return minimums?.get("startPlayback")?.get("maxBitrate") ?: 0
 }
