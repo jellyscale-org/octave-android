@@ -17,6 +17,7 @@ import dev.octave.contract.ShowDetails
 import dev.octave.contract.Track
 import dev.octave.contract.Version
 import dev.octave.contract.WidePicture
+import dev.octave.session.SignedInServer
 import dev.octave.tv.pictures.LARGEST_PICTURE_PIXELS
 import dev.octave.tv.pictures.NoPictures
 import dev.octave.tv.pictures.PictureSource
@@ -52,9 +53,12 @@ internal class CatalogLibrary(
     private val catalog: Catalog,
     override val plays: Plays = Plays.Nothing,
     private val address: () -> String? = { null },
+    private val accounts: (SignedInServer) -> Library? = { null },
     private val posters: PictureSource = NoPictures,
 ) : Library {
     override val atHand = false
+
+    override fun ofAccount(account: SignedInServer): Library? = accounts(account)
 
     // Recently added: the newest films, then the newest shows.
     // shortcut: the lists don't say when each title was added, so films and shows can't share one order, and the row

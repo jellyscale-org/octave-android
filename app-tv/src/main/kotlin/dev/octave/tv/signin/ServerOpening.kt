@@ -5,6 +5,7 @@ import android.os.Build
 import dev.octave.catalog.Catalog
 import dev.octave.session.ApprovalSignIn
 import dev.octave.session.SignIns
+import dev.octave.session.SignedInServer
 import dev.octave.session.TvSignIn
 import dev.octave.tv.Account
 import dev.octave.tv.Opening
@@ -15,6 +16,8 @@ import dev.octave.tv.library.KeptPictures
 import dev.octave.tv.library.Plays
 import dev.octave.tv.library.ServerPictures
 import dev.octave.tv.library.SignedInCall
+import dev.octave.tv.library.accountCall
+import dev.octave.tv.pictures.PictureSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -51,9 +54,19 @@ internal suspend fun serverOpening(
 ): Opening {
     val signIns = heldSignIns(context)
     val address = { signIns.active.value?.let { shownAddress(it.server) } }
-    val pictures = ServerPictures(signIns, heldKeptPictures(context, signIns))
-    val library = CatalogLibrary(Catalog(SignedInCall(signIns)), plays(signIns), address, pictures)
+    val kept = heldKeptPictures(context, signIns)
+    val library = CatalogLibrary(
+        Catalog(SignedInCall(signIns)),
+        plays(signIns),
+        address,
+        accounts = { account -> accountLibrary(account, ServerPictures(signIns, kept, account)) },
+        posters = ServerPictures(signIns, kept),
+    )
     val signIn = guard(ApprovalSignIn(Build.MODEL, signIns))
     val profiles = TvProfiles(signIns, ServerProfileCalls)
     return Opening(library, signIn, signIns, Account(signIns), profiles, keepsServer = keepsAServer(context))
 }
+
+// One account's titles, asked with its own sign-in.
+private fun accountLibrary(account: SignedInServer, pictures: PictureSource) =
+    CatalogLibrary(Catalog(accountCall(account)), address = { shownAddress(account.server) }, posters = pictures)

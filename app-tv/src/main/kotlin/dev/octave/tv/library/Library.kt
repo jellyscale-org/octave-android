@@ -3,6 +3,7 @@ package dev.octave.tv.library
 import android.content.res.AssetManager
 import dev.octave.contract.Action
 import dev.octave.session.SignIns
+import dev.octave.session.SignedInServer
 import dev.octave.tv.pictures.PictureSource
 import dev.octave.tv.sample.SampleCard
 import dev.octave.tv.sample.SampleFilmPage
@@ -75,6 +76,10 @@ internal interface Library {
     // The films and shows whose name, director or cast match the query, from where `from` says; the first page
     // without one. The query is already cleaned and holds a letter or a digit.
     fun search(query: String, from: String?): Loaded<SearchPage>
+
+    // The library as `account`'s server gives it, whichever account is in use, for loading Home before a profile there
+    // is chosen; none for a library at hand.
+    fun ofAccount(account: SignedInServer): Library? = null
 
     // Where the pictures its titles name come from.
     fun pictures(assets: AssetManager): PictureSource

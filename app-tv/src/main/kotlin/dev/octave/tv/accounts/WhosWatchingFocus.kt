@@ -39,7 +39,8 @@ internal class WhosWatchingFocus {
     private val requesters = mutableMapOf<String, FocusRequester>()
 
     // The disc or button focused last, and the rows as they were drawn then.
-    private var focused: String? = null
+    var focused by mutableStateOf<String?>(null)
+        private set
     private var drawn: FocusRows = emptyMap()
 
     var placed by mutableStateOf(false)

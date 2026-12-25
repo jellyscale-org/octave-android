@@ -27,6 +27,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,7 +81,8 @@ private const val LASTING_MILLIS = 1_000L
 
 // Who's watching?: every profile of every account on this TV, a row to an account, with Add an account under them. The
 // profile in use has focus as it opens, else the one used last on this TV (`lastProfile`, by its fingerprint), else
-// the first. A profile's Select opens it, then `onOpened`. The rail is hidden: this is a first screen.
+// the first. A profile's Select opens it, then `onOpened`. `onRest` hears the profile whose disc has focus, or null for
+// anything else. The rail is hidden: this is a first screen.
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun WhosWatching(
@@ -89,9 +91,12 @@ internal fun WhosWatching(
     lastProfile: String?,
     onOpened: () -> Unit,
     onAdd: () -> Unit,
+    onRest: (AccountProfile?) -> Unit = {},
 ) {
     LaunchedEffect(profiles) { profiles.refreshAll() }
     val state = remember(profiles) { WhosWatchingFocus() }
+    // Read as a flow, so that moving focus doesn't recompose the screen.
+    LaunchedEffect(state) { snapshotFlow { state.focused }.collect { onRest(it?.let(profiles::withFingerprint)) } }
     val waited = rememberLasting(true)
     val rows = accounts.associate { fingerprintOf(it) to focusKeys(it, profiles.profilesOf(it)) }
     val loading = accounts.any { profiles.profilesOf(it) == AccountProfiles.Loading }

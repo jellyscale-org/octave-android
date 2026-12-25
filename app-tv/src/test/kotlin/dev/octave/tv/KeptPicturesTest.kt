@@ -110,6 +110,26 @@ class KeptPicturesTest {
         assertTrue(jellyscale.posters.all { it.authorization == null })
     }
 
+    // Home, and the next load ahead for the account, ask for a picture that is still being loaded ahead.
+    @Test
+    fun aPictureStillComingForAnAccountIsNotDownloadedTwice() {
+        val account = signInTo(signIns, server)
+        jellyscale.answer = { keepable().newBuilder().bodyDelay(ARRIVES_AFTER_MS, TimeUnit.MILLISECONDS).build() }
+        val kept = KeptPictures(signIns, folder, CoroutineScope(Dispatchers.Unconfined))
+        val ahead = ServerPictures(signIns, kept, account)
+        val drawn = ServerPictures(signIns, kept)
+
+        val fetched = runBlocking {
+            val first = async(Dispatchers.IO) { ahead.fetch(POSTER) }
+            while (asked() == 0) delay(5)
+            val later = listOf(drawn, ahead).map { async(Dispatchers.IO) { it.fetch(POSTER) } }
+            (later + first).map { (it.await() as Fetched.Bytes).bytes }
+        }
+
+        fetched.forEach { assertArrayEquals(fetched.first(), it) }
+        assertEquals(1, asked())
+    }
+
     // Two accounts on one server share their pictures' addresses: each still keeps its own.
     @Test
     fun oneAccountsPictureIsNeverShownUnderAnother() {
