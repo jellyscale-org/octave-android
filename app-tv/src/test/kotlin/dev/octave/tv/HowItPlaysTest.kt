@@ -12,6 +12,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onRoot
@@ -73,6 +74,8 @@ private val INFO_TITLE = """{"id":"$INFO_FILM_ID","kind":"film","label":null,"na
     """"id":"$INFO_COPY_ID","image":false,"kind":"subtitle","language":"fra","text":true,"title":null}""" +
     """]}],"widePicture":null,"year":1961}"""
 
+private const val LIMIT_ROW = "Picture limit, Best for this TV"
+
 // How it plays panel on Android TV: remote focus, Back stepping, Technical details drill-in, and each playback state.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -132,7 +135,7 @@ class HowItPlaysTest {
     }
 
     @Test
-    fun openFocusesTechnicalDetailsDrillsInAndBackStepsOutWithNoFocusLoss() {
+    fun openFocusesThePictureLimitAndTechnicalDetailsDrillsInAndOutWithNoFocusLoss() {
         jellyscale.play = { playbackResponse(asItIs = true) }
         playTheFilm()
         publishFacts(
@@ -143,11 +146,11 @@ class HowItPlaysTest {
         val bareUpper = compose.screen().upperHalf()
         openHowItPlaysFromBar()
 
-        // Upper half stays clear, subtitles rise above the panel, focus lands on Technical details with a visible ring.
+        // Upper half stays clear, subtitles rise above the panel, focus lands on Picture limit with a visible ring.
         assertTrue("something drew over the upper half", bareUpper.contentEquals(compose.screen().upperHalf()))
         assertCaptionsClearThePanel()
-        assertEquals("Technical details", compose.focusedName())
-        compose.assertFocusedInsideTheSafeArea("Technical details")
+        assertEquals(LIMIT_ROW, compose.focusedName())
+        compose.assertFocusedInsideTheSafeArea(LIMIT_ROW)
         compose.assertRingAroundControl()
         compose.onNode(hasText("Playing as it is: nothing converted, nothing lost.")).assertIsDisplayed()
         compose.onNode(hasText("English 7.1, Dolby TrueHD Atmos")).assertExists()
@@ -155,13 +158,23 @@ class HowItPlaysTest {
 
         // The panel stays open past the bar's five-second auto-hide.
         compose.mainClock.advanceTimeBy(6_000L)
-        assertEquals("Technical details", compose.focusedName())
+        assertEquals(LIMIT_ROW, compose.focusedName())
 
-        // Directions never let focus escape the panel.
-        compose.press(KEYCODE_DPAD_LEFT)
-        assertEquals("Technical details", compose.focusedName())
+        // The two rows share a line: Left and Right move between them, and no direction leaves the panel.
+        listOf(KEYCODE_DPAD_LEFT, KEYCODE_DPAD_UP, KEYCODE_DPAD_DOWN).forEach {
+            compose.press(it)
+            assertEquals(LIMIT_ROW, compose.focusedName())
+        }
         compose.press(KEYCODE_DPAD_RIGHT)
         assertEquals("Technical details", compose.focusedName())
+        compose.assertRingAroundControl()
+        listOf(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_UP, KEYCODE_DPAD_DOWN).forEach {
+            compose.press(it)
+            assertEquals("Technical details", compose.focusedName())
+        }
+        compose.press(KEYCODE_DPAD_LEFT)
+        assertEquals(LIMIT_ROW, compose.focusedName())
+        compose.press(KEYCODE_DPAD_RIGHT)
 
         // Select opens Technical details in place with no focus gap across frames; the read-only table holds focus
         // with no focus ring drawn.
@@ -197,10 +210,11 @@ class HowItPlaysTest {
         compose.onNode(hasText("This TV doesn’t support HDR.")).assertIsDisplayed()
         compose.onNode(hasText("English 7.1, Dolby TrueHD, without Atmos")).assertIsDisplayed()
         compose.onNode(hasText("This TV doesn’t support Dolby TrueHD, so Octave decodes it here.")).assertIsDisplayed()
-        compose.assertFocusedInsideTheSafeArea("Technical details")
+        compose.assertFocusedInsideTheSafeArea(LIMIT_ROW)
         compose.assertRingAroundControl()
         saveInfoCapture(compose.screen(), "how-tv-changes.png")
 
+        compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_CENTER)
         compose.onNode(hasText("Sent as it is · shown in standard range on this TV")).assertIsDisplayed()
         compose.onNode(hasText("truehd · 8 channels · Decoded on this TV")).assertIsDisplayed()
@@ -218,7 +232,7 @@ class HowItPlaysTest {
         compose.onNode(hasText("Sent as it is. This TV changes the sound.")).assertIsDisplayed()
         compose.onNode(hasText("English 7.1, Dolby TrueHD, without Atmos")).assertIsDisplayed()
         compose.onNode(hasText("You turned off Dolby TrueHD in Settings, so Octave decodes it here.")).assertIsDisplayed()
-        compose.assertFocusedInsideTheSafeArea("Technical details")
+        compose.assertFocusedInsideTheSafeArea(LIMIT_ROW)
         compose.assertRingAroundControl()
         saveInfoCapture(compose.screen(), "how-turned-off-settings.png")
     }
@@ -235,14 +249,15 @@ class HowItPlaysTest {
         compose.onNode(hasText("This TV doesn’t support HDR10, so the picture is converted. Converted to standard range, with colors adjusted to look right on any screen.")).assertIsDisplayed()
         compose.onNode(hasText("This TV doesn’t support Dolby TrueHD, so the sound is converted.")).assertIsDisplayed()
         compose.onNode(hasText("French subtitles are pictures, which this TV can’t show. A text copy is in the list.")).assertIsDisplayed()
-        compose.assertFocusedInsideTheSafeArea("Technical details")
+        compose.assertFocusedInsideTheSafeArea(LIMIT_ROW)
         compose.assertRingAroundControl()
         saveInfoCapture(compose.screen(), "how-converted-hls.png")
 
-        // Directions keep focus on Technical details; no scrolling is needed.
+        // Down keeps focus on the row; no scrolling is needed.
         compose.press(KEYCODE_DPAD_DOWN)
-        assertEquals("Technical details", compose.focusedName())
+        assertEquals(LIMIT_ROW, compose.focusedName())
 
+        compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_CENTER)
         compose.onNode(hasText("HLS stream")).assertIsDisplayed()
         compose.onNode(hasText("Container repackaged")).assertIsDisplayed()
@@ -254,16 +269,19 @@ class HowItPlaysTest {
 
     @Test
     @Config(fontScale = 2f)
-    fun largeTextKeepsTechnicalDetailsFocusInsideSafeArea() {
+    fun largeTextKeepsBothRowsOnALineAndInsideTheSafeArea() {
         jellyscale.play = { playbackResponse(asItIs = false) }
         playTheFilm()
         publishFacts(range = DynamicRange.SDR, output = SoundOutput.DECODED, width = 1920, height = 1080)
         openHowItPlaysFromBar()
 
-        assertEquals("Technical details", compose.focusedName())
-        compose.assertFocusedInsideTheSafeArea("Technical details")
+        assertEquals(LIMIT_ROW, compose.focusedName())
+        compose.assertFocusedInsideTheSafeArea(LIMIT_ROW)
         compose.assertRingAroundControl()
 
+        compose.press(KEYCODE_DPAD_RIGHT)
+        assertEquals("Technical details", compose.focusedName())
+        compose.assertFocusedInsideTheSafeArea("Technical details")
         compose.press(KEYCODE_DPAD_CENTER)
         assertTrue(compose.focusedName().startsWith("Technical details"))
 
@@ -274,8 +292,47 @@ class HowItPlaysTest {
     }
 
     @Test
+    @Config(fontScale = 3f)
+    fun whereTheRowsDontFitOnALineTheyStackAndUpAndDownMoveBetweenThemBeforeScrolling() {
+        jellyscale.play = { playbackResponse(asItIs = false) }
+        playTheFilm()
+        publishFacts(range = DynamicRange.SDR, output = SoundOutput.DECODED, width = 1920, height = 1080)
+        openHowItPlaysFromBar()
+
+        assertEquals(LIMIT_ROW, compose.focusedName())
+        compose.assertFocusedInsideTheSafeArea(LIMIT_ROW)
+        compose.assertRingAroundControl()
+        // Stacked, there is nothing beside the row.
+        compose.press(KEYCODE_DPAD_RIGHT)
+        assertEquals(LIMIT_ROW, compose.focusedName())
+        saveInfoCapture(compose.screen(), "how-large-text-stacked.png")
+
+        val lastNote = hasText("French subtitles are pictures, which this TV can’t show. A text copy is in the list.")
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertEquals("Technical details", compose.focusedName())
+        compose.assertFocusedInsideTheSafeArea("Technical details")
+        compose.onNode(lastNote).assertIsNotDisplayed()
+        val presses = 30
+        repeat(presses) { compose.press(KEYCODE_DPAD_DOWN) }
+        compose.onNode(lastNote).assertIsDisplayed()
+
+        // Up goes to the row above before it scrolls, then reads back to the top.
+        compose.press(KEYCODE_DPAD_UP)
+        assertEquals(LIMIT_ROW, compose.focusedName())
+        compose.onNode(lastNote).assertIsDisplayed()
+        repeat(presses) { compose.press(KEYCODE_DPAD_UP) }
+        compose.onNode(hasText("Picture and sound are converted for this TV.")).assertIsDisplayed()
+        assertEquals(LIMIT_ROW, compose.focusedName())
+
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.press(KEYCODE_BACK)
+        assertEquals("Technical details", compose.focusedName())
+    }
+
+    @Test
     @Config(fontScale = 2f)
-    fun contentTallerThanThePanelScrollsWithUpAndDownAndFocusStaysOnTechnicalDetails() {
+    fun contentTallerThanThePanelScrollsWithUpAndDownAndFocusStaysOnItsRow() {
         jellyscale.play = { playbackResponse(asItIs = false) }
         playTheFilm()
         publishFacts(range = DynamicRange.SDR, output = SoundOutput.DECODED, width = 1920, height = 1080)
@@ -289,24 +346,21 @@ class HowItPlaysTest {
         saveInfoCapture(compose.screen(), "how-large-text-top.png")
         val presses = 12
         repeat(presses) { compose.press(KEYCODE_DPAD_DOWN) }
-        // At the end the whole note sits above the Technical details row, which never moved.
+        // At the end the whole note sits above the rows, which never moved.
         compose.onNode(lastNote).assertIsDisplayed()
         val noteBottom = compose.onNode(lastNote).fetchSemanticsNode().boundsInRoot.bottom
-        val rowTop = compose.onNode(hasText("Technical details")).fetchSemanticsNode().boundsInRoot.top
+        val rowTop = compose.onNode(hasContentDescription(LIMIT_ROW)).fetchSemanticsNode().boundsInRoot.top
         assertTrue("the last note ends at $noteBottom, below the row at $rowTop", noteBottom <= rowTop)
-        assertEquals("Technical details", compose.focusedName())
+        assertEquals(LIMIT_ROW, compose.focusedName())
         compose.assertRingAroundControl()
         // A label never wraps: "Subtitles" is as tall as the one-word "Sound".
         assertEquals(labelBounds("Sound").height, labelBounds("Subtitles").height, 0.5f)
         saveInfoCapture(compose.screen(), "how-large-text-scrolled.png")
 
-        // Up reads back to the top, and only from there goes to the row above.
-        compose.press(KEYCODE_DPAD_UP)
-        assertEquals("Technical details", compose.focusedName())
         repeat(presses) { compose.press(KEYCODE_DPAD_UP) }
         compose.onNode(hasText("Picture and sound are converted for this TV.")).assertIsDisplayed()
-        assertEquals("Picture limit, Best for this TV", compose.focusedName())
-        compose.press(KEYCODE_DPAD_DOWN)
+        assertEquals(LIMIT_ROW, compose.focusedName())
+        compose.press(KEYCODE_DPAD_RIGHT)
 
         // The drill-in scrolls the same way, from the top of its own table.
         compose.press(KEYCODE_DPAD_CENTER)
@@ -349,7 +403,7 @@ class HowItPlaysTest {
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitForIdle()
 
-        assertEquals("Technical details", compose.focusedName())
+        assertEquals(LIMIT_ROW, compose.focusedName())
         // The table's shape stands in: heads and labels, with a block for each value and no summary yet.
         assertTrue(compose.showsTheLoadingTable())
         assertTrue(compose.hasWords("The film"))
@@ -422,9 +476,9 @@ class HowItPlaysTest {
         publishFacts(range = DynamicRange.HDR10, output = SoundOutput.PASSED_THROUGH)
 
         compose.press(KEYCODE_INFO)
-        assertEquals("Technical details", compose.focusedName())
+        assertEquals(LIMIT_ROW, compose.focusedName())
         compose.press(KEYCODE_INFO)
-        assertEquals("Technical details", compose.focusedName())
+        assertEquals(LIMIT_ROW, compose.focusedName())
         compose.press(KEYCODE_BACK)
         assertEquals("How it plays", compose.focusedName())
     }
@@ -439,6 +493,7 @@ class HowItPlaysTest {
         val dialog = SemanticsMatcher.keyIsDefined(SemanticsProperties.IsDialog)
         val titled = SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "How it plays")
         compose.onNode(dialog and titled).assertExists()
+        compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_CENTER)
         val technical = SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "Technical details")
         compose.onNode(dialog and technical).assertExists()

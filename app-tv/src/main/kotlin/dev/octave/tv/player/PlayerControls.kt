@@ -626,7 +626,8 @@ internal class PlayerControls(
             Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> selectInInfo()
             Key.DirectionUp -> stepInfo(-1)
             Key.DirectionDown -> stepInfo(1)
-            Key.DirectionLeft, Key.DirectionRight -> Unit
+            Key.DirectionLeft -> stepAcrossInfo(toLimit = true)
+            Key.DirectionRight -> stepAcrossInfo(toLimit = false)
             else -> return false
         }
         return true
@@ -637,14 +638,21 @@ internal class PlayerControls(
         if (limitRow.onRow) openLimitMenu() else openTechnicalDetails()
     }
 
-    // On the summary, Up goes from Technical details to the Picture limit row above it, and Down back; past either,
-    // the panel's words scroll. Where they are scrolled, Up reads back to the top before it leaves the row, so that
-    // Up always undoes Down.
+    // Where the foot's two rows share a line, Up and Down only scroll the words above. Stacked, they move between the
+    // rows first, and scroll past either end.
     private fun stepInfo(direction: Int) {
         val toLimit = direction < 0
-        val readingBack = toLimit && infoScroll.value > 0
-        if (infoLevel != InfoLevel.Summary || readingBack || toLimit == limitRow.onRow) return scrollInfo(direction)
-        limitRow.onRow = toLimit
+        if (infoLevel != InfoLevel.Summary || !limitRow.stacked || toLimit == limitRow.onRow) return scrollInfo(direction)
+        focusFootRow(toLimit)
+    }
+
+    private fun stepAcrossInfo(toLimit: Boolean) {
+        if (infoLevel != InfoLevel.Summary || limitRow.stacked) return
+        focusFootRow(toLimit)
+    }
+
+    private fun focusFootRow(onLimit: Boolean) {
+        limitRow.onRow = onLimit
         focusInfo()
     }
 
@@ -685,7 +693,7 @@ internal class PlayerControls(
 
     fun openInfo() {
         infoLevel = InfoLevel.Summary
-        limitRow.onRow = false
+        limitRow.onRow = true
         infoScroll.toTop()
         shown = Shown.Info
         focusInfo()

@@ -1,13 +1,10 @@
 package dev.octave.tv.player
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,19 +14,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInRoot
@@ -39,12 +30,10 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.dialog
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
@@ -53,18 +42,14 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import dev.octave.tv.R
-import dev.octave.tv.grid.Icon
 import dev.octave.tv.drawPlaceholder
 import dev.octave.tv.placeholderTone
 import dev.octave.tv.rememberPatienceElapsed
-import dev.octave.tv.settings.limitName
 import dev.octave.tv.sharedWords
 import dev.octave.tv.ui.theme.OctaveColors
-import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
 import dev.octave.tv.ui.theme.TightText
 import dev.octave.tv.ui.theme.capHeightCanvas
-import dev.octave.tv.ui.theme.focusRing
 import dev.octave.tv.ui.theme.tvDp
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
@@ -74,7 +59,7 @@ private val PANEL_PADDING_TOP = 36.tvDp
 private val PANEL_PADDING_X = 48.tvDp
 
 // Foot stays at the bottom; top starts at y = 540 and grows upward as far as y = 160; what is still taller scrolls with
-// Up and Down, while the Technical details row stays at the foot.
+// Up and Down, while the rows at the foot stay.
 private val PANEL_MIN_HEIGHT = 540.tvDp
 private val PANEL_MAX_HEIGHT = 920.tvDp
 
@@ -94,9 +79,6 @@ internal val HOW_WHY_TOP = 2.tvDp
 private val RULE_HEIGHT = 1.tvDp
 private val SCROLL_STEP = 160.tvDp
 private val RULE_GAP = 16.tvDp
-internal val FOOT_ROW_PADDING_X = 24.tvDp
-private val DETAILS_ROW_HEIGHT = Tokens.sysSizeControl.tvDp
-private val CARET_SIZE = 32.tvDp
 
 private val DETAILS_RULE_COLOR = Color(0xFF2E2E2E)
 
@@ -242,9 +224,7 @@ private fun SummaryPane(
                     .background(DETAILS_RULE_COLOR),
             )
             Spacer(Modifier.height(RULE_GAP))
-            PictureLimitRow(controls, visible)
-            Spacer(Modifier.height(HOW_RING_REACH))
-            TechnicalDetailsRow(controls, technicalTitle, visible)
+            FootRows(controls, technicalTitle, visible)
             Spacer(Modifier.height(HOW_ROOM_BELOW))
         }
     }
@@ -338,67 +318,6 @@ private fun SummaryTableRow(columns: InfoColumns, row: HowRow) {
             }
         }
     }
-}
-
-@Composable
-private fun PictureLimitRow(controls: PlayerControls, visible: Boolean) {
-    val menu = controls.limitRow
-    val words = limitName(controls.pictureLimit())
-    FootRow(
-        words = words,
-        spoken = sharedWords(SharedR.string.settings_picture_limit) + ", " + words,
-        visible = visible,
-        modifier = Modifier
-            .focusRequester(menu.row)
-            // Focus stays on it until the menu over it is drawn.
-            .focusProperties { canFocus = controls.infoOpen && controls.infoLevel != InfoLevel.Technical }
-            .onGloballyPositioned { menu.bounds = it.boundsInRoot() },
-        onClick = controls::openLimitMenu,
-    )
-}
-
-@Composable
-private fun TechnicalDetailsRow(controls: PlayerControls, label: String, visible: Boolean) {
-    FootRow(
-        words = label,
-        spoken = label,
-        visible = visible,
-        modifier = Modifier
-            .focusRequester(controls.infoDetailsRequester)
-            .focusProperties { canFocus = controls.infoOpen && controls.infoLevel == InfoLevel.Summary },
-        onClick = controls::openTechnicalDetails,
-    )
-}
-
-// One quiet focusable row at the foot of How it plays: panel row ring, no lift.
-@Composable
-private fun FootRow(words: String, spoken: String, visible: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    var focused by remember { mutableStateOf(false) }
-    val colors = OctaveColors
-    Row(
-        modifier
-            .fillMaxWidth()
-            .heightIn(min = DETAILS_ROW_HEIGHT)
-            .onFocusChanged { focused = it.isFocused }
-            .semantics {
-                contentDescription = spoken
-                if (!visible) hideFromAccessibility()
-            }
-            .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick)
-            .focusRing(focused, colors.focusRing)
-            .padding(horizontal = FOOT_ROW_PADDING_X),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        FootRowFace(words, colors.textPrimary, colors.textSecondary, visible)
-    }
-}
-
-// A foot row's words and the caret after them.
-@Composable
-internal fun RowScope.FootRowFace(words: String, color: Color, caret: Color = color, visible: Boolean = true) {
-    val textModifier = if (visible) Modifier.weight(1f) else Modifier.weight(1f).clearAndSetSemantics {}
-    OctaveText(words, OctaveType.body, textModifier, color = color)
-    Icon(SharedR.drawable.ic_next, CARET_SIZE, caret)
 }
 
 @Composable
