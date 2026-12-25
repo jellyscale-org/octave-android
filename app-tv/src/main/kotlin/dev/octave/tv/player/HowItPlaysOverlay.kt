@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -56,6 +57,7 @@ import dev.octave.tv.grid.Icon
 import dev.octave.tv.drawPlaceholder
 import dev.octave.tv.placeholderTone
 import dev.octave.tv.rememberPatienceElapsed
+import dev.octave.tv.settings.limitName
 import dev.octave.tv.sharedWords
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
@@ -92,7 +94,7 @@ internal val HOW_WHY_TOP = 2.tvDp
 private val RULE_HEIGHT = 1.tvDp
 private val SCROLL_STEP = 160.tvDp
 private val RULE_GAP = 16.tvDp
-private val DETAILS_ROW_PADDING_X = 24.tvDp
+internal val FOOT_ROW_PADDING_X = 24.tvDp
 private val DETAILS_ROW_HEIGHT = Tokens.sysSizeControl.tvDp
 private val CARET_SIZE = 32.tvDp
 
@@ -115,7 +117,8 @@ internal val PlayerControls.infoOpen: Boolean get() = shown == Shown.Info && !fa
 @Composable
 internal fun BoxScope.HowItPlaysOverlay(controls: PlayerControls) {
     val open = controls.infoOpen
-    val summaryOpen = open && controls.infoLevel == InfoLevel.Summary
+    // The Picture limit menu opens over the summary, which stays drawn.
+    val summaryOpen = open && controls.infoLevel != InfoLevel.Technical
     val technicalOpen = open && controls.infoLevel == InfoLevel.Technical
 
     val context = LocalContext.current
@@ -239,6 +242,8 @@ private fun SummaryPane(
                     .background(DETAILS_RULE_COLOR),
             )
             Spacer(Modifier.height(RULE_GAP))
+            PictureLimitRow(controls, visible)
+            Spacer(Modifier.height(HOW_RING_REACH))
             TechnicalDetailsRow(controls, technicalTitle, visible)
             Spacer(Modifier.height(HOW_ROOM_BELOW))
         }
@@ -335,33 +340,65 @@ private fun SummaryTableRow(columns: InfoColumns, row: HowRow) {
     }
 }
 
-// One quiet focusable row at the foot of How it plays: panel row ring, no lift.
+@Composable
+private fun PictureLimitRow(controls: PlayerControls, visible: Boolean) {
+    val menu = controls.limitRow
+    val words = limitName(controls.pictureLimit())
+    FootRow(
+        words = words,
+        spoken = sharedWords(SharedR.string.settings_picture_limit) + ", " + words,
+        visible = visible,
+        modifier = Modifier
+            .focusRequester(menu.row)
+            // Focus stays on it until the menu over it is drawn.
+            .focusProperties { canFocus = controls.infoOpen && controls.infoLevel != InfoLevel.Technical }
+            .onGloballyPositioned { menu.bounds = it.boundsInRoot() },
+        onClick = controls::openLimitMenu,
+    )
+}
+
 @Composable
 private fun TechnicalDetailsRow(controls: PlayerControls, label: String, visible: Boolean) {
+    FootRow(
+        words = label,
+        spoken = label,
+        visible = visible,
+        modifier = Modifier
+            .focusRequester(controls.infoDetailsRequester)
+            .focusProperties { canFocus = controls.infoOpen && controls.infoLevel == InfoLevel.Summary },
+        onClick = controls::openTechnicalDetails,
+    )
+}
+
+// One quiet focusable row at the foot of How it plays: panel row ring, no lift.
+@Composable
+private fun FootRow(words: String, spoken: String, visible: Boolean, modifier: Modifier, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val colors = OctaveColors
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .heightIn(min = DETAILS_ROW_HEIGHT)
-            .focusRequester(controls.infoDetailsRequester)
-            .focusProperties { canFocus = controls.infoOpen && controls.infoLevel == InfoLevel.Summary }
             .onFocusChanged { focused = it.isFocused }
             .semantics {
-                contentDescription = label
+                contentDescription = spoken
                 if (!visible) hideFromAccessibility()
             }
-            .clickable(interactionSource = null, indication = null, role = Role.Button) {
-                controls.openTechnicalDetails()
-            }
+            .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick)
             .focusRing(focused, colors.focusRing)
-            .padding(horizontal = DETAILS_ROW_PADDING_X),
+            .padding(horizontal = FOOT_ROW_PADDING_X),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val textModifier = if (visible) Modifier.weight(1f) else Modifier.weight(1f).clearAndSetSemantics {}
-        OctaveText(label, OctaveType.body, textModifier, color = colors.textPrimary)
-        Icon(SharedR.drawable.ic_next, CARET_SIZE, colors.textSecondary)
+        FootRowFace(words, colors.textPrimary, colors.textSecondary, visible)
     }
+}
+
+// A foot row's words and the caret after them.
+@Composable
+internal fun RowScope.FootRowFace(words: String, color: Color, caret: Color = color, visible: Boolean = true) {
+    val textModifier = if (visible) Modifier.weight(1f) else Modifier.weight(1f).clearAndSetSemantics {}
+    OctaveText(words, OctaveType.body, textModifier, color = color)
+    Icon(SharedR.drawable.ic_next, CARET_SIZE, caret)
 }
 
 @Composable

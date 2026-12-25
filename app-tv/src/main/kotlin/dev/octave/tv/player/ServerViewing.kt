@@ -119,6 +119,12 @@ internal class ServerViewing(
 
     fun playWithoutLimit() = send { it.playWithoutLimit() }
 
+    // Heard at once, so that a Play still being asked under the limit before brings nothing.
+    fun relimit(point: PlayerPoint) {
+        session?.halt()
+        send { it.relimit(point) }
+    }
+
     fun chooseAudio(trackId: String, point: PlayerPoint) = send { it.chooseAudio(trackId, point) }
 
     fun keepAudio(trackId: String?) = send { it.keepAudio(trackId) }

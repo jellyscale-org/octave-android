@@ -80,6 +80,9 @@ internal class ServerFeed(
     // The film waited past its bound and stopped: what the server says is not for the screen until Try again.
     private var halted = false
 
+    // Where a change of limit was made from, until the film it asked for plays.
+    private var relimitedAt: PlayerPoint? = null
+
     // Session's client for the server's media links: it sends no credential, reaches only the server's origin and
     // follows no redirect.
     private val client: OkHttpClient? = viewing.server?.let(::serverClient)
@@ -284,6 +287,19 @@ internal class ServerFeed(
         viewing.playWithoutLimit()
     }
 
+    // The film starts again under the limit just saved, from where it was, unless it already plays under it.
+    override fun relimit(limit: PictureLimit?) {
+        val current = playing
+        if (current != null && current.limit == limit) return
+        request.limitOff = false
+        halted = false
+        // A change made while the last one is on its way starts from the same place.
+        val at = relimitedAt ?: point(paused = current != null && controls.paused)
+        relimitedAt = at
+        drop()
+        viewing.relimit(at)
+    }
+
     override fun stopHere() {
         val last = point(paused = true)
         halted = true
@@ -302,7 +318,10 @@ internal class ServerFeed(
                 showAudio()
                 showSubtitles()
             }
-            is PlaybackState.Playing -> play(state)
+            is PlaybackState.Playing -> {
+                relimitedAt = null
+                play(state)
+            }
             is PlaybackState.Refused -> refused(state)
             is PlaybackState.LimitNotMet -> {
                 drop()

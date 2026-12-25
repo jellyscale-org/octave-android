@@ -41,6 +41,7 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.session.MediaSession
+import dev.octave.playback.PictureLimit
 import dev.octave.player.Media
 import dev.octave.player.PlayerPhase
 import dev.octave.player.VideoPlayer
@@ -96,6 +97,9 @@ internal interface FilmFeed {
 
     // The viewer's Play without the limit, said before the Try again that sends it.
     fun playWithoutLimit() {}
+
+    // The viewer chose another picture limit during the film, which has been saved.
+    fun relimit(limit: PictureLimit?) {}
 
     // A wait passed its bound: the film stops where it is, and nothing plays until Try again.
     fun stopHere()
@@ -178,6 +182,7 @@ internal fun PlayerScreen(
                 Band(request.title, controls)
                 TracksOverlay(controls)
                 HowItPlaysOverlay(controls)
+                PictureLimitMenu(controls, feed)
                 if (controls.endsSoon && controls.why == null) EndsSoonNotice(feed.address)
                 AudioFallbackNotice(controls)
             }

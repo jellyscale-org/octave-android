@@ -10,6 +10,9 @@ import dev.octave.design.R as SharedR
 
 // The picture limit's words, as Settings, a title's Play line and How it plays say it.
 
+// The choices, as Settings and How it plays list them: none first, then the sizes.
+internal val LIMIT_CHOICES: List<PictureLimit?> = listOf(null) + PictureLimit.entries
+
 // The limit this TV keeps, for a screen that says it away from Settings.
 internal val LocalPictureLimit = compositionLocalOf<() -> PictureLimit?> { { null } }
 
