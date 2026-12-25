@@ -172,6 +172,7 @@ class SharedScreenTest {
         app.signInToServer()
         openWhosWatchingFromHomesRow()
         compose.waitForWhosWatching()
+        compose.waitUntil(TIMEOUT) { compose.hasDisc("Leo") }
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitUntil(TIMEOUT) { app.signIns.active.value.let { it != null && it !== first } }
