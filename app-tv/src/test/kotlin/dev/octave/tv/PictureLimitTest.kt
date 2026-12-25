@@ -7,9 +7,15 @@ import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import android.view.KeyEvent.KEYCODE_INFO
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertAll
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.octave.contract.DeviceStatement
 import dev.octave.playback.Clock
@@ -202,6 +208,22 @@ class PictureLimitTest {
         compose.press(KEYCODE_BACK)
         assertEquals("How it plays", compose.focusedName())
         assertEquals(1, jellyscale.plays.size)
+    }
+
+    // A shorter row is reported as a touch target that reaches past what is drawn, over its neighbours.
+    @Test
+    fun everyChoiceInTheMenuIsAWholeTarget() {
+        playSmallFilm()
+        openTheLimitMenu()
+
+        compose.onAllNodes(hasContentDescription("Mbps or faster", substring = true))
+            .assertCountEquals(5)
+            .assertAll(isAtLeast48DpTall())
+        compose.onNode(hasContentDescription("Best for this TV, No limit")).assertHeightIsAtLeast(48.dp)
+    }
+
+    private fun isAtLeast48DpTall() = SemanticsMatcher("at least 48 dp tall") { node ->
+        with(compose.density) { node.size.height >= 48.dp.roundToPx() }
     }
 
     @Test

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -69,6 +70,9 @@ private val ROW_GAP = Tokens.sysSpaceXs.tvDp
 private val HEADING_GAP = Tokens.sysSpaceM.tvDp
 private val RING_REACH = (Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth).tvDp
 private val CHECK_SIZE = 30.tvDp
+
+// 48 dp: a shorter row is reported as a touch target that reaches over its neighbours.
+private val CHOICE_HEIGHT = 96.tvDp
 
 // The Picture limit row of How it plays and the menu it opens: this TV's limit, or none.
 internal class LimitRow {
@@ -203,7 +207,7 @@ private fun ChoiceItem(controls: PlayerControls, index: Int, choice: PictureLimi
         selected = chosen,
     ) {
         val style = if (chosen) OctaveType.body.copy(fontWeight = FontWeight.SemiBold) else OctaveType.body
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f).heightIn(min = CHOICE_HEIGHT), Arrangement.Center) {
             OctaveText(name, style, color = OctaveColors.textPrimary)
             OctaveText(needs, OctaveType.meta, color = OctaveColors.textSecondary)
         }
