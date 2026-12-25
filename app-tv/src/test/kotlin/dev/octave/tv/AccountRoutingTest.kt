@@ -9,6 +9,7 @@ import dev.octave.session.SignedInServer
 import dev.octave.session.SignIns
 import dev.octave.tv.accounts.MAYA
 import dev.octave.tv.library.CatalogLibrary
+import dev.octave.tv.library.KeptPictures
 import dev.octave.tv.library.ServerPictures
 import dev.octave.tv.library.SignedInCall
 import dev.octave.tv.library.readyValue
@@ -29,6 +30,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 private const val WAIT_SECONDS = 10L
@@ -103,7 +105,8 @@ class AccountRoutingTest {
     // A picture loads from the account in use's server, with no credential.
     @Test
     fun aPictureComesFromTheAccountInUsesServerWithoutTheCredential() {
-        val pictures = ServerPictures(signIns)
+        val folder = RuntimeEnvironment.getApplication().cacheDir.resolve("pictures")
+        val pictures = ServerPictures(signIns, KeptPictures(signIns, folder))
         signIns.choose(olderSignIn)
 
         runBlocking { pictures.fetch(POSTER) }

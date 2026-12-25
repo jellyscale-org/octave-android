@@ -11,19 +11,29 @@ import dev.octave.tv.Opening
 import dev.octave.tv.accounts.ServerProfileCalls
 import dev.octave.tv.accounts.TvProfiles
 import dev.octave.tv.library.CatalogLibrary
+import dev.octave.tv.library.KeptPictures
 import dev.octave.tv.library.Plays
 import dev.octave.tv.library.ServerPictures
 import dev.octave.tv.library.SignedInCall
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 private val opening = Mutex()
 private var held: SignIns? = null
+private var keptPictures: KeptPictures? = null
 
 // The sign-ins this TV holds, kept in the Session library's protected store, so a sign-in outlasts a restart. Opened
 // once for the app's life: the disk and the Keystore are read off the main thread.
 internal suspend fun heldSignIns(context: Context): SignIns = opening.withLock {
     held ?: SignIns.open(context.applicationContext).also { held = it }
+}
+
+// The pictures kept on disk, once for the app's life, so that a folder is never written through two caches.
+private suspend fun heldKeptPictures(context: Context, signIns: SignIns): KeptPictures = opening.withLock {
+    keptPictures ?: KeptPictures(signIns, withContext(Dispatchers.IO) { context.cacheDir.resolve("pictures") })
+        .also { keptPictures = it }
 }
 
 // Whether this TV keeps a server's address, so Who's watching? comes before the address step.
@@ -41,7 +51,8 @@ internal suspend fun serverOpening(
 ): Opening {
     val signIns = heldSignIns(context)
     val address = { signIns.active.value?.let { shownAddress(it.server) } }
-    val library = CatalogLibrary(Catalog(SignedInCall(signIns)), plays(signIns), address, ServerPictures(signIns))
+    val pictures = ServerPictures(signIns, heldKeptPictures(context, signIns))
+    val library = CatalogLibrary(Catalog(SignedInCall(signIns)), plays(signIns), address, pictures)
     val signIn = guard(ApprovalSignIn(Build.MODEL, signIns))
     val profiles = TvProfiles(signIns, ServerProfileCalls)
     return Opening(library, signIn, signIns, Account(signIns), profiles, keepsServer = keepsAServer(context))
