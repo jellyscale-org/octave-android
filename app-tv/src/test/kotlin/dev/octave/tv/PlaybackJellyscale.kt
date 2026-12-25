@@ -111,6 +111,9 @@ internal class PlaybackJellyscale : Dispatcher() {
     // How each started playback sends its picture, from the nth Play's request; null sends it as it is.
     @Volatile var pictureSent: ((Sent) -> String)? = null
 
+    // Why each started playback was made as it was, as JSON.
+    @Volatile var why = "[]"
+
     // The size of each started playback's picture, width by height.
     @Volatile var pictureSize = 1920 to 1080
 
@@ -268,7 +271,7 @@ internal class PlaybackJellyscale : Dispatcher() {
             subtitlesNamed(asked)?.let { ""","selectedSubtitleTrackId":"$it"""" }.orEmpty()
         return """{"audio":${played.audio},"chosen":null,"delivery":"${played.delivery}","endsAfterSilenceMs":120000,""" +
             """"fileStartMs":0,"how":{"as":"$how","container":{"sent":"$how"},"picture":{"codec":"h264","hdr":"sdr",""" +
-            """"height":${pictureSize.second},"sent":"$pictureWay","shown":"sdr","width":${pictureSize.first}},"sound":${played.sound},"why":[]},""" +
+            """"height":${pictureSize.second},"sent":"$pictureWay","shown":"sdr","width":${pictureSize.first}},"sound":${played.sound},"why":$why},""" +
             """"id":"${playbackId(number)}","lengthMs":5712000,"link":"${linkPath(number, played.delivery)}",""" +
             """"mimeType":"video/x-matroska","reportEveryMs":$reportEveryMs,"startMs":$startMs,""" +
             """"subtitles":${subtitlesOf(asked, folderPath(number))},""" +

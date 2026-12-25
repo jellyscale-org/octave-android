@@ -2,7 +2,10 @@ package dev.octave.tv.player
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -19,6 +22,8 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsPropertyKey
@@ -70,7 +75,8 @@ internal class Opening {
 }
 
 // The O while the film is coming: on black with its glow until the film opens, then through its start; after that,
-// over the picture once a wait has lasted (`waiting`), its lights fading out as the wait ends.
+// over the picture once a wait has lasted (`waiting`), its lights fading out as the wait ends. There it stands clear of
+// an open panel.
 @Composable
 internal fun BoxScope.Loader(controls: PlayerControls, opening: Opening, waiting: Boolean) {
     if (controls.failed) return
@@ -86,7 +92,7 @@ internal fun BoxScope.Loader(controls: PlayerControls, opening: Opening, waiting
             controls.filmOpened()
         }
     }
-    MidFilm(waiting, lights)
+    MidFilm(controls, waiting, lights)
 }
 
 // Whether the film can open: its first frame has shown, or it has been ready a while without one, as a film with no
@@ -105,13 +111,42 @@ private fun readyToOpen(state: PlayerState): Boolean {
 
 // The O over the picture while the film waits for more; its lights fade out when it no longer does.
 @Composable
-private fun BoxScope.MidFilm(waiting: Boolean, lights: Lights) {
+private fun BoxScope.MidFilm(controls: PlayerControls, waiting: Boolean, lights: Lights) {
     var shown by remember { mutableStateOf(false) }
-    if (waiting) {
-        SideEffect { shown = true }
-        return WaitingO(Behind.Hairline, lights)
+    if (waiting) SideEffect { shown = true }
+    if (!waiting && !shown) return
+    // The box is the clear picture above an open panel, or the whole screen, and the O stands in its middle.
+    val clear = 1f - clearedForTheO(controls)
+    Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().fillMaxHeight(clear)) {
+        if (waiting) {
+            WaitingO(Behind.Hairline, lights)
+        } else {
+            Opens(FilmStart.LightsOut, lights) { shown = false }
+        }
     }
-    if (shown) Opens(FilmStart.LightsOut, lights) { shown = false }
+}
+
+// The share of the screen's foot the O stands clear of. It is taken as the O comes and as a panel opens, closes or
+// changes its view; a panel that only changes height leaves the O where it is, unless it would cover part of it.
+//
+// shortcut: a panel's height is known once it is laid out, so the O follows it a frame later; lay both out together if
+// that frame is ever seen.
+@Composable
+private fun clearedForTheO(controls: PlayerControls): Float {
+    val covered = controls.subtitlesCovered()
+    val screen = LocalWindowInfo.current.containerSize.height
+    val halfTheO = with(LocalDensity.current) { O_TALL.toPx() } / 2 / screen
+    val clearance = remember(controls.shown, controls.infoCoversTechnical) { Clearance(covered) }
+    return clearance.under(covered, halfTheO)
+}
+
+// What the O was last placed clear of, all in shares of the screen's height.
+internal class Clearance(private var share: Float) {
+    fun under(covered: Float, halfTheO: Float): Float {
+        val middle = (1f - share) / 2
+        if (middle + halfTheO > 1f - covered) share = covered
+        return share
+    }
 }
 
 // The frame the lights were last drawn at, kept as one O gives way to the next, so that they never jump.
@@ -119,7 +154,7 @@ internal class Lights {
     var frameMs by mutableLongStateOf(0L)
 }
 
-// The O, its lights turning, at the screen's center. Screen readers hear "Loading" as it appears. The lab shows it on
+// The O, its lights turning, at the center of what holds it. Screen readers hear "Loading" as it appears. The lab shows it on
 // demand, to check it over a picture that never waits.
 // `crossfades`: a crossfade follows, so the O waits as that begins.
 @Composable
@@ -133,7 +168,7 @@ internal fun BoxScope.WaitingO(behind: Behind, lights: Lights = remember { Light
     Canvas(
         Modifier
             .align(Alignment.Center)
-            .size(95.tvDp, 104.tvDp)
+            .size(95.tvDp, O_TALL)
             .semantics {
                 contentDescription = loading
                 liveRegion = LiveRegionMode.Polite

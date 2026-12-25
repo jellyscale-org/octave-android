@@ -246,6 +246,9 @@ internal class PlayerControls(
     // How much of the picture, from its foot, How it plays covers: its panel grows with what it says.
     var infoCovers by mutableFloatStateOf(0.5f)
 
+    // Whether that was measured with Technical details showing.
+    var infoCoversTechnical by mutableStateOf(false)
+
     val picture = FocusRequester()
     val requesters = BandControl.entries.associateWith { FocusRequester() }
     val infoDetailsRequester = FocusRequester()
