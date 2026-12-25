@@ -187,8 +187,9 @@ private fun tileTitle(facts: SampleEpisodeFacts): String {
 }
 
 // The episode's still, then its number and name, two lines at most, its running time and its description, two lines at
-// most, each where reported. The still lifts 1.08 with the ring, as a picture does; the words stay. Select plays it; one
-// not ready yet reads so and doesn't play. At rest the row stands cut at the safe area's foot, as the boards draw it;
+// most, each where reported. The still lifts 1.08 with the ring, as a picture does, the gap between them solid, as the
+// page's shade has faded out behind the row's right; the words stay. Select plays it; one not ready yet reads so and
+// doesn't play. At rest the row stands cut at the safe area's foot, as the boards draw it;
 // focus moves the page until the card and its words are whole.
 @Composable
 private fun StillCard(state: ShowPageState, at: EpisodeAt, facts: SampleEpisodeFacts) {
@@ -213,7 +214,7 @@ private fun StillCard(state: ShowPageState, at: EpisodeAt, facts: SampleEpisodeF
             facts,
             Modifier
                 .focusLift(focused, PICTURE_LIFT)
-                .focusRing(focused, OctaveColors.focusRing, corner = STILL_CORNER.tvDp),
+                .focusRing(focused, OctaveColors.focusRing, corner = STILL_CORNER.tvDp, gap = OctaveColors.ground),
         )
         val wordsColor = if (facts.ready) OctaveColors.textPrimary else OctaveColors.textSecondary
         Column(Modifier.padding(top = Tokens.sysSpaceL.tvDp)) {
