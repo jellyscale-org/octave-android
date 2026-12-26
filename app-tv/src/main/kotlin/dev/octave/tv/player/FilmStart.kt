@@ -5,16 +5,25 @@ import androidx.compose.animation.core.EaseInOut
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 
-// How a film opens once its first frame is ready. `holds`: it stays on that frame until it has opened, and plays then.
-internal enum class FilmStart(val lastsMs: Long, val holds: Boolean) {
-    // The O fills rose, then grows past the screen's edges, its counter the window onto the film.
-    OpensThroughTheO(lastsMs = 1_800, holds = true),
+// Whether a film stays on its first frame, silent, until it has opened, and plays only then.
+internal enum class Holds {
+    Always,
 
-    // With reduced motion: the O crossfades to the film, which plays at once.
-    Crossfade(lastsMs = 200, holds = false),
+    // Only when its picture turns the TV to HDR: the film would play on unseen while the TV is black.
+    WhenTheTvSwitches,
+    Never,
+}
+
+// How a film opens once its first frame is ready.
+internal enum class FilmStart(val lastsMs: Long, val holds: Holds) {
+    // The O fills rose, then grows past the screen's edges, its counter the window onto the film.
+    OpensThroughTheO(lastsMs = 1_800, holds = Holds.Always),
+
+    // With reduced motion: the O crossfades to the film, which plays at once unless it turns the TV to HDR.
+    Crossfade(lastsMs = 200, holds = Holds.WhenTheTvSwitches),
 
     // A film coming back rather than opening, or the end of a wait mid-film: the lights only fade out.
-    LightsOut(lastsMs = 150, holds = false),
+    LightsOut(lastsMs = 150, holds = Holds.Never),
 }
 
 // The start a film opens with, by the device's motion setting.
