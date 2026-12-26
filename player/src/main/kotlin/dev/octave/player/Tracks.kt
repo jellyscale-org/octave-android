@@ -64,6 +64,9 @@ sealed interface SubtitleChoice {
 
     /** The [Media.subtitleText] handed in with the media. */
     data object Text : SubtitleChoice
+
+    /** The pictures handed in with [VideoPlayer.setSubtitlePictures], and none of the media's own subtitles. */
+    data object Pictures : SubtitleChoice
 }
 
 private val PICTURE_SUBTITLES = setOf(MimeTypes.APPLICATION_PGS, MimeTypes.APPLICATION_VOBSUB, MimeTypes.APPLICATION_DVBSUBS)
@@ -129,7 +132,7 @@ internal fun Tracks.textGroupId(): String? =
 internal fun Tracks.subtitleGroupId(choice: SubtitleChoice): String? = when (choice) {
     is SubtitleChoice.Track -> choice.id
     SubtitleChoice.Text -> textGroupId()
-    SubtitleChoice.Automatic, SubtitleChoice.Off -> null
+    SubtitleChoice.Automatic, SubtitleChoice.Off, SubtitleChoice.Pictures -> null
 }
 
 /**
@@ -145,7 +148,7 @@ internal fun TrackSelectionParameters.choosing(
     val chosen = buildUpon()
         .clearOverrides()
         .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, soundOff)
-        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, subtitle == SubtitleChoice.Off)
+        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, subtitle == SubtitleChoice.Off || subtitle == SubtitleChoice.Pictures)
     tracks.overrideFor(C.TRACK_TYPE_AUDIO, audioId)?.let(chosen::addOverride)
     tracks.overrideFor(C.TRACK_TYPE_TEXT, tracks.subtitleGroupId(subtitle))?.let(chosen::addOverride)
     return chosen.build()

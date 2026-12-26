@@ -26,14 +26,16 @@ internal fun waitUntil(player: VideoPlayer, timeoutSeconds: Long = 30, condition
     }
 }
 
-// Media3 names its threads, for playback, loading and decoding alike. One with nothing to do waits. One that waits for a
+// Media3 names its threads, for playback, loading and decoding alike, and subtitle pictures decode on one of ours. One with nothing to do waits. One that waits for a
 // server has nothing to do either, but Java calls it runnable: only where it stands tells.
 private fun playerIsWorking(): Boolean {
     val group = checkNotNull(Thread.currentThread().threadGroup)
     val threads = arrayOfNulls<Thread>(group.activeCount() * 2)
     group.enumerate(threads)
-    return threads.filterNotNull().any { it.name.startsWith("ExoPlayer:") && it.state in WORKING && !waitsForServer(it) }
+    return threads.filterNotNull().any { isPlayers(it) && it.state in WORKING && !waitsForServer(it) }
 }
+
+private fun isPlayers(thread: Thread) = thread.name.startsWith("ExoPlayer:") || thread.name == PictureTimeline.DECODING_THREAD
 
 private fun waitsForServer(thread: Thread) = thread.stackTrace.firstOrNull()?.className == "sun.nio.ch.Net"
 

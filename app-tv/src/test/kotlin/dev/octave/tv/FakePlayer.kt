@@ -13,6 +13,7 @@ import dev.octave.player.PlayerPhase
 import dev.octave.player.PlayerState
 import dev.octave.player.SubtitleChoice
 import dev.octave.player.SubtitleLook
+import dev.octave.player.SubtitlePictures
 import dev.octave.player.SubtitleTrack
 import dev.octave.player.VideoPlayer
 import dev.octave.tv.player.testPictureFacts
@@ -108,6 +109,8 @@ internal class FakePlayer(
         subtitlesOn = container
     }
 
+    override fun setSubtitlePictures(pictures: SubtitlePictures?) = Unit
+
     override fun setSubtitleLook(look: SubtitleLook) = Unit
 
     override fun setSubtitlesCovered(share: Float) {
@@ -148,7 +151,7 @@ internal class FakePlayer(
     private fun chosenId(choice: SubtitleChoice): String? = when (choice) {
         is SubtitleChoice.Track -> choice.id
         SubtitleChoice.Text -> TEXT_TRACK
-        SubtitleChoice.Off, SubtitleChoice.Automatic -> null
+        SubtitleChoice.Off, SubtitleChoice.Automatic, SubtitleChoice.Pictures -> null
     }
 
     override fun setSpeed(speed: Float) = error("The player screen offers no speed yet")
