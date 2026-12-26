@@ -44,6 +44,7 @@ class ArrivingGridRingTest {
     fun theRingLeavesTheFirstCardWithTheViewer() {
         openFilmsStillLoading()
         app.answer()
+        app.awaitFilms()
         val card = firstCardAsItArrives()
 
         compose.pressUndrawn(KEYCODE_DPAD_UP)
