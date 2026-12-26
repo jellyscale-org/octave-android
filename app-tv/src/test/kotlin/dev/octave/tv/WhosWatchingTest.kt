@@ -30,10 +30,13 @@ import dev.octave.tv.accounts.discHue
 import dev.octave.tv.accounts.signedInOn
 import dev.octave.tv.library.CatalogLibrary
 import dev.octave.tv.library.Library
+import dev.octave.tv.settings.KeptSettings
+import dev.octave.tv.settings.fingerprintOf
 import dev.octave.tv.signin.RememberedServer
 import dev.octave.tv.ui.theme.BUTTON_LIFT
 import java.util.Locale
 import java.util.UUID
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import okhttp3.Dns
 import org.junit.Assert.assertEquals
@@ -173,6 +176,9 @@ class WhosWatchingTest {
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitForLead(FIRST_LEAD)
+        // The choice is written off the main thread, and only what is written outlasts the process.
+        val sams = fingerprintOf(app.first, SAM)
+        compose.waitUntil(TIMEOUT) { runBlocking { KeptSettings.of(app).choices.first() }.lastProfile == sams }
 
         compose.openAfterItsProcessEnded(compose.activityRule.scenario)
 
