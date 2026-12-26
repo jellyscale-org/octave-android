@@ -121,6 +121,8 @@ fun decodeLanguagePreferences(body: String): LanguagePreferences = Json.decodeFr
 
 fun decodePlayback(body: String): Playback = Json.decodeFromJsonElement(Playback.serializer(), Json.parseToJsonElement(body).withDeclaredNames(Playback.serializer().descriptor))
 
+fun decodeBitmapCueManifest(body: String): BitmapCueManifest = Json.decodeFromJsonElement(BitmapCueManifest.serializer(), Json.parseToJsonElement(body).withDeclaredNames(BitmapCueManifest.serializer().descriptor))
+
 fun decodeTrackPicks(body: String): TrackPicks = Json.decodeFromJsonElement(TrackPicks.serializer(), Json.parseToJsonElement(body).withDeclaredNames(TrackPicks.serializer().descriptor))
 
 fun decodeTvSignIn(body: String): TvSignIn = Json.decodeFromJsonElement(TvSignIn.serializer(), Json.parseToJsonElement(body).withDeclaredNames(TvSignIn.serializer().descriptor))

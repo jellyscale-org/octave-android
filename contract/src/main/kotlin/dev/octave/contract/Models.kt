@@ -9,6 +9,43 @@ data class AudioCapability(
 )
 
 @Serializable
+data class BitmapCanvas(
+    val height: Int,
+    val width: Int,
+)
+
+@Serializable
+data class BitmapCue(
+    val endMs: Int,
+    val forced: Boolean,
+    val objects: List<BitmapObject>,
+    val startMs: Int,
+    val window: Int,
+)
+
+@Serializable
+data class BitmapCueManifest(
+    val canvas: BitmapCanvas,
+    val complete: Boolean,
+    val cues: List<BitmapCue>,
+    val forced: Boolean,
+    val readyWindows: List<Int>,
+    val windowCount: Int,
+    val windowMs: Int,
+)
+
+// `off` and `len` name the picture's bytes in the pack of its cue's window.
+@Serializable
+data class BitmapObject(
+    val height: Int,
+    val len: Int,
+    val off: Int,
+    val width: Int,
+    val x: Int,
+    val y: Int,
+)
+
+@Serializable
 data class CannotPlay(
     val picture: String? = null,
     val trackId: String?,

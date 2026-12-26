@@ -64,12 +64,12 @@ function joinFragments(fragments) {
   return canonical(document);
 }
 
-// Fixtures are kept byte for byte, at the same path under spec/contract/.
+// Fixtures are kept byte for byte, at the same path under spec/contract/: some are pictures, which reading as text damages.
 async function fixture(name) {
   const response = await fetch(`${base}${name}`);
   if (!response.ok) throw new Error(`Cannot read ${name} at ${commit}: HTTP ${response.status}`);
   mkdirSync(dirname(fileURLToPath(here(name))), { recursive: true });
-  writeFileSync(here(name), await response.text());
+  writeFileSync(here(name), Buffer.from(await response.arrayBuffer()));
 }
 
 const fragments = await Promise.all(pin.fragments.map(fragment));

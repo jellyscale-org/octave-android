@@ -2,6 +2,7 @@ package dev.octave.contract
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
@@ -47,6 +48,24 @@ class ImageSubtitleAnswersTest {
         val offer = playback.subtitles[1]
         assertNull(offer.fileOrder)
         assertTrue(offer.link.orEmpty().endsWith("/bitmap/manifest.json"))
+    }
+
+    @Test
+    fun everyPublishedManifestDecodesAndKeepsEachCueAsGiven() {
+        val files = File(folder, "bitmap").walk().filter { it.name.startsWith("manifest") }.toList()
+        assertTrue(files.isNotEmpty())
+        for (file in files) {
+            val answer = Json.parseToJsonElement(file.readText())
+            val manifest = decodeBitmapCueManifest(answer.toString())
+            assertEquals(file.path, answer, Json.encodeToJsonElement(BitmapCueManifest.serializer(), manifest))
+        }
+    }
+
+    @Test
+    fun aManifestWithAFieldThisReleaseDoesNotKnowStillDecodes() {
+        val published = fixture("bitmap/sd/manifest.json")
+        val later = JsonObject(published + ("later" to JsonPrimitive(1)))
+        assertEquals(decodeBitmapCueManifest(published.toString()), decodeBitmapCueManifest(later.toString()))
     }
 
     @Test
