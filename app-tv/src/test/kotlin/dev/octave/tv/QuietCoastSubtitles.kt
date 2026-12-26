@@ -87,6 +87,10 @@ internal object QuietCoastSubtitles {
 
     fun inStream(id: String) = """{"delivery":"in-stream","fileOrder":null,"reason":null,"trackId":"$id"}"""
 
+    // One the player can't show from the file, where it still has its place.
+    fun cannotShow(id: String, order: Int) =
+        """{"delivery":"unavailable","fileOrder":$order,"reason":"player-cannot-show","trackId":"$id"}"""
+
     fun notYet(id: String) = """{"delivery":"unavailable","fileOrder":null,"reason":"not-yet","trackId":"$id"}"""
 
     // The stream with the sound the Play asked for in it, English when it asked for none.

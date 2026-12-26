@@ -51,16 +51,16 @@ internal data class ServerSubtitles(
     }
 
     // The player's subtitle tracks from the file, by their place among all the file's subtitles, which is how the server
-    // numbers them, those it delivers another way too. A player lists every one of them, or leaves out those it can't
-    // read, which are the ones delivered another way; with any other count which is which isn't known. Each must carry
-    // its number in the file, rising as the list goes.
+    // numbers them. The player lists each the server leaves to it, as those are the ones this TV said it shows. So as
+    // many as the file has are all of them, and as many as are left to it are just those; with any other count which is
+    // which isn't known. Each must carry its number in the file, rising as the list goes.
     private fun fileTracks(playerTracks: List<SubtitleTrack>): Map<Int, SubtitleTrack>? {
         if (playback.delivery != FILE) return null
         val own = playerTracks.filterNot { it.handedIn }
-        val delivered = playback.subtitles.mapNotNull { it.fileOrder }.sorted()
+        val leftToPlayer = playback.subtitles.filter { it.delivery == IN_FILE }.mapNotNull { it.fileOrder }.sorted()
         val places = when (own.size) {
             tracks.count { !it.beside && it.derivedFrom == null } -> own.indices.toList()
-            delivered.size -> delivered
+            leftToPlayer.size -> leftToPlayer
             else -> return null
         }
         val numbers = own.map { it.fileId?.toIntOrNull() ?: return null }

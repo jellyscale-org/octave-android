@@ -25,6 +25,7 @@ import dev.octave.tv.QuietCoastSubtitles.ROWS
 import dev.octave.tv.QuietCoastSubtitles.SPANISH_BESIDE
 import dev.octave.tv.QuietCoastSubtitles.TITLE
 import dev.octave.tv.QuietCoastSubtitles.UNAVAILABLE
+import dev.octave.tv.QuietCoastSubtitles.cannotShow
 import dev.octave.tv.QuietCoastSubtitles.cues
 import dev.octave.tv.QuietCoastSubtitles.inFile
 import dev.octave.tv.QuietCoastSubtitles.notYet
@@ -375,13 +376,52 @@ class ServerSubtitlesTest {
         assertEquals(FRENCH, jellyscale.plays.last().subtitleTrackId)
     }
 
+    // The server delivers English another way and can't deliver French, whose place in the file it still gives. The
+    // player lists English and leaves out French: as many as have a place, but not the same ones.
+    @Test
+    fun aTrackWithAPlaceThatThePlayerLeavesOutNeverShiftsTheOthers() {
+        playTheFileWithout(ENGLISH, FRENCH, FILE_SUBTITLES.filterNot { it.id == "s3" })
+        chooseEnglishForTheDeaf()
+        assertTrue(player.subtitleChoices.none { it is SubtitleChoice.Track })
+        assertEquals(ENGLISH_DEAF, jellyscale.plays.last().subtitleTrackId)
+    }
+
+    @Test
+    fun aPlayerThatListsOnlyTheTracksInTheFileSwitchesToTheRightOne() {
+        playTheFileWithout(ENGLISH, FRENCH, FILE_SUBTITLES.filterNot { it.id == "s0" || it.id == "s3" })
+        chooseEnglishForTheDeaf()
+        assertEquals(SubtitleChoice.Track("s1"), player.subtitleChoices.last())
+        assertEquals(1, jellyscale.plays.size)
+        assertEquals(listOf("English, for deaf and hard of hearing"), viewer.checked())
+    }
+
+    private fun chooseEnglishForTheDeaf() {
+        viewer.chooseRow(2)
+        viewer.sent()
+    }
+
     // The film as a file whose second subtitle track is delivered another way; the player lists `listed`.
-    private fun playTheFileWithAGap(listed: List<SubtitleTrack>) {
-        jellyscale.delivery = "file"
-        jellyscale.subtitles = { _, _ ->
-            listOf(inFile(ENGLISH, 0), cues(ENGLISH_DEAF), inFile(ENGLISH_FORCED, 2), inFile(FRENCH, 3), inFile(JAPANESE_PICTURES, 4))
-                .joinToString(",", prefix = "[", postfix = "]")
+    private fun playTheFileWithAGap(listed: List<SubtitleTrack>) = playTheFile(
+        listOf(inFile(ENGLISH, 0), cues(ENGLISH_DEAF), inFile(ENGLISH_FORCED, 2), inFile(FRENCH, 3), inFile(JAPANESE_PICTURES, 4)),
+        listed,
+    )
+
+    // The film as a file whose track `beside` is delivered another way, and whose track `unavailable` isn't at all.
+    private fun playTheFileWithout(beside: String, unavailable: String, listed: List<SubtitleTrack>) {
+        val inOrder = listOf(ENGLISH, ENGLISH_DEAF, ENGLISH_FORCED, FRENCH, JAPANESE_PICTURES)
+        val delivered = inOrder.mapIndexed { order, id ->
+            when (id) {
+                beside -> cues(id)
+                unavailable -> cannotShow(id, order)
+                else -> inFile(id, order)
+            }
         }
+        playTheFile(delivered, listed)
+    }
+
+    private fun playTheFile(subtitles: List<String>, listed: List<SubtitleTrack>) {
+        jellyscale.delivery = "file"
+        jellyscale.subtitles = { _, _ -> subtitles.joinToString(",", prefix = "[", postfix = "]") }
         fileSubtitles = listed
         viewer.playTheFilm()
         viewer.openSubtitles()
