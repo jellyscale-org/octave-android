@@ -330,7 +330,10 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         wantsToPlay = false
     }
 
-    override fun onCues(cueGroup: CueGroup) = subtitles.draw(cueGroup.cues)
+    override fun onCues(cueGroup: CueGroup) {
+        val track = player.currentTracks.subtitleTracks(merged).firstOrNull { it.selected }
+        subtitles.draw(cueGroup.cues, ownPlaces = track?.hasOwnStyle == true)
+    }
 
     override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) =
         soundTrial.jumped(newPosition.positionMs - oldPosition.positionMs)
