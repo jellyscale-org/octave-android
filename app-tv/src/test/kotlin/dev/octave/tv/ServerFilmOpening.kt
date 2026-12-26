@@ -75,10 +75,16 @@ abstract class ServerFilmOpening {
 
     protected fun askForTheFilm() {
         compose.openTheLead()
+        startFromThePage()
+    }
+
+    // Play on the title's page that is open or opening.
+    protected fun startFromThePage() {
+        val before = players.size
         compose.waitForPagePlay()
         compose.press(KEYCODE_DPAD_CENTER)
         compose.mainClock.autoAdvance = false
-        moveUntil { players.isNotEmpty() && player.media != null }
+        moveUntil { players.size > before && player.media != null }
     }
 
     // The next report hears that the server ended the playback, and a new one opens. The server answers between frames,
