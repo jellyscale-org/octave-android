@@ -31,7 +31,9 @@ Focus tests in Compose press keys with `performKeyInput { pressKey(…) }` and c
 
 ## A recording, judged frame by frame
 
-- `adb shell screenrecord <file on the device>` records the screen and stops by itself at three minutes or at `--time-limit`. Source: [Android Debug Bridge](https://developer.android.com/tools/adb).
+- On an emulator, record with the emulator's own recorder: `adb emu screenrecord start --fps 60 --bit-rate 20000000 <file>.webm`, then `adb emu screenrecord stop`. The file lands on this computer; wait until it stops growing before you read it. Without those options it records 24 frames a second at 4 Mbps, and it stops by itself after 180 seconds unless `--time-limit` says otherwise. Source: `adb emu help screenrecord start`.
+- Don't use `adb shell screenrecord` there. On an API 36 Android TV emulator with host graphics it showed a change up to 2.8 s after the app had drawn it, going by `adb shell dumpsys gfxinfo <package> framestats`; the emulator's recorder did not. The cause is unverified.
+- On a physical device, `adb shell screenrecord <file on the device>` records the screen and stops by itself at three minutes or at `--time-limit`. Source: [Android Debug Bridge](https://developer.android.com/tools/adb). Whether it is late there too is unverified.
 - Use only your own emulator, and name its serial on every `adb` command.
 - Record from a cold start: stop the app first, then launch it and walk the journey with single key presses.
 - Step through the recording one frame at a time. For each frame where something changes, ask which key press caused it. "None" is a finding.
