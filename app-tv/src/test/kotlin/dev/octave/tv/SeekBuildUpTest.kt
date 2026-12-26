@@ -6,6 +6,7 @@ import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import android.view.KeyEvent.KEYCODE_INFO
+import android.view.KeyEvent.KEYCODE_VOLUME_DOWN
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
@@ -255,6 +256,36 @@ class SeekBuildUpTest {
         assertEquals(HALFWAY_MS, player.position)
         assertEquals(0, player.seeks)
         assertTrue(player.state.playWhenReady)
+    }
+
+    // Another key that leaves the hold be stops Android repeating the held one, so nothing says that key is still down:
+    // the marker stops there and then, and the release seeks to it.
+    @Test
+    fun anotherKeyPressedMidHoldStopsTheMarkerWhereItStands() {
+        for (other in listOf(KEYCODE_DPAD_UP, KEYCODE_VOLUME_DOWN)) {
+            val held = down(KEYCODE_DPAD_RIGHT, everyMillis = 0)
+            held.keep(1_000)
+            val stopped = marker()
+            compose.press(other)
+            held.keep(500)
+            assertEquals(stopped, marker())
+            held.release()
+
+            assertEquals(stopped, player.position)
+            assertTrue(player.state.playWhenReady)
+        }
+        assertEquals(2, player.seeks)
+    }
+
+    @Test
+    fun aShortPressWithAnotherKeyInsideItIsStillOneSkip() {
+        val held = down(KEYCODE_DPAD_RIGHT, everyMillis = 0)
+        held.keep(100)
+        compose.press(KEYCODE_DPAD_UP)
+        held.release()
+
+        assertEquals(1, player.seeks)
+        assertEquals(HALFWAY_MS + SKIP_MS, player.position)
     }
 
     // The remote's Info key opens How it plays over a hold: the hold is over, and the release seeks nowhere.

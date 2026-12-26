@@ -418,7 +418,7 @@ internal class PlayerControls(
     // A key pressed with no overlay of Octave's own over the player. Answers whether the player took it.
     fun press(key: Key): Boolean {
         presses++
-        hold.otherKey()
+        otherKey()
         if (pressMedia(key)) return true
         if (key == Key.Info) return pressInfoKey()
         return when (shown) {
@@ -428,6 +428,9 @@ internal class PlayerControls(
             Shown.Info -> pressInInfo(key)
         }
     }
+
+    // A key other than Left or Right is down, the player's or not, as the volume's.
+    fun otherKey() = hold.otherKey()
 
     // Back: cancels a seek before its key is released, steps back inside How it plays or closes a panel, or hides the
     // band. With nothing on screen it answers false, and the player is left.
