@@ -303,6 +303,22 @@ class PlayerTest {
         assertEquals(before, compose.trackRowBounds())
     }
 
+    // The name under a focused button is the bar's lowest line, and the tallest text pushes it no lower than the safe area.
+    @Test
+    @Config(fontScale = 2f)
+    fun theNamesUnderTheBarsButtonsStayInsideTheSafeAreaAtLargeText() {
+        playTheFilm()
+        compose.press(KEYCODE_DPAD_DOWN)
+
+        listOf("Subtitles and audio", "How it plays").forEach { name ->
+            assertEquals(name, compose.focusedName())
+            val shown = compose.onNode(hasText(name)).fetchSemanticsNode()
+            assertTrue("$name at ${shown.boundsInRoot}", shown.boundsInRoot.bottom <= SAFE_FOOT)
+            assertEquals("$name is cut", shown.size.height.toFloat(), shown.boundsInRoot.height)
+            compose.press(KEYCODE_DPAD_RIGHT)
+        }
+    }
+
     // At large text a long track name is never cut: its row grows to hold it.
     @Test
     @Config(fontScale = 2f)

@@ -68,19 +68,19 @@ private val THUMB = 28.tvDp
 // The room the thumb needs, the track centered in it, and how far the track's edges sit inside that room.
 private val TRACK_AREA = THUMB
 private val TRACK_INSET = (TRACK_AREA - TRACK_HEIGHT) / 2
-// From the line above the timeline to the track's top edge, and from the thumb's room to the times' cap line. The
-// times' cap line sits the focus ring's whole reach under the room, so the ring round it always ends above the
-// digits' ink, and the times keep their place whether the timeline has focus or not.
+// From the line above the timeline to the track's top edge.
 private val TIMELINE_GAP = Tokens.sysSpaceL.tvDp - TRACK_INSET
-private val TIMES_CAP_GAP = (Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth).tvDp
+// How far the focus ring round the thumb's room reaches past it. The times' cap line sits a gap under the ring and a held
+// key's bubble a gap above it, whether the timeline has focus or not, so neither moves as focus comes.
+private val RING_REACH = (Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth).tvDp
+private val TIMES_CAP_GAP = RING_REACH + Tokens.sysSpaceXs.tvDp
+private val BUBBLE_ABOVE = RING_REACH + Tokens.sysSpaceXs.tvDp
 private val TIMES_APART = Tokens.sysSpaceM.tvDp
 // The playing place's short rose tick while the marker is away from it, as the board draws it.
 private val TICK_WIDTH = 14.tvDp
 private val TICK_HEIGHT = 24.tvDp
 private val TICK_CORNER = 3.tvDp
-// The bubble sits a gap above the focus ring round the timeline. Its target is the board's 34 px SemiBold; the distance
-// under it keeps the times' size.
-private val BUBBLE_ABOVE = TIMES_CAP_GAP + Tokens.sysSpaceXs.tvDp
+// The bubble's target is the board's 34 px SemiBold; the distance under it keeps the times' size.
 private val BUBBLE_CORNER = 16.tvDp
 private val BUBBLE_TARGET_STYLE = OctaveType.time.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
 // The chevrons that say how fast a held key moves the marker: their size and how far apart they stand, in canvas pixels
@@ -188,7 +188,7 @@ private fun DrawScope.drawTick(color: Color, place: Float) {
 }
 
 // The time played at the left; at the right when the film ends and the time left, with a minus. Each starts on its
-// cap line `s` under the track's foot, so the times end on their own baseline.
+// cap line, a gap under the focus ring, so the times end on their own baseline.
 @Composable
 private fun Times(at: Long, duration: Long?) {
     val colors = OctaveColors
