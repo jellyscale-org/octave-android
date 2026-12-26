@@ -36,10 +36,15 @@ internal class PictureSubtitles(private val controls: PlayerControls, private va
         player to shown?.reading?.drawn
     }.collect { (player, drawn) -> player?.setSubtitlePictures(drawn) }
 
-    // Hears each track whose lines have come, and each the film has long waited for while the server reads it.
-    suspend fun tell(lines: (trackId: String) -> Unit, slow: (trackId: String) -> Unit) = coroutineScope {
-        launch { whenShown { it.drawn?.cues?.isNotEmpty() == true }.collect(lines) }
-        launch { whenShown { it.slow }.collect(slow) }
+    // Hears each track whose lines have come, and each the film has long waited for while the server reads it, once
+    // `speaksOf` says that wait is to be spoken of.
+    suspend fun tell(
+        lines: (trackId: String) -> Unit,
+        slow: (trackId: String) -> Unit,
+        speaksOf: (trackId: String) -> Boolean,
+    ) = coroutineScope {
+        launch { whenShown { it.reading.drawn?.cues?.isNotEmpty() == true }.collect(lines) }
+        launch { whenShown { it.reading.slow && speaksOf(it.trackId) }.collect(slow) }
     }
 
     // Reads the track shown while `reads` says so; any change of either stops a request on its way at once. `ended`
@@ -49,6 +54,6 @@ internal class PictureSubtitles(private val controls: PlayerControls, private va
             if (shown != null) ended(shown, shown.reading.follow())
         }
 
-    private fun whenShown(holds: (PictureReading) -> Boolean): Flow<String> =
-        snapshotFlow { controls.pictures?.takeIf { holds(it.reading) } }.mapNotNull { it?.trackId }
+    private fun whenShown(holds: (ShownPictures) -> Boolean): Flow<String> =
+        snapshotFlow { controls.pictures?.takeIf(holds) }.mapNotNull { it?.trackId }
 }
