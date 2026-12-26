@@ -96,8 +96,6 @@ internal fun Tracks.audioTracks(merged: Boolean = false): List<AudioTrack> = ofT
 @OptIn(UnstableApi::class)
 internal fun Tracks.subtitleTracks(merged: Boolean = false): List<SubtitleTrack> = ofType(C.TRACK_TYPE_TEXT).map { group ->
     val format = group.getTrackFormat(0)
-    // Media3 turns subtitles into its own form while reading and keeps the file's kind in `codecs`.
-    val kind = if (format.sampleMimeType == MimeTypes.APPLICATION_MEDIA3_CUES) format.codecs else format.sampleMimeType
     SubtitleTrack(
         id = group.mediaTrackGroup.id,
         language = format.knownLanguage(),
@@ -106,14 +104,21 @@ internal fun Tracks.subtitleTracks(merged: Boolean = false): List<SubtitleTrack>
         forced = format.isMarked(C.SELECTION_FLAG_FORCED),
         forDeaf = format.hasRole(C.ROLE_FLAG_DESCRIBES_MUSIC_AND_SOUND),
         commentary = format.hasRole(C.ROLE_FLAG_COMMENTARY),
-        isPictures = kind in PICTURE_SUBTITLES,
-        hasOwnStyle = kind == MimeTypes.TEXT_SSA,
+        isPictures = format.subtitleKind() in PICTURE_SUBTITLES,
+        hasOwnStyle = format.hasOwnStyle(),
         selected = group.isSelected,
         supported = group.isSupported,
         fileId = fileIdOf(format, merged),
         handedIn = format.id == MERGED_TEXT_ID,
     )
 }
+
+/** Whether these are styled subtitles, which place and draw their lines themselves. */
+internal fun Format.hasOwnStyle() = subtitleKind() == MimeTypes.TEXT_SSA
+
+// Media3 turns subtitles into its own form while reading and keeps the file's kind in `codecs`.
+@OptIn(UnstableApi::class)
+private fun Format.subtitleKind(): String? = if (sampleMimeType == MimeTypes.APPLICATION_MEDIA3_CUES) codecs else sampleMimeType
 
 /** The group of the text handed in with the media, once its tracks are known. */
 @OptIn(UnstableApi::class)

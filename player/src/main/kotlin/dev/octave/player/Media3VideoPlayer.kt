@@ -331,8 +331,8 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
     }
 
     override fun onCues(cueGroup: CueGroup) {
-        val track = player.currentTracks.subtitleTracks(merged).firstOrNull { it.selected }
-        subtitles.draw(cueGroup.cues, ownPlaces = track?.hasOwnStyle == true)
+        val format = player.currentTracks.selectedFormat(C.TRACK_TYPE_TEXT)
+        subtitles.draw(cueGroup.cues, ownPlaces = format?.hasOwnStyle() == true)
     }
 
     override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) =
