@@ -7,6 +7,8 @@ import android.graphics.Rect
 import android.net.Uri
 import android.os.Looper
 import android.widget.FrameLayout
+import androidx.media3.common.Player
+import androidx.media3.common.SimpleBasePlayer
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -204,9 +206,12 @@ class SubtitlePicturesTest {
             red.copy(pack = ByteArray(length)),
             red.copy(width = red.width + 1),
             red.copy(height = red.height - 1),
+            red.copy(width = 0, height = 0),
+            red.copy(pack = deepPng(red.width, red.height)).let { it.copy(length = it.pack.size) },
             red.copy(pack = solid(Color.RED, red.width, red.height, Bitmap.CompressFormat.JPEG)).let { it.copy(length = it.pack.size) },
         )
-        open(pictures(PictureCue(0, 5_000, broken + good)))
+        // The good one lies under the others, so any of them that was drawn would cover it.
+        open(pictures(PictureCue(0, 5_000, listOf(good) + broken)))
 
         waitUntil(player) { !drawn().isBlank() }
 
@@ -224,6 +229,71 @@ class SubtitlePicturesTest {
 
         assertTrue(drawn().isBlank())
         assertEquals(null, player.state.failure)
+    }
+
+    // What isn't well formed says nothing of when to look again: the film would be asked for its place for nothing.
+    @Test
+    fun subtitlesWithNothingToShowNeverWake() {
+        val nothing = listOf(
+            SubtitlePictures(0, 0, listOf(cue(1_000, 2_000, picture(Color.RED)))),
+            pictures(cue(2_000, 1_000, picture(Color.RED))),
+        )
+        nothing.forEach { given ->
+            val timeline = PictureTimeline(PlayingFilm()) {}
+            timeline.chosen = true
+            timeline.pictures = given
+            // The player beside it has work of its own waiting at first.
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
+
+            assertEquals(Duration.ZERO, shadowOf(Looper.getMainLooper()).nextScheduledTaskTime)
+            timeline.release()
+        }
+    }
+
+    @Test
+    fun aCueThatEndsBeforeItStartsTakesNothingFromTheOthers() {
+        open(pictures(cue(900, 100, picture(Color.RED)), cue(500, 1_500, picture(Color.GREEN))))
+
+        waitUntil(player) { !drawn().isBlank() }
+
+        assertEquals(setOf(Color.GREEN), drawn().colors())
+        assertTrue("shown at ${player.positionMs()}", player.positionMs() in 500 until 1_500)
+    }
+
+    // The rest of a part arrives while a picture of it shows.
+    @Test
+    fun aLongerListFromTheSamePackKeepsThePictureShowing() {
+        val first = cue(0, 1_000, picture(Color.RED))
+        open(pictures(first))
+        waitUntil(player) { drawn().shows(Color.RED) }
+
+        player.setSubtitlePictures(pictures(first.copy(), cue(1_000, 2_000, picture(Color.GREEN))))
+
+        assertTrue(drawn().shows(Color.RED))
+        waitUntil(player) {
+            assertFalse("nothing shown at ${player.positionMs()}", drawn().isBlank())
+            drawn().shows(Color.GREEN)
+        }
+    }
+
+    @Test
+    fun aBrokenPictureDoesNotLeaveTheOneBeforeItShowing() {
+        val broken = picture(Color.GREEN).let { it.copy(pack = ByteArray(it.length)) }
+        open(pictures(cue(0, 1_000, picture(Color.RED)), cue(1_000, 5_000, broken)))
+        waitUntil(player) { drawn().shows(Color.RED) }
+
+        waitUntil(player) { drawn().isBlank() }
+
+        assertTrue("gone at ${player.positionMs()}", player.positionMs() in 1_000..1_000 + LATE_MS)
+    }
+
+    @Test
+    fun aCueWithNoPicturesHidesNothingUnderIt() {
+        openPaused(pictures(cue(0, 5_000, picture(Color.RED)), PictureCue(0, 5_000, emptyList())))
+
+        waitUntil(player) { !drawn().isBlank() }
+
+        assertEquals(setOf(Color.RED), drawn().colors())
     }
 
     // More than one whole 4K picture at once might not fit a small TV's memory.
@@ -336,4 +406,14 @@ class SubtitlePicturesTest {
         val pack = solid(color, width, height, Bitmap.CompressFormat.PNG)
         return SubtitlePicture(x, y, width, height, pack, offset = 0, length = pack.size)
     }
+}
+
+// A film ten minutes long, playing and never moving on by itself.
+private class PlayingFilm : SimpleBasePlayer(Looper.getMainLooper()) {
+    override fun getState(): State = State.Builder()
+        .setAvailableCommands(Player.Commands.Builder().addAllCommands().build())
+        .setPlaylist(listOf(MediaItemData.Builder("film").setDurationUs(600_000_000).build()))
+        .setPlaybackState(Player.STATE_READY)
+        .setPlayWhenReady(true, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+        .build()
 }
