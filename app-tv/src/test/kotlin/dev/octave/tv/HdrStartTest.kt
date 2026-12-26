@@ -11,6 +11,7 @@ import androidx.lifecycle.Lifecycle
 import dev.octave.player.DynamicRange
 import dev.octave.tv.player.Players
 import dev.octave.tv.player.testPictureFacts
+import java.util.concurrent.CountDownLatch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -154,6 +155,33 @@ class HdrStartTest : ServerFilmOpening() {
         assertOpensAndPlaysFromWhereItWas()
     }
 
+    // The server may take longer to start the new playback than is left of the wait: the lights turn on until it comes,
+    // and the film it ended never opens.
+    @Test
+    fun aReplacementStillOnItsWayAsTheWaitEndsIsWaitedFor() {
+        askForAFilmShownIn(DynamicRange.HDR10)
+        showFirstFrame()
+        val ended = player
+        val answerPlay = CountDownLatch(1)
+        jellyscale.playWaitsFor = answerPlay
+        jellyscale.report = { answer(410, PLAYBACK_ENDED) }
+        aReportIsDue()
+        move(1_000)
+        compose.waitUntil(TIMEOUT) { jellyscale.plays.size == 2 }
+        jellyscale.report = null
+
+        move(SETTLING_MS + OPENED_MS)
+        assertTrue(isLoading())
+        assertFalse(isOpening())
+
+        answerPlay.countDown()
+        moveUntil { players.size == 2 && player.media != null }
+        showFirstFrame()
+        assertWaitsForTheTv()
+        assertOpensAndPlaysFromWhereItWas()
+        assertEquals(0, ended.plays)
+    }
+
     @Test
     fun aFailureWhileTheTvSwitchesShowsWhyAndTryAgainWaitsAfresh() {
         askForAFilmShownIn(DynamicRange.HDR10)
@@ -203,6 +231,28 @@ class HdrStartTest : ServerFilmOpening() {
         compose.onNode(hasText("Try again")).assertDoesNotExist()
     }
 
+    // Nobody can tell whether the TV has gone back to SDR since the last episode, so each start waits.
+    @Test
+    fun anEpisodeStartedStraightAfterAnotherWaitsToo() {
+        playIn(DynamicRange.HDR10)
+        compose.openShows()
+        compose.waitForCard("The Harbour")
+        compose.press(KEYCODE_DPAD_CENTER)
+        startFromThePage()
+        showFirstFrame()
+        assertWaitsForTheTv()
+        assertOpensAndPlaysFromWhereItWas()
+
+        press(KEYCODE_BACK)
+        compose.mainClock.autoAdvance = true
+        startFromThePage()
+        assertEquals(2, players.size)
+        showFirstFrame()
+
+        assertWaitsForTheTv()
+        assertOpensAndPlaysFromWhereItWas()
+    }
+
     // Once the film has opened, a playback that replaces it is no start.
     @Test
     fun anHdrPlaybackReplacedMidFilmPlaysOn() {
@@ -220,10 +270,14 @@ class HdrStartTest : ServerFilmOpening() {
 
     // A TV that shows HDR, whose player says so of this film's picture.
     private fun askForAFilmShownIn(range: DynamicRange?) {
+        playIn(range)
+        askForTheFilm()
+    }
+
+    private fun playIn(range: DynamicRange?) {
         Players.make = { _, _ ->
             FakePlayer(settlesLater = true, firstFrameLater = true, screenShowsHdr = true, range = range).also { players += it }
         }
-        askForTheFilm()
     }
 
     private fun reduceMotion() {

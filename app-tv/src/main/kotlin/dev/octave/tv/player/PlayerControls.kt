@@ -191,6 +191,10 @@ internal class PlayerControls(
     // The server's current playback and version metadata for How it plays; none for a bundled film.
     var serverPlayback by mutableStateOf<ServerPlaybackInfo?>(null)
 
+    // Whether the server ended the playback of the player open, and the one replacing it has no player yet.
+    val beingReplaced: Boolean
+        get() = serverPlayback?.let { it.restarting || it.playback.link.url != playerLink } == true
+
     // Hear the viewer pick a server's subtitle track that a new Play brings; switch to one inside the file playing; and
     // turn subtitles off.
     var onPickSubtitles: (trackId: String) -> Unit = {}

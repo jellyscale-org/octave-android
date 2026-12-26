@@ -18,6 +18,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,11 +34,11 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import dev.octave.player.PlayerPhase
 import dev.octave.player.PlayerState
-import dev.octave.player.VideoPlayer
 import dev.octave.tv.sharedWords
 import dev.octave.tv.ui.theme.isReducedMotion
 import dev.octave.tv.ui.theme.tvDp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import dev.octave.design.R as SharedR
 
 // One turn of the lights.
@@ -88,7 +89,7 @@ internal fun BoxScope.Loader(controls: PlayerControls, opening: Opening, waiting
     val lights = remember { Lights() }
     if (!opening.done) {
         val ready = readyToOpen(controls.state)
-        val switching = tvSwitches(controls.switchesTv)
+        val switching = tvSwitches(controls)
         if (!ready || switching) {
             // The picture stays hidden until the film opens, though the player may show it a moment before it says so.
             Spacer(Modifier.matchParentSize().background(Color.Black))
@@ -116,14 +117,15 @@ private fun readyToOpen(state: PlayerState): Boolean {
     return state.phase != PlayerPhase.FAILED && (state.firstFrameShown || noPicture)
 }
 
-// Whether the TV may still be switching to HDR for `player`'s picture. Each player that switches it has the whole time to
-// itself.
+// Whether the TV may still be switching to HDR for the picture of the player open. Each player that switches it has the
+// whole time to itself. One whose playback the server ended meanwhile never opens: the one replacing it is waited for.
 @Composable
-private fun tvSwitches(player: VideoPlayer?): Boolean {
-    if (player == null) return false
+private fun tvSwitches(controls: PlayerControls): Boolean {
+    val player = controls.switchesTv ?: return false
     var settled by remember(player) { mutableStateOf(false) }
     LaunchedEffect(player) {
         delay(TV_SWITCHES_MS)
+        snapshotFlow { controls.beingReplaced }.first { !it }
         settled = true
     }
     return !settled
