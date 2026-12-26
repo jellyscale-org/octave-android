@@ -183,10 +183,11 @@ class SubtitlePlaceTest {
     // The film's own subtitles: English and French as plain text, then a styled track.
     private fun playOwnTrack(place: Int) {
         player.load(Media(film(checkNotNull(javaClass.getResource("/choices.mkv")).readBytes())))
+        // A playing film can end before its line is drawn, and its only line is gone once it has.
+        player.pause()
         waitUntil(player) { player.state.subtitleTracks.size > place }
         player.selectSubtitles(SubtitleChoice.Track(player.state.subtitleTracks[place].id))
         waitUntil(player) { !rows().isEmpty() }
-        player.pause()
     }
 
     private fun film(bytes: ByteArray): String = Uri.fromFile(folder.newFile().also { it.writeBytes(bytes) }).toString()
