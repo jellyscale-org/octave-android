@@ -250,7 +250,7 @@ class PlaybackSession(
             if (atAccountLimit(answer)) {
                 return replaceAtLimit(playback, point.paused, pick, trackId) {
                     dropSubtitles()
-                    tell(PlaybackState.SubtitlesRefused(trackId))
+                    tell(PlaybackState.SubtitlesRefused(trackId, unavailable = false))
                 }
             }
             val started = (answer as? StartAnswer.Started)?.playback
@@ -259,7 +259,7 @@ class PlaybackSession(
             if (picked?.trackId != trackId) {
                 endOrphan(answer)
                 dropSubtitles()
-                return tell(PlaybackState.SubtitlesRefused(trackId))
+                return tell(PlaybackState.SubtitlesRefused(trackId, unavailable(answer)))
             }
             hold(started, link, trackId, shown = playback, onlySubtitles = true)
         }
@@ -305,8 +305,8 @@ class PlaybackSession(
     }
 
     /**
-     * The viewer switched to the subtitle track [trackId] inside the file playing: later Plays of this viewing ask for
-     * it.
+     * The viewer switched to the subtitle track [trackId] the playback playing already has, in its file or as timed
+     * pictures: later Plays of this viewing ask for it.
      */
     fun keepSubtitles(trackId: String) {
         synchronized(lock) {
@@ -401,7 +401,7 @@ class PlaybackSession(
             pick = null
             if (askedSubtitle != null) dropSubtitles()
             askedAudio?.let(::refusePick)
-            askedSubtitle?.let { tell(PlaybackState.SubtitlesRefused(it)) }
+            askedSubtitle?.let { tell(PlaybackState.SubtitlesRefused(it, unavailable = true)) }
             return begin(fromMs, paused, shown)
         }
         if (shown != null && holdsForText(answer, shown, onlySubtitles = false)) return

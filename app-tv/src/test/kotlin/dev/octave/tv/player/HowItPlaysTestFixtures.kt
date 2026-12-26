@@ -6,6 +6,7 @@ import dev.octave.contract.HowPicture
 import dev.octave.contract.HowSound
 import dev.octave.contract.Track
 import dev.octave.contract.TrackDelivery
+import dev.octave.playback.PickedSubtitle
 import dev.octave.playback.StartedPlayback
 import dev.octave.player.DynamicRange
 import dev.octave.player.PictureFacts
@@ -152,6 +153,7 @@ internal fun startedPlaybackForTest(
         null,
         false,
         null,
+        emptyList<PickedSubtitle.Pictures>(),
         null,
         null,
         null,

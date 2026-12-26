@@ -138,7 +138,7 @@ class PlaybackAccountLimitTest {
         session.start()
         session.chooseSubtitles(ENGLISH, PlayerPoint(30_000, paused = false))
 
-        assertEquals(PlaybackState.SubtitlesRefused(ENGLISH), states.last())
+        assertEquals(PlaybackState.SubtitlesRefused(ENGLISH, unavailable = false), states.last())
         assertEquals(2, server.startRequests.size)
     }
 
@@ -226,7 +226,7 @@ class PlaybackAccountLimitTest {
         assertEquals(PlaybackState.AudioRefused(MISSING), states.last())
 
         session.chooseSubtitles(MISSING, PlayerPoint(31_000, paused = false))
-        assertEquals(PlaybackState.SubtitlesRefused(MISSING), states.last())
+        assertEquals(PlaybackState.SubtitlesRefused(MISSING, unavailable = true), states.last())
         assertTrue(server.ended.isEmpty())
         assertFalse(states.contains(PlaybackState.Restarting))
     }
