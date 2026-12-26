@@ -344,26 +344,51 @@ class ServerSubtitlesTest {
         assertEquals(1, jellyscale.plays.size)
     }
 
-    // A file's order counts every subtitle track in it, so one delivered another way leaves a gap. The player lists them
-    // all, so the TV can't tell which of its tracks is the server's, and asks for a new Play instead of switching to a
-    // track that might be the wrong one.
+    // A file's order counts every subtitle track in it, so one delivered another way leaves a gap. A player that lists
+    // them all has the server's track at that very place, and one that leaves out the one delivered another way has the
+    // others in the same order.
     @Test
-    fun aGapInTheFilesOrderNeverSwitchesToAGuessedTrack() {
+    fun aGapInTheFilesOrderStillSwitchesToTheRightTrack() {
+        playTheFileWithAGap(FILE_SUBTITLES)
+        chooseFrenchText()
+        assertEquals(SubtitleChoice.Track("s3"), player.subtitleChoices.last())
+        assertEquals(1, jellyscale.plays.size)
+        assertEquals(listOf("French"), viewer.checked())
+    }
+
+    @Test
+    fun aGapThePlayerLeavesOutTooStillSwitchesToTheRightTrack() {
+        playTheFileWithAGap(FILE_SUBTITLES.filterNot { it.id == "s1" })
+        chooseFrenchText()
+        assertEquals(SubtitleChoice.Track("s3"), player.subtitleChoices.last())
+        assertEquals(1, jellyscale.plays.size)
+        assertEquals(listOf("French"), viewer.checked())
+    }
+
+    // With any other count the TV can't tell which of the player's tracks is the server's, and asks for a new Play
+    // instead of switching to a track that might be the wrong one.
+    @Test
+    fun aListThatMatchesNeitherWayNeverSwitchesToAGuessedTrack() {
+        playTheFileWithAGap(FILE_SUBTITLES.take(3))
+        chooseFrenchText()
+        assertTrue(player.subtitleChoices.none { it is SubtitleChoice.Track })
+        assertEquals(FRENCH, jellyscale.plays.last().subtitleTrackId)
+    }
+
+    // The film as a file whose second subtitle track is delivered another way; the player lists `listed`.
+    private fun playTheFileWithAGap(listed: List<SubtitleTrack>) {
         jellyscale.delivery = "file"
         jellyscale.subtitles = { _, _ ->
             listOf(inFile(ENGLISH, 0), cues(ENGLISH_DEAF), inFile(ENGLISH_FORCED, 2), inFile(FRENCH, 3), inFile(JAPANESE_PICTURES, 4))
                 .joinToString(",", prefix = "[", postfix = "]")
         }
-        fileSubtitles = FILE_SUBTITLES
+        fileSubtitles = listed
         viewer.playTheFilm()
         viewer.openSubtitles()
+    }
 
-        repeat(4) { compose.press(KEYCODE_DPAD_DOWN) }
-        assertEquals("French", compose.focusedName())
-        compose.press(KEYCODE_DPAD_CENTER)
+    private fun chooseFrenchText() {
+        viewer.chooseRow(4)
         viewer.sent()
-
-        assertTrue(player.subtitleChoices.none { it is SubtitleChoice.Track })
-        assertEquals(FRENCH, jellyscale.plays.last().subtitleTrackId)
     }
 }
