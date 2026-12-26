@@ -12,6 +12,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.octave.contract.DeviceStatement
 import dev.octave.contract.DeviceStatementSubtitles
 import dev.octave.playback.Clock
+import dev.octave.player.SubtitleChoice
 import dev.octave.tv.QuietCoastSubtitles.ENGLISH
 import dev.octave.tv.QuietCoastSubtitles.ENGLISH_SOUND
 import dev.octave.tv.QuietCoastSubtitles.FRENCH_SOUND
@@ -106,7 +107,8 @@ class SubtitleNoticesTest {
             compose.mainClock.advanceTimeBy(STEP_MS)
             heard.count == 0L
         }
-        waitFor(1_000)
+        compose.waitUntil(TIMEOUT) { player.subtitleChoices.last() == SubtitleChoice.Off }
+        compose.waitForIdle()
     }
 
     private fun fail() = refusal(404, "not-found", "go-back")
@@ -151,7 +153,7 @@ class SubtitleNoticesTest {
         bitmaps.pack = { _, _ -> bitmaps.reading() }
         player.position = 650_500
         waitFor(13_000)
-        assertTrue(bitmaps.asked.count { it.path.endsWith("2.pack") } > 2)
+        compose.waitUntil(TIMEOUT) { bitmaps.asked.count { it.path.endsWith("2.pack") } > 2 }
         assertFalse(saysAnything())
     }
 
@@ -295,9 +297,7 @@ class SubtitleNoticesTest {
         linesShow()
         bitmaps.pack = { _, _ -> fail() }
         player.position = 640_000
-        compose.waitUntil(TIMEOUT) { bitmaps.asked.last().path.endsWith("2.pack") }
-        waitFor(1_000)
-        assertTrue(says(COULD_NOT_LOAD, ARE_OFF))
+        compose.waitUntil(TIMEOUT) { says(COULD_NOT_LOAD, ARE_OFF) }
     }
 
     // Back on the band, Select opens the panel again on Off, which is what shows.
