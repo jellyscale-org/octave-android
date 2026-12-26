@@ -111,11 +111,28 @@ internal class HeldDown(
     private val everyMillis: Long,
 ) {
     private var repeats = 0
+    private var kept = 0L
+    private var ranFreely = false
 
     fun repeat() {
         repeats++
         rule.runOnUiThread { send(KeyEvent.ACTION_DOWN, 0) }
         rule.waitForIdle()
+    }
+
+    // Stays down for `millis` more of the screen's clock, drawn frame by frame, repeating every `everyMillis` where it
+    // repeats. The clock then stands still, for a test to look, until the release.
+    fun keep(millis: Long) {
+        ranFreely = ranFreely || rule.mainClock.autoAdvance
+        rule.mainClock.autoAdvance = false
+        // The screen hears of the key as it would on a TV, before its next frame.
+        rule.waitForIdle()
+        val until = kept + millis
+        while (kept < until) {
+            rule.mainClock.advanceTimeByFrame()
+            kept += FRAME_MS
+            if (everyMillis > 0 && kept >= (repeats + 1) * everyMillis) repeat()
+        }
     }
 
     fun release() = up(0)
@@ -125,6 +142,7 @@ internal class HeldDown(
     private fun up(flags: Int) {
         repeats++
         rule.runOnUiThread { send(KeyEvent.ACTION_UP, flags) }
+        if (ranFreely) rule.mainClock.autoAdvance = true
         rule.waitForIdle()
     }
 

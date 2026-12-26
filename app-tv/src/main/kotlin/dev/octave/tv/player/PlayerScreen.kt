@@ -152,6 +152,7 @@ internal fun PlayerScreen(
         holds
     }
     PlayerTimers(request, controls, opened = opening.done)
+    SeekClock(controls)
     Watch(controls, feed)
     SystemControls(request, controls)
     OpeningFocus(controls)
@@ -244,14 +245,12 @@ private fun bundledFeed(request: PlayRequest, film: TestFilm, controls: PlayerCo
 private fun PlayerControls.handle(event: KeyEvent): Boolean {
     if (event.key !in PLAYER_KEYS) return false
     if (event.type == KeyEventType.KeyUp) {
-        released(event.key, cancelled = event.nativeKeyEvent.isCanceled)
+        released(event.key, event.nativeKeyEvent.isCanceled, event.nativeKeyEvent.eventTime)
         return true
     }
     if (event.type != KeyEventType.KeyDown) return false
     if (event.key != Key.DirectionLeft && event.key != Key.DirectionRight) return press(event.key)
-    // How long the key has been held, by the remote's own times, so the steps grow alike on every device.
-    val native = event.nativeKeyEvent
-    return direction(event.key, native.repeatCount, native.eventTime - native.downTime)
+    return direction(event.key, event.nativeKeyEvent.repeatCount, event.nativeKeyEvent.eventTime)
 }
 
 // The player, made each time Octave comes to the front and released each time it goes, keeping the place between.

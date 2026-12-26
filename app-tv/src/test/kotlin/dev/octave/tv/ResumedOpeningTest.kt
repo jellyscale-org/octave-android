@@ -40,7 +40,9 @@ class ResumedOpeningTest : ServerFilmOpening() {
         showFirstFrame()
         move(OPENING_MS)
 
-        compose.holdDown(KEYCODE_DPAD_LEFT, repeats = 1, everyMillis = 600).release()
+        val held = compose.holdDown(KEYCODE_DPAD_LEFT, repeats = 0, everyMillis = 50)
+        held.keep(600)
+        held.release()
 
         assertPlaysFromItsStart()
     }

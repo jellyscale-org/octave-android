@@ -228,7 +228,14 @@ internal class PlayerControls(
     private val hold = SeekHold()
 
     // Left or Right is held with the marker set: the bubble shows over it, and the title makes room.
-    val bubbleShows: Boolean get() = hold.repeating && seekingTo != null
+    val bubbleShows: Boolean get() = hold.held && seekingTo != null
+
+    // How fast a hold moves the marker, from 1, and which way.
+    val seekSpeed: Int get() = hold.speed
+    val seeksForward: Boolean get() = hold.forward
+
+    // Left or Right is down, so each frame drawn may move the marker.
+    val seekUnderWay: Boolean get() = hold.underWay && !failed
 
     // A film that was playing holds its frame while Left or Right is held, still meaning to play.
     private var frameHeld by mutableStateOf(false)
@@ -411,6 +418,7 @@ internal class PlayerControls(
     // A key pressed with no overlay of Octave's own over the player. Answers whether the player took it.
     fun press(key: Key): Boolean {
         presses++
+        hold.otherKey()
         if (pressMedia(key)) return true
         if (key == Key.Info) return pressInfoKey()
         return when (shown) {
@@ -438,32 +446,38 @@ internal class PlayerControls(
         return true
     }
 
-    // Left or Right down, `repeats` times repeated so far, held for `heldMs`. On the picture or the timeline it moves
-    // the marker, by the skip step at first and by growing steps once it repeats; the film seeks on release. Held, the
-    // band shows on the timeline and a playing film holds its frame. Anywhere else it is an ordinary press. Answers
-    // whether the player took it. A film of unknown length, as a live one, has no place to move to.
-    fun direction(key: Key, repeats: Int, heldMs: Long): Boolean {
+    // Left or Right down at `atMs`, `repeats` times repeated so far. On the picture or the timeline it moves the marker
+    // by the skip step at once, and `seekFrame` moves it on while the key is held; the film seeks on release. Anywhere
+    // else it is an ordinary press. Answers whether the player took it. A film of unknown length, as a live one, has no
+    // place to move to.
+    fun direction(key: Key, repeats: Int, atMs: Long): Boolean {
         val onTimeline = shown == Shown.Band && spot == BandControl.Timeline
         if (!onTimeline && shown != Shown.Nothing && shown != Shown.Timeline) return press(key)
         presses++
         if ((state.durationMs ?: 0L) <= 0L) return true
-        val forward = if (key == Key.DirectionRight) 1 else -1
-        if (repeats == 0) {
-            hold.begin(key)
-            if (shown == Shown.Nothing) shown = Shown.Timeline
-            moveSeek(forward * skipMs())
+        if (repeats > 0) {
+            hold.repeated(key)
             return true
         }
-        if (!hold.repeated(key)) return true
-        holdOnTimeline()
-        moveSeek(forward * heldStepMs(heldMs, skipMs()))
+        hold.begin(key, atMs)
+        if (shown == Shown.Nothing) shown = Shown.Timeline
+        moveSeek(if (hold.forward) skipMs() else -skipMs())
         return true
+    }
+
+    // A frame drawn while Left or Right is down. Held, the band shows on the timeline, a playing film holds its frame
+    // and the marker moves on.
+    fun seekFrame(atMs: Long) {
+        val by = hold.moved(atMs, state.durationMs ?: 0L)
+        if (!hold.held) return
+        holdOnTimeline()
+        moveSeek(by)
     }
 
     // Left or Right let go: the film seeks once, to the marker, and carries on playing or paused as it was. A release
     // the system cancelled, as when another window takes the keys, cancels the seek as Back does.
-    fun released(key: Key, cancelled: Boolean) {
-        if (!hold.released(key)) return
+    fun released(key: Key, cancelled: Boolean, atMs: Long) {
+        if (!hold.released(key, atMs)) return
         if (cancelled) return dropSeek()
         val place = seekingTo ?: return letFrameGo()
         seekingTo = null
@@ -488,7 +502,7 @@ internal class PlayerControls(
         asked = null
         // A new player holds no frame for a seek, and the marker of the last one means nothing to it.
         frameHeld = false
-        hold.clear()
+        hold.end()
         seekingTo = null
         // A track picked from the player's own list, before the title's say which it is, outranks the one asked for.
         wantedAudio = pickedAudio.takeIf { playersAudio == null }
@@ -549,7 +563,7 @@ internal class PlayerControls(
         playsUnlessTvSwitches = false
         if (!holding) return
         holding = false
-        if (hold.repeating) {
+        if (hold.held) {
             frameHeld = true
             return
         }
@@ -749,6 +763,7 @@ internal class PlayerControls(
     }
 
     fun openInfo() {
+        dropSeek()
         infoLevel = InfoLevel.Summary
         limitRow.onRow = true
         infoScroll.toTop()
