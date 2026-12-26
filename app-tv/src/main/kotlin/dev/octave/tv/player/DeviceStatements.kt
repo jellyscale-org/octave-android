@@ -4,6 +4,7 @@ import android.content.Context
 import dev.octave.contract.AudioCapability
 import dev.octave.contract.DeviceStatement
 import dev.octave.contract.DeviceStatementFile
+import dev.octave.contract.DeviceStatementSubtitles
 import dev.octave.contract.Track
 import dev.octave.player.DECODED_UNLESS_CHOSEN
 import dev.octave.player.DeviceCapabilities
@@ -82,6 +83,9 @@ internal fun statementOf(device: DeviceCapabilities, limits: CodecLimits): Devic
     // The Player library plays a whole file and, through Media3's HLS module, a converted HLS stream.
     delivery = listOf("file", "hls"),
     file = DeviceStatementFile(choosesAudio = true, containers = CONTAINERS, subtitles = SUBTITLES),
+    // What the app draws from a link of its own, beside the film. Naming either kind leaves out the other unless it is
+    // named too.
+    subtitles = DeviceStatementSubtitles(externalBitmap = listOf("bitmap-cues-png"), externalText = listOf("webvtt")),
     video = videoOf(device, limits),
 )
 
