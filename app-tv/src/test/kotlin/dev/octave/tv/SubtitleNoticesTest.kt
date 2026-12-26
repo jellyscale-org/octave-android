@@ -154,6 +154,27 @@ class SubtitleNoticesTest {
         assertFalse(saysAnything())
     }
 
+    // The lines came while the notice was up: it goes at once, and the track's next long wait isn't said again.
+    @Test
+    fun theLongWaitsNoticeGoesAsTheLinesCome() {
+        bitmaps.list = { bitmaps.reading() }
+        viewer.playTheFilm()
+        pickJapanese()
+        compose.press(KEYCODE_BACK)
+        waitFor(10_500)
+        assertTrue(says(STILL_LOADING, WHEN_READY))
+
+        bitmaps.list = null
+        linesShow()
+        waitFor(STEP_MS)
+        assertFalse(saysAnything())
+
+        bitmaps.pack = { _, _ -> bitmaps.reading() }
+        player.position = 650_500
+        waitFor(13_000)
+        assertFalse(saysAnything())
+    }
+
     // The ten seconds passed with the panel open, where the row said it: nothing is said once it closes.
     @Test
     fun aLongWaitSeenInThePanelIsNotSaidAgain() {
@@ -291,6 +312,49 @@ class SubtitleNoticesTest {
     // six seconds.
     @Test
     fun itWaitsForTheNoticeAboutTheSound() {
+        pickJapaneseAndFrenchSound()
+        compose.runOnUiThread { player.soundFailed(backTo = "0") }
+        failNow()
+        assertTrue(compose.hasWords(PLAYING_ENGLISH))
+        assertFalse(saysAnything())
+
+        waitFor(6_000)
+        assertFalse(compose.hasWords(PLAYING_ENGLISH))
+        assertTrue(says(COULD_NOT_LOAD, ARE_OFF))
+    }
+
+    // A long wait's notice, too, waits its turn, and is then said only if the wait still goes on.
+    @Test
+    fun aLongWaitIsSaidAfterTheNoticeAboutTheSoundWhileItLasts() {
+        pickJapaneseAndFrenchSound()
+        waitForSlowUnderTheSoundsNotice()
+
+        waitFor(4_000)
+        assertFalse(compose.hasWords(PLAYING_ENGLISH))
+        assertTrue(says(STILL_LOADING, WHEN_READY))
+        waitFor(4_500)
+        assertTrue(says(STILL_LOADING, WHEN_READY))
+        waitFor(2_000)
+        assertFalse(saysAnything())
+    }
+
+    @Test
+    fun aLongWaitThatEndedUnderTheNoticeAboutTheSoundIsNotSaid() {
+        pickJapaneseAndFrenchSound()
+        waitForSlowUnderTheSoundsNotice()
+        bitmaps.list = null
+        linesShow()
+        assertTrue(compose.hasWords(PLAYING_ENGLISH))
+
+        repeat(12) {
+            waitFor(STEP_MS)
+            assertFalse(saysAnything())
+        }
+        assertFalse(compose.hasWords(PLAYING_ENGLISH))
+    }
+
+    // Both picked, and the panel closed, with the server still reading the subtitles.
+    private fun pickJapaneseAndFrenchSound() {
         Players.make = { _, _ -> FakePlayer(audio = SOUNDS, subtitles = emptyList()).also { players += it } }
         jellyscale.takesAudioPick = true
         jellyscale.sound = { PlayedSound("file", "[${inFile(ENGLISH_SOUND, 0)},${inFile(FRENCH_SOUND, 1)}]") }
@@ -300,14 +364,15 @@ class SubtitleNoticesTest {
         pickJapanese()
         viewer.chooseFrenchSound()
         compose.press(KEYCODE_BACK)
+    }
+
+    // The sound falls back eight seconds into the wait, so the ten seconds pass under its notice.
+    private fun waitForSlowUnderTheSoundsNotice() {
+        waitFor(8_000)
         compose.runOnUiThread { player.soundFailed(backTo = "0") }
-        failNow()
+        waitFor(3_000)
         assertTrue(compose.hasWords(PLAYING_ENGLISH))
         assertFalse(saysAnything())
-
-        waitFor(6_000)
-        assertFalse(compose.hasWords(PLAYING_ENGLISH))
-        assertTrue(says(COULD_NOT_LOAD, ARE_OFF))
     }
 
     // The server refuses the track just picked, as one it can't deliver: the film goes on without it, and says so.
