@@ -311,6 +311,24 @@ class PictureSubtitlesTest {
         assertEquals(1, jellyscale.plays.size)
     }
 
+    // The same when it is Play that refuses the track.
+    @Test
+    fun aTrackPlayRefusesCantBeChosenAgain() {
+        jellyscale.subtitles = { _, _ -> "[]" }
+        jellyscale.play = { sent ->
+            sent.subtitleTrackId?.let { bitmaps.refused(422, "track-unavailable", "choose-another") }
+        }
+        viewer.playTheFilm()
+        pickJapanese()
+        compose.waitUntil(TIMEOUT) { compose.focusedName() == "Japanese $UNAVAILABLE $AS_PICTURES" }
+        assertEquals(listOf("Off"), viewer.checked())
+
+        viewer.chooseRow(PICTURES_ROW)
+        viewer.sent()
+        assertEquals(2, jellyscale.plays.size)
+        assertEquals(1, players.size)
+    }
+
     // The pictures say the playback has ended before a report does: the film starts again, with the subtitle.
     @Test
     fun aPlaybackThatEndedStartsAgainWithTheSubtitle() {
