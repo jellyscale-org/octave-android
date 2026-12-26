@@ -2,6 +2,7 @@ package dev.octave.tv
 
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
+import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -193,8 +194,7 @@ class SubtitleNoticesTest {
     // Signs that show by themselves were never asked for, so their wait isn't spoken of.
     @Test
     fun signsThatShowByThemselvesWaitInSilence() {
-        val signs = track(JAPANESE_PICTURES, "jpn", "hdmv_pgs_subtitle", text = false, forced = true)
-        jellyscale.title = TITLE.replace(track(JAPANESE_PICTURES, "jpn", "hdmv_pgs_subtitle", text = false), signs)
+        japaneseIsForSigns()
         jellyscale.namesSubtitles = { JAPANESE_PICTURES }
         bitmaps.list = { bitmaps.reading() }
         viewer.playTheFilm()
@@ -202,6 +202,71 @@ class SubtitleNoticesTest {
 
         assertTrue(bitmaps.asked.size > 1)
         assertFalse(saysAnything())
+    }
+
+    // Picked by hand, the same track was asked for, so its wait is said.
+    @Test
+    fun signsPickedByHandSayTheirLongWait() {
+        japaneseIsForSigns()
+        bitmaps.list = { bitmaps.reading() }
+        viewer.playTheFilm()
+        viewer.openSubtitles()
+        repeat(PICTURES_ROW) { compose.press(KEYCODE_DPAD_DOWN) }
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.press(KEYCODE_BACK)
+        waitFor(10_500)
+
+        assertTrue(compose.hasWords(WHEN_READY))
+    }
+
+    // The title's tracks come after the ten seconds: only they say that the track is one for signs.
+    @Test
+    fun signsWaitInSilenceBeforeTheTracksHaveNamesToo() {
+        japaneseIsForSigns()
+        bitmaps.list = { bitmaps.reading() }
+        val tracksCome = playBeforeTheTracksHaveNames()
+        waitFor(10_500)
+        assertFalse(saysAnything())
+
+        tracksCome.countDown()
+        repeat(4) {
+            waitFor(STEP_MS)
+            assertFalse(saysAnything())
+        }
+        viewer.openSubtitles()
+        assertEquals(1, compose.onAllNodes(hasContentDescription(LOADING, substring = true)).fetchSemanticsNodes().size)
+    }
+
+    // The server chose a track that isn't for signs: its long wait is said once its name is known.
+    @Test
+    fun aLongWaitBeforeTheTracksHaveNamesIsSaidOnceTheyCome() {
+        bitmaps.list = { bitmaps.reading() }
+        val tracksCome = playBeforeTheTracksHaveNames()
+        waitFor(10_500)
+        assertFalse(saysAnything())
+
+        tracksCome.countDown()
+        compose.waitUntil(TIMEOUT) { says(STILL_LOADING, WHEN_READY) }
+    }
+
+    // The film plays with the Japanese the server chose itself. The title's tracks come once the answer is let go.
+    private fun playBeforeTheTracksHaveNames(): CountDownLatch {
+        val tracksCome = CountDownLatch(1)
+        jellyscale.namesSubtitles = { JAPANESE_PICTURES }
+        compose.openTheLead()
+        compose.waitForPagePlay()
+        jellyscale.titleAnswer = {
+            tracksCome.await(TIMEOUT, TimeUnit.MILLISECONDS)
+            null
+        }
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { bitmaps.asked.isNotEmpty() }
+        return tracksCome
+    }
+
+    private fun japaneseIsForSigns() {
+        val signs = track(JAPANESE_PICTURES, "jpn", "hdmv_pgs_subtitle", text = false, forced = true)
+        jellyscale.title = TITLE.replace(track(JAPANESE_PICTURES, "jpn", "hdmv_pgs_subtitle", text = false), signs)
     }
 
     // A track that fails with the panel closed says so, and that subtitles are off. It isn't said a second time unless
@@ -289,17 +354,8 @@ class SubtitleNoticesTest {
     // Pictures the server chose itself failed before the title's tracks came to name them: the notice comes with them.
     @Test
     fun aFailureBeforeTheTracksHaveNamesIsSaidOnceTheyCome() {
-        val tracksCome = CountDownLatch(1)
-        jellyscale.namesSubtitles = { JAPANESE_PICTURES }
         bitmaps.list = { fail() }
-        compose.openTheLead()
-        compose.waitForPagePlay()
-        jellyscale.titleAnswer = {
-            tracksCome.await(TIMEOUT, TimeUnit.MILLISECONDS)
-            null
-        }
-        compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitUntil(TIMEOUT) { bitmaps.asked.isNotEmpty() }
+        val tracksCome = playBeforeTheTracksHaveNames()
         waitFor(500)
         assertFalse(saysAnything())
 

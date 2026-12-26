@@ -98,7 +98,7 @@ internal class ServerFeed(
 
     // For the Audio column: the title's audio tracks, where Play takes a pick, the playback playing, and the track last
     // picked that the server couldn't send. The title's subtitle tracks are kept with them, where Play takes a pick.
-    private var titleTracks: TitleTracks? = null
+    private var titleTracks by mutableStateOf<TitleTracks?>(null)
     private var playing: StartedPlayback? = null
     private var refusedAudio: String? = null
 
@@ -237,9 +237,10 @@ internal class ServerFeed(
     // Hands the player the picture subtitle that shows, as it is read.
     suspend fun drawPictures() = pictures.draw()
 
-    // Says over the film that a track has long been loading, unless it is one for signs that shows by itself.
-    suspend fun tellOfPictures() = pictures.tell(lines = notices::shows) { trackId ->
-        if (request.subtitleTrackId == trackId || !isForced(trackId)) notices.stillLoading(trackId)
+    // Says over the film that a track has long been loading, unless it is one for signs that shows by itself. Whether it
+    // is one isn't known before the title's tracks come, so until then nothing is said.
+    suspend fun tellOfPictures() = pictures.tell(lines = notices::shows, slow = notices::stillLoading) { trackId ->
+        request.subtitleTrackId == trackId || subtitleTrack(trackId)?.forced == false
     }
 
     // Reads it while the film is in front and nothing is on its way to replace it.
@@ -405,8 +406,6 @@ internal class ServerFeed(
     }
 
     private fun isPictures(trackId: String): Boolean = subtitleTrack(trackId)?.text == false
-
-    private fun isForced(trackId: String): Boolean = subtitleTrack(trackId)?.forced == true
 
     private fun subtitleTrack(trackId: String): Track? =
         titleTracks?.allSubtitles?.values?.firstNotNullOfOrNull { tracks -> tracks.firstOrNull { it.id == trackId } }
