@@ -294,8 +294,8 @@ internal class PlayerControls(
     // The player whose first frame, held for the opening, turns the TV to HDR. Kept however the TV answers for its screen
     // while it switches.
     //
-    // shortcut: Android does not report whether the TV is already in HDR, so a film that starts with it there waits for
-    // nothing; open at once when something reliable does.
+    // shortcut: Android does not report whether the TV is already in HDR, so a film that starts with it there waits
+    // without need; open at once when something reliable does.
     var switchesTv by mutableStateOf<VideoPlayer?>(null)
         private set
 
