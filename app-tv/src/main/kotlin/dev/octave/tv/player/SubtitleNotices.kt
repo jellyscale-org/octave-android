@@ -16,6 +16,14 @@ internal class SubtitleNews(val trackId: String, val stillLoading: Boolean)
 // and audio, where the track's own row says it.
 private val PlayerControls.subtitleNoticeGivesWay: Boolean get() = endsSoon || failed || tracksOpen
 
+// "Still loading" holds only while that track shows and its lines are late. A failure holds until subtitles are chosen
+// again, which takes the panel, so the notice has gone by then.
+private fun PlayerControls.stillHolds(notice: SubtitleNews): Boolean {
+    if (!notice.stillLoading) return true
+    val shown = pictures ?: return false
+    return shown.trackId == notice.trackId && shown.reading.late
+}
+
 // What a viewer is told over the film about its subtitles, and how often, for one visit to the player. What happens
 // while something else has the corner is never said later.
 internal class SubtitleNotices(private val controls: PlayerControls) {
@@ -41,12 +49,12 @@ internal class SubtitleNotices(private val controls: PlayerControls) {
     }
 }
 
-// Said for a few seconds. It names the track as its row does, so it waits for the title's tracks; and it waits for the
-// notice about the sound, which stands in the same place.
+// Said for a few seconds, and no longer than it is true. It names the track as its row does, so it waits for the title's
+// tracks; and it waits for the notice about the sound, which stands in the same place.
 @Composable
 internal fun BoxScope.SubtitleNotice(controls: PlayerControls) {
     val notice = controls.subtitleNotice ?: return
-    val givesWay = controls.subtitleNoticeGivesWay
+    val givesWay = controls.subtitleNoticeGivesWay || !controls.stillHolds(notice)
     val track = controls.serverPlayback?.subtitleTracks?.firstOrNull { it.id == notice.trackId }
     val shows = !givesWay && track != null && controls.fellBack == null
     LaunchedEffect(notice, givesWay, shows) {
