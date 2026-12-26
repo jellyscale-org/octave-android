@@ -94,6 +94,18 @@ class SubtitlePlaceTest {
         assertAt(before)
     }
 
+    // Media3 draws a vertical line across the picture, as far up from the foot as its text puts it in from the left.
+    @Test
+    fun aVerticalLineStaysWhereItIsWhateverIsCovered() {
+        playText("The mast is down.", "vertical:rl line:70% position:20%")
+        val before = rows()
+        assertTrue("$before", before.last <= HEIGHT * 0.3f && before.last >= HEIGHT * (0.3f - UNDER_LETTERS))
+
+        player.setSubtitlesCovered(HALF)
+
+        assertAt(before)
+    }
+
     @Test
     fun linesShownAtOnceStayApartAboveWhatIsCovered() {
         play(text("The mast is down.") + "\n00:00.000 --> 00:09.000\nCut it loose.\n")
@@ -116,6 +128,19 @@ class SubtitlePlaceTest {
 
         assertEquals(before.count(), rows().count())
         assertTrue("${rows()}", rows().first >= 0)
+    }
+
+    // The most a player bar covers is 48% of the picture, at the largest text with a held seek's bubble over it.
+    @Test
+    fun threeOfTheLargestLinesFitAboveTheTallestBar() {
+        player.setSubtitleLook(SubtitleLook(SubtitleSize.VERY_LARGE, SubtitleStyle.WHITE_ON_BLACK))
+        playText("The mast is down.\nCut it loose,\nand mind the boom.")
+        val before = rows()
+
+        player.setSubtitlesCovered(0.48f)
+
+        assertEquals(before.count(), rows().count())
+        assertTrue("${rows()}", rows().first >= 0 && rows().last <= HEIGHT * 0.52f)
     }
 
     @Test

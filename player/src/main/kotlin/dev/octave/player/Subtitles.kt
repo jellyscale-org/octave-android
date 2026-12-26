@@ -53,6 +53,7 @@ internal class Subtitles(context: Context) {
     private val captions = context.getSystemService(CaptioningManager::class.java)
     private var view: LinesView? = null
     private var cues: List<Cue> = emptyList()
+    private var styledCues: List<Cue> = emptyList()
 
     // Whether every cue stays where its file put it, whatever covers the picture's foot.
     private var ownPlaces = false
@@ -61,6 +62,7 @@ internal class Subtitles(context: Context) {
         set(value) {
             field = value
             view?.apply(value)
+            styledCues = styled(cues)
             place()
         }
 
@@ -96,13 +98,14 @@ internal class Subtitles(context: Context) {
     /** [ownPlaces]: the track is styled, so its cues keep the places it gives them. Pictures of text always do. */
     fun draw(next: List<Cue>, ownPlaces: Boolean) {
         cues = next
+        styledCues = styled(next)
         this.ownPlaces = ownPlaces
         place()
     }
 
     private fun place() {
         val stays = ownPlaces || cues.any { it.bitmap != null }
-        view?.show(styled(cues), foot = if (stays) 0f else footShare(covered))
+        view?.show(styledCues, foot = if (stays) 0f else footShare(covered))
     }
 
     // A style the viewer chose wins over the file's colours.
@@ -123,10 +126,12 @@ internal class Subtitles(context: Context) {
 private class LinesView(context: Context) : FrameLayout(context) {
     private val lines = SubtitleView(context)
     private var textShare = 0f
+    private var cues: List<Cue> = emptyList()
     private var foot = 0f
 
     init {
-        // Lines taller than the room left run on over what covers the picture, rather than being cut.
+        // Lines too tall for the room left run on over what covers the picture, rather than being cut. Media3 sends only
+        // one with a percentage place near the foot off the top instead (SubtitlePainter in 1.11.1).
         clipChildren = false
         lines.clipChildren = false
         addView(lines, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
@@ -140,6 +145,9 @@ private class LinesView(context: Context) : FrameLayout(context) {
 
     // `foot`: the share of the picture's height, from its foot, that the cues end above.
     fun show(cues: List<Cue>, foot: Float) {
+        // The same list, not an equal one: equal cues can still differ in their colours.
+        if (cues === this.cues && foot == this.foot) return
+        this.cues = cues
         lines.setCues(if (foot == 0f) cues else cues.map { it.inTheUpper(1 - foot) })
         if (foot == this.foot) return
         this.foot = foot
@@ -156,11 +164,20 @@ private class LinesView(context: Context) : FrameLayout(context) {
 
 // The cue at its same place on the picture, given in a view only `share` of the picture's height. A cue with no line
 // takes the last, as Media3 holds only cues with one inside its view.
+// shortcut: two cues at places of their own that would both end below the view end at the same place, one over the
+// other. Stack them if a film is found that shows two such cues at once.
 @OptIn(UnstableApi::class)
 private fun Cue.inTheUpper(share: Float): Cue {
     if (line == Cue.DIMEN_UNSET) return buildUpon().setLine(-1f, Cue.LINE_TYPE_NUMBER).build()
     if (lineType != Cue.LINE_TYPE_FRACTION) return this
-    return buildUpon().setLine(line / share, Cue.LINE_TYPE_FRACTION).build()
+    return buildUpon().setLine(lineInTheUpper(share), Cue.LINE_TYPE_FRACTION).build()
+}
+
+// Media3 draws a vertical cue's text across, its line counted up from the foot (CanvasSubtitleOutput in 1.11.1).
+@OptIn(UnstableApi::class)
+private fun Cue.lineInTheUpper(share: Float): Float {
+    if (verticalType == Cue.TYPE_UNSET) return line / share
+    return 1 - (1 - line) / share
 }
 
 // Turning off the view's embedded styles would drop italics too, which can carry meaning.
