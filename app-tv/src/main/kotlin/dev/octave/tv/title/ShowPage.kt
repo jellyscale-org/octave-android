@@ -16,7 +16,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import dev.octave.tv.CONTENT_START
 import dev.octave.tv.rememberOpenGate
 import dev.octave.tv.sample.SampleShowPage
 import dev.octave.tv.sample.episode
@@ -70,7 +69,7 @@ internal fun ShowPage(state: ShowPageState, rail: @Composable () -> Unit) {
 
 @Composable
 private fun SeasonsAndEpisodes(state: ShowPageState) {
-    SeasonTabs(state, Modifier.padding(start = CONTENT_START.tvDp))
+    SeasonTabs(state)
     EpisodeTiles(state, Modifier.padding(top = TABS_TO_TILES.tvDp))
 }
 

@@ -94,6 +94,9 @@ internal class ShowPageState(
 
     val noEpisodesWords = FocusRequester()
     val seasons = List(page.seasons.size) { FocusRequester() }
+
+    // The seasons' tabs, scrolled along where they are wider than the screen.
+    val tabs = ScrollState(0)
     private val episodes = mutableMapOf<EpisodeAt, FocusRequester>()
 
     // Each season's row of episodes, scrolled along, and the episode last focused in it: at first, in the resumed

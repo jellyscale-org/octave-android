@@ -56,9 +56,13 @@ internal fun AndroidComposeTestRule<*, MainActivity>.openShowCalled(title: Strin
 // Saltmarsh Radio, from Shows, wherever the grid draws it.
 internal fun AndroidComposeTestRule<*, MainActivity>.openSaltmarshRadio() {
     openShows()
-    focusInGrid("Shows", SHOWS_BY_TITLE, "Saltmarsh Radio")
+    goToSaltmarshRadio()
     press(KEYCODE_DPAD_CENTER)
 }
+
+// Its card focused in Shows, its page not yet opened.
+internal fun AndroidComposeTestRule<*, MainActivity>.goToSaltmarshRadio() =
+    focusInGrid("Shows", SHOWS_BY_TITLE, "Saltmarsh Radio")
 
 // Focus the title's card in the grid drawn on this screen: down to its row, then along to its column.
 private fun AndroidComposeTestRule<*, MainActivity>.focusInGrid(label: String, titles: List<String>, title: String) {
