@@ -19,18 +19,19 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.util.lerp
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.tvDp
 
 // A title page's scrims, in canvas pixels. At the foot, 600 tall: 94% of the title's ground at the foot, 86% 240 above
 // it, clear at its top. Behind the words, shaped to them: clear 240 above them, at the title's strength from their top,
-// then from the line under the title at the strength the rest need, down to the screen's foot; clear 480 past the
-// words' right edge.
+// easing over 240 to the strength the rest need, down to the screen's foot; clear 480 past the words' right edge.
 private const val FOOT_HEIGHT = 600
 private const val FOOT_STRENGTH = 0.94f
 private const val FOOT_MIDDLE_STRENGTH = 0.86f
 private const val FOOT_MIDDLE_AT = 0.6f
 private const val FADE_ABOVE = 240
+private const val EASE_UNDER_TITLE = 240
 internal const val FADE_ACROSS = 480
 
 // The scrim behind season tabs past the words: clear this far above them, and as far past the last as the words' is.
@@ -108,17 +109,24 @@ private fun groundWhereLight(ground: Color) = ColorFilter.colorMatrix(
     ),
 )
 
+// The stronger of the title's strength and the rest's holds wherever its own words lie, and the ease to the other lies
+// beside them: above the rest when they need more, under the title when it does.
 private fun DrawScope.drawWords(words: WordsScrim, ink: Ink) {
     val unit = 1.tvDp.toPx()
     val fadeFrom = words.top - FADE_ABOVE * unit
     val reach = size.height - fadeFrom
     fun at(y: Float) = ((y - fadeFrom) / reach).coerceIn(0f, 1f)
+    val ease = EASE_UNDER_TITLE * unit
+    val easeTo = if (words.titleStrength > words.restStrength) words.titleTo + ease else words.restFrom
+    val easeFrom = easeTo - ease
+    val easesFrom = maxOf(easeFrom, words.top)
+    val firstStrength = lerp(words.titleStrength, words.restStrength, ((easesFrom - easeFrom) / ease).coerceIn(0f, 1f))
     drawRect(
         Brush.verticalGradient(
             0f to ink.tone(0f),
-            at(words.top) to ink.tone(words.titleStrength),
-            at(words.titleTo) to ink.tone(words.titleStrength),
-            at(words.restFrom) to ink.tone(words.restStrength),
+            at(words.top) to ink.tone(firstStrength),
+            at(easesFrom) to ink.tone(firstStrength),
+            at(easeTo) to ink.tone(words.restStrength),
             1f to ink.tone(words.restStrength),
             startY = fadeFrom,
             endY = size.height,
