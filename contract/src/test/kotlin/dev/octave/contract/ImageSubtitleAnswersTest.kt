@@ -11,8 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// The image-subtitle answers jellyscale publishes before any server serves them. This app sends no `device.subtitles`,
-// so none reaches it; if one did, it must decode, keep what it was given, and leave the rest alone.
+// The image-subtitle answers jellyscale publishes: each must decode, keep what it was given, and leave the rest alone.
 class ImageSubtitleAnswersTest {
     private val folder = File("../spec/contract/fixtures/subtitles")
 
