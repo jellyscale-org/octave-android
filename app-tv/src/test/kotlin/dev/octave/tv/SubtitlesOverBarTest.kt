@@ -158,12 +158,16 @@ class SubtitlesOverBarTest {
     @Test
     fun aScreenReaderStillFindsThePictureAndTheBarUnderTheSubtitles() {
         playTheFilm()
-        assertTrue("the picture has focus, and Android is not told", compose.findsFocusInTheTree())
+        assertFocusIsToldOf(FILM)
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertFocusIsToldOf("Subtitles and audio")
+        compose.press(KEYCODE_DPAD_UP)
+        assertFocusIsToldOf("Timeline")
+    }
 
-        compose.press(KEYCODE_DPAD_DOWN)
-        assertTrue("the timeline has focus, and Android is not told", compose.findsFocusInTheTree())
-        compose.press(KEYCODE_DPAD_DOWN)
-        assertTrue("a button has focus, and Android is not told", compose.findsFocusInTheTree())
+    private fun assertFocusIsToldOf(name: String) {
+        assertEquals(name, compose.focusedName())
+        assertTrue("$name has focus, and Android is not told", compose.findsFocusInTheTree())
     }
 
     // With reduced motion the lines are at their new height at once, both ways.
@@ -172,9 +176,13 @@ class SubtitlesOverBarTest {
         setMotion(0f)
         playTheFilm()
 
-        compose.press(KEYCODE_DPAD_CENTER)
+        compose.pressUndrawn(KEYCODE_DPAD_CENTER)
+        val up = watchLines().map { it.covered }.distinct()
         assertLinesClearTheBar()
         val raised = player.subtitlesCovered
+        // The bar is laid out without its buttons for its first frame, so its height comes in two steps, never eased.
+        assertTrue("$up", up == up.sorted() && (up - listOf(0f, raised)).size <= 1)
+        compose.mainClock.autoAdvance = true
         compose.press(KEYCODE_DPAD_CENTER)
         compose.pressUndrawn(KEYCODE_BACK)
         val heights = watchLines().map { it.covered }.distinct()
@@ -220,6 +228,39 @@ class SubtitlesOverBarTest {
         held.release()
     }
 
+    // "Resumed at" makes the bar taller for a first hold, and is gone by the second. The second takes the lines clear of
+    // its own bubble and no further, not even for a frame.
+    @Test
+    @Config(fontScale = 2f)
+    fun aSecondHoldAfterTheBarHasChangedHeightClearsItsOwnBubble() {
+        setMotion(0f)
+        playTheFilm()
+        failAndTryAgain()
+        holdRight()
+        compose.mainClock.autoAdvance = true
+        compose.press(KEYCODE_BACK)
+        compose.mainClock.advanceTimeBy(BAR_MS)
+        assertEquals(0f, player.subtitlesCovered)
+
+        val heights = holdRight()
+
+        assertEquals("$heights", heights.sorted(), heights)
+    }
+
+    // What the lines are told in each frame of a hold that ends just under its bubble.
+    private fun holdRight(): List<Float> {
+        val held = compose.holdDown(KEYCODE_DPAD_RIGHT, repeats = 0, everyMillis = 50)
+        compose.mainClock.autoAdvance = false
+        val heights = List(60) {
+            held.keep(16)
+            player.subtitlesCovered
+        }
+        val bubble = compose.onNode(SemanticsMatcher.keyIsDefined(ShownSpeed)).fetchSemanticsNode().boundsInRoot
+        assertEquals(bubble.top, linesEnd(), 1f)
+        held.release()
+        return heights
+    }
+
     // At the largest text the bar is taller, and so are the lines above it.
     @Test
     @Config(fontScale = 2f)
@@ -242,15 +283,18 @@ class SubtitlesOverBarTest {
     @Test
     fun theLinesClearTheBarThatSaysWhereTheFilmResumed() {
         playTheFilm()
+        failAndTryAgain()
+        assertLinesClearTheBar()
+    }
+
+    private fun failAndTryAgain() {
         compose.runOnUiThread { player.fail() }
         compose.waitForFocus("Try again")
         compose.press(KEYCODE_DPAD_CENTER)
         assertEquals(2, players.size)
         compose.mainClock.advanceTimeBy(THROUGH_THE_O_MS)
         compose.waitForIdle()
-
         compose.onNode(hasText("Resumed at", substring = true)).assertExists()
-        assertLinesClearTheBar()
     }
 
     // Subtitles and audio takes the lines to its own top at once, and Back brings them straight to the bar's height,
