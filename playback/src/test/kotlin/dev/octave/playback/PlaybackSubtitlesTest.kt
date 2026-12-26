@@ -299,7 +299,7 @@ class PlaybackSubtitlesTest {
             session.start()
             session.chooseSubtitles(ENGLISH, PlayerPoint(30_000, paused = false))
 
-            assertEquals(name, PlaybackState.SubtitlesRefused(ENGLISH), states.last())
+            assertEquals(name, PlaybackState.SubtitlesRefused(ENGLISH, unavailable = name == "track-unavailable"), states.last())
             // A playback the answer brought is ended; the one playing never is.
             assertTrue(name, "p1" !in server.ended)
             session.changed(PlayerPoint(31_000, paused = false))
@@ -338,7 +338,7 @@ class PlaybackSubtitlesTest {
         session(PlaybackTarget("film", subtitleTrackId = ENGLISH)).start()
 
         assertEquals(listOf(ENGLISH, null), asked())
-        assertEquals(PlaybackState.SubtitlesRefused(ENGLISH), states[0])
+        assertEquals(PlaybackState.SubtitlesRefused(ENGLISH, unavailable = true), states[0])
         assertNull((states.last() as PlaybackState.Playing).playback.subtitle)
     }
 

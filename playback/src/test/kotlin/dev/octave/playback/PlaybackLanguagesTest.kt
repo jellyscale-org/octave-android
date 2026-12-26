@@ -266,7 +266,7 @@ class PlaybackLanguagesTest {
             FakeServer.refusal(playbacksContract, "post", "422", "track-unavailable")
         }
         session.chooseSubtitles(FRENCH_TEXT, at(1))
-        assertEquals(PlaybackState.SubtitlesRefused(FRENCH_TEXT), states.last())
+        assertEquals(PlaybackState.SubtitlesRefused(FRENCH_TEXT, unavailable = true), states.last())
         server.startAnswer = ::hinted
         endedByTheServer(session, number = 1)
 

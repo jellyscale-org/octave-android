@@ -66,6 +66,8 @@ class StartedPlayback internal constructor(
     val subtitlePicked: Boolean,
     /** How the player shows that track; none for no track, and for one the answer delivers in no way the player takes. */
     val subtitle: PickedSubtitle?,
+    /** The subtitle tracks delivered as timed pictures, which show on this playback without a new Play. */
+    val pictures: List<PickedSubtitle.Pictures>,
     /** The language Play asked for the audio in, from the profile's languages; null where it asked for none. */
     val askedAudioLanguage: String?,
     /** The language Play asked for subtitles in, from the profile's languages; null where it asked for none. */
@@ -106,9 +108,10 @@ sealed interface PlaybackState {
 
     /**
      * The server didn't play the subtitle track picked now, for whatever reason. What plays goes on; the pick is
-     * dropped, so the player shows no subtitles and no later Play asks for any.
+     * dropped, so the player shows no subtitles and no later Play asks for any. [unavailable]: the server said it
+     * can't deliver this track now, so asking again in this play is no use.
      */
-    data class SubtitlesRefused(val trackId: String) : PlaybackState
+    data class SubtitlesRefused(val trackId: String, val unavailable: Boolean) : PlaybackState
 
     /**
      * A new playback whose subtitle is a text file is ready to replace the player showing: after a subtitle pick or
@@ -192,6 +195,7 @@ internal fun startedPlayback(
     selectedSubtitleTrackId = subtitleTrackId,
     subtitlePicked = subtitlePicked,
     subtitle = pickedSubtitleOf(playback, server, link, subtitleTrackId),
+    pictures = picturesOf(playback, server, link),
     askedAudioLanguage = asked.audioLanguage,
     askedSubtitleLanguage = asked.subtitleLanguage,
     chosen = chosen,
