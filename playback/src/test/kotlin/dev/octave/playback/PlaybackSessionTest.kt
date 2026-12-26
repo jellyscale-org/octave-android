@@ -879,18 +879,36 @@ class PlaybackSessionTest {
         assertEquals(PlaybackState.Failed, states.last())
     }
 
+    // The player opens an MPEG-TS file at 0, and any other at the file's own clock.
     @Test
-    fun theServersFileClockCountsInEveryPlace() {
-        server.startAnswer = { count, request ->
-            val answer = FakeServer.started(count, request) as ServerAnswer.Answer
-            val shifted = Json.parseToJsonElement(answer.body).jsonObject + ("fileStartMs" to JsonPrimitive(1_000))
-            ServerAnswer.Answer(201, JsonObject(shifted).toString())
-        }
+    fun aFilesLateClockCountsInEveryPlace() {
+        assertPlacesOnALateClock("video/mp2t", playerStartMs = 60_000, reportedMs = 71_000)
+        assertPlacesOnALateClock("video/x-matroska", playerStartMs = 61_000, reportedMs = 70_000)
+        assertPlacesOnALateClock("video/mp4", playerStartMs = 61_000, reportedMs = 70_000)
+    }
+
+    // The player goes to a late file's first picture by itself, and a start there is no place to have resumed at.
+    @Test
+    fun aLateFileFromItsBeginningStartsAtThePlayersZero() {
+        server.startAnswer = { count, request -> lateFile("video/x-matroska", FakeServer.started(count, request)) }
+        session(PlaybackTarget("film", startMs = 1_000)).start()
+        assertEquals(0L, playing().playback.playerStartMs)
+    }
+
+    private fun lateFile(mimeType: String, started: ServerAnswer): ServerAnswer {
+        val answer = started as ServerAnswer.Answer
+        val changes = mapOf("fileStartMs" to JsonPrimitive(1_000), "mimeType" to JsonPrimitive(mimeType))
+        return ServerAnswer.Answer(201, JsonObject(Json.parseToJsonElement(answer.body).jsonObject + changes).toString())
+    }
+
+    // A file whose clock starts at 1 s, started at 61 s and paused with the player at 70 s.
+    private fun assertPlacesOnALateClock(mimeType: String, playerStartMs: Long, reportedMs: Int) {
+        server.startAnswer = { count, request -> lateFile(mimeType, FakeServer.started(count, request)) }
         val session = session(PlaybackTarget("film", startMs = 61_000))
         session.start()
-        assertEquals(60_000L, playing().playback.playerStartMs)
+        assertEquals(mimeType, playerStartMs, playing().playback.playerStartMs)
 
         session.changed(PlayerPoint(70_000, paused = true))
-        assertEquals(71_000, server.reportBodies.single().getValue("positionMs").jsonPrimitive.int)
+        assertEquals(mimeType, reportedMs, server.reportBodies.last().getValue("positionMs").jsonPrimitive.int)
     }
 }
