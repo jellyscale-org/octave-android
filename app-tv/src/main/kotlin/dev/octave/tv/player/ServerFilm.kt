@@ -14,6 +14,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleStartEffect
 import dev.octave.contract.Action
 import dev.octave.contract.DeviceStatement
+import dev.octave.contract.Track
 import dev.octave.playback.PickedSubtitle
 import dev.octave.playback.PictureLimit
 import dev.octave.playback.PlaybackState
@@ -42,6 +43,9 @@ import okhttp3.OkHttpClient
 // How often the session is asked whether a report is due; a bad Play answer cannot ask for faster than this
 // deliberate one-second engineering minimum. Playback sends reports at the cadence Play asks for.
 private const val TICK_MS = 1_000L
+
+// How long a picture subtitle whose playback has ended waits for the new one: as long as for any missing answer.
+private const val RESTART_WAIT_MS = 10_000L
 
 // A title's own film from the signed-in server, as the Playback library says it plays: its link loaded into the
 // player, and reports as the binding gate asks. The library is asked about once a second, in front and hidden,
@@ -89,7 +93,7 @@ internal class ServerFeed(
 
     // Whether the viewer has seen the film start, whether Octave is in front, and whether it has been before.
     private var begun = false
-    private var front = false
+    private var front by mutableStateOf(false)
     private var inFrontBefore = false
 
     // For the Audio column: the title's audio tracks, where Play takes a pick, the playback playing, and the track last
@@ -107,10 +111,14 @@ internal class ServerFeed(
 
     // For the Subtitles column: the pick a new Play is on its way with, the last pick the server didn't play, the last
     // whose text didn't load, and the pick whose text the player of the playback playing was handed.
-    private var pendingSubtitles: String? = null
+    private var pendingSubtitles by mutableStateOf<String?>(null)
     private var refusedSubtitles: String? = null
     private var notLoadedSubtitles: String? = null
     private var textSubtitles: String? = null
+
+    // Picture subtitles delivered beside the film, and the ones the server said it can't deliver in this play.
+    private val pictures = PictureSubtitles(controls, client)
+    private var unavailableSubtitles = emptySet<String>()
 
     // The profile's languages this viewing has asked for, kept once a pick of the viewer's replaces them.
     private var askedAudioLanguage: String? = null
@@ -123,7 +131,7 @@ internal class ServerFeed(
     private var readyText: Pair<String, LoadedText>? = null
 
     // The server ended the playback and a new one is asked: no track is known to play until it comes.
-    private var restarting = false
+    private var restarting by mutableStateOf(false)
 
     // How this TV handles each sound format, for the notes before choosing; none until it is read.
     private var tvSound: TvSound? = null
@@ -186,8 +194,15 @@ internal class ServerFeed(
         viewing.keepAudio(playing)
     }
 
-    // The viewer picked a subtitle track that a new Play brings, from where they are. The film plays on meanwhile.
+    // The viewer picked a subtitle track that isn't in the file. One this playback delivers as pictures shows at once;
+    // any other comes with a new Play, from where they are, and the film plays on meanwhile.
     fun pickSubtitles(trackId: String) {
+        val offered = playing.takeUnless { restarting }?.let { pictures.of(it, trackId) }
+        if (offered != null) {
+            keepSubtitles(trackId)
+            controls.showPictures(offered)
+            return showSubtitles()
+        }
         pendingSubtitles = trackId
         refusedSubtitles = null
         notLoadedSubtitles = null
@@ -214,7 +229,27 @@ internal class ServerFeed(
         pendingSubtitles = null
         refusedSubtitles = null
         notLoadedSubtitles = null
+        controls.pictures = null
         showSubtitles()
+    }
+
+    // Hands the player the picture subtitle that shows, as it is read.
+    suspend fun drawPictures() = pictures.draw()
+
+    // Reads it while the film is in front and nothing is on its way to replace it.
+    suspend fun readPictures() =
+        pictures.read({ front && !restarting && pendingSubtitles == null }) { shown, end -> picturesEnded(shown.trackId, end) }
+
+    // The film plays on with subtitles off, and the row says why. Where the playback has ended, the session is told to
+    // ask, and the new playback brings the subtitle; only if none comes has the track failed.
+    private suspend fun picturesEnded(trackId: String, end: PicturesEnd) {
+        if (end == PicturesEnd.PlaybackEnded) {
+            changed(controls.paused)
+            delay(RESTART_WAIT_MS)
+        }
+        if (end == PicturesEnd.Unavailable) unavailableSubtitles += trackId
+        viewing.clearSubtitles()
+        nothingShows(notLoaded = trackId)
     }
 
     // Follows what the server says plays, on the screen's own thread. A playback still loading its subtitle before
@@ -339,7 +374,10 @@ internal class ServerFeed(
                 showAudio()
             }
             // What plays goes on with subtitles off; the picked row says the track isn't available.
-            is PlaybackState.SubtitlesRefused -> nothingShows(refused = state.trackId)
+            is PlaybackState.SubtitlesRefused -> {
+                if (state.unavailable && isPictures(state.trackId)) unavailableSubtitles += state.trackId
+                nothingShows(refused = state.trackId)
+            }
             is PlaybackState.SubtitlesReady -> subtitlesReady(state.playback)
             // A delivery this release does not know: the general words, with Back, and no claim about this device.
             PlaybackState.UnknownDelivery -> {
@@ -353,6 +391,11 @@ internal class ServerFeed(
             }
         }
     }
+
+    private fun isPictures(trackId: String): Boolean = subtitleTrack(trackId)?.text == false
+
+    private fun subtitleTrack(trackId: String): Track? =
+        titleTracks?.allSubtitles?.values?.firstNotNullOfOrNull { tracks -> tracks.firstOrNull { it.id == trackId } }
 
     private fun couldNotPlay() {
         drop()
@@ -422,6 +465,16 @@ internal class ServerFeed(
         textSubtitles = text?.trackId
         val chosenSince = subtitlesChosen
         val named = started.selectedSubtitleTrackId
+        // A track picked since Play was asked outranks the one its answer names.
+        val wanted = if (chosenSince && !started.subtitlePicked) request.subtitleTrackId else named
+        val before = controls.pictures?.trackId
+        controls.pictures = null
+        pictures.of(started, wanted)?.let(controls::showPictures)
+        // Pictures picked on the playback before, which this one doesn't deliver.
+        if (wanted != null && wanted == before && wanted != named && controls.pictures == null) {
+            viewing.clearSubtitles()
+            return nothingShows(notLoaded = wanted)
+        }
         if (named == null) {
             // What the profile's language showed in the playback before isn't this one's.
             if (!chosenSince) controls.pickedSubtitles = null
@@ -497,6 +550,7 @@ internal class ServerFeed(
     private fun drop() {
         link = null
         playing = null
+        controls.pictures = null
         controls.endsSoon = false
         showAudio()
         showSubtitles()
@@ -534,6 +588,8 @@ internal class ServerFeed(
             refusedId = refusedSubtitles,
             notLoadedId = notLoadedSubtitles,
             textId = textSubtitles,
+            pictures = controls.pictures,
+            unavailableIds = unavailableSubtitles,
             restarting = restarting,
         )
         showPlaybackInfo()
@@ -560,6 +616,7 @@ internal class ServerFeed(
             versionPictures = titleTracks?.pictures.orEmpty(),
             switchedAudio = switchedAudio,
             textSubtitleId = textSubtitles,
+            pictureSubtitleId = controls.pictures?.trackId,
             restarting = restarting,
             tracksPending = titleTracks == null,
             tracksFailed = titleTracks?.unloaded != null,
@@ -605,6 +662,8 @@ internal fun serverFeed(
         if (controls.tracksTries > 0) feed.lookUpTracks()
     }
     LaunchedEffect(feed) { feed.followSoundOutput() }
+    LaunchedEffect(feed) { feed.drawPictures() }
+    LaunchedEffect(feed) { feed.readPictures() }
     LifecycleStartEffect(feed) {
         feed.inFront()
         onStopOrDispose {

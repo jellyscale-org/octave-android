@@ -547,6 +547,8 @@
   <string name="tracks_cannot_show_subtitles">Not supported</string>
   <string name="tracks_subtitles_not_available_yet">Not available yet</string>
   <string name="tracks_subtitles_not_loaded">Couldn’t load</string>
+  <string name="tracks_subtitles_loading">Loading</string>
+  <string name="tracks_shown_as_pictures">Shown as pictures. Caption settings don’t change it.</string>
   <string name="tracks_plays_in">Plays in {channels}</string>
   <string name="tracks_plays_without_atmos">Plays without Atmos</string>
   <string name="tracks_no_sound_try_another_track">No sound? Try another track.</string>

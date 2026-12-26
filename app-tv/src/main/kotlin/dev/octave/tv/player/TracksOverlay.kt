@@ -23,6 +23,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateSetOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -110,6 +111,8 @@ internal fun BoxScope.TracksOverlay(controls: PlayerControls) {
     val open = controls.tracksOpen
     LaunchedEffect(controls.rowsReplaced) { if (controls.rowsReplaced > 0) controls.focusReplacedRow() }
     LaunchedEffect(controls.audioUnmatched) { controls.audioMatchChanged() }
+    // The rows that have said "Loading" since the panel opened.
+    val waited = remember(open) { mutableStateSetOf<String>() }
     Column(
         Modifier
             .align(Alignment.BottomCenter)
@@ -132,8 +135,8 @@ internal fun BoxScope.TracksOverlay(controls: PlayerControls) {
             return@Column
         }
         Row(horizontalArrangement = Arrangement.spacedBy(COLUMN_GAP)) {
-            TrackColumn(controls, TrackColumn.Subtitles, sharedWords(SharedR.string.heading_subtitles))
-            TrackColumn(controls, TrackColumn.Audio, sharedWords(SharedR.string.heading_audio))
+            TrackColumn(controls, TrackColumn.Subtitles, waited, sharedWords(SharedR.string.heading_subtitles))
+            TrackColumn(controls, TrackColumn.Audio, waited, sharedWords(SharedR.string.heading_audio))
         }
     }
 }
@@ -184,7 +187,7 @@ private fun UnmetLanguage(unmet: UnmetLanguages, column: TrackColumn) {
 
 // A column's heading, and under it its rows, which scroll with room above for the first row's ring.
 @Composable
-private fun RowScope.TrackColumn(controls: PlayerControls, column: TrackColumn, heading: String) {
+private fun RowScope.TrackColumn(controls: PlayerControls, column: TrackColumn, waited: MutableSet<String>, heading: String) {
     Column(Modifier.weight(1f)) {
         ColumnHeading(heading)
         UnmetLanguage(controls.unmetLanguages, column)
@@ -199,7 +202,7 @@ private fun RowScope.TrackColumn(controls: PlayerControls, column: TrackColumn, 
                     if (row == TrackRow.TryAgain) {
                         TracksError(controls, column, both = false)
                     } else {
-                        TrackRowItem(controls, column, index, row)
+                        TrackRowItem(controls, column, index, row, waited)
                     }
                 }
             }
@@ -212,20 +215,25 @@ private fun RowScope.TrackColumn(controls: PlayerControls, column: TrackColumn, 
 // the check, and below large text for two lines of name, cut after two, so the rows keep one pitch and nothing moves
 // as focus or the choice moves. At large text a name is never cut: its row grows to hold it. A note shows under the
 // name, in secondary text, and is read with it; its row grows to hold it. A track that can't be chosen keeps its focus,
-// shows its name in secondary text too, and is read as disabled; Select does nothing on it.
+// shows its name in secondary text too, and is read as disabled; Select does nothing on it. Once a row has said
+// "Loading" its note's line stays, empty, until the panel closes, so that the rows below don't jump back.
 @Composable
-private fun TrackRowItem(controls: PlayerControls, column: TrackColumn, index: Int, row: TrackRow) {
+private fun TrackRowItem(controls: PlayerControls, column: TrackColumn, index: Int, row: TrackRow, waited: MutableSet<String>) {
     var focused by remember { mutableStateOf(false) }
     val colors = OctaveColors
     val name = trackName(row)
     val note = noteWords(row)
+    val asPictures = (row as? TrackRow.ServerSubtitles)?.asPictures == true
+    val pictures = if (asPictures) sharedWords(SharedR.string.tracks_shown_as_pictures) else null
+    val loading = (row as? TrackRow.ServerSubtitles)?.note == SubtitleNote.Loading
+    LaunchedEffect(loading) { if (loading) waited += row.key }
     val choosable = row.choosable
     val label = if (row.inUse) OctaveType.label else OctaveType.label.copy(fontWeight = FontWeight.Normal)
     val large = isLargeText()
     val twoLines = with(LocalDensity.current) { (label.fontSize * label.lineHeight.value * NAME_LINES).toDp() }
     val height = when {
         large -> Modifier.heightIn(min = controlSize())
-        note != null -> Modifier.heightIn(min = max(controlSize(), twoLines))
+        note != null || row.key in waited -> Modifier.heightIn(min = max(controlSize(), twoLines))
         else -> Modifier.height(max(controlSize(), twoLines))
     }
     val check = Tokens.sysSizeIcon.tvDp
@@ -240,7 +248,7 @@ private fun TrackRowItem(controls: PlayerControls, column: TrackColumn, index: I
                 if (it.isFocused) controls.focusedRow(column, index)
             }
             .semantics {
-                contentDescription = listOfNotNull(name, note).joinToString(" ")
+                contentDescription = listOfNotNull(name, note, pictures).joinToString(" ")
                 selected = row.inUse
                 if (!choosable) disabled()
             }
@@ -257,7 +265,10 @@ private fun TrackRowItem(controls: PlayerControls, column: TrackColumn, index: I
                 maxLines = if (large) Int.MAX_VALUE else NAME_LINES,
                 color = if (choosable) colors.textPrimary else colors.textSecondary,
             )
-            note?.let { OctaveText(it, OctaveType.meta, color = colors.textSecondary) }
+            when {
+                note != null -> OctaveText(note, OctaveType.meta, color = colors.textSecondary)
+                row.key in waited -> OctaveText("", OctaveType.meta, Modifier.clearAndSetSemantics {})
+            }
         }
         Box(Modifier.size(check)) {
             if (row.inUse) Icon(SharedR.drawable.ic_check, check, colors.textPrimary)

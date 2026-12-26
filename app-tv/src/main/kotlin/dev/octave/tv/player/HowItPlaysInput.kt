@@ -94,6 +94,11 @@ private fun resolveSubtitleInfo(
     if (server.restarting || server.tracksFailed || playerLink != server.playback.link.url) {
         return ResolvedSubtitles(label = null)
     }
+    server.pictureSubtitleId?.let { id ->
+        val track = server.subtitleTracks.firstOrNull { it.id == id } ?: return ResolvedSubtitles(label = null)
+        val label = subtitleTrackLabel(track.language, track.title, track.forced, track.hearingImpaired, locale, words)
+        return ResolvedSubtitles(label = label, track = track, delivery = "bitmap-cues")
+    }
     val selected = playerSubtitles.firstOrNull { it.selected }
         ?: return ResolvedSubtitles(label = words.off, off = true)
     if (server.subtitleTracks.isNotEmpty()) {

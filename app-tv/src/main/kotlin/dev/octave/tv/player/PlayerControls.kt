@@ -64,6 +64,7 @@ internal data class ServerPlaybackInfo(
     val versionPictures: Map<String, Picture?> = emptyMap(),
     val switchedAudio: Boolean = false,
     val textSubtitleId: String? = null,
+    val pictureSubtitleId: String? = null,
     val restarting: Boolean = false,
     // The title's tracks have not come yet, so what depends on them is not known.
     val tracksPending: Boolean = false,
@@ -89,7 +90,7 @@ internal class PlayerControls(
     val pictureLimit: () -> PictureLimit? = { null },
     val skipMs: () -> Long,
 ) {
-    var player: VideoPlayer? = null
+    var player by mutableStateOf<VideoPlayer?>(null)
 
     // What the player says, as it says it. Once it says what was last asked of it, nothing waits.
     var state: PlayerState
@@ -205,6 +206,17 @@ internal class PlayerControls(
     // its tracks.
     var pickedSubtitles: String? = null
     private var wantedSubtitles: String? = null
+
+    // The picture subtitle that shows beside the film, read a part at a time; none while no such track does.
+    var pictures by mutableStateOf<ShownPictures?>(null)
+
+    // The player open now shows them at once, in place of a track it showed itself; one still to open starts with them.
+    fun showPictures(shown: ShownPictures) {
+        pictures = shown
+        pickedSubtitles = null
+        wantedSubtitles = null
+        if (playerLink == shown.link) player?.selectSubtitles(SubtitleChoice.Pictures)
+    }
 
     // Where the film is, read from the player as it plays.
     var positionMs by mutableLongStateOf(startedAtMs)
@@ -509,6 +521,7 @@ internal class PlayerControls(
     fun opened(opened: VideoPlayer, link: String, returning: Boolean, holds: Holds = Holds.Never, putAway: Boolean = returning) {
         player = opened
         playerLink = link
+        positionMs = opened.positionMs()
         asked = null
         // A new player holds no frame for a seek, and the marker of the last one means nothing to it.
         frameHeld = false
