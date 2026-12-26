@@ -42,4 +42,17 @@ class DeviceStatementTest {
         assertEquals(true, statement.file?.choosesAudio)
         assertEquals(listOf("mkv", "mp4", "ts"), statement.file?.containers)
     }
+
+    // Each container names only what the player shows from it. A format it leaves out comes beside the film instead, so
+    // one listed for the wrong container would show nothing at all.
+    @Test
+    fun eachContainerNamesTheSubtitlesThePlayerShowsFromIt() {
+        val byContainer = statementOf(capabilities(), limits).file?.subtitlesByContainer.orEmpty()
+
+        val pictures = setOf("hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle")
+        assertEquals(pictures, byContainer["mkv"].orEmpty().filter { it in pictures }.toSet())
+        assertEquals(setOf("dvd_subtitle"), byContainer["mp4"].orEmpty().filter { it in pictures }.toSet())
+        assertEquals(emptyList<String>(), byContainer["ts"].orEmpty())
+        assertEquals(false, "webvtt" in byContainer["mkv"].orEmpty())
+    }
 }

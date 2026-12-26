@@ -112,7 +112,7 @@ data class DeviceStatementFile(
     val choosesAudio: Boolean? = null,
     val containers: List<String>? = null,
     val subtitles: List<String>? = null,
-    // By container, in place of `subtitles`: sent only where identity lists it.
+    // By container, in place of `subtitles`.
     val subtitlesByContainer: Map<String, List<String>>? = null,
 )
 
