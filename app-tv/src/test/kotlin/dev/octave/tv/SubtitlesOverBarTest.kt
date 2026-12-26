@@ -153,6 +153,19 @@ class SubtitlesOverBarTest {
         watchLines(2 * MOVE_FRAMES).assertFallsOnceTheBarIsGone()
     }
 
+    // A screen reader is told nothing of what lies wholly under something else. The subtitles lie over the whole picture,
+    // and over the bar while it shows, so they must not count as covering either.
+    @Test
+    fun aScreenReaderStillFindsThePictureAndTheBarUnderTheSubtitles() {
+        playTheFilm()
+        assertTrue("the picture has focus, and Android is not told", compose.findsFocusInTheTree())
+
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertTrue("the timeline has focus, and Android is not told", compose.findsFocusInTheTree())
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertTrue("a button has focus, and Android is not told", compose.findsFocusInTheTree())
+    }
+
     // With reduced motion the lines are at their new height at once, both ways.
     @Test
     fun withReducedMotionTheLinesMoveAtOnce() {
