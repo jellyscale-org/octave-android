@@ -274,6 +274,7 @@ class EarlyHomeTest {
         open()
         move(KEYCODE_DPAD_RIGHT)
         compose.pressUndrawn(KEYCODE_DPAD_CENTER)
+        until { "select $SAM" in app.profileCalls.asked }
         pass(PAST_GIVING_UP)
 
         restWhileSamsChoiceLands()
@@ -292,6 +293,7 @@ class EarlyHomeTest {
         until { compose.hasWords("Who’s watching?") && compose.focusedNameOrNull()?.startsWith("Maya,") == true }
         move(KEYCODE_DPAD_RIGHT)
         compose.pressUndrawn(KEYCODE_DPAD_CENTER)
+        until { "select $SAM" in app.profileCalls.asked }
         pass(RESTED)
 
         restWhileSamsChoiceLands()
