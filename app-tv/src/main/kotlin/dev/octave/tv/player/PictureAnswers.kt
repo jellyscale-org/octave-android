@@ -44,7 +44,7 @@ internal interface PictureSource {
 
 // One request's bound, short enough that the part after can still be tried within the wait a failing track has. The
 // whole wait for a subtitle is its reader's to limit.
-private const val REQUEST_MS = 7_000L
+internal const val REQUEST_MS = 7_000L
 
 // A film of three hours with a cue every second or so lists itself in about 2 MiB, and the largest pack measured was
 // 2.4 MiB. Anything well past those is refused before it is held.
@@ -52,7 +52,7 @@ private const val MOST_LIST_BYTES = 4L * 1024 * 1024
 internal const val MOST_PACK_BYTES = 8L * 1024 * 1024
 
 // The server says when to ask again. It is taken at its word only between these: never at once, and never so late that
-// the wait would look like no answer.
+// what it has read meanwhile waits long.
 private const val SOONEST_AGAIN_S = 1L
 private const val LATEST_AGAIN_S = 5L
 
