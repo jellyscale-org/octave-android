@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -95,7 +96,7 @@ private const val TOWARD_MARKER_ALPHA = 0.45f
 // times either side. While Left or Right is down the thumb is the marker and a rose tick keeps the playing place;
 // held, the bubble shows above the marker. The times stay at the playing place.
 @Composable
-internal fun Timeline(controls: PlayerControls, onBubbleTop: (Float) -> Unit) {
+internal fun Timeline(controls: PlayerControls, onBubbleTop: (Float?) -> Unit) {
     val duration = controls.lengthMs
     val position = controls.positionMs
     val shownAt = controls.seekingTo ?: position
@@ -222,8 +223,10 @@ private fun Times(at: Long, duration: Long?) {
 // Above the marker, the time the film will seek to, and under it how far that is from the playing place. It takes no
 // room in the band, so nothing moves as it comes and goes, and it stays between the band's edges. The timeline says the
 // target aloud, so a screen reader skips it. Its width is the same whatever the times and the speed, so it never shakes.
+// `onTop` is told where its top is, and null once it has gone.
 @Composable
-private fun SeekBubble(controls: PlayerControls, target: Long, duration: Long, onTop: (Float) -> Unit) {
+private fun SeekBubble(controls: PlayerControls, target: Long, duration: Long, onTop: (Float?) -> Unit) {
+    DisposableEffect(Unit) { onDispose { onTop(null) } }
     val colors = OctaveColors
     val playing = controls.positionMs
     val distance = clockOf(abs(target - playing))

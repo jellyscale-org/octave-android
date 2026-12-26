@@ -32,7 +32,7 @@ import kotlinx.coroutines.flow.filterNotNull
 // told frame by frame without the screen being composed again. What the O stands clear of is `subtitlesCovered`, which
 // the bar is no part of, so the O never moves for it.
 internal class SubtitleLift(private val controls: PlayerControls) {
-    // Where the bar's solid ground and the bubble begin, down the screen; null until laid out.
+    // Where the bar's solid ground and the bubble begin, down the screen; null while there is none laid out.
     var barTop by mutableStateOf<Float?>(null)
     var bubbleTop by mutableStateOf<Float?>(null)
     var picture by mutableStateOf<Rect?>(null)
