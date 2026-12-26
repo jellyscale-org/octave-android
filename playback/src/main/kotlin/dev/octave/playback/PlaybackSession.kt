@@ -97,6 +97,9 @@ class PlaybackSession(
     // What the last Play asked for, for the playback it brought.
     private var asked = AskedTracks()
 
+    // Whether that Play said this device draws timed pictures.
+    private var drawsPictures = false
+
     // The viewer's audio track, for this viewing only: every Play from it asks for it, restarts included. Until there is
     // one, Play asks by the profile's languages.
     private var pick: String? = null
@@ -401,7 +404,7 @@ class PlaybackSession(
             pick = null
             if (askedSubtitle != null) dropSubtitles()
             askedAudio?.let(::refusePick)
-            askedSubtitle?.let { tell(PlaybackState.SubtitlesRefused(it, unavailable = true)) }
+            askedSubtitle?.let { tell(PlaybackState.SubtitlesRefused(it, unavailable = askedAudio == null)) }
             return begin(fromMs, paused, shown)
         }
         if (shown != null && holdsForText(answer, shown, onlySubtitles = false)) return
@@ -438,6 +441,7 @@ class PlaybackSession(
             titleId = target.titleId,
             versionId = ownVersion,
         )
+        drawsPictures = drawsPictures(request.device)
         val within = limit.takeUnless { limitOff }?.invoke() ?: return post(request)
         return askWithin(within, request, held = ownVersion.takeIf { picked || target.versionPicked })
     }
@@ -549,7 +553,7 @@ class PlaybackSession(
         val picked = subtitleTrackId != null && subtitleTrackId == subtitlePick
         val chosen = playback.chosen.takeUnless { limitChose }
         val started =
-            startedPlayback(playback, link, server, asked, picked, fromMs, subtitleTrackId, limited?.limit, chosen)
+            startedPlayback(playback, link, server, asked, picked, drawsPictures, fromMs, subtitleTrackId, limited?.limit, chosen)
         show(PlaybackState.Playing(started, paused))
     }
 
@@ -568,7 +572,7 @@ class PlaybackSession(
     private fun hold(playback: Playback, link: MediaLink, trackId: String, shown: Playback, onlySubtitles: Boolean) {
         waiting = Waiting(playback, link, trackId, shown, onlySubtitles, clock.nowMs())
         val picked = onlySubtitles || trackId == subtitlePick
-        val ready = startedPlayback(playback, link, server, asked, picked, limit = limited?.limit)
+        val ready = startedPlayback(playback, link, server, asked, picked, drawsPictures, limit = limited?.limit)
         tell(PlaybackState.SubtitlesReady(ready))
     }
 

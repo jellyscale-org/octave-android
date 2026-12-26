@@ -68,6 +68,8 @@ class StartedPlayback internal constructor(
     val subtitle: PickedSubtitle?,
     /** The subtitle tracks delivered as timed pictures, which show on this playback without a new Play. */
     val pictures: List<PickedSubtitle.Pictures>,
+    /** Whether Play was told that this device draws timed pictures, so that a picture track can be asked for on a stream. */
+    val drawsPictures: Boolean,
     /** The language Play asked for the audio in, from the profile's languages; null where it asked for none. */
     val askedAudioLanguage: String?,
     /** The language Play asked for subtitles in, from the profile's languages; null where it asked for none. */
@@ -109,7 +111,7 @@ sealed interface PlaybackState {
     /**
      * The server didn't play the subtitle track picked now, for whatever reason. What plays goes on; the pick is
      * dropped, so the player shows no subtitles and no later Play asks for any. [unavailable]: the server said it
-     * can't deliver this track now, so asking again in this play is no use.
+     * can't deliver this very track, so asking again in this play is no use.
      */
     data class SubtitlesRefused(val trackId: String, val unavailable: Boolean) : PlaybackState
 
@@ -183,6 +185,7 @@ internal fun startedPlayback(
     server: ServerAddress,
     asked: AskedTracks,
     subtitlePicked: Boolean,
+    drawsPictures: Boolean,
     startMs: Long = playback.startMs.toLong(),
     subtitleTrackId: String? = playback.selectedSubtitleTrackId,
     limit: PictureLimit? = null,
@@ -196,6 +199,7 @@ internal fun startedPlayback(
     subtitlePicked = subtitlePicked,
     subtitle = pickedSubtitleOf(playback, server, link, subtitleTrackId),
     pictures = picturesOf(playback, server, link),
+    drawsPictures = drawsPictures,
     askedAudioLanguage = asked.audioLanguage,
     askedSubtitleLanguage = asked.subtitleLanguage,
     chosen = chosen,

@@ -342,6 +342,20 @@ class PlaybackSubtitlesTest {
         assertNull((states.last() as PlaybackState.Playing).playback.subtitle)
     }
 
+    // Asked for with a sound the server can't send either, the subtitle isn't known to be at fault: it may be asked for
+    // again.
+    @Test
+    fun aKeptPickRefusedTogetherWithASoundIsNotSaidToBeUndeliverable() {
+        val session = session(PlaybackTarget("film", subtitleTrackId = ENGLISH))
+        session.keepAudio("another sound")
+        server.startAnswer = { count, request ->
+            if (request["subtitleTrackId"] != null) refusal(422, "track-unavailable", "choose-another") else withText(count, request)
+        }
+        session.start()
+
+        assertTrue(states.contains(PlaybackState.SubtitlesRefused(ENGLISH, unavailable = false)))
+    }
+
     // In a file the player plays, the pick is the file's own track, at its place among the file's subtitles.
     @Test
     fun aPickInTheFileIsTheFilesOwnTrack() {

@@ -154,6 +154,7 @@ internal fun startedPlaybackForTest(
         false,
         null,
         emptyList<PickedSubtitle.Pictures>(),
+        false,
         null,
         null,
         null,
