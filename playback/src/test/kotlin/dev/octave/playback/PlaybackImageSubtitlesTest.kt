@@ -60,9 +60,9 @@ class PlaybackImageSubtitlesTest {
             val offered = playing.playback.pictures
             assertEquals(name, case.getValue("unselectedLinks").jsonPrimitive.boolean, offered.any { it.trackId != picked })
 
-            // Nothing is known yet of a player that opens a file at the file's own late clock.
+            // The one late file is an MP4, which the player opens at the file's own clock.
             val clocks = case["clock"]?.jsonArray.orEmpty().map { it.jsonObject }
-                .filter { it["player"]?.jsonPrimitive?.content != "opens-at-fileStartMs" }
+                .filter { it["player"]?.jsonPrimitive?.content != "opens-at-0" }
             for (clock in clocks) {
                 val cueClockMs = clock.getValue("positionMs").jsonPrimitive.long - offered.first().shiftMs
                 assertEquals(name, clock.getValue("cueClockMs").jsonPrimitive.long, cueClockMs)

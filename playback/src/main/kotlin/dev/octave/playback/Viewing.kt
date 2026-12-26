@@ -209,13 +209,24 @@ internal fun startedPlayback(
     lengthMs = playback.lengthMs.toLong(),
     mimeType = playback.mimeType,
     link = link,
-    playerStartMs = maxOf(0L, startMs - playerZeroMs(playback)),
+    playerStartMs = playerStartMs(playback, startMs),
     limit = limit,
 )
 
-// Where the player's position 0 sits on the version's clock.
-internal fun playerZeroMs(playback: Playback): Long =
-    if (playback.delivery == "hls") playback.streamStartMs?.toLong() ?: 0L else playback.fileStartMs.toLong()
+// Where the player starts for a start on the version's clock. From the file's own start it is 0 even where the file's
+// clock starts late, so that a film from its beginning isn't taken for one resumed partway.
+private fun playerStartMs(playback: Playback, startMs: Long): Long {
+    if (playback.delivery == "file" && startMs <= playback.fileStartMs) return 0L
+    return maxOf(0L, startMs - playerZeroMs(playback))
+}
+
+// Where the player's position 0 sits on the version's clock. Media3 counts an MPEG-TS file from its first picture, and
+// opens any other file at the file's own clock.
+internal fun playerZeroMs(playback: Playback): Long = when {
+    playback.delivery == "hls" -> playback.streamStartMs?.toLong() ?: 0L
+    playback.mimeType == "video/mp2t" -> playback.fileStartMs.toLong()
+    else -> 0L
+}
 
 // The playback's link at the server's address, of the kind its delivery names: a file delivery's names the film file,
 // an hls delivery's the playlist. None for any other link, which this library can't take.
