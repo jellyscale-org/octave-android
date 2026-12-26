@@ -62,7 +62,6 @@ class SubtitleRefusalsTest {
                 subtitles = DeviceStatementSubtitles(listOf("bitmap-cues-png"), listOf("webvtt")),
             )
         }
-        jellyscale.takesSubtitlePick = true
         jellyscale.title = TITLE.replace(track(FRENCH, "fre"), track(FRENCH, "fre", "hdmv_pgs_subtitle", text = false))
         jellyscale.delivery = "hls"
         jellyscale.placeMs = 4_000

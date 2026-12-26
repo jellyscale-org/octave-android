@@ -83,8 +83,6 @@ class SlowSwitchSubtitlesTest {
                 subtitles = DeviceStatementSubtitles(listOf("bitmap-cues-png"), listOf("webvtt")),
             )
         }
-        jellyscale.takesSubtitlePick = true
-        jellyscale.takesAudioPick = true
         jellyscale.title = TITLE.replace(track(FRENCH, "fre"), track(FRENCH, "fre", "hdmv_pgs_subtitle", text = false))
         assertNotEquals(TITLE, jellyscale.title)
         jellyscale.delivery = "hls"

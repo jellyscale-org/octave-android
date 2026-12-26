@@ -247,7 +247,7 @@ data class HowSound(
 @Serializable
 data class How(
     val `as`: String,
-    val container: HowContainer,
+    val container: HowContainer? = null,
     val picture: HowPicture,
     val sound: HowSound,
     val why: List<String>,

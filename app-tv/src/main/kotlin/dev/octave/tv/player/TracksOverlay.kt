@@ -130,7 +130,7 @@ internal fun BoxScope.TracksOverlay(controls: PlayerControls) {
             Modifier.endsOnBaseline().semantics { heading() },
             color = OctaveColors.textDisplay,
         )
-        if (controls.tracksUnloaded == UnloadedTracks.Both) {
+        if (controls.tracksUnloaded) {
             NeitherLoaded(controls)
             return@Column
         }

@@ -62,8 +62,6 @@ class PlayerUnmetLanguagesTest {
         Players.make = { _, _ -> FakePlayer().also { players += it } }
         ServerPlaying.clock = Clock { now.get() }
         ServerPlaying.device = { DeviceStatement(delivery = listOf("file", "hls")) }
-        jellyscale.takesSubtitlePick = true
-        jellyscale.takesAudioPick = true
         jellyscale.title = TITLE.replace("\"fre\"", "\"fra\"")
         jellyscale.delivery = "hls"
         app.signInToServer()

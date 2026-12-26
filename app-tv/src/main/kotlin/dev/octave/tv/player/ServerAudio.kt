@@ -2,13 +2,11 @@ package dev.octave.tv.player
 
 import dev.octave.catalog.Catalog
 import dev.octave.catalog.CatalogResult
-import dev.octave.catalog.ServerAnswer
 import dev.octave.catalog.TitleDetails
 import dev.octave.contract.HowSound
 import dev.octave.contract.Picture
 import dev.octave.contract.Track
 import dev.octave.contract.Version
-import dev.octave.contract.decodeIdentity
 import dev.octave.player.AudioTrack
 import dev.octave.playback.StartedPlayback
 import dev.octave.session.SignIns
@@ -17,8 +15,6 @@ import dev.octave.tv.library.SignedInCall
 // The Audio column of a film from the server: every audio track of the version playing, as getTitle lists them, the
 // one known to play checked, and under a track that loses sound, a terse note saying what plays.
 
-private const val IDENTITY_PATH = "/api"
-private const val CONTRACT_VERSION = "v1"
 private const val HLS = "hls"
 private const val FILE = "file"
 private const val IN_STREAM = "in-stream"
@@ -33,63 +29,24 @@ private val PASSTHROUGH_CODECS = setOf("ac3", "eac3", "truehd", "dts")
 // Each version's tracks of one kind, by the version's id.
 internal typealias VersionTracks = Map<String, List<Track>>
 
-// Which of the title's tracks the server takes a pick of but didn't send: the audio alone, or subtitles and audio.
-internal enum class UnloadedTracks { Audio, Both }
-
-// The title's audio and subtitle tracks, each kind where the server's Play takes an exact track of it; none of a kind
-// where it takes none. `allAudio`, `allSubtitles` and `pictures` hold every version's tracks and pictures from getTitle
-// for How it plays. `unloaded`: the kinds it takes whose tracks didn't come.
+// Every version's audio and subtitle tracks and its picture, as getTitle lists them. `unloaded`: they didn't come.
 internal class TitleTracks(
-    val audio: VersionTracks?,
-    val subtitles: VersionTracks?,
-    val unloaded: UnloadedTracks? = null,
     val allAudio: VersionTracks = emptyMap(),
     val allSubtitles: VersionTracks = emptyMap(),
     val pictures: Map<String, Picture?> = emptyMap(),
+    val unloaded: Boolean = false,
 )
 
-// Asked once a viewing, and again at Try again, off the main thread. Identity that doesn't answer leaves both kinds
-// unloaded; one that answers without either pick leaves the columns to the player's own tracks, and its title is
-// still read for How it plays.
+// Asked once a viewing, and again at Try again, off the main thread.
 internal fun titleTracks(signIns: SignIns, titleId: String): TitleTracks {
-    val call = SignedInCall(signIns)
-    val picks = startPlaybackPicks(call) ?: return TitleTracks(null, null, UnloadedTracks.Both)
-    val takesAudio = AUDIO_PICK in picks
-    val takesSubtitles = SUBTITLE_PICK in picks
-    val title = (Catalog(call).getTitle(titleId) as? CatalogResult.Ok)?.value
-        ?: return TitleTracks(null, null, unloadedOf(takesAudio, takesSubtitles))
+    val title = (Catalog(SignedInCall(signIns)).getTitle(titleId) as? CatalogResult.Ok)?.value
+        ?: return TitleTracks(unloaded = true)
     val versions = versionsOf(title)
-    val audioTracks = versions.tracksOf("audio")
-    val subtitleTracks = versions.tracksOf("subtitle")
     return TitleTracks(
-        audio = audioTracks.takeIf { takesAudio },
-        subtitles = subtitleTracks.takeIf { takesSubtitles },
-        allAudio = audioTracks,
-        allSubtitles = subtitleTracks,
+        allAudio = versions.tracksOf("audio"),
+        allSubtitles = versions.tracksOf("subtitle"),
         pictures = versions.associate { it.id to it.picture },
     )
-}
-
-private const val AUDIO_PICK = "audioTrackId"
-private const val SUBTITLE_PICK = "subtitleTrackId"
-private const val NOT_FOUND = 404
-
-// shortcut: subtitles alone that didn't load have no designed message, so their column keeps the player's own tracks.
-private fun unloadedOf(audio: Boolean, subtitles: Boolean): UnloadedTracks? = when {
-    audio && subtitles -> UnloadedTracks.Both
-    audio -> UnloadedTracks.Audio
-    else -> null
-}
-
-// An app sends audioTrackId or subtitleTrackId only when identity lists it under startPlayback. A server with no
-// identity at all takes neither. None where identity doesn't answer, fails, or answers in a way that can't be read.
-internal fun startPlaybackPicks(call: SignedInCall): List<String>? {
-    val answer = call.get(IDENTITY_PATH, emptyMap()) as? ServerAnswer.Answer ?: return null
-    if (answer.status == NOT_FOUND) return emptyList()
-    if (answer.status != 200) return null
-    val identity = runCatching { decodeIdentity(answer.body) }.getOrNull() ?: return null
-    val served = identity.versions.firstOrNull { it.version == CONTRACT_VERSION } ?: return emptyList()
-    return served.optionalFields?.get("startPlayback").orEmpty()
 }
 
 internal fun List<Version>.tracksOf(kind: String): VersionTracks =

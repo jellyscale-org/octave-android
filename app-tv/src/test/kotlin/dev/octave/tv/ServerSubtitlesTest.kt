@@ -73,7 +73,6 @@ class ServerSubtitlesTest {
         Players.make = { _, _ -> FakePlayer(audio = emptyList(), subtitles = fileSubtitles).also { players += it } }
         ServerPlaying.clock = Clock { now.get() }
         ServerPlaying.device = { DeviceStatement(delivery = listOf("file", "hls")) }
-        jellyscale.takesSubtitlePick = true
         jellyscale.title = TITLE
         jellyscale.delivery = "hls"
         app.signInToServer()

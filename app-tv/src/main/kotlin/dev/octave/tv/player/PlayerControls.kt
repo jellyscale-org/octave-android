@@ -129,8 +129,8 @@ internal class PlayerControls(
     // that player, its place or its state is bound to this link, not to whatever link has come since.
     var playerLink by mutableStateOf<String?>(null)
 
-    // The server's audio tracks for the Audio column, where its Play takes a pick; none for the test film, or a server
-    // that takes none, whose column lists the player's own tracks.
+    // The server's audio tracks for the Audio column; none for the test film, or before they come, when the column
+    // lists the player's own tracks.
     var serverAudio: ServerAudio?
         get() = shownAudio
         set(value) {
@@ -143,7 +143,7 @@ internal class PlayerControls(
     private var shownAudio by mutableStateOf<ServerAudio?>(null)
 
     // The server's tracks didn't load: the message and Try again stand where the rows would be, until they do.
-    var tracksUnloaded by mutableStateOf<UnloadedTracks?>(null)
+    var tracksUnloaded by mutableStateOf(false)
         private set
 
     // Counts each Try again, for the title's tracks to be asked for again.
@@ -175,8 +175,8 @@ internal class PlayerControls(
     // One of the player's own tracks, picked before the title's tracks came to say which of the server's it is.
     private var playersAudio: String? = null
 
-    // The server's subtitle tracks for the Subtitles column, where its Play takes a pick; none for the test film, or a
-    // server that takes none, whose column lists the player's own tracks.
+    // The server's subtitle tracks for the Subtitles column; none for the test film, or before they come, when the
+    // column lists the player's own tracks.
     var serverSubtitles: ServerSubtitles?
         get() = shownSubtitles
         set(value) {
@@ -385,11 +385,7 @@ internal class PlayerControls(
         }
     }
 
-    private fun unloaded(of: TrackColumn): Boolean = when (tracksUnloaded) {
-        null -> of == TrackColumn.Audio && audioUnmatched
-        UnloadedTracks.Both -> true
-        UnloadedTracks.Audio -> of == TrackColumn.Audio
-    }
+    private fun unloaded(of: TrackColumn): Boolean = tracksUnloaded || (of == TrackColumn.Audio && audioUnmatched)
 
     // The title's audio tracks came, but none of the file's can be matched to the player's own and the Play answer names
     // none: Audio says its tracks didn't load, as when they don't come, and Try again asks for them and matches again.
@@ -413,18 +409,18 @@ internal class PlayerControls(
     private fun playerTracks(audio: ServerAudio): List<AudioTrack> =
         state.audioTracks.takeIf { playerLink == audio.playback.link.url }.orEmpty()
 
-    // The title's tracks were asked for: `unloaded` says which didn't come, and `show` puts those that came in the
+    // The title's tracks were asked for: `unloaded` says they didn't come, and `show` puts those that came in the
     // columns. Where the rows replace Try again under focus, focus goes to the row in use once they show, and where Try
     // again replaces the rows, to it; where nothing changes under focus, as when Try again fails again, focus stays.
     // One message across both columns is drawn apart from the columns, so moving to or from it moves focus too.
-    fun tracksLoaded(unloaded: UnloadedTracks?, show: () -> Unit) {
+    fun tracksLoaded(unloaded: Boolean, show: () -> Unit) {
         val focusedKey = rows(column).getOrNull(row)?.key
-        val spannedBoth = tracksUnloaded == UnloadedTracks.Both
+        val spannedBoth = tracksUnloaded
         show()
         tracksUnloaded = unloaded
         if (shown != Shown.Tracks) return
         val rows = rows(column)
-        val sameLayout = spannedBoth == (unloaded == UnloadedTracks.Both)
+        val sameLayout = spannedBoth == unloaded
         if (sameLayout && rows.getOrNull(row)?.key == focusedKey) return
         row = rows.indexOfFirst { it.inUse }.coerceAtLeast(0)
         rowsReplaced++
@@ -831,7 +827,7 @@ internal class PlayerControls(
     // One message across both columns has one Try again, so Left and Right have nowhere to go.
     private fun pressInTracks(key: Key): Boolean {
         val rows = rows(column)
-        val oneColumn = tracksUnloaded == UnloadedTracks.Both
+        val oneColumn = tracksUnloaded
         when (key) {
             Key.DirectionUp -> focusRow(column, (row - 1).coerceAtLeast(0))
             Key.DirectionDown -> focusRow(column, (row + 1).coerceAtMost(rows.lastIndex))

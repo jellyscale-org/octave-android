@@ -98,7 +98,6 @@ class AccountLimitSwitchTest {
 
     @Test
     fun aSubtitleTrackPlaysInTheNewPlaybackAndTheFilmGoesOn() {
-        jellyscale.takesSubtitlePick = true
         jellyscale.title = QuietCoastSubtitles.TITLE
         jellyscale.delivery = "hls"
         viewer.playTheFilm()
@@ -119,7 +118,6 @@ class AccountLimitSwitchTest {
 
     @Test
     fun anAudioTrackPlaysInTheNewPlaybackAndTheFilmGoesOn() {
-        jellyscale.takesAudioPick = true
         jellyscale.title = QuietCoastSound.TITLE
         jellyscale.sound = { asked -> if (asked.audioTrackId == DESCRIBED) DESCRIBED_CONVERTED else FILE }
         ServerPlaying.tvSound = { TvSound(passedThrough = setOf("truehd", "dts", "aac"), plays = setOf("truehd", "dts", "aac")) }

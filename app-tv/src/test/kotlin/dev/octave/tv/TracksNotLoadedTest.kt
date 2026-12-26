@@ -77,7 +77,6 @@ class TracksNotLoadedTest {
         ServerPlaying.tvSound = {
             TvSound(passedThrough = setOf("truehd", "dts", "aac"), plays = setOf("truehd", "dts", "aac"))
         }
-        jellyscale.takesAudioPick = true
         jellyscale.title = TITLE
         jellyscale.sound = { FILE }
         app.signInToServer()
@@ -93,44 +92,19 @@ class TracksNotLoadedTest {
         app.server.close()
     }
 
-    // The Audio column says so with Try again, announced as a status, never the player's own tracks, and the film
-    // plays on. Try again that fails keeps focus on it; one that loads shows the rows with focus on the track playing.
-    @Test
-    fun audioTracksThatDidntLoadOfferTryAgain() {
-        playTheFilm(beforePlay = { jellyscale.titleAnswer = { answer(500, "") } })
-        openTracks()
-        compose.waitUntil(TIMEOUT) { shows(AUDIO_NOT_LOADED) }
-        compose.onNode(announced(AUDIO_NOT_LOADED)).assertExists()
-        compose.press(KEYCODE_DPAD_RIGHT)
-        assertEquals(TRY_AGAIN_AUDIO, compose.focusedName())
-        // No row under it: the player's own tracks aren't listed.
-        compose.press(KEYCODE_DPAD_DOWN)
-        assertEquals(TRY_AGAIN_AUDIO, compose.focusedName())
-
-        tryAgainAndWait()
-        assertEquals(TRY_AGAIN_AUDIO, compose.focusedName())
-        assertTrue(shows(AUDIO_NOT_LOADED))
-
-        jellyscale.titleAnswer = null
-        compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == ENGLISH_ROW }
-        assertEquals(listOf(ENGLISH_ROW), checkedAudio())
-        assertFalse(shows(AUDIO_NOT_LOADED))
-        assertPlaysOn()
-    }
-
     // Subtitles and audio both didn't load from the same answer: one message for both, announced as a status, with
-    // one Try again, which takes focus as the panel opens; Left and Right keep it there, and Back closes the panel on
-    // the bar's Subtitles and audio.
+    // one Try again, which takes focus as the panel opens; no row of the player's own tracks is under it, Left and
+    // Right keep it there, and Back closes the panel on the bar's Subtitles and audio.
     @Test
     fun subtitlesAndAudioThatDidntLoadShareOneMessage() {
-        jellyscale.takesSubtitlePick = true
         playTheFilm(beforePlay = { jellyscale.titleAnswer = { answer(500, "") } })
         openTracks()
         compose.waitUntil(TIMEOUT) { shows(NEITHER_LOADED) }
         compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == TRY_AGAIN_BOTH }
         compose.onNode(announced(NEITHER_LOADED)).assertExists()
         assertFalse(shows(AUDIO_NOT_LOADED))
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertEquals(TRY_AGAIN_BOTH, compose.focusedName())
         compose.press(KEYCODE_DPAD_RIGHT)
         assertEquals(TRY_AGAIN_BOTH, compose.focusedName())
         compose.press(KEYCODE_DPAD_LEFT)
@@ -145,7 +119,6 @@ class TracksNotLoadedTest {
     // focus on the subtitles in use and the track playing checked.
     @Test
     fun tryAgainFromTheOneMessage() {
-        jellyscale.takesSubtitlePick = true
         playTheFilm(beforePlay = { jellyscale.titleAnswer = { answer(500, "") } })
         openTracks()
         compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == TRY_AGAIN_BOTH }
@@ -167,28 +140,30 @@ class TracksNotLoadedTest {
     // the one message.
     @Test
     fun focusFollowsTryAgainFromAudioToTheOneMessage() {
-        playTheFilm(beforePlay = { jellyscale.titleAnswer = { answer(500, "") } })
+        Players.make = { _, _ -> FakePlayer(audio = LEFT_ONE_OUT).also { players += it } }
+        playTheFilm()
         openTracks()
         compose.waitUntil(TIMEOUT) { shows(AUDIO_NOT_LOADED) }
         compose.press(KEYCODE_DPAD_RIGHT)
         assertEquals(TRY_AGAIN_AUDIO, compose.focusedName())
 
-        jellyscale.takesSubtitlePick = true
+        jellyscale.titleAnswer = { answer(500, "") }
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitUntil(TIMEOUT) { shows(NEITHER_LOADED) }
         compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == TRY_AGAIN_BOTH }
         assertPlaysOn()
     }
 
-    // Try again from the one message that loads subtitles but not the audio: focus goes to the subtitles in use.
+    // Try again from the one message that loads tracks whose audio can't be matched: focus goes to the subtitles in
+    // use, and Audio keeps its own Try again.
     @Test
     fun focusStaysInThePanelFromTheOneMessageToAudioAlone() {
-        jellyscale.takesSubtitlePick = true
+        Players.make = { _, _ -> FakePlayer(audio = LEFT_ONE_OUT).also { players += it } }
         playTheFilm(beforePlay = { jellyscale.titleAnswer = { answer(500, "") } })
         openTracks()
         compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == TRY_AGAIN_BOTH }
 
-        jellyscale.takesSubtitlePick = false
+        jellyscale.titleAnswer = null
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitUntil(TIMEOUT) { shows(AUDIO_NOT_LOADED) }
         compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == "Off" }
@@ -197,20 +172,15 @@ class TracksNotLoadedTest {
         assertPlaysOn()
     }
 
-    // A server error from identity leaves which picks the server takes unknown: the one message, never the player's
-    // own tracks. Try again with no answer at all keeps it; one that answers shows the rows.
+    // A title request the connection drops before it answers: the one message, then the rows once Try again gets an
+    // answer.
     @Test
-    fun identityThatFailsOffersTryAgain() {
-        playTheFilm(beforePlay = { jellyscale.identityAnswer = { answer(503, "") } })
+    fun aTitleRequestWithNoAnswerOffersTryAgain() {
+        playTheFilm(beforePlay = { jellyscale.titleAnswer = { dropped() } })
         openTracks()
         compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == TRY_AGAIN_BOTH }
-        assertTrue(shows(NEITHER_LOADED))
 
-        jellyscale.identityAnswer = ::dropped
-        tryAgainAndWait(::identityRequests)
-        assertEquals(TRY_AGAIN_BOTH, compose.focusedName())
-
-        jellyscale.identityAnswer = null
+        jellyscale.titleAnswer = null
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitUntil(TIMEOUT) { !shows(NEITHER_LOADED) }
         compose.press(KEYCODE_DPAD_RIGHT)
@@ -218,18 +188,14 @@ class TracksNotLoadedTest {
         assertPlaysOn()
     }
 
-    // Identity the connection drops before it answers: the one message, then the rows once Try again gets an answer.
+    // The tracks don't wait for identity: the server's rows show while it fails.
     @Test
-    fun identityWithNoAnswerOffersTryAgain() {
-        playTheFilm(beforePlay = { jellyscale.identityAnswer = ::dropped })
+    fun identityThatFailsLeavesTheTracksToLoad() {
+        playTheFilm(beforePlay = { jellyscale.identityAnswer = { answer(503, "") } })
         openTracks()
-        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == TRY_AGAIN_BOTH }
-
-        jellyscale.identityAnswer = null
-        compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitUntil(TIMEOUT) { !shows(NEITHER_LOADED) }
         compose.press(KEYCODE_DPAD_RIGHT)
-        assertEquals(ENGLISH_ROW, compose.focusedName())
+        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == ENGLISH_ROW }
+        assertFalse(shows(AUDIO_NOT_LOADED))
         assertPlaysOn()
     }
 
@@ -279,10 +245,10 @@ class TracksNotLoadedTest {
     }
 
     // Select on Try again, waiting until it has asked again and its answer has shown.
-    private fun tryAgainAndWait(requests: () -> Int = ::titleRequests) {
-        val asked = requests()
+    private fun tryAgainAndWait() {
+        val asked = titleRequests()
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitUntil(TIMEOUT) { requests() > asked }
+        compose.waitUntil(TIMEOUT) { titleRequests() > asked }
         compose.waitForIdle()
     }
 
@@ -300,8 +266,6 @@ class TracksNotLoadedTest {
         compose.onAllNodes(hasText(words, substring = true)).fetchSemanticsNodes().isNotEmpty()
 
     private fun titleRequests(): Int = jellyscale.requests.count { it.path == "/api/v1/titles/$FILM_ID" }
-
-    private fun identityRequests(): Int = jellyscale.requests.count { it.path == "/api" }
 
     // The rows of Audio checked as playing, by what a screen reader says of them.
     private fun checkedAudio(): List<String> = compose.onAllNodes(isSelected()).fetchSemanticsNodes()

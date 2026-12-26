@@ -106,7 +106,6 @@ class FilmBroughtBackTest : ServerFilmOpening() {
     // A sound only a new playback brings, picked in a film brought back: the panel stays open on it, and the film plays.
     @Test
     fun aSoundPickedInAFilmBroughtBackKeepsThePanelOpen() {
-        jellyscale.takesAudioPick = true
         jellyscale.title = TITLE
         jellyscale.sound = { asked -> if (asked.audioTrackId == DESCRIBED) DESCRIBED_CONVERTED else FILE }
         Players.make = { _, _ -> FakePlayer(settlesLater = true, firstFrameLater = true, audio = SOUNDS).also { players += it } }

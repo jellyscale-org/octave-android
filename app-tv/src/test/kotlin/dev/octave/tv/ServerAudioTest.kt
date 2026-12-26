@@ -101,7 +101,6 @@ class ServerAudioTest {
         ServerPlaying.tvSound = {
             TvSound(passedThrough = setOf("truehd", "dts", "aac"), plays = setOf("truehd", "dts", "aac"))
         }
-        jellyscale.takesAudioPick = true
         jellyscale.title = TITLE
         jellyscale.sound = { FILE }
         app.signInToServer()

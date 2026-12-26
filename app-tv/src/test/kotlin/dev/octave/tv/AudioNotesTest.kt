@@ -166,7 +166,6 @@ class AudioNotesTest {
         ServerPlaying.clock = Clock { now.get() }
         ServerPlaying.device = { DeviceStatement(delivery = listOf("file", "hls")) }
         ServerPlaying.tvSound = { PASSED_THROUGH }
-        jellyscale.takesAudioPick = true
         jellyscale.title = LABELS_TITLE
         jellyscale.sound = { file(ENGLISH, FRENCH, GERMAN, SPANISH, JAPANESE, KOREAN) }
         app.signInToServer()
