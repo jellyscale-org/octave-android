@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -17,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -24,8 +27,12 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyKey
@@ -36,6 +43,8 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import dev.octave.tv.grid.TonightClock
 import dev.octave.tv.home.clockTime
@@ -71,6 +80,10 @@ private val TICK_CORNER = 3.tvDp
 private val BUBBLE_ABOVE = TIMES_CAP_GAP + Tokens.sysSpaceXs.tvDp
 private val BUBBLE_CORNER = 16.tvDp
 private val BUBBLE_TARGET_STYLE = OctaveType.time.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+// The chevrons that say how fast a held key moves the marker: how far apart they stand, and how faint an unlit one is.
+private val CHEVRON_ICON = 24.tvDp
+private val CHEVRON_WIDTH = 13.tvDp
+private const val UNLIT_ALPHA = 0.25f
 // The track between the playing place and the marker: the rose fill, faded.
 private const val TOWARD_MARKER_ALPHA = 0.45f
 
@@ -91,7 +104,7 @@ internal fun Timeline(controls: PlayerControls) {
     val trackColors = TrackColors(colors.progressTrack, colors.playerTextSecondary, colors.playerFill, colors.scrubberThumb)
     Column(Modifier.fillMaxWidth().padding(top = TIMELINE_GAP)) {
         val target = controls.seekingTo
-        if (controls.bubbleShows && target != null) SeekBubble(target, position, share(target, duration))
+        if (controls.bubbleShows && target != null && duration != null) SeekBubble(controls, target, duration)
         Canvas(
             Modifier
                 .fillMaxWidth()
@@ -204,10 +217,11 @@ private fun Times(at: Long, duration: Long?) {
 
 // Above the marker, the time the film will seek to, and under it how far that is from the playing place. It takes no
 // room in the band, so nothing moves as it comes and goes, and it stays between the band's edges. The timeline says the
-// target aloud, so a screen reader skips it.
+// target aloud, so a screen reader skips it. Its width is the same whatever the times and the speed, so it never shakes.
 @Composable
-private fun SeekBubble(target: Long, playing: Long, share: Float) {
+private fun SeekBubble(controls: PlayerControls, target: Long, duration: Long) {
     val colors = OctaveColors
+    val playing = controls.positionMs
     val distance = clockOf(abs(target - playing))
     // No distance has no sign.
     val words = when {
@@ -215,7 +229,10 @@ private fun SeekBubble(target: Long, playing: Long, share: Float) {
         target < playing -> sharedWords(SharedR.string.player_remaining, "time" to distance)
         else -> distance
     }
-    Column(
+    val forward = controls.seeksForward
+    val speed = controls.seekSpeed
+    val share = share(target, duration)
+    Row(
         Modifier
             .layout { measurable, constraints ->
                 val bubble = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
@@ -223,14 +240,63 @@ private fun SeekBubble(target: Long, playing: Long, share: Float) {
                 val left = bubbleLeft(width, bubble.width, THUMB.toPx(), share)
                 layout(width, 0) { bubble.place(left, -bubble.height - BUBBLE_ABOVE.roundToPx()) }
             }
-            .semantics { hideFromAccessibility() }
+            .semantics {
+                hideFromAccessibility()
+                shownSpeed = if (forward) speed else -speed
+            }
             .background(colors.surfaceRaised, RoundedCornerShape(BUBBLE_CORNER))
             .padding(horizontal = Tokens.sysSpaceM.tvDp, vertical = Tokens.sysSpaceS.tvDp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(Tokens.sysSpaceXs.tvDp),
+        horizontalArrangement = Arrangement.spacedBy(Tokens.sysSpaceS.tvDp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        OctaveText(clockOf(target), BUBBLE_TARGET_STYLE, color = colors.playerTextPrimary)
-        OctaveText(words, OctaveType.time, color = colors.playerTextSecondary)
+        Chevrons(lit = if (forward) 0 else speed, Modifier.scale(scaleX = -1f, scaleY = 1f), shows = !forward)
+        Column(
+            Modifier.width(widestTimes(duration)),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(Tokens.sysSpaceXs.tvDp),
+        ) {
+            OctaveText(clockOf(target), BUBBLE_TARGET_STYLE, color = colors.playerTextPrimary)
+            OctaveText(words, OctaveType.time, color = colors.playerTextSecondary)
+        }
+        Chevrons(lit = if (forward) speed else 0, Modifier, shows = forward)
+    }
+}
+
+// The speed a hold's bubble shows, less than 0 toward the start, for tests: nothing is said aloud of it.
+internal val ShownSpeed = SemanticsPropertyKey<Int>("ShownSpeed")
+private var SemanticsPropertyReceiver.shownSpeed by ShownSpeed
+
+// One chevron for each speed, lit from the time outward. The side the marker isn't moving toward keeps their room empty.
+@Composable
+private fun Chevrons(lit: Int, modifier: Modifier, shows: Boolean) {
+    val chevron = painterResource(SharedR.drawable.ic_next)
+    val color = OctaveColors.playerTextPrimary
+    Canvas(modifier.size(CHEVRON_WIDTH * SEEK_SPEEDS, CHEVRON_ICON)) {
+        if (!shows) return@Canvas
+        val icon = CHEVRON_ICON.toPx()
+        val width = CHEVRON_WIDTH.toPx()
+        repeat(SEEK_SPEEDS) { place ->
+            translate(left = place * width - (icon - width) / 2) {
+                with(chevron) {
+                    draw(Size(icon, icon), if (place < lit) 1f else UNLIT_ALPHA, ColorFilter.tint(color))
+                }
+            }
+        }
+    }
+}
+
+// The room the bubble's longest times take: every digit is as wide as any other, and no time is longer than the film's.
+@Composable
+private fun widestTimes(duration: Long): Dp {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val longest = clockOf(duration)
+    val distances = listOf(SharedR.string.player_ahead_by, SharedR.string.player_remaining)
+        .map { sharedWords(it, "time" to longest) }
+    return remember(longest, distances, density) {
+        val widths = distances.map { measurer.measure(it, OctaveType.time).size.width } +
+            measurer.measure(longest, BUBBLE_TARGET_STYLE).size.width
+        with(density) { widths.max().toDp() }
     }
 }
 

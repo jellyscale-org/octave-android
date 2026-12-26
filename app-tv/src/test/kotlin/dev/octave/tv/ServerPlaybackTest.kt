@@ -227,7 +227,8 @@ class ServerPlaybackTest {
         // The film is as long as the server says, so the place sought lies inside it.
         compose.runOnUiThread { player.publish(player.state.copy(durationMs = FILM_LENGTH_MS)) }
 
-        val held = compose.holdDown(KEYCODE_DPAD_RIGHT, repeats = 1, everyMillis = 1_100)
+        val held = compose.holdDown(KEYCODE_DPAD_RIGHT, repeats = 0, everyMillis = 50)
+        held.keep(1_000)
         reportsSent()
         assertTrue(jellyscale.reports.isEmpty())
 
@@ -244,7 +245,8 @@ class ServerPlaybackTest {
         assertEquals(2, jellyscale.reports.size)
         val moved = jellyscale.reports.last().json
         assertFalse(moved.getBoolean("paused"))
-        assertEquals(SERVER_PLACE_MS + 40_000, moved.getLong("positionMs"))
+        assertTrue(player.position > SERVER_PLACE_MS + 20_000)
+        assertEquals(player.position, moved.getLong("positionMs"))
     }
 
     // A report the server is slow to answer is given up before the next one is due, so paused in front the next report

@@ -1,6 +1,7 @@
 package dev.octave.tv
 
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
+import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
@@ -64,6 +65,29 @@ class ReplacedOpeningTest : ServerFilmOpening() {
 
         assertFalse(opensThroughTheO())
         move(FRAME_MS)
+        assertTrue(player.state.isPlaying)
+    }
+
+    // The marker of a held Right means nothing to the player that takes over mid-hold: it plays on from its own place,
+    // and the key still down moves nothing and seeks nowhere.
+    @Test
+    fun aPlaybackReplacedWhileRightIsHeldSeeksNowhere() {
+        askForTheFilm()
+        showFirstFrame()
+        move(OPENED_MS)
+        compose.runOnUiThread { player.lengthArrives() }
+        val held = compose.holdDown(KEYCODE_DPAD_RIGHT, repeats = 0, everyMillis = 50)
+        held.keep(1_000)
+        assertFalse(player.state.playWhenReady)
+
+        replacePlayback()
+        showFirstFrame()
+        compose.runOnUiThread { player.lengthArrives() }
+        held.keep(1_000)
+        held.release()
+
+        assertEquals(listOf(0, 0), players.map { it.seeks })
+        move(OPENED_MS)
         assertTrue(player.state.isPlaying)
     }
 

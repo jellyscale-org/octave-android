@@ -325,6 +325,7 @@ class PlayerTest {
         assertEquals("Timeline", compose.focusedName())
         compose.assertRingAroundControl()
         val held = compose.holdDown(KEYCODE_DPAD_RIGHT, repeats = 0, everyMillis = 0)
+        held.keep(100)
         compose.onNode(hasText("+0:10")).assertDoesNotExist()
         held.release()
         repeat(2) { compose.press(KEYCODE_DPAD_RIGHT) }
@@ -335,31 +336,32 @@ class PlayerTest {
         compose.onNode(hasText("1:15")).assertIsDisplayed()
     }
 
-    // Held, the band shows on the timeline and the picture holds its frame while the marker moves: by the skip step for
-    // the first second, then by 30 s. The bubble shows where and how far; the times stay at the playing place. Only the
-    // release seeks, once, and the film plays on.
+    // Held, the band shows on the timeline and the picture holds its frame while the marker moves on, by 10 s a second
+    // on a film this short. The bubble shows where and how far; the times stay at the playing place. Only the release
+    // seeks, once, and the film plays on.
     @Test
-    fun holdingRightMovesTheMarkerInGrowingStepsAndSeeksOnceOnRelease() {
+    fun holdingRightMovesTheMarkerOnAndSeeksOnceOnRelease() {
         playTheFilm()
 
-        val held = compose.holdDown(KEYCODE_DPAD_RIGHT, repeats = 1, everyMillis = 1_100)
+        val held = compose.holdDown(KEYCODE_DPAD_RIGHT, repeats = 0, everyMillis = 50)
+        held.keep(1_900)
 
         assertEquals("Timeline", compose.focusedName())
         assertEquals(PLACE_MS, player.position)
         assertEquals(0, player.seeks)
         assertFalse(player.state.playWhenReady)
         compose.onNode(hasContentDescription("Pause")).assertExists()
-        compose.onNode(hasText("1:25")).assertIsDisplayed()
-        compose.onNode(hasText("+0:40")).assertIsDisplayed()
+        compose.onNode(hasText("1:10")).assertIsDisplayed()
+        compose.onNode(hasText("+0:24")).assertIsDisplayed()
         compose.onNode(hasText("0:45")).assertIsDisplayed()
         saveCapture(compose.screen(), "seek-hold.png")
 
         held.release()
 
-        assertEquals(PLACE_MS + 40_000, player.position)
+        assertTrue("${player.position}", player.position in 70_000L..71_000L)
         assertEquals(1, player.seeks)
         assertTrue(player.state.isPlaying)
-        compose.onNode(hasText("+0:40")).assertDoesNotExist()
+        compose.onNode(hasText("+0:24")).assertDoesNotExist()
     }
 
     // Paused, the band shows on the timeline. Held Left moves the marker back, never past 0:00; the release seeks there
@@ -371,7 +373,8 @@ class PlayerTest {
         assertEquals("Timeline", compose.focusedName())
         saveCapture(compose.screen(), "paused-on-timeline.png")
 
-        val held = compose.holdDown(KEYCODE_DPAD_LEFT, repeats = 2, everyMillis = 1_100)
+        val held = compose.holdDown(KEYCODE_DPAD_LEFT, repeats = 0, everyMillis = 50)
+        held.keep(5_000)
         compose.onNode(hasText("−0:45")).assertIsDisplayed()
         saveCapture(compose.screen(), "seek-hold-paused.png")
         held.release()
@@ -396,7 +399,8 @@ class PlayerTest {
     fun backWhileHoldingCancelsTheSeek() {
         playTheFilm()
 
-        val held = compose.holdDown(KEYCODE_DPAD_RIGHT, repeats = 2, everyMillis = 100)
+        val held = compose.holdDown(KEYCODE_DPAD_RIGHT, repeats = 0, everyMillis = 50)
+        held.keep(600)
         compose.press(KEYCODE_BACK)
         held.release()
 

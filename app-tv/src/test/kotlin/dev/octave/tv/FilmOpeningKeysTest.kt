@@ -99,8 +99,8 @@ class FilmOpeningKeysTest {
     // Right held as the O finishes opening holds the frame, as it does mid-film, and the release plays from the marker.
     @Test
     fun aKeyHeldAsTheOOpensKeepsTheFrameUntilItsRelease() {
-        val held = compose.holdDown(KEYCODE_DPAD_RIGHT, repeats = 1, everyMillis = 600)
-        move(1_500)
+        val held = compose.holdDown(KEYCODE_DPAD_RIGHT, repeats = 0, everyMillis = 50)
+        held.keep(1_600)
         assertFalse(isOpening())
         assertFalse(player.state.playWhenReady)
 
