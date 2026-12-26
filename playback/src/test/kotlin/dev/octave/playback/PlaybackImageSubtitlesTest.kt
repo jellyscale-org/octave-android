@@ -21,8 +21,8 @@ import org.junit.Test
 import java.io.File
 
 // The published answers that name picture subtitles as timed cues, or that count a track delivered another way in a
-// file's order. The app states no subtitle formats of its own yet, and takes from each answer what one that shows cues
-// takes: the picked track's link, the tracks it can switch to without a new Play, and where cue zero is.
+// file's order. Each is asked for as its case says, and the app takes from it the picked track's link, the tracks
+// it can switch to without a new Play, and where cue zero is.
 class PlaybackImageSubtitlesTest {
     private val folder = File("../spec/contract/fixtures/subtitles")
     private val cases = Json.parseToJsonElement(File(folder, "cases.json").readText()).jsonObject.getValue("cases").jsonArray
@@ -35,7 +35,9 @@ class PlaybackImageSubtitlesTest {
             val case = element.jsonObject
             val name = case.getValue("name").jsonPrimitive.content
             val answer = File(folder, case.getValue("answer").jsonPrimitive.content).readText()
-            val picked = case.getValue("sends").jsonObject["subtitleTrackId"]?.jsonPrimitive?.content
+            val sends = case.getValue("sends").jsonObject
+            val picked = sends["subtitleTrackId"]?.jsonPrimitive?.content
+            val stated = sends["device"]?.let { Json.decodeFromJsonElement(DeviceStatement.serializer(), it) }?.subtitles
 
             val server = FakeServer(FakeClock()).apply { startAnswer = { _, _ -> ServerAnswer.Answer(201, answer) } }
             val states = mutableListOf<PlaybackState>()
@@ -44,13 +46,13 @@ class PlaybackImageSubtitlesTest {
                 address,
                 FakeClock(),
                 PlaybackTarget("film", subtitleTrackId = picked),
-                { DeviceStatement(delivery = listOf("file", "hls")) },
+                { DeviceStatement(delivery = listOf("file", "hls"), subtitles = stated) },
                 { states.add(it) },
             )
             session.start()
 
-            assertFalse(name, server.startRequests.single().getValue("device").jsonObject.containsKey("subtitles"))
             val playing = states.last() as PlaybackState.Playing
+            assertEquals(name, stated?.externalBitmap != null, playing.playback.drawsPictures)
             val picture = playing.playback.subtitle as? PickedSubtitle.Pictures
             val fetched = (playing.playback.subtitle as? PickedSubtitle.Text)?.link ?: picture?.manifest
             val expected = case.getValue("fetch").jsonArray.map { it.jsonPrimitive.content }

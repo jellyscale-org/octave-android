@@ -1,5 +1,6 @@
 package dev.octave.playback
 
+import dev.octave.contract.DeviceStatement
 import dev.octave.contract.Playback
 import dev.octave.session.ServerAddress
 
@@ -52,6 +53,9 @@ internal fun pickedSubtitleOf(
         else -> null
     }
 }
+
+// Whether the statement says the device draws timed pictures from a link.
+internal fun drawsPictures(device: DeviceStatement): Boolean = "bitmap-cues-png" in device.subtitles?.externalBitmap.orEmpty()
 
 // Every subtitle the answer delivers as timed pictures: the one picked, and those to switch to with no new Play.
 internal fun picturesOf(playback: Playback, server: ServerAddress, media: MediaLink): List<PickedSubtitle.Pictures> =
