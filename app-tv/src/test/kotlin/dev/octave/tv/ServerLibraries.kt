@@ -13,6 +13,7 @@ import dev.octave.tv.library.Library
 import dev.octave.tv.library.Loaded
 import dev.octave.tv.library.SampleLibrary
 import dev.octave.tv.sample.SampleRow
+import dev.octave.tv.sample.SampleTitle
 import dev.octave.tv.library.SignedInCall
 import dev.octave.session.ParsedAddress
 import dev.octave.session.ServerAddress
@@ -20,6 +21,7 @@ import dev.octave.session.SignIns
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import okhttp3.Dns
 import org.json.JSONArray
 import org.json.JSONObject
@@ -392,15 +394,33 @@ internal open class AnswersWhenToldApp : Application(), LibraryOwner {
     @Volatile private var told = CountDownLatch(1)
     @Volatile private var server: ServerCall = examples
 
-    override val library = libraryOf { path, query ->
+    private val filmsOwed = AtomicInteger()
+
+    private val held = libraryOf { path, query ->
         if (isTitle(path)) return@libraryOf examples.get(path, query)
         told.await(LIST_WAIT_SECONDS, TimeUnit.SECONDS)
         server.get(path, query)
     }
 
+    override val library: Library = object : Library by held {
+        override fun films(): Loaded<List<SampleTitle>> {
+            filmsOwed.incrementAndGet()
+            return held.films().also { filmsOwed.decrementAndGet() }
+        }
+    }
+
     fun answer(with: ServerCall = examples) {
         server = with
         told.countDown()
+    }
+
+    // Holds the calling thread, so no frame is drawn, until every ask for films has its decoded answer.
+    fun awaitFilms() {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(LIST_WAIT_SECONDS)
+        while (filmsOwed.get() > 0) {
+            check(System.nanoTime() < deadline) { "the films never came" }
+            Thread.sleep(1)
+        }
     }
 
     // The next lists asked for wait again.
