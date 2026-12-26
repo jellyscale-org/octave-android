@@ -379,11 +379,7 @@ internal class ServerFeed(
                 refusedAudio = state.trackId
                 showAudio()
             }
-            // What plays goes on with subtitles off; the picked row says the track isn't available.
-            is PlaybackState.SubtitlesRefused -> {
-                if (state.unavailable && isPictures(state.trackId)) unavailableSubtitles += state.trackId
-                nothingShows(refused = state.trackId)
-            }
+            is PlaybackState.SubtitlesRefused -> subtitlesRefused(state)
             is PlaybackState.SubtitlesReady -> subtitlesReady(state.playback)
             // A delivery this release does not know: the general words, with Back, and no claim about this device.
             PlaybackState.UnknownDelivery -> {
@@ -396,6 +392,16 @@ internal class ServerFeed(
                 couldNotPlay()
             }
         }
+    }
+
+    // What plays goes on with subtitles off; the picked row says the track isn't available. The viewer wants the pick on
+    // its way, else the one kept, which a film starting again asks for too. The refusal of any other track, one they have
+    // since left, changes nothing that shows.
+    private fun subtitlesRefused(refusal: PlaybackState.SubtitlesRefused) {
+        if (refusal.unavailable && isPictures(refusal.trackId)) unavailableSubtitles += refusal.trackId
+        val wanted = pendingSubtitles ?: request.subtitleTrackId
+        if (refusal.trackId != wanted) return showSubtitles()
+        nothingShows(refused = refusal.trackId)
     }
 
     private fun isPictures(trackId: String): Boolean = subtitleTrack(trackId)?.text == false
