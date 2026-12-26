@@ -20,6 +20,10 @@ private const val LONGEST_WAIT_MS = 10_000L
 // All pictures showing at once: one whole 4K canvas, 32 MB decoded.
 private const val MOST_PIXELS = 3_840L * 2_160
 
+// Where a PNG states its bits a channel, and the most it may have: with 16, a pixel can take twice the memory.
+private const val PNG_DEPTH_AT = 24
+private const val MOST_DEPTH = 8
+
 private val SHOWING_STATES = setOf(Player.STATE_BUFFERING, Player.STATE_READY)
 
 /**
@@ -99,13 +103,24 @@ internal class PictureTimeline(private val player: Player, private val onChange:
 private data class Showing(val canvasWidth: Int = 0, val canvasHeight: Int = 0, val pictures: List<SubtitlePicture> = emptyList())
 
 private fun SubtitlePictures.at(positionMs: Long): Showing {
-    if (canvasWidth <= 0 || canvasHeight <= 0) return Showing()
+    if (!hasCanvas) return Showing()
     val pictures = cues.filter { positionMs >= it.startMs && positionMs < it.endMs }.flatMap { it.pictures }
     return Showing(canvasWidth, canvasHeight, pictures)
 }
 
-private fun SubtitlePictures.nextChangeAfter(positionMs: Long): Long? =
-    cues.flatMap { listOf(it.startMs, it.endMs) }.filter { it > positionMs }.minOrNull()
+private val SubtitlePictures.hasCanvas: Boolean get() = canvasWidth > 0 && canvasHeight > 0
+
+// Runs on the main thread at every change in the player, over hundreds of cues: it makes no lists.
+private fun SubtitlePictures.nextChangeAfter(positionMs: Long): Long? {
+    if (!hasCanvas) return null
+    var next = Long.MAX_VALUE
+    for (cue in cues) {
+        if (cue.endMs <= cue.startMs || cue.endMs <= positionMs) continue
+        val change = if (cue.startMs > positionMs) cue.startMs else cue.endMs
+        next = minOf(next, change)
+    }
+    return next.takeIf { it != Long.MAX_VALUE }
+}
 
 @OptIn(UnstableApi::class)
 private fun Showing.cueOf(picture: SubtitlePicture, bitmap: Bitmap): Cue = Cue.Builder()
@@ -136,7 +151,8 @@ private fun decode(pictures: List<SubtitlePicture>, before: Map<SubtitlePicture,
 // out of memory for them costs the picture, not the film.
 private fun SubtitlePicture.decoded(): Bitmap? {
     // Android's own check adds the two, which can overflow, and then reads outside the array and ends the app.
-    if (offset < 0 || length <= 0 || length > pack.size - offset) return null
+    if (offset < 0 || length <= PNG_DEPTH_AT || length > pack.size - offset) return null
+    if (width <= 0 || height <= 0 || pack[offset + PNG_DEPTH_AT] > MOST_DEPTH) return null
     return runCatching {
         val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(pack, offset, length, size)
