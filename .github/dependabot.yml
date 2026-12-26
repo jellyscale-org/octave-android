@@ -19,8 +19,6 @@ updates:
       gradle:
         patterns: ["*"]
     ignore:
-      # Kotlin 2.4.21 supports up to Gradle 9.7 and AGP 9.3; take patches on those lines only.
-      - dependency-name: "gradle-wrapper"
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # Kotlin 2.5.0 fully supports AGP up to 9.4.1, so a new AGP minor or major is taken by hand.
       - dependency-name: "com.android.*"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
