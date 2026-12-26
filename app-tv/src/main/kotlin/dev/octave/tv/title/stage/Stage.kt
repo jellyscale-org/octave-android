@@ -128,6 +128,7 @@ internal fun Stage(
                 val stacked = behindWords?.invoke()
                 (stacked?.restStrength ?: corner)?.let { scrimStrength = it }
                 stacked?.let { titleScrimStrength = it.titleStrength }
+                stacked?.tabs?.let { tabsScrimStrength = it.strength }
             },
     ) {
         when (form) {
@@ -137,18 +138,20 @@ internal fun Stage(
                 TypeCard(title, STAGE_WIDTH.tvDp, shape.height.tvDp, corner = 0.dp, wordless = true)
             }
         }
-        behindWords?.let { scrim -> StackScrims { scrim().also { drawn.last = it } } }
+        behindWords?.let { StackScrims(it, drawn) }
         corner?.let { Scrim(words(), it, shape.height) }
         if (form != StageForm.Poster) overPicture()
     }
 }
 
-// The scrim's strength on a stage, and on a title's page its strength behind the title, for a test to read; the stage
-// itself is silent to a screen reader.
+// The scrim's strength on a stage, and on a title's page its strength behind the title and behind tabs past the words, for
+// a test to read; the stage itself is silent to a screen reader.
 internal val ScrimStrength = SemanticsPropertyKey<Float>("ScrimStrength")
 private var SemanticsPropertyReceiver.scrimStrength by ScrimStrength
 internal val TitleScrimStrength = SemanticsPropertyKey<Float>("TitleScrimStrength")
 private var SemanticsPropertyReceiver.titleScrimStrength by TitleScrimStrength
+internal val TabsScrimStrength = SemanticsPropertyKey<Float>("TabsScrimStrength")
+private var SemanticsPropertyReceiver.tabsScrimStrength by TabsScrimStrength
 
 @Composable
 private fun rememberWidePicture(name: String, height: Int): StageLoad {

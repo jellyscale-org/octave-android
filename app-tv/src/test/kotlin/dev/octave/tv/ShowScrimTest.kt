@@ -60,7 +60,7 @@ internal class BrightAboveTheWordsApp : Application(), LibraryOwner {
     }
 }
 
-private fun blackBut(bright: Rect): ByteArray {
+internal fun blackBut(bright: Rect): ByteArray {
     val bitmap = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLACK) }
     Canvas(bitmap).drawRect(bright, Paint().apply { color = Color.WHITE })
     return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
