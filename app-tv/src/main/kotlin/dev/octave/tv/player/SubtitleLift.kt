@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.zIndex
@@ -92,13 +93,14 @@ private fun moving(durationMs: Int, easing: FloatArray): AnimationSpec<Float> =
 
 // The subtitles, laid exactly over the picture. Plain lines are drawn over the bar, so its scrim never dims them. A
 // picture track and one with a style of its own keep their place, so the bar is drawn over them; and while the film is
-// `opening`, so is its black.
+// `opening`, so is its black. A screen reader is told nothing of this layer: it would count what lies under it, the
+// focused picture or the bar, as covered and leave that out.
 @Composable
 internal fun BoxScope.SubtitleLines(controls: PlayerControls, view: FrameLayout, lift: SubtitleLift, opening: Boolean) {
     val track = controls.state.subtitleTracks.firstOrNull { it.selected }
     val plain = track != null && !track.isPictures && !track.hasOwnStyle
     val overTheBar = plain && controls.barShows && !opening
-    Box(Modifier.matchParentSize().zIndex(if (overTheBar) 0f else UNDER_THE_BAR)) {
+    Box(Modifier.matchParentSize().zIndex(if (overTheBar) 0f else UNDER_THE_BAR).clearAndSetSemantics {}) {
         AndroidView(
             factory = { view },
             modifier = Modifier
