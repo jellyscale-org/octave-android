@@ -5,6 +5,7 @@ import android.os.Looper
 import android.view.SurfaceView
 import android.view.ViewGroup
 import dev.octave.player.AudioTrack
+import dev.octave.player.DynamicRange
 import dev.octave.player.LoadTrouble
 import dev.octave.player.Media
 import dev.octave.player.PlayerFailure
@@ -14,6 +15,7 @@ import dev.octave.player.SubtitleChoice
 import dev.octave.player.SubtitleLook
 import dev.octave.player.SubtitleTrack
 import dev.octave.player.VideoPlayer
+import dev.octave.tv.player.testPictureFacts
 
 // The test film's length and tracks, as the Player library reports them.
 internal const val FILM_MS = 90_000L
@@ -29,7 +31,8 @@ private val SUBTITLES = listOf(subtitleTrack("3", "en"), subtitleTrack("4", "fr"
 // `audio` and `subtitles` are the sound and subtitles the file offers, as the Player library lists them. Subtitle text
 // handed in with the media is listed after them, as `TEXT_TRACK`. `tracksLater` has a load show no tracks until
 // `tracksArrive`, as the Player library does until it has read the film. `lengthLater` has a load show no length until
-// `lengthArrives`, for the same reason.
+// `lengthArrives`, for the same reason. `screenShowsHdr`: the TV reports that it can show HDR. `range`: what it shows of
+// the picture, reported from `pictureKnown` or the first frame on; none reports no picture.
 internal class FakePlayer(
     private val settlesLater: Boolean = false,
     private val firstFrameLater: Boolean = false,
@@ -38,6 +41,8 @@ internal class FakePlayer(
     private val subtitles: List<SubtitleTrack> = SUBTITLES,
     private val tracksLater: Boolean = false,
     private val lengthLater: Boolean = false,
+    private val screenShowsHdr: Boolean = false,
+    private val range: DynamicRange? = null,
 ) : VideoPlayer {
     override var state = PlayerState()
         private set
@@ -83,7 +88,12 @@ internal class FakePlayer(
     // Held back a moment, as while another app has the sound, and let go.
     fun suppress(held: Boolean) = publish(state.copy(suppressed = held))
 
-    fun showFirstFrame() = publish(state.copy(phase = PlayerPhase.READY, firstFrameShown = true))
+    fun showFirstFrame() = publish(state.copy(phase = PlayerPhase.READY, firstFrameShown = true, picture = pictureFacts()))
+
+    // The picture's decoder has started, before its first frame.
+    fun pictureKnown() = publish(state.copy(picture = pictureFacts()))
+
+    private fun pictureFacts() = range?.let { testPictureFacts(it) }
 
     override fun setListener(listener: ((PlayerState) -> Unit)?) {
         this.listener = listener
@@ -153,6 +163,7 @@ internal class FakePlayer(
                 audioTracks = if (tracksLater) emptyList() else audio,
                 subtitleTracks = if (tracksLater) emptyList() else selectedSubtitles(media),
                 tracksKnown = !tracksLater,
+                screenShowsHdr = screenShowsHdr,
             ),
         )
     }
@@ -167,7 +178,14 @@ internal class FakePlayer(
         state.copy(audioTracks = audio, subtitleTracks = selectedSubtitles(checkNotNull(media)), tracksKnown = true),
     )
 
-    override fun play() = settle { publish(state.copy(playWhenReady = true, pausedForSound = false)) }
+    // How many times it was asked to play, after its load.
+    var plays = 0
+        private set
+
+    override fun play() {
+        plays++
+        settle { publish(state.copy(playWhenReady = true, pausedForSound = false)) }
+    }
 
     override fun pause() = settle { publish(state.copy(playWhenReady = false, pausedForSound = false)) }
 

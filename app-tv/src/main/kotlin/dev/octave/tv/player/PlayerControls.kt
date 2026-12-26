@@ -14,6 +14,7 @@ import dev.octave.playback.PictureLimit
 import dev.octave.playback.StartedPlayback
 import dev.octave.player.AudioTrack
 import dev.octave.player.DECODED_UNLESS_CHOSEN
+import dev.octave.player.DynamicRange
 import dev.octave.player.PlayerPhase
 import dev.octave.player.PlayerState
 import dev.octave.player.SoundFormat
@@ -95,6 +96,7 @@ internal class PlayerControls(
         get() = heard
         set(value) {
             val pausedItself = value.pausedForSound && !heard.pausedForSound
+            val firstFrame = value.firstFrameShown && !heard.firstFrameShown
             heard = value
             value.durationMs?.let { lengthMs = it }
             if (asked == value.playWhenReady) asked = null
@@ -104,6 +106,8 @@ internal class PlayerControls(
             selectWantedAudio(value)
             selectWantedSubtitles(value)
             pickLeft(value)
+            if (firstFrame && covered && value.showsHdr) waitForTheTv()
+            if (playsUnlessTvSwitches && value.leavesTvAsItIs) letFilmGo()
         }
     private var heard by mutableStateOf(PlayerState())
 
@@ -284,6 +288,17 @@ internal class PlayerControls(
     // It plays once it has opened, unless the viewer has paused it meanwhile.
     private var holding by mutableStateOf(false)
 
+    // It is held only in case it turns the TV to HDR, and plays as soon as it is known not to.
+    private var playsUnlessTvSwitches = false
+
+    // The player whose first frame, held for the opening, turns the TV to HDR. Kept however the TV answers for its screen
+    // while it switches.
+    //
+    // shortcut: Android does not say whether the TV is in HDR already, so a film that finds it so waits for nothing; ask
+    // that once something reliable says it.
+    var switchesTv by mutableStateOf<VideoPlayer?>(null)
+        private set
+
     // Paused until the viewer plays it, as a film that plays by itself once it has opened is not.
     val waitsOnViewer: Boolean get() = paused && !holding
 
@@ -461,9 +476,9 @@ internal class PlayerControls(
 
     // A new player has opened. Back from being put away, it waits paused on the band;
     // otherwise focus goes where what shows says, as the message it replaces held it.
-    // `holds`: the film waits on its first frame until `filmOpened`. `putAway`: it comes back from Octave being put away,
+    // `holds`: whether the film waits on its first frame until `filmOpened`. `putAway`: it comes back from Octave being put away,
     // rather than in a new playback that starts paused.
-    fun opened(opened: VideoPlayer, link: String, returning: Boolean, holds: Boolean = false, putAway: Boolean = returning) {
+    fun opened(opened: VideoPlayer, link: String, returning: Boolean, holds: Holds = Holds.Never, putAway: Boolean = returning) {
         player = opened
         playerLink = link
         asked = null
@@ -477,7 +492,9 @@ internal class PlayerControls(
         state = opened.state
         startsAgainPaused = null
         pausedStart = returning
-        covered = holds && !returning
+        switchesTv = null
+        playsUnlessTvSwitches = !returning && holds == Holds.WhenTheTvSwitches && state.screenShowsHdr
+        covered = playsUnlessTvSwitches || (!returning && holds == Holds.Always)
         holding = covered
         if (covered) ask(play = false)
         // A pick that plays in a new playback keeps the panel open on its row, whose track stays listed.
@@ -511,9 +528,21 @@ internal class PlayerControls(
     // The film has opened: held, it plays from its first frame, or once a key held on the timeline is let go. The next
     // report says so, at the usual cadence. Resumed at a place, the bar shows where, as after a skip, and hides by itself.
     fun filmOpened() {
-        covered = false
         starting = false
         if (resumedAt != null && shown == Shown.Nothing) shown = Shown.Timeline
+        letFilmGo()
+    }
+
+    // The first frame turns the TV to HDR, so the film is held until it has opened, whatever its motion.
+    private fun waitForTheTv() {
+        switchesTv = player
+        playsUnlessTvSwitches = false
+    }
+
+    // Held for its opening no longer.
+    private fun letFilmGo() {
+        covered = false
+        playsUnlessTvSwitches = false
         if (!holding) return
         holding = false
         if (hold.repeating) {
@@ -1033,3 +1062,10 @@ internal class PlayerControls(
         picture.requestFocus()
     }
 }
+
+// The TV shows the picture sent in HDR, of any format: by the player's word, never the film's listing.
+private val PlayerState.showsHdr: Boolean get() = picture?.range.let { it != null && it != DynamicRange.SDR }
+
+// The TV is known to need no switch: the picture is in SDR, or the film is ready with none shown in HDR.
+private val PlayerState.leavesTvAsItIs: Boolean
+    get() = picture?.range == DynamicRange.SDR || (phase == PlayerPhase.READY && !showsHdr)

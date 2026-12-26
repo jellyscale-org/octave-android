@@ -73,6 +73,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
     private var chapters: List<Chapter> = emptyList()
     private var wantedSpeed = 1f
     private val screen = Screen(context)
+    private var screenShowsHdr = false
     private val decoders = Decoders(context, screen)
     private val renderers = SurroundRenderers(context, decoders, ::onSoundOutputChanged)
     private val facts = PlayingFacts(decoders, screen, ::publish, ::onSoundStarts, ::onSoundPlays)
@@ -212,6 +213,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         pausedForSound = false
         screenSwitch.begin()
         firstFrameShown = false
+        screenShowsHdr = screen.ranges().isNotEmpty()
         soundRestarts.refill()
         facts.reset()
         frameRate.clear()
@@ -595,6 +597,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
             speed = player.playbackParameters.speed,
             chapter = chapterPlaying(),
             picture = facts.picture(player),
+            screenShowsHdr = screenShowsHdr,
             sound = facts.sound(player),
             speedUnavailable = speedUnavailable(sound),
             speedLosesSurround = passesThrough(sound),

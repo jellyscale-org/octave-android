@@ -1,6 +1,8 @@
 package dev.octave.player
 
 import android.net.Uri
+import android.view.Display
+import android.view.Display.HdrCapabilities
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.datasource.DataSpec
@@ -34,7 +36,9 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDisplay
 import org.robolectric.shadows.ShadowLog
 
 private const val SECRET = "canary-5f3a9c"
@@ -252,6 +256,20 @@ class PlaybackTest {
     }
 
     // Loads paused and answers where the player stands the first time it is ready.
+    // Known from the load on, before anything of the picture is.
+    @Test
+    @Config(sdk = [24, 36])
+    fun saysFromTheLoadWhetherTheScreenShowsHdr() {
+        val film = Media(link("/film.wav"))
+        player.load(film)
+        assertFalse(player.state.screenShowsHdr)
+
+        shadowOf(ShadowDisplay.getDefaultDisplay())
+            .setDisplayHdrCapabilities(Display.DEFAULT_DISPLAY, 1000f, 500f, 0.1f, HdrCapabilities.HDR_TYPE_HLG)
+        player.load(film)
+        assertTrue(player.state.screenShowsHdr)
+    }
+
     private fun positionAtFirstReady(media: Media): Long {
         var firstReadyAt: Long? = null
         player.setListener { state ->

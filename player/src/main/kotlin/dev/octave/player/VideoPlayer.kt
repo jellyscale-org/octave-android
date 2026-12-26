@@ -127,6 +127,8 @@ data class PlayerState(
     val chapter: Int? = null,
     /** Null until a picture plays. */
     val picture: PictureFacts? = null,
+    /** Whether the display reported, as the media was loaded, that it can show HDR in any format. */
+    val screenShowsHdr: Boolean = false,
     /** Null until sound plays. */
     val sound: SoundFacts? = null,
     /** Why the speed stays normal for the sound playing; null while it can change. */

@@ -264,7 +264,7 @@ private fun PlayerLifecycle(
     surface: SurfaceView,
     subtitles: FrameLayout,
     link: FilmLink?,
-    holds: (returning: Boolean, startMs: Long) -> Boolean,
+    holds: (returning: Boolean, startMs: Long) -> Holds,
 ) {
     val opened = remember { OpenedLink() }
     // Octave leaving the front ends a hold of Left or Right, whose release may never come.

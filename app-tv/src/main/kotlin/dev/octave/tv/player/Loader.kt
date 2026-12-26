@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import dev.octave.player.PlayerPhase
 import dev.octave.player.PlayerState
+import dev.octave.player.VideoPlayer
 import dev.octave.tv.sharedWords
 import dev.octave.tv.ui.theme.isReducedMotion
 import dev.octave.tv.ui.theme.tvDp
@@ -44,6 +45,10 @@ private const val TURN_MS = 1_600L
 
 // How long a ready film waits for a first frame before it opens without one.
 private const val NO_PICTURE_MS = 1_000L
+
+// How long the opening waits for a TV that the film's picture turns to HDR, and which may go black meanwhile. No TV
+// says when it is done.
+private const val TV_SWITCHES_MS = 2_000L
 
 // The start a film is opening with, while it does.
 internal val FilmOpens = SemanticsPropertyKey<FilmStart>("FilmOpens")
@@ -61,10 +66,10 @@ internal class Opening {
     val isStart: Boolean get() = !done && !cameBack
 
     // A player has opened. Answers whether it holds its first frame for the start.
-    fun playerOpened(returning: Boolean, start: FilmStart): Boolean {
+    fun playerOpened(returning: Boolean, start: FilmStart): Holds {
         cameBack = cameBack || returning
         this.start = if (cameBack) FilmStart.LightsOut else start
-        return !done && this.start.holds
+        return if (done) Holds.Never else this.start.holds
     }
 
     // Try again is a start of its own.
@@ -74,15 +79,17 @@ internal class Opening {
     }
 }
 
-// The O while the film is coming: on black with its glow until the film opens, then through its start; after that,
-// over the picture once a wait has lasted (`waiting`), its lights fading out as the wait ends. There it stands clear of
-// an open panel.
+// The O while the film is coming, and while the TV switches to HDR for it: on black with its glow until the film opens,
+// then through its start; after that, over the picture once a wait has lasted (`waiting`), its lights fading out as the
+// wait ends. There it stands clear of an open panel.
 @Composable
 internal fun BoxScope.Loader(controls: PlayerControls, opening: Opening, waiting: Boolean) {
     if (controls.failed) return
     val lights = remember { Lights() }
     if (!opening.done) {
-        if (!readyToOpen(controls.state)) {
+        val ready = readyToOpen(controls.state)
+        val switching = tvSwitches(controls.switchesTv)
+        if (!ready || switching) {
             // The picture stays hidden until the film opens, though the player may show it a moment before it says so.
             Spacer(Modifier.matchParentSize().background(Color.Black))
             return WaitingO(Behind.Glow, lights, crossfades = isReducedMotion())
@@ -107,6 +114,19 @@ private fun readyToOpen(state: PlayerState): Boolean {
         value = true
     }
     return state.phase != PlayerPhase.FAILED && (state.firstFrameShown || noPicture)
+}
+
+// Whether the TV may still be switching to HDR for `player`'s picture. Each player that switches it has the whole time to
+// itself.
+@Composable
+private fun tvSwitches(player: VideoPlayer?): Boolean {
+    if (player == null) return false
+    var settled by remember(player) { mutableStateOf(false) }
+    LaunchedEffect(player) {
+        delay(TV_SWITCHES_MS)
+        settled = true
+    }
+    return !settled
 }
 
 // The O over the picture while the film waits for more; its lights fade out when it no longer does.
@@ -191,7 +211,7 @@ internal class OpeningClock(start: FilmStart) {
     private var lastFrameMs: Long? = null
 
     // Over a film that already plays, the time is the clock's own: late frames must not keep the O there for longer.
-    private val longestFrameMs = if (start.holds) LONGEST_FRAME_MS else Long.MAX_VALUE
+    private val longestFrameMs = if (start.holds == Holds.Always) LONGEST_FRAME_MS else Long.MAX_VALUE
 
     fun frame(atMs: Long) {
         sinceMs += (atMs - (lastFrameMs ?: atMs)).coerceAtMost(longestFrameMs)
