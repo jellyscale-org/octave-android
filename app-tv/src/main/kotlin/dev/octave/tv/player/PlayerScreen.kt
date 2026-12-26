@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -145,8 +146,9 @@ internal fun PlayerScreen(
     val link = feed.link
     val start = filmStart(isReducedMotion())
     val opening = remember(request) { Opening() }
+    val lift = rememberSubtitleLift(controls)
 
-    PlayerLifecycle(request, controls, surface, subtitles, link) { returning, startMs ->
+    PlayerLifecycle(request, controls, surface, subtitles, lift, link) { returning, startMs ->
         val holds = opening.playerOpened(returning, start)
         if (opening.isStart) controls.startsAt(startMs)
         holds
@@ -178,9 +180,10 @@ internal fun PlayerScreen(
                     .onPreviewKeyEvent { event -> !controls.failed && controls.handle(event) }
                     .semantics { pageColor = screen.shown },
             ) {
-                Picture(request.title, controls, surface, subtitles)
+                Picture(request.title, controls, surface)
                 Loader(controls, opening, waiting = waiting(link, controls))
-                Band(request.title, controls)
+                Band(request.title, controls, lift)
+                SubtitleLines(controls, subtitles, lift, opening = !opening.done)
                 TracksOverlay(controls)
                 HowItPlaysOverlay(controls)
                 PictureLimitMenu(controls, feed)
@@ -265,6 +268,7 @@ private fun PlayerLifecycle(
     controls: PlayerControls,
     surface: SurfaceView,
     subtitles: FrameLayout,
+    lift: SubtitleLift,
     link: FilmLink?,
     holds: (returning: Boolean, startMs: Long) -> Holds,
 ) {
@@ -282,7 +286,7 @@ private fun PlayerLifecycle(
         player.setListener { controls.state = it }
         player.show(surface)
         player.showSubtitles(subtitles)
-        player.setSubtitlesCovered(controls.subtitlesCovered())
+        player.setSubtitlesCovered(lift.share)
         val startMs = if (first) link.startMs else request.positionMs ?: link.startMs
         val media = Media(
             link.url,
@@ -390,23 +394,24 @@ private fun waiting(link: FilmLink?, controls: PlayerControls): Boolean {
     return waited
 }
 
-// The picture at its own shape, centred on black, with its subtitles laid exactly over it. It holds focus while
-// nothing is on screen. Nothing else in the player may be focusable round the band: Compose turns a Back no one
-// takes into a move to the focusable around what has focus, and Back would then never reach the app.
+// The picture's own shape, or the whole screen until it is known.
+internal val PlayerControls.pictureShape: Modifier
+    get() = state.pictureAspectRatio?.let { Modifier.aspectRatio(it) } ?: Modifier.fillMaxSize()
+
+// The picture at its own shape, centred on black. It holds focus while nothing is on screen. Nothing else in the player
+// may be focusable round the band: Compose turns a Back no one takes into a move to the focusable around what has
+// focus, and Back would then never reach the app.
 @Composable
-private fun BoxScope.Picture(title: String, controls: PlayerControls, surface: SurfaceView, subtitles: FrameLayout) {
-    val shape = controls.state.pictureAspectRatio?.let { Modifier.aspectRatio(it) } ?: Modifier.fillMaxSize()
+private fun BoxScope.Picture(title: String, controls: PlayerControls, surface: SurfaceView) {
     Box(
         Modifier
             .matchParentSize()
+            .zIndex(PICTURE_LAYER)
             .focusRequester(controls.picture)
             .focusProperties { canFocus = !controls.failed }
             .focusable()
             .semantics { contentDescription = title },
     ) {
-        Box(Modifier.align(Alignment.Center).then(shape)) {
-            AndroidView(factory = { surface }, modifier = Modifier.fillMaxSize())
-            AndroidView(factory = { subtitles }, modifier = Modifier.fillMaxSize())
-        }
+        AndroidView(factory = { surface }, modifier = Modifier.align(Alignment.Center).then(controls.pictureShape))
     }
 }

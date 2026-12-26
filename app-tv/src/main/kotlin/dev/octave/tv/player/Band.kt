@@ -30,6 +30,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -79,6 +81,10 @@ private val ICON = Tokens.sysSizeIcon.tvDp
 // The title is Geist SemiBold at 48 on the TV; the tokens carry no role that size.
 private val TITLE_STYLE = OctaveType.subheading.copy(fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
 
+// The bar is drawn, with its buttons or without.
+internal val PlayerControls.barShows: Boolean
+    get() = (shown == Shown.Timeline || shown == Shown.Band) && !failed
+
 // The bar along the foot of the screen, on a scrim of the title's ground that is solid under the words and fades to
 // clear above them: the title, a line saying what is happening, the timeline, then the icon buttons. It is always
 // composed, so that a key can focus a control in the same step as the bar appears; hidden, it draws nothing and
@@ -86,11 +92,8 @@ private val TITLE_STYLE = OctaveType.subheading.copy(fontSize = 24.sp, fontWeigh
 // O does. Under Subtitles and audio it keeps its place, to take focus back on Back, but draws nothing, so its scrim
 // never reaches above the panel.
 @Composable
-internal fun BoxScope.Band(title: String, controls: PlayerControls) {
-    val visible = controls.shown != Shown.Nothing &&
-        controls.shown != Shown.Tracks &&
-        controls.shown != Shown.Info &&
-        !controls.failed
+internal fun BoxScope.Band(title: String, controls: PlayerControls, lift: SubtitleLift) {
+    val visible = controls.barShows
     val colors = OctaveColors
     // The right edge takes the lifted ring's reach, so the timeline's ring stays inside the safe area there. At the
     // foot, the focused button's name and its gap reach further than any ring.
@@ -99,6 +102,7 @@ internal fun BoxScope.Band(title: String, controls: PlayerControls) {
         Modifier
             .align(Alignment.BottomStart)
             .fillMaxWidth()
+            .onGloballyPositioned { lift.barTop = it.positionInRoot().y }
             .drawWithContent { if (visible) drawContent() }
             .then(if (visible) Modifier else Modifier.clearAndSetSemantics {})
             .fadeAbove(colors.playerBand)
@@ -110,7 +114,7 @@ internal fun BoxScope.Band(title: String, controls: PlayerControls) {
             ),
     ) {
         TitleLines(title, statusLine(controls), Modifier.alpha(titleAlpha(controls.bubbleShows)))
-        Timeline(controls)
+        Timeline(controls, onBubbleTop = { lift.bubbleTop = it })
         BandButtons(
             controls,
             endRoom = ringRoom,

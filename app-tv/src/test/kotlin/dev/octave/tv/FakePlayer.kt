@@ -51,6 +51,7 @@ internal class FakePlayer(
     var media: Media? = null
     var released = false
     var shownOn: SurfaceView? = null
+    var subtitlesOn: ViewGroup? = null
     var position = 0L
     var buffered = 0L
 
@@ -103,7 +104,9 @@ internal class FakePlayer(
         shownOn = view
     }
 
-    override fun showSubtitles(container: ViewGroup?) = Unit
+    override fun showSubtitles(container: ViewGroup?) {
+        subtitlesOn = container
+    }
 
     override fun setSubtitleLook(look: SubtitleLook) = Unit
 

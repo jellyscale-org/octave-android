@@ -89,7 +89,7 @@ private val ROOM_BELOW = Tokens.sysSpaceInsetY.tvDp + RING_REACH
 // Subtitles and audio is open: shown, and the film can play.
 internal val PlayerControls.tracksOpen: Boolean get() = shown == Shown.Tracks && !failed
 
-// How much of the picture, from its foot, the open panels cover, so the subtitles end above them: Subtitles and audio
+// How much of the picture, from its foot, the open panels cover, so the subtitles and the O stand above them: Subtitles and audio
 // takes half; How it plays as much as it is tall.
 internal fun PlayerControls.subtitlesCovered(): Float = when {
     tracksOpen -> PANEL_SHARE
@@ -108,8 +108,6 @@ internal fun PlayerControls.subtitlesCovered(): Float = when {
 @Composable
 internal fun BoxScope.TracksOverlay(controls: PlayerControls) {
     val open = controls.tracksOpen
-    val covered = controls.subtitlesCovered()
-    LaunchedEffect(covered) { controls.player?.setSubtitlesCovered(covered) }
     LaunchedEffect(controls.rowsReplaced) { if (controls.rowsReplaced > 0) controls.focusReplacedRow() }
     LaunchedEffect(controls.audioUnmatched) { controls.audioMatchChanged() }
     Column(
