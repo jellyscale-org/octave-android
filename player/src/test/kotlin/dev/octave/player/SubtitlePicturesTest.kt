@@ -231,23 +231,22 @@ class SubtitlePicturesTest {
         assertEquals(null, player.state.failure)
     }
 
-    // What isn't well formed says nothing of when to look again: the film would be asked for its place for nothing.
+    // Neither ever has anything to show, so the film would be asked for its place for nothing.
     @Test
-    fun subtitlesWithNothingToShowNeverWake() {
-        val nothing = listOf(
-            SubtitlePictures(0, 0, listOf(cue(1_000, 2_000, picture(Color.RED)))),
-            pictures(cue(2_000, 1_000, picture(Color.RED))),
-        )
-        nothing.forEach { given ->
-            val timeline = PictureTimeline(PlayingFilm()) {}
-            timeline.chosen = true
-            timeline.pictures = given
-            // The player beside it has work of its own waiting at first.
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
+    fun aCanvasWithNoSizeNeverWakes() = assertNeverWakes(SubtitlePictures(0, 0, listOf(cue(1_000, 2_000, picture(Color.RED)))))
 
-            assertEquals(Duration.ZERO, shadowOf(Looper.getMainLooper()).nextScheduledTaskTime)
-            timeline.release()
-        }
+    @Test
+    fun aCueThatEndsBeforeItStartsNeverWakes() = assertNeverWakes(pictures(cue(2_000, 1_000, picture(Color.RED))))
+
+    private fun assertNeverWakes(given: SubtitlePictures) {
+        val timeline = PictureTimeline(PlayingFilm()) {}
+        timeline.chosen = true
+        timeline.pictures = given
+        // The player beside it has work of its own waiting at first.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
+
+        assertEquals(Duration.ZERO, shadowOf(Looper.getMainLooper()).nextScheduledTaskTime)
+        timeline.release()
     }
 
     @Test
@@ -260,20 +259,22 @@ class SubtitlePicturesTest {
         assertTrue("shown at ${player.positionMs()}", player.positionMs() in 500 until 1_500)
     }
 
-    // The rest of a part arrives while a picture of it shows.
+    // The list is read again as more of it is ready: new pictures, over the parts already held.
     @Test
-    fun aLongerListFromTheSamePackKeepsThePictureShowing() {
-        val first = cue(0, 1_000, picture(Color.RED))
-        open(pictures(first))
-        waitUntil(player) { drawn().shows(Color.RED) }
+    fun aLongerListFromTheSamePackDrawsNothingAgain() {
+        val red = picture(Color.RED)
+        var draws = 0
+        val timeline = PictureTimeline(PlayingFilm()) { draws++ }
+        timeline.chosen = true
+        timeline.pictures = pictures(cue(0, 1_000, red))
+        waitUntil(player) { draws == 1 }
 
-        player.setSubtitlePictures(pictures(first.copy(), cue(1_000, 2_000, picture(Color.GREEN))))
+        timeline.pictures = pictures(cue(0, 1_000, red.copy()), cue(1_000, 2_000, picture(Color.GREEN)))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
 
-        assertTrue(drawn().shows(Color.RED))
-        waitUntil(player) {
-            assertFalse("nothing shown at ${player.positionMs()}", drawn().isBlank())
-            drawn().shows(Color.GREEN)
-        }
+        assertEquals(1, draws)
+        assertEquals(1, timeline.cues.size)
+        timeline.release()
     }
 
     @Test
