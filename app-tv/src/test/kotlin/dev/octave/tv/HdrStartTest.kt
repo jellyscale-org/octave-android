@@ -60,7 +60,12 @@ class HdrStartTest : ServerFilmOpening() {
         assertWaitsForTheTv()
         assertEquals(0, player.plays)
 
-        move(SETTLED_MS + 300)
+        move(SETTLED_MS)
+        assertTrue(isOpening())
+        assertFalse(player.state.playWhenReady)
+        assertEquals(0, player.plays)
+
+        move(300)
         assertFalse(isOpening())
         assertFalse(isLoading())
         assertTrue(player.state.isPlaying)
