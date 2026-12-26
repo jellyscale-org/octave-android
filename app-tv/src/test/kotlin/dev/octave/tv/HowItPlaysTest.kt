@@ -195,7 +195,9 @@ class HowItPlaysTest {
 
         compose.press(KEYCODE_BACK)
         assertEquals("How it plays", compose.focusedName())
-        assertEquals(0f, player.subtitlesCovered)
+        val captionsEnd = compose.screen().height * (1f - player.subtitlesCovered)
+        val timeline = compose.onNode(hasContentDescription("Timeline")).fetchSemanticsNode().boundsInRoot
+        assertTrue("captions end at $captionsEnd, under the bar with its timeline at $timeline", captionsEnd <= timeline.top)
     }
 
     @Test

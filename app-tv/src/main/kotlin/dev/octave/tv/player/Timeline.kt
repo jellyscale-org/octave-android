@@ -31,6 +31,8 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -93,7 +95,7 @@ private const val TOWARD_MARKER_ALPHA = 0.45f
 // times either side. While Left or Right is down the thumb is the marker and a rose tick keeps the playing place;
 // held, the bubble shows above the marker. The times stay at the playing place.
 @Composable
-internal fun Timeline(controls: PlayerControls) {
+internal fun Timeline(controls: PlayerControls, onBubbleTop: (Float) -> Unit) {
     val duration = controls.lengthMs
     val position = controls.positionMs
     val shownAt = controls.seekingTo ?: position
@@ -106,7 +108,7 @@ internal fun Timeline(controls: PlayerControls) {
     val trackColors = TrackColors(colors.progressTrack, colors.playerTextSecondary, colors.playerFill, colors.scrubberThumb)
     Column(Modifier.fillMaxWidth().padding(top = TIMELINE_GAP)) {
         val target = controls.seekingTo
-        if (controls.bubbleShows && target != null && duration != null) SeekBubble(controls, target, duration)
+        if (controls.bubbleShows && target != null && duration != null) SeekBubble(controls, target, duration, onBubbleTop)
         Canvas(
             Modifier
                 .fillMaxWidth()
@@ -221,7 +223,7 @@ private fun Times(at: Long, duration: Long?) {
 // room in the band, so nothing moves as it comes and goes, and it stays between the band's edges. The timeline says the
 // target aloud, so a screen reader skips it. Its width is the same whatever the times and the speed, so it never shakes.
 @Composable
-private fun SeekBubble(controls: PlayerControls, target: Long, duration: Long) {
+private fun SeekBubble(controls: PlayerControls, target: Long, duration: Long, onTop: (Float) -> Unit) {
     val colors = OctaveColors
     val playing = controls.positionMs
     val distance = clockOf(abs(target - playing))
@@ -242,6 +244,7 @@ private fun SeekBubble(controls: PlayerControls, target: Long, duration: Long) {
                 val left = bubbleLeft(width, bubble.width, THUMB.toPx(), share)
                 layout(width, 0) { bubble.place(left, -bubble.height - BUBBLE_ABOVE.roundToPx()) }
             }
+            .onGloballyPositioned { onTop(it.positionInRoot().y) }
             .semantics {
                 hideFromAccessibility()
                 shownSpeed = if (forward) speed else -speed
