@@ -227,6 +227,9 @@ internal class PlayerControls(
 
     private val hold = SeekHold()
 
+    // Where the press itself put the marker, before any hold moved it on.
+    private var skippedTo: Long? = null
+
     // Left or Right is held with the marker set: the bubble shows over it, and the title makes room.
     val bubbleShows: Boolean get() = hold.held && seekingTo != null
 
@@ -467,6 +470,7 @@ internal class PlayerControls(
         hold.begin(key, atMs)
         if (shown == Shown.Nothing) shown = Shown.Timeline
         moveSeek(if (hold.forward) skipMs() else -skipMs())
+        skippedTo = seekingTo
         return true
     }
 
@@ -479,12 +483,13 @@ internal class PlayerControls(
         moveSeek(by)
     }
 
-    // Left or Right let go: the film seeks once, to the marker, and carries on playing or paused as it was. A release
-    // the system cancelled, as when another window takes the keys, cancels the seek as Back does.
+    // Left or Right let go: the film seeks once, to the marker, or by the skip step alone after a short press, and
+    // carries on playing or paused as it was. A release the system cancelled, as when another window takes the keys,
+    // cancels the seek as Back does.
     fun released(key: Key, cancelled: Boolean, atMs: Long) {
         if (!hold.released(key, atMs)) return
         if (cancelled) return dropSeek()
-        val place = seekingTo ?: return letFrameGo()
+        val place = (if (hold.shortAt(atMs)) skippedTo else seekingTo) ?: return letFrameGo()
         seekingTo = null
         seekTo(place)
         positionMs = place

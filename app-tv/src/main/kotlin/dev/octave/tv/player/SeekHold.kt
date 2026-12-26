@@ -26,8 +26,11 @@ internal class SeekHold {
     private var unheardMs = 0L
     private var frameAtMs: Long? = null
 
-    // Short presses made one straight after another, and when the last was let go, by the remote's own clock.
+    // Short presses made one straight after another, and when the last went down and was let go, by the remote's own
+    // clock. When it went down is kept from the key's first event: over HDMI, each event gives its own time as the
+    // key's down time.
     private var presses = 0
+    private var pressedAtMs = 0L
     private var releasedAtMs = 0L
     private var firstSpeed = 1
 
@@ -44,6 +47,7 @@ internal class SeekHold {
     fun begin(pressed: Key, atMs: Long) {
         if (pressed != key || atMs - releasedAtMs > PRESSES_WITHIN_MS) presses = 0
         key = pressed
+        pressedAtMs = atMs
         firstSpeed = (1 + presses).coerceAtMost(SEEK_SPEEDS)
         downMs = 0
         unheardMs = 0
@@ -84,10 +88,14 @@ internal class SeekHold {
         frameAtMs = null
     }
 
+    // Whether a release at `atMs` ends a press too short to be a hold. The remote's own times say so: a frame drawn late,
+    // before the release is heard, can have made the press look held.
+    fun shortAt(atMs: Long): Boolean = atMs - pressedAtMs < HELD_AFTER_MS
+
     // Answers whether this release ends a press or a hold still under way, which then seeks.
     fun released(released: Key, atMs: Long): Boolean {
         if (released != key || !open) return false
-        presses = if (held) 0 else presses + 1
+        presses = if (held && !shortAt(atMs)) 0 else presses + 1
         releasedAtMs = atMs
         speed = 0
         open = false

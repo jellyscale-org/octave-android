@@ -102,8 +102,8 @@ internal fun AndroidComposeTestRule<*, MainActivity>.holdDown(key: Int, repeats:
     return held
 }
 
-// A key still down, stamped by its first down. Cancelled, its release comes as the system sends it when another
-// window takes the keys mid-press.
+// A key still down, stamped by its first down and by how long it has been kept. Cancelled, its release comes as the
+// system sends it when another window takes the keys mid-press.
 internal class HeldDown(
     private val rule: AndroidComposeTestRule<*, MainActivity>,
     private val key: Int,
@@ -148,7 +148,7 @@ internal class HeldDown(
 
     fun send(action: Int, flags: Int) {
         val repeatCount = if (action == KeyEvent.ACTION_DOWN) repeats else 0
-        val at = down + repeats * everyMillis
+        val at = down + maxOf(repeats * everyMillis, kept)
         val event = KeyEvent(down, at, action, key, repeatCount, 0, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, flags)
         rule.activity.dispatchKeyEvent(event)
     }
