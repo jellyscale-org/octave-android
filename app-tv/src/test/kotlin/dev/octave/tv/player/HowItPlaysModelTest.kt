@@ -499,6 +499,17 @@ class HowItPlaysModelTest {
         assertEquals(HowItPlaysView(pending = true), pending)
     }
 
+    @Test
+    fun aDeliveryTheAppDoesNotKnowReadsAsConvertedAndNotAsRepackaged() {
+        val unknown = AS_IT_IS.copy(`as` = "made-up")
+
+        listOf(ATMOS, null).forEach { soundTrack ->
+            val view = howItPlays(HowItPlaysInput(how = unknown, soundTrack = soundTrack), WORDS.how)
+
+            assertEquals("Converted to play on this TV.", view.summary)
+        }
+    }
+
     // The Sound row isn't shown when the sound isn't known, and the summary then never speaks of the sound.
     @Test
     fun withoutTheSoundTheSummarySpeaksOnlyOfThePicture() {

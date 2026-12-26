@@ -47,7 +47,7 @@ private const val NEITHER_LOADED = "Couldn’t load subtitles and audio."
 private const val TRY_AGAIN_BOTH = "Try again: load subtitles and audio"
 private const val UNAVAILABLE = "Not available right now"
 
-// The connection drops before identity answers.
+// The connection drops before the title's answer.
 private fun dropped(): MockResponse = MockResponse.Builder().onResponseStart(SocketEffect.CloseSocket()).build()
 
 // The title's tracks didn't load into Subtitles and audio: what it says, where focus goes, and Try again, while the

@@ -212,6 +212,8 @@ class AnswersTest {
                 """"titleId":"5eb97db7-0e14-4f7e-a883-38f7173f875f","versionId":"7d2a4f10-5c3e-4b9a-8f61-0e2d3c4b5a69"}""",
         )
         assertEquals("converted", playback.how.`as`)
+        assertNull(playback.how.container)
+        assertNull(playback.rendition)
     }
 
     @Test

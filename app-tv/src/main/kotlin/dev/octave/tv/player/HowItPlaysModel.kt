@@ -195,7 +195,8 @@ private fun summaryLine(
         return when {
             !asItIs(how.picture.sent) -> words.summaryPictureOnlyConverted
             rangeChangedOnTv -> words.summaryTvChangesRange
-            !asItIs(how.`as`) -> words.summaryRepackagedPictureOnly
+            how.`as` == "converted" -> words.summaryRepackagedPictureOnly
+            !asItIs(how.`as`) -> words.whyConvertedUnknown
             else -> words.summaryPictureOnlyAsItIs
         }
     }
@@ -204,7 +205,8 @@ private fun summaryLine(
     if (pictureConverted && soundConverted) return words.summaryBothConverted
     if (pictureConverted) return words.summaryPictureConverted
     if (soundConverted) return words.summarySoundConverted
-    if (!asItIs(how.`as`)) return words.summaryRepackaged
+    if (how.`as` == "converted") return words.summaryRepackaged
+    if (!asItIs(how.`as`)) return words.whyConvertedUnknown
     if (rangeChangedOnTv && soundDecodedOnTv) return words.summaryTvChangesBoth
     if (rangeChangedOnTv) return words.summaryTvChangesRange
     if (soundDecodedOnTv) return words.summaryTvChangesSound
