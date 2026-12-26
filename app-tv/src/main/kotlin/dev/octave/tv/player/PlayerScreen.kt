@@ -243,7 +243,10 @@ private fun bundledFeed(request: PlayRequest, film: TestFilm, controls: PlayerCo
 }
 
 private fun PlayerControls.handle(event: KeyEvent): Boolean {
-    if (event.key !in PLAYER_KEYS) return false
+    if (event.key !in PLAYER_KEYS) {
+        if (event.type == KeyEventType.KeyDown) otherKey()
+        return false
+    }
     if (event.type == KeyEventType.KeyUp) {
         released(event.key, event.nativeKeyEvent.isCanceled, event.nativeKeyEvent.eventTime)
         return true

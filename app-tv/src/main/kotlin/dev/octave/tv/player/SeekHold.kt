@@ -18,6 +18,9 @@ import androidx.compose.ui.input.key.Key
 internal class SeekHold {
     private var key by mutableStateOf<Key?>(null)
 
+    // The press has not ended, so its release seeks.
+    private var open = false
+
     // How long the key has been down, by the frames drawn since, and how much of that since it was last heard.
     private var downMs = 0L
     private var unheardMs = 0L
@@ -34,7 +37,7 @@ internal class SeekHold {
     val held: Boolean get() = speed > 0
     val forward: Boolean get() = key == Key.DirectionRight
 
-    // The key is down, as far as is known, so each frame may move the marker.
+    // The key is known to be down, so each frame may move the marker.
     var underWay by mutableStateOf(false)
         private set
 
@@ -46,12 +49,13 @@ internal class SeekHold {
         unheardMs = 0
         frameAtMs = null
         speed = 0
+        open = true
         underWay = true
     }
 
     // The key's repeat: it is still down.
     fun repeated(pressed: Key) {
-        if (pressed != key || (!underWay && !held)) return
+        if (pressed != key || !open) return
         unheardMs = 0
         underWay = true
     }
@@ -66,7 +70,7 @@ internal class SeekHold {
         downMs += counted
         unheardMs += counted
         if (downMs >= HELD_AFTER_MS) speed = seekSpeed(downMs - HELD_AFTER_MS, firstSpeed)
-        if (unheardMs >= UNHEARD_AFTER_MS) stopUnheard()
+        if (unheardMs >= UNHEARD_AFTER_MS) stop()
         val by = distance(lengthMs) - before
         return if (forward) by else -by
     }
@@ -74,31 +78,36 @@ internal class SeekHold {
     private fun distance(lengthMs: Long): Long =
         seekDistance((downMs - HELD_AFTER_MS).coerceAtLeast(0), firstSpeed, lengthMs)
 
-    private fun stopUnheard() {
+    // The marker stands where it is, until the key is heard again.
+    private fun stop() {
         underWay = false
         frameAtMs = null
     }
 
     // Answers whether this release ends a press or a hold still under way, which then seeks.
     fun released(released: Key, atMs: Long): Boolean {
-        if (released != key || (!underWay && !held)) return false
+        if (released != key || !open) return false
         presses = if (held) 0 else presses + 1
         releasedAtMs = atMs
         speed = 0
-        stopUnheard()
+        open = false
+        stop()
         return true
     }
 
-    // Another key was pressed, so the next press of this one starts afresh.
+    // Another key was pressed. Android then repeats this one no more, so nothing would say it is still down; and the
+    // next press of it starts afresh.
     fun otherKey() {
         presses = 0
+        stop()
     }
 
     fun end() {
         key = null
         presses = 0
         speed = 0
-        stopUnheard()
+        open = false
+        stop()
     }
 }
 
