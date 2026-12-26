@@ -103,9 +103,6 @@ internal interface HowItPlaysWords {
 private const val UHD_WIDTH = 3840
 private const val HD_WIDTH = 1920
 private const val READY_HD_WIDTH = 1280
-private const val FILE_DELIVERY = "file"
-private const val UNAVAILABLE = "unavailable"
-private const val PLAYER_CANNOT_SHOW = "player-cannot-show"
 
 // Any value other than as-it-is counts as converted, as the contract asks for unknown future values.
 internal fun asItIs(sent: String): Boolean = sent == "as-it-is"
@@ -233,16 +230,10 @@ internal fun pictureSubtitleLines(
     locale: Locale,
     words: HowItPlaysWords,
 ): List<String> = tracks
-    .filter { it.image && !it.text && cannotShowPictureTrack(it, playback) }
+    .filter { it.image && !it.text && cannotShow(it, playback) }
     .map { track ->
         val label = subtitleTrackLabel(track.language, track.title, track.forced, track.hearingImpaired, locale, words)
         val line = words.picturesNotShown(label)
         val hasTextCopy = tracks.any { other -> other.derivedFrom == track.id }
         if (hasTextCopy) "$line ${words.textCopyInList}" else line
     }
-
-private fun cannotShowPictureTrack(track: Track, playback: StartedPlayback): Boolean {
-    val delivery = playback.subtitles.firstOrNull { it.trackId == track.id }
-    if (delivery?.delivery == UNAVAILABLE && delivery.reason == PLAYER_CANNOT_SHOW) return true
-    return playback.delivery != FILE_DELIVERY
-}

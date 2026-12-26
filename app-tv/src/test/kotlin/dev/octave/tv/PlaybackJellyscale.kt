@@ -69,6 +69,7 @@ internal class PlayedSound(val delivery: String, val audio: String, val sound: S
 internal class PlaybackJellyscale : Dispatcher() {
     val requests = CopyOnWriteArrayList<Sent>()
     val profiles = ServedProfiles()
+    val bitmaps = ServedBitmaps()
 
     // Each answer as the test sets it; null answers as a working server does.
     // Play's answer as the test sets it; a null answer, as a working server does.
@@ -145,6 +146,9 @@ internal class PlaybackJellyscale : Dispatcher() {
     // getTitle's answer for every title, in place of the contract's example.
     @Volatile var title: String? = null
 
+    // Where in the film a Play without a start begins.
+    @Volatile var placeMs = SERVER_PLACE_MS
+
     // The cadence each started playback asks for; the app caps a longer one at 40 s.
     @Volatile var reportEveryMs = 10_000
 
@@ -192,6 +196,7 @@ internal class PlaybackJellyscale : Dispatcher() {
         titleAnswer?.takeIf { isTitle }?.invoke(path)?.let { return it }
         identityAnswer?.takeIf { asked.method == "GET" && path == "/api" }?.let { return it() }
         if (path == LANGUAGES) return keptLanguages(asked)
+        if (bitmaps.serves(path)) return bitmaps.answerTo(asked)
         profiles.answerTo(asked)?.let { return it }
         if (path.endsWith("/reports")) profiles.reported(asked)
         return when {
@@ -261,7 +266,7 @@ internal class PlaybackJellyscale : Dispatcher() {
     private fun playback(asked: Sent): String {
         val number = playbacks.incrementAndGet()
         profiles.started(playbackId(number), asked)
-        val startMs = asked.json.optLong("startMs", SERVER_PLACE_MS)
+        val startMs = asked.json.optLong("startMs", placeMs)
         val titleId = asked.json.getString("titleId")
         val played = sound?.invoke(asked) ?: PlayedSound(delivery, "[]")
         val how = if (played.delivery == "hls") "converted" else "as-it-is"

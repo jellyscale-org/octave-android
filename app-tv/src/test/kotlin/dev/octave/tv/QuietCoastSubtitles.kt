@@ -19,7 +19,10 @@ internal object QuietCoastSubtitles {
     const val NOT_YET = "Not available yet"
     const val NOT_LOADED = "Couldn’t load"
 
-    val NOTES = listOf(UNAVAILABLE, CANNOT_SHOW, NOT_YET, NOT_LOADED)
+    const val LOADING = "Loading"
+    const val AS_PICTURES = "Shown as pictures. Caption settings don’t change it."
+
+    val NOTES = listOf(AS_PICTURES, UNAVAILABLE, CANNOT_SHOW, NOT_YET, NOT_LOADED, LOADING)
 
     // The rows of Subtitles, in order, as a screen reader names them, on a converted stream.
     val ROWS = listOf(
@@ -77,6 +80,10 @@ internal object QuietCoastSubtitles {
     // A picture track delivered as timed cues, which an app that listed no picture subtitle format is never given.
     fun cues(id: String) =
         """{"delivery":"bitmap-cues","fileOrder":null,"link":"/api/stream/v1/subtitles/$id/bitmap/manifest.json","reason":null,"trackId":"$id"}"""
+
+    // The same in the playback's own `folder`, as an app that listed one is given it, picked or offered.
+    fun offered(id: String, folder: String) =
+        """{"delivery":"bitmap-cues","fileOrder":null,"link":"${folder}subtitles/$id/bitmap/manifest.json","reason":null,"trackId":"$id"}"""
 
     fun inStream(id: String) = """{"delivery":"in-stream","fileOrder":null,"reason":null,"trackId":"$id"}"""
 

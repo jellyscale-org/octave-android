@@ -447,6 +447,10 @@ class HowItPlaysModelTest {
             pictureSubtitleLines(tracks, hlsPlayback, Locale.US, WORDS.how),
         )
 
+        // A TV that told the server it draws them has nothing to say about them.
+        val drawn = startedPlaybackForTest(delivery = "hls", drawsPictures = true)
+        assertEquals(emptyList<String>(), pictureSubtitleLines(tracks, drawn, Locale.US, WORDS.how))
+
         // In a direct file, picture subtitles that the TV can show produce no line unless marked player-cannot-show.
         val filePlayback = startedPlaybackForTest(
             delivery = "file",

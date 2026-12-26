@@ -140,6 +140,7 @@ internal fun testPictureFacts(range: DynamicRange? = DynamicRange.HDR10, width: 
 internal fun startedPlaybackForTest(
     delivery: String,
     subtitles: List<TrackDelivery> = emptyList(),
+    drawsPictures: Boolean = false,
 ): StartedPlayback {
     val constructor = StartedPlayback::class.java.declaredConstructors.single().apply { isAccessible = true }
     val linkClass = Class.forName("dev.octave.playback.MediaLink")
@@ -154,7 +155,7 @@ internal fun startedPlaybackForTest(
         false,
         null,
         emptyList<PickedSubtitle.Pictures>(),
-        false,
+        drawsPictures,
         null,
         null,
         null,

@@ -59,6 +59,9 @@ internal class FakePlayer(
     // How many times the film was moved to another place.
     var seeks = 0
         private set
+    // The picture subtitles handed in last; a load forgets them, as the Player library's does.
+    var subtitlePictures: SubtitlePictures? = null
+        private set
     val subtitleChoices = mutableListOf<SubtitleChoice>()
     val audioChoices = mutableListOf<String>()
 
@@ -109,7 +112,9 @@ internal class FakePlayer(
         subtitlesOn = container
     }
 
-    override fun setSubtitlePictures(pictures: SubtitlePictures?) = Unit
+    override fun setSubtitlePictures(pictures: SubtitlePictures?) {
+        subtitlePictures = pictures
+    }
 
     override fun setSubtitleLook(look: SubtitleLook) = Unit
 
@@ -158,6 +163,7 @@ internal class FakePlayer(
 
     override fun load(media: Media) {
         this.media = media
+        subtitlePictures = null
         position = media.startPositionMs
         publish(
             PlayerState(

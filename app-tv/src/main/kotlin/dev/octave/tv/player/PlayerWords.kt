@@ -69,7 +69,9 @@ internal fun subtitleNoteWords(note: SubtitleNote): String = when (note) {
     SubtitleNote.CannotShow -> sharedWords(SharedR.string.tracks_cannot_show_subtitles)
     SubtitleNote.NotYet -> sharedWords(SharedR.string.tracks_subtitles_not_available_yet)
     SubtitleNote.Unavailable -> sharedWords(SharedR.string.tracks_unavailable)
+    SubtitleNote.NotDelivered -> sharedWords(SharedR.string.tracks_unavailable)
     SubtitleNote.NotLoaded -> sharedWords(SharedR.string.tracks_subtitles_not_loaded)
+    SubtitleNote.Loading -> sharedWords(SharedR.string.tracks_subtitles_loading)
 }
 
 @Composable
