@@ -2,6 +2,7 @@ package dev.octave.tv
 
 import android.app.Application
 import android.content.res.AssetManager
+import android.graphics.Rect
 import dev.octave.tv.library.Library
 import dev.octave.tv.library.Loaded
 import dev.octave.tv.library.SampleLibrary
@@ -17,12 +18,13 @@ import dev.octave.tv.sample.SampleProgress
 import kotlinx.coroutines.CompletableDeferred
 
 // The sample, but Saltmarsh Radio has run for `seasonCount` seasons, each past the third a copy of its second, whose
-// episodes have stills. One wide picture, `backdrop`, stands behind every title and waits on `wideGate`. Continue
-// watching has the show in `resumesIn`, where that is set.
+// episodes have stills. One wide picture stands behind every title and waits on `wideGate`: `backdrop`, or black but for
+// a white part, `bright`, where that is set. Continue watching has the show in `resumesIn`, where that is set.
 internal open class ManySeasonsApp : Application(), LibraryOwner {
     var seasonCount = 15
     protected open val resumesIn: Int? = null
     var backdrop = "b-saltmarsh.webp"
+    var bright: Rect? = null
     var wideGate = CompletableDeferred(Unit)
 
     override val library: Library = object : Library by SampleLibrary {
@@ -39,12 +41,12 @@ internal open class ManySeasonsApp : Application(), LibraryOwner {
         override fun pictures(assets: AssetManager): PictureSource = object : PictureSource {
             private val art = AssetPictures(assets)
 
-            override val server get() = "many-seasons-$backdrop"
+            override val server get() = "many-seasons-$backdrop-$bright"
 
             override suspend fun fetch(name: String): Fetched {
                 if (!name.startsWith("b-")) return art.fetch(name)
                 wideGate.await()
-                return art.fetch(backdrop)
+                return bright?.let { Fetched.Bytes(blackBut(it)) } ?: art.fetch(backdrop)
             }
         }
     }

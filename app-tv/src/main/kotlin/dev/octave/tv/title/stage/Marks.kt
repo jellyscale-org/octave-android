@@ -1,10 +1,12 @@
 package dev.octave.tv.title.stage
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -29,8 +31,9 @@ import kotlin.math.roundToInt
 private const val WORD_ROOM = 2
 
 // One word, icon, edge or focus ring that must stay legible over the stage's picture: its box in pixels from the
-// stage's top left, its color, the ratio it needs, and any see-through fill of its own between it and the scrim.
-internal data class Mark(val box: Rect, val color: Rgb, val ratio: Float, val fill: Fill?)
+// stage's top left, its color, the ratio it needs, any see-through fill of its own between it and the scrim, and whether
+// it is a tab's, which has a scrim of its own past the words.
+internal data class Mark(val box: Rect, val color: Rgb, val ratio: Float, val fill: Fill?, val tab: Boolean = false)
 
 // Every mark laid over a stage, where each rests. A page holds one for its stage; the words on the stage report
 // themselves to it as they are placed.
@@ -65,8 +68,9 @@ private fun wholePixels(box: Rect) = Rect(
     box.bottom.roundToInt().toFloat(),
 )
 
-// Where marks report to, and the fill they lie on. Null where nothing is over a picture, or inside an opaque fill.
-internal class MarkScope(val marks: StageMarks, val fill: Fill?)
+// Where marks report to, the fill they lie on, and the row of tabs they are in. Null where nothing is over a picture, or
+// inside an opaque fill.
+internal class MarkScope(val marks: StageMarks, val fill: Fill?, val tabs: ScrollState? = null)
 
 internal val LocalStageMarks = staticCompositionLocalOf<MarkScope?> { null }
 
@@ -74,6 +78,17 @@ internal val LocalStageMarks = staticCompositionLocalOf<MarkScope?> { null }
 @Composable
 internal fun OnStage(marks: StageMarks, content: @Composable () -> Unit) =
     CompositionLocalProvider(LocalStageMarks provides MarkScope(marks, fill = null), content = content)
+
+// The words and rings in `content` are a row of tabs', which `row` slides along. Each reports every place the row takes it
+// to, so sliding changes nothing.
+@Composable
+internal fun InTabs(row: ScrollState, content: @Composable () -> Unit) {
+    val scope = LocalStageMarks.current
+    val inside = remember(scope, row) { scope?.let { MarkScope(it.marks, it.fill, row) } }
+    CompositionLocalProvider(LocalStageMarks provides inside, content = content)
+}
+
+private fun Rect.whereverSlid(row: ScrollState) = copy(left = left - (row.maxValue - row.value), right = right + row.value)
 
 // What `content` draws reports no mark: it shows only with focus, and what has focus is never under the scrim.
 @Composable
@@ -130,7 +145,8 @@ private class StageMarkNode(var color: Color, var ratio: Float, var outset: Dp) 
             at.y + coordinates.size.height + grow,
         )
         reportedTo = scope.marks
-        scope.marks.place(this, Mark(box, Rgb.of(color), ratio, scope.fill))
+        val places = scope.tabs?.let(box::whereverSlid) ?: box
+        scope.marks.place(this, Mark(places, Rgb.of(color), ratio, scope.fill, tab = scope.tabs != null))
     }
 
     override fun onDetach() {

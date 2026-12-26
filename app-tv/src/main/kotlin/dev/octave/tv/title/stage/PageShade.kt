@@ -17,7 +17,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.util.lerp
+import dev.octave.tv.CONTENT_START
 import dev.octave.tv.title.PageDescription
+import dev.octave.tv.title.TITLE_COLUMN
 import dev.octave.tv.ui.theme.OctaveTokens
 import dev.octave.tv.ui.theme.isHigherContrast
 import dev.octave.tv.ui.theme.tvDp
@@ -35,14 +37,19 @@ private const val FOOT_HOLDS_FROM = 840
 // each in the largest text the picture shows with, brought whole above the screen's foot.
 private const val MOST_RISE = 410
 
-// How strong the scrim behind a title page's words is: behind the title, and behind the rest under it.
-internal data class Strengths(val title: Float, val rest: Float)
+// How strong the scrim behind a title page's words is: behind the title, and behind the rest under it; and how strong the
+// one behind the season tabs past them.
+internal data class Strengths(val title: Float, val rest: Float, val tabs: Float)
 
-private val SAFE = Strengths(SAFE_STRENGTH, SAFE_STRENGTH)
+private val SAFE = Strengths(SAFE_STRENGTH, SAFE_STRENGTH, SAFE_STRENGTH)
 
 // The strengths a page needs at rest and with its description open, never less than at rest.
 internal data class PageStrengths(val atRest: Strengths, val open: Strengths) {
-    fun at(opened: Float) = Strengths(lerp(atRest.title, open.title, opened), lerp(atRest.rest, open.rest, opened))
+    fun at(opened: Float) = Strengths(
+        lerp(atRest.title, open.title, opened),
+        lerp(atRest.rest, open.rest, opened),
+        lerp(atRest.tabs, open.tabs, opened),
+    )
 }
 
 private val ALL_SAFE = PageStrengths(SAFE, SAFE)
@@ -79,7 +86,7 @@ internal class PageStand(
 // Reads the picture once under the words of the page at rest, when they have held still for `duration.dwell`, and in the
 // same reading where they go once the description opens. A page whose words rise is read everywhere they pass and come to
 // rest, so no focus stop needs more. Only what lies where the scrim behind `words` is drawn counts: past it, a stronger
-// one would help nothing.
+// one would help nothing, and season tabs have a scrim of their own.
 @Composable
 internal fun ReadPageShade(source: StageSource?, words: () -> Rect, marks: StageMarks, fades: StageFades, page: PageStand) {
     val tokens = OctaveTokens
@@ -96,12 +103,16 @@ internal fun ReadPageShade(source: StageSource?, words: () -> Rect, marks: Stage
                 if (resting.isEmpty() || shade.strengths != null) return@collectLatest
                 delay(tokens.sysMotionDurationDwell.toLong())
                 val right = words().right
-                val groups = listOf(ofTitle(resting), underTitle(resting))
-                val places = groups.map { marks -> marks.passed(shade.wordsRise, fades.unit).within(right, fades.unit, rtl) }
-                val openRight = maxOf(right, (page.description?.openRight ?: 0) / fades.unit)
+                val byWords = resting.mapNotNull { it.byTheWords(fades.unit) }
+                val groups = listOf(ofTitle(byWords), underTitle(byWords), tabsPastTheWords(resting, fades.unit))
+                val rights = listOf(right, right, STAGE_WIDTH.toFloat())
+                val places = groups.zip(rights) { marks, to ->
+                    marks.passed(shade.wordsRise, fades.unit).within(to, fades.unit, rtl)
+                }
+                val openRight = (page.description?.openRight ?: 0) / fades.unit
                 val openPlaces = page.description?.whenOpen?.let { opened ->
-                    groups.map { marks ->
-                        marks.map(opened).aboveTheFoot(shade.wordsRise, fades.unit).within(openRight, fades.unit, rtl)
+                    groups.zip(rights) { marks, to ->
+                        marks.map(opened).aboveTheFoot(shade.wordsRise, fades.unit).within(maxOf(to, openRight), fades.unit, rtl)
                     }
                 }
                 val deadline = System.nanoTime() + READ_LIMIT_NANOS
@@ -113,11 +124,12 @@ internal fun ReadPageShade(source: StageSource?, words: () -> Rect, marks: Stage
     }
 }
 
-// The title's strength and the rest's at rest, then, where the description opens, both again with it open.
+// The title's strength, the rest's and the tabs' at rest, then, where the description opens, each again with it open.
 private fun pageStrengths(read: List<Float>): PageStrengths {
-    val atRest = Strengths(read[0], read[1])
-    if (read.size == 2) return PageStrengths(atRest, atRest)
-    return PageStrengths(atRest, Strengths(maxOf(atRest.title, read[2]), maxOf(atRest.rest, read[3])))
+    val atRest = Strengths(read[0], read[1], read[2])
+    if (read.size == 3) return PageStrengths(atRest, atRest)
+    val open = Strengths(maxOf(atRest.title, read[3]), maxOf(atRest.rest, read[4]), maxOf(atRest.tabs, read[5]))
+    return PageStrengths(atRest, open)
 }
 
 private fun Mark.movedDown(by: Int): Mark = copy(box = box.translate(Offset(0f, by.toFloat())))
@@ -160,8 +172,32 @@ private fun Mark.between(from: Float, to: Float): Mark? {
     return if (left < right) copy(box = box.copy(left = left, right = right)) else null
 }
 
+// The words' column on the canvas, with room for the ring of a tab that ends in it.
+private val COLUMN_RIGHT = CONTENT_START + TITLE_COLUMN + Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth
+
+// What of a mark the words' own scrim holds: all of it, but a tab's only as far as their column runs.
+private fun Mark.byTheWords(unit: Float): Mark? = if (tab) between(0f, COLUMN_RIGHT * unit) else this
+
+private fun tabsPastTheWords(marks: List<Mark>, unit: Float): List<Mark> =
+    marks.filter { it.tab }.mapNotNull { it.between(COLUMN_RIGHT * unit, STAGE_WIDTH * unit) }
+
+// The scrim behind a row of season tabs that reaches past the words' column, in pixels from the stage's top left: at
+// `strength` from the ring over them down, across the stage to the last one's ring at `right`.
+internal data class TabsScrim(val top: Float, val right: Float, val strength: Float)
+
+private fun tabsScrim(marks: List<Mark>, unit: Float, strength: Float): TabsScrim? {
+    val past = tabsPastTheWords(marks, unit)
+    if (past.isEmpty()) return null
+    return TabsScrim(past.minOf { it.box.top }, past.maxOf { it.box.right }, strength)
+}
+
+private fun lerp(from: TabsScrim?, to: TabsScrim?, at: Float): TabsScrim? {
+    if (from == null || to == null) return to
+    return TabsScrim(lerp(from.top, to.top, at), lerp(from.right, to.right, at), lerp(from.strength, to.strength, at))
+}
+
 // The scrim behind a title page's words as drawn, in pixels from the stage's top left: at `titleStrength` from `top`
-// to `titleTo`, at `restStrength` from `restFrom` down, and clear past `right`.
+// to `titleTo`, at `restStrength` from `restFrom` down, and clear past `right`; and the one behind `tabs` past them.
 internal data class WordsScrim(
     val top: Float,
     val titleTo: Float,
@@ -169,6 +205,7 @@ internal data class WordsScrim(
     val right: Float,
     val titleStrength: Float,
     val restStrength: Float,
+    val tabs: TabsScrim?,
 )
 
 private fun wordsScrim(words: Rect, marks: List<Mark>, unit: Float, strengths: Strengths): WordsScrim {
@@ -182,11 +219,16 @@ private fun wordsScrim(words: Rect, marks: List<Mark>, unit: Float, strengths: S
         words.right * unit,
         strengths.title,
         strengths.rest,
+        tabsScrim(marks, unit, strengths.tabs),
     )
 }
 
 // Behind the cast and details, which lie all over the picture.
-private fun wholeStage(unit: Float) = WordsScrim(0f, 0f, 0f, STAGE_WIDTH * unit, SAFE_STRENGTH, SAFE_STRENGTH)
+private fun wholeStage(marks: List<Mark>, unit: Float): WordsScrim {
+    val across = STAGE_WIDTH * unit
+    val tabs = tabsScrim(marks, unit, SAFE_STRENGTH)?.copy(top = 0f, right = across)
+    return WordsScrim(0f, 0f, 0f, across, SAFE_STRENGTH, SAFE_STRENGTH, tabs)
+}
 
 private fun lerp(from: WordsScrim, to: WordsScrim, at: Float) = WordsScrim(
     lerp(from.top, to.top, at),
@@ -195,6 +237,7 @@ private fun lerp(from: WordsScrim, to: WordsScrim, at: Float) = WordsScrim(
     lerp(from.right, to.right, at),
     lerp(from.titleStrength, to.titleStrength, at),
     lerp(from.restStrength, to.restStrength, at),
+    lerp(from.tabs, to.tabs, at),
 )
 
 // The page's shade, strength and shape as one, following the words as the page scrolls and as its description opens. It
@@ -212,7 +255,8 @@ internal fun rememberWordsScrim(words: () -> Rect, marks: StageMarks, page: Page
     val spec = tween<Float>(duration, easing = standardEasing(OctaveTokens))
     LaunchedEffect(ease) { ease.animateTo(1f, spec) }
     return {
-        val next = if (page.cast) wholeStage(unit) else wordsScrim(words(), marks.onStage(), unit, strengths.at(page.opened()))
+        val placed = marks.onStage()
+        val next = if (page.cast) wholeStage(placed, unit) else wordsScrim(words(), placed, unit, strengths.at(page.opened()))
         val last = drawn.last
         when {
             // With reduced motion, and until something is drawn, it is there at once.

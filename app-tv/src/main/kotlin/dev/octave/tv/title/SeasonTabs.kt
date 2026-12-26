@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import dev.octave.tv.CONTENT_START
 import dev.octave.tv.sample.SampleSeason
+import dev.octave.tv.title.stage.InTabs
 import dev.octave.tv.title.stage.wordsMark
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
@@ -91,7 +92,9 @@ internal fun SeasonTabs(state: ShowPageState) {
             horizontalArrangement = Arrangement.spacedBy(apart),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            seasons.forEachIndexed { index, season -> SeasonTab(state, index, tabName(season), slide) }
+            InTabs(state.tabs) {
+                seasons.forEachIndexed { index, season -> SeasonTab(state, index, tabName(season), slide) }
+            }
         }
     }
 }
