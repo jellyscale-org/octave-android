@@ -82,7 +82,11 @@ internal fun statementOf(device: DeviceCapabilities, limits: CodecLimits): Devic
     cannotPlay = emptyList(),
     // The Player library plays a whole file and, through Media3's HLS module, a converted HLS stream.
     delivery = listOf("file", "hls"),
-    file = DeviceStatementFile(choosesAudio = true, containers = CONTAINERS, subtitles = SUBTITLES),
+    file = DeviceStatementFile(
+        choosesAudio = true,
+        containers = CONTAINERS,
+        subtitlesByContainer = SUBTITLES,
+    ),
     // What the app draws from a link of its own, beside the film. Naming either kind leaves out the other unless it is
     // named too.
     subtitles = DeviceStatementSubtitles(externalBitmap = listOf("bitmap-cues-png"), externalText = listOf("webvtt")),
@@ -92,9 +96,12 @@ internal fun statementOf(device: DeviceCapabilities, limits: CodecLimits): Devic
 // Media3 reads all three as files (https://developer.android.com/media/media3/exoplayer/supported-formats).
 private val CONTAINERS = listOf("mkv", "mp4", "ts")
 
-// The subtitles Media3 shows from inside Matroska and MP4, by ffprobe's names.
-private val SUBTITLES = listOf(
-    "subrip", "ass", "ssa", "webvtt", "mov_text", "hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle",
+// What the player was seen to show from each container, by ffprobe's names. The rest come beside the film: PGS in MP4,
+// which Media3 doesn't read; WebVTT in Matroska, which has two forms under one name, one of them unread; and everything
+// in MPEG-TS, whose tracks it numbers in a way the app can't match to the server's.
+private val SUBTITLES = mapOf(
+    "mkv" to listOf("subrip", "ass", "hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle"),
+    "mp4" to listOf("mov_text", "dvd_subtitle"),
 )
 
 private const val SURROUND_CHANNELS = 8
