@@ -54,6 +54,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         .build()
 
     private val player: ExoPlayer
+    private val pictureSubtitles: PictureTimeline
 
     private var listener: ((PlayerState) -> Unit)? = null
     private var failure: PlayerFailure? = null
@@ -66,6 +67,8 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
             field = value
             // The selector must know before the media is handed over: a player already prepared can start on it at once.
             trackSelector.textChosen = value == SubtitleChoice.Text
+            pictureSubtitles.chosen = value == SubtitleChoice.Pictures
+            drawSubtitles()
         }
 
     // Text was handed in beside the media loaded, so its tracks' ids carry their source's place.
@@ -164,6 +167,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
             .build()
         // FrameRate asks for the film's rate itself, also where the switch is not seamless.
         player.videoChangeFrameRateStrategy = C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
+        pictureSubtitles = PictureTimeline(player, ::drawSubtitles)
         player.addListener(this)
         player.addAnalyticsListener(facts)
         player.addAnalyticsListener(loads)
@@ -181,6 +185,11 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
     }
 
     override fun showSubtitles(container: ViewGroup?) = subtitles.show(container)
+
+    override fun setSubtitlePictures(pictures: SubtitlePictures?) {
+        if (released) return
+        pictureSubtitles.pictures = pictures
+    }
 
     override fun setSubtitleLook(look: SubtitleLook) {
         subtitles.look = look
@@ -232,6 +241,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         heldSpeed?.let { wantedSpeed = it }
         forgetHeld()
         audioId = media.audioId
+        pictureSubtitles.pictures = null
         subtitleChoice = media.subtitles
         merged = media.subtitleText != null
         chapters = media.chapters
@@ -298,6 +308,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         listener = null
         screenSwitch.stop()
         subtitles.show(null)
+        pictureSubtitles.release()
         frameRate.show(null)
         screen.stopListening()
         player.removeListener(this)
@@ -330,9 +341,13 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         wantsToPlay = false
     }
 
-    override fun onCues(cueGroup: CueGroup) {
+    override fun onCues(cueGroup: CueGroup) = drawSubtitles()
+
+    // The one place that says whether the film's own subtitles or the pictures handed in are drawn, so never both.
+    private fun drawSubtitles() {
+        if (subtitleChoice == SubtitleChoice.Pictures) return subtitles.draw(pictureSubtitles.cues, ownPlaces = true)
         val format = player.currentTracks.selectedFormat(C.TRACK_TYPE_TEXT)
-        subtitles.draw(cueGroup.cues, ownPlaces = format?.hasOwnStyle() == true)
+        subtitles.draw(player.currentCues.cues, ownPlaces = format?.hasOwnStyle() == true)
     }
 
     override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) =
@@ -383,6 +398,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
             screenSwitch.rateKnown(filmFps, frameRate.switching())
             if (screenSwitch.holdsSound) applyChoices()
         }
+        pictureSubtitles.sync()
         publish()
     }
 
@@ -419,7 +435,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
 
     private fun subtitleSwitches(choice: SubtitleChoice): Boolean = when (choice) {
         SubtitleChoice.Automatic -> false
-        SubtitleChoice.Off -> player.currentTracks.isTypeSelected(C.TRACK_TYPE_TEXT)
+        SubtitleChoice.Off, SubtitleChoice.Pictures -> player.currentTracks.isTypeSelected(C.TRACK_TYPE_TEXT)
         is SubtitleChoice.Track, SubtitleChoice.Text ->
             player.currentTracks.wouldSwitchTo(C.TRACK_TYPE_TEXT, player.currentTracks.subtitleGroupId(choice))
     }

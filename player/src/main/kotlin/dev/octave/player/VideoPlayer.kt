@@ -21,6 +21,12 @@ interface VideoPlayer {
      */
     fun showSubtitles(container: ViewGroup?)
 
+    /**
+     * Subtitle pictures for the media loaded, drawn while [SubtitleChoice.Pictures] is chosen; [load] forgets them. They
+     * never hold the film up: one handed in late shows for what is left of its time.
+     */
+    fun setSubtitlePictures(pictures: SubtitlePictures?)
+
     /** Applies at once, and to later loads. */
     fun setSubtitleLook(look: SubtitleLook)
 

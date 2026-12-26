@@ -44,6 +44,11 @@ android {
     }
 }
 
+// The tests read the published subtitle pictures, so a changed contract must run them again.
+tasks.withType<Test>().configureEach {
+    inputs.dir(rootDir.resolve("spec/contract")).withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 dependencies {
     // The app hands in the client, so its type is part of this library's interface.
     api(libs.okhttp)
