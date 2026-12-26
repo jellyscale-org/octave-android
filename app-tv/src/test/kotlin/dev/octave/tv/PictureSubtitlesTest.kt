@@ -255,6 +255,25 @@ class PictureSubtitlesTest {
         }
     }
 
+    // The server chooses the track for the profile's language. Its choice shows as it is, even pictures beside a text of
+    // the same words: the app neither chooses again nor asks Play twice.
+    @Test
+    fun theTrackTheServerChoseForTheLanguageShows() {
+        val pictures = track("sub.en-pictures", "eng", "hdmv_pgs_subtitle", text = false)
+        jellyscale.title = TITLE.replace(track(ENGLISH, "eng"), "${track(ENGLISH, "eng")},$pictures")
+        jellyscale.keep(subtitles = "eng")
+        jellyscale.namesSubtitles = { "sub.en-pictures" }
+        jellyscale.subtitles = { _, folder -> "[${offered("sub.en-pictures", folder)}]" }
+        viewer.playTheFilm()
+        compose.waitUntil(TIMEOUT) { player.subtitlePictures?.cues?.isNotEmpty() == true }
+
+        val play = jellyscale.plays.single()
+        assertEquals("eng", play.subtitleLanguage)
+        assertNull(play.subtitleTrackId)
+        viewer.openSubtitles()
+        assertEquals(listOf("English $AS_PICTURES"), viewer.checked())
+    }
+
     // A track that fails leaves the film playing with subtitles off, and says so under its row. Choosing it again
     // starts afresh.
     @Test
