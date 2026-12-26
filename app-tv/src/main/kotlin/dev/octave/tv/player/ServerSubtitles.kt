@@ -37,25 +37,31 @@ internal data class ServerSubtitles(
     fun playerTrack(trackId: String, playerTracks: List<SubtitleTrack>): SubtitleTrack? {
         if (!inFile(trackId)) return null
         val order = playback.subtitles.first { it.trackId == trackId }.fileOrder ?: return null
-        return fileTracks(playerTracks)?.getOrNull(order)
+        return fileTracks(playerTracks)?.get(order)
     }
 
     // The server's track the player shows from the file.
     fun selectedInFile(playerTracks: List<SubtitleTrack>): String? {
-        val order = fileTracks(playerTracks)?.indexOfFirst { it.selected }?.takeIf { it >= 0 } ?: return null
+        val order = fileTracks(playerTracks)?.entries?.firstOrNull { it.value.selected }?.key ?: return null
         return playback.subtitles.firstOrNull { it.fileOrder == order }?.trackId
     }
 
-    // The player's subtitle tracks from the file, in its order, matched one to one with the ones the server lists in
-    // the file, as the Audio column matches sound tracks: only when the player lists as many and each carries its
-    // number in the file, rising as the list goes.
-    private fun fileTracks(playerTracks: List<SubtitleTrack>): List<SubtitleTrack>? {
+    // The player's subtitle tracks from the file, by their place among all the file's subtitles, which is how the server
+    // numbers them, those it delivers another way too. A player lists every one of them, or leaves out those it can't
+    // read, which are the ones delivered another way; with any other count which is which isn't known. Each must carry
+    // its number in the file, rising as the list goes.
+    private fun fileTracks(playerTracks: List<SubtitleTrack>): Map<Int, SubtitleTrack>? {
         if (playback.delivery != FILE) return null
         val own = playerTracks.filterNot { it.handedIn }
-        if (own.size != playback.subtitles.count { it.fileOrder != null }) return null
+        val delivered = playback.subtitles.mapNotNull { it.fileOrder }.sorted()
+        val places = when (own.size) {
+            tracks.count { !it.beside && it.derivedFrom == null } -> own.indices.toList()
+            delivered.size -> delivered
+            else -> return null
+        }
         val numbers = own.map { it.fileId?.toIntOrNull() ?: return null }
         if (numbers.zipWithNext().any { (one, next) -> next <= one }) return null
-        return own
+        return places.zip(own).toMap()
     }
 }
 
