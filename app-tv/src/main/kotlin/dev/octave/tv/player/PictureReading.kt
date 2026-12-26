@@ -65,46 +65,58 @@ internal class PictureReading(
         private set
 
     // They have been late long enough to say so once, and the server is still reading them.
-    var slow by mutableStateOf(false)
-        private set
+    val slow: Boolean by derivedStateOf { longLate && serverIsReading() }
+    private var longLate by mutableStateOf(false)
 
     // Counts the answers that show the server at work on what the film needs, and those that listed more of the film.
     private val answers = MutableStateFlow(0)
     private val news = MutableStateFlow(0)
 
-    // Whether the server last said, of what the film needs, that it is still reading it.
-    private var stillReading = false
+    // What the server last said that it is still reading, until it answers otherwise or the film no longer needs it.
+    private var stillReading by mutableStateOf<StillReading?>(null)
 
     // Reads until the track fails or its playback ends; cancelled when it is no longer wanted.
-    suspend fun follow(): PicturesEnd = coroutineScope {
-        val end = CompletableDeferred<PicturesEnd>()
-        launch { end.complete(readParts()) }
-        launch { giveUp(end) }
-        launch { sayLate() }
-        launch { snapshotFlow { windowNow() }.collect { if (it != lost) lost = null } }
-        end.await().also { coroutineContext.cancelChildren() }
+    suspend fun follow(): PicturesEnd = try {
+        coroutineScope {
+            val end = CompletableDeferred<PicturesEnd>()
+            launch { end.complete(readParts()) }
+            launch { giveUp(end) }
+            launch { sayLate() }
+            launch { snapshotFlow { windowNow() }.collect { if (it != lost) lost = null } }
+            launch { snapshotFlow { missing() }.collect { if (stillReading?.part !in it) stillReading = null } }
+            end.await().also { coroutineContext.cancelChildren() }
+        }
+    } finally {
+        // Nothing is late while nothing is read, as with the film put away.
+        notLate()
+        stillReading = null
     }
 
     private suspend fun readParts(): PicturesEnd {
         var tried: Part? = null
         while (true) {
             snapshotFlow { missing() }.first { it.isNotEmpty() }
-            // After one that failed, the next one in need gets its turn.
+            // After one the film needs that failed, the next one gets its turn.
             val part = missing().firstOrNull { it != tried } ?: missing().firstOrNull() ?: continue
-            val answer = askWhileNeeded(part) ?: continue
+            val needed = needed()
+            tried = null
+            val answer = askWhileNeeded(part, needed) ?: continue
             val end = endOf(answer)
             if (end != null) return end
-            val took = take(part, answer)
-            tried = part.takeIf { answer !is PictureAnswer.Reading && !took }
-            restAfter(part, answer, took)
+            val failed = !take(part, answer) && answer !is PictureAnswer.Reading
+            restAfter(part, needed, answer, failed)
+            tried = part.takeIf { failed && it in needed && it in needed() }
         }
     }
 
-    // The answer, or none if the film moved to where this part is no longer needed.
-    private suspend fun askWhileNeeded(part: Part): PictureAnswer? = merge<PictureAnswer?>(
+    // The answer, or none if the film moved to where this part is no longer needed, or needs another first.
+    private suspend fun askWhileNeeded(part: Part, needed: List<Part>): PictureAnswer? = merge<PictureAnswer?>(
         flow { emit(ask(part)) },
-        snapshotFlow { part in missing() }.filter { needed -> !needed }.map { null },
+        snapshotFlow { movedOn(part, needed + part) }.filter { moved -> moved }.map { null },
     ).first()
+
+    // Whether the film no longer needs this part, or needs one now that isn't among `before`.
+    private fun movedOn(part: Part, before: List<Part>): Boolean = part !in missing() || !before.containsAll(needed())
 
     private suspend fun ask(part: Part): PictureAnswer = when (part) {
         Part.List -> from.cues()
@@ -126,9 +138,12 @@ internal class PictureReading(
             is PictureAnswer.Pack -> keepPack(answer.window, answer.bytes)
             else -> false
         }
-        if (!needed) return sound
-        stillReading = answer is PictureAnswer.Reading
-        if (sound || stillReading) answers.update { it + 1 }
+        if (answer is PictureAnswer.Reading) {
+            stillReading = StillReading(part, answer.afterMs)
+        } else if (stillReading?.part == part) {
+            stillReading = null
+        }
+        if (needed && (sound || answer is PictureAnswer.Reading)) answers.update { it + 1 }
         return sound
     }
 
@@ -149,43 +164,54 @@ internal class PictureReading(
         return true
     }
 
-    // Ended early by the film needing something else.
-    private suspend fun restAfter(part: Part, answer: PictureAnswer, took: Boolean) {
-        val before = missing()
-        val restMs = when {
-            answer is PictureAnswer.Reading -> answer.afterMs
-            // The list came without the part whose pictures came: the server is asked for it again shortly.
-            took -> if (part in before) AGAIN_MS else return
-            missingNow() == null -> AGAIN_AHEAD_MS
-            else -> AGAIN_MS
-        }
-        withTimeoutOrNull(restMs) { snapshotFlow { missing() }.first { it != before } }
+    // Ended early by the film needing something it didn't as `part` was asked for. A part that failed while ahead is
+    // asked for again as the film comes to need it; one the server is still reading keeps the server's time.
+    private suspend fun restAfter(part: Part, needed: List<Part>, answer: PictureAnswer, failed: Boolean) {
+        val before = if (answer is PictureAnswer.Reading) needed + part else needed
+        withTimeoutOrNull(restMs(answer, failed)) { snapshotFlow { movedOn(part, before) }.first { it } }
+    }
+
+    // Short after a sound answer too: the list may have come without the part whose pictures came, and is asked for again.
+    private fun restMs(answer: PictureAnswer, failed: Boolean): Long = when {
+        answer is PictureAnswer.Reading -> answer.afterMs
+        failed && needed().isEmpty() -> AGAIN_AHEAD_MS
+        else -> AGAIN_MS
     }
 
     // The film waits no longer than this for what it needs. Each limit starts again as the film moves to another part
     // that isn't read. Trouble with a part ahead counts only once the film reaches it.
     private suspend fun giveUp(end: CompletableDeferred<PicturesEnd>) = snapshotFlow { missingNow() }.collectLatest { needed ->
         if (needed == null) return@collectLatest
-        merge(flow { emit(quiet(answers, NO_ANSWER_MS)) }, flow { emit(quiet(news, NOTHING_NEW_MS)) }).first()
+        merge(flow { emit(quiet(answers, ::noAnswerMs)) }, flow { emit(quiet(news) { NOTHING_NEW_MS }) }).first()
         val here = windowNow()
         if (cues != null && came(here + 1)) lost = here else end.complete(PicturesEnd.Failed)
     }
 
-    private suspend fun quiet(count: StateFlow<Int>, ms: Long) {
-        while (withTimeoutOrNull(ms) { count.drop(1).first() } != null) Unit
+    private suspend fun quiet(count: StateFlow<Int>, ms: () -> Long) {
+        while (withTimeoutOrNull(ms()) { count.drop(1).first() } != null) Unit
     }
 
+    // A server that said when to ask again isn't silent before that time and one more request are over.
+    private fun noAnswerMs(): Long {
+        val reading = stillReading?.takeIf { serverIsReading() } ?: return NO_ANSWER_MS
+        return maxOf(NO_ANSWER_MS, reading.afterMs + REQUEST_MS)
+    }
+
+    private fun serverIsReading(): Boolean = stillReading.let { it != null && it.part == missingNow() }
+
     private suspend fun sayLate() = snapshotFlow { missingNow() != null }.collectLatest { waiting ->
-        if (!waiting) {
-            late = false
-            return@collectLatest
-        }
+        if (!waiting) return@collectLatest notLate()
         delay(LATE_MS)
         // A part that is read and has no line here isn't late yet.
         snapshotFlow { lineIsDue() }.first { it }
         late = true
         delay(SLOW_MS - LATE_MS)
-        if (stillReading) slow = true
+        longLate = true
+    }
+
+    private fun notLate() {
+        late = false
+        longLate = false
     }
 
     private fun clockMs(): Long = positionMs() - shiftMs
@@ -210,12 +236,18 @@ internal class PictureReading(
         return partFor(windowNow(), list)
     }
 
-    // What is still to be read, the most pressing first.
-    private fun missing(): List<Part> {
+    // What is still to be read of what the film needs now: the part before while a cue from it shows, and its own.
+    private fun needed(): List<Part> {
         val list = cues ?: return listOf(Part.List)
         val here = windowNow()
         val before = (here - 1).takeIf { list.isRead(it) && list.showsAt(it, clockMs()) }
-        return listOfNotNull(before, here, here + 1).mapNotNull { partFor(it, list) }.distinct()
+        return listOfNotNull(before, here).mapNotNull { partFor(it, list) }.distinct()
+    }
+
+    // What is still to be read, the most pressing first: what the film needs now, then the part after.
+    private fun missing(): List<Part> {
+        val list = cues ?: return listOf(Part.List)
+        return (needed() + listOfNotNull(partFor(windowNow() + 1, list))).distinct()
     }
 
     private fun partFor(window: Int, list: PictureCues): Part? = when {
@@ -224,6 +256,8 @@ internal class PictureReading(
         window in packs -> Part.List
         else -> Part.Pack(window)
     }
+
+    private class StillReading(val part: Part, val afterMs: Long)
 
     private sealed interface Part {
         data object List : Part

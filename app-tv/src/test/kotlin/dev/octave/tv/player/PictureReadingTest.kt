@@ -1,23 +1,12 @@
 package dev.octave.tv.player
 
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshots.Snapshot
 import dev.octave.contract.decodeBitmapCueManifest
-import java.io.File
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
-import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -25,97 +14,10 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-private const val PART_MS = 300_000L
-private val BITMAP = File("../spec/contract/fixtures/subtitles/bitmap")
-
 // Reading a picture subtitle in parts as the film plays, against the published examples: what is asked for and when,
-// what is drawn, and when a wait is said or given up on. A server answers after the time a test gives it.
+// what is drawn, and what ends it.
 @OptIn(ExperimentalCoroutinesApi::class)
-class PictureReadingTest {
-    private var place by mutableLongStateOf(0L)
-
-    // A server that has read every part unless a test says otherwise.
-    private class Server(private val clock: () -> Long, film: String = "hd") : PictureSource {
-        private val folder = BITMAP.resolve(film)
-        private val whole = decodeBitmapCueManifest(folder.resolve("manifest.json").readText())
-        val asked = mutableListOf<String>()
-        val stopped = mutableListOf<String>()
-        val times = mutableListOf<Long>()
-
-        // The parts read so far, where the server hasn't read all.
-        var read: Set<Int>? = null
-
-        // An answer in place of the server's own, by what is asked for: "list", or the part's number.
-        var instead: (String) -> PictureAnswer? = { null }
-
-        // What never answers, so that its request runs out.
-        var silent: Set<String> = emptySet()
-
-        val packsAsked get() = asked.filter { it != "list" }
-
-        private fun packFile(window: Int): ByteArray = folder.resolve("windows/$window.pack").readBytes()
-
-        override suspend fun cues() = answer("list") {
-            val done = read
-            val listed = if (done == null) whole else whole.copy(
-                complete = false,
-                readyWindows = done.sorted(),
-                cues = whole.cues.filter { it.window in done },
-            )
-            PictureAnswer.Cues(checkNotNull(pictureCuesOf(listed)))
-        }
-
-        override suspend fun pack(window: Int) = answer("$window") {
-            if (read?.contains(window) == false) PictureAnswer.Reading(1_000) else PictureAnswer.Pack(window, packFile(window))
-        }
-
-        private suspend fun answer(name: String, own: () -> PictureAnswer): PictureAnswer {
-            asked += name
-            times += clock()
-            if (name in silent) {
-                try {
-                    delay(7_000)
-                } catch (stop: CancellationException) {
-                    stopped += name
-                    throw stop
-                }
-                return PictureAnswer.Failed
-            }
-            return instead(name) ?: own()
-        }
-    }
-
-    // Runs `test` with a track being read from `server`, the film at `startMs`.
-    private fun reading(
-        startMs: Long = 0,
-        shiftMs: Long = 0,
-        film: String = "hd",
-        server: Server.() -> Unit = {},
-        test: suspend TestScope.(PictureReading, Server, Deferred<PicturesEnd>) -> Unit,
-    ) = runTest {
-        val written = Channel<Unit>(Channel.CONFLATED)
-        val observer = Snapshot.registerGlobalWriteObserver { written.trySend(Unit) }
-        backgroundScope.launch { for (write in written) Snapshot.sendApplyNotifications() }
-        try {
-            place = startMs
-            val from = Server({ currentTime }, film).apply(server)
-            val reading = PictureReading(from, shiftMs) { place }
-            val end = async { reading.follow() }
-            runCurrent()
-            test(reading, from, end)
-            end.cancel()
-        } finally {
-            observer.dispose()
-        }
-    }
-
-    private fun TestScope.seek(ms: Long) {
-        place = ms
-        runCurrent()
-    }
-
-    private fun PictureReading.startsDrawn() = drawn?.cues.orEmpty().map { it.startMs }
-
+class PictureReadingTest : PictureReadingBench() {
     // The list, the part the film is in, then the one after, and nothing more until the film moves on. A cue with no
     // picture draws nothing. The film's end asks for none past the last.
     @Test
@@ -155,102 +57,6 @@ class PictureReadingTest {
     fun cuesAreOnThePlayersClock() = reading(startMs = 0, shiftMs = -PART_MS) { reading, server, _ ->
         assertEquals("1", server.packsAsked.first { it != "0" })
         assertTrue(0L in reading.startsDrawn() && 150_000L in reading.startsDrawn())
-    }
-
-    // While the server is still reading, the part the film needs is asked for though it isn't listed, again after the
-    // time the server gives, and the list is read again once it comes. No other part is asked for meanwhile.
-    @Test
-    fun aPartNotReadYetIsAskedForUntilItComes() = reading(server = { read = emptySet() }) { reading, server, _ ->
-        advanceTimeBy(1_500)
-        assertEquals(listOf("list", "0", "0"), server.asked)
-        assertEquals(listOf(0L, 0, 1_000), server.times)
-        assertEquals(emptyList<Long>(), reading.startsDrawn())
-
-        server.read = setOf(0)
-        advanceTimeBy(600)
-        assertEquals(listOf("list", "0", "0", "0", "list", "1"), server.asked)
-        assertTrue(0L in reading.startsDrawn())
-    }
-
-    // The wait shows on the row at two seconds and in one notice at ten, and both only while the pictures are missing.
-    @Test
-    fun aWaitIsLateAtTwoSecondsAndSlowAtTen() = reading(server = { read = emptySet() }) { reading, server, _ ->
-        advanceTimeBy(1_900)
-        assertFalse(reading.late)
-        advanceTimeBy(200)
-        assertTrue(reading.late)
-        advanceTimeBy(7_800)
-        assertFalse(reading.slow)
-        advanceTimeBy(200)
-        assertTrue(reading.slow)
-
-        server.read = setOf(0)
-        advanceTimeBy(1_100)
-        assertFalse(reading.late)
-    }
-
-    // A part that is read and has no line, as an empty part or the time between two lines, is not a wait.
-    @Test
-    fun aPartWithNoLineHereIsNotLate() {
-        reading(startMs = PART_MS + 1, film = "gap") { reading, server, end ->
-            assertEquals(listOf("list", "2"), server.asked)
-            advanceTimeBy(120_000)
-            assertFalse(reading.late)
-            assertTrue(end.isActive)
-        }
-        reading(startMs = 100_000, server = { silent = setOf("0") }) { reading, _, _ ->
-            advanceTimeBy(5_000)
-            assertFalse(reading.late)
-            seek(299_500)
-            assertTrue(reading.late)
-        }
-    }
-
-    // While the server says it is reading, the track fails a minute after the last part it listed.
-    @Test
-    fun aServerStillReadingIsGivenAMinuteAfterEachNewPart() = reading(server = { read = emptySet() }) { _, server, end ->
-        advanceTimeBy(50_000)
-        server.read = setOf(2)
-        seek(2 * PART_MS)
-        advanceTimeBy(100)
-        assertTrue(end.isActive)
-        seek(0)
-        advanceTimeBy(59_000)
-        assertTrue(end.isActive)
-        advanceTimeBy(1_100)
-        assertEquals(PicturesEnd.Failed, end.getCompleted())
-    }
-
-    // No answer at all, and any answer that isn't "still reading", get ten seconds: from the start, and after a seek into
-    // a part that isn't read. The film asks more than once, and one good answer starts the ten seconds again.
-    @Test
-    fun noAnswerAndErrorsAreGivenTenSeconds() {
-        reading(server = { silent = setOf("list") }) { reading, _, end ->
-            advanceTimeBy(9_900)
-            assertTrue(end.isActive)
-            advanceTimeBy(200)
-            assertEquals(PicturesEnd.Failed, end.getCompleted())
-            assertFalse(reading.slow)
-        }
-        reading(server = { instead = { PictureAnswer.Failed } }) { reading, server, end ->
-            advanceTimeBy(9_900)
-            assertTrue(end.isActive)
-            assertTrue(server.asked.size in 5..12)
-            advanceTimeBy(200)
-            assertEquals(PicturesEnd.Failed, end.getCompleted())
-            assertFalse(reading.slow)
-        }
-        reading(server = { read = setOf(0) }) { _, server, end ->
-            advanceTimeBy(100_000)
-            server.instead = { PictureAnswer.Failed }
-            advanceTimeBy(100_000)
-            assertTrue("trouble ahead of the film fails nothing", end.isActive)
-            seek(PART_MS)
-            advanceTimeBy(9_900)
-            assertTrue(end.isActive)
-            advanceTimeBy(200)
-            assertEquals(PicturesEnd.Failed, end.getCompleted())
-        }
     }
 
     // One part that never comes, with the next one coming, is lost alone: the track goes on. It is asked for again when the
@@ -321,6 +127,52 @@ class PictureReadingTest {
         seek(2 * PART_MS + 1)
         assertEquals(listOf("1"), server.stopped)
         assertEquals("2", server.asked.last())
+    }
+
+    // A part that failed while it was ahead is asked for as the film comes to need it, however lately it was tried, and
+    // before the part after it: in the film's last part, and in one before.
+    @Test
+    fun aPartThatFailedAheadIsAskedForAsTheFilmReachesIt() {
+        for (window in listOf(2, 1)) reading(
+            startMs = window * PART_MS - 5_000,
+            server = { instead = { if (it == "$window") PictureAnswer.Failed else null } },
+        ) { reading, server, _ ->
+            advanceTimeBy(5_000)
+            assertEquals(1, server.asked.count { it == "$window" })
+            server.instead = { null }
+            server.silent = setOf("${window + 1}")
+            seek(window * PART_MS + 5_000)
+            assertEquals(2, server.asked.count { it == "$window" })
+            assertTrue(reading.startsDrawn().any { it >= window * PART_MS })
+        }
+    }
+
+    // A seek asks for the part it lands in at once, though a request for the part it left is still open.
+    @Test
+    fun aSeekDoesNotWaitForTheRequestBeforeIt() = reading(
+        startMs = PART_MS + 5_000,
+        server = { silent = setOf("1") },
+    ) { reading, server, _ ->
+        assertEquals(listOf("list", "1"), server.asked)
+        seek(1_000)
+        assertEquals("0", server.asked[2])
+        assertTrue(0L in reading.startsDrawn())
+    }
+
+    // An answer that comes just as the film moves away holds nothing up.
+    @Test
+    fun anAnswerForAPartTheFilmHasLeftIsNotRestedOn() {
+        for ((left, reached) in listOf(0 to 2, 1 to 0)) reading(
+            startMs = left * PART_MS + 5_000,
+            server = {
+                instead = { name ->
+                    if (name == "$left") place = reached * PART_MS + 5_000
+                    PictureAnswer.Reading(5_000).takeIf { name == "$left" }
+                }
+            },
+        ) { _, server, _ ->
+            assertEquals(listOf("list", "$left", "$reached"), server.asked.take(3))
+        }
     }
 
     // Stopped, as by Off, another pick or leaving, it asks for nothing more. Read on, it goes on from the same arrays.
