@@ -8,6 +8,16 @@ data class AudioCapability(
     val maxChannels: Int,
 )
 
+// One playable entry of an audio track in a stream that sends its sound apart from its picture.
+@Serializable
+data class AudioHLSRendition(
+    val channels: Int,
+    val codec: String,
+    val groupId: String,
+    val hlsRenditionId: String,
+    val name: String,
+)
+
 @Serializable
 data class BitmapCanvas(
     val height: Int,
@@ -102,11 +112,15 @@ data class DeviceStatementFile(
     val choosesAudio: Boolean? = null,
     val containers: List<String>? = null,
     val subtitles: List<String>? = null,
+    // By container, in place of `subtitles`: sent only where identity lists it.
+    val subtitlesByContainer: Map<String, List<String>>? = null,
 )
 
 @Serializable
 data class DeviceStatementHl(
     val audio: List<AudioCapability>? = null,
+    val separateAudio: Boolean? = null,
+    val streamMove: Boolean? = null,
     val video: List<VideoCapability>? = null,
 )
 
@@ -350,7 +364,16 @@ data class Playback(
 )
 
 @Serializable
+data class PlaybackDelivery(
+    val how: How,
+    val revision: Int,
+    val selectedAudioTrackId: String? = null,
+)
+
+@Serializable
 data class PlaybackReport(
+    val audioTrackId: String? = null,
+    val hlsRenditionId: String? = null,
     val paused: Boolean? = null,
     val positionMs: Int,
 )
@@ -494,16 +517,24 @@ data class Track(
     val language: String?,
     // ffprobe's own name for an audio track's profile, such as "DTS-HD MA"; null when it reported none.
     val profile: String? = null,
+    val signsAndSongs: Boolean? = null,
     val text: Boolean,
     val title: String?,
 )
 
 @Serializable
 data class TrackDelivery(
+    val channels: Int? = null,
+    val codec: String? = null,
     val delivery: String,
     val fileOrder: Int?,
+    val groupId: String? = null,
+    val hlsRenditionId: String? = null,
+    val hlsRenditions: List<AudioHLSRendition>? = null,
     val link: String? = null,
+    val name: String? = null,
     val reason: String?,
+    val switch: String? = null,
     val trackId: String,
 )
 
@@ -610,6 +641,7 @@ enum class Action(val wire: String) {
     CHOOSE_ANOTHER("choose-another"),
     PLAY_AGAIN("play-again"),
     RELOAD("reload"),
+    RELOAD_PLAYLIST("reload-playlist"),
     RETRY("retry"),
     SIGN_IN("sign-in"),
     UPDATE_APP("update-app"),

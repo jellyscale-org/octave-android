@@ -168,6 +168,13 @@ class AnswersTest {
                     val playback = decodePlayback(example.toString())
                     assertEquals(example, Json.encodeToJsonElement(Playback.serializer(), playback))
                 }
+                "#/components/schemas/PlaybackDelivery" -> assertEquals(
+                    example,
+                    Json.encodeToJsonElement(
+                        PlaybackDelivery.serializer(),
+                        Json.decodeFromJsonElement(PlaybackDelivery.serializer(), example),
+                    ),
+                )
                 "#/components/schemas/BitmapCueManifest" -> {
                     val manifest = decodeBitmapCueManifest(example.toString())
                     assertEquals(example, Json.encodeToJsonElement(BitmapCueManifest.serializer(), manifest))
