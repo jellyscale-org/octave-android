@@ -294,8 +294,8 @@ internal class PlayerControls(
     // The player whose first frame, held for the opening, turns the TV to HDR. Kept however the TV answers for its screen
     // while it switches.
     //
-    // shortcut: Android does not say whether the TV is in HDR already, so a film that finds it so waits for nothing; ask
-    // that once something reliable says it.
+    // shortcut: Android does not report whether the TV is already in HDR, so a film that starts with it there waits for
+    // nothing; open at once when something reliable does.
     var switchesTv by mutableStateOf<VideoPlayer?>(null)
         private set
 
@@ -476,8 +476,8 @@ internal class PlayerControls(
 
     // A new player has opened. Back from being put away, it waits paused on the band;
     // otherwise focus goes where what shows says, as the message it replaces held it.
-    // `holds`: whether the film waits on its first frame until `filmOpened`. `putAway`: it comes back from Octave being put away,
-    // rather than in a new playback that starts paused.
+    // `holds`: whether the film waits on its first frame until `filmOpened`. `putAway`: it comes back from Octave being
+    // put away, rather than in a new playback that starts paused.
     fun opened(opened: VideoPlayer, link: String, returning: Boolean, holds: Holds = Holds.Never, putAway: Boolean = returning) {
         player = opened
         playerLink = link
