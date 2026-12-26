@@ -189,6 +189,19 @@ class SubtitlePicturesTest {
         assertTrue(drawn().isBlank())
     }
 
+    // The player lets go of the film's own line a moment later, on a thread of its own.
+    @Test
+    fun turningSubtitlesOffTakesTheFilmsOwnLineAwayAtOnce() {
+        player.load(Media(film(checkNotNull(javaClass.getResource("/choices.mkv")).readBytes())))
+        waitUntil(player) { player.state.subtitleTracks.isNotEmpty() }
+        player.selectSubtitles(SubtitleChoice.Track(player.state.subtitleTracks.first().id))
+        waitUntil(player) { !drawn().isBlank() }
+
+        player.selectSubtitles(SubtitleChoice.Off)
+
+        assertTrue(drawn().isBlank())
+    }
+
     // What a server sends can be cut short or wrong. Such a picture is left out, the good one beside it shows, and the
     // film plays on.
     @Test

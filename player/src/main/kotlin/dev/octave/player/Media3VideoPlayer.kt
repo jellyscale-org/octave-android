@@ -345,6 +345,8 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
 
     // The one place that says whether the film's own subtitles or the pictures handed in are drawn, so never both.
     private fun drawSubtitles() {
+        // The player still holds the film's own line for a moment after Off.
+        if (subtitleChoice == SubtitleChoice.Off) return subtitles.draw(emptyList(), ownPlaces = false)
         if (subtitleChoice == SubtitleChoice.Pictures) return subtitles.draw(pictureSubtitles.cues, ownPlaces = true)
         val format = player.currentTracks.selectedFormat(C.TRACK_TYPE_TEXT)
         subtitles.draw(player.currentCues.cues, ownPlaces = format?.hasOwnStyle() == true)
