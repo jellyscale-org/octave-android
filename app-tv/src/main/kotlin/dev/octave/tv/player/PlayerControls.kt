@@ -341,6 +341,9 @@ internal class PlayerControls(
     // cleared.
     var fellBack by mutableStateOf<FellBack?>(null)
 
+    // The notice about a subtitle track that is still loading, or didn't load, until it has been read or gives way.
+    var subtitleNotice by mutableStateOf<SubtitleNews?>(null)
+
     // From the server, a player that stops with an error is the server's to judge: it may start the film afresh.
     var serverJudges = false
 

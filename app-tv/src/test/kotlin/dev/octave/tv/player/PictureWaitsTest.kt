@@ -43,6 +43,7 @@ class PictureWaitsTest : PictureReadingBench() {
         server.read = setOf(0)
         advanceTimeBy(1_100)
         assertFalse(reading.late)
+        assertFalse(reading.slow)
     }
 
     // A part that is read and has no line, as an empty part or the time between two lines, is not a wait.

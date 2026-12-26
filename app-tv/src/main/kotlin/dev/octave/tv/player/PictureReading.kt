@@ -64,7 +64,7 @@ internal class PictureReading(
     var late by mutableStateOf(false)
         private set
 
-    // They have been late long enough to say so once, and the server is still reading them.
+    // They have been late long enough to say so over the film, and the server is still reading them.
     val slow: Boolean by derivedStateOf { longLate && serverIsReading() }
     private var longLate by mutableStateOf(false)
 
