@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import dev.octave.tv.grid.TonightClock
 import dev.octave.tv.home.clockTime
 import dev.octave.tv.sharedWords
+import dev.octave.tv.title.scaled
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
@@ -80,9 +81,10 @@ private val TICK_CORNER = 3.tvDp
 private val BUBBLE_ABOVE = TIMES_CAP_GAP + Tokens.sysSpaceXs.tvDp
 private val BUBBLE_CORNER = 16.tvDp
 private val BUBBLE_TARGET_STYLE = OctaveType.time.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-// The chevrons that say how fast a held key moves the marker: how far apart they stand, and how faint an unlit one is.
-private val CHEVRON_ICON = 24.tvDp
-private val CHEVRON_WIDTH = 13.tvDp
+// The chevrons that say how fast a held key moves the marker: their size and how far apart they stand, in canvas pixels
+// that grow with the text size as the times do, and how faint an unlit one is.
+private const val CHEVRON_ICON = 36
+private const val CHEVRONS_APART = 20
 private const val UNLIT_ALPHA = 0.25f
 // The track between the playing place and the marker: the rose fill, faded.
 private const val TOWARD_MARKER_ALPHA = 0.45f
@@ -266,15 +268,18 @@ private fun SeekBubble(controls: PlayerControls, target: Long, duration: Long) {
 internal val ShownSpeed = SemanticsPropertyKey<Int>("ShownSpeed")
 private var SemanticsPropertyReceiver.shownSpeed by ShownSpeed
 
-// One chevron for each speed, lit from the time outward. The side the marker isn't moving toward keeps their room empty.
+// One chevron for each speed, lit from the time outward, and none lit while the marker stands still. The side away from
+// where the key points keeps their room empty.
 @Composable
 private fun Chevrons(lit: Int, modifier: Modifier, shows: Boolean) {
-    val chevron = painterResource(SharedR.drawable.ic_next)
+    val chevron = painterResource(SharedR.drawable.ic_next_bold)
     val color = OctaveColors.playerTextPrimary
-    Canvas(modifier.size(CHEVRON_WIDTH * SEEK_SPEEDS, CHEVRON_ICON)) {
+    val iconSize = scaled(CHEVRON_ICON)
+    val apart = scaled(CHEVRONS_APART)
+    Canvas(modifier.size(apart * SEEK_SPEEDS, iconSize)) {
         if (!shows) return@Canvas
-        val icon = CHEVRON_ICON.toPx()
-        val width = CHEVRON_WIDTH.toPx()
+        val icon = iconSize.toPx()
+        val width = apart.toPx()
         repeat(SEEK_SPEEDS) { place ->
             translate(left = place * width - (icon - width) / 2) {
                 with(chevron) {
