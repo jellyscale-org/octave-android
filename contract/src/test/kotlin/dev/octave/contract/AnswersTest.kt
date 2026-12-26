@@ -200,6 +200,20 @@ class AnswersTest {
         }
     }
 
+    // The simpler contract no longer says how the container is sent, and names the rendition playing by its id alone.
+    @Test
+    fun aPlaybackWithoutTheContainerAndWithARenditionIdDecodes() {
+        val playback = decodePlayback(
+            """{"audio":[],"chosen":null,"delivery":"hls","endsAfterSilenceMs":120000,"fileStartMs":0,""" +
+                """"how":{"as":"converted","picture":{"codec":"h264","hdr":"sdr","height":720,"sent":"re-encoded",""" +
+                """"shown":"sdr","width":1280},"sound":{"sent":"as-it-is"},"why":["data-cap"]},""" +
+                """"id":"0b6f3c1e-2d4a-4e8b-9c7d-5a1f2e3d4c01","lengthMs":5712000,"link":"/film","mimeType":"video/mp4",""" +
+                """"renditionId":"720p","reportEveryMs":10000,"startMs":0,"subtitles":[],""" +
+                """"titleId":"5eb97db7-0e14-4f7e-a883-38f7173f875f","versionId":"7d2a4f10-5c3e-4b9a-8f61-0e2d3c4b5a69"}""",
+        )
+        assertEquals("converted", playback.how.`as`)
+    }
+
     @Test
     fun anEpisodeStillDecodesWhenTheServerSendsOneAndIsNullWhenItDoesNot() {
         val still = "/api/stream/v1/pictures/9a1c2e4f-6b7d-4c88-9d3e-2f4a6b8c0d12/still/AtVrTl4sY_NAkBYy3mjM9dP9bzbVPE5mKYoKaSVyOro"

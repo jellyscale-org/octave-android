@@ -81,7 +81,6 @@ class AudioFallbackNoticeTest {
         ServerPlaying.tvSound = {
             TvSound(passedThrough = setOf("truehd", "dts", "aac"), plays = setOf("truehd", "dts", "aac"))
         }
-        jellyscale.takesAudioPick = true
         jellyscale.title = TITLE
         jellyscale.sound = { ALL_IN_FILE }
         jellyscale.namesAudio = { ENGLISH }

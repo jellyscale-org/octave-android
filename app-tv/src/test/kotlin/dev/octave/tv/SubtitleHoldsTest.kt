@@ -58,7 +58,6 @@ class SubtitleHoldsTest {
         Players.make = { _, _ -> FakePlayer(audio = emptyList(), subtitles = emptyList()).also { players += it } }
         ServerPlaying.clock = Clock { now.get() }
         ServerPlaying.device = { DeviceStatement(delivery = listOf("file", "hls")) }
-        jellyscale.takesSubtitlePick = true
         jellyscale.title = TITLE
         jellyscale.delivery = "hls"
         app.signInToServer()
@@ -107,7 +106,6 @@ class SubtitleHoldsTest {
     // starts with the subtitle's text, still checked.
     @Test
     fun aSoundPickKeepsTheSubtitleShowing() {
-        jellyscale.takesAudioPick = true
         jellyscale.sound = QuietCoastSubtitles::streamWithSound
         viewer.playTheFilm()
         viewer.openSubtitles()
@@ -131,7 +129,6 @@ class SubtitleHoldsTest {
     // says so, and nothing says the film couldn't play.
     @Test
     fun aSoundPickWhoseSubtitleDoesntLoadPlaysWithSubtitlesOff() {
-        jellyscale.takesAudioPick = true
         jellyscale.sound = QuietCoastSubtitles::streamWithSound
         viewer.playTheFilm()
         viewer.openSubtitles()
@@ -157,7 +154,6 @@ class SubtitleHoldsTest {
     // the film has reached, paused, with the subtitle.
     @Test
     fun anAudioPickWaitsForItsSubtitleWhileTheFilmPlaysOn() {
-        jellyscale.takesAudioPick = true
         jellyscale.sound = QuietCoastSubtitles::streamWithSound
         pickEnglish()
         val held = CountDownLatch(1)
@@ -189,7 +185,6 @@ class SubtitleHoldsTest {
     // and no note.
     @Test
     fun offWhileAnAudioPicksSubtitleLoadsPlaysTheSoundWithSubtitlesOff() {
-        jellyscale.takesAudioPick = true
         jellyscale.sound = QuietCoastSubtitles::streamWithSound
         pickEnglish()
         val held = CountDownLatch(1)

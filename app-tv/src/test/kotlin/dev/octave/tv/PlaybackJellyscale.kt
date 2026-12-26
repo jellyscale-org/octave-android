@@ -106,12 +106,6 @@ internal class PlaybackJellyscale : Dispatcher() {
     // Whether an answer names no subtitle track though its Play asked for one, from that Play.
     @Volatile var leavesSubtitlesOut: ((Sent) -> Boolean)? = null
 
-    // Whether identity lists audioTrackId under startPlayback, so Play takes an exact audio track.
-    @Volatile var takesAudioPick = false
-
-    // Whether identity lists device.cannotPlay.picture under startPlayback, so Play takes a failed picture's way.
-    @Volatile var takesPicturePick = false
-
     // How each started playback sends its picture, from the nth Play's request; null sends it as it is.
     @Volatile var pictureSent: ((Sent) -> String)? = null
 
@@ -121,7 +115,7 @@ internal class PlaybackJellyscale : Dispatcher() {
     // The size of each started playback's picture, width by height.
     @Volatile var pictureSize = 1920 to 1080
 
-    // Whether identity answers, as it does when the server takes either pick.
+    // Whether identity answers; otherwise it is left to the catalog, which has none.
     @Volatile var servesIdentity = false
 
     // What getTitlePlayability answers; a null answer names no version at all.
@@ -133,9 +127,6 @@ internal class PlaybackJellyscale : Dispatcher() {
     // The release identity names.
     @Volatile var release = "1.0.0"
 
-    // Whether identity lists subtitleTrackId under startPlayback, so Play takes an exact subtitle track.
-    @Volatile var takesSubtitlePick = false
-
     // Each started playback's subtitles list, as JSON, from what its Play asked and the playback's own folder; null
     // sends the picked subtitle as WebVTT in that folder, and nothing else.
     @Volatile var subtitles: ((Sent, String) -> String)? = null
@@ -145,6 +136,9 @@ internal class PlaybackJellyscale : Dispatcher() {
 
     // While set, the picked subtitle's WebVTT waits for it before answering.
     @Volatile var subtitleTextWaitsFor: CountDownLatch? = null
+
+    // Whether Play answers as the simpler contract does, saying nothing of how the container is sent.
+    @Volatile var simpler = false
 
     // getTitle's answer for every title, in place of the contract's example.
     @Volatile var title: String? = null
@@ -203,8 +197,7 @@ internal class PlaybackJellyscale : Dispatcher() {
         profiles.answerTo(asked)?.let { return it }
         if (path.endsWith("/reports")) profiles.reported(asked)
         return when {
-            asked.method == "GET" && path == "/api" && (takesAudioPick || takesSubtitlePick || takesPicturePick || servesIdentity) ->
-                answer(200, identity())
+            asked.method == "GET" && path == "/api" && servesIdentity -> answer(200, identity())
             asked.method == "GET" && path == "/api/v1/devices" -> deviceListAnswer?.invoke(asked) ?: answer(200, DEFAULT_DEVICES)
             asked.method == "DELETE" && path.startsWith("/api/v1/devices/") -> deviceSignOutAnswer?.invoke(asked) ?: empty(204)
             asked.method == "GET" && path.endsWith("/subtitles/selected.vtt") -> {
@@ -244,15 +237,9 @@ internal class PlaybackJellyscale : Dispatcher() {
 
     fun folderPath(number: Int) = "/api/stream/v1/playbacks/${"q".repeat(41)}${"%02d".format(number)}/"
 
-    private fun identity(): String {
-        val fields = listOfNotNull(
-            "\"audioTrackId\"".takeIf { takesAudioPick },
-            "\"subtitleTrackId\"".takeIf { takesSubtitlePick },
-            "\"device.cannotPlay.picture\"".takeIf { takesPicturePick },
-        )
-        return """{"release":"$release","service":"jellyscale","versions":[{"operations":["identity","contract"],""" +
-            """"optionalFields":{"startPlayback":[${fields.joinToString(",")}]},"version":"v1"}]}"""
-    }
+    private fun identity(): String =
+        """{"release":"$release","service":"jellyscale","versions":[{"operations":["identity","contract"],""" +
+            """"version":"v1"}]}"""
 
     // The picked subtitle as WebVTT in the playback's own folder.
     private fun subtitlesOf(asked: Sent, folder: String): String {
@@ -280,8 +267,9 @@ internal class PlaybackJellyscale : Dispatcher() {
         val named = asked.audioTrackId ?: namesAudio?.invoke(asked)
         val picked = named?.let { ""","selectedAudioTrackId":"$it"""" }.orEmpty() +
             subtitlesNamed(asked)?.let { ""","selectedSubtitleTrackId":"$it"""" }.orEmpty()
+        val container = if (simpler) "" else """"container":{"sent":"$how"},"""
         return """{"audio":${played.audio},"chosen":null,"delivery":"${played.delivery}","endsAfterSilenceMs":120000,""" +
-            """"fileStartMs":0,"how":{"as":"$how","container":{"sent":"$how"},"picture":{"codec":"h264","hdr":"sdr",""" +
+            """"fileStartMs":0,"how":{"as":"$how",$container"picture":{"codec":"h264","hdr":"sdr",""" +
             """"height":${pictureSize.second},"sent":"$pictureWay","shown":"sdr","width":${pictureSize.first}},"sound":${played.sound},"why":$why},""" +
             """"id":"${playbackId(number)}","lengthMs":5712000,"link":"${linkPath(number, played.delivery)}",""" +
             """"mimeType":"video/x-matroska","reportEveryMs":$reportEveryMs,"startMs":$startMs,""" +

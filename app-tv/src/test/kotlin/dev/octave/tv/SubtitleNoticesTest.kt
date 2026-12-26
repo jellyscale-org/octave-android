@@ -77,7 +77,6 @@ class SubtitleNoticesTest {
                 subtitles = DeviceStatementSubtitles(listOf("bitmap-cues-png"), listOf("webvtt")),
             )
         }
-        jellyscale.takesSubtitlePick = true
         jellyscale.title = TITLE
         jellyscale.delivery = "hls"
         jellyscale.placeMs = 4_000
@@ -412,7 +411,6 @@ class SubtitleNoticesTest {
     // Both picked, and the panel closed, with the server still reading the subtitles.
     private fun pickJapaneseAndFrenchSound() {
         Players.make = { _, _ -> FakePlayer(audio = SOUNDS, subtitles = emptyList()).also { players += it } }
-        jellyscale.takesAudioPick = true
         jellyscale.sound = { PlayedSound("file", "[${inFile(ENGLISH_SOUND, 0)},${inFile(FRENCH_SOUND, 1)}]") }
         jellyscale.namesAudio = { ENGLISH_SOUND }
         bitmaps.list = { bitmaps.reading() }

@@ -55,6 +55,7 @@ import org.robolectric.annotation.GraphicsMode
 private const val POSTER = "/api/stream/v1/pictures/5eb97db7-0e14-4f7e-a883-38f7173f875f/q8bVb0d2mJx4Lk1nT7pZcA3sR9yE6uWf0hG2jK5oN1M"
 private const val WIDE = "/api/stream/v1/pictures/5eb97db7-0e14-4f7e-a883-38f7173f875f/wide/M1No5Kj2Gh0fWu6Ey9Rs3AcZp7Tn1kL4xJm2d0bVb8q"
 private const val STILL = "/api/stream/v1/pictures/9a1c2e4f-6b7d-4c88-9d3e-2f4a6b8c0d12/still/AtVrTl4sY_NAkBYy3mjM9dP9bzbVPE5mKYoKaSVyOro"
+private const val POSTER_IN_ITS_FOLDER = "/api/stream/v1/pictures/5eb97db7-0e14-4f7e-a883-38f7173f875f/poster/q8bVb0d2mJx4Lk1nT7pZcA3sR9yE6uWf0hG2jK5oN1M"
 private const val OTHER_POSTER = "/api/stream/v1/pictures/0d8c3a52-7b1e-4a4c-9c2f-6f1b2a9d4e11/Vn3Kp8sQ1xD7cF0bH4mJ2wL9tR6yA5eG1uZ3iO8kN0E"
 private const val WAIT_SECONDS = 10L
 private const val BLUE = 0xff2f6fd0.toInt()
@@ -199,6 +200,18 @@ class ServerPicturesTest {
         assertTrue((fetched as Fetched.Bytes).bytes.isNotEmpty())
         val asked = jellyscale.posters.single()
         assertEquals(STILL, asked.path)
+        assertNull(asked.authorization)
+    }
+
+    @Test
+    fun aPosterUnderItsOwnFolderLoadsFromTheSignedInServer() {
+        signIn()
+
+        val fetched = fetch(POSTER_IN_ITS_FOLDER)
+
+        assertTrue((fetched as Fetched.Bytes).bytes.isNotEmpty())
+        val asked = jellyscale.posters.single()
+        assertEquals(POSTER_IN_ITS_FOLDER, asked.path)
         assertNull(asked.authorization)
     }
 

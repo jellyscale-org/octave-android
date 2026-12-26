@@ -73,7 +73,6 @@ class PictureSubtitlesTest {
                 subtitles = DeviceStatementSubtitles(listOf("bitmap-cues-png"), listOf("webvtt")),
             )
         }
-        jellyscale.takesSubtitlePick = true
         jellyscale.title = TITLE
         jellyscale.delivery = "hls"
         jellyscale.placeMs = 4_000
@@ -348,7 +347,6 @@ class PictureSubtitlesTest {
     // Another sound brings a new playback: the lines show in it too, read from its own links.
     @Test
     fun aSoundPickKeepsThePictures() {
-        jellyscale.takesAudioPick = true
         jellyscale.sound = { streamWithSound(it) }
         viewer.playTheFilm()
         pickJapanese()

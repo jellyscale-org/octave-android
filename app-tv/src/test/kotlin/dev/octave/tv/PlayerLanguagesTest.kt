@@ -79,8 +79,6 @@ class PlayerLanguagesTest {
         Players.make = { _, _ -> FakePlayer(audio = fileSounds, subtitles = fileSubtitles).also { players += it } }
         ServerPlaying.clock = Clock { now.get() }
         ServerPlaying.device = { DeviceStatement(delivery = listOf("file", "hls")) }
-        jellyscale.takesSubtitlePick = true
-        jellyscale.takesAudioPick = true
         jellyscale.title = TITLE.replace("\"fre\"", "\"fra\"")
         jellyscale.delivery = "hls"
         jellyscale.namesAudio = { asked -> FRENCH_SOUND.takeIf { asked.audioLanguage == "fra" } }

@@ -73,7 +73,6 @@ class BarWhileRestartingTest {
         ServerPlaying.clock = Clock { 1_000_000 }
         ServerPlaying.device = { DeviceStatement(delivery = listOf("file", "hls")) }
         ServerPlaying.tvSound = { TvSound(passedThrough = setOf("truehd", "aac"), plays = setOf("truehd", "aac")) }
-        jellyscale.takesAudioPick = true
         jellyscale.title = TITLE
         jellyscale.sound = { asked -> if (asked.audioTrackId == DESCRIBED) DESCRIBED_CONVERTED else FILE }
         // A film the limit holds as it is, so no start under it is refused.

@@ -151,9 +151,9 @@ class PictureDecodeFailureTest {
     }
 
     @Test
-    fun aConvertedPicturesFailureIsNamedWhereIdentityPublishesThePictureField() {
+    fun aConvertedPicturesFailureIsNamedAsTheConvertedPictures() {
+        jellyscale.simpler = true
         jellyscale.pictureSent = { "re-encoded" }
-        jellyscale.takesPicturePick = true
         playTheFilm()
 
         failAndTryAgain(PlayerFailure.PICTURE_DECODER_FAILED)
@@ -161,18 +161,6 @@ class PictureDecodeFailureTest {
         val entry = cannotPlayOf(1).single()
         assertEquals(VERSION_ID, entry.getString("versionId"))
         assertEquals("re-encoded", entry.getString("picture"))
-    }
-
-    // An entry with no picture field would say the film's own picture failed, which it did not.
-    @Test
-    fun aConvertedPicturesFailureIsNotStatedWhereIdentityDoesNotPublishThePictureField() {
-        jellyscale.pictureSent = { "re-encoded" }
-        jellyscale.servesIdentity = true
-        playTheFilm()
-
-        failAndTryAgain(PlayerFailure.PICTURE_DECODER_FAILED)
-
-        assertTrue(cannotPlayOf(1).isEmpty())
     }
 
     @Test

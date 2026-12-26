@@ -96,8 +96,8 @@ internal class ServerFeed(
     private var front by mutableStateOf(false)
     private var inFrontBefore = false
 
-    // For the Audio column: the title's audio tracks, where Play takes a pick, the playback playing, and the track last
-    // picked that the server couldn't send. The title's subtitle tracks are kept with them, where Play takes a pick.
+    // For the Audio column: the title's audio tracks, the playback playing, and the track last picked that the server
+    // couldn't send. The title's subtitle tracks are kept with them.
     private var titleTracks by mutableStateOf<TitleTracks?>(null)
     private var playing: StartedPlayback? = null
     private var refusedAudio: String? = null
@@ -420,12 +420,12 @@ internal class ServerFeed(
         controls.unplayable = Unplayable.OnThisDevice
     }
 
-    // Kept before Try again can show, so the Play it sends already states it. Reading the entry may ask the server and
-    // reading the device is slow, so both are off the main thread.
+    // Kept before Try again can show, so the Play it sends already states it. Reading the device is slow, so it is off
+    // the main thread.
     private suspend fun holdAgainstDevice(failure: PlaybackState.PictureFailed) {
         val url = serverUrl ?: return
         withContext(Dispatchers.IO) {
-            val entry = failedPictureEntry(source.signIns, failure.versionId, failure.picture) ?: return@withContext
+            val entry = failedPictureEntry(failure.versionId, failure.picture) ?: return@withContext
             failed.failed(url, entry, device())
         }
     }
@@ -601,7 +601,7 @@ internal class ServerFeed(
             showPlaybackInfo()
             return
         }
-        val tracks = titleTracks?.audio?.get(started.versionId).orEmpty()
+        val tracks = titleTracks?.allAudio?.get(started.versionId).orEmpty()
         controls.serverAudio = if (tracks.isEmpty()) {
             null
         } else {
@@ -612,7 +612,7 @@ internal class ServerFeed(
 
     private fun showSubtitles() {
         val started = playing
-        val tracks = started?.let { titleTracks?.subtitles?.get(it.versionId) }.orEmpty()
+        val tracks = started?.let { titleTracks?.allSubtitles?.get(it.versionId) }.orEmpty()
         if (started == null || tracks.isEmpty()) {
             controls.serverSubtitles = null
             showPlaybackInfo()
@@ -656,7 +656,7 @@ internal class ServerFeed(
             pictureSubtitleId = controls.pictures?.trackId,
             restarting = restarting,
             tracksPending = titleTracks == null,
-            tracksFailed = titleTracks?.unloaded != null,
+            tracksFailed = titleTracks?.unloaded == true,
         )
     }
 }

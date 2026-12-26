@@ -120,7 +120,7 @@ private fun deliveryRow(input: HowItPlaysInput, words: TechnicalDetailsWords): T
         "hls" -> words.hlsStream
         else -> null
     }
-    val repackaged = input.how != null && !asItIs(input.how.container.sent)
+    val repackaged = input.how != null && !asItIs(input.how.`as`)
     val deliveredSecondary = if (repackaged) words.repackaged else null
     if (deliveredPrimary == null && deliveredSecondary == null) return null
     return TechnicalRow(

@@ -111,8 +111,6 @@ class HowItPlaysTest {
                 reported = setOf(SoundFormat.DOLBY_TRUEHD),
             )
         }
-        jellyscale.takesAudioPick = true
-        jellyscale.takesSubtitlePick = true
         jellyscale.title = INFO_TITLE
         app.signInToServer()
         compose.openAsTheAccount()
@@ -499,18 +497,6 @@ class HowItPlaysTest {
         compose.press(KEYCODE_DPAD_CENTER)
         val technical = SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "Technical details")
         compose.onNode(dialog and technical).assertExists()
-    }
-
-    @Test
-    fun aServerWithoutTrackPicksStillShowsTheSoundRow() {
-        jellyscale.takesAudioPick = false
-        jellyscale.takesSubtitlePick = false
-        jellyscale.play = { playbackResponse(asItIs = true) }
-        playTheFilm()
-        publishFacts(range = DynamicRange.HDR10, output = SoundOutput.PASSED_THROUGH)
-        openHowItPlaysFromBar()
-
-        compose.onNode(hasText("English 7.1, Dolby TrueHD Atmos")).assertIsDisplayed()
     }
 
     private fun playbackResponse(asItIs: Boolean, shown: String = "hdr10") = if (asItIs) {
