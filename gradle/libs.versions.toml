@@ -7,7 +7,7 @@ targetSdk = "36"
 ndk = "27.3.13750724"
 cmake = "3.31.5"
 
-agp = "9.3.3"
+agp = "9.4.1"
 kotlin = "2.5.0"
 composeBom = "2026.12.00"
 activity = "1.13.0"
