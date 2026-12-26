@@ -119,6 +119,7 @@ internal class ServerFeed(
     // Picture subtitles delivered beside the film, and the ones the server said it can't deliver in this play.
     private val pictures = PictureSubtitles(controls, client)
     private var unavailableSubtitles = emptySet<String>()
+    private val notices = SubtitleNotices(controls)
 
     // The profile's languages this viewing has asked for, kept once a pick of the viewer's replaces them.
     private var askedAudioLanguage: String? = null
@@ -235,6 +236,11 @@ internal class ServerFeed(
 
     // Hands the player the picture subtitle that shows, as it is read.
     suspend fun drawPictures() = pictures.draw()
+
+    // Says over the film that a track has long been loading, unless it is one for signs that shows by itself.
+    suspend fun tellOfPictures() = pictures.tell(lines = notices::shows) { trackId ->
+        if (request.subtitleTrackId == trackId || !isForced(trackId)) notices.stillLoading(trackId)
+    }
 
     // Reads it while the film is in front and nothing is on its way to replace it.
     suspend fun readPictures() =
@@ -394,6 +400,8 @@ internal class ServerFeed(
 
     private fun isPictures(trackId: String): Boolean = subtitleTrack(trackId)?.text == false
 
+    private fun isForced(trackId: String): Boolean = subtitleTrack(trackId)?.forced == true
+
     private fun subtitleTrack(trackId: String): Track? =
         titleTracks?.allSubtitles?.values?.firstNotNullOfOrNull { tracks -> tracks.firstOrNull { it.id == trackId } }
 
@@ -456,6 +464,7 @@ internal class ServerFeed(
         controls.pickedSubtitles = null
         controls.player?.selectSubtitles(SubtitleChoice.Off)
         showSubtitles()
+        (refused ?: notLoaded)?.let(notices::notLoaded)
     }
 
     // What the new playback shows of the pick, or of the profile's language: its text, or its track in the file, which
@@ -463,6 +472,7 @@ internal class ServerFeed(
     private fun subtitlesPlaying(started: StartedPlayback, text: LoadedText?) {
         pendingSubtitles = null
         textSubtitles = text?.trackId
+        text?.let { notices.shows(it.trackId) }
         val chosenSince = subtitlesChosen
         val named = started.selectedSubtitleTrackId
         // A track picked since Play was asked outranks the one its answer names.
@@ -664,6 +674,7 @@ internal fun serverFeed(
     LaunchedEffect(feed) { feed.followSoundOutput() }
     LaunchedEffect(feed) { feed.drawPictures() }
     LaunchedEffect(feed) { feed.readPictures() }
+    LaunchedEffect(feed) { feed.tellOfPictures() }
     LifecycleStartEffect(feed) {
         feed.inFront()
         onStopOrDispose {

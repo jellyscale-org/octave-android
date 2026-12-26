@@ -57,7 +57,7 @@ internal fun trackName(row: TrackRow): String = when (row) {
 
 // "English", "English (signs and foreign words only)", "English, for deaf and hard of hearing": language, then purpose.
 @Composable
-private fun serverSubtitleName(track: Track): String {
+internal fun serverSubtitleName(track: Track): String {
     val language = languageName(track.language, track.title)
     if (track.forced) return sharedWords(SharedR.string.tracks_forced, "language" to language)
     if (track.hearingImpaired) return sharedWords(SharedR.string.tracks_for_deaf, "language" to language)

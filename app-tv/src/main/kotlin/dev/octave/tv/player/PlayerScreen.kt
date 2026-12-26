@@ -189,6 +189,7 @@ internal fun PlayerScreen(
                 PictureLimitMenu(controls, feed)
                 if (controls.endsSoon && controls.why == null) EndsSoonNotice(feed.address)
                 AudioFallbackNotice(controls)
+                SubtitleNotice(controls)
             }
         }
         controls.why?.let { why ->
