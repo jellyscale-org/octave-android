@@ -8,11 +8,13 @@ import android.text.style.ForegroundColorSpan
 import android.util.TypedValue
 import android.view.ViewGroup
 import android.view.accessibility.CaptioningManager
+import android.widget.FrameLayout
 import androidx.annotation.OptIn
 import androidx.media3.common.text.Cue
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.SubtitleView
+import kotlin.math.roundToInt
 
 /** How subtitles look. Both start as the device's caption settings say. */
 data class SubtitleLook(
@@ -49,20 +51,23 @@ fun showSubtitleSample(container: ViewGroup, text: String, look: SubtitleLook, p
 @OptIn(UnstableApi::class)
 internal class Subtitles(context: Context) {
     private val captions = context.getSystemService(CaptioningManager::class.java)
-    private var view: SubtitleView? = null
+    private var view: LinesView? = null
     private var cues: List<Cue> = emptyList()
+
+    // Whether every cue stays where its file put it, whatever covers the picture's foot.
+    private var ownPlaces = false
 
     var look = SubtitleLook()
         set(value) {
             field = value
             view?.apply(value)
-            view?.setCues(styled(cues))
+            place()
         }
 
     var covered = 0f
         set(value) {
             field = value
-            view?.setBottomPaddingFraction(footShare(value))
+            place()
         }
 
     private val settingsListener = object : CaptioningManager.CaptioningChangeListener() {
@@ -80,18 +85,24 @@ internal class Subtitles(context: Context) {
         }
         view = null
         if (container == null) return
-        val next = SubtitleView(container.context)
+        val next = LinesView(container.context)
         next.apply(look)
-        next.setBottomPaddingFraction(footShare(covered))
-        next.setCues(styled(cues))
         container.addView(next, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         captions.addCaptioningChangeListener(settingsListener)
         view = next
+        place()
     }
 
-    fun draw(next: List<Cue>) {
+    /** [ownPlaces]: the track is styled, so its cues keep the places it gives them. Pictures of text always do. */
+    fun draw(next: List<Cue>, ownPlaces: Boolean) {
         cues = next
-        view?.setCues(styled(next))
+        this.ownPlaces = ownPlaces
+        place()
+    }
+
+    private fun place() {
+        val stays = ownPlaces || cues.any { it.bitmap != null }
+        view?.show(styled(cues), foot = if (stays) 0f else footShare(covered))
     }
 
     // A style the viewer chose wins over the file's colours.
@@ -103,6 +114,53 @@ internal class Subtitles(context: Context) {
     private fun restyle() {
         view?.apply(look)
     }
+}
+
+// Media3's subtitles, kept out of the picture's foot. Media3's own setting for that moves only cues with no line, and
+// it gives every plain WebVTT cue one (WebvttSubtitle.getCues in 1.11.1). It does hold any cue inside its view, though,
+// so here the view itself ends above the foot. The text keeps its size and each cue its place, down to that end.
+@OptIn(UnstableApi::class)
+private class LinesView(context: Context) : FrameLayout(context) {
+    private val lines = SubtitleView(context)
+    private var textShare = 0f
+    private var foot = 0f
+
+    init {
+        // Lines taller than the room left run on over what covers the picture, rather than being cut.
+        clipChildren = false
+        lines.clipChildren = false
+        addView(lines, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+    }
+
+    fun apply(look: SubtitleLook) {
+        lines.apply(look)
+        textShare = textFraction(context, look.size)
+        requestLayout()
+    }
+
+    // `foot`: the share of the picture's height, from its foot, that the cues end above.
+    fun show(cues: List<Cue>, foot: Float) {
+        lines.setCues(if (foot == 0f) cues else cues.map { it.inTheUpper(1 - foot) })
+        if (foot == this.foot) return
+        this.foot = foot
+        requestLayout()
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val height = MeasureSpec.getSize(heightMeasureSpec)
+        lines.setFixedTextSize(TypedValue.COMPLEX_UNIT_PX, textShare * height)
+        (lines.layoutParams as LayoutParams).bottomMargin = (height * foot).roundToInt()
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+}
+
+// The cue at its same place on the picture, given in a view only `share` of the picture's height. A cue with no line
+// takes the last, as Media3 holds only cues with one inside its view.
+@OptIn(UnstableApi::class)
+private fun Cue.inTheUpper(share: Float): Cue {
+    if (line == Cue.DIMEN_UNSET) return buildUpon().setLine(-1f, Cue.LINE_TYPE_NUMBER).build()
+    if (lineType != Cue.LINE_TYPE_FRACTION) return this
+    return buildUpon().setLine(line / share, Cue.LINE_TYPE_FRACTION).build()
 }
 
 // Turning off the view's embedded styles would drop italics too, which can carry meaning.
@@ -120,7 +178,6 @@ private fun Cue.withoutOwnColours(): Cue {
 private fun SubtitleView.apply(look: SubtitleLook) {
     // A file's own text sizes would override the size the viewer or the device asked for.
     setApplyEmbeddedFontSizes(false)
-    setFractionalTextSize(textFraction(context, look.size))
     when (look.style) {
         SubtitleStyle.SAME_AS_DEVICE -> setUserDefaultStyle()
         SubtitleStyle.WHITE_WITH_OUTLINE -> setStyle(captionStyle(Color.WHITE, Color.TRANSPARENT, CaptionStyleCompat.EDGE_TYPE_OUTLINE))
@@ -129,8 +186,8 @@ private fun SubtitleView.apply(look: SubtitleLook) {
     }
 }
 
-// Where lines with no place of their own end, as a share of the picture's height above its foot: Media3's usual
-// distance above the foot of the part left uncovered. Media3 moves only those lines by it, and the text keeps its size.
+// Where the lines end, as a share of the picture's height above its foot: Media3's usual distance above the foot of the
+// part left uncovered.
 @OptIn(UnstableApi::class)
 private fun footShare(covered: Float) = covered + SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION * (1 - covered)
 

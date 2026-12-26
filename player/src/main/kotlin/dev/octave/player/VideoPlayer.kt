@@ -25,9 +25,9 @@ interface VideoPlayer {
     fun setSubtitleLook(look: SubtitleLook)
 
     /**
-     * Something covers this share of the picture's height, from its foot. Subtitle lines that have no place of their
-     * own end above it, as they would at the foot of a picture that tall; lines and pictures the file places stay
-     * where it put them. 0 until set. Applies at once, and to later loads.
+     * Something covers this share of the picture's height, from its foot. Subtitle lines end above it, as they would at
+     * the foot of a picture that tall; one placed higher stays where it is, as do pictures of text and every line of a
+     * styled track. 0 until set. Applies at once, and to later loads.
      */
     fun setSubtitlesCovered(share: Float)
 
