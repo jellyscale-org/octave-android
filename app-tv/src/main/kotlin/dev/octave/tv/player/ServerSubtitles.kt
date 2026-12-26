@@ -8,9 +8,9 @@ import dev.octave.player.SubtitleTrack
 import java.text.Collator
 import java.util.Locale
 
-// The Subtitles column of a film from a server: Off, then every subtitle track of the
-// version playing, as getTitle lists them. The check is on what shows. A track that can't be chosen stays listed and
-// says why; a pick the server didn't play, or whose text didn't load, says so under its row.
+// The Subtitles column of a film from a server: Off, then every subtitle track of the version playing, as getTitle
+// lists them. The check is on what shows. A track that can't be chosen stays listed and says why; a pick the server
+// didn't play, or whose text didn't load, says so under its row.
 
 private const val FILE = "file"
 private const val IN_FILE = "in-file"

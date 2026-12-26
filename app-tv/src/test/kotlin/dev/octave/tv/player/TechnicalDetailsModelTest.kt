@@ -151,6 +151,16 @@ class TechnicalDetailsModelTest {
     }
 
     @Test
+    fun technicalDetailsDoNotNameARepackagingForADeliveryTheAppDoesNotKnow() {
+        val unknown = technicalDetails(
+            HowItPlaysInput(how = TEST_AS_IT_IS.copy(`as` = "made-up"), delivery = "file"),
+            TEST_WORDS,
+        )
+
+        assertEquals(TechnicalCell("Direct file"), techRowOf(unknown, "Delivery")?.delivered)
+    }
+
+    @Test
     fun technicalDetailsNamesAFutureCodecAsTheContractSentItAndNeverClaimsASubtitleDeliveryItWasNotTold() {
         val future = technicalDetails(
             HowItPlaysInput(
