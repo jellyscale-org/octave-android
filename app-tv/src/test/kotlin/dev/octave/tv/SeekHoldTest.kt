@@ -249,7 +249,7 @@ class SeekHoldTest {
         compose.waitForIdle()
 
         val held = hold(KEYCODE_DPAD_LEFT)
-        compose.onNode(SemanticsMatcher.expectValue(ShownSpeed, -1)).assertExists()
+        compose.onNode(SemanticsMatcher.expectValue(ShownSpeed, 0)).assertExists()
         compose.onNode(hasText("+0:00")).assertDoesNotExist()
         compose.onNode(hasText("−0:00")).assertDoesNotExist()
         held.release()

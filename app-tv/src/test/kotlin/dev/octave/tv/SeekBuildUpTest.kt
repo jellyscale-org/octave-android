@@ -96,6 +96,10 @@ class SeekBuildUpTest {
     private fun marker(): Long = compose.onNode(hasContentDescription("Timeline"))
         .fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current.toLong()
 
+    // The speed the bubble shows, less than 0 toward the start; 0 where none is lit.
+    private fun shownSpeed(): Int =
+        compose.onNode(SemanticsMatcher.keyIsDefined(ShownSpeed)).fetchSemanticsNode().config[ShownSpeed]
+
     // `perSecond`: how fast the marker moves at the moment, for how far it can be out.
     private fun assertMoved(by: Long, perSecond: Long, from: Long = HALFWAY_MS) {
         val moved = marker() - from
@@ -227,6 +231,7 @@ class SeekBuildUpTest {
         val right = down(KEYCODE_DPAD_RIGHT)
         right.keep(4_000)
         assertEquals(TWO_HOURS_MS, marker())
+        assertEquals(0, shownSpeed())
         right.release()
         assertEquals(TWO_HOURS_MS, player.position)
 
@@ -234,6 +239,7 @@ class SeekBuildUpTest {
         val left = down(KEYCODE_DPAD_LEFT)
         left.keep(4_000)
         assertEquals(0L, marker())
+        assertEquals(0, shownSpeed())
         left.release()
         assertEquals(0L, player.position)
     }
@@ -249,6 +255,7 @@ class SeekBuildUpTest {
         val stopped = marker()
         dropped.keep(1_000)
         assertEquals(stopped, marker())
+        assertEquals(0, shownSpeed())
         assertFalse(player.state.playWhenReady)
 
         dropped.keep(2_000)
@@ -269,12 +276,29 @@ class SeekBuildUpTest {
             compose.press(other)
             held.keep(500)
             assertEquals(stopped, marker())
+            assertEquals(0, shownSpeed())
             held.release()
 
             assertEquals(stopped, player.position)
             assertTrue(player.state.playWhenReady)
         }
         assertEquals(2, player.seeks)
+    }
+
+    @Test
+    fun aHeldKeyHeardAgainMovesTheMarkerOnAndShowsItsSpeed() {
+        val held = down(KEYCODE_DPAD_LEFT, everyMillis = 0)
+        held.keep(1_000)
+        assertEquals(-1, shownSpeed())
+        compose.press(KEYCODE_DPAD_UP)
+        held.keep(500)
+        assertEquals(0, shownSpeed())
+        val stopped = marker()
+        held.repeat()
+        held.keep(500)
+        assertEquals(-1, shownSpeed())
+        assertTrue(marker() < stopped)
+        held.release()
     }
 
     @Test

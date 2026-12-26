@@ -230,8 +230,10 @@ internal class PlayerControls(
     // Left or Right is held with the marker set: the bubble shows over it, and the title makes room.
     val bubbleShows: Boolean get() = hold.held && seekingTo != null
 
-    // How fast a hold moves the marker, from 1, and which way.
-    val seekSpeed: Int get() = hold.speed
+    // How fast a hold moves the marker, from 1, and which way. 0 while the marker stands still: at the title's start or
+    // end, or with the key not known to be down.
+    val seekSpeed: Int get() = if (hold.underWay && !markerAtItsEnd) hold.speed else 0
+    private val markerAtItsEnd: Boolean get() = seekingTo == if (hold.forward) state.durationMs else 0L
     val seeksForward: Boolean get() = hold.forward
 
     // Left or Right is down, so each frame drawn may move the marker.
