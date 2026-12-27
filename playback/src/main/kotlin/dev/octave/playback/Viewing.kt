@@ -116,11 +116,9 @@ sealed interface PlaybackState {
     data class SubtitlesRefused(val trackId: String, val unavailable: Boolean) : PlaybackState
 
     /**
-     * A new playback whose subtitle is a text file is ready to replace the player showing: after a subtitle pick or
-     * an audio pick, the one playing plays and reports on meanwhile; after the server ended one, the film goes on as
-     * far as the player has it. Load the subtitle, then hand the playback over with [PlaybackSession.takeOver]; it
-     * starts where the film is then. A subtitle that doesn't load leaves a subtitle pick undone; any other playback
-     * still takes over.
+     * A new playback is ready to replace the player showing: after a subtitle pick that asked a Play, or after an audio
+     * pick or an ended playback whose new subtitle is a text file. Take it at once with [PlaybackSession.takeOver],
+     * which starts it where the film is then. Its subtitle is read beside the film.
      */
     data class SubtitlesReady(val playback: StartedPlayback) : PlaybackState
 
