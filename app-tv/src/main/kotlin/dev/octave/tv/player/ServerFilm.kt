@@ -437,10 +437,11 @@ internal class ServerFeed(
         val trackId = next.selectedSubtitleTrackId ?: return
         val text = loadText(next)
         if (halted) return
-        // A subtitle pick alone is undone when its text doesn't load: the one playing goes on, with subtitles off.
+        // A subtitle pick is undone when its text doesn't load, with subtitles off. The session then drops a playback
+        // asked for the pick alone, so the one playing goes on; one held for anything else still takes over.
         if (text == null && next.subtitle is PickedSubtitle.Text && pendingSubtitles == trackId) {
             viewing.clearSubtitles()
-            return nothingShows(notLoaded = trackId)
+            nothingShows(notLoaded = trackId)
         }
         readyText = text?.let { next.link.url to it }
         // A change of limit has let the player go, so whether the film was paused is what was read before it did.

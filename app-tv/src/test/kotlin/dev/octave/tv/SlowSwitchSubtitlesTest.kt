@@ -25,6 +25,7 @@ import dev.octave.tv.QuietCoastSubtitles.UNAVAILABLE
 import dev.octave.tv.QuietCoastSubtitles.inFile
 import dev.octave.tv.QuietCoastSubtitles.notYet
 import dev.octave.tv.QuietCoastSubtitles.offered
+import dev.octave.tv.QuietCoastSubtitles.refusal
 import dev.octave.tv.QuietCoastSubtitles.streamWithSound
 import dev.octave.tv.QuietCoastSubtitles.track
 import dev.octave.tv.player.Players
@@ -291,6 +292,36 @@ class SlowSwitchSubtitlesTest {
     }
 
     @Test
+    fun aFilmEndedWhileASoundSwitchWaitsAndOctaveIsAwayIsAskedForOnceTheViewerIsBack() {
+        englishInTheFileUntilTheSoundIsConverted()
+        watch()
+        chooseFrenchSoundSlowly()
+        chooseMeanwhile(ENGLISH_ROW)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        jellyscale.report = { refusal(410, "playback-ended", "play-again") }
+        val reported = jellyscale.reports.size
+        compose.waitUntil(TIMEOUT) {
+            now.addAndGet(10_000)
+            jellyscale.reports.size > reported
+        }
+        jellyscale.report = null
+
+        play.countDown()
+        compose.waitUntil(TIMEOUT) { jellyscale.ends.isNotEmpty() }
+        compose.waitForIdle()
+        viewer.sent()
+        assertEquals(2, jellyscale.plays.size)
+
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        compose.waitUntil(TIMEOUT) { player.media?.subtitles == SubtitleChoice.Text }
+        compose.waitForIdle()
+        viewer.sent()
+
+        assertEquals(3, jellyscale.plays.size)
+        assertEquals(ENGLISH, jellyscale.plays.last().subtitleTrackId)
+    }
+
+    @Test
     fun comingBackWhileThatTrackIsStillAskedForAsksNoSecondTime() {
         englishInTheFileUntilTheSoundIsConverted()
         watch()
@@ -370,6 +401,32 @@ class SlowSwitchSubtitlesTest {
         assertEquals(FRENCH_SOUND, jellyscale.plays.last().audioTrackId)
         assertEquals(ENGLISH, jellyscale.plays.last().subtitleTrackId)
         assertEquals(listOf("English"), viewer.checked())
+    }
+
+    @Test
+    fun textThatDoesNotLoadStillLetsTheSoundChosenMeanwhilePlay() {
+        watch()
+        jellyscale.playWaitsFor = play
+        // The text loads for the playback asked for it alone, and fails for the sound's.
+        jellyscale.subtitleText = {
+            if (jellyscale.subtitleTexts.size == 1) {
+                answer(200, "WEBVTT\n\n00:00.000 --> 00:01.000\nHello\n")
+            } else {
+                refusal(500, "failed")
+            }
+        }
+        viewer.chooseRow(ENGLISH_ROW)
+        compose.waitUntil(TIMEOUT) { jellyscale.plays.size == 2 }
+        viewer.chooseFrenchSound()
+
+        play.countDown()
+        // The playback asked for the text alone is ended, then the one playing as the sound's takes over.
+        compose.waitUntil(TIMEOUT) { jellyscale.ends.size == 2 }
+        compose.waitForIdle()
+
+        assertEquals(FRENCH_SOUND, jellyscale.plays.last().audioTrackId)
+        assertEquals(SubtitleChoice.Off, player.media?.subtitles)
+        assertEquals(listOf("Off"), viewer.checked())
     }
 
     @Test
