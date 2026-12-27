@@ -115,6 +115,22 @@ class SeasonTabsTest {
         assertEquals("Season ${SEASONS - 3}", compose.focusedName())
     }
 
+    @Test
+    fun downWhileTheTabsSlideEntersTheSeasonWhoseTabHadFocus() {
+        compose.openSaltmarshRadio()
+        compose.press(KEYCODE_DPAD_DOWN)
+        holdAlong(KEYCODE_DPAD_RIGHT, SEASONS - 3, settling = MID_SLIDE)
+        assertEquals("Season 13", compose.focusedName())
+        val sliding = placeOf("Season 13")
+
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.mainClock.autoAdvance = true
+
+        compose.card("Season 13").assertIsSelected()
+        assertEquals("Episode 1: Back on Air, 51 min", compose.focusedName())
+        assertNotEquals("the tabs had stopped before Down", sliding?.x, placeOf("Season 13")?.x)
+    }
+
     // The open season's tab stands where focus will find it from the page's first frame, so Down moves nothing.
     @Test
     @Config(application = LateSeasonApp::class)
