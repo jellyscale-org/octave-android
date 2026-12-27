@@ -10,6 +10,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import dev.octave.contract.DeviceStatement
 import dev.octave.playback.Clock
@@ -134,6 +135,44 @@ class BarWhileRestartingTest {
         assertTheBarStands("Pause")
     }
 
+    @Test
+    fun theBarStandsWhileAPlaybackEndedWhileAwayIsAskedForAgain() {
+        compose.press(KEYCODE_DPAD_CENTER)
+
+        val answer = comeBackToAnEndedPlayback()
+
+        assertTheBarStands("Play")
+        startAgain(answer, player = 3)
+        assertTheBarStands("Play")
+    }
+
+    @Test
+    fun aFilmOpenedNextDoesNotShowTheLastOnesLength() {
+        repeat(2) { compose.press(KEYCODE_BACK) }
+        compose.waitForPagePlay()
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { players.size == 2 && players.last().media != null }
+
+        compose.press(KEYCODE_DPAD_CENTER)
+
+        val timeline = compose.onNode(hasContentDescription("Timeline")).fetchSemanticsNode()
+        assertEquals(1f, timeline.config[SemanticsProperties.ProgressBarRangeInfo].range.endInclusive)
+        compose.onNode(hasText("Ends at", substring = true)).assertDoesNotExist()
+    }
+
+    // Put away, the server ends the playback; brought back, the next one is asked for and not yet answered. The old
+    // link's player, made on the return, never learns a length.
+    private fun comeBackToAnEndedPlayback(): CountDownLatch {
+        val answer = CountDownLatch(1)
+        jellyscale.report = { _ -> if (jellyscale.plays.size == 1) answer(410, PLAYBACK_ENDED) else empty(204) }
+        jellyscale.playWaitsFor = answer
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        compose.waitUntil(TIMEOUT) { jellyscale.plays.size == 2 && players.size == 2 }
+        compose.waitForIdle()
+        return answer
+    }
+
     // How it plays, its menu, the limit above the one in use, and Back to the bar while the server has yet to answer.
     private fun chooseAnotherLimit(): CountDownLatch {
         val answer = CountDownLatch(1)
@@ -147,9 +186,9 @@ class BarWhileRestartingTest {
         return answer
     }
 
-    private fun startAgain(answer: CountDownLatch) {
+    private fun startAgain(answer: CountDownLatch, player: Int = 2) {
         answer.countDown()
-        compose.waitUntil(TIMEOUT) { players.size == 2 && players.last().media != null }
+        compose.waitUntil(TIMEOUT) { players.size == player && players.last().media != null }
         compose.waitForIdle()
     }
 
