@@ -2,6 +2,7 @@ package dev.octave.playback
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.int
@@ -82,6 +83,11 @@ class PlaybackSecondPickTest {
     @Test
     fun subtitlesPickedBeforeASoundWasAnsweredAreAsked() {
         val viewing = SlowViewing()
+        // The new sound comes with no subtitle showing.
+        viewing.server.startAnswer = { count, request ->
+            val answer = ownLink(count, request)
+            if (count == 1) answer.with(mapOf("selectedSubtitleTrackId" to JsonNull)) else answer
+        }
         val first = pickOnce(viewing)
 
         viewing.session.chooseSubtitles(subtitle, viewing.point(first))
@@ -130,6 +136,22 @@ class PlaybackSecondPickTest {
         // From where the film is now, which the hls playback's clock puts 42 ms on.
         assertEquals(15_042, askedStartMs(viewing))
         assertEquals(listOf("p1", "p2"), viewing.server.ended)
+    }
+
+    @Test
+    fun aPauseMadeWhileThatSoundIsAskedIsKept() {
+        val viewing = restartHoldingSubtitles()
+        val answer = viewing.server.startAnswer
+        viewing.server.startAnswer = { count, request ->
+            viewing.paused = true
+            viewing.wait(1)
+            answer(count, request)
+        }
+
+        viewing.session.chooseAudio(secondSound, viewing.point())
+        viewing.session.takeOver(viewing.heldLink, viewing.point())
+
+        assertTrue(viewing.startsPaused)
     }
 
     @Test

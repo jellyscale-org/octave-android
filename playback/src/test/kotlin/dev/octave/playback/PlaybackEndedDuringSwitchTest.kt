@@ -70,6 +70,19 @@ class PlaybackEndedDuringSwitchTest {
     }
 
     @Test
+    fun putAwayAFilmEndedDuringASwitchIsAskedAgainOnceTheViewerIsBack() {
+        session.putAway()
+        endedSwitchingAudio { _, _ -> refusedPlay(422, "track-unavailable") }
+        viewing.tick(40)
+        assertEquals(2, server.startRequests.size)
+
+        session.comeBack()
+        viewing.tick(40)
+
+        assertEquals(3, server.startRequests.size)
+    }
+
+    @Test
     fun aSwitchRefusedOutrightEndsTheFilmWithoutAnotherPlay() {
         endedSwitchingAudio { _, _ -> refusedPlay(422, "device-cannot-play") }
         viewing.tick(20)

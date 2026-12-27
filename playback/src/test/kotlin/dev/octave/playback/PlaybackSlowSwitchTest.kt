@@ -133,6 +133,7 @@ class PlaybackSlowSwitchTest {
         session.chooseAudio("french-sound", viewing.point())
 
         assertEquals(listOf(true, true), viewing.reportsOf("p1", fromMs = 19_000).map { it.paused() })
+        assertTrue(viewing.startsPaused)
     }
 
     @Test
