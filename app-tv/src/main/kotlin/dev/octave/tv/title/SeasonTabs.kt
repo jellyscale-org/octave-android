@@ -35,7 +35,6 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import dev.octave.tv.CONTENT_START
@@ -72,7 +71,7 @@ internal fun SeasonTabs(state: ShowPageState) {
     val apart = Tokens.sysSpaceL.tvDp - room * 2
     val onScreen = rememberRingInView()
     val density = LocalDensity.current
-    val slide = remember(density, atRest, onScreen) {
+    val slide = remember(density, atRest, onScreen, state.tabs) {
         with(density) { TabSlide(state.tabs, seasons.size, start.toPx(), apart.roundToPx(), atRest, onScreen) }
     }
     CompositionLocalProvider(LocalBringIntoViewSpec provides atRest) {
@@ -80,7 +79,6 @@ internal fun SeasonTabs(state: ShowPageState) {
             Modifier
                 .fillMaxWidth()
                 .drawnOnlyWhole()
-                .semantics { isTraversalGroup = true }
                 .layout { row, bounds ->
                     val measured = row.measure(bounds)
                     // Read unobserved, so that no season opened and no slide measures the row again.
