@@ -148,6 +148,7 @@ class ChoicesTest {
         assertNull(player.state.failure)
     }
 
+    @Config(shadows = [PacedAudioTrack::class])
     @Test
     fun drawsTheChosenSubtitlesAndNothingOnceTheyAreOff() {
         val screen = FrameLayout(context)
