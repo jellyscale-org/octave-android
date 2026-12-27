@@ -19,6 +19,9 @@ internal sealed interface PictureAnswer {
 
     class Pack(val window: Int, val bytes: ByteArray) : PictureAnswer
 
+    // A text subtitle, whole, as the server sent it.
+    class Text(val body: ByteArray) : PictureAnswer
+
     // The server is still reading this out of the film, and may be asked again after `afterMs`.
     class Reading(val afterMs: Long) : PictureAnswer
 
@@ -51,6 +54,9 @@ internal const val REQUEST_MS = 7_000L
 private const val MOST_LIST_BYTES = 4L * 1024 * 1024
 internal const val MOST_PACK_BYTES = 8L * 1024 * 1024
 
+// Forty thousand cues, more than signs made into text run to, come to under 3 MiB.
+private const val MOST_TEXT_BYTES = 8L * 1024 * 1024
+
 // The server says when to ask again. It is taken at its word only between these: never at once, and never so late that
 // what it has read meanwhile waits long.
 private const val SOONEST_AGAIN_S = 1L
@@ -59,31 +65,38 @@ private const val LATEST_AGAIN_S = 5L
 // Read with the client for the server's media links, which sends no credential, reaches only the server's origin and
 // follows no redirect. The links are secret, so no error is passed on: its message can carry one.
 internal class ServedPictures(private val client: OkHttpClient, private val track: PickedSubtitle.Pictures) : PictureSource {
-    override suspend fun cues() = read(track.manifest, MOST_LIST_BYTES) { body ->
+    override suspend fun cues() = client.answer(track.manifest, MOST_LIST_BYTES) { body ->
         pictureCuesOf(decodeBitmapCueManifest(body.decodeToString()))?.let(PictureAnswer::Cues)
     }
 
     override suspend fun pack(window: Int) =
-        read(track.packOf(window), MOST_PACK_BYTES) { body -> PictureAnswer.Pack(window, body) }
-
-    // `took`: the answer a whole body makes, or none for one that is no use.
-    private suspend fun read(link: MediaLink, mostBytes: Long, took: (ByteArray) -> PictureAnswer?): PictureAnswer =
-        withTimeoutOrNull(REQUEST_MS) {
-            suspendCancellableCoroutine { waiting ->
-                val call = client.newCall(Request.Builder().url(link.url).build())
-                waiting.invokeOnCancellation { call.cancel() }
-                call.enqueue(object : Callback {
-                    override fun onFailure(call: Call, e: IOException) = waiting.resume(PictureAnswer.Failed)
-
-                    // On the client's own thread, so a long list is taken apart away from the screen's.
-                    override fun onResponse(call: Call, response: Response) {
-                        val answer = runCatching { response.use { answerOf(it, mostBytes, took) } }
-                        waiting.resume(answer.getOrDefault(PictureAnswer.Failed))
-                    }
-                })
-            }
-        } ?: PictureAnswer.Failed
+        client.answer(track.packOf(window), MOST_PACK_BYTES) { body -> PictureAnswer.Pack(window, body) }
 }
+
+// A text subtitle comes whole, where pictures have their list, and has no parts after it.
+internal class ServedText(private val client: OkHttpClient, private val link: MediaLink) : PictureSource {
+    override suspend fun cues() = client.answer(link, MOST_TEXT_BYTES, PictureAnswer::Text)
+
+    override suspend fun pack(window: Int): PictureAnswer = PictureAnswer.Failed
+}
+
+// One request and what it came to. `took`: the answer a whole body makes, or none for one that is no use.
+private suspend fun OkHttpClient.answer(link: MediaLink, mostBytes: Long, took: (ByteArray) -> PictureAnswer?): PictureAnswer =
+    withTimeoutOrNull(REQUEST_MS) {
+        suspendCancellableCoroutine { waiting ->
+            val call = newCall(Request.Builder().url(link.url).build())
+            waiting.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) = waiting.resume(PictureAnswer.Failed)
+
+                // On the client's own thread, so a long list is taken apart away from the screen's.
+                override fun onResponse(call: Call, response: Response) {
+                    val answer = runCatching { response.use { answerOf(it, mostBytes, took) } }
+                    waiting.resume(answer.getOrDefault(PictureAnswer.Failed))
+                }
+            })
+        }
+    } ?: PictureAnswer.Failed
 
 private fun answerOf(response: Response, mostBytes: Long, took: (ByteArray) -> PictureAnswer?): PictureAnswer =
     when (response.code) {

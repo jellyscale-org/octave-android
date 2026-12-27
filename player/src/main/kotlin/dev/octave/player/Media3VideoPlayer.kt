@@ -55,24 +55,20 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
 
     private val player: ExoPlayer
     private val pictureSubtitles: PictureTimeline
+    private val textSubtitles: TextTimeline
 
     private var listener: ((PlayerState) -> Unit)? = null
     private var failure: PlayerFailure? = null
     private var firstFrameShown = false
     private val subtitles = Subtitles(context)
-    private val trackSelector = HandedInTextSelector(context)
     private var audioId: String? = null
     private var subtitleChoice: SubtitleChoice = SubtitleChoice.Automatic
         set(value) {
             field = value
-            // The selector must know before the media is handed over: a player already prepared can start on it at once.
-            trackSelector.textChosen = value == SubtitleChoice.Text
+            textSubtitles.chosen = value == SubtitleChoice.Text
             pictureSubtitles.chosen = value == SubtitleChoice.Pictures
             drawSubtitles()
         }
-
-    // Text was handed in beside the media loaded, so its tracks' ids carry their source's place.
-    private var merged = false
     private var chapters: List<Chapter> = emptyList()
     private var wantedSpeed = 1f
     private val screen = Screen(context)
@@ -159,7 +155,6 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         player = ExoPlayer.Builder(context, renderers)
             .setLooper(Looper.getMainLooper())
             .setLoadControl(loadControl)
-            .setTrackSelector(trackSelector)
             .setAudioAttributes(movieSound, true)
             .setHandleAudioBecomingNoisy(true)
             // No playback reports to the platform's metrics service.
@@ -168,6 +163,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         // FrameRate asks for the film's rate itself, also where the switch is not seamless.
         player.videoChangeFrameRateStrategy = C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
         pictureSubtitles = PictureTimeline(player, ::drawSubtitles)
+        textSubtitles = TextTimeline(player, ::drawSubtitles)
         player.addListener(this)
         player.addAnalyticsListener(facts)
         player.addAnalyticsListener(loads)
@@ -189,6 +185,11 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
     override fun setSubtitlePictures(pictures: SubtitlePictures?) {
         if (released) return
         pictureSubtitles.pictures = pictures
+    }
+
+    override fun setSubtitleText(text: SubtitleText?) {
+        if (released) return
+        textSubtitles.text = text
     }
 
     override fun setSubtitleLook(look: SubtitleLook) {
@@ -242,8 +243,8 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         forgetHeld()
         audioId = media.audioId
         pictureSubtitles.pictures = null
+        textSubtitles.text = null
         subtitleChoice = media.subtitles
-        merged = media.subtitleText != null
         chapters = media.chapters
         val link = Uri.parse(media.link)
         // Every address read for this link stays in its folder, on its origin, however long its loads run.
@@ -267,7 +268,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
                 .setLoadErrorHandlingPolicy(FinalRefusals)
                 .createMediaSource(item)
         }
-        player.setMediaSource(withText(source, media.subtitleText), media.startPositionMs)
+        player.setMediaSource(source, media.startPositionMs)
         applyChoices()
         reportChapterStarts()
         wantsToPlay = true
@@ -309,6 +310,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         screenSwitch.stop()
         subtitles.show(null)
         pictureSubtitles.release()
+        textSubtitles.text = null
         frameRate.show(null)
         screen.stopListening()
         player.removeListener(this)
@@ -343,11 +345,12 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
 
     override fun onCues(cueGroup: CueGroup) = drawSubtitles()
 
-    // The one place that says whether the film's own subtitles or the pictures handed in are drawn, so never both.
+    // The one place that says whether the film's own subtitles or those handed in are drawn, so never both.
     private fun drawSubtitles() {
         // The player still holds the film's own line for a moment after Off.
         if (subtitleChoice == SubtitleChoice.Off) return subtitles.draw(emptyList(), ownPlaces = false)
         if (subtitleChoice == SubtitleChoice.Pictures) return subtitles.draw(pictureSubtitles.cues, ownPlaces = true)
+        if (subtitleChoice == SubtitleChoice.Text) return subtitles.draw(textSubtitles.cues, ownPlaces = false)
         val format = player.currentTracks.selectedFormat(C.TRACK_TYPE_TEXT)
         subtitles.draw(player.currentCues.cues, ownPlaces = format?.hasOwnStyle() == true)
     }
@@ -401,6 +404,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
             if (screenSwitch.holdsSound) applyChoices()
         }
         pictureSubtitles.sync()
+        textSubtitles.sync()
         publish()
     }
 
@@ -437,8 +441,9 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
 
     private fun subtitleSwitches(choice: SubtitleChoice): Boolean = when (choice) {
         SubtitleChoice.Automatic -> false
-        SubtitleChoice.Off, SubtitleChoice.Pictures -> player.currentTracks.isTypeSelected(C.TRACK_TYPE_TEXT)
-        is SubtitleChoice.Track, SubtitleChoice.Text ->
+        SubtitleChoice.Off, SubtitleChoice.Text, SubtitleChoice.Pictures ->
+            player.currentTracks.isTypeSelected(C.TRACK_TYPE_TEXT)
+        is SubtitleChoice.Track ->
             player.currentTracks.wouldSwitchTo(C.TRACK_TYPE_TEXT, player.currentTracks.subtitleGroupId(choice))
     }
 
@@ -612,8 +617,8 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
             failure = failure,
             suppressed = player.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE,
             pausedForSound = pausedForSound,
-            audioTracks = player.currentTracks.audioTracks(merged),
-            subtitleTracks = player.currentTracks.subtitleTracks(merged),
+            audioTracks = player.currentTracks.audioTracks(),
+            subtitleTracks = player.currentTracks.subtitleTracks(),
             tracksKnown = !player.currentTracks.isEmpty,
             speed = player.playbackParameters.speed,
             chapter = chapterPlaying(),

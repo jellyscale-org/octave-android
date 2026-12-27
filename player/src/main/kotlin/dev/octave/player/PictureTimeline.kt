@@ -24,7 +24,11 @@ private const val MOST_PIXELS = 3_840L * 2_160
 private const val PNG_DEPTH_AT = 24
 private const val MOST_DEPTH = 8
 
-private val SHOWING_STATES = setOf(Player.STATE_BUFFERING, Player.STATE_READY)
+internal val SHOWING_STATES = setOf(Player.STATE_BUFFERING, Player.STATE_READY)
+
+/** How long the device's clock waits for the film to play on [filmMs]. */
+internal fun Player.waitFor(filmMs: Long): Long =
+    ceil(filmMs / playbackParameters.speed.toDouble()).toLong().coerceIn(SHORTEST_WAIT_MS, LONGEST_WAIT_MS)
 
 /**
  * Finds which subtitle pictures belong to the film's position and decodes those alone, away from the main thread.
@@ -66,8 +70,7 @@ internal class PictureTimeline(private val player: Player, private val onChange:
         want(shown.at(position))
         if (!player.isPlaying) return
         val next = shown.nextChangeAfter(position) ?: return
-        val wait = ceil((next - position) / player.playbackParameters.speed).toLong()
-        main.postDelayed(wake, wait.coerceIn(SHORTEST_WAIT_MS, LONGEST_WAIT_MS))
+        main.postDelayed(wake, player.waitFor(next - position))
     }
 
     fun release() {

@@ -207,7 +207,7 @@ internal class PlayerControls(
     var pickedSubtitles: String? = null
     private var wantedSubtitles: String? = null
 
-    // The picture subtitle that shows beside the film, read a part at a time; none while no such track does.
+    // The subtitle that shows beside the film, text or pictures; none while no such track does.
     var pictures by mutableStateOf<ShownPictures?>(null)
 
     // The player open now shows them at once, in place of a track it showed itself; one still to open starts with them.
@@ -215,7 +215,7 @@ internal class PlayerControls(
         pictures = shown
         pickedSubtitles = null
         wantedSubtitles = null
-        if (playerLink == shown.link) player?.selectSubtitles(SubtitleChoice.Pictures)
+        if (playerLink == shown.link) player?.selectSubtitles(shown.choice)
     }
 
     // Where the film is, read from the player as it plays.
@@ -346,10 +346,6 @@ internal class PlayerControls(
 
     // From the server, a player that stops with an error is the server's to judge: it may start the film afresh.
     var serverJudges = false
-
-    // How many first-playback subtitles are loading before the player opens (a cancelled load finishes after the next
-    // begins). A load has its own bound, so the film's wait isn't counted meanwhile.
-    var subtitleLoads = 0
 
     // Hears the viewer pause, play or move the film, as soon as the player is asked, with whether it is now paused. The
     // player's state says so only once it has acted, a moment later.

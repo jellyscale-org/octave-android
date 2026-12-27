@@ -149,7 +149,7 @@ class ServerSubtitlesTest {
         val text = jellyscale.subtitleTexts.single()
         assertEquals(jellyscale.folderPath(2) + "subtitles/selected.vtt", text.path)
         assertNull(text.authorization)
-        assertEquals(ONE_CUE, player.media?.subtitleText?.text)
+        compose.waitUntil(TIMEOUT) { player.showsText }
         assertEquals(SubtitleChoice.Text, player.media?.subtitles)
         assertEquals(600_000L, player.media?.startPositionMs)
         assertEquals("$PLAYBACKS/${jellyscale.playbackId(1)}", jellyscale.ends.single().path)
@@ -214,28 +214,26 @@ class ServerSubtitlesTest {
         assertEquals(1, jellyscale.ends.size)
     }
 
-    // The new playback's WebVTT doesn't load: the film plays on with subtitles off, the new playback ends, and the
-    // row says so. Choosing it again tries again.
+    // The new playback's WebVTT doesn't load: the film plays on with subtitles off and the row says so. Choosing it
+    // again reads it again, from the same playback.
     @Test
     fun aTextThatDoesntLoadLeavesSubtitlesOffAndCanBeTriedAgain() {
         jellyscale.subtitleText = { refusal(500, "failed") }
         viewer.playTheFilm()
         viewer.openSubtitles()
         viewer.chooseRow(1)
-        compose.waitUntil(TIMEOUT) { jellyscale.ends.isNotEmpty() }
+        compose.waitUntil(TIMEOUT) { viewer.letPass(500); compose.focusedName() == "English $NOT_LOADED" }
         viewer.sent()
-        compose.waitForIdle()
 
-        assertEquals("English $NOT_LOADED", compose.focusedName())
         assertEquals(listOf("Off"), viewer.checked())
-        assertEquals(1, players.size)
-        assertEquals("$PLAYBACKS/${jellyscale.playbackId(2)}", jellyscale.ends.single().path)
+        assertEquals(2, players.size)
+        assertEquals("$PLAYBACKS/${jellyscale.playbackId(1)}", jellyscale.ends.single().path)
+        val plays = jellyscale.plays.size
 
         jellyscale.subtitleText = null
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitUntil(TIMEOUT) { players.size == 2 }
-        compose.waitForIdle()
-        assertEquals(ENGLISH, jellyscale.plays.last().subtitleTrackId)
+        compose.waitUntil(TIMEOUT) { viewer.letPass(500); player.showsText }
+        assertEquals(plays, jellyscale.plays.size)
         assertEquals(listOf("English"), viewer.checked())
     }
 
@@ -246,13 +244,10 @@ class ServerSubtitlesTest {
         viewer.playTheFilm()
         viewer.openSubtitles()
         viewer.chooseRow(1)
-        compose.waitUntil(TIMEOUT) { jellyscale.ends.isNotEmpty() }
-        viewer.sent()
-        compose.waitForIdle()
+        compose.waitUntil(TIMEOUT) { viewer.letPass(500); compose.focusedName() == "English $NOT_LOADED" }
 
-        assertEquals("English $NOT_LOADED", compose.focusedName())
         assertEquals(listOf("Off"), viewer.checked())
-        assertEquals(1, players.size)
+        assertFalse(player.showsText)
     }
 
     // Android rebuilding the app keeps the choice with the player: the track is asked for again and shows; Off stays off.
@@ -268,7 +263,7 @@ class ServerSubtitlesTest {
         compose.waitForIdle()
         assertEquals(ENGLISH, jellyscale.plays.last().subtitleTrackId)
         assertEquals(SubtitleChoice.Text, player.media?.subtitles)
-        assertNotNull(player.media?.subtitleText)
+        compose.waitUntil(TIMEOUT) { player.showsText }
 
         // Back paused on the band's Play: Right twice reaches Subtitles and audio.
         repeat(2) { compose.press(KEYCODE_DPAD_RIGHT) }

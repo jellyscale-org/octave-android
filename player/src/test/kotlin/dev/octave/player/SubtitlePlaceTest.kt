@@ -5,7 +5,9 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.net.Uri
+import android.os.Looper
 import android.view.View
+import android.view.accessibility.CaptioningManager
 import android.widget.FrameLayout
 import androidx.annotation.OptIn
 import androidx.media3.common.text.Cue
@@ -20,6 +22,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -172,12 +175,28 @@ class SubtitlePlaceTest {
         assertEquals(before, rows())
     }
 
+    @Test
+    fun aCaptionSizeChangedInTheTvsSettingsAppliesToALineShowing() {
+        playText("The mast is down.")
+        player.setSubtitlesCovered(HALF)
+        val before = rows()
+
+        val captions = shadowOf(context.getSystemService(CaptioningManager::class.java))
+        captions.setEnabled(true)
+        captions.setFontScale(2f)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertTrue("$before ${rows()}", rows().count() > before.count() * 1.5f)
+        assertTrue("${rows()}", rows().last <= HEIGHT * HALF)
+    }
+
     private fun text(words: String, settings: String = "") = "WEBVTT\n\n00:00.000 --> 00:09.000 $settings\n$words\n"
 
     private fun playText(words: String, settings: String = "") = play(text(words, settings))
 
     private fun play(text: String) {
-        player.load(Media(film(wav(10)), subtitles = SubtitleChoice.Text, subtitleText = SubtitleText(text)))
+        player.load(Media(film(wav(10)), subtitles = SubtitleChoice.Text))
+        player.setSubtitleText(readSubtitleText(text))
         player.pause()
         waitUntil(player) { !rows().isEmpty() }
     }

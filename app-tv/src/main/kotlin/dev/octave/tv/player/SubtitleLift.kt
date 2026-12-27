@@ -98,7 +98,7 @@ private fun moving(durationMs: Int, easing: FloatArray): AnimationSpec<Float> =
 @Composable
 internal fun BoxScope.SubtitleLines(controls: PlayerControls, view: FrameLayout, lift: SubtitleLift, opening: Boolean) {
     val track = controls.state.subtitleTracks.firstOrNull { it.selected }
-    val plain = track != null && !track.isPictures && !track.hasOwnStyle
+    val plain = controls.pictures?.isText == true || track != null && !track.isPictures && !track.hasOwnStyle
     val overTheBar = plain && controls.barShows && !opening
     Box(Modifier.matchParentSize().zIndex(if (overTheBar) 0f else UNDER_THE_BAR).clearAndSetSemantics {}) {
         AndroidView(

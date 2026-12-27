@@ -39,9 +39,6 @@ internal object ServerPlaying {
     // What this TV does with sound, asked once for the Audio column, off the main thread.
     var tvSound: (Context) -> TvSound = ::readTvSound
 
-    // How long a picked subtitle's text may take to arrive, as Octave Web waits for it.
-    var subtitleWaitMs = 10_000L
-
     // One thread for every viewing, so a viewing's end is sent after whatever it sent before, even once its screen
     // has gone, and before the next viewing's Play.
     val reports: Executor = Executors.newSingleThreadExecutor { task ->

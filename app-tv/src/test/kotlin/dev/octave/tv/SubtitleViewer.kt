@@ -18,6 +18,9 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import org.junit.Assert.assertTrue
 
+private const val STEP_MS = 500L
+private const val ANSWERED_MS = 20L
+
 // What a viewer does with the remote in the subtitle tests: play The Quiet Coast, open Subtitles and audio, choose
 // rows, and let the film play on. `players` are the players made so far, the last one showing; `now` is the session's
 // clock.
@@ -83,6 +86,13 @@ internal class SubtitleViewer(
         compose.mainClock.advanceTimeBy(1_100)
         compose.waitForIdle()
         sent()
+    }
+
+    // The app's own clock passes `ms` while the server answers in real time.
+    fun letPass(ms: Long) = repeat((ms / STEP_MS).toInt()) {
+        compose.mainClock.advanceTimeBy(STEP_MS)
+        compose.waitForIdle()
+        Thread.sleep(ANSWERED_MS)
     }
 
     // Everything handed to the reporting thread has been sent.

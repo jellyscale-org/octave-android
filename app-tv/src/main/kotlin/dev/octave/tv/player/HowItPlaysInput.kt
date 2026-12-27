@@ -94,28 +94,21 @@ private fun resolveSubtitleInfo(
     if (server.restarting || server.tracksFailed || playerLink != server.playback.link.url) {
         return ResolvedSubtitles(label = null)
     }
-    server.pictureSubtitleId?.let { id ->
+    val beside = server.pictureSubtitleId?.let { it to "bitmap-cues" } ?: server.textSubtitleId?.let { it to "webvtt" }
+    if (beside != null) {
+        val (id, delivery) = beside
         val track = server.subtitleTracks.firstOrNull { it.id == id } ?: return ResolvedSubtitles(label = null)
         val label = subtitleTrackLabel(track.language, track.title, track.forced, track.hearingImpaired, locale, words)
-        return ResolvedSubtitles(label = label, track = track, delivery = "bitmap-cues")
+        return ResolvedSubtitles(label = label, track = track, delivery = delivery)
     }
     val selected = playerSubtitles.firstOrNull { it.selected }
         ?: return ResolvedSubtitles(label = words.off, off = true)
     if (server.subtitleTracks.isNotEmpty()) {
-        val helper = ServerSubtitles(
-            tracks = server.subtitleTracks,
-            playback = server.playback,
-            textId = server.textSubtitleId,
-            restarting = server.restarting,
-        )
-        val id = if (selected.handedIn) server.textSubtitleId else helper.selectedInFile(playerSubtitles)
+        val helper = ServerSubtitles(server.subtitleTracks, server.playback, restarting = server.restarting)
+        val id = helper.selectedInFile(playerSubtitles)
         val track = server.subtitleTracks.firstOrNull { it.id == id } ?: return ResolvedSubtitles(label = null)
         val label = subtitleTrackLabel(track.language, track.title, track.forced, track.hearingImpaired, locale, words)
-        val delivery = if (selected.handedIn) {
-            "webvtt"
-        } else {
-            server.playback.subtitles.firstOrNull { it.trackId == id }?.delivery
-        }
+        val delivery = server.playback.subtitles.firstOrNull { it.trackId == id }?.delivery
         return ResolvedSubtitles(label = label, track = track, delivery = delivery, off = false)
     }
     val label = subtitleTrackLabel(selected.language, selected.name, selected.forced, selected.forDeaf, locale, words)
