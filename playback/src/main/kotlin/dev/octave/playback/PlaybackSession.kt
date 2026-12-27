@@ -9,6 +9,7 @@ import dev.octave.contract.PlaybackReport
 import dev.octave.contract.encodePlayabilityRequest
 import dev.octave.session.ServerAddress
 import kotlinx.serialization.json.Json
+import java.util.concurrent.atomic.AtomicReference
 
 // The binding gate: report as often as the Play answer asks, playing and paused alike, hidden included. A 40 s
 // ceiling leaves room under the 45 s gate. The one-second floor is a deliberate engineering minimum against bad
@@ -37,13 +38,15 @@ private const val dataCapNotMet = "data-cap-not-met"
  * [PlaybackState.Playing], for the player.
  *
  * Every call blocks on the server, so call each from a background thread; they run one at a time. [onState] runs on
- * the calling thread. Call [tick] about once a second while the app is in front, with where the player is.
+ * the calling thread. Call [tick] about once a second while the app is in front, with where the player is. A call that
+ * waits on the server while a film plays keeps that playback reported, as [callWait] lets it, from where [sample]
+ * says the player is.
  *
  * [device] states what this device plays; it is asked afresh for each Play. [languages] go with every Play as hints,
  * for the tracks the viewer hasn't picked. [limit] is the viewer's picture limit, asked afresh for each Play.
  */
 class PlaybackSession(
-    private val calls: PlaybackCalls,
+    calls: PlaybackCalls,
     private val server: ServerAddress,
     private val clock: Clock,
     private val target: PlaybackTarget,
@@ -51,8 +54,16 @@ class PlaybackSession(
     private val onState: (PlaybackState) -> Unit,
     languages: ViewerLanguages? = null,
     private val limit: () -> PictureLimit? = { null },
+    private val callWait: CallWait = CallBeside(),
 ) {
     private val lock = Any()
+    private val calls = reportingBeside(calls)
+
+    private val sampled = AtomicReference<PlayerPoint?>()
+    private var viewerPaused = false
+
+    // The end of the playing playback, heard during a call: acted on once that call's answer has been.
+    private var endedMeanwhile: ReportAnswer.Refused? = null
 
     // Set before the lock is taken, so leaving while Play is asked ends whatever its answer brings.
     @Volatile
@@ -89,6 +100,9 @@ class PlaybackSession(
     private var positionMs: Long? = target.startMs
     private var lastReportAtMs = 0L
     private var startedAtMs = 0L
+
+    // When the last post's answer arrived, which may be before this session's thread gets to it.
+    private var answeredPostAtMs = 0L
     private var quickRestarts = 0
 
     // Whether the server last warned that the conversion may stop.
@@ -138,9 +152,17 @@ class PlaybackSession(
             val playback = current ?: return
             if (fromElsewhere(playback, point.link)) return
             note(playback, point)
-            if (clock.nowMs() - lastReportAtMs < reportEvery(playback)) return
+            if (endedMeanwhile == null && clock.nowMs() - lastReportAtMs < reportEvery(playback)) return
             report(playback, point.paused)
         }
+    }
+
+    /**
+     * Where the player is, for reports made while another call waits on the server. It takes no lock, so it is heard at
+     * once from any thread. Only a sample that names its link moves the place.
+     */
+    fun sample(point: PlayerPoint) {
+        sampled.set(point)
     }
 
     /** Reports now: the viewer paused, played or moved. A sample from a replaced playback is dropped. */
@@ -217,10 +239,20 @@ class PlaybackSession(
      */
     fun chooseAudio(trackId: String, point: PlayerPoint) {
         synchronized(lock) {
+            if (stopped) return
+            val held = waiting
+            if (current == null && held != null) {
+                pick = trackId
+                return restartHeld(held, point)
+            }
             val playback = current ?: return
-            if (stopped || fromElsewhere(playback, point.link)) return
+            // Picked before an earlier pick was answered, so sampled from the player that one's playback replaced.
+            val replaced = fromElsewhere(playback, point.link)
+            if (replaced && playback.audio.none { it.trackId == trackId }) return refusePick(trackId)
+            // The same pick again, already playing: asking it once more would only restart the picture.
+            if (replaced && playback.selectedAudioTrackId == trackId) return
             dropWaiting()
-            note(playback, point)
+            if (!replaced) note(playback, point)
             val answer = ask(positionMs, trackId, subtitlePick)
             if (stopped || halted) {
                 // The next Play asks for the pick.
@@ -235,8 +267,8 @@ class PlaybackSession(
             pick = trackId
             if (holdsForText(answer, shown = playback, onlySubtitles = false)) return
             current = null
-            calls.delete(endPath(playback.id))
             answered(answer, point.paused)
+            calls.delete(endPath(playback.id))
         }
     }
 
@@ -262,10 +294,20 @@ class PlaybackSession(
      */
     fun chooseSubtitles(trackId: String, point: PlayerPoint) {
         synchronized(lock) {
+            if (stopped) return
+            val held = waiting
+            if (current == null && held != null) {
+                pickSubtitles(trackId)
+                return restartHeld(held, point)
+            }
             val playback = current ?: return
-            if (stopped || fromElsewhere(playback, point.link)) return
+            val replaced = fromElsewhere(playback, point.link)
+            if (replaced && playback.subtitles.none { it.trackId == trackId }) {
+                clearSubtitles()
+                return tell(PlaybackState.SubtitlesRefused(trackId, unavailable = true))
+            }
             dropWaiting()
-            note(playback, point)
+            if (!replaced) note(playback, point)
             val answer = ask(positionMs, pick, trackId)
             if (stopped || halted) {
                 subtitlePick = trackId
@@ -306,15 +348,13 @@ class PlaybackSession(
                 return
             }
             if (!fromElsewhere(next.shown, point.link)) note(next.shown, point)
-            if (playback != null) {
-                current = null
-                calls.delete(endPath(playback.id))
-            }
+            current = null
             if (next.onlySubtitles) pickSubtitles(next.trackId)
             // Off since the Play was asked, or a subtitle in the file: it shows that, if its file has it, not the text.
             val shows = subtitlePick ?: next.trackId.takeUnless { subtitlesOff }
             val fromMs = positionMs ?: next.playback.startMs.toLong()
             play(next.playback, point.paused, fromMs, next.answeredAtMs, shows)
+            if (playback != null) calls.delete(endPath(playback.id))
         }
     }
 
@@ -549,7 +589,7 @@ class PlaybackSession(
         playback: Playback,
         paused: Boolean,
         fromMs: Long = playback.startMs.toLong(),
-        answeredAtMs: Long = clock.nowMs(),
+        answeredAtMs: Long = answeredPostAtMs,
         subtitleTrackId: String? = playback.selectedSubtitleTrackId,
     ) {
         // A delivery this release does not know is the server's to answer for, not this device's: end the
@@ -564,6 +604,7 @@ class PlaybackSession(
             return show(PlaybackState.Failed)
         }
         current = playback
+        endedMeanwhile = null
         hearEndsSoon(false)
         playedVersionId = playback.versionId
         // A version the limit chose is not the viewer's, so it is not kept, nor said to be other than asked for.
@@ -592,7 +633,7 @@ class PlaybackSession(
     }
 
     private fun hold(playback: Playback, link: MediaLink, trackId: String, shown: Playback, onlySubtitles: Boolean) {
-        waiting = Waiting(playback, link, trackId, shown, onlySubtitles, clock.nowMs())
+        waiting = Waiting(playback, link, trackId, shown, onlySubtitles, answeredPostAtMs)
         val picked = onlySubtitles || trackId == subtitlePick
         val ready = startedPlayback(playback, link, server, asked, picked, drawsPictures, limit = limited?.limit)
         tell(PlaybackState.SubtitlesReady(ready))
@@ -615,11 +656,49 @@ class PlaybackSession(
 
     private fun report(playback: Playback, paused: Boolean) {
         if (away && playback === endedAway) return
-        val answer = send(playback, paused)
-        interrupting(answer)?.let { return refused(it, paused) }
-        if (answer !is ReportAnswer.Live) return
+        // Nothing more is said of a playback that ended while the one replacing it still loads its subtitle.
+        if (endedMeanwhile != null && waiting != null) return
+        val refusal = endedMeanwhile ?: heardFrom(send(playback, paused)) ?: return
+        endedMeanwhile = null
+        refused(refusal, paused)
+    }
+
+    // What a report's answer changes, and the refusal in it that stops the film, if it holds one.
+    private fun heardFrom(answer: ReportAnswer): ReportAnswer.Refused? {
+        if (answer !is ReportAnswer.Live) return interrupting(answer)
         if (clock.nowMs() - startedAtMs >= steadyMs) quickRestarts = 0
         hearEndsSoon(answer.endsSoon)
+        return null
+    }
+
+    // Every call but a report itself: while one is out and a film plays, that playback is reported beside it.
+    private fun reportingBeside(direct: PlaybackCalls): PlaybackCalls = object : PlaybackCalls by direct {
+        override fun post(path: String, body: String) =
+            reporting { direct.post(path, body).also { answeredPostAtMs = clock.nowMs() } }
+
+        override fun get(path: String) = reporting { direct.get(path) }
+
+        override fun delete(path: String) = reporting { direct.delete(path) }
+    }
+
+    private fun reporting(call: () -> ServerAnswer): ServerAnswer {
+        if (current == null) return call()
+        sampled.set(null)
+        return callWait.await(call, ::reportWhileWaiting)
+    }
+
+    // An end the server says here starts no Play: one may already be out.
+    private fun reportWhileWaiting() {
+        val playback = current ?: return
+        sampled.getAndSet(null)?.let { hearSample(playback, it) }
+        if (stopped || endedMeanwhile != null) return
+        if (clock.nowMs() - lastReportAtMs < reportEvery(playback)) return
+        endedMeanwhile = heardFrom(send(playback, viewerPaused || halted))
+    }
+
+    private fun hearSample(playback: Playback, point: PlayerPoint) {
+        viewerPaused = point.paused
+        if (point.link != null && !fromElsewhere(playback, point.link)) note(playback, point)
     }
 
     // The warning is told when it begins or ends, not with every report.
@@ -666,7 +745,14 @@ class PlaybackSession(
         begin(positionMs, paused, shown = old.takeIf { playing })
     }
 
+    // A restart waits for its replacement's subtitle, and the viewer picked again: it is asked with the pick.
+    private fun restartHeld(held: Waiting, point: PlayerPoint) {
+        if (!fromElsewhere(held.shown, point.link)) note(held.shown, point)
+        restart(point.paused)
+    }
+
     private fun note(playback: Playback, point: PlayerPoint) {
+        viewerPaused = point.paused
         val playerMs = point.positionMs ?: return
         // The version's clock is the player's zero plus the player's position.
         positionMs = playerZeroMs(playback) + playerMs
