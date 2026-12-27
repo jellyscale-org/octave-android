@@ -43,38 +43,49 @@ class TitleShadeEaseTest {
 
         val light = compose.screen().lightDown(LEFT_OF_THE_WORDS, 0 until tabsTop())
 
-        assertTrue("$light", light.steepest() <= SOFT)
+        assertNoLine(light)
     }
 
-    // White behind the title alone, further right than the line under it runs: the title needs the stronger shade, keeps
-    // it down to its foot, and only then does it thin out.
+    // White down the picture behind the title's end, further right than the short words under it run: the title needs
+    // the stronger shade, keeps it down to its foot, and only then does it thin out.
     @Test
     fun aTitleThatNeedsMoreKeepsItToItsFootAndNoLineShowsUnderIt() {
-        app.bright = Rect(400, 300, 920, WHITE_ENDS)
+        app.bright = Rect(840, 300, 920, 800)
+        app.changed = { it.withNote("Two detectives work the night docks.") }
         compose.openShowCalled("Harbour Lights")
         val shades = compose.settledShades()
         assertTrue("$shades", shades.title!! > shades.words!! + UNLIKE)
         val title = compose.onNodeWithText("Harbour Lights").fetchSemanticsNode().boundsInRoot
 
-        val light = compose.screen().lightDown(RIGHT_OF_THE_TITLE, title.top.toInt() until WHITE_ENDS)
+        val lines = title.top.toInt()..title.bottom.toInt() + PAST_THE_EASE
+        val light = compose.screen().lightDown(RIGHT_OF_THE_TITLE, lines)
 
         val behindTheTitle = light.take(title.height.toInt())
         assertEquals("$behindTheTitle", 1, behindTheTitle.distinct().size)
-        assertTrue("$light", light.steepest() <= SOFT)
+        assertNoLine(light)
     }
 
     private fun tabsTop(): Int = compose.card("Season 2").fetchSemanticsNode().boundsInRoot.top.toInt()
 
     private fun Bitmap.lightDown(column: Int, lines: IntRange): List<Int> = lines.map { Color.red(getPixel(column, it)) }
 
-    // The most it changes, of 255, within a few lines.
-    private fun List<Int>.steepest(): Int = windowed(FEW_LINES) { abs(it.last() - it.first()) }.max()
+    // Neither a step from one line to the next, nor a slope steep enough to look like one.
+    private fun assertNoLine(light: List<Int>) {
+        assertTrue("$light", light.mostWithin(2) <= STEP)
+        assertTrue("$light", light.mostWithin(FEW_LINES) <= SOFT)
+    }
+
+    // The most it changes, of 255, within so many lines.
+    private fun List<Int>.mostWithin(lines: Int): Int = windowed(lines) { abs(it.last() - it.first()) }.max()
 
     private companion object {
         const val LEFT_OF_THE_WORDS = 106
         const val RIGHT_OF_THE_TITLE = 890
-        const val WHITE_ENDS = 470
+
+        // Further under the title than its shade takes to give way to the words'.
+        const val PAST_THE_EASE = 260
         const val UNLIKE = 0.1f
+        const val STEP = 4
         const val FEW_LINES = 24
         const val SOFT = 16
     }

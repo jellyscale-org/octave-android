@@ -3,6 +3,7 @@ package dev.octave.tv.title.stage
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.toRect
@@ -55,6 +56,8 @@ internal fun firstWordsTop(marks: List<Mark>): Float? = marks.filter { it.ratio 
 @Composable
 internal fun StackScrims(scrim: () -> WordsScrim, drawn: DrawnScrim) {
     val ground = OctaveColors.ground
+    val groundWhereLight = remember(ground) { groundWhereLight(ground) }
+    val whereLighter = remember { Paint().apply { blendMode = BlendMode.Lighten } }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Canvas(Modifier.fillMaxSize()) {
         val foot = size.height - FOOT_HEIGHT * 1.tvDp.toPx()
@@ -74,29 +77,22 @@ internal fun StackScrims(scrim: () -> WordsScrim, drawn: DrawnScrim) {
             .fillMaxSize()
             .graphicsLayer {
                 compositingStrategy = CompositingStrategy.Offscreen
-                colorFilter = if (scrim().tabs == null) null else groundWhereLight(ground)
+                colorFilter = groundWhereLight
             },
     ) {
         val words = scrim().also { drawn.last = it }
-        val tabs = words.tabs
         scale(scaleX = if (rtl) -1f else 1f, scaleY = 1f) {
-            if (tabs == null) {
-                drawWords(words, Ink({ ground.copy(alpha = it) }, listOf(Color.Black, Color.Transparent), BlendMode.DstIn))
-                return@scale
-            }
-            drawWords(words, LIGHT)
-            drawTabsWhereStronger(tabs)
+            drawWords(words)
+            words.tabs?.let { drawTabsWhereStronger(it, whereLighter) }
         }
     }
 }
 
-// What a scrim is drawn in: the color for each strength, and how it thins out past its right.
-private class Ink(val tone: (Float) -> Color, val thinning: List<Color>, val blendMode: BlendMode)
-
 // Two scrims that meet show the stronger, never the sum. No blend keeps the greater of two alphas, but one keeps the
-// lighter of two grays: with tabs, each scrim is drawn as light as it is strong, and the light then becomes the ground's
-// alpha.
-private val LIGHT = Ink({ Color(it, it, it) }, listOf(Color.White, Color.Black), BlendMode.Modulate)
+// lighter of two grays: each scrim is drawn as light as it is strong, and the light then becomes the ground's alpha.
+private fun light(strength: Float) = Color(strength, strength, strength)
+
+private val THINNING = listOf(light(1f), light(0f))
 
 private fun groundWhereLight(ground: Color) = ColorFilter.colorMatrix(
     ColorMatrix(
@@ -111,7 +107,7 @@ private fun groundWhereLight(ground: Color) = ColorFilter.colorMatrix(
 
 // The stronger of the title's strength and the rest's holds wherever its own words lie, and the ease to the other lies
 // beside them: above the rest when they need more, under the title when it does.
-private fun DrawScope.drawWords(words: WordsScrim, ink: Ink) {
+private fun DrawScope.drawWords(words: WordsScrim) {
     val unit = 1.tvDp.toPx()
     val fadeFrom = words.top - FADE_ABOVE * unit
     val reach = size.height - fadeFrom
@@ -123,28 +119,28 @@ private fun DrawScope.drawWords(words: WordsScrim, ink: Ink) {
     val firstStrength = lerp(words.titleStrength, words.restStrength, ((easesFrom - easeFrom) / ease).coerceIn(0f, 1f))
     drawRect(
         Brush.verticalGradient(
-            0f to ink.tone(0f),
-            at(words.top) to ink.tone(firstStrength),
-            at(easesFrom) to ink.tone(firstStrength),
-            at(easeTo) to ink.tone(words.restStrength),
-            1f to ink.tone(words.restStrength),
+            0f to light(0f),
+            at(words.top) to light(firstStrength),
+            at(easesFrom) to light(firstStrength),
+            at(easeTo) to light(words.restStrength),
+            1f to light(words.restStrength),
             startY = fadeFrom,
             endY = size.height,
         ),
     )
-    thinOut(words.right, ink)
+    thinOut(words.right)
 }
 
-private fun DrawScope.drawTabsWhereStronger(tabs: TabsScrim) = drawIntoCanvas { canvas ->
+private fun DrawScope.drawTabsWhereStronger(tabs: TabsScrim, whereLighter: Paint) = drawIntoCanvas { canvas ->
     val fadeFrom = tabs.top - FADE_ABOVE_TABS * 1.tvDp.toPx()
-    val fade = Brush.verticalGradient(listOf(LIGHT.tone(0f), LIGHT.tone(tabs.strength)), startY = fadeFrom, endY = tabs.top)
-    canvas.saveLayer(size.toRect().copy(top = fadeFrom), Paint().apply { blendMode = BlendMode.Lighten })
+    val fade = Brush.verticalGradient(listOf(light(0f), light(tabs.strength)), startY = fadeFrom, endY = tabs.top)
+    canvas.saveLayer(size.toRect().copy(top = fadeFrom), whereLighter)
     drawRect(fade)
-    thinOut(tabs.right, LIGHT)
+    thinOut(tabs.right)
     canvas.restore()
 }
 
-private fun DrawScope.thinOut(right: Float, ink: Ink) = drawRect(
-    Brush.horizontalGradient(ink.thinning, startX = right, endX = right + FADE_ACROSS * 1.tvDp.toPx()),
-    blendMode = ink.blendMode,
+private fun DrawScope.thinOut(right: Float) = drawRect(
+    Brush.horizontalGradient(THINNING, startX = right, endX = right + FADE_ACROSS * 1.tvDp.toPx()),
+    blendMode = BlendMode.Modulate,
 )
