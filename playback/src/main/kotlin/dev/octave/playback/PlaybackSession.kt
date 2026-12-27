@@ -61,8 +61,14 @@ class PlaybackSession(
     // Set as the player gives up on a wait, before the lock is taken: nothing plays again until Try again.
     @Volatile
     private var halted = false
+    // Set before the lock is taken, as leaving is: while it holds, the app asks for no Play on its own.
+    @Volatile
+    private var away = false
     private var begun = false
     private var current: Playback? = null
+
+    // The playback the server ended while the app was away. It isn't reported again until the viewer is back.
+    private var endedAway: Playback? = null
 
     // The version later Plays name: the one picked by hand, or the last that played where no limit chose it.
     private var versionId = target.versionId
@@ -145,6 +151,22 @@ class PlaybackSession(
             note(playback, point)
             report(playback, point.paused)
         }
+    }
+
+    /**
+     * The app is put away, or the TV is off: until [comeBack], a playback the server ends is not played again. Reports
+     * go on until one hears of the end. It takes no lock, so it is heard at once from any thread.
+     */
+    fun putAway() {
+        away = true
+    }
+
+    /**
+     * The viewer is back: the next report hears of an end again, and Play is asked once. It takes no lock, so it is
+     * heard ahead of a report still on the wire.
+     */
+    fun comeBack() {
+        away = false
     }
 
     /** The viewer's Try again: it starts afresh. */
@@ -592,6 +614,7 @@ class PlaybackSession(
     }
 
     private fun report(playback: Playback, paused: Boolean) {
+        if (away && playback === endedAway) return
         val answer = send(playback, paused)
         interrupting(answer)?.let { return refused(it, paused) }
         if (answer !is ReportAnswer.Live) return
@@ -618,6 +641,11 @@ class PlaybackSession(
     private fun refused(refusal: ReportAnswer.Refused, paused: Boolean) {
         val stopped = refusal.reason == conversionStopped
         if (refusal.action == Action.PLAY_AGAIN && !stopped && quickRestarts < quickRestartLimit) {
+            // Away, nothing plays again: the report made on the viewer's return hears of the end, and plays again then.
+            if (away) {
+                endedAway = current
+                return
+            }
             quickRestarts += 1
             return restart(paused)
         }

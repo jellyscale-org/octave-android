@@ -119,6 +119,15 @@ internal class ServerViewing(
 
     fun playWithoutLimit() = send { it.playWithoutLimit() }
 
+    // Both heard at once, ahead of a report still on the wire, so its answer is judged by where the viewer is now.
+    fun putAway() {
+        session?.putAway()
+    }
+
+    fun comeBack() {
+        session?.comeBack()
+    }
+
     // Heard at once, so that a Play still being asked under the limit before brings nothing.
     fun relimit(point: PlayerPoint) {
         session?.halt()

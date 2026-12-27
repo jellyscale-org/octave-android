@@ -141,7 +141,8 @@ class FilmBroughtBackTest : ServerFilmOpening() {
         assertOpensThroughTheOAndPlays()
     }
 
-    // The server ended the playback while Octave was put away, and refused another: Try again is a start.
+    // The server ended the playback while Octave was put away, and refused the one asked for on the return: Try again
+    // is a start.
     @Test
     fun tryAgainOnceThePlaybackEndedWhileAwayOpensThroughTheO() {
         askForTheFilm()
@@ -150,15 +151,42 @@ class FilmBroughtBackTest : ServerFilmOpening() {
         jellyscale.report = { answer(410, PLAYBACK_ENDED) }
         jellyscale.play = { answer(503, UNAVAILABLE_NOW) }
         compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
-        moveUntil(betweenFrames = ::reportsSent) { jellyscale.plays.size == 2 }
         reportsSent()
-        jellyscale.report = null
-        jellyscale.play = null
+        assertEquals(1, jellyscale.plays.size)
         compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
         waitForTryAgain()
+        jellyscale.report = null
+        jellyscale.play = null
         pressTryAgain()
 
         assertOpensThroughTheOAndPlays()
+    }
+
+    // Put away, Octave asks for no Play however long the server has ended the playback; brought back, it asks for one,
+    // and the film waits paused where it was.
+    @Test
+    fun aPlaybackEndedWhileAwayIsAskedForOnceTheViewerIsBack() {
+        askForTheFilm()
+        showFirstFrame()
+        move(OPENED_MS)
+        compose.runOnUiThread { player.position = SERVER_PLACE_MS + 60_000 }
+        jellyscale.report = { answer(410, PLAYBACK_ENDED) }
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        repeat(3) {
+            aReportIsDue()
+            move(2_000)
+        }
+        reportsSent()
+        assertEquals(1, jellyscale.plays.size)
+
+        jellyscale.report = { asked -> if (jellyscale.plays.size == 1) answer(410, PLAYBACK_ENDED) else empty(204) }
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        moveUntil(betweenFrames = ::reportsSent) { players.size == 2 && player.media != null }
+        showFirstFrame()
+
+        assertEquals(2, jellyscale.plays.size)
+        assertEquals(SERVER_PLACE_MS + 60_000, jellyscale.plays.last().json.getLong("startMs"))
+        assertFalse(player.state.playWhenReady)
     }
 
     // Put away mid-film and brought back, the film plays again from there.
