@@ -66,6 +66,12 @@ fresh_device() {
   stand_in "$DEVICE/bin/getprop" 'echo 1'
   stand_in "$DEVICE/bin/pm" 'grep -F "$3" "$DEVICE/packages" || true'
   stand_in "$DEVICE/bin/run-as" 'cd "$DEVICE/app" && shift && "$@"'
+  # Finds nothing while $DEVICE/unseen is above zero.
+  stand_in "$DEVICE/bin/pgrep" 'if [[ -s $DEVICE/unseen ]] && (($(<"$DEVICE/unseen") > 0)); then
+  echo $(($(<"$DEVICE/unseen") - 1)) >"$DEVICE/unseen"
+  exit 1
+fi
+exec /usr/bin/pgrep "$@"'
   stand_in "$DEVICE/bin/am" 'echo "$*" >>"$DEVICE/instrumented"
 if [[ -n ${AM_DIES-} ]]; then
   kill -9 $PPID
@@ -152,6 +158,13 @@ expect_pass "a fast preflight"
 gate AM_SAYS=$'\nOK (1 test)'
 expect_failure "a fast preflight with no whole walk" "seed 1 did not report the whole scripted walk"
 mode=
+
+# A process shows no command line for a moment while it starts, so a look for the run can miss it.
+fresh_device
+echo 1 >"$DEVICE/unseen"
+gate
+expect_pass "a run not seen at the first look"
+(($(<"$DEVICE/unseen") == 0)) || fail "a run not seen at the first look: it was seen"
 
 fresh_device
 echo 5 >"$DEVICE/drops"

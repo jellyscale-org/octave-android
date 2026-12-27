@@ -44,7 +44,7 @@ await_report() {
   # Whether the run is still going is asked before its report is read, so that a run found gone has written all it
   # will. The pattern's brackets keep this command from finding itself.
   local ask="pgrep -f '[e]cho $ended' >/dev/null && echo running; cat $report 2>/dev/null; echo; echo answered"
-  local answer unreadable=0
+  local answer unreadable=0 unseen=0
   while true; do
     if answer="$(timeout 60 "$adb" -s "$serial" shell "$ask" </dev/null 2>/dev/null | tr -d '\r')" &&
       [[ $answer == *$'\nanswered' ]]; then
@@ -53,7 +53,10 @@ await_report() {
       if has_line "$result" "$ended"; then
         return
       fi
-      if [[ $result != running$'\n'* ]]; then
+      # A process shows no command line for a moment while it starts, so it takes two looks to find it gone.
+      if [[ $result == running$'\n'* ]]; then
+        unseen=0
+      elif ((++unseen == 2)); then
         echo "$result"
         refuse "no result: the run is not going on the emulator and did not say how it went"
       fi
