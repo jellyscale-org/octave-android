@@ -192,6 +192,7 @@ class SubtitlePicturesTest {
     }
 
     // The player lets go of the film's own line a moment later, on a thread of its own.
+    @Config(shadows = [PacedAudioTrack::class])
     @Test
     fun turningSubtitlesOffTakesTheFilmsOwnLineAwayAtOnce() {
         player.load(Media(film(checkNotNull(javaClass.getResource("/choices.mkv")).readBytes())))
