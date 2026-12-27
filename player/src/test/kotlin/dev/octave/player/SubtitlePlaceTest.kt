@@ -66,6 +66,7 @@ class SubtitlePlaceTest {
         assertEndsAboveTheFootOf(1f)
     }
 
+    @Config(shadows = [PacedAudioTrack::class])
     @Test
     fun aLineInTheFilesOwnTrackEndsAboveWhatIsCovered() {
         playOwnTrack(0)
@@ -143,6 +144,7 @@ class SubtitlePlaceTest {
         assertTrue("${rows()}", rows().first >= 0 && rows().last <= HEIGHT * 0.52f)
     }
 
+    @Config(shadows = [PacedAudioTrack::class])
     @Test
     fun aStyledTrackKeepsItsPlace() {
         playOwnTrack(2)
