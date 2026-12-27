@@ -116,9 +116,6 @@ internal class ServerFeed(
     private var notLoadedSubtitles: String? = null
     private var textSubtitles: String? = null
 
-    // The track the last subtitle pick asked a new Play for, until the viewer chooses again.
-    private var askedSubtitles: String? = null
-
     // Picture subtitles delivered beside the film, and the ones the server said it can't deliver in this play.
     private val pictures = PictureSubtitles(controls, client)
     private var unavailableSubtitles = emptySet<String>()
@@ -208,7 +205,6 @@ internal class ServerFeed(
             return showSubtitles()
         }
         pendingSubtitles = trackId
-        askedSubtitles = trackId
         refusedSubtitles = null
         notLoadedSubtitles = null
         showSubtitles()
@@ -232,7 +228,6 @@ internal class ServerFeed(
         request.subtitleTrackId = trackId
         request.subtitlesOff = trackId == null
         pendingSubtitles = null
-        askedSubtitles = null
         refusedSubtitles = null
         notLoadedSubtitles = null
         controls.pictures = null
@@ -287,7 +282,8 @@ internal class ServerFeed(
     }
 
     // Hidden, the player is gone, so the place is the last one the session was given; the report still says paused.
-    fun tick() = viewing.tick(point(paused = !front || controls.paused))
+    // While a change of limit is on its way there is no player, so whether the film is paused is what was read before.
+    fun tick() = viewing.tick(point(paused = !front || relimitedAt?.paused ?: controls.paused))
 
     // The viewer paused, played or moved: `paused` is what they asked for, which the player's state may not show yet.
     fun changed(paused: Boolean) = viewing.changed(point(paused))
@@ -405,12 +401,12 @@ internal class ServerFeed(
     }
 
     // What plays goes on with subtitles off; the picked row says the track isn't available. The viewer wants the pick on its
-    // way, else the one kept, which a film starting again asks for too. The last pick asked for can also be refused after
-    // its playback came without it. The refusal of any other track, one they have since left, changes nothing that shows.
+    // way, else the one kept, which a film starting again asks for too. The refusal of any other track, one they have
+    // since left, changes nothing that shows.
     private fun subtitlesRefused(refusal: PlaybackState.SubtitlesRefused) {
         if (refusal.unavailable && isPictures(refusal.trackId)) unavailableSubtitles += refusal.trackId
         val wanted = pendingSubtitles ?: request.subtitleTrackId
-        if (refusal.trackId != wanted && refusal.trackId != askedSubtitles) return showSubtitles()
+        if (refusal.trackId != wanted) return showSubtitles()
         nothingShows(refused = refusal.trackId)
     }
 
@@ -484,19 +480,21 @@ internal class ServerFeed(
     // What the new playback shows of the pick, or of the profile's language: its text, or its track in the file, which
     // the controls switch to. Only a pick is kept with the player entry.
     private fun subtitlesPlaying(started: StartedPlayback, text: LoadedText?) {
-        pendingSubtitles = null
-        textSubtitles = text?.trackId
-        text?.let { notices.shows(it.trackId) }
-        val chosenSince = subtitlesChosen
         val named = started.selectedSubtitleTrackId
         // The session hadn't yet heard the viewer's newer choice when it took this answer. A pick still on its way is left
         // to its own playback.
-        val overtaken = started.subtitlePicked && askedSubtitles == null && named != request.subtitleTrackId
+        val overtaken = started.subtitlePicked && pendingSubtitles == null && named != request.subtitleTrackId
+        if (pendingSubtitles == named) pendingSubtitles = null
+        textSubtitles = text?.trackId
+        text?.let { notices.shows(it.trackId) }
+        val chosenSince = subtitlesChosen
         // A track picked since Play was asked outranks the one its answer names.
         val wanted = if (chosenSince && (overtaken || !started.subtitlePicked)) request.subtitleTrackId else named
         val before = controls.pictures?.trackId
         controls.pictures = null
         pictures.of(started, wanted)?.let(controls::showPictures)
+        // A newer pick is on its way, so nothing about this one is given up or said.
+        if (pendingSubtitles != null) return
         // Pictures picked on the playback before, which this one doesn't deliver.
         if (wanted != null && wanted == before && wanted != named && controls.pictures == null) {
             viewing.clearSubtitles()
@@ -559,8 +557,7 @@ internal class ServerFeed(
         if (!front || pendingSubtitles != null) return
         val chosen = controls.pickedSubtitles ?: return
         if (chosen != request.subtitleTrackId || chosen == started.selectedSubtitleTrackId) return
-        val tracks = titleTracks?.subtitles?.get(started.versionId).orEmpty()
-        if (ServerSubtitles(tracks, started).inFile(chosen)) return
+        if (ServerSubtitles(emptyList(), started).inFile(chosen)) return
         pickSubtitles(chosen)
     }
 

@@ -4,18 +4,28 @@ import dev.octave.contract.DeviceStatement
 import dev.octave.session.ParsedAddress
 import dev.octave.session.ServerAddress
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-/** As the server's do, each playback has its own link and plays the sound that was asked for. */
+/** As the server's do, each playback has its own link and plays the sound and subtitles that were asked for. */
 internal fun ownLink(count: Int, request: JsonObject): ServerAnswer {
     val link = "/api/stream/v1/playbacks/${"q".repeat(42)}$count/film.mkv"
-    val answer = FakeServer.started(count, request, link = link) as ServerAnswer.Answer
-    val asked = request["audioTrackId"] ?: return answer
+    val answer = FakeServer.started(count, request, link = link)
+    val asked = buildMap {
+        request["audioTrackId"]?.let { put("selectedAudioTrackId", it) }
+        request["subtitleTrackId"]?.let { put("selectedSubtitleTrackId", it) }
+    }
+    return answer.with(asked)
+}
+
+/** The answer's playback with [changes] made to it. */
+internal fun ServerAnswer.with(changes: Map<String, JsonElement>): ServerAnswer {
+    val answer = this as ServerAnswer.Answer
     val playback = Json.parseToJsonElement(answer.body).jsonObject
-    return ServerAnswer.Answer(answer.status, JsonObject(playback + ("selectedAudioTrackId" to asked)).toString())
+    return ServerAnswer.Answer(answer.status, JsonObject(playback + changes).toString())
 }
 
 internal fun refusedPlay(status: Int, reason: String, action: String = "choose-another"): ServerAnswer =
@@ -59,11 +69,17 @@ internal class SlowViewing(target: PlaybackTarget = PlaybackTarget("film")) {
         },
     )
 
+    /** The playback the player was last given. */
+    val playing get() = states.filterIsInstance<PlaybackState.Playing>().last().playback
+
     /** The link of the playback the player was last given. */
-    val link get() = states.filterIsInstance<PlaybackState.Playing>().last().playback.link.url
+    val link get() = playing.link.url
 
     /** The link of the playback whose subtitle the app was last asked to load. */
     val heldLink get() = states.filterIsInstance<PlaybackState.SubtitlesReady>().last().playback.link.url
+
+    /** Whether the playback the player was last given starts paused. */
+    val startsPaused get() = states.filterIsInstance<PlaybackState.Playing>().last().startPaused
 
     // The player's position is the time the clock has run.
     fun point(from: String? = link) = PlayerPoint(clock.now, paused, from)

@@ -18,6 +18,8 @@ import java.util.concurrent.atomic.AtomicLong
 import mockwebserver3.MockWebServer
 import okhttp3.Dns
 import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -78,6 +80,54 @@ class SlowSwitchViewingTest {
         assertTrue("the Play still waits", play.count == 1L)
         play.countDown()
         viewing.stop(13_000)
+        awaitReportsFinish()
+    }
+
+    @Test
+    fun anEarlierPlaceIsNotReportedAfterALaterOne() {
+        val viewing = ServerViewing(PlaySource.Server("5eb97db7-0e14-4f7e-a883-38f7173f875f", signIns), null) {
+            DeviceStatement(delivery = listOf("file"))
+        }
+        viewing.start()
+        awaitReportsFinish()
+        val link = generateSequence { viewing.states.tryReceive().getOrNull() }
+            .filterIsInstance<PlaybackState.Playing>().first().playback.link.url
+        viewing.changed(PlayerPoint(5_000, paused = false, link = link))
+        awaitReportsFinish()
+        viewing.tick(PlayerPoint(60_000, paused = false, link = link))
+        awaitReportsFinish()
+        val before = jellyscale.reports.size
+        jellyscale.playWaitsFor = play
+        viewing.chooseAudio("french-sound", PlayerPoint(60_000, paused = false, link = link))
+        awaitUntil("a report while the Play waits") {
+            now.addAndGet(10_000)
+            jellyscale.reports.size > before
+        }
+
+        assertEquals(60_000, jellyscale.reports[before].json.getLong("positionMs"))
+        play.countDown()
+        viewing.stop(60_000)
+        awaitReportsFinish()
+    }
+
+    @Test
+    fun aFilmPlayedSinceTheLastTickGoesOnUnderANewLimit() {
+        val viewing = ServerViewing(PlaySource.Server("5eb97db7-0e14-4f7e-a883-38f7173f875f", signIns), null) {
+            DeviceStatement(delivery = listOf("file"))
+        }
+        viewing.start()
+        awaitReportsFinish()
+        val link = generateSequence { viewing.states.tryReceive().getOrNull() }
+            .filterIsInstance<PlaybackState.Playing>().first().playback.link.url
+        viewing.tick(PlayerPoint(12_000, paused = true, link = link))
+        awaitReportsFinish()
+        viewing.relimit(PlayerPoint(12_000, paused = false, link = link))
+        awaitReportsFinish()
+
+        val again = generateSequence { viewing.states.tryReceive().getOrNull() }
+            .filterIsInstance<PlaybackState.Playing>().last()
+        assertFalse(again.startPaused)
+        viewing.stop(12_000)
         awaitReportsFinish()
     }
 

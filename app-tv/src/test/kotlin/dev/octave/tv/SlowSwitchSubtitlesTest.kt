@@ -1,6 +1,9 @@
 package dev.octave.tv
 
+import android.view.KeyEvent.KEYCODE_DPAD_CENTER
+import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
+import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.Lifecycle
@@ -12,6 +15,7 @@ import dev.octave.player.SubtitleChoice
 import dev.octave.player.SubtitleTrack
 import dev.octave.tv.QuietCoastSubtitles.AS_PICTURES
 import dev.octave.tv.QuietCoastSubtitles.ENGLISH
+import dev.octave.tv.QuietCoastSubtitles.ENGLISH_DEAF
 import dev.octave.tv.QuietCoastSubtitles.FRENCH
 import dev.octave.tv.QuietCoastSubtitles.FRENCH_SOUND
 import dev.octave.tv.QuietCoastSubtitles.JAPANESE_PICTURES
@@ -39,6 +43,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 private const val ENGLISH_ROW = 1
+private const val ENGLISH_DEAF_ROW = 2
 private const val FRENCH_ROW = 4
 private const val JAPANESE_ROW = 5
 
@@ -217,7 +222,8 @@ class SlowSwitchSubtitlesTest {
         assertEquals(listOf("English"), viewer.checked())
     }
 
-    // The French sound comes converted, so English is no longer in the file and is sent as text once asked for.
+    // The French sound comes converted, so English is no longer in the file and is sent as text once asked for. The one
+    // for the deaf and hard of hearing is beside the film either way, and is text once asked for.
     private fun englishInTheFileUntilTheSoundIsConverted() {
         englishInTheFile()
         jellyscale.sound = { PlayedSound(if (it.audioTrackId == FRENCH_SOUND) "hls" else "file", "[]") }
@@ -227,7 +233,9 @@ class SlowSwitchSubtitlesTest {
                 sent.subtitleTrackId == ENGLISH -> text(ENGLISH, folder)
                 else -> notYet(ENGLISH)
             }
-            "[$english,${offered(JAPANESE_PICTURES, folder)}]"
+            val asksDeaf = sent.subtitleTrackId == ENGLISH_DEAF
+            val deaf = if (asksDeaf) text(ENGLISH_DEAF, folder) else notYet(ENGLISH_DEAF)
+            "[$english,$deaf,${offered(JAPANESE_PICTURES, folder)}]"
         }
     }
 
@@ -302,6 +310,66 @@ class SlowSwitchSubtitlesTest {
         viewer.sent()
 
         assertEquals(3, jellyscale.plays.size)
+    }
+
+    @Test
+    fun textChosenAfterTheSoundBeatsTheTrackThatWasShowingFromTheFile() {
+        englishInTheFileUntilTheSoundIsConverted()
+        jellyscale.leavesSubtitlesOut = { it.subtitleTrackId == ENGLISH }
+        watch()
+        viewer.chooseRow(ENGLISH_ROW)
+        chooseFrenchSoundSlowly()
+        chooseMeanwhile(ENGLISH_DEAF_ROW)
+
+        play.countDown()
+        compose.waitUntil(TIMEOUT) { jellyscale.plays.size > 2 && player.media?.subtitles == SubtitleChoice.Text }
+        compose.waitForIdle()
+        viewer.sent()
+        compose.waitForIdle()
+
+        assertEquals(listOf(null, ENGLISH, ENGLISH_DEAF), jellyscale.plays.map { it.subtitleTrackId })
+        assertEquals(listOf("English, for deaf and hard of hearing"), viewer.checked())
+    }
+
+    @Test
+    fun aTrackInTheFileChosenWhileTheNewSoundsTextLoadsShowsWithThatSound() {
+        englishInTheFileUntilTheSoundIsConverted()
+        watch()
+        viewer.chooseRow(ENGLISH_DEAF_ROW)
+        compose.waitUntil(TIMEOUT) { players.size == 2 && player.media?.subtitles == SubtitleChoice.Text }
+        compose.waitForIdle()
+        val words = CountDownLatch(1)
+        jellyscale.subtitleTextWaitsFor = words
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { jellyscale.subtitleTexts.size == 2 }
+
+        chooseMeanwhile(ENGLISH_ROW)
+        words.countDown()
+
+        compose.waitUntil(TIMEOUT) { jellyscale.plays.size > 3 && player.media?.subtitles == SubtitleChoice.Text }
+        compose.waitForIdle()
+        assertEquals(FRENCH_SOUND, jellyscale.plays.last().audioTrackId)
+        assertEquals(ENGLISH, jellyscale.plays.last().subtitleTrackId)
+        assertEquals(listOf("English"), viewer.checked())
+    }
+
+    @Test
+    fun textStillOnItsWayWhenAnotherSoundIsChosenShowsWithThatSound() {
+        watch()
+        jellyscale.playWaitsFor = play
+        viewer.chooseRow(ENGLISH_ROW)
+        compose.waitUntil(TIMEOUT) { jellyscale.plays.size == 2 }
+        viewer.chooseFrenchSound()
+
+        play.countDown()
+        compose.waitUntil(TIMEOUT) { jellyscale.plays.size > 2 && player.media?.subtitles == SubtitleChoice.Text }
+        compose.waitForIdle()
+
+        assertEquals(FRENCH_SOUND, jellyscale.plays.last().audioTrackId)
+        assertEquals(ENGLISH, jellyscale.plays.last().subtitleTrackId)
+        assertEquals(listOf("English"), viewer.checked())
     }
 
     @Test

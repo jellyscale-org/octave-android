@@ -267,6 +267,26 @@ class PictureLimitTest {
     }
 
     @Test
+    fun aPlayingFilmGoesOnAfterASlowAnswerToANewLimit() {
+        playSmallFilm()
+        openTheLimitMenu()
+        compose.press(KEYCODE_DPAD_UP)
+        val answer = CountDownLatch(1)
+        jellyscale.playWaitsFor = answer
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { jellyscale.plays.size == 2 }
+        // Long enough for the film to say where it is while it waits.
+        compose.mainClock.advanceTimeBy(2_100)
+        compose.waitForIdle()
+
+        answer.countDown()
+        compose.waitUntil(TIMEOUT) { players.size == 2 && players.last().media != null }
+        compose.waitForFocus(ROW_AT_1080)
+
+        assertTrue(players.last().state.playWhenReady)
+    }
+
+    @Test
     fun aPausedFilmStaysPausedUnderANewLimit() {
         playSmallFilm()
         compose.press(KEYCODE_DPAD_CENTER)

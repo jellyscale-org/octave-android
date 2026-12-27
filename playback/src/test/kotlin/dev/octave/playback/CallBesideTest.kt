@@ -49,8 +49,17 @@ class CallBesideTest {
 
     @Test
     fun theCallIsOverBeforeWhatRanMeanwhileFails() {
+        val test = Thread.currentThread()
+        // Once released, the call still goes on until the calling thread does nothing but wait for it to end.
+        val slowToEnd = {
+            val answer = call()
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(1)
+            while (test.state != Thread.State.WAITING && System.nanoTime() < deadline) Thread.onSpinWait()
+            answer
+        }
+
         assertThrows(IllegalStateException::class.java) {
-            wait.await(::call) {
+            wait.await(slowToEnd) {
                 answered.countDown()
                 error("meanwhile failed")
             }

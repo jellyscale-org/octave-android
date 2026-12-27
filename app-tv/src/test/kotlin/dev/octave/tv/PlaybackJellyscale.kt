@@ -103,6 +103,9 @@ internal class PlaybackJellyscale : Dispatcher() {
     // The subtitle track an answer names where its Play asked for none by its id, as for a language; null names none.
     @Volatile var namesSubtitles: ((Sent) -> String?)? = null
 
+    // Whether an answer names no subtitle track though its Play asked for one, from that Play.
+    @Volatile var leavesSubtitlesOut: ((Sent) -> Boolean)? = null
+
     // Whether identity lists audioTrackId under startPlayback, so Play takes an exact audio track.
     @Volatile var takesAudioPick = false
 
@@ -259,7 +262,10 @@ internal class PlaybackJellyscale : Dispatcher() {
             """"trackId":"$picked"}]"""
     }
 
-    private fun subtitlesNamed(asked: Sent): String? = asked.subtitleTrackId ?: namesSubtitles?.invoke(asked)
+    private fun subtitlesNamed(asked: Sent): String? {
+        if (leavesSubtitlesOut?.invoke(asked) == true) return null
+        return asked.subtitleTrackId ?: namesSubtitles?.invoke(asked)
+    }
 
     fun playbackId(number: Int) = "0b6f3c1e-2d4a-4e8b-9c7d-5a1f2e3d4c%02d".format(number)
 

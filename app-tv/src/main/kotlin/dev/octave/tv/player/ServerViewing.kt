@@ -99,8 +99,8 @@ internal class ServerViewing(
 
     // The calls of this viewing that wait on the reporting thread or are on the wire. A tick meanwhile is never queued:
     // a tick that waited behind a report would send a sample older than a viewer's action that came after it, once
-    // that action is waiting behind the same report. The session is handed it instead, for the reports it makes while
-    // a call of its own waits on the server.
+    // that action is waiting behind the same report. The session is handed every sample as it is taken, for the reports
+    // it makes while a call of its own waits on the server, so what it holds is never older than what is queued.
     private val waiting = AtomicInteger(0)
 
     // Only the newest change waits to be sent.
@@ -112,9 +112,9 @@ internal class ServerViewing(
     }
 
     fun tick(point: PlayerPoint) {
-        // Nothing of this viewing waits, so this sample is the newest there is.
-        if (waiting.get() == 0) return send { it.tick(point) }
         session?.sample(point)
+        // Nothing of this viewing waits, so this sample is the newest there is.
+        if (waiting.get() == 0) send { it.tick(point) }
     }
 
     fun changed(point: PlayerPoint) {
@@ -139,14 +139,21 @@ internal class ServerViewing(
     // Heard at once, so that a Play still being asked under the limit before brings nothing.
     fun relimit(point: PlayerPoint) {
         session?.halt()
+        session?.sample(point)
         send { it.relimit(point) }
     }
 
-    fun chooseAudio(trackId: String, point: PlayerPoint) = send { it.chooseAudio(trackId, point) }
+    fun chooseAudio(trackId: String, point: PlayerPoint) {
+        session?.sample(point)
+        send { it.chooseAudio(trackId, point) }
+    }
 
     fun keepAudio(trackId: String?) = send { it.keepAudio(trackId) }
 
-    fun chooseSubtitles(trackId: String, point: PlayerPoint) = send { it.chooseSubtitles(trackId, point) }
+    fun chooseSubtitles(trackId: String, point: PlayerPoint) {
+        session?.sample(point)
+        send { it.chooseSubtitles(trackId, point) }
+    }
 
     // The new playback's subtitle is loaded: it replaces the one playing, from where the viewer is now.
     fun takeOver(link: String, point: PlayerPoint) = send { it.takeOver(link, point) }
@@ -157,7 +164,10 @@ internal class ServerViewing(
 
     // The point names its link, so the session drops a failure of a playback it has since replaced. `onPicture`: the
     // player's decoder of the picture is what failed.
-    fun playerFailed(point: PlayerPoint, onPicture: Boolean) = send { it.playerFailed(point, onPicture) }
+    fun playerFailed(point: PlayerPoint, onPicture: Boolean) {
+        session?.sample(point)
+        send { it.playerFailed(point, onPicture) }
+    }
 
     // The film waited past its bound and stops where the sample says. Heard at once, ahead of a Play or a report still on
     // the wire, whose answer could otherwise start the film again behind the message.
