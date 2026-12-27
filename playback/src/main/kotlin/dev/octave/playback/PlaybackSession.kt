@@ -132,8 +132,7 @@ class PlaybackSession(
     // none back.
     private var subtitlesOff = target.subtitlesOff
 
-    // A playback carrying a new subtitle pick, waiting for the app to load that subtitle before it replaces the one
-    // playing.
+    // A new playback not yet handed to the app's player: it replaces the one playing at [takeOver].
     private var waiting: Waiting? = null
 
     /** Asks Play once. */
@@ -290,9 +289,8 @@ class PlaybackSession(
 
     /**
      * The viewer picked the subtitle track [trackId]: a new Play asks for it, with the audio pick in force, from where
-     * the viewer is. The one playing goes on, and reports, while the app loads the new playback's subtitle, as
-     * [PlaybackState.SubtitlesReady] asks, and hands it over with [takeOver]. Any answer that doesn't play the pick, a
-     * refusal for any reason included, leaves the one playing as it is and drops the pick, as
+     * the viewer is. The one playing goes on, and reports, until the app takes the new playback with [takeOver], as
+     * [PlaybackState.SubtitlesReady] asks. Any answer that doesn't play the pick, a refusal for any reason included, leaves the one playing as it is and drops the pick, as
      * [PlaybackState.SubtitlesRefused] says. The exception is an account at its limit of live playbacks: the one
      * playing ends first and the pick is asked again, as [PlaybackState.Restarting] says, and a second refusal ends
      * the film, as [PlaybackState.Refused] says.
@@ -340,7 +338,7 @@ class PlaybackSession(
     }
 
     /**
-     * The app has loaded the subtitle of the playback whose media link is [link]: it replaces the one playing, which
+     * The app takes the playback whose media link is [link]: it replaces the one playing, which
      * ends, and starts where [point] says the viewer is now. One that another choice, a restart or leaving has
      * overtaken is not taken; it has been ended already.
      */
@@ -354,7 +352,7 @@ class PlaybackSession(
             if (!fromElsewhere(next.shown, point.link)) note(next.shown, point)
             current = null
             if (next.onlySubtitles) pickSubtitles(next.trackId)
-            // Off since the Play was asked, or another track picked: it shows that where it can, not the text loaded for it.
+            // Off since the Play was asked, or another track picked: it shows that where it can, not the track asked for.
             // A pick it can't show is left unnamed, for the app to ask for.
             val shows = (subtitlePick ?: next.trackId.takeUnless { subtitlesOff })
                 ?.takeIf { pickedSubtitleOf(next.playback, server, next.link, it) != null }
@@ -638,9 +636,9 @@ class PlaybackSession(
         show(PlaybackState.Playing(started, paused))
     }
 
-    // A playback whose subtitle, the viewer's pick or by the profile's languages, is a text file, answering while a player shows `shown`, waits for
-    // the app to load that text, as [PlaybackState.SubtitlesReady] says, so the player goes on until the new one can
-    // show it. Answers whether it waits.
+    // A playback whose subtitle, the viewer's pick or by the profile's languages, is a text file, answering while a
+    // player shows `shown`, is taken by the app, as [PlaybackState.SubtitlesReady] says, so it starts where the film is
+    // then. Answers whether it is held for that.
     private fun holdsForText(answer: StartAnswer, shown: Playback, onlySubtitles: Boolean): Boolean {
         val started = (answer as? StartAnswer.Started)?.playback ?: return false
         val link = linkOf(started, server) ?: return false
@@ -661,7 +659,7 @@ class PlaybackSession(
     private fun dropWaiting() {
         val dropped = waiting ?: return
         waiting = null
-        // A subtitle pick still loading is not given up: the next Play asks for it.
+        // A subtitle pick not yet taken is not given up: the next Play asks for it.
         if (dropped.onlySubtitles) pickSubtitles(dropped.trackId)
         calls.delete(endPath(dropped.playback.id))
     }
@@ -676,7 +674,7 @@ class PlaybackSession(
 
     private fun report(playback: Playback, paused: Boolean) {
         if (away && playback === endedAway) return
-        // Nothing more is said of a playback that ended while the one replacing it still loads its subtitle.
+        // Nothing more is said of a playback that ended while the one replacing it waits to be taken.
         if (endedMeanwhile != null && waiting != null) return
         val refusal = endedMeanwhile ?: heardFrom(send(playback, paused)) ?: return
         endedMeanwhile = null
@@ -771,7 +769,7 @@ class PlaybackSession(
         begin(positionMs, paused, shown = showing.takeIf { playing })
     }
 
-    // A restart waits for its replacement's subtitle, and the viewer picked again: it is asked with the pick.
+    // A restart's replacement isn't taken yet, and the viewer picked again: it is asked with the pick.
     private fun restartHeld(held: Waiting, point: PlayerPoint) {
         if (!fromElsewhere(held.shown, point.link)) note(held.shown, point)
         restart(point.paused, showing = held.shown)
