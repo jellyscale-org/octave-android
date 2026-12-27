@@ -184,8 +184,8 @@ class PictureSubtitlesTest {
         stopsAsking()
 
         held.countDown()
-        compose.waitUntil(TIMEOUT) { players.size == 2 }
-        compose.waitForIdle()
+        // The new playback takes over before its text is here, so wait for what the row says.
+        compose.waitUntil(TIMEOUT) { players.size == 2 && viewer.checked() == listOf("English") }
 
         assertEquals(ENGLISH, jellyscale.plays.last().subtitleTrackId)
         assertEquals(listOf("English"), viewer.checked())
