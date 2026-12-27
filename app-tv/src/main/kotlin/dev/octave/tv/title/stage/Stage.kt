@@ -81,8 +81,8 @@ private val RAMP = listOf(0f to 1f, 0.15f to 0.93f, 0.35f to 0.72f, 0.55f to 0.4
 // no scrim; neither, its type card under the scrim.
 internal enum class StageForm { Wide, Poster, TypeCard }
 
-internal fun stageForm(art: SampleArt, wideFailed: Boolean): StageForm = when {
-    art.wide != null && !wideFailed -> StageForm.Wide
+internal fun stageForm(art: SampleArt, wideAbsent: Boolean): StageForm = when {
+    art.wide != null && !wideAbsent -> StageForm.Wide
     art.poster != null -> StageForm.Poster
     else -> StageForm.TypeCard
 }
@@ -91,8 +91,8 @@ internal fun stageForm(art: SampleArt, wideFailed: Boolean): StageForm = when {
 // scrim reaches past them: one soft corner from the bottom leading corner, as Home's lead draws it, or, on a title's
 // `page`, one at the foot and one shaped to the words. `marks` are the words, icons, edges and rings laid over it, whose
 // contrast sets the scrim's strength over a wide picture. `overPicture` is drawn over a wide picture or a type card; a
-// lone poster, on the ground alone, stays whole over everything. Decorative to a screen reader: the page's heading names
-// the title.
+// lone poster, on the ground alone, stays whole over everything. A wide picture sent late fades in over what stood in
+// its place. Decorative to a screen reader: the page's heading names the title.
 @Composable
 internal fun Stage(
     title: String,
@@ -107,17 +107,25 @@ internal fun Stage(
 ) {
     val wide = art.wide
     val load = if (wide == null) StageLoad.Failed else rememberWidePicture(wide, shape.height)
-    val form = stageForm(art, wideFailed = load is StageLoad.Failed)
+    val shown = load as? StageLoad.Shown
+    val arrival = rememberArrival(shown, page)
+    val held = arrival.step == ArrivalStep.Waiting
+    val form = stageForm(art, wideAbsent = load is StageLoad.Failed || load is StageLoad.Later || held)
     SideEffect { onForm(form) }
-    val picture = (load as? StageLoad.Shown)?.picture
+    val picture = shown?.picture
+    // The shade stays at its strongest until the picture is in, then reads it.
+    val readable = picture?.source?.takeIf { arrival.step == ArrivalStep.In }
+    val overPoster = arrival.step == ArrivalStep.Fading && art.poster != null
+    val overCard = arrival.step == ArrivalStep.Fading && art.poster == null
     val unit = with(LocalDensity.current) { 1.tvDp.toPx() }
     val fades = StageFades(shape.height * unit, unit, shape.fadeIn * unit)
-    if (page != null && form == StageForm.Wide) ReadPageShade(picture?.source, words, marks, fades, page)
-    val drawn = remember { DrawnScrim() }
+    if (page != null && form == StageForm.Wide) ReadPageShade(readable, words, marks, fades, page)
+    // A lone poster has no scrim, so one that follows it starts afresh, not from what was drawn before the poster.
+    val drawn = remember(form == StageForm.Poster) { DrawnScrim() }
     val behindWords = page?.takeIf { form != StageForm.Poster }?.let { rememberWordsScrim(words, marks, it, drawn) }
     val corner = when {
         page != null || form == StageForm.Poster -> null
-        form == StageForm.Wide -> scrimStrength(picture?.source, marks, fades)
+        form == StageForm.Wide -> scrimStrength(readable, marks, fades)
         else -> SAFE_STRENGTH
     }
     Box(
@@ -131,16 +139,25 @@ internal fun Stage(
                 stacked?.tabs?.let { tabsScrimStrength = it.strength }
             },
     ) {
-        when (form) {
-            StageForm.Wide -> picture?.let { WidePicture(it, shape) }
-            StageForm.Poster -> PosterPlace(title, art, shape, page?.let { Modifier.leaving(told = false, it.moved) } ?: Modifier)
-            StageForm.TypeCard -> Box(Modifier.fades(shape)) {
+        if (form == StageForm.TypeCard || overCard) {
+            Box(Modifier.graphicsLayer { alpha = if (overCard) 1f - arrival.share.value else 1f }.fades(shape)) {
                 TypeCard(title, STAGE_WIDTH.tvDp, shape.height.tvDp, corner = 0.dp, wordless = true)
             }
         }
-        behindWords?.let { StackScrims(it, drawn) }
-        corner?.let { Scrim(words(), it, shape.height) }
-        if (form != StageForm.Poster) overPicture()
+        // A lone poster has no shade, so over one the picture and its shade come in together; a type card is shaded
+        // already, so over one the picture comes in alone.
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (overPoster) arrival.share.value else 1f }) {
+            if (form == StageForm.Wide) {
+                picture?.let { WidePicture(it, shape, Modifier.graphicsLayer { alpha = if (overCard) arrival.share.value else 1f }) }
+            }
+            behindWords?.let { StackScrims(it, drawn) }
+            corner?.let { Scrim(words(), it, shape.height) }
+            if (form != StageForm.Poster) overPicture()
+        }
+        if (form == StageForm.Poster || overPoster) {
+            val fade = Modifier.graphicsLayer { alpha = if (overPoster) 1f - arrival.share.value else 1f }
+            PosterPlace(title, art, shape, page?.let { fade.leaving(told = false, it.moved) } ?: fade)
+        }
     }
 }
 
@@ -162,11 +179,11 @@ private fun rememberWidePicture(name: String, height: Int): StageLoad {
 
 // The wide picture covering the stage.
 @Composable
-private fun WidePicture(picture: StagePicture, shape: StageShape) {
+private fun WidePicture(picture: StagePicture, shape: StageShape, modifier: Modifier) {
     Image(
         remember(picture) { picture.bitmap.asImageBitmap() },
         contentDescription = null,
-        Modifier
+        modifier
             .fillMaxSize()
             .fades(shape),
         contentScale = ContentScale.FillBounds,

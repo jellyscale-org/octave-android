@@ -13,6 +13,7 @@ import dev.octave.tv.pictures.Fetched
 import dev.octave.tv.pictures.LARGEST_PICTURE_PIXELS
 import dev.octave.tv.pictures.LocalPictureSource
 import dev.octave.tv.pictures.Turn
+import dev.octave.tv.pictures.fetchPatiently
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -26,13 +27,17 @@ private const val DOWN = 0.35f
 // A stage's picture as drawn, and its source, kept for reading the pixels under the words.
 internal class StagePicture(val bitmap: Bitmap, val source: StageSource)
 
-// What a stage's wide picture came to: still loading, drawn, or not to be had, so the stage falls back to the poster.
+// What a stage's wide picture came to: still loading, drawn, to be asked for again, or not to be had. The stage shows
+// the poster while it waits to ask again, and for good where there is none to be had.
 internal sealed interface StageLoad {
     data object Loading : StageLoad
 
+    data object Later : StageLoad
+
     data object Failed : StageLoad
 
-    class Shown(val picture: StagePicture) : StageLoad
+    // `late` where the server first said to try again, so something else stood in its place.
+    class Shown(val picture: StagePicture, val late: Boolean) : StageLoad
 }
 
 // The stage's wide picture, cropped to cover `width` by `height` pixels and decoded from that part alone, off the main
@@ -43,14 +48,18 @@ internal fun rememberStagePicture(name: String, width: Int, height: Int, rtl: Bo
     val source = LocalPictureSource.current
     val loaded = remember(name, width, height, rtl) { mutableStateOf<StageLoad>(StageLoad.Loading) }
     LaunchedEffect(name, width, height, rtl) {
-        val fetched = source.fetch(name)
+        var late = false
+        val fetched = fetchPatiently(source, name) {
+            late = true
+            loaded.value = StageLoad.Later
+        }
         if (fetched !is Fetched.Bytes) {
             loaded.value = StageLoad.Failed
             return@LaunchedEffect
         }
         val refetch = suspend { (source.fetch(name) as? Fetched.Bytes)?.bytes }
         val picture = withContext(Dispatchers.Default) { decodeStagePicture(fetched.bytes, width, height, rtl, refetch) }
-        loaded.value = picture?.let(StageLoad::Shown) ?: StageLoad.Failed
+        loaded.value = picture?.let { StageLoad.Shown(it, late) } ?: StageLoad.Failed
     }
     return loaded.value
 }
