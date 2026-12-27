@@ -160,6 +160,8 @@ class SubtitlePicturesTest {
     }
 
     // The film's own lines are white with a black edge, so the picture's red tells the two apart.
+    // The sound is paced, or a busy computer can take this short film past its one line before the pause.
+    @Config(shadows = [PacedAudioTrack::class])
     @Test
     fun picturesAndTheFilmsOwnSubtitlesNeverShowTogether() {
         player.load(Media(film(checkNotNull(javaClass.getResource("/choices.mkv")).readBytes())))
