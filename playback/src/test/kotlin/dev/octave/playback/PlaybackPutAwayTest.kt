@@ -14,6 +14,9 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
+// Each playback's media link has a folder of its own.
+private fun folder(number: Int) = "/api/stream/v1/playbacks/${"q".repeat(41)}${"%02d".format(number)}/"
+
 // The app put away, or the TV off: it starts no new Play, and the viewer's return asks for one.
 class PlaybackPutAwayTest {
     private val clock = FakeClock()
@@ -140,23 +143,26 @@ class PlaybackPutAwayTest {
         assertEquals(2, server.startRequests.size)
     }
 
-    // The report sent while away may be answered only after the viewer is back, ahead of the return's own report.
+    // The report sent while away may be answered only after the viewer is back, ahead of the return's own report, which
+    // still comes from the ended playback's player.
     @Test
     fun aReportAnsweredAsTheViewerComesBackAndTheReturnsOwnReportAskForOnePlay() {
+        server.startAnswer = { count, request -> FakeServer.started(count, request, link = "${folder(count)}film.mkv") }
         val session = playingFilm()
-        server.reportAnswer = { count ->
-            if (count == 0) {
-                session.comeBack()
-                ended()
-            } else {
-                ServerAnswer.Answer(204, "")
-            }
+        val link = (states.last() as PlaybackState.Playing).playback.link.url
+        val fromTheEnded = PlayerPoint(20_000, paused = true, link = link)
+        val endedReports = "/api/v1/playbacks/p1/reports"
+        server.reportAnswer = {
+            session.comeBack()
+            if (server.reportCalls.last().path == endedReports) ended() else ServerAnswer.Answer(204, "")
         }
 
-        putAway(session)
-        session.changed(paused)
+        session.putAway()
+        session.changed(fromTheEnded)
+        session.changed(fromTheEnded)
 
         assertEquals(2, server.startRequests.size)
+        assertEquals(listOf(endedReports), server.reportCalls.map { it.path })
     }
 
     @Test

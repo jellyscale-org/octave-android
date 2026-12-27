@@ -182,11 +182,13 @@ class FilmBroughtBackTest : ServerFilmOpening() {
 
         jellyscale.report = { asked -> if (jellyscale.plays.size == 1) answer(410, PLAYBACK_ENDED) else empty(204) }
         compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
-        moveUntil(betweenFrames = ::reportsSent) { players.size == 2 && player.media != null }
+        // The second player is the ended playback's, opened again; the third is the new one's.
+        moveUntil(betweenFrames = ::reportsSent) { jellyscale.plays.size == 2 && players.size == 3 && player.media != null }
         showFirstFrame()
 
         assertEquals(2, jellyscale.plays.size)
         assertEquals(SERVER_PLACE_MS + 60_000, jellyscale.plays.last().json.getLong("startMs"))
+        assertEquals(SERVER_PLACE_MS + 60_000, player.media?.startPositionMs)
         assertFalse(player.state.playWhenReady)
     }
 
