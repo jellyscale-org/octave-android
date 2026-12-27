@@ -262,7 +262,7 @@ class PictureLimitTest {
 
         compose.waitUntil(TIMEOUT) { players.size == 2 && players.last().media != null }
         compose.waitForFocus(ROW_AT_1080)
-        assertEquals(ONE_CUE, players.last().media?.subtitleText?.text)
+        compose.waitUntil(TIMEOUT) { players.last().showsText }
         assertTrue(players.last().state.playWhenReady)
     }
 

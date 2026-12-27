@@ -32,9 +32,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-// What shows while a new playback's subtitle loads, from a file beside the stream: the film plays on in the player
-// before it, whatever brought the new playback (a subtitle pick, an audio pick or the server ending the one before),
-// and the new one takes over where the film has reached, with what the viewer chose meanwhile.
+// A new playback with a subtitle from a file beside the stream takes over at once, whatever brought it (a subtitle
+// pick, an audio pick or the server ending the one before), with what the viewer chose meanwhile, and its lines show
+// when they come.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P, application = ServerPlaybackApp::class)
@@ -50,7 +50,6 @@ class SubtitleHoldsTest {
     private val madeBefore = Players.make
     private val clockBefore = ServerPlaying.clock
     private val deviceBefore = ServerPlaying.device
-    private val subtitleWaitBefore = ServerPlaying.subtitleWaitMs
     private val viewer = SubtitleViewer(compose, players, now)
 
     @Before
@@ -69,41 +68,33 @@ class SubtitleHoldsTest {
         Players.make = madeBefore
         ServerPlaying.clock = clockBefore
         ServerPlaying.device = deviceBefore
-        ServerPlaying.subtitleWaitMs = subtitleWaitBefore
         app.server.close()
     }
 
-    // While the new playback's text loads, the film plays on in the playback before it, its subtitle still showing,
-    // and that playback keeps reporting. The new one takes over at the place the film has reached.
+    // Another subtitle picked while one shows: the film goes on in the new playback from where it was, the old lines
+    // are gone and the new ones show once they come.
     @Test
-    fun theSubtitleShowingStaysUntilTheNewTextIsReady() {
-        viewer.playTheFilm()
-        viewer.openSubtitles()
-        viewer.chooseRow(1)
-        compose.waitUntil(TIMEOUT) { players.size == 2 }
-        compose.waitForIdle()
+    fun anotherPickTakesOverAtOnceAndItsLinesFollow() {
+        pickEnglish()
+        compose.waitUntil(TIMEOUT) { player.showsText }
         val held = CountDownLatch(1)
         jellyscale.subtitleTextWaitsFor = held
 
         viewer.chooseRow(4)
-        compose.waitUntil(TIMEOUT) { jellyscale.subtitleTexts.size == 2 }
-        viewer.moveOn(10_000)
-        assertEquals(2, players.size)
-        assertFalse(player.released)
-        assertEquals(listOf("English"), viewer.checked())
-        assertEquals("$PLAYBACKS/${jellyscale.playbackId(2)}/reports", jellyscale.reports.last().path)
-        assertEquals(1, jellyscale.ends.size)
-
-        held.countDown()
-        compose.waitUntil(TIMEOUT) { players.size == 3 }
+        compose.waitUntil(TIMEOUT) { players.size == 3 && player.media != null }
         compose.waitForIdle()
-        assertEquals(SERVER_PLACE_MS + 10_000, player.media?.startPositionMs)
+        assertFalse(player.showsText)
+        assertTrue(player.state.playWhenReady)
+        assertEquals(SERVER_PLACE_MS, player.media?.startPositionMs)
         assertEquals("$PLAYBACKS/${jellyscale.playbackId(2)}", jellyscale.ends.last().path)
         assertEquals(listOf("French"), viewer.checked())
+
+        held.countDown()
+        compose.waitUntil(TIMEOUT) { player.showsText }
     }
 
     // A sound picked while a subtitle from beside the stream shows: the new Play asks for both, and the new player
-    // starts with the subtitle's text, still checked.
+    // shows the subtitle's text again, still checked.
     @Test
     fun aSoundPickKeepsTheSubtitleShowing() {
         jellyscale.sound = QuietCoastSubtitles::streamWithSound
@@ -121,7 +112,7 @@ class SubtitleHoldsTest {
         assertEquals(FRENCH_SOUND, pick.audioTrackId)
         assertEquals(ENGLISH, pick.subtitleTrackId)
         assertEquals(SubtitleChoice.Text, player.media?.subtitles)
-        assertEquals(ONE_CUE, player.media?.subtitleText?.text)
+        compose.waitUntil(TIMEOUT) { player.showsText }
         assertEquals(listOf("English"), viewer.checked())
     }
 
@@ -130,114 +121,88 @@ class SubtitleHoldsTest {
     @Test
     fun aSoundPickWhoseSubtitleDoesntLoadPlaysWithSubtitlesOff() {
         jellyscale.sound = QuietCoastSubtitles::streamWithSound
-        viewer.playTheFilm()
-        viewer.openSubtitles()
-        viewer.chooseRow(1)
-        compose.waitUntil(TIMEOUT) { players.size == 2 }
-        compose.waitForIdle()
-
+        pickEnglish()
         jellyscale.subtitleText = { refusal(500, "failed") }
+
         viewer.chooseFrenchSound()
         compose.waitUntil(TIMEOUT) { players.size == 3 && player.media != null }
-        compose.waitForIdle()
+        viewer.letPass(12_000)
 
         assertEquals(FRENCH_SOUND, jellyscale.plays.last().audioTrackId)
-        assertEquals(SubtitleChoice.Off, player.media?.subtitles)
-        assertNull(player.media?.subtitleText)
-        assertEquals(listOf("Off"), viewer.checked())
-        compose.onNode(hasContentDescription("English $NOT_LOADED")).assertExists()
-        assertFalse(compose.hasWords("This device couldn’t play this film"))
+        assertOffWithTheNote()
     }
 
-    // An audio pick while a subtitle from beside the stream shows: the new playback waits for its subtitle while the
-    // film plays on in the one before, which keeps reporting; a pause meanwhile holds. The new one then starts where
-    // the film has reached, paused, with the subtitle.
+    // An audio pick while a subtitle from beside the stream shows: the new sound plays at once, paused if the viewer
+    // paused, and the subtitle follows.
     @Test
-    fun anAudioPickWaitsForItsSubtitleWhileTheFilmPlaysOn() {
+    fun anAudioPickPlaysAtOnceAndItsSubtitleFollows() {
         jellyscale.sound = QuietCoastSubtitles::streamWithSound
         pickEnglish()
+        compose.press(KEYCODE_MEDIA_PLAY_PAUSE)
         val held = CountDownLatch(1)
         jellyscale.subtitleTextWaitsFor = held
 
         viewer.chooseFrenchSound()
-        compose.waitUntil(TIMEOUT) { jellyscale.subtitleTexts.size == 2 }
-        viewer.moveOn(10_000)
-        compose.press(KEYCODE_MEDIA_PLAY_PAUSE)
-        viewer.sent()
-        assertEquals(2, players.size)
-        assertFalse(player.released)
-        assertEquals("$PLAYBACKS/${jellyscale.playbackId(2)}/reports", jellyscale.reports.last().path)
-        assertEquals(1, jellyscale.ends.size)
-
-        held.countDown()
         compose.waitUntil(TIMEOUT) { players.size == 3 && player.media != null }
         compose.waitForIdle()
         assertEquals(FRENCH_SOUND, jellyscale.plays.last().audioTrackId)
-        assertEquals(SERVER_PLACE_MS + 10_000, player.media?.startPositionMs)
         assertFalse(player.state.playWhenReady)
-        assertEquals(ONE_CUE, player.media?.subtitleText?.text)
-        assertEquals(SubtitleChoice.Text, player.media?.subtitles)
+        assertFalse(player.showsText)
+
+        held.countDown()
+        compose.waitUntil(TIMEOUT) { player.showsText }
         assertEquals("$PLAYBACKS/${jellyscale.playbackId(2)}", jellyscale.ends.last().path)
         assertEquals(listOf("English"), viewer.checked())
     }
 
-    // Off while an audio pick's subtitle loads: the new sound still plays, from where the film is, with subtitles off
-    // and no note.
+    // Off while an audio pick's subtitle loads: the new sound plays on with subtitles off and no note, and the text
+    // that comes afterward never shows.
     @Test
-    fun offWhileAnAudioPicksSubtitleLoadsPlaysTheSoundWithSubtitlesOff() {
+    fun offWhileAnAudioPicksSubtitleLoadsStaysOff() {
         jellyscale.sound = QuietCoastSubtitles::streamWithSound
         pickEnglish()
         val held = CountDownLatch(1)
         jellyscale.subtitleTextWaitsFor = held
 
         viewer.chooseFrenchSound()
-        compose.waitUntil(TIMEOUT) { jellyscale.subtitleTexts.size == 2 }
+        compose.waitUntil(TIMEOUT) { players.size == 3 && jellyscale.subtitleTexts.size == 2 }
         compose.press(KEYCODE_DPAD_LEFT)
         viewer.chooseRow(0)
         viewer.sent()
         assertEquals(SubtitleChoice.Off, player.subtitleChoices.last())
 
         held.countDown()
-        compose.waitUntil(TIMEOUT) { players.size == 3 && player.media != null }
-        compose.waitForIdle()
-        assertEquals(FRENCH_SOUND, jellyscale.plays.last().audioTrackId)
-        assertEquals(SubtitleChoice.Off, player.media?.subtitles)
-        assertNull(player.media?.subtitleText)
+        viewer.letPass(2_000)
+        assertFalse(player.showsText)
+        assertNull(player.subtitleText)
         assertEquals(listOf("Off"), viewer.checked())
         compose.onNode(hasContentDescription(NOT_LOADED, substring = true)).assertDoesNotExist()
     }
 
-    // The server ends the playback while its subtitle shows: the Play that replaces it waits for its subtitle while the
-    // player goes on, then starts where the film has reached since, not where that Play answered.
+    // The server ends the playback while its subtitle shows: the Play that replaces it starts where the film has
+    // reached, and its subtitle follows.
     @Test
-    fun aRestartWaitsForItsSubtitleThenStartsWhereTheFilmIs() {
+    fun aRestartPlaysAtOnceAndItsSubtitleFollows() {
         pickEnglish()
+        compose.waitUntil(TIMEOUT) { player.showsText }
         val held = CountDownLatch(1)
         jellyscale.subtitleTextWaitsFor = held
         val ended = jellyscale.playbackId(2)
         jellyscale.report = { sent -> if (ended in sent.path) answer(410, PLAYBACK_ENDED) else empty(204) }
 
         viewer.moveOn(10_000)
-        compose.waitUntil(TIMEOUT) { jellyscale.plays.size == 3 && jellyscale.subtitleTexts.size == 2 }
-        assertEquals(ENGLISH, jellyscale.plays.last().subtitleTrackId)
-        viewer.moveOn(5_000)
-        assertEquals(2, players.size)
-        assertFalse(player.released)
-        val reached = player.position
-
-        held.countDown()
         compose.waitUntil(TIMEOUT) { players.size == 3 && player.media != null }
         compose.waitForIdle()
-        assertEquals(reached, player.media?.startPositionMs)
-        assertEquals(ONE_CUE, player.media?.subtitleText?.text)
-        assertEquals(SubtitleChoice.Text, player.media?.subtitles)
+        assertEquals(ENGLISH, jellyscale.plays.last().subtitleTrackId)
+        assertFalse(player.showsText)
+
+        held.countDown()
+        compose.waitUntil(TIMEOUT) { player.showsText }
     }
 
-    // The first Play of a viewing that carries a pick has no player yet while its text loads. The server ends that
-    // playback meanwhile: no player is made on the ended link, and the Play that replaces it starts once its own text
-    // is in.
+    // The server ends a playback whose text is still being read: the replacement reads its own, and only that shows.
     @Test
-    fun aFirstPlayEndedWhileItsSubtitleLoadsNeverReachesThePlayer() {
+    fun textReadForAnEndedPlaybackNeverShows() {
         pickEnglish()
         val held = CountDownLatch(1)
         jellyscale.subtitleTextWaitsFor = held
@@ -245,48 +210,16 @@ class SubtitleHoldsTest {
         jellyscale.report = { sent -> if (ended in sent.path) answer(410, PLAYBACK_ENDED) else empty(204) }
 
         compose.activityRule.scenario.recreate()
-        compose.waitUntil(TIMEOUT) { jellyscale.plays.size == 3 && jellyscale.subtitleTexts.size == 2 }
+        compose.waitUntil(TIMEOUT) { players.size == 3 && jellyscale.subtitleTexts.size == 2 }
         viewer.moveOn(10_000)
-        compose.waitUntil(TIMEOUT) { jellyscale.plays.size == 4 }
-        // The replacement is heard while the first load is still out.
-        compose.waitUntil(TIMEOUT) { jellyscale.subtitleTexts.size == 3 }
-        assertEquals(2, players.size)
-
-        held.countDown()
-        compose.waitUntil(TIMEOUT) { players.size == 3 && player.media != null }
+        compose.waitUntil(TIMEOUT) { players.size == 4 && player.media != null }
         compose.waitForIdle()
-        assertEquals(3, players.size)
         assertTrue(player.media?.link.orEmpty().contains(jellyscale.folderPath(4)))
-        // Where the film was is kept: the replacement is asked for it and starts there.
-        assertEquals(SERVER_PLACE_MS, jellyscale.plays.last().json.getLong("startMs"))
-        assertEquals(SERVER_PLACE_MS, player.media?.startPositionMs)
-        assertEquals(SubtitleChoice.Text, player.media?.subtitles)
-    }
-
-    // The first Play's text is still loading when the film's own wait for a first picture would have run out: the film
-    // is not given up on while only the subtitle is awaited, so its playback is not ended and no message stops it. It
-    // starts on that same playback when the text is in.
-    @Test
-    fun aFirstPlayIsNotGivenUpOnWhileOnlyItsSubtitleIsAwaited() {
-        pickEnglish()
-        val held = CountDownLatch(1)
-        jellyscale.subtitleTextWaitsFor = held
-        compose.activityRule.scenario.recreate()
-        compose.waitUntil(TIMEOUT) { jellyscale.plays.size == 3 && jellyscale.subtitleTexts.size == 2 }
-        val endedBefore = jellyscale.ends.size
-
-        compose.mainClock.advanceTimeBy(20_000)
-        compose.waitForIdle()
-        viewer.sent()
-        assertEquals(endedBefore, jellyscale.ends.size)
-        assertEquals(2, players.size)
+        assertNull(player.subtitleText)
 
         held.countDown()
-        compose.waitUntil(TIMEOUT) { players.size == 3 && player.media != null }
-        compose.waitForIdle()
-        assertTrue(player.media?.link.orEmpty().contains(jellyscale.folderPath(3)))
-        assertEquals(SubtitleChoice.Text, player.media?.subtitles)
-        assertEquals(endedBefore, jellyscale.ends.size)
+        compose.waitUntil(TIMEOUT) { player.showsText }
+        assertTrue(jellyscale.subtitleTexts.last().path.startsWith(jellyscale.folderPath(4)))
     }
 
     // The first Play's text doesn't load: the film plays with subtitles off, and the row says so.
@@ -296,18 +229,19 @@ class SubtitleHoldsTest {
         jellyscale.subtitleText = { refusal(500, "failed") }
 
         rebuildAndOpenSubtitles()
+        viewer.letPass(12_000)
         assertOffWithTheNote()
     }
 
-    // The first Play's text takes longer than the wait allows: the same.
+    // The first Play's text gets no answer at all: the same.
     @Test
     fun aFirstPlayWhoseSubtitleTimesOutPlaysWithSubtitlesOff() {
         pickEnglish()
         val held = CountDownLatch(1)
         jellyscale.subtitleTextWaitsFor = held
-        ServerPlaying.subtitleWaitMs = 500
 
         rebuildAndOpenSubtitles()
+        viewer.letPass(12_000)
         assertOffWithTheNote()
         held.countDown()
     }
@@ -358,8 +292,8 @@ class SubtitleHoldsTest {
     }
 
     private fun assertOffWithTheNote() {
-        assertEquals(SubtitleChoice.Off, player.media?.subtitles)
-        assertNull(player.media?.subtitleText)
+        assertEquals(SubtitleChoice.Off, player.subtitleChoices.lastOrNull() ?: player.media?.subtitles)
+        assertFalse(player.showsText)
         assertEquals(listOf("Off"), viewer.checked())
         compose.onNode(hasContentDescription("English $NOT_LOADED")).assertExists()
         assertFalse(compose.hasWords("This device couldn’t play this film"))

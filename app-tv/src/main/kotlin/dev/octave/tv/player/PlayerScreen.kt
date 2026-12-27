@@ -75,14 +75,12 @@ internal object Players {
 }
 
 // What the player loads: a link, the client it is read with, and where the first player for it starts. A player made
-// again for the same link, after Octave was put away, starts where the last one was. `text`: the picked subtitle's
-// text, loaded for this link.
+// again for the same link, after Octave was put away, starts where the last one was.
 internal class FilmLink(
     val url: String,
     val client: OkHttpClient,
     val startMs: Long,
     val startPaused: Boolean = false,
-    val text: LoadedText? = null,
 ) {
     // A link from the server is secret.
     override fun toString(): String = "FilmLink([redacted])"
@@ -293,7 +291,6 @@ private fun PlayerLifecycle(
             link.url,
             startPositionMs = startMs,
             subtitles = startingSubtitles(request, link, controls.pickedSubtitles, controls.pictures),
-            subtitleText = link.text?.text,
             matchFrameRate = controls.matchFrameRate(),
             notSentAsIs = controls.soundNotSent(),
             onlyReported = controls.soundChosen(),
@@ -340,8 +337,8 @@ private fun PlayerTimers(request: PlayRequest, controls: PlayerControls, opened:
 }
 
 // A wait that passes its bound stops the film where it is, and says why as far as Octave saw. Each attempt, from Play
-// or Try again, is watched afresh, as the message goes; the watch rests while Octave is put away, while the server
-// judges a player's error, which is its own to answer, and while a subtitle loads within its own bound.
+// or Try again, is watched afresh, as the message goes; the watch rests while Octave is put away and while the server
+// judges a player's error, which is its own to answer.
 @Composable
 private fun Watch(controls: PlayerControls, feed: FilmFeed) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -352,7 +349,7 @@ private fun Watch(controls: PlayerControls, feed: FilmFeed) {
             watchdog.rest()
             while (true) {
                 delay(WATCH_EVERY_MS)
-                if (controls.judging || controls.subtitleLoads > 0) {
+                if (controls.judging) {
                     watchdog.rest()
                     continue
                 }

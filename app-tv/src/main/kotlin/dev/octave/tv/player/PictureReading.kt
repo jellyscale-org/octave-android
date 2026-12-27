@@ -6,7 +6,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import dev.octave.player.SubtitlePictures
+import dev.octave.player.SubtitleText
+import dev.octave.player.readSubtitleText
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -21,6 +24,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 // Why a picture subtitle stopped being read.
@@ -39,10 +43,10 @@ private const val NO_ANSWER_MS = 10_000L
 private const val AGAIN_MS = 1_000L
 private const val AGAIN_AHEAD_MS = 15_000L
 
-// Reads one picture subtitle a part at a time as the film plays: the part the film is in, the one before while a cue
-// from it still shows, then the one after. Nothing of the film ever waits for it. `positionMs` is the player's place,
-// read as snapshot state, and `shiftMs` where the cues' own zero is on its clock. What is read is kept between calls
-// of `follow`, so a film put away and back goes on from it.
+// Reads one subtitle delivered beside the film. Pictures come a part at a time as the film plays: the part the film is
+// in, the one before while a cue from it still shows, then the one after. Text comes whole. Nothing of the film ever
+// waits for either. `positionMs` is the player's place, read as snapshot state, and `shiftMs` where the cues' own zero
+// is on its clock. What is read is kept between calls of `follow`, so a film put away and back goes on from it.
 internal class PictureReading(
     private val from: PictureSource,
     private val shiftMs: Long,
@@ -59,6 +63,13 @@ internal class PictureReading(
 
     // What the player draws; none until the list has come.
     val drawn: SubtitlePictures? by derivedStateOf { cues?.drawn(packs, shiftMs) }
+
+    // A text subtitle, once it has come.
+    var text by mutableStateOf<SubtitleText?>(null)
+        private set
+
+    // The whole text has arrived and is being read: the server is no longer waited for, so no limit counts meanwhile.
+    private var arrived by mutableStateOf(false)
 
     // The pictures for where the film is are late.
     var late by mutableStateOf(false)
@@ -101,6 +112,11 @@ internal class PictureReading(
             val needed = needed()
             tried = null
             val answer = askWhileNeeded(part, needed) ?: continue
+            if (answer is PictureAnswer.Text) {
+                // The same text would come again, so one that can't be read ends the track.
+                if (!keepText(answer.body)) return PicturesEnd.Failed
+                continue
+            }
             val end = endOf(answer)
             if (end != null) return end
             val failed = !take(part, answer) && answer !is PictureAnswer.Reading
@@ -147,6 +163,19 @@ internal class PictureReading(
         return sound
     }
 
+    // shortcut: a read under way runs to its end even once the track is left, which holds the next track's request back
+    // for as long. Read it apart from this coroutine if a track long enough to notice is found.
+    private suspend fun keepText(body: ByteArray): Boolean {
+        arrived = true
+        stillReading = null
+        try {
+            text = withContext(Dispatchers.Default) { readSubtitleText(body.decodeToString(), shiftMs) }
+        } finally {
+            arrived = false
+        }
+        return text != null
+    }
+
     private fun keepList(list: PictureCues): Boolean {
         if (list.readyCount > (cues?.readyCount ?: -1)) news.update { it + 1 }
         cues = list
@@ -180,12 +209,14 @@ internal class PictureReading(
 
     // The film waits no longer than this for what it needs. Each limit starts again as the film moves to another part
     // that isn't read. Trouble with a part ahead counts only once the film reaches it.
-    private suspend fun giveUp(end: CompletableDeferred<PicturesEnd>) = snapshotFlow { missingNow() }.collectLatest { needed ->
+    private suspend fun giveUp(end: CompletableDeferred<PicturesEnd>) = snapshotFlow { waitedFor() }.collectLatest { needed ->
         if (needed == null) return@collectLatest
         merge(flow { emit(quiet(answers, ::noAnswerMs)) }, flow { emit(quiet(news) { NOTHING_NEW_MS }) }).first()
         val here = windowNow()
         if (cues != null && came(here + 1)) lost = here else end.complete(PicturesEnd.Failed)
     }
+
+    private fun waitedFor(): Part? = missingNow().takeUnless { arrived }
 
     private suspend fun quiet(count: StateFlow<Int>, ms: () -> Long) {
         while (withTimeoutOrNull(ms()) { count.drop(1).first() } != null) Unit
@@ -232,12 +263,14 @@ internal class PictureReading(
 
     // What is still to be read for where the film is; null once it has all it needs there.
     private fun missingNow(): Part? {
+        if (text != null) return null
         val list = cues ?: return Part.List
         return partFor(windowNow(), list)
     }
 
     // What is still to be read of what the film needs now: the part before while a cue from it shows, and its own.
     private fun needed(): List<Part> {
+        if (text != null) return emptyList()
         val list = cues ?: return listOf(Part.List)
         val here = windowNow()
         val before = (here - 1).takeIf { list.isRead(it) && list.showsAt(it, clockMs()) }
@@ -246,6 +279,7 @@ internal class PictureReading(
 
     // What is still to be read, the most pressing first: what the film needs now, then the part after.
     private fun missing(): List<Part> {
+        if (text != null) return emptyList()
         val list = cues ?: return listOf(Part.List)
         return (needed() + listOfNotNull(partFor(windowNow() + 1, list))).distinct()
     }

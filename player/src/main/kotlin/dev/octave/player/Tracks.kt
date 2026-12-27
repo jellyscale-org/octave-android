@@ -50,8 +50,6 @@ data class SubtitleTrack(
     val supported: Boolean,
     /** As for [AudioTrack.fileId]. */
     val fileId: String? = null,
-    /** The [Media.subtitleText] handed in with the media, not one of the media's own. */
-    val handedIn: Boolean = false,
 )
 
 sealed interface SubtitleChoice {
@@ -62,7 +60,7 @@ sealed interface SubtitleChoice {
 
     data class Track(val id: String) : SubtitleChoice
 
-    /** The [Media.subtitleText] handed in with the media. */
+    /** The text handed in with [VideoPlayer.setSubtitleText], and none of the media's own subtitles. */
     data object Text : SubtitleChoice
 
     /** The pictures handed in with [VideoPlayer.setSubtitlePictures], and none of the media's own subtitles. */
@@ -71,14 +69,13 @@ sealed interface SubtitleChoice {
 
 private val PICTURE_SUBTITLES = setOf(MimeTypes.APPLICATION_PGS, MimeTypes.APPLICATION_VOBSUB, MimeTypes.APPLICATION_DVBSUBS)
 
+// The choices under which none of the media's own subtitles show.
+private val OWN_TEXT_OFF = setOf(SubtitleChoice.Off, SubtitleChoice.Text, SubtitleChoice.Pictures)
+
 private fun Tracks.ofType(type: Int) = groups.filter { it.type == type }
 
-// With text handed in beside it, the media's own tracks carry their source's place before their ids.
-private fun fileIdOf(format: Format, merged: Boolean): String? =
-    if (merged) format.id?.removePrefix(MERGED_FILM_PREFIX) else format.id
-
 @OptIn(UnstableApi::class)
-internal fun Tracks.audioTracks(merged: Boolean = false): List<AudioTrack> = ofType(C.TRACK_TYPE_AUDIO).map { group ->
+internal fun Tracks.audioTracks(): List<AudioTrack> = ofType(C.TRACK_TYPE_AUDIO).map { group ->
     val format = group.getTrackFormat(0)
     AudioTrack(
         id = group.mediaTrackGroup.id,
@@ -92,12 +89,12 @@ internal fun Tracks.audioTracks(merged: Boolean = false): List<AudioTrack> = ofT
         supported = group.isSupported,
         // Media3's extractors set it from the container: MatroskaExtractor from the TrackEntry's number, Mp4's
         // BoxParser from the tkhd track ID.
-        fileId = fileIdOf(format, merged),
+        fileId = format.id,
     )
 }
 
 @OptIn(UnstableApi::class)
-internal fun Tracks.subtitleTracks(merged: Boolean = false): List<SubtitleTrack> = ofType(C.TRACK_TYPE_TEXT).map { group ->
+internal fun Tracks.subtitleTracks(): List<SubtitleTrack> = ofType(C.TRACK_TYPE_TEXT).map { group ->
     val format = group.getTrackFormat(0)
     SubtitleTrack(
         id = group.mediaTrackGroup.id,
@@ -111,8 +108,7 @@ internal fun Tracks.subtitleTracks(merged: Boolean = false): List<SubtitleTrack>
         hasOwnStyle = format.hasOwnStyle(),
         selected = group.isSelected,
         supported = group.isSupported,
-        fileId = fileIdOf(format, merged),
-        handedIn = format.id == MERGED_TEXT_ID,
+        fileId = format.id,
     )
 }
 
@@ -123,16 +119,10 @@ internal fun Format.hasOwnStyle() = subtitleKind() == MimeTypes.TEXT_SSA
 @OptIn(UnstableApi::class)
 private fun Format.subtitleKind(): String? = if (sampleMimeType == MimeTypes.APPLICATION_MEDIA3_CUES) codecs else sampleMimeType
 
-/** The group of the text handed in with the media, once its tracks are known. */
-@OptIn(UnstableApi::class)
-internal fun Tracks.textGroupId(): String? =
-    ofType(C.TRACK_TYPE_TEXT).firstOrNull { it.getTrackFormat(0).id == MERGED_TEXT_ID }?.mediaTrackGroup?.id
-
 /** The group a subtitle choice names, if any. */
 internal fun Tracks.subtitleGroupId(choice: SubtitleChoice): String? = when (choice) {
     is SubtitleChoice.Track -> choice.id
-    SubtitleChoice.Text -> textGroupId()
-    SubtitleChoice.Automatic, SubtitleChoice.Off, SubtitleChoice.Pictures -> null
+    SubtitleChoice.Automatic, SubtitleChoice.Off, SubtitleChoice.Text, SubtitleChoice.Pictures -> null
 }
 
 /**
@@ -148,7 +138,7 @@ internal fun TrackSelectionParameters.choosing(
     val chosen = buildUpon()
         .clearOverrides()
         .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, soundOff)
-        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, subtitle == SubtitleChoice.Off || subtitle == SubtitleChoice.Pictures)
+        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, subtitle in OWN_TEXT_OFF)
     tracks.overrideFor(C.TRACK_TYPE_AUDIO, audioId)?.let(chosen::addOverride)
     tracks.overrideFor(C.TRACK_TYPE_TEXT, tracks.subtitleGroupId(subtitle))?.let(chosen::addOverride)
     return chosen.build()

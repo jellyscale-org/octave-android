@@ -34,6 +34,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicLong
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Before
 import org.junit.Rule
@@ -377,7 +378,7 @@ class SlowSwitchSubtitlesTest {
         chooseMeanwhile(ENGLISH_ROW)
         words.countDown()
 
-        compose.waitUntil(TIMEOUT) { jellyscale.plays.size > 3 && player.media?.subtitles == SubtitleChoice.Text }
+        compose.waitUntil(TIMEOUT) { jellyscale.plays.size > 3 && viewer.checked() == listOf("English") }
         compose.waitForIdle()
         assertEquals(FRENCH_SOUND, jellyscale.plays.last().audioTrackId)
         assertEquals(ENGLISH, jellyscale.plays.last().subtitleTrackId)
@@ -406,11 +407,12 @@ class SlowSwitchSubtitlesTest {
         watch()
         jellyscale.playWaitsFor = play
         // The text loads for the playback asked for it alone, and fails for the sound's.
-        jellyscale.subtitleText = {
-            if (jellyscale.subtitleTexts.size == 1) {
-                answer(200, "WEBVTT\n\n00:00.000 --> 00:01.000\nHello\n")
-            } else {
+        val soundsFolder = jellyscale.folderPath(3)
+        jellyscale.subtitleText = { sent ->
+            if (sent.path.startsWith(soundsFolder)) {
                 refusal(500, "failed")
+            } else {
+                answer(200, "WEBVTT\n\n00:00.000 --> 00:01.000\nHello\n")
             }
         }
         viewer.chooseRow(ENGLISH_ROW)
@@ -418,12 +420,12 @@ class SlowSwitchSubtitlesTest {
         viewer.chooseFrenchSound()
 
         play.countDown()
-        // The playback asked for the text alone is ended, then the one playing as the sound's takes over.
+        // Each playback ends as the next takes over.
         compose.waitUntil(TIMEOUT) { jellyscale.ends.size == 2 }
-        compose.waitForIdle()
+        viewer.letPass(12_000)
 
         assertEquals(FRENCH_SOUND, jellyscale.plays.last().audioTrackId)
-        assertEquals(SubtitleChoice.Off, player.media?.subtitles)
+        assertFalse(player.showsText)
         assertEquals(listOf("Off"), viewer.checked())
     }
 

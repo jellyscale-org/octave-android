@@ -3,7 +3,6 @@ package dev.octave.tv.player
 import dev.octave.contract.Track
 import dev.octave.playback.StartedPlayback
 import dev.octave.player.SubtitleChoice
-import dev.octave.player.SubtitleText
 import dev.octave.player.SubtitleTrack
 import java.text.Collator
 import java.util.Locale
@@ -18,17 +17,15 @@ private const val UNAVAILABLE = "unavailable"
 private const val PLAYER_CANNOT_SHOW = "player-cannot-show"
 
 // What the column shows. `pendingId`: the pick a new Play is on its way with. `refusedId`: the last pick the server
-// didn't play. `notLoadedId`: the last pick whose text didn't load. `textId`: the pick whose text the player was handed
-// for this playback. `pictures`: the picture subtitle shown beside the film. `unavailableIds`: the picture tracks the
-// server said it can't deliver. `restarting`: the server ended the playback and a new one is asked, so what shows isn't
-// known.
+// didn't play. `notLoadedId`: the last pick that didn't load. `pictures`: the subtitle shown beside the film, text or
+// pictures. `unavailableIds`: the tracks the server said it can't deliver. `restarting`: the server ended the playback
+// and a new one is asked, so what shows isn't known.
 internal data class ServerSubtitles(
     val tracks: List<Track>,
     val playback: StartedPlayback,
     val pendingId: String? = null,
     val refusedId: String? = null,
     val notLoadedId: String? = null,
-    val textId: String? = null,
     val pictures: ShownPictures? = null,
     val unavailableIds: Set<String> = emptySet(),
     val restarting: Boolean = false,
@@ -56,16 +53,15 @@ internal data class ServerSubtitles(
     // which isn't known. Each must carry its number in the file, rising as the list goes.
     private fun fileTracks(playerTracks: List<SubtitleTrack>): Map<Int, SubtitleTrack>? {
         if (playback.delivery != FILE) return null
-        val own = playerTracks.filterNot { it.handedIn }
         val leftToPlayer = playback.subtitles.filter { it.delivery == IN_FILE }.mapNotNull { it.fileOrder }.sorted()
-        val places = when (own.size) {
-            tracks.count { !it.beside && it.derivedFrom == null } -> own.indices.toList()
+        val places = when (playerTracks.size) {
+            tracks.count { !it.beside && it.derivedFrom == null } -> playerTracks.indices.toList()
             leftToPlayer.size -> leftToPlayer
             else -> return null
         }
-        val numbers = own.map { it.fileId?.toIntOrNull() ?: return null }
+        val numbers = playerTracks.map { it.fileId?.toIntOrNull() ?: return null }
         if (numbers.zipWithNext().any { (one, next) -> next <= one }) return null
-        return places.zip(own).toMap()
+        return places.zip(playerTracks).toMap()
     }
 }
 
@@ -90,14 +86,13 @@ private sealed interface Showing {
     data class Track(val id: String) : Showing
 }
 
-// What the player of this playback's link shows: the pictures or the text it was handed, or a track of the file matched
-// to the server's.
+// What the player of this playback's link shows: the subtitle beside the film, or a track of the file matched to the
+// server's.
 private fun showing(subtitles: ServerSubtitles, playerLink: String?, playerTracks: List<SubtitleTrack>): Showing {
     if (subtitles.restarting || playerLink != subtitles.playback.link.url) return Showing.Unknown
     if (subtitles.pictures != null) return Showing.Track(subtitles.pictures.trackId)
-    val selected = playerTracks.firstOrNull { it.selected } ?: return Showing.Nothing
-    val id = if (selected.handedIn) subtitles.textId else subtitles.selectedInFile(playerTracks)
-    return id?.let(Showing::Track) ?: Showing.Unknown
+    if (playerTracks.none { it.selected }) return Showing.Nothing
+    return subtitles.selectedInFile(playerTracks)?.let(Showing::Track) ?: Showing.Unknown
 }
 
 // Off, then every track, by the name the viewer reads in the order their language gives, as the player's own tracks
@@ -158,11 +153,8 @@ internal fun cannotShow(track: Track, playback: StartedPlayback): Boolean {
     return !playback.drawsPictures
 }
 
-// The picked subtitle's text, loaded, for the player of one playback.
-internal class LoadedText(val trackId: String, val text: SubtitleText)
-
-// How a new player starts its subtitles, as the viewer's choice for this play or the profile's languages say: the text
-// or the `pictures` it is handed, or Off until the controls switch to the track in the file, `inFileId`, once the
+// How a new player starts its subtitles, as the viewer's choice for this play or the profile's languages say: what it
+// is handed beside the film, `pictures`, or Off until the controls switch to the track in the file, `inFileId`, once the
 // player lists it. With neither, the player picks.
 internal fun startingSubtitles(
     request: PlayRequest,
@@ -171,8 +163,7 @@ internal fun startingSubtitles(
     pictures: ShownPictures? = null,
 ): SubtitleChoice {
     if (request.subtitlesOff) return SubtitleChoice.Off
-    if (pictures?.link == link.url) return SubtitleChoice.Pictures
-    val wanted = request.subtitleTrackId ?: link.text?.trackId ?: inFileId ?: return SubtitleChoice.Automatic
-    if (link.text?.trackId == wanted) return SubtitleChoice.Text
+    if (pictures?.link == link.url) return pictures.choice
+    if (request.subtitleTrackId == null && inFileId == null) return SubtitleChoice.Automatic
     return SubtitleChoice.Off
 }

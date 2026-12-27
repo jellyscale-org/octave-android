@@ -104,7 +104,7 @@ class PlayerLanguagesTest {
 
         assertEquals("eng", jellyscale.plays.single().subtitleLanguage)
         assertEquals(SubtitleChoice.Text, player.media?.subtitles)
-        assertEquals(ONE_CUE, player.media?.subtitleText?.text)
+        compose.waitUntil(TIMEOUT) { player.showsText }
         viewer.openSubtitles()
         assertEquals("English", compose.focusedName())
         assertEquals(listOf("English"), viewer.checked())

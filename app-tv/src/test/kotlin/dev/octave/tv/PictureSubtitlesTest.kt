@@ -133,7 +133,7 @@ class PictureSubtitlesTest {
         compose.waitUntil(TIMEOUT) { players.size == 2 && bitmaps.asked.isNotEmpty() }
 
         assertEquals(SubtitleChoice.Pictures, player.media?.subtitles)
-        assertNull(player.media?.subtitleText)
+        assertNull(player.subtitleText)
         assertNull(player.subtitlePictures)
 
         bitmaps.list = null

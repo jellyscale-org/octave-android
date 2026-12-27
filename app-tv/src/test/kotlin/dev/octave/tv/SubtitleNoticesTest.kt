@@ -462,7 +462,7 @@ class SubtitleNoticesTest {
         viewer.chooseRow(1)
         compose.press(KEYCODE_BACK)
         closed.countDown()
-        compose.waitUntil(TIMEOUT) { saysAnything() }
+        compose.waitUntil(TIMEOUT) { viewer.letPass(500); saysAnything() }
 
         assertEquals(ENGLISH, jellyscale.plays.last().subtitleTrackId)
         assertTrue(says("Couldn’t load English subtitles.", ARE_OFF))

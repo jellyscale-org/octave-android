@@ -14,6 +14,7 @@ import dev.octave.player.PlayerState
 import dev.octave.player.SubtitleChoice
 import dev.octave.player.SubtitleLook
 import dev.octave.player.SubtitlePictures
+import dev.octave.player.SubtitleText
 import dev.octave.player.SubtitleTrack
 import dev.octave.player.VideoPlayer
 import dev.octave.tv.player.testPictureFacts
@@ -29,8 +30,8 @@ private val SUBTITLES = listOf(subtitleTrack("3", "en"), subtitleTrack("4", "fr"
 // `settlesLater` has play and pause reach its state on the main thread's next turn, as the Player library's do.
 // `firstFrameLater` has it wait for the film after a load, until `showFirstFrame`. `settlesWhenTold` keeps play and
 // pause from its state until `settle`.
-// `audio` and `subtitles` are the sound and subtitles the file offers, as the Player library lists them. Subtitle text
-// handed in with the media is listed after them, as `TEXT_TRACK`. `tracksLater` has a load show no tracks until
+// `audio` and `subtitles` are the sound and subtitles the file offers, as the Player library lists them. `tracksLater` has
+// a load show no tracks until
 // `tracksArrive`, as the Player library does until it has read the film. `lengthLater` has a load show no length until
 // `lengthArrives`, for the same reason. `screenShowsHdr`: the TV reports that it can show HDR. `range`: what it shows of
 // the picture, reported from `pictureKnown` or the first frame on; none reports no picture.
@@ -112,6 +113,18 @@ internal class FakePlayer(
         subtitlesOn = container
     }
 
+    // The subtitle text handed in last; a load forgets it, as the Player library's does.
+    var subtitleText: SubtitleText? = null
+        private set
+
+    // Whether that text is on the picture, as the Player library draws it: held, and chosen.
+    val showsText: Boolean
+        get() = subtitleText != null && (subtitleChoices.lastOrNull() ?: media?.subtitles) == SubtitleChoice.Text
+
+    override fun setSubtitleText(text: SubtitleText?) {
+        subtitleText = text
+    }
+
     override fun setSubtitlePictures(pictures: SubtitlePictures?) {
         subtitlePictures = pictures
     }
@@ -148,15 +161,9 @@ internal class FakePlayer(
         publish(state.copy(subtitleTracks = state.subtitleTracks.map { it.copy(selected = it.id == chosenId(choice)) }))
     }
 
-    private fun listedSubtitles(media: Media): List<SubtitleTrack> {
-        if (media.subtitleText == null) return subtitles
-        return subtitles + subtitleTrack(TEXT_TRACK, "und").copy(handedIn = true)
-    }
-
     private fun chosenId(choice: SubtitleChoice): String? = when (choice) {
         is SubtitleChoice.Track -> choice.id
-        SubtitleChoice.Text -> TEXT_TRACK
-        SubtitleChoice.Off, SubtitleChoice.Automatic, SubtitleChoice.Pictures -> null
+        SubtitleChoice.Off, SubtitleChoice.Automatic, SubtitleChoice.Pictures, SubtitleChoice.Text -> null
     }
 
     override fun setSpeed(speed: Float) = error("The player screen offers no speed yet")
@@ -164,6 +171,7 @@ internal class FakePlayer(
     override fun load(media: Media) {
         this.media = media
         subtitlePictures = null
+        subtitleText = null
         position = media.startPositionMs
         publish(
             PlayerState(
@@ -180,8 +188,7 @@ internal class FakePlayer(
         )
     }
 
-    private fun selectedSubtitles(media: Media) =
-        listedSubtitles(media).map { it.copy(selected = it.id == chosenId(media.subtitles)) }
+    private fun selectedSubtitles(media: Media) = subtitles.map { it.copy(selected = it.id == chosenId(media.subtitles)) }
 
     fun lengthArrives() = publish(state.copy(durationMs = FILM_MS))
 
@@ -232,8 +239,6 @@ internal class FakePlayer(
         listener = null
     }
 }
-
-internal const val TEXT_TRACK = "text"
 
 internal fun audio(
     id: String,

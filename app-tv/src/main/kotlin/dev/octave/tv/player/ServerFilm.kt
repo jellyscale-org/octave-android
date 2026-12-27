@@ -24,16 +24,12 @@ import dev.octave.player.PlayerFailure
 import dev.octave.player.PlayerPhase
 import dev.octave.player.PlayerState
 import dev.octave.player.SubtitleChoice
-import dev.octave.player.SubtitleText
 import dev.octave.session.serverClient
 import dev.octave.tv.library.GENERAL_REASON
 import dev.octave.tv.library.Loaded
 import dev.octave.tv.settings.KeptSettings
 import dev.octave.tv.signin.shownAddress
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
@@ -109,14 +105,13 @@ internal class ServerFeed(
     // The viewer switched tracks inside the file of the playback playing, so its Play answer no longer says what plays.
     private var switchedAudio = false
 
-    // For the Subtitles column: the pick a new Play is on its way with, the last pick the server didn't play, the last
-    // whose text didn't load, and the pick whose text the player of the playback playing was handed.
+    // For the Subtitles column: the pick a new Play is on its way with, the last pick the server didn't play, and the
+    // last that didn't load.
     private var pendingSubtitles by mutableStateOf<String?>(null)
     private var refusedSubtitles: String? = null
     private var notLoadedSubtitles: String? = null
-    private var textSubtitles: String? = null
 
-    // Picture subtitles delivered beside the film, and the ones the server said it can't deliver in this play.
+    // Subtitles delivered beside the film, and the ones the server said it can't deliver in this play.
     private val pictures = PictureSubtitles(controls, client)
     private var unavailableSubtitles = emptySet<String>()
     private val notices = SubtitleNotices(controls)
@@ -127,9 +122,6 @@ internal class ServerFeed(
 
     // The viewer picked subtitles or turned them off.
     private val subtitlesChosen get() = request.subtitlesOff || request.subtitleTrackId != null
-
-    // The text loaded for a playback before it took over, by its link, so it is asked for once.
-    private var readyText: Pair<String, LoadedText>? = null
 
     // The server ended the playback and a new one is asked: no track is known to play until it comes.
     private var restarting by mutableStateOf(false)
@@ -195,8 +187,8 @@ internal class ServerFeed(
         viewing.keepAudio(playing)
     }
 
-    // The viewer picked a subtitle track that isn't in the file. One this playback delivers as pictures shows at once;
-    // any other comes with a new Play, from where they are, and the film plays on meanwhile.
+    // The viewer picked a subtitle track that isn't in the file. One this playback delivers beside the film is read at
+    // once; any other comes with a new Play, from where they are, and the film plays on meanwhile.
     fun pickSubtitles(trackId: String) {
         val offered = playing.takeUnless { restarting }?.let { pictures.of(it, trackId) }
         if (offered != null) {
@@ -234,7 +226,7 @@ internal class ServerFeed(
         showSubtitles()
     }
 
-    // Hands the player the picture subtitle that shows, as it is read.
+    // Hands the player the subtitle that shows beside the film, as it is read.
     suspend fun drawPictures() = pictures.draw()
 
     // Says over the film that a track has long been loading, unless it is one for signs that shows by itself. Whether it
@@ -259,21 +251,9 @@ internal class ServerFeed(
         nothingShows(notLoaded = trackId)
     }
 
-    // Follows what the server says plays, on the screen's own thread. A playback still loading its subtitle before
-    // the player opens is overtaken by whatever the server says next, so one it has since ended never reaches the
-    // player. Every other state is heard to its end, in order.
-    suspend fun follow() = coroutineScope {
-        var starting: Job? = null
-        for (state in viewing.states) {
-            // A warning changes nothing about the film, so it never overtakes one still opening.
-            if (state !is PlaybackState.EndsSoon) starting?.cancel()
-            // Undispatched, so a state that doesn't wait is heard before the next one is taken.
-            if (state is PlaybackState.Playing) {
-                starting = launch(start = CoroutineStart.UNDISPATCHED) { heard(state) }
-            } else {
-                heard(state)
-            }
-        }
+    // Follows what the server says plays, on the screen's own thread, each state heard to its end, in order.
+    suspend fun follow() {
+        for (state in viewing.states) heard(state)
     }
 
     fun stop() {
@@ -386,7 +366,9 @@ internal class ServerFeed(
                 showAudio()
             }
             is PlaybackState.SubtitlesRefused -> subtitlesRefused(state)
-            is PlaybackState.SubtitlesReady -> subtitlesReady(state.playback)
+            // A change of limit has let the player go, so whether the film was paused is what was read before it did.
+            is PlaybackState.SubtitlesReady ->
+                viewing.takeOver(state.playback.link.url, point(relimitedAt?.paused ?: controls.paused))
             // A delivery this release does not know: the general words, with Back, and no claim about this device.
             PlaybackState.UnknownDelivery -> {
                 drop()
@@ -430,44 +412,8 @@ internal class ServerFeed(
         }
     }
 
-    // A new playback with a subtitle to load, after a subtitle pick, an audio pick or the server ending the one before:
-    // its text loads while the player showing goes on, then it takes over from where the film is then, so what shows
-    // stays until the new one is ready. One that Off or another pick has overtaken since, the session doesn't take.
-    private suspend fun subtitlesReady(next: StartedPlayback) {
-        val trackId = next.selectedSubtitleTrackId ?: return
-        val text = loadText(next)
-        if (halted) return
-        // A subtitle pick is undone when its text doesn't load, with subtitles off. The session then drops a playback
-        // asked for the pick alone, so the one playing goes on; one held for anything else still takes over.
-        if (text == null && next.subtitle is PickedSubtitle.Text && pendingSubtitles == trackId) {
-            viewing.clearSubtitles()
-            nothingShows(notLoaded = trackId)
-        }
-        readyText = text?.let { next.link.url to it }
-        // A change of limit has let the player go, so whether the film was paused is what was read before it did.
-        viewing.takeOver(next.link.url, point(relimitedAt?.paused ?: controls.paused))
-    }
-
-    // The picked subtitle's text, read off the main thread; none for a pick in the file, or text that didn't load.
-    private suspend fun loadText(playback: StartedPlayback): LoadedText? {
-        val subtitle = playback.subtitle as? PickedSubtitle.Text ?: return null
-        val reader = client ?: return null
-        val text = withContext(Dispatchers.IO) { subtitleText(reader, subtitle, ServerPlaying.subtitleWaitMs) } ?: return null
-        return LoadedText(subtitle.trackId, SubtitleText(text, subtitle.shiftMs))
-    }
-
-    // The film isn't given up on while only the subtitle's text is awaited: its load has a bound of its own.
-    private suspend fun awaitingSubtitle(load: suspend () -> LoadedText?): LoadedText? {
-        controls.subtitleLoads += 1
-        try {
-            return load()
-        } finally {
-            controls.subtitleLoads -= 1
-        }
-    }
-
-    // Nothing shows now, so the check is on Off, and the pick's row says why: the server didn't play it, or its text
-    // didn't load. Choosing it again asks again.
+    // Nothing shows now, so the check is on Off, and the pick's row says why: the server didn't play it, or it didn't
+    // load. Choosing it again asks again.
     private fun nothingShows(refused: String? = null, notLoaded: String? = null) {
         chosen(null)
         refusedSubtitles = refused
@@ -478,16 +424,14 @@ internal class ServerFeed(
         (refused ?: notLoaded)?.let(notices::notLoaded)
     }
 
-    // What the new playback shows of the pick, or of the profile's language: its text, or its track in the file, which
-    // the controls switch to. Only a pick is kept with the player entry.
-    private fun subtitlesPlaying(started: StartedPlayback, text: LoadedText?) {
+    // What the new playback shows of the pick, or of the profile's language: one read beside the film, or its track in
+    // the file, which the controls switch to. Only a pick is kept with the player entry.
+    private fun subtitlesPlaying(started: StartedPlayback) {
         val named = started.selectedSubtitleTrackId
         // The session hadn't yet heard the viewer's newer choice when it took this answer. A pick still on its way is left
         // to its own playback.
         val overtaken = started.subtitlePicked && pendingSubtitles == null && named != request.subtitleTrackId
         if (pendingSubtitles == named) pendingSubtitles = null
-        textSubtitles = text?.trackId
-        text?.let { notices.shows(it.trackId) }
         val chosenSince = subtitlesChosen
         // A track picked since Play was asked outranks the one its answer names.
         val wanted = if (chosenSince && (overtaken || !started.subtitlePicked)) request.subtitleTrackId else named
@@ -496,7 +440,7 @@ internal class ServerFeed(
         pictures.of(started, wanted)?.let(controls::showPictures)
         // A newer pick is on its way, so nothing about this one is given up or said.
         if (pendingSubtitles != null) return
-        // Pictures picked on the playback before, which this one doesn't deliver.
+        // One read beside the film on the playback before, which this one doesn't deliver.
         if (wanted != null && wanted == before && wanted != named && controls.pictures == null) {
             viewing.clearSubtitles()
             return nothingShows(notLoaded = wanted)
@@ -508,7 +452,7 @@ internal class ServerFeed(
         }
         if (overtaken) return
         val subtitle = started.subtitle
-        if (subtitle == null || (subtitle is PickedSubtitle.Text && text == null)) {
+        if (subtitle == null) {
             viewing.clearSubtitles()
             return nothingShows(notLoaded = named)
         }
@@ -521,15 +465,10 @@ internal class ServerFeed(
     }
 
     // A new playback replaces the one before it, as after the server ended one while the viewer watched.
-    private suspend fun play(state: PlaybackState.Playing) {
+    private fun play(state: PlaybackState.Playing) {
         val reader = client ?: return
         val started = state.playback
-        val ready = readyText?.takeIf { it.first == started.link.url }?.second
-        readyText = null
-        // A playback that shows no subtitle, as one the viewer turned off while it loaded, takes no text.
-        val text = (ready ?: awaitingSubtitle { loadText(started) }).takeIf { started.subtitle is PickedSubtitle.Text }
-        if (halted) return
-        subtitlesPlaying(started, text)
+        subtitlesPlaying(started)
         if (!begun) controls.positionMs = started.playerStartMs
         begun = true
         playing = started
@@ -549,7 +488,7 @@ internal class ServerFeed(
             request.positionMs = started.playerStartMs
             controls.playerLink = started.link.url
         }
-        link = FilmLink(started.link.url, reader, started.playerStartMs, state.startPaused, text)
+        link = FilmLink(started.link.url, reader, started.playerStartMs, state.startPaused)
         askForTrackLeftInFile(started)
     }
 
@@ -624,7 +563,6 @@ internal class ServerFeed(
             pendingId = pendingSubtitles,
             refusedId = refusedSubtitles,
             notLoadedId = notLoadedSubtitles,
-            textId = textSubtitles,
             pictures = controls.pictures,
             unavailableIds = unavailableSubtitles,
             restarting = restarting,
@@ -652,8 +590,8 @@ internal class ServerFeed(
             subtitleTracks = titleTracks?.allSubtitles?.get(started.versionId).orEmpty(),
             versionPictures = titleTracks?.pictures.orEmpty(),
             switchedAudio = switchedAudio,
-            textSubtitleId = textSubtitles,
-            pictureSubtitleId = controls.pictures?.trackId,
+            textSubtitleId = controls.pictures?.takeIf { it.isText }?.trackId,
+            pictureSubtitleId = controls.pictures?.takeUnless { it.isText }?.trackId,
             restarting = restarting,
             tracksPending = titleTracks == null,
             tracksFailed = titleTracks?.unloaded == true,
