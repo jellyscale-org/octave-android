@@ -379,6 +379,30 @@ class PictureSubtitlesTest {
         assertEquals(3, bitmaps.asked.size)
     }
 
+    // Put away while the server ends the playback, the film asks for nothing until the viewer is back, and the next
+    // playback brings the pictures.
+    @Test
+    fun aPlaybackEndedWhileAwayComesBackWithItsPictures() {
+        viewer.playTheFilm()
+        pickJapanese()
+        showsJapanese()
+        jellyscale.report = { _ -> if (jellyscale.plays.size == 1) answer(410, PLAYBACK_ENDED) else empty(204) }
+        val reportsBefore = jellyscale.reports.size
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        viewer.moveOn(10_000)
+
+        assertTrue(jellyscale.reports.size > reportsBefore)
+        assertEquals(1, jellyscale.plays.size)
+
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        compose.waitUntil(TIMEOUT) { players.size == 3 && lines.contains(3_000L) }
+
+        assertEquals(2, jellyscale.plays.size)
+        assertEquals(JAPANESE_PICTURES, jellyscale.plays.last().subtitleTrackId)
+        assertEquals(SubtitleChoice.Pictures, player.media?.subtitles)
+        assertTrue(bitmaps.asked.last().path.startsWith(jellyscale.folderPath(2)))
+    }
+
     // Leaving the player stops the reading too.
     @Test
     fun leavingStopsTheReading() {
