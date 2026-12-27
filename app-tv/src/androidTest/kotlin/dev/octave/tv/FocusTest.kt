@@ -27,12 +27,6 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.random.Random
 
-private const val PRESSES = 537
-
-// The scripted tour is longer than PRESSES, so it stops early, once Films' grid is walked, to leave every seed its own
-// random presses.
-private const val TOUR_TAPS = 437
-
 // Longer than any address the sign-in walk types.
 private const val FIELD_LENGTH = 40
 private const val MOVE_QUIET_MILLIS = 300L
@@ -92,7 +86,8 @@ private const val SHEET_ROW_HEIGHT = 36
 private const val SHEET_ROW_PITCH = 40
 private val CLOCK_TIME = Regex("""^\d{1,2}:\d{2}( ?[APap]\.?[Mm]\.?)?$""")
 
-// The binding gate: no wrong, lost or invisible focus in three runs of PRESSES checked single taps, the sign-in's first.
+// The binding gate: no wrong, lost or invisible focus in three runs of checked single taps: the sign-in's first, then
+// the whole scripted tour's, then RANDOM_TAPS at random.
 @RunWith(AndroidJUnit4::class)
 @SdkSuppress(minSdkVersion = 34)
 class FocusTest {
@@ -114,25 +109,26 @@ class FocusTest {
     private fun run(seed: Int) {
         failureShot = "focus-gate-failure-seed$seed.png"
         val random = Random(seed)
-        val tour = ArrayDeque(tour())
+        val tour = tour()
+        val walked = mutableListOf<Step>()
         val history = ArrayDeque<String>()
-        // The sign-in's taps are on top of PRESSES.
+        // The sign-in's taps are on top of the walk's.
         val signInTaps = walkSignIn(seed)
         var taps = 0
         // Every counted press, so the three seeds can be compared once they have all finished.
         val presses = mutableListOf<String>()
+        val walkTaps = tour.count { it is Step.Tap } + RANDOM_TAPS
 
         val oracle = HomeOracle(openSampleHome(seed))
         check(oracle, SCREEN_QUIET_MILLIS) { "seed $seed, at start" }
 
-        while (taps < PRESSES) {
-            // Held keys and bursts are extra: only individually checked single taps count towards PRESSES.
-            val scripted = taps < TOUR_TAPS && tour.isNotEmpty()
-            val step = if (scripted) tour.removeFirst() else randomStep(random, oracle)
+        for (step in gateSteps(tour) { randomStep(random, oracle) }) {
+            val scripted = walked.size < tour.size
+            walked.add(step)
             history.addLast(describe(step))
             if (history.size > HISTORY) history.removeFirst()
 
-            val context = { "seed $seed, tap $taps of $PRESSES\nlast steps: ${history.joinToString()}" }
+            val context = { "seed $seed, tap $taps of $walkTaps\nlast steps: ${history.joinToString()}" }
             // Told before the press, so the read right after it knows a key to or from a title's cast.
             val toOrFromCast = try {
                 oracle.tell(step)
@@ -142,18 +138,20 @@ class FocusTest {
             perform(step, toOrFromCast, context)
             val quietMillis = quietAfter(step, toOrFromCast)
             if (!scripted && KEYCODE_DPAD_CENTER in step.keys) leavePlayer(oracle)
-            check(oracle, quietMillis) {
-                "seed $seed, tap $taps of $PRESSES\nlast steps: ${history.joinToString()}"
-            }
+            check(oracle, quietMillis, context)
             oracle.settle()
+            // Held keys and bursts are extra: only individually checked single taps are counted.
             if (step is Step.Tap) {
                 taps++
                 presses.add(describe(step))
             }
         }
-        GateRuns.record(seed, presses)
-        val summary = "seed $seed: $signInTaps + $taps checked single taps, no wrong, lost or clipped focus; " +
-            "${remote.secondReads} keys to or from a title's cast read twice"
+        requireWholeWalk(tour, walked)
+        GateRuns.record(seed, presses, walkTaps)
+        // focus-gate.sh requires each seed's line to say so.
+        val summary = "seed $seed: the whole scripted walk, ${tour.size} steps to its last (${describe(tour.last())}), " +
+            "then $RANDOM_TAPS random taps: $signInTaps sign-in + $taps checked single taps, no wrong, lost or " +
+            "clipped focus; ${remote.secondReads} keys to or from a title's cast read twice"
         Log.i("FocusTest", summary)
         // In what the gate prints too.
         instrumentation.sendStatus(0, Bundle().apply { putString(Instrumentation.REPORT_KEY_STREAMRESULT, "\n$summary") })
@@ -648,20 +646,20 @@ class FocusTest {
     }
 }
 
-// The gate's three runs share one process: the last to finish proves every seed pressed all PRESSES of its taps, each
+// The gate's three runs share one process: the last to finish proves every seed pressed all the taps of its walk, each
 // on its own steps. A filtered single-run check leaves this waiting for runs that never come.
 private object GateRuns {
     private const val RUNS = 3
     private val pressesBySeed = mutableMapOf<Int, List<String>>()
 
     @Synchronized
-    fun record(seed: Int, presses: List<String>) {
+    fun record(seed: Int, presses: List<String>, walkTaps: Int) {
         pressesBySeed[seed] = presses
         if (pressesBySeed.size < RUNS) return
         val seeds = pressesBySeed.keys.sorted()
         seeds.forEach { each ->
-            check(pressesBySeed.getValue(each).size == PRESSES) {
-                "seed $each pressed ${pressesBySeed.getValue(each).size} of $PRESSES taps"
+            check(pressesBySeed.getValue(each).size == walkTaps) {
+                "seed $each pressed ${pressesBySeed.getValue(each).size} of $walkTaps taps"
             }
         }
         check(pressesBySeed.values.toSet().size == RUNS) { "seeds $seeds pressed the same steps" }

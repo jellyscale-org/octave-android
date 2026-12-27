@@ -153,6 +153,7 @@ jobs:
           app-tv/scripts/check-release-apk.sh app-tv/build/outputs/apk/dogfood/app-tv-dogfood-unsigned.apk
           app-tv/build/outputs/mapping/dogfood/mapping.txt cloud.jellyscale.octave.dogfood "Octave Dev"
       - run: app-tv/scripts/test-build-play-bundle.sh
+      - run: app-tv/scripts/test-focus-gate.sh
       # With a throwaway key it makes itself; CI has no upload key.
       - run: app-tv/scripts/test-upload-signing.sh
       - name: Collect the failure reports
