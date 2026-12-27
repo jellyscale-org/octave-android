@@ -35,6 +35,19 @@ private const val AT_ONCE = 3
 internal const val FIRST_RETRY_WAIT_MS = 1_000L
 internal const val LONGEST_RETRY_WAIT_MS = 16_000L
 
+// A server that says to try again is asked again, each time after twice as long, until the caller is cancelled.
+// `onLater` hears each time it says so.
+internal suspend fun fetchPatiently(source: PictureSource, name: String, onLater: () -> Unit = {}): Fetched {
+    var wait = FIRST_RETRY_WAIT_MS
+    while (true) {
+        val fetched = source.fetch(name)
+        if (fetched != Fetched.Later) return fetched
+        onLater()
+        delay(wait)
+        wait = (wait * 2).coerceAtMost(LONGEST_RETRY_WAIT_MS)
+    }
+}
+
 // One try at drawing a picture.
 private sealed interface Attempt {
     class Drawn(val picture: ImageBitmap) : Attempt

@@ -20,12 +20,10 @@ import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.semantics
 import dev.octave.design.TvDarkTokens
-import dev.octave.tv.pictures.FIRST_RETRY_WAIT_MS
-import dev.octave.tv.pictures.Fetched
 import dev.octave.tv.pictures.KeptColours
-import dev.octave.tv.pictures.LONGEST_RETRY_WAIT_MS
 import dev.octave.tv.pictures.LocalPictureSource
 import dev.octave.tv.pictures.PictureSource
+import dev.octave.tv.pictures.fetchPatiently
 import dev.octave.tv.sample.SampleArt
 import dev.octave.tv.ui.theme.AmbientRow
 import dev.octave.tv.ui.theme.OctaveColors
@@ -36,7 +34,6 @@ import dev.octave.tv.ui.theme.ambientRow
 import dev.octave.tv.ui.theme.isHigherContrast
 import dev.octave.tv.ui.theme.isReducedMotion
 import dev.octave.tv.ui.theme.nameColour
-import kotlinx.coroutines.delay
 
 // The title a screen shows: its name and its pictures.
 internal data class TitleSubject(val name: String, val art: SampleArt)
@@ -126,17 +123,6 @@ private fun openingColor(source: PictureSource, name: String, picture: String?):
 // picture to read.
 private suspend fun loadColor(source: PictureSource, picture: String): TitleColour? =
     KeptColours.load(source.server, picture) { fetchPatiently(source, it) }
-
-// A server that says to try again is asked again, each time after twice as long, for as long as the page is open.
-private suspend fun fetchPatiently(source: PictureSource, name: String): Fetched {
-    var wait = FIRST_RETRY_WAIT_MS
-    while (true) {
-        val fetched = source.fetch(name)
-        if (fetched != Fetched.Later) return fetched
-        delay(wait)
-        wait = (wait * 2).coerceAtMost(LONGEST_RETRY_WAIT_MS)
-    }
-}
 
 // The row moved `share` of the way from one to another, in linear light.
 private fun rowBetween(from: AmbientRow, to: AmbientRow, share: Float): AmbientRow {
