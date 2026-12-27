@@ -4,6 +4,8 @@ import android.content.Context
 import android.os.SystemClock
 import dev.octave.contract.Action
 import dev.octave.contract.DeviceStatement
+import dev.octave.playback.CallBeside
+import dev.octave.playback.CallWait
 import dev.octave.playback.Clock
 import dev.octave.playback.PictureLimit
 import dev.octave.playback.PlaybackSession
@@ -24,6 +26,9 @@ internal const val NOT_SIGNED_IN = "not-signed-in"
 internal object ServerPlaying {
     // Only moves forwards, asleep or not.
     var clock: Clock = Clock { SystemClock.elapsedRealtime() }
+
+    // How a viewing waits for a slow call while its film plays.
+    var callWait: CallWait = CallBeside()
 
     // What this TV plays, asked afresh for each Play, on the reporting thread.
     var device: (Context) -> DeviceStatement = ::deviceStatement
@@ -88,12 +93,14 @@ internal class ServerViewing(
             onState = ::heard,
             languages = languages,
             limit = limit,
+            callWait = ServerPlaying.callWait,
         )
     }
 
-    // The calls of this viewing that wait on the reporting thread or are on the wire. A tick meanwhile is dropped,
-    // never queued: a tick that waited behind a report would send a sample older than a viewer's action that came
-    // after it, once that action is waiting behind the same report.
+    // The calls of this viewing that wait on the reporting thread or are on the wire. A tick meanwhile is never queued:
+    // a tick that waited behind a report would send a sample older than a viewer's action that came after it, once
+    // that action is waiting behind the same report. The session is handed it instead, for the reports it makes while
+    // a call of its own waits on the server.
     private val waiting = AtomicInteger(0)
 
     // Only the newest change waits to be sent.
@@ -106,11 +113,12 @@ internal class ServerViewing(
 
     fun tick(point: PlayerPoint) {
         // Nothing of this viewing waits, so this sample is the newest there is.
-        if (waiting.get() != 0) return
-        send { it.tick(point) }
+        if (waiting.get() == 0) return send { it.tick(point) }
+        session?.sample(point)
     }
 
     fun changed(point: PlayerPoint) {
+        session?.sample(point)
         if (changeWaiting.getAndSet(point) != null) return
         send { open -> changeWaiting.getAndSet(null)?.let(open::changed) }
     }

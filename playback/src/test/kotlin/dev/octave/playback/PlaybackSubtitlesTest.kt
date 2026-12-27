@@ -24,7 +24,7 @@ private const val IN_THE_FILE = "b6c1d9a2-4e8f-4a37-9b25-7c0d1e2f3a45.3"
 private fun folder(number: Int) = "/api/stream/v1/playbacks/${"q".repeat(41)}${"%02d".format(number)}/"
 
 // A playback carrying the picked subtitle as WebVTT in its own folder, with hls, as the contract's hls example does.
-private fun withText(count: Int, request: JsonObject, textFolder: String = folder(count + 1)): ServerAnswer {
+internal fun withText(count: Int, request: JsonObject, textFolder: String = folder(count + 1)): ServerAnswer {
     val hls = Published.playbacks().getValue("hls")
     val picked = request["subtitleTrackId"]?.jsonPrimitive?.content
     val changes = buildMap {
