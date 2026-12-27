@@ -49,7 +49,7 @@ private const val NO_PICTURE_MS = 1_000L
 
 // How long the opening waits for a TV that the film's picture turns to HDR, and which may go black meanwhile. No TV
 // says when it is done.
-private const val TV_SWITCHES_MS = 2_000L
+private const val TV_SWITCHES_MS = 4_000L
 
 // The start a film is opening with, while it does.
 internal val FilmOpens = SemanticsPropertyKey<FilmStart>("FilmOpens")

@@ -21,8 +21,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-// Inside the two seconds the opening gives the TV to change to HDR, and what is left of them after that.
-private const val SETTLING_MS = 1_800L
+// Inside the four seconds the opening gives the TV to change to HDR, and what is left of them after that.
+private const val SETTLING_MS = 3_800L
 private const val SETTLED_MS = 300L
 
 // A film whose picture turns the TV to HDR: the O's lights turn on over the held first frame while the TV may be black,
