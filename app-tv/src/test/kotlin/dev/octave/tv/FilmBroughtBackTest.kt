@@ -16,6 +16,7 @@ import dev.octave.tv.QuietCoastSound.TITLE
 import dev.octave.tv.QuietCoastSound.inStream
 import dev.octave.tv.QuietCoastSound.unavailable
 import dev.octave.tv.player.Players
+import java.util.concurrent.CountDownLatch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -187,6 +188,39 @@ class FilmBroughtBackTest : ServerFilmOpening() {
         assertEquals(2, jellyscale.plays.size)
         assertEquals(SERVER_PLACE_MS + 60_000, jellyscale.plays.last().json.getLong("startMs"))
         assertFalse(player.state.playWhenReady)
+    }
+
+    // Play pressed while the return still waits on the server is heeded once the new playback arrives, with nothing more
+    // asked, and nothing said of the ended one, meanwhile.
+    @Test
+    fun playPressedWhileTheNextPlaybackIsAwaitedPlaysOnceItArrives() {
+        askForTheFilm()
+        showFirstFrame()
+        move(OPENED_MS)
+        compose.runOnUiThread { player.position = SERVER_PLACE_MS + 60_000 }
+        jellyscale.report = { _ -> if (jellyscale.plays.size == 1) answer(410, PLAYBACK_ENDED) else empty(204) }
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        reportsSent()
+        val answer = CountDownLatch(1)
+        jellyscale.playWaitsFor = answer
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        moveUntil { jellyscale.plays.size == 2 && players.size == 2 && player.media != null }
+        // The ended playback's link answers gone.
+        compose.runOnUiThread { player.fail() }
+        move(2 * FRAME_MS)
+        val reportsBefore = jellyscale.reports.size
+
+        press(KEYCODE_MEDIA_PLAY)
+        answer.countDown()
+        moveUntil { players.size == 3 && player.media != null }
+        showFirstFrame()
+        reportsSent()
+
+        assertEquals(2, jellyscale.plays.size)
+        val since = jellyscale.reports.drop(reportsBefore)
+        assertTrue(since.none { jellyscale.playbackId(1) in it.path })
+        assertEquals(SERVER_PLACE_MS + 60_000, player.media?.startPositionMs)
+        assertTrue(player.state.isPlaying)
     }
 
     // Put away mid-film and brought back, the film plays again from there.
