@@ -290,11 +290,13 @@ internal class ServerFeed(
     // Put away, the player is let go, so the film is paused where it was.
     fun putAway() {
         front = false
+        viewing.putAway()
         viewing.changed(point(paused = true))
     }
 
     // Back in front, the film waits paused; the server hears at once, and says if it ended the playback meanwhile.
     fun inFront() {
+        viewing.comeBack()
         if (inFrontBefore) viewing.changed(point(paused = true))
         inFrontBefore = true
         front = true
