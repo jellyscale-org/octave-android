@@ -105,7 +105,10 @@ sealed interface PlaybackState {
      */
     data object Restarting : PlaybackState
 
-    /** The server can't send the audio track picked now. What plays goes on, with the server's own choice. */
+    /**
+     * The audio track picked now can't be had: the server can't send it, or no usable answer brought the stream asked
+     * for a sound the file playing holds. What plays goes on, with the server's own choice.
+     */
     data class AudioRefused(val trackId: String) : PlaybackState
 
     /**
