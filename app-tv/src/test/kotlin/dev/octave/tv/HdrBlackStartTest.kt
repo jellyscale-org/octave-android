@@ -13,6 +13,7 @@ import dev.octave.tv.player.FilmStart
 import dev.octave.tv.player.Players
 import dev.octave.tv.player.TheOTurns
 import java.util.concurrent.CountDownLatch
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -47,6 +48,12 @@ class HdrBlackStartTest : ServerFilmOpening() {
     fun anHdrTv() {
         Players.showsHdr = { true }
         sends(DynamicRange.HDR10, "hdr10")
+    }
+
+    // The test server can't close while a Play still waits.
+    @After
+    fun letPlayGo() {
+        jellyscale.playWaitsFor?.countDown()
     }
 
     @Test
@@ -329,6 +336,20 @@ class HdrBlackStartTest : ServerFilmOpening() {
         move(STILL_SWITCHING_MS)
         assertBlack()
         assertOpensAndPlays()
+    }
+
+    @Test
+    fun theServersAnswerDoesNotStartTheFiveSecondsAgain() {
+        val answerPlay = holdPlay()
+        pressPlayOnTheEpisode()
+        moveTo(2_000)
+
+        answerPlay.countDown()
+        playerOpens()
+        moveTo(4_900)
+        assertBlack()
+        moveTo(5_100)
+        assertTrue(theOTurns())
     }
 
     @Test
