@@ -365,11 +365,11 @@ class SlowSwitchSubtitlesTest {
     fun aTrackInTheFileChosenWhileTheNewSoundsTextLoadsShowsWithThatSound() {
         englishInTheFileUntilTheSoundIsConverted()
         watch()
+        val words = CountDownLatch(1)
+        jellyscale.subtitleTextWaitsFor = words
         viewer.chooseRow(ENGLISH_DEAF_ROW)
         compose.waitUntil(TIMEOUT) { players.size == 2 && player.media?.subtitles == SubtitleChoice.Text }
         compose.waitForIdle()
-        val words = CountDownLatch(1)
-        jellyscale.subtitleTextWaitsFor = words
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
@@ -406,13 +406,13 @@ class SlowSwitchSubtitlesTest {
     fun textThatDoesNotLoadStillLetsTheSoundChosenMeanwhilePlay() {
         watch()
         jellyscale.playWaitsFor = play
-        // The text loads for the playback asked for it alone, and fails for the sound's.
+        // The text is still being read for the playback asked for it alone, and fails for the sound's.
         val soundsFolder = jellyscale.folderPath(3)
         jellyscale.subtitleText = { sent ->
             if (sent.path.startsWith(soundsFolder)) {
                 refusal(500, "failed")
             } else {
-                answer(200, "WEBVTT\n\n00:00.000 --> 00:01.000\nHello\n")
+                refusal(503, "unavailable").newBuilder().addHeader("Retry-After", "1").build()
             }
         }
         viewer.chooseRow(ENGLISH_ROW)

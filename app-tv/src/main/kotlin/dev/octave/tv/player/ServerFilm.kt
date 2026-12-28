@@ -190,6 +190,7 @@ internal class ServerFeed(
     // The viewer picked a subtitle track that isn't in the file. One this playback delivers beside the film is read at
     // once; any other comes with a new Play, from where they are, and the film plays on meanwhile.
     fun pickSubtitles(trackId: String) {
+        pictures.keepOnly(trackId)
         val offered = playing.takeUnless { restarting }?.let { pictures.of(it, trackId) }
         if (offered != null) {
             keepSubtitles(trackId)
@@ -223,6 +224,7 @@ internal class ServerFeed(
         refusedSubtitles = null
         notLoadedSubtitles = null
         controls.pictures = null
+        pictures.keepOnly(trackId)
         showSubtitles()
     }
 

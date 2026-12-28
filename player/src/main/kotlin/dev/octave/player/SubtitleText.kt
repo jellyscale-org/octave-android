@@ -13,6 +13,9 @@ import androidx.media3.extractor.text.webvtt.WebvttParser
  */
 @OptIn(UnstableApi::class)
 class SubtitleText internal constructor(private val moments: List<CuesWithTiming>, private val shiftMs: Long) {
+    /** The same lines, their cues moved by [shiftMs] instead. */
+    fun placedAt(shiftMs: Long) = SubtitleText(moments, shiftMs)
+
     /** The lines showing at [positionMs] on the media's clock. */
     internal fun at(positionMs: Long): List<Cue> {
         val moment = moments.getOrNull(lastStarted(positionMs)) ?: return emptyList()
@@ -20,7 +23,7 @@ class SubtitleText internal constructor(private val moments: List<CuesWithTiming
     }
 
     /** When after [positionMs] the lines next change, or null when they never do. */
-    internal fun nextChangeAfter(positionMs: Long): Long? {
+    fun nextChangeAfter(positionMs: Long): Long? {
         val last = lastStarted(positionMs)
         val showing = moments.getOrNull(last)?.let(::endOf)?.takeIf { it > positionMs }
         return showing ?: moments.getOrNull(last + 1)?.let(::startOf)

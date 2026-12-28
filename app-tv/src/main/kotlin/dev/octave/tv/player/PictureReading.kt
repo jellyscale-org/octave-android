@@ -50,6 +50,8 @@ private const val AGAIN_AHEAD_MS = 15_000L
 internal class PictureReading(
     private val from: PictureSource,
     private val shiftMs: Long,
+    // Text already read whole for this track, which then is not asked for.
+    readBefore: SubtitleText? = null,
     private val positionMs: () -> Long,
 ) {
     private var cues by mutableStateOf<PictureCues?>(null)
@@ -65,7 +67,7 @@ internal class PictureReading(
     val drawn: SubtitlePictures? by derivedStateOf { cues?.drawn(packs, shiftMs) }
 
     // A text subtitle, once it has come.
-    var text by mutableStateOf<SubtitleText?>(null)
+    var text by mutableStateOf(readBefore?.placedAt(shiftMs))
         private set
 
     // The whole text has arrived and is being read: the server is no longer waited for, so no limit counts meanwhile.

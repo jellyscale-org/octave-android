@@ -137,6 +137,10 @@ internal class PlaybackJellyscale : Dispatcher() {
     // While set, the picked subtitle's WebVTT waits for it before answering.
     @Volatile var subtitleTextWaitsFor: CountDownLatch? = null
 
+    // By the playback's number: where its stream starts on the version's clock, and which version it plays.
+    @Volatile var streamStartMs: ((Int) -> Long)? = null
+    @Volatile var versionOf: ((Int) -> String)? = null
+
     // Whether Play answers as the simpler contract does, saying nothing of how the container is sent.
     @Volatile var simpler = false
 
@@ -268,13 +272,15 @@ internal class PlaybackJellyscale : Dispatcher() {
         val picked = named?.let { ""","selectedAudioTrackId":"$it"""" }.orEmpty() +
             subtitlesNamed(asked)?.let { ""","selectedSubtitleTrackId":"$it"""" }.orEmpty()
         val container = if (simpler) "" else """"container":{"sent":"$how"},"""
+        val streamStart = streamStartMs?.let { ""","streamStartMs":${it(number)}""" }.orEmpty()
+        val version = versionOf?.invoke(number) ?: "7d2a4f10-5c3e-4b9a-8f61-0e2d3c4b5a69"
         return """{"audio":${played.audio},"chosen":null,"delivery":"${played.delivery}","endsAfterSilenceMs":120000,""" +
-            """"fileStartMs":0,"how":{"as":"$how",$container"picture":{"codec":"h264","hdr":"sdr",""" +
+            """"fileStartMs":0$streamStart,"how":{"as":"$how",$container"picture":{"codec":"h264","hdr":"sdr",""" +
             """"height":${pictureSize.second},"sent":"$pictureWay","shown":"sdr","width":${pictureSize.first}},"sound":${played.sound},"why":$why},""" +
             """"id":"${playbackId(number)}","lengthMs":5712000,"link":"${linkPath(number, played.delivery)}",""" +
             """"mimeType":"video/x-matroska","reportEveryMs":$reportEveryMs,"startMs":$startMs,""" +
             """"subtitles":${subtitlesOf(asked, folderPath(number))},""" +
-            """"titleId":"$titleId","versionId":"7d2a4f10-5c3e-4b9a-8f61-0e2d3c4b5a69"$picked}"""
+            """"titleId":"$titleId","versionId":"$version"$picked}"""
     }
 
     private fun catalog(path: String, query: Map<String, String>): MockResponse {

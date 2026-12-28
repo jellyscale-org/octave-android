@@ -36,7 +36,9 @@ import org.robolectric.annotation.GraphicsMode
 
 private const val ENGLISH_ROW = 1
 private const val FRENCH_ROW = 4
+private const val OTHER_VERSION = "1f9c7b30-6a2d-4e51-b0c4-8d3e5f6a7b21"
 private const val STILL_LOADING = "English subtitles are still loading."
+private const val LATE_CUE = "WEBVTT\n\n01:40.000 --> 01:42.000\nThe mast is down.\n"
 
 // Text subtitles the server is still reading from the film: the film never waits for them, the app asks again for as
 // long as the server says it is reading, and every other answer ends the wait.
@@ -239,6 +241,63 @@ class TextSubtitleWaitsTest {
         compose.waitUntil(TIMEOUT) { viewer.letPass(500); player.showsText }
         assertEquals(playing, player)
         assertEquals(plays, jellyscale.plays.size)
+    }
+
+    @Test
+    fun anAudioPickShowsTheTextAlreadyReadOnTheNewPlaybacksClock() {
+        val first = jellyscale.folderPath(2)
+        jellyscale.streamStartMs = { number -> if (number < 3) 0 else 4_000 }
+        jellyscale.subtitleText = { sent -> if (sent.path.startsWith(first)) answer(200, LATE_CUE) else stillReading() }
+        viewer.playTheFilm()
+        pickEnglish()
+        compose.waitUntil(TIMEOUT) { viewer.letPass(500); player.showsText }
+        assertEquals(100_000L, player.subtitleText?.nextChangeAfter(0))
+        val before = players.size
+
+        viewer.chooseFrenchSound()
+
+        compose.waitUntil(TIMEOUT) { viewer.letPass(500); players.size > before && player.showsText }
+        assertEquals(96_000L, player.subtitleText?.nextChangeAfter(0))
+        assertEquals(1, jellyscale.subtitleTexts.size)
+    }
+
+    @Test
+    fun textStillBeingReadIsAskedForOnTheNewPlaybacksLink() {
+        val ready = AtomicInteger()
+        jellyscale.subtitleText = { if (ready.get() == 0) stillReading() else cueAnswer() }
+        viewer.playTheFilm()
+        pickEnglish()
+        viewer.letPass(3_000)
+
+        viewer.chooseFrenchSound()
+        compose.waitUntil(TIMEOUT) { viewer.letPass(500); askedIn(jellyscale.folderPath(3)) > 0 }
+        ready.set(1)
+
+        compose.waitUntil(TIMEOUT) { viewer.letPass(500); player.showsText }
+    }
+
+    @Test
+    fun aPlaybackOfAnotherVersionAsksForItsOwnText() {
+        jellyscale.versionOf = { number -> if (number < 3) "7d2a4f10-5c3e-4b9a-8f61-0e2d3c4b5a69" else OTHER_VERSION }
+        viewer.playTheFilm()
+        pickEnglish()
+        compose.waitUntil(TIMEOUT) { viewer.letPass(500); player.showsText }
+
+        viewer.chooseFrenchSound()
+
+        compose.waitUntil(TIMEOUT) { viewer.letPass(500); askedIn(jellyscale.folderPath(3)) == 1 }
+    }
+
+    @Test
+    fun offLetsTheReadTextGoSoTheSameTrackIsAskedForAgain() {
+        viewer.playTheFilm()
+        pickEnglish()
+        compose.waitUntil(TIMEOUT) { viewer.letPass(500); player.showsText }
+
+        viewer.chooseRow(0)
+        viewer.chooseRow(ENGLISH_ROW)
+
+        compose.waitUntil(TIMEOUT) { viewer.letPass(500); jellyscale.subtitleTexts.size == 2 && player.showsText }
     }
 
     private fun pickEnglish() {
