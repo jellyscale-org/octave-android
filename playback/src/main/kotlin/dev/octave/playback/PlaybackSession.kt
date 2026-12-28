@@ -544,8 +544,17 @@ class PlaybackSession(
         if (stopped || halted || playback.selectedSubtitleTrackId != null) return answer
         val track = signs.over(playback, playback.selectedAudioTrackId) ?: return answer
         if (signs.delivered(playback, track.id) != null) return answer
-        calls.delete(endPath(playback.id))
+        if (!ended(playback)) return answer.also { goWithoutSigns(track.id, unavailable = false) }
         return askNaming(tracks, track.id, fromMs)
+    }
+
+    // A playback that won't end may hold the account's one stream, so no other is asked for in its place.
+    private fun ended(playback: Playback): Boolean =
+        reportAnswerOf(calls.delete(endPath(playback.id))) is ReportAnswer.Live
+
+    private fun goWithoutSigns(trackId: String, unavailable: Boolean) {
+        signs.leaveOut(trackId)
+        signsNotShown = PlaybackState.SignsNotShown(trackId, unavailable)
     }
 
     // Where the server doesn't play the signs, the film is asked again without them: they are never why it doesn't
@@ -557,11 +566,9 @@ class PlaybackSession(
         if (stopped || halted || atAccountLimit(answer)) return answer
         val playback = (answer as? StartAnswer.Started)?.playback
         if (playback != null && signs.delivered(playback, signsId) != null) return answer
-        endOrphan(answer)
-        val plain = askFor(tracks, fromMs)
+        val plain = if (playback == null || ended(playback)) askFor(tracks, fromMs) else answer
         if (plain !is StartAnswer.Started) return plain
-        signs.leaveOut(signsId)
-        signsNotShown = PlaybackState.SignsNotShown(signsId, unavailable(answer))
+        goWithoutSigns(signsId, unavailable(answer))
         return plain
     }
 
@@ -581,6 +588,8 @@ class PlaybackSession(
     }
 
     // The signs over `playback` that show with no Play naming them.
+    // shortcut: text signs that only a Play brings wait for the next one after the sound changes inside a file; ask for
+    // one then if files are seen without their signs' text.
     private fun signsUnnamed(playback: Playback): PickedSubtitle? {
         if (subtitlePick != null || subtitlesOff) return null
         val track = signs.over(playback, pick ?: playback.selectedAudioTrackId) ?: return null

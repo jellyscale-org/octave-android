@@ -1,0 +1,224 @@
+package dev.octave.tv
+
+import android.view.KeyEvent.KEYCODE_DPAD_CENTER
+import android.view.KeyEvent.KEYCODE_DPAD_DOWN
+import android.view.KeyEvent.KEYCODE_DPAD_LEFT
+import android.view.KeyEvent.KEYCODE_DPAD_UP
+import dev.octave.player.SubtitleChoice
+import dev.octave.tv.QuietCoastSubtitles.ENGLISH
+import dev.octave.tv.QuietCoastSubtitles.ENGLISH_FORCED
+import dev.octave.tv.QuietCoastSubtitles.FRENCH_SOUND
+import dev.octave.tv.QuietCoastSubtitles.refusal
+import dev.octave.tv.QuietCoastSubtitles.track
+import dev.octave.tv.SignsFilm.ENGLISH_SIGNS
+import dev.octave.tv.SignsFilm.FRENCH_FORCED
+import dev.octave.tv.SignsFilm.FRENCH_SIGNS
+import dev.octave.tv.player.ServerPlaying
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+// What the viewer chooses, and the sound they change to, against the signs that show by themselves.
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = TV_1080P, application = ServerPlaybackApp::class)
+class SignsChoicesTest : SignsViewing() {
+    private fun chooseOff() {
+        repeat(8) { if (compose.focusedName() != "Off") compose.press(KEYCODE_DPAD_UP) }
+        compose.press(KEYCODE_DPAD_CENTER)
+    }
+
+    // What follows is queued behind this on the thread a viewing's calls are made on, as behind a slow call.
+    private fun holdTheReportingThread(): CountDownLatch {
+        val release = CountDownLatch(1)
+        ServerPlaying.reports.execute { release.await(TIMEOUT, TimeUnit.MILLISECONDS) }
+        return release
+    }
+
+    // The sound changes in the file and the viewer chooses `row` before the new signs have been said.
+    private fun chooseAsTheSoundChanges(row: () -> Unit) {
+        playAFile()
+        viewer.playTheFilm()
+        waitForFileTrack("s2")
+        viewer.openSubtitles()
+        val release = holdTheReportingThread()
+        viewer.chooseFrenchSound()
+        compose.press(KEYCODE_DPAD_LEFT)
+        row()
+        release.countDown()
+        viewer.sent()
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun offHidesSignsForTheRestOfThePlay() {
+        viewer.playTheFilm()
+        waitForText()
+        viewer.openSubtitles()
+
+        chooseOff()
+        viewer.sent()
+        assertEquals(SubtitleChoice.Off, player.subtitleChoices.last())
+        endThePlayback()
+        compose.waitUntil(TIMEOUT) { players.size == 2 && player.media != null }
+        compose.waitForIdle()
+        viewer.sent()
+
+        assertNull(jellyscale.plays.last().subtitleTrackId)
+        assertEquals(3, jellyscale.plays.size)
+        assertEquals(SubtitleChoice.Off, player.media?.subtitles)
+        assertEquals(listOf("Off"), viewer.checked())
+    }
+
+    @Test
+    fun offStaysOffAfterAndroidRebuildsTheApp() {
+        viewer.playTheFilm()
+        waitForText()
+        viewer.openSubtitles()
+        chooseOff()
+        viewer.sent()
+        val asked = jellyscale.plays.size
+
+        compose.activityRule.scenario.recreate()
+        compose.waitUntil(TIMEOUT) { players.size == 2 && player.media != null }
+        compose.waitForIdle()
+        viewer.sent()
+
+        assertEquals(SubtitleChoice.Off, player.media?.subtitles)
+        assertEquals(asked + 1, jellyscale.plays.size)
+        assertNull(jellyscale.plays.last().subtitleTrackId)
+    }
+
+    @Test
+    fun theViewersSubtitlesStayWhenTheSoundChanges() {
+        viewer.playTheFilm()
+        waitForText()
+        viewer.openSubtitles()
+        viewer.chooseRow(1)
+        compose.waitUntil(TIMEOUT) { players.size == 2 && player.showsText }
+        compose.waitForIdle()
+
+        viewer.chooseFrenchSound()
+        compose.waitUntil(TIMEOUT) { players.size == 3 && player.showsText }
+        compose.waitForIdle()
+
+        assertEquals(ENGLISH, jellyscale.plays.last().subtitleTrackId)
+        assertEquals(listOf("English"), viewer.checked())
+    }
+
+    @Test
+    fun offChosenWhileAnotherSoundIsOnItsWayKeepsItsSignsHidden() {
+        viewer.playTheFilm()
+        waitForText()
+        viewer.openSubtitles()
+        val answer = CountDownLatch(1)
+        jellyscale.playWaitsFor = answer
+        viewer.chooseFrenchSound()
+        compose.waitUntil(TIMEOUT) { jellyscale.plays.size == 3 }
+        compose.press(KEYCODE_DPAD_LEFT)
+        chooseOff()
+
+        answer.countDown()
+        compose.waitUntil(TIMEOUT) { players.size == 2 && player.media != null }
+        compose.waitForIdle()
+        viewer.sent()
+
+        assertEquals(SubtitleChoice.Off, player.media?.subtitles)
+        assertEquals(listOf("Off"), viewer.checked())
+    }
+
+    @Test
+    fun offChosenJustAsAnotherSoundBringsItsSignsKeepsThemHidden() {
+        chooseAsTheSoundChanges(::chooseOff)
+
+        assertNull(player.state.subtitleTracks.singleOrNull { it.selected })
+        assertEquals(listOf("Off"), viewer.checked())
+    }
+
+    @Test
+    fun aTrackChosenJustAsAnotherSoundBringsItsSignsStays() {
+        chooseAsTheSoundChanges { viewer.chooseRow(1) }
+
+        assertEquals("s0", player.state.subtitleTracks.singleOrNull { it.selected }?.id)
+        assertEquals(listOf("English"), viewer.checked())
+    }
+
+    @Test
+    fun anotherSoundBringsItsOwnSigns() {
+        oneStreamAtATime()
+        viewer.playTheFilm()
+        waitForText()
+        viewer.openSubtitles()
+
+        viewer.chooseFrenchSound()
+        compose.waitUntil(TIMEOUT) { players.size == 2 && player.showsText }
+        compose.waitForIdle()
+
+        assertEquals(FRENCH_FORCED, jellyscale.plays.last().subtitleTrackId)
+        assertEquals(listOf(FRENCH_SIGNS), viewer.checked())
+        assertEquals(false, saysItCouldNotLoad())
+    }
+
+    @Test
+    fun anotherSoundInTheFileBringsItsOwnSigns() {
+        playAFile()
+        viewer.playTheFilm()
+        waitForFileTrack("s2")
+        viewer.openSubtitles()
+
+        viewer.chooseFrenchSound()
+        waitForFileTrack("s4")
+        compose.waitForIdle()
+
+        assertEquals(listOf(FRENCH_SIGNS), viewer.checked())
+        assertEquals(1, jellyscale.plays.size)
+    }
+
+    @Test
+    fun aRefusedSoundKeepsTheSignsOfTheOnePlaying() {
+        jellyscale.play = {
+            refusal(422, "track-unavailable", "choose-another").takeIf { _ -> it.audioTrackId == FRENCH_SOUND }
+        }
+        viewer.playTheFilm()
+        waitForText()
+        viewer.openSubtitles()
+
+        viewer.chooseFrenchSound()
+        compose.waitUntil(TIMEOUT) { jellyscale.plays.size > 2 }
+        compose.waitForIdle()
+        viewer.sent()
+        compose.waitForIdle()
+
+        assertEquals(1, players.size)
+        assertEquals(true, player.showsText)
+        assertEquals(listOf(ENGLISH_SIGNS), viewer.checked())
+    }
+
+    @Test
+    fun pictureSignsThatFailAfterTheViewerPickedAnotherTrackLeaveThePick() {
+        pictureSignsOnTheStream()
+        val failure = CountDownLatch(1)
+        jellyscale.bitmaps.list = { asked ->
+            jellyscale.bitmaps.refused(500, "failed", "retry")
+                .takeIf { ENGLISH_FORCED in asked.path && failure.await(10, TimeUnit.SECONDS) }
+        }
+        viewer.playTheFilm()
+        viewer.openSubtitles()
+        repeat(8) { if (!compose.focusedName().startsWith("Japanese")) compose.press(KEYCODE_DPAD_DOWN) }
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { player.subtitlePictures?.cues?.isNotEmpty() == true }
+
+        failure.countDown()
+        viewer.letPass(2_000)
+
+        assertEquals(listOf("Japanese ${QuietCoastSubtitles.AS_PICTURES}"), viewer.checked())
+        assertEquals(true, player.subtitlePictures?.cues?.isNotEmpty())
+        assertEquals(false, saysItCouldNotLoad())
+    }
+}
