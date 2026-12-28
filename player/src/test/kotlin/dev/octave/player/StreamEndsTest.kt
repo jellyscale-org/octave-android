@@ -4,6 +4,8 @@ import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
+import okhttp3.Call
+import okhttp3.EventListener
 import okhttp3.OkHttpClient
 import okio.Buffer
 import org.junit.After
@@ -14,6 +16,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 private val SOUND_THAT_STOPS_EARLY = """
@@ -58,7 +61,10 @@ private val SUBTITLE = """
 class StreamEndsTest {
     private val server = MockWebServer()
     private val replaced = mutableMapOf<String, String>()
-    private var slow: String? = null
+    private var soundHeld = false
+    private val soundAsked = CountDownLatch(1)
+    private val release = CountDownLatch(1)
+    private val pictureRead = CountDownLatch(1)
     private lateinit var player: VideoPlayer
 
     @Before
@@ -70,28 +76,47 @@ class StreamEndsTest {
                 val name = request.url.encodedPath.removePrefix("/media/")
                 val body = replaced[name]?.toByteArray()
                     ?: javaClass.getResourceAsStream("/separate/$name")!!.use { it.readBytes() }
-                val response = MockResponse.Builder().body(Buffer().write(body))
-                if (name == slow) response.headersDelay(500, TimeUnit.MILLISECONDS)
-                return response.build()
+                if (soundHeld) holdBack(name)
+                return MockResponse.Builder().body(Buffer().write(body)).build()
             }
         }
         server.start()
-        player = VideoPlayer(RuntimeEnvironment.getApplication(), OkHttpClient())
+        player = VideoPlayer(RuntimeEnvironment.getApplication(), OkHttpClient.Builder().eventListener(reads()).build())
+    }
+
+    // The picture's first segment waits for the sound's to be asked for. A picture that got in before the sound's
+    // playlist would otherwise wait for the sound to catch up, which it cannot while its segment is held.
+    private fun holdBack(name: String) {
+        if (name == "picture/seg0.ts") soundAsked.await(30, TimeUnit.SECONDS)
+        if (name != "en/seg0.ts") return
+        soundAsked.countDown()
+        release.await(30, TimeUnit.SECONDS)
+    }
+
+    private fun reads() = object : EventListener() {
+        override fun responseBodyEnd(call: Call, byteCount: Long) {
+            if (call.request().url.encodedPath.endsWith("/picture/seg1.ts")) pictureRead.countDown()
+        }
     }
 
     @After
     fun stop() {
+        release.countDown()
         player.release()
         server.close()
         removeDecoders()
     }
 
-    // The sound's only segment is slow, so the picture is already further on and waiting when the sound finds its end.
+    // The sound's only segment is held until the picture is a segment further on and idle, so that nothing is loading
+    // when the sound then finds its end.
     @Test
     fun aFilmEndsWhenItsSoundStopsBeforeItsPicture() {
         replaced["en/index.m3u8"] = SOUND_THAT_STOPS_EARLY
-        slow = "en/seg0.ts"
-        loadPaused("main.m3u8")
+        soundHeld = true
+        load("main.m3u8")
+        waitUntil(player) { pictureRead.count == 0L && !playerIsWorking() }
+        release.countDown()
+        waitUntilReady()
 
         playToTheEnd()
     }
@@ -101,7 +126,8 @@ class StreamEndsTest {
         replaced["subtitled.m3u8"] = WITH_SUBTITLES
         replaced["subtitles.m3u8"] = LONG_SUBTITLES
         replaced["subtitles.vtt"] = SUBTITLE
-        loadPaused("subtitled.m3u8")
+        load("subtitled.m3u8")
+        waitUntilReady()
         player.selectSubtitles(SubtitleChoice.Track(player.state.subtitleTracks.single().id))
 
         playToTheEnd()
@@ -109,11 +135,12 @@ class StreamEndsTest {
         assertEquals("en", player.state.subtitleTracks.single { it.selected }.language)
     }
 
-    private fun loadPaused(name: String) {
+    private fun load(name: String) {
         player.load(Media(server.url("/media/$name").toString()))
         player.pause()
-        waitUntil(player) { player.state.phase == PlayerPhase.READY }
     }
+
+    private fun waitUntilReady() = waitUntil(player) { player.state.phase == PlayerPhase.READY }
 
     private fun playToTheEnd() {
         player.play()
