@@ -796,8 +796,9 @@ class PlaybackSession(
     private fun dropWaiting() {
         val dropped = waiting ?: return
         waiting = null
-        // A subtitle pick not yet taken is not given up: the next Play asks for it.
-        if (dropped.onlySubtitles) pickSubtitles(dropped.trackId)
+        // A subtitle pick not yet taken is not given up: the next Play asks for it, unless the server has moved the film
+        // to another version, which has no such track.
+        if (dropped.onlySubtitles && dropped.playback.versionId == playedVersionId) pickSubtitles(dropped.trackId)
         calls.delete(endPath(dropped.playback.id))
     }
 
@@ -832,10 +833,14 @@ class PlaybackSession(
     private fun followDelivery(playback: Playback) {
         if (stopped || !revisions.unread(playback.id)) return
         val delivery = deliveryOf(calls.get(deliveryPath(playback.id))) ?: return
+        // Reports go on while it is read, and one of them may have heard that this playback ended.
+        if (stopped || halted || endedMeanwhile != null) return
         revisions.read(delivery.revision)
         current = playback.delivering(delivery)
         if (versionId == playback.versionId) versionId = delivery.versionId
         playedVersionId = delivery.versionId
+        // A subtitle track belongs to its version: the one kept is not in another.
+        if (delivery.versionId != playback.versionId) subtitlePick = null
         if (pick != null && pick == playback.selectedAudioTrackId) pick = delivery.selectedAudioTrackId
         tell(PlaybackState.DeliveryChanged(delivery.versionId, delivery.how, delivery.selectedAudioTrackId))
     }

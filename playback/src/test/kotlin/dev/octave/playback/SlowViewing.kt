@@ -36,7 +36,10 @@ internal fun refusedPlay(status: Int, reason: String, action: String = "choose-a
  * clock at a time: no tick reaches the session then, as none reaches it on the app's one reporting thread, and the
  * player is sampled beside it.
  */
-internal class SlowViewing(target: PlaybackTarget = PlaybackTarget("film")) {
+internal class SlowViewing(
+    target: PlaybackTarget = PlaybackTarget("film"),
+    languages: ViewerLanguages? = null,
+) {
     val clock = FakeClock()
     val server = FakeServer(clock).apply { startAnswer = ::ownLink }
     val states = mutableListOf<PlaybackState>()
@@ -53,6 +56,7 @@ internal class SlowViewing(target: PlaybackTarget = PlaybackTarget("film")) {
         target = target,
         device = { DeviceStatement(delivery = listOf("file", "hls")) },
         onState = { states.add(it) },
+        languages = languages,
         limit = { limit },
         callWait = CallWait { call, whileOut ->
             val outer = meanwhile
