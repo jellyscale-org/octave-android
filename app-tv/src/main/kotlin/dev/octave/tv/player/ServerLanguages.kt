@@ -2,63 +2,80 @@ package dev.octave.tv.player
 
 import dev.octave.catalog.Catalog
 import dev.octave.catalog.CatalogResult
-import dev.octave.catalog.ServerAnswer
+import dev.octave.catalog.TitleDetails
 import dev.octave.contract.LanguagePreferences
 import dev.octave.contract.Track
 import dev.octave.contract.baseLanguage
 import dev.octave.playback.StartedPlayback
 import dev.octave.playback.ViewerLanguages
 import dev.octave.session.Answered
-import dev.octave.session.ServerReply
 import dev.octave.session.SignedInServer
+import dev.octave.tv.library.SignedInCall
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 
 // How long a film waits for the answers about languages, all together, before it plays without them.
 private val WAIT = 3.seconds
 
+// Of that, how long at most it waits for the title's tracks once Play has answered.
+private val TRACKS_WAIT = 1.5.seconds
+
 // The languages of the profile a viewing started under, asked through that sign-in: an account chosen since never
-// lends its own.
-internal class ServerLanguages(private val signedIn: SignedInServer, private val titleId: String) : ViewerLanguages {
-    private var audio: VersionTracks? = null
+// lends its own. And the title, for its tracks.
+internal class ServerLanguages(
+    private val signedIn: SignedInServer,
+    private val titleId: String,
+) : ViewerLanguages {
     private var waitLeft = WAIT
     private val viewing = Job()
+    private var asked: Deferred<TitleDetails?>? = null
 
-    // Asked first as a film starts, so the wait for both begins here.
+    // Asked first as a film starts, so the wait for both begins here. The title is asked beside the first Play.
     override fun preferences(): LanguagePreferences? {
         waitLeft = WAIT
-        return soon { (signedIn.languagePreferences() as? Answered.Ok)?.value }
+        return soon(waitLeft) { (signedIn.languagePreferences() as? Answered.Ok)?.value }.also { title() }
     }
 
     // Asked last, so a later Play, as for another audio track, has a wait of its own.
-    override fun audioTracks(versionId: String): List<Track>? {
-        audio = audio ?: titleAudio()
+    override fun tracks(versionId: String): List<Track>? {
+        val title = soon(minOf(waitLeft, TRACKS_WAIT)) { title().await() }
         waitLeft = WAIT
-        return audio?.get(versionId)
+        return title?.let(::versionsOf)?.firstOrNull { it.id == versionId }?.tracks
+    }
+
+    // Asked once a viewing, for the Play and the columns alike, and again only once it has failed.
+    // `again`: the viewer asked to try again, so the server is asked afresh.
+    @Synchronized
+    fun title(again: Boolean = false): Deferred<TitleDetails?> =
+        asked?.takeUnless { again } ?: CoroutineScope(viewing + Dispatchers.IO).async { askForTitle() }.also { asked = it }
+
+    private fun askForTitle(): TitleDetails? {
+        val title = (Catalog(SignedInCall { signedIn }).getTitle(titleId) as? CatalogResult.Ok)?.value
+        if (title == null) forgetTitle()
+        return title
+    }
+
+    @Synchronized
+    private fun forgetTitle() {
+        asked = null
     }
 
     // The viewer left: a wait going on ends at once, and no other begins. Heard from any thread.
     fun leave() = viewing.cancel()
 
-    private fun titleAudio(): VersionTracks? {
-        val catalog = Catalog { path, _ -> soon { answerTo(path) } ?: ServerAnswer.NoAnswer }
-        val title = (catalog.getTitle(titleId) as? CatalogResult.Ok)?.value ?: return null
-        return versionsOf(title).tracksOf("audio")
-    }
-
-    private suspend fun answerTo(path: String): ServerAnswer {
-        val reply = signedIn.ask(path) as? ServerReply.Answer ?: return ServerAnswer.NoAnswer
-        return ServerAnswer.Answer(reply.status, reply.body)
-    }
-
-    private fun <T> soon(ask: suspend () -> T?): T? {
+    private fun <T> soon(wait: Duration, ask: suspend () -> T?): T? {
         val began = TimeSource.Monotonic.markNow()
         return try {
-            runBlocking(viewing) { withTimeoutOrNull(waitLeft) { ask() } }
+            runBlocking(viewing) { withTimeoutOrNull(wait) { ask() } }
         } catch (_: CancellationException) {
             null
         } finally {

@@ -16,8 +16,8 @@ interface ViewerLanguages {
     /** The languages the profile keeps. */
     fun preferences(): LanguagePreferences?
 
-    /** The audio tracks of the title's version, as getTitle lists them. */
-    fun audioTracks(versionId: String): List<Track>?
+    /** Every track of the title's version, as getTitle lists them. */
+    fun tracks(versionId: String): List<Track>?
 }
 
 // The tracks one Play asks for: of each kind a track, or else a language as a hint, or neither.
@@ -57,9 +57,9 @@ internal class LanguageHints(private val languages: ViewerLanguages?) {
     )
 
     /** Hears what plays, which says whether subtitles are needed over it. */
-    fun hear(playback: Playback) {
+    fun hear(playback: Playback, tracks: List<Track>) {
         if (kept?.subtitleMode != SUBTITLES_WHEN_NEEDED) return
-        audioTracks = languages?.audioTracks(playback.versionId).orEmpty()
+        audioTracks = tracks.filter { it.kind == "audio" }
         val named = playback.selectedAudioTrackId
         needed = neededOver(audioTracks.firstOrNull { if (named == null) it.default else it.id == named })
     }

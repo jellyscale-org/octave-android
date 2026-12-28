@@ -113,6 +113,11 @@ class PlaybackSession(
     private var outOfDate = false
 
     private val hints = LanguageHints(languages)
+    private val signs = Signs(languages, server) { drawsPictures }
+
+    // The signs showing by themselves over the playback playing, and the ones it should say the server didn't play.
+    private var signsShown: String? = null
+    private var signsNotShown: PlaybackState.SignsNotShown? = null
 
     // What the last Play asked for, for the playback it brought.
     private var asked = AskedTracks()
@@ -284,6 +289,20 @@ class PlaybackSession(
         synchronized(lock) {
             pick = trackId
             hints.leaveAudio()
+            tellSigns()
+        }
+    }
+
+    /** The title's tracks have come, perhaps after the film began: signs that need no new Play show now. */
+    fun tracksCame() {
+        synchronized(lock) { tellSigns() }
+    }
+
+    /** The signs [trackId] didn't load: the film goes on without them, which is not the viewer's Off. */
+    fun leaveOutSigns(trackId: String) {
+        synchronized(lock) {
+            signs.leaveOut(trackId)
+            if (signsShown == trackId) signsShown = null
         }
     }
 
@@ -488,26 +507,93 @@ class PlaybackSession(
         tell(PlaybackState.SubtitlesRefused(wanted, unavailable = false))
     }
 
-    // Which audio plays is known only once Play answers, and may call for other subtitles than were asked for: that
-    // playback ends, before anyone hears of it, and Play is asked once more.
+    // Which audio plays is known only once Play answers, and may call for other subtitles than were asked for, or for
+    // signs that only a Play naming them brings: that playback ends, before anyone hears of it, and Play is asked once
+    // more.
     private fun ask(fromMs: Long?, audioTrackId: String?, subtitleTrackId: String?): StartAnswer {
-        val expected = hints.tracksFor(audioTrackId, subtitleTrackId, subtitlesOff)
-        val answer = askFor(expected, fromMs)
-        if (stopped || halted || subtitleTrackId != null || subtitlesOff) return answer
+        signsNotShown = null
+        val hinted = hints.tracksFor(audioTrackId, subtitleTrackId, subtitlesOff)
+        // The viewer's pick, and Off, leave no room for signs.
+        if (subtitleTrackId != null || subtitlesOff) return askFor(hinted, fromMs)
+        val answer = askNaming(hinted, signsToCarry(hinted), fromMs)
         val playback = (answer as? StartAnswer.Started)?.playback ?: return answer
-        hints.hear(playback)
+        if (stopped || halted) return answer
+        hints.hear(playback, signs.hear(playback))
         val needed = hints.tracksFor(audioTrackId, null, subtitlesOff = false)
-        if (needed == expected || stopped || halted) return answer
+        if (needed == hinted) return withSigns(answer, hinted, fromMs)
+        if (stopped || halted) return answer
         calls.delete(endPath(playback.id))
-        return askFor(needed, fromMs)
+        val again = askNaming(needed, signs.toName(playback, needed), fromMs)
+        (again as? StartAnswer.Started)?.let { signs.hear(it.playback) }
+        return withSigns(again, needed, fromMs)
     }
 
-    private fun askFor(tracks: AskedTracks, fromMs: Long?): StartAnswer {
+    // The signs a Play can name before it is answered: it names a version heard from before, so its sound and tracks are
+    // known. Under a limit another version may play, whose signs aren't these.
+    private fun signsToCarry(tracks: AskedTracks): String? {
+        val last = signs.lastHeard ?: return null
+        val names = if (tracks.audioTrackId != null) playedVersionId ?: versionId else versionId
+        if (names != last.versionId || limit.takeUnless { limitOff }?.invoke() != null) return null
+        return signs.toName(last, tracks)
+    }
+
+    // The answer's playback, ended and asked again naming its signs, where only that brings them.
+    private fun withSigns(answer: StartAnswer, tracks: AskedTracks, fromMs: Long?): StartAnswer {
+        val playback = (answer as? StartAnswer.Started)?.playback ?: return answer
+        // Subtitles the profile's languages asked for come first, and signs named already are here.
+        if (stopped || halted || playback.selectedSubtitleTrackId != null) return answer
+        val track = signs.over(playback, playback.selectedAudioTrackId) ?: return answer
+        if (signs.delivered(playback, track.id) != null) return answer
+        calls.delete(endPath(playback.id))
+        return askNaming(tracks, track.id, fromMs)
+    }
+
+    // Where the server doesn't play the signs, the film is asked again without them: they are never why it doesn't
+    // play. The account's limit is the same with or without them, and is the caller's to answer.
+    private fun askNaming(tracks: AskedTracks, signsId: String?, fromMs: Long?): StartAnswer {
+        if (signsId == null) return askFor(tracks, fromMs)
+        val named = tracks.copy(subtitleTrackId = signsId)
+        val answer = askFor(named, fromMs, signsVersion = signs.lastHeard?.versionId)
+        if (stopped || halted || atAccountLimit(answer)) return answer
+        val playback = (answer as? StartAnswer.Started)?.playback
+        if (playback != null && signs.delivered(playback, signsId) != null) return answer
+        endOrphan(answer)
+        val plain = askFor(tracks, fromMs)
+        if (plain !is StartAnswer.Started) return plain
+        signs.leaveOut(signsId)
+        signsNotShown = PlaybackState.SignsNotShown(signsId, unavailable(answer))
+        return plain
+    }
+
+    // What shows by itself over the playback playing, where that changes with no new Play.
+    private fun tellSigns() {
+        val playback = current ?: return
+        if (waiting != null || subtitlePick != null || subtitlesOff) return
+        // Subtitles the profile's languages asked for stay.
+        if (playback.selectedSubtitleTrackId != null && signsShown == null) return
+        signs.hear(playback)
+        val track = signs.over(playback, pick ?: playback.selectedAudioTrackId)
+        if (track?.id == signsShown) return
+        val shows = signsUnnamed(playback)
+        if (shows == null && signsShown == null) return
+        signsShown = shows?.trackId
+        tell(PlaybackState.SignsChanged(shows))
+    }
+
+    // The signs over `playback` that show with no Play naming them.
+    private fun signsUnnamed(playback: Playback): PickedSubtitle? {
+        if (subtitlePick != null || subtitlesOff) return null
+        val track = signs.over(playback, pick ?: playback.selectedAudioTrackId) ?: return null
+        return signs.delivered(playback, track.id).takeUnless { it is PickedSubtitle.Text }
+    }
+
+    // `signsVersion`: the version whose signs `tracks` names, which the viewer didn't pick.
+    private fun askFor(tracks: AskedTracks, fromMs: Long?, signsVersion: String? = null): StartAnswer {
         asked = tracks
         limited = null
         // A picked track belongs to the version playing, which holds the film to it.
-        val picked = tracks.audioTrackId != null || tracks.subtitleTrackId != null
-        val ownVersion = if (picked) playedVersionId ?: versionId else versionId
+        val picked = tracks.audioTrackId != null || (tracks.subtitleTrackId != null && signsVersion == null)
+        val ownVersion = signsVersion ?: if (picked) playedVersionId ?: versionId else versionId
         val request = PlayRequest(
             audioTrackId = tracks.audioTrackId,
             device = device(),
@@ -605,7 +691,7 @@ class PlaybackSession(
         paused: Boolean,
         fromMs: Long = playback.startMs.toLong(),
         answeredAtMs: Long = answeredPostAtMs,
-        subtitleTrackId: String? = playback.selectedSubtitleTrackId,
+        subtitleTrackId: String? = playback.selectedSubtitleTrackId ?: signsUnnamed(playback)?.trackId,
     ) {
         // A delivery this release does not know is the server's to answer for, not this device's: end the
         // playback and say so, rather than failing as a player that could not go on would.
@@ -630,10 +716,15 @@ class PlaybackSession(
         startedAtMs = answeredAtMs
         lastReportAtMs = answeredAtMs
         val picked = subtitleTrackId != null && subtitleTrackId == subtitlePick
+        // By itself: not the viewer's pick, and either found in the answer unasked or named as signs.
+        val byItself = !picked && (playback.selectedSubtitleTrackId == null || asked.subtitleTrackId != null)
+        signsShown = subtitleTrackId.takeIf { byItself }
         val chosen = playback.chosen.takeUnless { limitChose }
         val started =
             startedPlayback(playback, link, server, asked, picked, drawsPictures, fromMs, subtitleTrackId, limited?.limit, chosen)
         show(PlaybackState.Playing(started, paused))
+        signsNotShown?.let(::tell)
+        signsNotShown = null
     }
 
     // A playback whose subtitle, the viewer's pick or by the profile's languages, is a text file, answering while a
@@ -643,7 +734,7 @@ class PlaybackSession(
         val started = (answer as? StartAnswer.Started)?.playback ?: return false
         val link = linkOf(started, server) ?: return false
         val text = pickedSubtitleOf(started, server, link) as? PickedSubtitle.Text ?: return false
-        if (asked.subtitleLanguage == null && text.trackId != subtitlePick) return false
+        if (asked.subtitleLanguage == null && text.trackId != asked.subtitleTrackId) return false
         hold(started, link, text.trackId, shown, onlySubtitles)
         return true
     }

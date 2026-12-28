@@ -218,6 +218,13 @@ internal class PlayerControls(
         if (playerLink == shown.link) player?.selectSubtitles(shown.choice)
     }
 
+    // The track in the file that shows by itself changed: the player switches to it, or to none.
+    fun showInFile(trackId: String?) {
+        pickedSubtitles = trackId
+        wantedSubtitles = trackId
+        if (trackId == null) player?.selectSubtitles(SubtitleChoice.Off) else selectWantedSubtitles(heard)
+    }
+
     // Where the film is, read from the player as it plays.
     var positionMs by mutableLongStateOf(startedAtMs)
 

@@ -115,6 +115,12 @@ sealed interface PlaybackState {
      */
     data class SubtitlesRefused(val trackId: String, val unavailable: Boolean) : PlaybackState
 
+    /** The signs [trackId], which show by themselves, weren't played: the film plays without them. */
+    data class SignsNotShown(val trackId: String, val unavailable: Boolean) : PlaybackState
+
+    /** What shows by itself changed with no new playback: [signs], or nothing. */
+    data class SignsChanged(val signs: PickedSubtitle?) : PlaybackState
+
     /**
      * A new playback is ready to replace the player showing: after a subtitle pick that asked a Play, or after an audio
      * pick or an ended playback whose new subtitle is a text file. Take it at once with [PlaybackSession.takeOver],

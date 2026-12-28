@@ -54,7 +54,7 @@ class PlaybackLanguagesTest {
     private var tracks: List<Track>? = listOf(sound(JAPANESE_SOUND, "jpn", default = true), sound(ENGLISH_SOUND, "eng"))
     private val languages = object : ViewerLanguages {
         override fun preferences() = kept
-        override fun audioTracks(versionId: String) = tracks
+        override fun tracks(versionId: String) = tracks
     }
 
     // Honors what a Play asks for: a pick first, then a hint, as the contract's selected ids say.

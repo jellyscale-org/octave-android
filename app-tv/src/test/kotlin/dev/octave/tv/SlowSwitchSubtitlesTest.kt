@@ -20,7 +20,7 @@ import dev.octave.tv.QuietCoastSubtitles.FRENCH
 import dev.octave.tv.QuietCoastSubtitles.FRENCH_SOUND
 import dev.octave.tv.QuietCoastSubtitles.JAPANESE_PICTURES
 import dev.octave.tv.QuietCoastSubtitles.NOT_LOADED
-import dev.octave.tv.QuietCoastSubtitles.TITLE
+import dev.octave.tv.QuietCoastSubtitles.TITLE_WITHOUT_SIGNS
 import dev.octave.tv.QuietCoastSubtitles.UNAVAILABLE
 import dev.octave.tv.QuietCoastSubtitles.inFile
 import dev.octave.tv.QuietCoastSubtitles.notYet
@@ -84,8 +84,8 @@ class SlowSwitchSubtitlesTest {
                 subtitles = DeviceStatementSubtitles(listOf("bitmap-cues-png"), listOf("webvtt")),
             )
         }
-        jellyscale.title = TITLE.replace(track(FRENCH, "fre"), track(FRENCH, "fre", "hdmv_pgs_subtitle", text = false))
-        assertNotEquals(TITLE, jellyscale.title)
+        jellyscale.title = TITLE_WITHOUT_SIGNS.replace(track(FRENCH, "fre"), track(FRENCH, "fre", "hdmv_pgs_subtitle", text = false))
+        assertNotEquals(TITLE_WITHOUT_SIGNS, jellyscale.title)
         jellyscale.delivery = "hls"
         // Where the pictures have a line to show.
         jellyscale.placeMs = 4_000

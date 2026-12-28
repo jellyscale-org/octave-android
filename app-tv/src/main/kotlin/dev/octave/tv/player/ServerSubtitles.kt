@@ -2,6 +2,7 @@ package dev.octave.tv.player
 
 import dev.octave.contract.Track
 import dev.octave.playback.StartedPlayback
+import dev.octave.playback.cannotShow as cannotBeShown
 import dev.octave.player.SubtitleChoice
 import dev.octave.player.SubtitleTrack
 import java.text.Collator
@@ -144,18 +145,12 @@ private fun noteFor(track: Track, subtitles: ServerSubtitles): SubtitleNote? {
     return null
 }
 
-// The server says the player can't show it from the file, or it is pictures on a stream, and Play was not told that this
-// TV draws those beside the film.
-internal fun cannotShow(track: Track, playback: StartedPlayback): Boolean {
-    val delivery = playback.subtitles.firstOrNull { it.trackId == track.id }
-    if (delivery?.delivery == UNAVAILABLE && delivery.reason == PLAYER_CANNOT_SHOW) return true
-    if (track.text || playback.delivery == FILE) return false
-    return !playback.drawsPictures
-}
+internal fun cannotShow(track: Track, playback: StartedPlayback): Boolean =
+    cannotBeShown(track, playback.delivery, playback.subtitles, playback.drawsPictures)
 
-// How a new player starts its subtitles, as the viewer's choice for this play or the profile's languages say: what it
-// is handed beside the film, `pictures`, or Off until the controls switch to the track in the file, `inFileId`, once the
-// player lists it. With neither, the player picks.
+// How a new player starts its subtitles, as the viewer's choice for this play or the server's answer says: what it is
+// handed beside the film, `pictures`, or Off until the controls switch to the track in the file, `inFileId`, once the
+// player lists it. A film outside a server has neither, and there the player picks.
 internal fun startingSubtitles(
     request: PlayRequest,
     link: FilmLink,
@@ -164,6 +159,6 @@ internal fun startingSubtitles(
 ): SubtitleChoice {
     if (request.subtitlesOff) return SubtitleChoice.Off
     if (pictures?.link == link.url) return pictures.choice
-    if (request.subtitleTrackId == null && inFileId == null) return SubtitleChoice.Automatic
+    if (request.titleId == null && request.subtitleTrackId == null && inFileId == null) return SubtitleChoice.Automatic
     return SubtitleChoice.Off
 }
