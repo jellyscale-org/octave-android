@@ -5,6 +5,7 @@ import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.media3.common.Format
 import androidx.test.core.app.ApplicationProvider
 import dev.octave.contract.DeviceStatement
 import dev.octave.player.AudioTrack
@@ -89,6 +90,19 @@ class ServerTsAudioTest {
         assertEquals(listOf(unstated.id), player.audioChoices)
     }
 
+    // The player writes Croatian as "hbs-hrv", where the server writes "hrv".
+    @Test
+    fun aSoundWhoseLanguageThePlayerWritesAnotherWayIsSwitchedToInTheFile() {
+        jellyscale.title = TITLE.replace("\"fra\"", "\"hrv\"")
+        val croatian = FRENCH_HEARD.copy(language = Format.Builder().setLanguage("hrv").build().language)
+        playTheFilm(listOf(ENGLISH_HEARD, croatian, DESCRIBED_HEARD))
+
+        pickSecondSound(row = "Croatian 5.1, DTS")
+
+        assertEquals(listOf(croatian.id), player.audioChoices)
+        assertEquals(1, jellyscale.plays.size)
+    }
+
     @Test
     fun aSoundInAnotherLanguageThanTheServerSaysIsNotSwitchedToInTheFile() {
         playTheFilm(listOf(ENGLISH_HEARD, FRENCH_HEARD.copy(language = "de"), DESCRIBED_HEARD))
@@ -133,12 +147,14 @@ class ServerTsAudioTest {
         compose.waitForIdle()
     }
 
-    // Down shows the band on Subtitles and audio, Select opens it, Right reaches Audio, and French is its second row.
-    private fun pickFrench() {
+    private fun pickFrench() = pickSecondSound(FRENCH_ROW)
+
+    // Down shows the band on Subtitles and audio, Select opens it, Right reaches Audio, and Down the second row.
+    private fun pickSecondSound(row: String) {
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitUntil(TIMEOUT) {
-            compose.onAllNodes(hasContentDescription(FRENCH_ROW, substring = true)).fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodes(hasContentDescription(row, substring = true)).fetchSemanticsNodes().isNotEmpty()
         }
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_DOWN)
