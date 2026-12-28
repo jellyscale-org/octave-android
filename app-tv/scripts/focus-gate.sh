@@ -3,11 +3,13 @@
 # Fast preflight (--fast): one such seed on an emulator already up 10 minutes.
 # Fast preflight, not the full gate: for TV PRs touching focus, navigation, layout, state restoration or the player shell.
 # The full gate remains required before merge for structural changes and before release; release also needs device checks.
+# Short gate (--short), not yet the rule for any change: the whole scripted walk once, then all three seeds' random
+# taps, the last two from a freshly opened Home walked only as far as rebuilds the walk's end.
 # Installs with adb on the named emulator only, never through Gradle, which installs on every attached device.
 # Both packages are uninstalled first, so nothing an earlier run kept stands in this one's way.
 # The run goes on on the emulator and writes its report there, so a lost adb connection does not lose it.
 # A failed check leaves its screenshot in app-tv/build/outputs/focus-gate/.
-# Usage: focus-gate.sh [--fast] <emulator serial> [am instrument arguments]
+# Usage: focus-gate.sh [--fast | --short] <emulator serial> [am instrument arguments]
 set -euo pipefail
 
 refuse() {
@@ -68,22 +70,30 @@ await_report() {
   done
 }
 
-fast_mode=false
+mode=full
 kind="Focus gate"
 if [[ ${1-} == --fast ]]; then
-  fast_mode=true
+  mode=fast
   kind="Fast preflight"
   shift
   echo "Fast preflight, not the full gate: one seed, the whole scripted walk and then 100 random presses."
+elif [[ ${1-} == --short ]]; then
+  mode=short
+  kind="Short gate"
+  shift
+  echo "Short gate, not the full gate: the whole scripted walk once, then three seeds' 100 random presses."
 fi
 
-(($# >= 1)) || refuse "usage: focus-gate.sh [--fast] <emulator serial> [am instrument arguments]"
+(($# >= 1)) || refuse "usage: focus-gate.sh [--fast | --short] <emulator serial> [am instrument arguments]"
 [[ $1 =~ ^emulator-[0-9]+$ ]] || refuse "the serial must be emulator-NNNN"
 serial="$1"
 shift
 extra_args=$#
-if [[ $fast_mode == true ]] && ((extra_args > 0)); then
+if [[ $mode == fast ]] && ((extra_args > 0)); then
   refuse "fast preflight runs one seed and takes no am instrument arguments"
+fi
+if [[ $mode == short ]] && ((extra_args > 0)); then
+  refuse "the short gate chooses what runs and takes no am instrument arguments"
 fi
 if ((extra_args > 0)); then
   kind="Filtered run"
@@ -101,7 +111,7 @@ has_line "$marks" 1 || refuse "the device does not report itself as an emulator"
 # emulator has been up for 10 leaves a margin. (Two other cold boots posted it about 20 s in, without it showing
 # in screenshots.) This needs a cold boot: a restored snapshot keeps its uptime.
 settled=600
-if [[ $fast_mode == true ]]; then
+if [[ $mode == fast ]]; then
   read_uptime || refuse "the emulator's uptime cannot be read"
   if ((uptime < settled)); then
     refuse "fast preflight needs an emulator up at least $settled s (now $uptime s); warm it or run the full gate"
@@ -133,7 +143,7 @@ done
 "$adb" -s "$serial" install -t "$outputs/debug/app-tv-debug.apk"
 "$adb" -s "$serial" install -t "$outputs/androidTest/debug/app-tv-debug-androidTest.apk"
 
-if [[ $fast_mode == false ]]; then
+if [[ $mode != fast ]]; then
   read_uptime || refuse "the emulator's uptime cannot be read"
   if ((uptime < settled)); then
     echo "The emulator has been up $uptime s: waiting $((settled - uptime)) s for its startup notification to pass."
@@ -142,7 +152,7 @@ if [[ $fast_mode == false ]]; then
 fi
 
 seeds=(1 2 3)
-if [[ $fast_mode == true ]]; then
+if [[ $mode == fast ]]; then
   seeds=(1)
 fi
 local_shots="$android/app-tv/build/outputs/focus-gate"
@@ -152,8 +162,11 @@ for seed in "${seeds[@]}"; do
 done
 
 instrument_args=(-w)
-if [[ $fast_mode == true ]]; then
+if [[ $mode != full ]]; then
   instrument_args+=(-e class 'dev.octave.tv.FocusTest#firstRun')
+fi
+if [[ $mode == short ]]; then
+  instrument_args+=(-e endings 3)
 fi
 instrument_args+=("$@")
 # The report is named for this run alone, so an earlier run's is never read as this one's.
@@ -182,12 +195,24 @@ if ((extra_args > 0)); then
   [[ $result == *$'\nOK ('[1-9]* ]] || refuse "the filtered run did not pass"
   exit
 fi
-if [[ $fast_mode == true ]]; then
-  has_line "$result" 'OK (1 test)' || refuse "the fast preflight must report OK (1 test)"
-else
-  has_line "$result" 'OK (3 tests)' || refuse "the full gate must report OK (3 tests)"
-fi
-for seed in "${seeds[@]}"; do
-  [[ $result == *"seed $seed: the whole scripted walk"* ]] ||
-    refuse "seed $seed did not report the whole scripted walk"
+# Refuses a report that does not say the seed did this.
+require_report() {
+  [[ $result == *"seed $1: $2"* ]] || refuse "seed $1 did not report $3"
+}
+case $mode in
+  full)
+    has_line "$result" 'OK (3 tests)' || refuse "the full gate must report OK (3 tests)"
+    walks=(1 2 3) endings=() ;;
+  fast)
+    has_line "$result" 'OK (1 test)' || refuse "the fast preflight must report OK (1 test)"
+    walks=(1) endings=() ;;
+  short)
+    has_line "$result" 'OK (1 test)' || refuse "the short gate must report OK (1 test)"
+    walks=(1) endings=(2 3) ;;
+esac
+for seed in "${walks[@]}"; do
+  require_report "$seed" "the whole scripted walk" "the whole scripted walk"
+done
+for seed in "${endings[@]}"; do
+  require_report "$seed" "random ending" "its random ending"
 done

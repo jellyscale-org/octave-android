@@ -22,3 +22,13 @@ internal fun requireWholeWalk(tour: List<Step>, walked: List<Step>) {
     val random = walked.drop(tour.size).count { it is Step.Tap }
     check(random >= RANDOM_TAPS) { "the scripted walk was followed by $random of $RANDOM_TAPS random taps" }
 }
+
+// The short gate walks once and ends three times: each ending its random taps, no two pressing the same steps.
+internal fun requireThreeEndings(endings: List<List<Step>>) {
+    check(endings.size == 3) { "${endings.size} of 3 endings ran" }
+    endings.forEach { ending ->
+        val taps = ending.count { it is Step.Tap }
+        check(taps >= RANDOM_TAPS) { "an ending had $taps of $RANDOM_TAPS random taps" }
+    }
+    check(endings.toSet().size == endings.size) { "two endings pressed the same steps" }
+}

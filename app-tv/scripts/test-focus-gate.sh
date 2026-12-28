@@ -18,7 +18,11 @@ app=cloud.jellyscale.octave.dogfood
 whole_walk() {
   printf 'seed %s: the whole scripted walk, 3 steps to its last (DOWN), then 100 random taps\n' "$@"
 }
+other_ending() {
+  printf "seed %s: random ending after the walk's end rebuilt in 3 steps, then 100 random taps\n" "$@"
+}
 passing="$(whole_walk 1 2 3)"$'\n\nOK (3 tests)'
+passing_short="$(whole_walk 1)"$'\n'"$(other_ending 2 3)"$'\n\nOK (1 test)'
 passing_fast="$(whole_walk 1)"$'\n\nOK (1 test)'
 failing=$'java.lang.AssertionError: WRONG focus\n\nFAILURES!!!\nTests run: 3,  Failures: 1'
 
@@ -152,8 +156,36 @@ gate AM_SAYS="$(whole_walk 1 3)"$'\n\nOK (3 tests)'
 expect_failure "a seed with no whole walk" "seed 2 did not report the whole scripted walk"
 
 fresh_device
+gate
+[[ $(<"$DEVICE/instrumented") != *"-e "* ]] || fail "the full gate: it narrowed what the emulator runs"
+
+fresh_device
+mode=--short
+gate AM_SAYS="$passing_short"
+expect_pass "a short gate"
+[[ $(<"$DEVICE/instrumented") == *"-e class dev.octave.tv.FocusTest#firstRun -e endings 3 "* ]] ||
+  fail "a short gate: the run was not asked for the three endings"
+gate AM_SAYS="$passing_fast"
+expect_failure "a fast preflight's report as a short gate" "seed 2 did not report its random ending"
+gate AM_SAYS="$(whole_walk 1)"$'\n'"$(other_ending 2)"$'\n\nOK (1 test)'
+expect_failure "a short gate missing its last ending" "seed 3 did not report its random ending"
+gate AM_SAYS="$(other_ending 2 3)"$'\n\nOK (1 test)'
+expect_failure "a short gate with no whole walk" "seed 1 did not report the whole scripted walk"
+gate AM_SAYS="$failing" AM_SCREENSHOT=focus-gate-failure-seed3.png
+expect_failure "a failing short gate" "the short gate must report OK (1 test)"
+[[ -s $checkout/app-tv/build/outputs/focus-gate/focus-gate-failure-seed3.png ]] ||
+  fail "a failing short gate: its screenshot was not fetched"
+
+fresh_device
+status=0
+said="$(env PATH="$scratch/bin:$PATH" ANDROID_HOME="$scratch/sdk" timeout 60 "$checkout/app-tv/scripts/focus-gate.sh" \
+  --short emulator-5554 -e class dev.octave.tv.FocusTest#secondRun 2>&1)" || status=$?
+expect_failure "a short gate with am arguments" "takes no am instrument arguments"
+
+fresh_device
 mode=--fast
 gate AM_SAYS="$passing_fast"
+[[ $(<"$DEVICE/instrumented") != *"endings"* ]] || fail "a fast preflight: it was asked for the endings"
 expect_pass "a fast preflight"
 gate AM_SAYS=$'\nOK (1 test)'
 expect_failure "a fast preflight with no whole walk" "seed 1 did not report the whole scripted walk"

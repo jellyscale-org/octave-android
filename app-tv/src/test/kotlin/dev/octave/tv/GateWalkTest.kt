@@ -1,6 +1,7 @@
 package dev.octave.tv
 
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
+import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -54,4 +55,21 @@ class GateWalkTest {
 
         assertThrows(IllegalStateException::class.java) { requireWholeWalk(tour, walked) }
     }
+
+    @Test
+    fun threeEndingsEachWholeAndNoTwoAlikeAreTheShortGates() {
+        requireThreeEndings(listOf(ending(KEYCODE_DPAD_UP), ending(KEYCODE_DPAD_DOWN), ending(KEYCODE_DPAD_LEFT)))
+    }
+
+    @Test
+    fun aMissingShortOrRepeatedEndingFails() {
+        val two = listOf(ending(KEYCODE_DPAD_UP), ending(KEYCODE_DPAD_DOWN))
+        val short = ending(KEYCODE_DPAD_LEFT).drop(1)
+
+        assertThrows(IllegalStateException::class.java) { requireThreeEndings(two) }
+        assertThrows(IllegalStateException::class.java) { requireThreeEndings(two + listOf(short)) }
+        assertThrows(IllegalStateException::class.java) { requireThreeEndings(two + listOf(two.last())) }
+    }
+
+    private fun ending(key: Int): List<Step> = times(RANDOM_TAPS, key)
 }

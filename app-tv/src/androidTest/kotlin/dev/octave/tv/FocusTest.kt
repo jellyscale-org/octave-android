@@ -10,8 +10,6 @@ import android.util.Log
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
-import android.view.KeyEvent.KEYCODE_DPAD_LEFT
-import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import android.view.KeyEvent.KEYCODE_DEL
 import android.view.KeyEvent.KEYCODE_MENU
@@ -87,18 +85,26 @@ private const val SHEET_ROW_PITCH = 40
 private val CLOCK_TIME = Regex("""^\d{1,2}:\d{2}( ?[APap]\.?[Mm]\.?)?$""")
 
 // The binding gate: no wrong, lost or invisible focus in three runs of checked single taps: the sign-in's first, then
-// the whole scripted tour's, then RANDOM_TAPS at random.
+// the whole scripted tour's, then RANDOM_TAPS at random. The short gate is the first run, told `endings 3`: the other
+// two seeds' random taps follow it without their walks.
 @RunWith(AndroidJUnit4::class)
 @SdkSuppress(minSdkVersion = 34)
 class FocusTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val remote = Remote(instrumentation.uiAutomation)
 
-    @Test fun firstRun() = run(seed = 1)
+    @Test fun firstRun() {
+        val ending = run(seed = 1)
+        if (InstrumentationRegistry.getArguments().getString("endings") == "3") runOtherEndings(ending)
+    }
 
-    @Test fun secondRun() = run(seed = 2)
+    @Test fun secondRun() {
+        run(seed = 2)
+    }
 
-    @Test fun thirdRun() = run(seed = 3)
+    @Test fun thirdRun() {
+        run(seed = 3)
+    }
 
     // Where a failed run's screenshot is left for focus-gate.sh to fetch. One run per process method.
     private var failureShot = ""
@@ -106,24 +112,57 @@ class FocusTest {
     // The middle of Any time when last checked, the times being below it.
     private var anyTimeMiddle: Int? = null
 
-    private fun run(seed: Int) {
-        failureShot = "focus-gate-failure-seed$seed.png"
-        val random = Random(seed)
-        val tour = tour()
-        val walked = mutableListOf<Step>()
-        val history = ArrayDeque<String>()
+    // One run of the gate: the sign-in's walk, then the whole tour and the seed's random taps. Answers those random
+    // steps.
+    private fun run(seed: Int): List<Step> {
+        failureShot = failureShotName(seed)
         // The sign-in's taps are on top of the walk's.
         val signInTaps = walkSignIn(seed)
-        var taps = 0
+        val tour = tour()
+        val walked = walk(seed, tour)
         // Every counted press, so the three seeds can be compared once they have all finished.
-        val presses = mutableListOf<String>()
-        val walkTaps = tour.count { it is Step.Tap } + RANDOM_TAPS
+        val presses = walked.filterIsInstance<Step.Tap>().map(::describe)
+        GateRuns.record(seed, presses, tour.count { it is Step.Tap } + RANDOM_TAPS)
+        // focus-gate.sh requires each seed's line to say so.
+        report(
+            "seed $seed: the whole scripted walk, ${tour.size} steps to its last (${describe(tour.last())}), " +
+                "then $RANDOM_TAPS random taps: $signInTaps sign-in + ${presses.size} checked single taps, no wrong, " +
+                "lost or clipped focus; ${remote.secondReads} keys to or from a title's cast read twice",
+        )
+        return walked.drop(tour.size)
+    }
+
+    // The short gate's second and third endings, each in a freshly opened Home walked only as far as rebuilds the
+    // tour's end.
+    private fun runOtherEndings(first: List<Step>) {
+        val others = listOf(2, 3).map { seed ->
+            failureShot = failureShotName(seed)
+            val rebuild = walkEnd()
+            val walked = walk(seed, rebuild)
+            // focus-gate.sh requires each of these lines.
+            report(
+                "seed $seed: random ending after the walk's end rebuilt in ${rebuild.size} steps, then " +
+                    "$RANDOM_TAPS random taps: ${walked.count { it is Step.Tap }} checked single taps, no wrong, " +
+                    "lost or clipped focus",
+            )
+            walked.drop(rebuild.size)
+        }
+        requireThreeEndings(listOf(first) + others)
+    }
+
+    // Home opened afresh, then `scripted` whole and the seed's random taps, focus checked after every step.
+    private fun walk(seed: Int, scripted: List<Step>): List<Step> {
+        val random = Random(seed)
+        val walked = mutableListOf<Step>()
+        val history = ArrayDeque<String>()
+        var taps = 0
+        val walkTaps = scripted.count { it is Step.Tap } + RANDOM_TAPS
 
         val oracle = HomeOracle(openSampleHome(seed))
         check(oracle, SCREEN_QUIET_MILLIS) { "seed $seed, at start" }
 
-        for (step in gateSteps(tour) { randomStep(random, oracle) }) {
-            val scripted = walked.size < tour.size
+        for (step in gateSteps(scripted) { randomStep(random, oracle) }) {
+            val atRandom = walked.size >= scripted.size
             walked.add(step)
             history.addLast(describe(step))
             if (history.size > HISTORY) history.removeFirst()
@@ -137,21 +176,19 @@ class FocusTest {
             }
             perform(step, toOrFromCast, context)
             val quietMillis = quietAfter(step, toOrFromCast)
-            if (!scripted && KEYCODE_DPAD_CENTER in step.keys) leavePlayer(oracle)
+            if (atRandom && KEYCODE_DPAD_CENTER in step.keys) leavePlayer(oracle)
             check(oracle, quietMillis, context)
             oracle.settle()
             // Held keys and bursts are extra: only individually checked single taps are counted.
-            if (step is Step.Tap) {
-                taps++
-                presses.add(describe(step))
-            }
+            if (step is Step.Tap) taps++
         }
-        requireWholeWalk(tour, walked)
-        GateRuns.record(seed, presses, walkTaps)
-        // focus-gate.sh requires each seed's line to say so.
-        val summary = "seed $seed: the whole scripted walk, ${tour.size} steps to its last (${describe(tour.last())}), " +
-            "then $RANDOM_TAPS random taps: $signInTaps sign-in + $taps checked single taps, no wrong, lost or " +
-            "clipped focus; ${remote.secondReads} keys to or from a title's cast read twice"
+        requireWholeWalk(scripted, walked)
+        return walked
+    }
+
+    private fun failureShotName(seed: Int) = "focus-gate-failure-seed$seed.png"
+
+    private fun report(summary: String) {
         Log.i("FocusTest", summary)
         // In what the gate prints too.
         instrumentation.sendStatus(0, Bundle().apply { putString(Instrumentation.REPORT_KEY_STREAMRESULT, "\n$summary") })
@@ -213,115 +250,6 @@ class FocusTest {
         instrumentation.sendKeyDownUpSync(KEYCODE_MOVE_END)
         repeat(FIELD_LENGTH) { instrumentation.sendKeyDownUpSync(KEYCODE_DEL) }
         instrumentation.sendStringSync(words)
-    }
-
-    // Every run first opens a show's page, plays a Continue watching card, and opens a film's page and a show's from
-    // Home, then visits each row to its end, the whole menu, every screen, a page from each grid and the risky key
-    // pairs, then goes at random.
-    private fun tour(): List<Step> = buildList {
-        addAll(homePages())
-        HomeOracle.ROW_SIZES.forEach { size ->
-            add(Step.Hold(KEYCODE_DPAD_RIGHT, size + 1))
-            add(Step.Tap(KEYCODE_DPAD_LEFT))
-            add(Step.Tap(KEYCODE_DPAD_DOWN))
-        }
-        // Back to the menu with the page where it is, and Right back to the card.
-        addAll(taps(KEYCODE_DPAD_UP, KEYCODE_DPAD_DOWN, KEYCODE_BACK, KEYCODE_DPAD_RIGHT))
-        // Left from the row's first card to the menu, along it past both ends and Search, the profile's row and Who's
-        // watching?, and Settings. Settings' walk ends on the menu's Settings row: Select returns to Settings, Left
-        // leaves it again, and Back there opens Home on Home's row.
-        add(Step.Tap(KEYCODE_DPAD_LEFT))
-        add(Step.Hold(KEYCODE_DPAD_UP, HomeOracle.RAIL_SIZE + 1))
-        add(Step.Hold(KEYCODE_DPAD_DOWN, HomeOracle.RAIL_SIZE + 1))
-        add(Step.Hold(KEYCODE_DPAD_UP, HomeOracle.RAIL_SIZE + 1))
-        addAll(whosWatchingWalk())
-        add(Step.Tap(KEYCODE_DPAD_LEFT))
-        add(Step.Hold(KEYCODE_DPAD_DOWN, HomeOracle.RAIL_SIZE + 1))
-        add(Step.Tap(KEYCODE_DPAD_CENTER))
-        addAll(settingsWalk())
-        addAll(taps(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_LEFT, KEYCODE_BACK))
-        // Films, then Shows, each walked through its letters to its short last row, then through its filters, Sort
-        // and both sheets; then Home again, where the viewer left it. Select on a screen's row moves focus into it;
-        // each walk ends on the menu.
-        addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER))
-        addAll(inTitleOrder())
-        addAll(filmFromFilms())
-        // Four films in Films' short last row; the chosen letter's first film is seven rows down, the fourth in its
-        // row.
-        addAll(gridWalk(along = 4, toFirst = 3, upToFirst = 7))
-        addAll(controlsWalk())
-        // Back on Films' row opens Home on its own row; down to Shows from there.
-        addAll(taps(KEYCODE_BACK, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER))
-        addAll(inTitleOrder())
-        addAll(showsFromShows())
-        // Down from Shows' chosen letter lands on the last show, at its short row's end; the letter chosen again, Q,
-        // has its first show two rows down, the fifth in its row.
-        addAll(gridWalk(along = 1, toFirst = 4, upToFirst = 2))
-        addAll(controlsWalk())
-        addAll(taps(KEYCODE_DPAD_UP, KEYCODE_DPAD_UP, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN))
-        // Home chosen again while its rows are scrolled; Up from the lead does nothing.
-        HomeOracle.ROW_SIZES.asReversed().forEach { size ->
-            add(Step.Hold(KEYCODE_DPAD_RIGHT, size))
-            add(Step.Tap(KEYCODE_DPAD_UP))
-        }
-        add(Step.Tap(KEYCODE_DPAD_DOWN))
-        add(Step.Hold(KEYCODE_DPAD_RIGHT, HomeOracle.ROW_SIZES.first()))
-        // Back to the menu, and Select on Home's row, the screen shown, returns into it.
-        addAll(taps(KEYCODE_BACK, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN))
-        // Pairs with nothing between their keys. Each starts where its note says.
-        add(Step.Burst(List(5) { KEYCODE_DPAD_DOWN }))
-        add(Step.Burst(listOf(KEYCODE_BACK, KEYCODE_DPAD_RIGHT)))
-        add(Step.Burst(listOf(KEYCODE_DPAD_DOWN, KEYCODE_BACK)))
-        // From the menu: up to the lead, which plays and pauses, Back twice returns to it, then pairs on its buttons,
-        // and Up from it going nowhere.
-        add(Step.Burst(listOf(KEYCODE_DPAD_RIGHT, KEYCODE_BACK)))
-        addAll(taps(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_UP, KEYCODE_DPAD_UP, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_CENTER))
-        addAll(taps(KEYCODE_BACK, KEYCODE_BACK))
-        add(Step.Burst(listOf(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_LEFT)))
-        add(Step.Burst(listOf(KEYCODE_BACK, KEYCODE_DPAD_RIGHT)))
-        add(Step.Burst(List(4) { KEYCODE_DPAD_UP }))
-        // From the menu: choosing Home, the screen shown, and moving on in it at once.
-        add(Step.Tap(KEYCODE_DPAD_LEFT))
-        add(Step.Burst(listOf(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_RIGHT)))
-    }
-
-    // From the grid's first card: along its first row into the letters, down them, Select to choose one, down to the
-    // short last row and along it into the letters, up them and Select again, then up to the first row, `toFirst`
-    // along to its first card, Left to the menu and Right back, and Back to the menu.
-    private fun gridWalk(along: Int, toFirst: Int, upToFirst: Int): List<Step> = buildList {
-        add(Step.Hold(KEYCODE_DPAD_RIGHT, 5))
-        addAll(List(7) { Step.Tap(KEYCODE_DPAD_DOWN) })
-        add(Step.Tap(KEYCODE_DPAD_CENTER))
-        addAll(List(8) { Step.Tap(KEYCODE_DPAD_DOWN) })
-        addAll(List(along) { Step.Tap(KEYCODE_DPAD_RIGHT) })
-        addAll(List(8) { Step.Tap(KEYCODE_DPAD_UP) })
-        add(Step.Tap(KEYCODE_DPAD_CENTER))
-        // `upToFirst` rows stand between the chosen letter's title and the first row: one more Up would leave the
-        // grid for the sort line.
-        addAll(List(upToFirst) { Step.Tap(KEYCODE_DPAD_UP) })
-        addAll(List(toFirst) { Step.Tap(KEYCODE_DPAD_LEFT) })
-        addAll(taps(KEYCODE_DPAD_LEFT, KEYCODE_DPAD_RIGHT, KEYCODE_BACK))
-    }
-
-    // From a grid's first card: up to the sort line and title order chosen, whatever order an earlier run left kept
-    // on the device, and down to the first card again, which the walks after it count from.
-    private fun inTitleOrder(): List<Step> = buildList {
-        addAll(taps(KEYCODE_DPAD_UP, KEYCODE_DPAD_CENTER))
-        add(Step.Hold(KEYCODE_DPAD_UP, 4))
-        addAll(taps(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN))
-    }
-
-    // From the menu: right to the first card and up to the sort line, its sheet to Newest added, along the first row
-    // into the letters, down them and Left choosing one, and Back to the menu.
-    private fun controlsWalk(): List<Step> = buildList {
-        addAll(taps(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_UP))
-        // The sheet opens on the order in use: Newest added is two rows down.
-        addAll(taps(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER))
-        // Choosing leaves focus on Sort: down to the first card, along its row and on into the letters.
-        add(Step.Tap(KEYCODE_DPAD_DOWN))
-        addAll(List(4) { Step.Tap(KEYCODE_DPAD_RIGHT) })
-        add(Step.Tap(KEYCODE_DPAD_RIGHT))
-        addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_LEFT, KEYCODE_BACK))
     }
 
     private fun perform(step: Step, toOrFromCast: Boolean, context: () -> String) {
