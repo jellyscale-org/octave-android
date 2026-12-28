@@ -61,15 +61,15 @@ class SeparateSoundTest {
     fun aNewSoundPlaysWhenThePictureAloneFillsTheBuffer() {
         loadPaused()
 
-        changeSound("fr")
+        changeSound("fr", thenPlay = true)
     }
 
     // The first change must leave the picture where it was: a segment more of it would leave no room for the second.
+    // Paused throughout: once the position moves, under two seconds is buffered and the picture rightly reads on.
     @Test
-    fun aSecondNewSoundPlaysOnceTheFirstHasLoaded() {
+    fun aSecondNewSoundLoadsOnceTheFirstHas() {
         loadPaused()
         changeSound("fr")
-        player.pause()
         waitUntil(player) { !player.state.loading }
 
         changeSound("en")
@@ -82,11 +82,11 @@ class SeparateSoundTest {
         waitUntil(player) { player.state.phase == PlayerPhase.READY && !player.state.loading }
     }
 
-    private fun changeSound(language: String) {
+    private fun changeSound(language: String, thenPlay: Boolean = false) {
         val chosen = player.state.audioTracks.single { it.language == language }
 
         player.selectAudio(chosen.id)
-        player.play()
+        if (thenPlay) player.play()
         waitUntil(player) { !player.state.switchingTrack }
 
         assertFalse(player.state.trackSwitchFailed)
