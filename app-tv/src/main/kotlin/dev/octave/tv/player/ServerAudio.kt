@@ -1,8 +1,5 @@
 package dev.octave.tv.player
 
-import androidx.annotation.OptIn
-import androidx.media3.common.util.UnstableApi
-import androidx.media3.common.util.Util
 import dev.octave.catalog.TitleDetails
 import dev.octave.contract.HowSound
 import dev.octave.contract.Picture
@@ -129,26 +126,6 @@ internal data class ServerAudio(
 private fun differ(server: Track, player: AudioTrack): Boolean =
     differingLanguages(server.language.orEmpty(), player.language.orEmpty()) ||
         differ(server.channels?.takeIf { it > 0 }, player.channels)
-
-private fun <Value> differ(one: Value?, other: Value?) = one != null && other != null && one != other
-
-// Two tags differ only where both name a language, and another one: at the start, or within it, as Croatian and
-// Serbian do in "hbs-hrv" and "hbs-srp".
-internal fun differingLanguages(one: String, other: String): Boolean {
-    val (language, within) = languageOf(one)
-    val (otherLanguage, otherWithin) = languageOf(other)
-    return differ(language, otherLanguage) || differ(within, otherWithin)
-}
-
-// A tag in the form the player's Format writes it, where "eng" is "en" and "hrv" is "hbs-hrv": its language, none if
-// undetermined, and the three-letter one within it, if any. A region or script says nothing.
-@OptIn(UnstableApi::class)
-private fun languageOf(tag: String): Pair<String?, String?> {
-    val parts = Util.normalizeLanguageCode(tag).split('-')
-    val language = parts.first().takeIf { it.isNotEmpty() && it != "und" }
-    val within = parts.getOrNull(1)?.takeIf { it.length == 3 && it.all(Char::isLetter) }
-    return language to within
-}
 
 // Why a track's row carries a note.
 internal sealed interface AudioNote {
