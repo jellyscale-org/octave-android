@@ -17,7 +17,6 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.Log
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.hls.HlsMediaSource
@@ -35,9 +34,6 @@ import java.io.IOException
  * kept, as they may hold the app's address rules, so they must add no credential.
  */
 fun VideoPlayer(context: Context, client: OkHttpClient): VideoPlayer = Media3VideoPlayer(context.applicationContext, client)
-
-// shortcut: one fixed buffer size, unmeasured; tune it against the low-memory TV gate on the real box.
-private const val BUFFER_BYTES = 32 * 1024 * 1024
 
 // Only Dolby Digital and Dolby Digital Plus passed through have changed speed safely on a device; DTS hung one.
 private val SPEED_SAFE_PASSTHROUGH = setOf(MimeTypes.AUDIO_AC3, MimeTypes.AUDIO_E_AC3, MimeTypes.AUDIO_E_AC3_JOC)
@@ -145,17 +141,13 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
     init {
         // Media3's messages and errors can carry the media link.
         Log.setLogLevel(Log.LOG_LEVEL_OFF)
-        val loadControl = DefaultLoadControl.Builder()
-            .setTargetBufferBytes(BUFFER_BYTES)
-            .setPrioritizeTimeOverSizeThresholds(false)
-            .build()
         val movieSound = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
             .build()
         player = ExoPlayer.Builder(context, renderers)
             .setLooper(Looper.getMainLooper())
-            .setLoadControl(loadControl)
+            .setLoadControl(playerLoadControl())
             .setAudioAttributes(movieSound, true)
             .setHandleAudioBecomingNoisy(true)
             // No playback reports to the platform's metrics service.

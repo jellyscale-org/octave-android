@@ -1,15 +1,11 @@
 package dev.octave.player
 
 import android.content.Context
-import android.media.MediaCodecInfo
-import android.media.MediaFormat
 import android.net.Uri
 import androidx.media3.common.C
 import androidx.media3.common.Format
-import androidx.media3.common.MimeTypes
 import androidx.media3.datasource.ByteArrayDataSource
 import androidx.media3.datasource.DataSpec
-import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
 import androidx.media3.extractor.DefaultExtractorInput
 import androidx.media3.extractor.DiscardingTrackOutput
 import androidx.media3.extractor.Extractor
@@ -28,13 +24,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.MediaCodecInfoBuilder
-import org.robolectric.shadows.ShadowMediaCodec
-import org.robolectric.shadows.ShadowMediaCodecList
-
-private const val AAC_DECODER = "test.aac"
-private const val H264_DECODER = "test.h264"
-private const val DECODED_BYTES = 2048
 
 /**
  * MPEG-TS tone files made with ffmpeg. `crossed-pids.ts` has English AAC then French AAC in the program table,
@@ -63,9 +52,7 @@ class TsSoundsTest {
     @After
     fun stop() {
         player.release()
-        ShadowMediaCodec.clearCodecs()
-        ShadowMediaCodecList.reset()
-        MediaCodecUtil.clearDecoderInfoCache()
+        removeDecoders()
     }
 
     @Test
@@ -148,32 +135,5 @@ class TsSoundsTest {
         player.load(Media(Uri.fromFile(file).toString()))
         player.pause()
         waitUntil(player) { player.state.audioTracks.isNotEmpty() || player.state.failure != null }
-    }
-
-    private fun addPictureDecoder() {
-        val format = MediaFormat.createVideoFormat(MimeTypes.VIDEO_H264, 64, 64)
-        val capabilities = MediaCodecInfoBuilder.CodecCapabilitiesBuilder.newBuilder()
-            .setMediaFormat(format)
-            .setColorFormats(intArrayOf(MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible))
-            .build()
-        ShadowMediaCodecList.addCodec(
-            MediaCodecInfoBuilder.newBuilder().setName(H264_DECODER).setCapabilities(capabilities).build(),
-        )
-        val blank = ShadowMediaCodec.CodecConfig(64 * 1024, 64 * 64 * 3 / 2) { input, _ -> input.position(input.limit()) }
-        ShadowMediaCodec.addDecoder(H264_DECODER, blank)
-    }
-
-    private fun addAacDecoder() {
-        val format = MediaFormat.createAudioFormat("audio/mp4a-latm", 32_000, 1)
-        val capabilities = MediaCodecInfoBuilder.CodecCapabilitiesBuilder.newBuilder().setMediaFormat(format).build()
-        ShadowMediaCodecList.addCodec(
-            MediaCodecInfoBuilder.newBuilder().setName(AAC_DECODER).setCapabilities(capabilities).build(),
-        )
-        val silence = ShadowMediaCodec.CodecConfig(64 * 1024, 64 * 1024) { input, output ->
-            input.position(input.limit())
-            output.put(ByteArray(DECODED_BYTES))
-        }
-        ShadowMediaCodec.addDecoder(AAC_DECODER, silence)
-        MediaCodecUtil.clearDecoderInfoCache()
     }
 }
