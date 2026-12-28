@@ -2,6 +2,7 @@ package dev.octave.playback
 
 import dev.octave.contract.Action
 import dev.octave.contract.DeviceStatement
+import dev.octave.contract.How
 import dev.octave.contract.PlayRequest
 import dev.octave.contract.PlayabilityRequest
 import dev.octave.contract.Playback
@@ -45,6 +46,9 @@ private const val dataCapNotMet = "data-cap-not-met"
  *
  * [device] states what this device plays; it is asked afresh for each Play. [languages] go with every Play as hints,
  * for the tracks the viewer hasn't picked. [limit] is the viewer's picture limit, asked afresh for each Play.
+ *
+ * [onAnswered] hears how each Play's answer sends the film, on the calling thread and at once: [PlaybackState.Playing]
+ * may wait for the title's tracks, or for another Play.
  */
 class PlaybackSession(
     calls: PlaybackCalls,
@@ -56,6 +60,7 @@ class PlaybackSession(
     languages: ViewerLanguages? = null,
     private val limit: () -> PictureLimit? = { null },
     private val callWait: CallWait = CallBeside(),
+    private val onAnswered: (How) -> Unit = {},
 ) {
     private val lock = Any()
     private val calls = reportingBeside(calls)
@@ -684,8 +689,11 @@ class PlaybackSession(
         return said ?: 0
     }
 
-    private fun post(request: PlayRequest): StartAnswer =
-        startAnswerOf(calls.post(startPath, Json.encodeToString(PlayRequest.serializer(), request)))
+    private fun post(request: PlayRequest): StartAnswer {
+        val answer = startAnswerOf(calls.post(startPath, Json.encodeToString(PlayRequest.serializer(), request)))
+        if (answer is StartAnswer.Started && !stopped && !halted) onAnswered(answer.playback.how)
+        return answer
+    }
 
     private fun pickSubtitles(trackId: String) {
         subtitlePick = trackId

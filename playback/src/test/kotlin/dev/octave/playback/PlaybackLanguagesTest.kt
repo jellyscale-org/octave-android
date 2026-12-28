@@ -121,6 +121,30 @@ class PlaybackLanguagesTest {
         assertFalse(playing().subtitlePicked)
     }
 
+    // The title may answer long after Play does, and the film waits for it.
+    @Test
+    fun howTheFilmIsSentIsKnownBeforeTheWaitForItsTracks() {
+        val news = mutableListOf<String>()
+        val slowTitle = object : ViewerLanguages by languages {
+            override fun tracks(versionId: String): List<Track>? {
+                news += "waits for the tracks"
+                return null
+            }
+        }
+        PlaybackSession(
+            server,
+            address,
+            clock,
+            PlaybackTarget("film"),
+            { DeviceStatement(delivery = listOf("file", "hls")) },
+            { if (it is PlaybackState.Playing) news += "plays" },
+            slowTitle,
+            onAnswered = { news += "sent in ${it.picture.shown}" },
+        ).start()
+
+        assertEquals(listOf("sent in hdr10", "waits for the tracks", "plays"), news)
+    }
+
     // The film's own audio and no subtitles, as a profile starts, and languages that can't be had, ask for nothing.
     @Test
     fun theFilmPlaysAsItIsWithNoLanguagesToAskFor() {

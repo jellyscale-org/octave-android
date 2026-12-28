@@ -2,6 +2,9 @@ package dev.octave.tv.player
 
 import android.content.Context
 import android.os.SystemClock
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import dev.octave.catalog.TitleDetails
 import dev.octave.contract.Action
 import dev.octave.contract.DeviceStatement
@@ -68,6 +71,10 @@ internal class ServerViewing(
     private val heardStates = Channel<PlaybackState>(Channel.UNLIMITED)
     val states: ReceiveChannel<PlaybackState> get() = heardStates
 
+    // Whether the last Play answered sends its picture in HDR; null until one is. Known before `states` says it plays.
+    var sentHdr by mutableStateOf<Boolean?>(null)
+        private set
+
     @Volatile
     private var stopped = false
 
@@ -92,6 +99,7 @@ internal class ServerViewing(
             languages = languages,
             limit = limit,
             callWait = ServerPlaying.callWait,
+            onAnswered = { sentHdr = it.picture.shown != "sdr" },
         )
     }
 
