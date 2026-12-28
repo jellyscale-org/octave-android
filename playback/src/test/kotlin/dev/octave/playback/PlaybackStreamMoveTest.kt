@@ -1,5 +1,7 @@
 package dev.octave.playback
 
+import dev.octave.contract.LanguagePreferences
+import dev.octave.contract.Track
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
@@ -15,7 +17,12 @@ private const val DELIVERY_CONTRACT = "/api/{version}/playbacks/{playbackId}/del
 // What the session holds of a film the server moved to another stream: the report says the delivery changed, and the
 // delivery answer says what plays now.
 class PlaybackStreamMoveTest {
-    private val viewing = SlowViewing()
+    // The profile wants English subtitles always.
+    private val languages = object : ViewerLanguages {
+        override fun preferences() = LanguagePreferences("original", null, "eng", "always")
+        override fun audioTracks(versionId: String): List<Track> = emptyList()
+    }
+    private val viewing = SlowViewing(languages = languages)
     private val server = viewing.server
     private val session = viewing.session
 
@@ -102,6 +109,86 @@ class PlaybackStreamMoveTest {
         val started = viewing.states.filterIsInstance<PlaybackState.Playing>().last().playback
         assertEquals(NEW_VERSION, started.chosen?.asked)
         assertNull(started.delivering(changes.single()).chosen)
+    }
+
+    // The film moves to what `delivering` says, and a Play follows.
+    private fun moveAndPlayAgain(delivering: ServerAnswer = delivering(1)) {
+        server.reportAnswer = { changedAt(1) }
+        server.deliveryAnswer = { delivering }
+        reports(1)
+        session.relimit(viewing.point())
+    }
+
+    // A subtitle track belongs to its version, so the version moved to has no such track.
+    @Test
+    fun aSubtitleKeptFromTheVersionBeforeIsNotAskedOfTheOneNowPlaying() {
+        startWithSound()
+        session.keepSubtitles("kept-text")
+
+        moveAndPlayAgain()
+
+        assertNull(viewing.asked("subtitleTrackId"))
+        assertEquals("eng", viewing.asked("preferredSubtitleLanguage"))
+    }
+
+    @Test
+    fun subtitlesTurnedOffStayOffOnTheVersionMovedTo() {
+        startWithSound()
+        session.clearSubtitles()
+
+        moveAndPlayAgain()
+
+        assertNull(viewing.asked("subtitleTrackId"))
+        assertNull(viewing.asked("preferredSubtitleLanguage"))
+    }
+
+    @Test
+    fun aSubtitleKeptIsStillAskedWhenTheMoveStaysOnTheVersion() {
+        startWithSound()
+        session.keepSubtitles("kept-text")
+
+        moveAndPlayAgain(delivering(1, versionId = viewing.playing.versionId))
+
+        assertEquals("kept-text", viewing.asked("subtitleTrackId"))
+    }
+
+    @Test
+    fun aSubtitleStillLoadingWhenTheFilmMovesIsNotAskedOfTheVersionNowPlaying() {
+        server.startAnswer = ::withText
+        session.start()
+        session.chooseSubtitles("english-text", viewing.point())
+        viewing.firstPlaybackAnswers(changedAt(1))
+        server.deliveryAnswer = { delivering(1) }
+        reports(1)
+
+        session.chooseAudio(NEW_SOUND, viewing.point())
+
+        assertEquals(NEW_VERSION, viewing.asked("versionId"))
+        assertNull(viewing.asked("subtitleTrackId"))
+    }
+
+    // Reports go on while the change is read, and one of them can say the playback has ended.
+    @Test
+    fun aPlaybackThatEndedWhileTheChangeWasReadTakesNothingFromIt() {
+        startWithSound()
+        val version = viewing.playing.versionId
+        server.reportAnswer = { changedAt(1) }
+        server.deliveryAnswer = {
+            server.reportAnswer = { FakeServer.refusal(reportsContract, "post", "410", "playback-ended") }
+            viewing.wait(25)
+            delivering(1)
+        }
+
+        reports(1)
+
+        assertEquals(2, viewing.reportsOf("p1").size)
+        assertEquals(emptyList<PlaybackState.DeliveryChanged>(), changes)
+
+        server.reportAnswer = { ServerAnswer.Answer(204, "") }
+        viewing.tick(1)
+
+        assertEquals(2, server.startRequests.size)
+        assertEquals(version, viewing.asked("versionId"))
     }
 
     // A report goes out while a slow Play does, and hears of the change then.
