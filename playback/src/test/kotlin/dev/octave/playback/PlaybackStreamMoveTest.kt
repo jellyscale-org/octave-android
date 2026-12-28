@@ -133,6 +133,25 @@ class PlaybackStreamMoveTest {
         assertEquals(listOf(NEW_VERSION), changes.map { it.versionId })
     }
 
+    // A subtitle pick waits for its text to load while the film still on screen reports on.
+    @Test
+    fun aChangeHeardWhileASubtitlePickLoadsIsSaidOfTheFilmShownAndThePickStillTakesOver() {
+        server.startAnswer = ::withText
+        session.start()
+        session.chooseSubtitles("english-text", viewing.point())
+        viewing.firstPlaybackAnswers(changedAt(1))
+        server.deliveryAnswer = { delivering(1) }
+
+        reports(1)
+        session.takeOver(viewing.heldLink, viewing.point())
+        reports(1)
+
+        assertEquals(listOf("/api/v1/playbacks/p1/delivery"), reads)
+        assertEquals(listOf(NEW_VERSION), changes.map { it.versionId })
+        val playing = viewing.states.filterIsInstance<PlaybackState.Playing>().last().playback
+        assertEquals("english-text", playing.selectedSubtitleTrackId)
+    }
+
     // Each Play counts its changes afresh.
     @Test
     fun theFirstChangeOfTheNextPlaybackIsReadToo() {
