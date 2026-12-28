@@ -2,6 +2,7 @@ package dev.octave.tv.player
 
 import android.content.Context
 import android.net.Uri
+import android.os.SystemClock
 import androidx.compose.runtime.saveable.Saver
 import dev.octave.session.SignIns
 import dev.octave.tv.library.Plays
@@ -37,6 +38,7 @@ internal data class PlayAsk(
     val triedVersionIds: List<String> = emptyList(),
     val readyVersionIds: List<String>? = null,
     val versionChoiceOffered: Boolean = true,
+    val listedHdr: Boolean = false,
 )
 
 internal const val KIND_FILM = "film"
@@ -77,6 +79,8 @@ internal class PlayRequest(
     val readyVersionIds: List<String>? = null,
     val versionChoiceOffered: Boolean = true,
     limitOff: Boolean = false,
+    // When Play was pressed, for a film its page lists as HDR; none for any other, or one Android rebuilt.
+    val hdrPressedAtMs: Long? = null,
 ) {
     // The viewer asked to play without the picture limit, which lasts as long as this request.
     var limitOff: Boolean = limitOff
@@ -113,6 +117,7 @@ internal fun PlayAsk.request(plays: Plays): PlayRequest? = when (plays) {
             showName = showName,
             seasonNumber = seasonNumber,
             episodeNumber = episodeNumber,
+            hdrPressedAtMs = hdrPressedAtMs(),
         )
     }
     // The server keeps the viewer's place, which the page doesn't know: only Start over says where.
@@ -132,9 +137,12 @@ internal fun PlayAsk.request(plays: Plays): PlayRequest? = when (plays) {
             triedVersionIds = triedVersionIds,
             readyVersionIds = readyVersionIds,
             versionChoiceOffered = versionChoiceOffered,
+            hdrPressedAtMs = hdrPressedAtMs(),
         )
     }
 }
+
+private fun PlayAsk.hdrPressedAtMs(): Long? = if (listedHdr) SystemClock.elapsedRealtime() else null
 
 // Kept across Android rebuilding the screen. A film from the server starts again at the viewer's place, which leaving
 // the player reported.

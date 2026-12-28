@@ -143,12 +143,15 @@ internal fun PlayerScreen(
         is PlaySource.Bundled -> bundledFeed(request, source.film, controls)
         is PlaySource.Server -> serverFeed(request, source, controls, onSignInEnded)
     }
-    val link = feed.link
+    val trial = remember(request) { hdrTrial(request, context) }
+    val link = feed.link.takeUnless { trial?.clipLeads == true }
     val start = filmStart(isReducedMotion())
     val opening = remember(request) { Opening() }
     val lift = rememberSubtitleLift(controls)
 
-    PlayerLifecycle(request, controls, surface, subtitles, lift, link) { returning, startMs ->
+    if (trial != null) RunHdrTrial(trial, controls, opening, surface)
+    PlayerLifecycle(request, controls, surface, subtitles, lift, link, beforePlayer = { trial?.releaseClip() }) { returning, startMs ->
+        if (returning) trial?.end("came back")
         val holds = opening.playerOpened(returning, start)
         if (opening.isStart) controls.startsAt(startMs)
         holds
@@ -181,7 +184,8 @@ internal fun PlayerScreen(
                     .semantics { pageColor = screen.shown },
             ) {
                 Picture(request.title, controls, surface)
-                Loader(controls, opening, waiting = waiting(link, controls))
+                Loader(controls, opening, waiting = waiting(link, controls), trial)
+                if (trial != null && !opening.done && !controls.failed) HdrTrialNumber(trial)
                 Band(request.title, controls, lift)
                 SubtitleLines(controls, subtitles, lift, opening = !opening.done)
                 TracksOverlay(controls)
@@ -271,6 +275,7 @@ private fun PlayerLifecycle(
     subtitles: FrameLayout,
     lift: SubtitleLift,
     link: FilmLink?,
+    beforePlayer: () -> Unit,
     holds: (returning: Boolean, startMs: Long) -> Holds,
 ) {
     val opened = remember { OpenedLink() }
@@ -283,6 +288,7 @@ private fun PlayerLifecycle(
         // The server was told that a film still opening is paused, so the playback replacing it starts paused too, though
         // nothing waits on the viewer. Read before the new player says how it stands.
         val returning = request.returning || (first && link.startPaused && controls.waitsOnViewer)
+        beforePlayer()
         val player = Players.make(surface.context, link.client)
         player.setListener { controls.state = it }
         player.show(surface)

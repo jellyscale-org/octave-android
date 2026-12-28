@@ -148,6 +148,8 @@ internal class FilmPageState(
             triedVersionIds = tried,
             readyVersionIds = page.versions.mapNotNull { it.id },
             versionChoiceOffered = true,
+            // With no version named the server picks: most often the first that plays here.
+            listedHdr = (taken ?: shownInUse)?.name?.endsWith("HDR") == true,
         )
         tried = emptyList()
         play(ask)

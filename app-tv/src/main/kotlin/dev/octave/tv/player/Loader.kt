@@ -49,7 +49,7 @@ private const val NO_PICTURE_MS = 1_000L
 
 // How long the opening waits for a TV that the film's picture turns to HDR, and which may go black meanwhile. No TV
 // says when it is done.
-private const val TV_SWITCHES_MS = 4_000L
+internal const val TV_SWITCHES_MS = 4_000L
 
 // The start a film is opening with, while it does.
 internal val FilmOpens = SemanticsPropertyKey<FilmStart>("FilmOpens")
@@ -84,12 +84,17 @@ internal class Opening {
 // then through its start; after that, over the picture once a wait has lasted (`waiting`), its lights fading out as the
 // wait ends. There it stands clear of an open panel.
 @Composable
-internal fun BoxScope.Loader(controls: PlayerControls, opening: Opening, waiting: Boolean) {
+internal fun BoxScope.Loader(controls: PlayerControls, opening: Opening, waiting: Boolean, trial: HdrTrial? = null) {
     if (controls.failed) return
     val lights = remember { Lights() }
     if (!opening.done) {
         val ready = readyToOpen(controls.state)
-        val switching = tvSwitches(controls)
+        if (trial != null) {
+            if (ready) SideEffect { trial.triggers("film") }
+            if (!trial.over) return Spacer(Modifier.matchParentSize().background(Color.Black))
+        }
+        // The trial has had its wait, counted from its own trigger.
+        val switching = trial == null && tvSwitches(controls)
         if (!ready || switching) {
             // The picture stays hidden until the film opens, though the player may show it a moment before it says so.
             Spacer(Modifier.matchParentSize().background(Color.Black))
