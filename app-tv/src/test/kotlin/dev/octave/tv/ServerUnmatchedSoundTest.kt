@@ -1,8 +1,10 @@
 package dev.octave.tv
 
+import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasContentDescription
@@ -14,6 +16,7 @@ import dev.octave.contract.DeviceStatement
 import dev.octave.playback.Clock
 import dev.octave.tv.QuietCoastSound.DESCRIBED
 import dev.octave.tv.QuietCoastSound.ENGLISH
+import dev.octave.tv.QuietCoastSound.ENGLISH_ROW
 import dev.octave.tv.QuietCoastSound.FILE
 import dev.octave.tv.QuietCoastSound.FRENCH
 import dev.octave.tv.QuietCoastSound.FRENCH_ROW
@@ -168,6 +171,51 @@ class ServerUnmatchedSoundTest {
         assertEquals(STREAM_ONLY, jellyscale.plays.last().delivery)
     }
 
+    @Test
+    fun backDuringTheWaitClosesThePanelAndTheSoundStillComes() {
+        playTheFilm()
+        val answers = CountDownLatch(1)
+        jellyscale.playWaitsFor = answers
+        pickFrench()
+
+        compose.press(KEYCODE_BACK)
+        val waiting = compose.watch(FRAMES)
+        answers.countDown()
+        val answered = compose.watch(FRAMES)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+
+        (waiting + answered).assertFocusNeverMoves()
+        assertEquals(2, players.size)
+        assertEquals(FRENCH, jellyscale.plays.last().audioTrackId)
+        compose.onNode(hasContentDescription(FRENCH_ROW, substring = true)).assertDoesNotExist()
+    }
+
+    // The later pick is asked once the earlier one is answered, and is the one that stays.
+    @Test
+    fun aSecondPickDuringTheWaitIsTheSoundThatPlays() {
+        jellyscale.sound = { asked ->
+            when {
+                asked.delivery != STREAM_ONLY -> FILE
+                asked.audioTrackId == ENGLISH -> ENGLISH_STREAMED
+                else -> FRENCH_STREAMED
+            }
+        }
+        playTheFilm()
+        val answers = CountDownLatch(1)
+        jellyscale.playWaitsFor = answers
+        pickFrench()
+
+        compose.press(KEYCODE_DPAD_UP)
+        compose.press(KEYCODE_DPAD_CENTER)
+        answers.countDown()
+        compose.waitUntil(TIMEOUT) { players.size == 3 && player.media != null }
+        compose.waitForIdle()
+
+        assertEquals(listOf(null, FRENCH, ENGLISH), jellyscale.plays.map { it.audioTrackId })
+        assertEquals(listOf("$ENGLISH_ROW Plays in 5.1"), checkedAudio())
+    }
+
     // Picked while a stream played, the sound comes back in a file the player can't be switched in: it is asked for
     // once more, as a stream, even from a server that sends the file again.
     @Test
@@ -203,6 +251,36 @@ class ServerUnmatchedSoundTest {
         assertTrue(player.state.playWhenReady)
         assertEquals(STREAM_ONLY, jellyscale.plays.last().delivery)
         assertEquals(SERVER_PLACE_MS, jellyscale.plays.last().json.getLong("startMs"))
+    }
+
+    // Looked at between the two restarts: a sound is checked only once it's known to play, and nothing says one
+    // couldn't.
+    @Test
+    fun betweenTheTwoRestartsNoSoundIsCheckedAndNoneIsSaidToHaveFailed() {
+        Players.make = { _, _ -> FakePlayer(audio = LEFT_ONE_OUT, tracksLater = true).also { players += it } }
+        jellyscale.sound = { asked ->
+            when {
+                asked.delivery == STREAM_ONLY -> FRENCH_STREAMED
+                asked.audioTrackId == null -> ENGLISH_STREAMED
+                else -> FILE
+            }
+        }
+        playTheFilm()
+        pickFrench()
+        compose.waitUntil(TIMEOUT) { players.size == 2 && player.media != null }
+        compose.waitForIdle()
+        assertNothingCheckedOrFailed()
+
+        val answers = CountDownLatch(1)
+        jellyscale.playWaitsFor = answers
+        compose.runOnUiThread { player.tracksArrive() }
+        compose.waitForIdle()
+        assertNothingCheckedOrFailed()
+
+        answers.countDown()
+        compose.waitUntil(TIMEOUT) { players.size == 3 && player.media != null }
+        compose.waitForIdle()
+        assertEquals(listOf(FRENCH_ROW), checkedAudio())
     }
 
     // The profile asks for French and the answer names it: nobody picked, so the film isn't started again, no row is
@@ -263,6 +341,12 @@ class ServerUnmatchedSoundTest {
         player.position += 10_000
         now.addAndGet(10_000)
         compose.mainClock.advanceTimeBy(1_100)
+    }
+
+    private fun assertNothingCheckedOrFailed() {
+        assertEquals(emptyList<String>(), checkedAudio())
+        assertFalse(shows("Couldn't"))
+        compose.onNode(hasText("Couldn't", substring = true)).assertDoesNotExist()
     }
 
     private fun shows(name: String) =

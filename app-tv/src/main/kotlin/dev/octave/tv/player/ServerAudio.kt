@@ -87,14 +87,10 @@ internal data class ServerAudio(
     fun trackOf(playerTrackId: String, playerTracks: List<AudioTrack>): Track? =
         tracks.firstOrNull { playerTrack(it.id, playerTracks)?.id == playerTrackId }
 
-    // The track the Play answer names; none for one in the file that the player, having listed its tracks, can't be
-    // switched to, as it may then be playing another.
-    fun named(playerTracks: List<AudioTrack>): String? =
-        playback.selectedAudioTrackId?.takeUnless { cannotSwitch(it, playerTracks) }
-
-    // Only once the player has listed its tracks: before that, nothing is known either way.
-    private fun cannotSwitch(trackId: String, playerTracks: List<AudioTrack>): Boolean =
-        playerTracks.isNotEmpty() && inFile(trackId) && switchableTrack(trackId, playerTracks) == null
+    // The track the Play answer names. One in the file counts only once the player has listed its tracks and can be
+    // switched to it: until then it may be playing another.
+    fun named(playerTracks: List<AudioTrack>): String? = playback.selectedAudioTrackId
+        ?.takeUnless { inFile(it) && switchableTrack(it, playerTracks) == null }
 
     // The player's sound tracks in the file's order, matched one to one with the sound tracks the server lists in the
     // file. Media3 leaves out a track it can't read and lists the rest by the renderer that plays them, not by the
