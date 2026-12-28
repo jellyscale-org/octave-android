@@ -1,0 +1,120 @@
+package dev.octave.playback
+
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+private const val OLD_SOUND = "old-english"
+private const val NEW_SOUND = "new-english"
+private const val NEW_VERSION = "moved-version"
+private const val DELIVERY_CONTRACT = "/api/{version}/playbacks/{playbackId}/delivery"
+
+// What the session holds of a film the server moved to another stream: the report says the delivery changed, and the
+// delivery answer says what plays now.
+class PlaybackStreamMoveTest {
+    private val viewing = SlowViewing()
+    private val server = viewing.server
+    private val session = viewing.session
+
+    private fun changedAt(revision: Int) = ServerAnswer.Answer(204, "", deliveryRevision = revision.toString())
+
+    private fun delivering(revision: Int, versionId: String = NEW_VERSION, soundId: String = NEW_SOUND): ServerAnswer {
+        val published = Published.examples(DELIVERY_CONTRACT, "get", "200").getValue("200").jsonObject
+        val changes = mapOf(
+            "revision" to JsonPrimitive(revision),
+            "versionId" to JsonPrimitive(versionId),
+            "selectedAudioTrackId" to JsonPrimitive(soundId),
+        )
+        return ServerAnswer.Answer(200, JsonObject(published + changes).toString())
+    }
+
+    private val changes get() = viewing.states.filterIsInstance<PlaybackState.DeliveryChanged>()
+
+    private val reads get() = server.calls.filter { it.path.endsWith("/delivery") }.map { it.path }
+
+    // Reports are due every ten seconds.
+    private fun reports(count: Int) = viewing.tick(count * 10)
+
+    private fun startWithSound() {
+        server.startAnswer = { count, request ->
+            ownLink(count, request).with(mapOf("selectedAudioTrackId" to JsonPrimitive(OLD_SOUND)))
+        }
+        session.start()
+    }
+
+    @Test
+    fun theVersionNowPlayingIsReadOnceForEachChangeTheReportsTellOf() {
+        startWithSound()
+        server.reportAnswer = { changedAt(1) }
+        server.deliveryAnswer = { delivering(1) }
+
+        reports(3)
+
+        assertEquals(listOf("/api/v1/playbacks/p1/delivery"), reads)
+        assertEquals(listOf(NEW_VERSION to NEW_SOUND), changes.map { it.versionId to it.selectedAudioTrackId })
+        assertEquals(1, server.startRequests.size)
+        assertEquals(3, viewing.reportsOf("p1").size)
+    }
+
+    @Test
+    fun aReadThatFailsChangesNothingAndIsMadeAgainAfterTheNextReport() {
+        startWithSound()
+        server.reportAnswer = { changedAt(1) }
+        server.deliveryAnswer = { ServerAnswer.NoAnswer }
+
+        reports(1)
+        assertEquals(emptyList<PlaybackState.DeliveryChanged>(), changes)
+
+        server.deliveryAnswer = { delivering(1) }
+        reports(2)
+
+        assertEquals(2, reads.size)
+        assertEquals(listOf(NEW_VERSION), changes.map { it.versionId })
+    }
+
+    @Test
+    fun aLaterPlayNamesTheVersionAndTheSoundNowPlaying() {
+        startWithSound()
+        session.keepAudio(OLD_SOUND)
+        server.reportAnswer = { changedAt(1) }
+        server.deliveryAnswer = { delivering(1) }
+        reports(1)
+
+        session.relimit(viewing.point())
+
+        assertEquals(NEW_VERSION, viewing.asked("versionId"))
+        assertEquals(NEW_SOUND, viewing.asked("audioTrackId"))
+    }
+
+    @Test
+    fun nothingSaysAnotherVersionPlaysOnceTheFilmMovesToTheOneAskedFor() {
+        val chosen = JsonObject(mapOf("asked" to JsonPrimitive(NEW_VERSION), "because" to JsonPrimitive("not-ready")))
+        server.startAnswer = { count, request -> ownLink(count, request).with(mapOf("chosen" to chosen)) }
+        session.start()
+        server.reportAnswer = { changedAt(1) }
+        server.deliveryAnswer = { delivering(1) }
+
+        reports(1)
+
+        val started = viewing.states.filterIsInstance<PlaybackState.Playing>().last().playback
+        assertEquals(NEW_VERSION, started.chosen?.asked)
+        assertNull(started.delivering(changes.single()).chosen)
+    }
+
+    // Each Play counts its changes afresh.
+    @Test
+    fun theFirstChangeOfTheNextPlaybackIsReadToo() {
+        startWithSound()
+        server.reportAnswer = { changedAt(1) }
+        server.deliveryAnswer = { delivering(1) }
+        reports(1)
+
+        session.relimit(viewing.point())
+        reports(1)
+
+        assertEquals(listOf("/api/v1/playbacks/p1/delivery", "/api/v1/playbacks/p2/delivery"), reads)
+    }
+}

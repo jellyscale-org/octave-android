@@ -4,9 +4,15 @@ package dev.octave.playback
 sealed interface ServerAnswer {
     /**
      * Play's body holds the media link, so it is never printed. `endsSoon` is the value of the answer's single
-     * `Jellyscale-Ends-Soon` header, if it sent exactly one.
+     * `Jellyscale-Ends-Soon` header, if it sent exactly one, and `deliveryRevision` that of
+     * `Jellyscale-Delivery-Revision`.
      */
-    class Answer(val status: Int, val body: String, val endsSoon: String? = null) : ServerAnswer {
+    class Answer(
+        val status: Int,
+        val body: String,
+        val endsSoon: String? = null,
+        val deliveryRevision: String? = null,
+    ) : ServerAnswer {
         override fun toString(): String = "Answer($status, [redacted])"
     }
 
@@ -42,6 +48,8 @@ internal const val identityPath = "/api"
 internal fun playabilityPath(titleId: String) = "/api/v1/titles/${pathSegment(titleId)}/playability"
 
 internal fun reportPath(playbackId: String) = "$startPath/${pathSegment(playbackId)}/reports"
+
+internal fun deliveryPath(playbackId: String) = "$startPath/${pathSegment(playbackId)}/delivery"
 
 internal fun endPath(playbackId: String) = "$startPath/${pathSegment(playbackId)}"
 

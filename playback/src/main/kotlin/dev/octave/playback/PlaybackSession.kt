@@ -108,6 +108,7 @@ class PlaybackSession(
 
     // Whether the server last warned that the conversion may stop.
     private var endsSoon = false
+    private val revisions = DeliveryRevisions()
     private var playing = false
 
     // After a refusal saying what the app holds is out of date, Try again lets the server choose the version.
@@ -812,7 +813,7 @@ class PlaybackSession(
         if (away && playback === endedAway) return
         // Nothing more is said of a playback that ended while the one replacing it waits to be taken.
         if (endedMeanwhile != null && waiting != null) return
-        val refusal = endedMeanwhile ?: heardFrom(send(playback, paused)) ?: return
+        val refusal = endedMeanwhile ?: heardFrom(send(playback, paused)) ?: return followDelivery(playback)
         endedMeanwhile = null
         refused(refusal, paused)
     }
@@ -823,6 +824,20 @@ class PlaybackSession(
         if (clock.nowMs() - startedAtMs >= steadyMs) quickRestarts = 0
         hearEndsSoon(answer.endsSoon)
         return null
+    }
+
+    // A report told of a change to what the server delivers, as after it moved the film: that is read and held as the
+    // playback's own, so later Plays name the version and the sound now playing. A failed read is made again after the
+    // next report.
+    private fun followDelivery(playback: Playback) {
+        if (stopped || !revisions.unread(playback.id)) return
+        val delivery = deliveryOf(calls.get(deliveryPath(playback.id))) ?: return
+        revisions.read(delivery.revision)
+        current = playback.delivering(delivery)
+        if (versionId == playback.versionId) versionId = delivery.versionId
+        playedVersionId = delivery.versionId
+        if (pick != null && pick == playback.selectedAudioTrackId) pick = delivery.selectedAudioTrackId
+        tell(PlaybackState.DeliveryChanged(delivery.versionId, delivery.how, delivery.selectedAudioTrackId))
     }
 
     // Every call but a report itself: while one is out and a film plays, that playback is reported beside it.
@@ -871,7 +886,9 @@ class PlaybackSession(
         lastReportAtMs = clock.nowMs()
         val report = PlaybackReport(paused = paused, positionMs = contractMs(positionMs ?: 0L))
         val body = Json.encodeToString(PlaybackReport.serializer(), report)
-        return reportAnswerOf(calls.report(reportPath(playback.id), body, reportLimit(playback)))
+        val answer = reportAnswerOf(calls.report(reportPath(playback.id), body, reportLimit(playback)))
+        if (answer is ReportAnswer.Live) answer.deliveryRevision?.let { revisions.told(playback.id, it) }
+        return answer
     }
 
     // A conversion that stopped is told to the viewer, who plays again from where it did; any other end that asks to

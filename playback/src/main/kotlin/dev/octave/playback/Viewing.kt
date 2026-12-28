@@ -164,6 +164,12 @@ sealed interface PlaybackState {
      * and the server says the playback was live. The playback has been ended. The device cannot play that version that way.
      */
     data class PictureFailed(val versionId: String, val picture: String) : PlaybackState
+
+    /**
+     * The server delivers the playing film another way, as after it moved it to another stream: these are the version,
+     * how it is sent and the sound now. What plays is the same playback.
+     */
+    data class DeliveryChanged(val versionId: String, val how: How, val selectedAudioTrackId: String?) : PlaybackState
 }
 
 // The link is a path on the server's own address, inside one playback's folder; anything else is never played.
