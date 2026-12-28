@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Builds the signed app bundle to upload to Google Play, checks it and leaves it in app-tv/build/outputs/play/. A run
 # that fails leaves no bundle. The upload key is named by OCTAVE_UPLOAD_SIGNING_PROPERTIES (app-tv/README.md).
-# Usage: build-play-bundle.sh
+# With --unsigned, for the publish workflow, which signs in a job of its own, it takes no key and signs nothing.
+# Usage: build-play-bundle.sh [--unsigned]
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
@@ -33,8 +34,18 @@ $changes"
   echo $((commits * 10 + 1))
 }
 
-[[ -n ${OCTAVE_UPLOAD_SIGNING_PROPERTIES:-} ]] ||
-  stop "no upload key is named; set OCTAVE_UPLOAD_SIGNING_PROPERTIES to its properties file"
+unsigned=""
+case "${1:-}" in
+  "")
+    [[ -n ${OCTAVE_UPLOAD_SIGNING_PROPERTIES:-} ]] ||
+      stop "no upload key is named; set OCTAVE_UPLOAD_SIGNING_PROPERTIES to its properties file"
+    ;;
+  --unsigned)
+    unsigned=-unsigned
+    unset OCTAVE_UPLOAD_SIGNING_PROPERTIES
+    ;;
+  *) stop "unknown option $1" ;;
+esac
 code="$(version_code)"
 
 # No configuration cache: it would keep the key's passwords inside the checkout. No daemon: it would keep them in a
@@ -44,17 +55,34 @@ code="$(version_code)"
   stop "the build failed; Gradle's message above says why"
 
 bundle="$outputs/bundle/release/app-tv-release.aab"
-signature="$("${JAVA_HOME:?}/bin/jarsigner" -verify "$bundle")" || stop "the bundle's signature does not verify"
-[[ $signature == *"jar verified"* ]] || stop "the bundle is not signed"
-# jarsigner verifies, and exits 0, when a file was added after signing.
-[[ $signature != *"unsigned entries"* ]] || stop "part of the bundle is not signed"
-app-tv/scripts/check-release-bundle.sh "$bundle" "$outputs/apk_from_bundle/release/app-tv-release-universal.apk" \
-  "$code" || stop "the bundle failed the release checks"
+apk="$outputs/apk_from_bundle/release/app-tv-release-universal$unsigned.apk"
+
+check_signature() {
+  local signature
+  signature="$("${JAVA_HOME:?}/bin/jarsigner" -verify "$bundle")" || stop "the bundle's signature does not verify"
+  [[ $signature == *"jar verified"* ]] || stop "the bundle is not signed"
+  # jarsigner verifies, and exits 0, when a file was added after signing.
+  [[ $signature != *"unsigned entries"* ]] || stop "part of the bundle is not signed"
+}
+
+keep_bundle() {
+  mkdir -p "$outputs/play"
+  mv "$bundle" "$outputs/play/octave-tv-$code.aab"
+}
+
+[[ -n $unsigned ]] || check_signature
+app-tv/scripts/check-release-bundle.sh "$bundle" "$apk" "$code" || stop "the bundle failed the release checks"
+
+if [[ -n $unsigned ]]; then
+  keep_bundle
+  echo "Unsigned: $outputs/play/octave-tv-$code.aab (version code $code)"
+  exit 0
+fi
+
 certificate="$("$JAVA_HOME/bin/keytool" -printcert -jarfile "$bundle")" || stop "the signer cannot be read"
 [[ $certificate != *"CN=Android Debug"* ]] || stop "the bundle is signed with a debug key"
 
-mkdir -p "$outputs/play"
-mv "$bundle" "$outputs/play/octave-tv-$code.aab"
+keep_bundle
 echo "Upload: $outputs/play/octave-tv-$code.aab (version code $code)"
 echo "Signed with this certificate, which Play Console shows under Upload key certificate:"
 grep 'SHA256:' <<<"$certificate"

@@ -27,8 +27,10 @@ echo "	 SHA256: AB:CD"'
 fresh_checkout() {
   rm -rf "$scratch/origin" "$checkout"
   git init -q -b main "$scratch/origin"
-  stand_in "$scratch/origin/app-tv/scripts/check-release-bundle.sh" 'exit "${CHECK_EXIT:-0}"'
+  stand_in "$scratch/origin/app-tv/scripts/check-release-bundle.sh" 'echo "checked $2 at $3"
+exit "${CHECK_EXIT:-0}"'
   stand_in "$scratch/origin/gradlew" 'echo "$*" >"$GRADLE_ARGUMENTS"
+[[ -z ${OCTAVE_UPLOAD_SIGNING_PROPERTIES:-} ]] || echo "Gradle sees an upload key"
 [[ ! -e app-tv/build/outputs/apk_from_bundle/release/app-tv-release-universal.apk ]] || echo "an earlier APK is there"
 mkdir -p app-tv/build/outputs/bundle/release
 echo bundle >app-tv/build/outputs/bundle/release/app-tv-release.aab
@@ -49,13 +51,14 @@ leave_earlier_bundles() {
     "$outputs/apk_from_bundle/release/app-tv-release-universal.apk"
 }
 
-# Runs the script as the owner does; extra words are environment variables for this run.
+# Runs the script as the owner does; extra words are environment variables for this run, and option is passed on.
 run() {
   status=0
   said="$(env JAVA_HOME="$scratch/java" GRADLE_ARGUMENTS="$scratch/arguments" \
     OCTAVE_UPLOAD_SIGNING_PROPERTIES=/somewhere/upload.properties "$@" \
-    "$checkout/app-tv/scripts/build-play-bundle.sh" 2>&1)" || status=$?
+    "$checkout/app-tv/scripts/build-play-bundle.sh" $option 2>&1)" || status=$?
 }
+option=""
 
 bundles() {
   find "$checkout" -name '*.aab' | sed "s|^$checkout/||" | sort
@@ -136,6 +139,29 @@ expect "a good run: bundles" "$(bundles)" "app-tv/build/outputs/play/octave-tv-2
 [[ " $(cat "$scratch/arguments") " == *" --no-daemon "* ]] ||
   expect "a good run: no daemon keeps the passwords" "$(cat "$scratch/arguments")" "--no-daemon"
 [[ $said != *"an earlier APK is there"* ]] || expect "a good run: earlier APK cleared" "$said" "no earlier APK"
+
+# What the publish workflow builds: the same checks and version code, with no key and no signature.
+option=--unsigned
+fresh_checkout
+run OCTAVE_UPLOAD_SIGNING_PROPERTIES= JARSIGNER_SAYS="jar is unsigned."
+expect "unsigned: status" "$status" 0
+expect "unsigned: bundles" "$(bundles)" "app-tv/build/outputs/play/octave-tv-21.aab"
+[[ " $(cat "$scratch/arguments") " == *" -PoctaveVersionCode=21 "* ]] ||
+  expect "unsigned: version code given to Gradle" "$(cat "$scratch/arguments")" "-PoctaveVersionCode=21"
+[[ $said == *"app-tv-release-universal-unsigned.apk at 21"* ]] || expect "unsigned: what is checked" "$said" "the unsigned APK at 21"
+
+fresh_checkout
+run
+[[ $said != *"Gradle sees an upload key"* ]] || expect "unsigned: a named key" "$said" "no key given to Gradle"
+
+fresh_checkout
+run CHECK_EXIT=1
+expect_refusal "unsigned: failed checks" "release checks"
+
+option=--unsinged
+fresh_checkout
+run
+expect_refusal "a mistyped option" "unknown option"
 
 ((failed == 0)) || exit 1
 echo "build-play-bundle.sh tests passed."

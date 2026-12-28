@@ -154,8 +154,9 @@ jobs:
           app-tv/build/outputs/mapping/dogfood/mapping.txt cloud.jellyscale.octave.dogfood "Octave Dev"
       - run: app-tv/scripts/test-build-play-bundle.sh
       - run: app-tv/scripts/test-focus-gate.sh
-      # With a throwaway key it makes itself; CI has no upload key.
+      # Both with throwaway keys they make themselves; this workflow has no upload key.
       - run: app-tv/scripts/test-upload-signing.sh
+      - run: app-tv/scripts/test-publish-play-bundle.sh
       - name: Collect the failure reports
         id: reports
         if: failure()

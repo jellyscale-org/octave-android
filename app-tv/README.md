@@ -6,7 +6,7 @@
 - Android SDK platform `android-37.1` and build tools 36.0.0, found through `ANDROID_HOME`
 - `unzip`, and `readelf` from binutils, which the release checks and the build for Google Play run
 
-`.github/workflows/android.yml` runs the lint, unit tests, builds and release checks.
+`.github/workflows/android.yml` runs the lint, unit tests, builds and release checks. `.github/workflows/publish-android-tv.yml` publishes to Google Play (below).
 
 ## Commands
 
@@ -42,7 +42,7 @@ Run from the repository root:
 
 - `app-tv/scripts/check-release-apk.sh`: checks the release APK just built; CI runs it
 - `app-tv/scripts/check-release-bundle.sh`: after `mise exec -- ./gradlew :app-tv:bundleRelease :app-tv:packageReleaseUniversalApk`, checks the bundle through the APK bundletool makes from it; CI runs it
-- `app-tv/scripts/test-build-play-bundle.sh` and `app-tv/scripts/test-upload-signing.sh`: test what the upload's command and signing refuse; CI runs them
+- `app-tv/scripts/test-build-play-bundle.sh`, `app-tv/scripts/test-upload-signing.sh` and `app-tv/scripts/test-publish-play-bundle.sh`: test what the build for Google Play, the upload key and the publish workflow's scripts refuse; CI runs them
 - `app-tv/scripts/install.sh <serial> <apk>`: the only way to install; a physical device must be a TV and the APK signed, not with a debug key, and not debuggable
 
 Never run Gradle's `installDebug`, `installLab` or `connected*AndroidTest` while any device that is not an emulator is attached: they install on every attached device, past the guard. Every connected Gradle command must start with `ANDROID_SERIAL=emulator-NNNN`, using your own emulator's serial, so it cannot target another device. Never run a connected task without it.
@@ -51,7 +51,7 @@ The release APK is unsigned. Keep the signing key outside every checkout and sig
 
 ## Uploading to Google Play
 
-The upload key is the publisher's alone: it is never committed, printed or given to CI. Google Play signs what testers install with its own app signing key (Play App Signing), so a lost upload key can be reset in Play Console.
+The upload key is the publisher's. It is never committed or printed, and never put on a command line, in an artifact or in a cache. Besides the publisher's own copy, GitHub holds one as a secret of the environment `google-play`, which only `main` can use, for the publish workflow; only the step that signs reads it. Anyone who can merge to `main` can add or change a workflow that reads it, so review every change to the workflows and their scripts with that in mind. Google Play signs what testers install with its own app signing key (Play App Signing), so a lost or leaked upload key can be reset in Play Console.
 
 ### Make the upload key, once
 
@@ -107,6 +107,49 @@ The build's printed SHA-256 matches the one under Upload key certificate in Play
 ### Upload again
 
 Once `main` has at least one more commit, pull it, run the same command and upload the new bundle to a new release on the same track. Testers get it as an update.
+
+### Publish from GitHub Actions
+
+`publish-android-tv.yml`, started by hand on `main`, builds and checks the unsigned bundle in a job with no secret, then signs that bundle and puts it on the internal testing track in a second job. That job signs in to Google as the workflow itself (Workload Identity Federation): no Google key is made or stored. It publishes nothing, and passes, when Google Play already holds this version code or a newer one, so runs that overlap end with the newest. Every call is made once; a failed run is red, says why and is run again by hand. When the workflow cannot publish, build and upload by hand, as above.
+
+It needs the app in Play Console with a first bundle uploaded by hand (Upload the first time, above): Google's API can neither make an app nor take its first upload. Then set it up once, in this order. These steps follow Google's and GitHub's documentation and have not been tried.
+
+**1. Google Cloud.** With the [`gcloud` CLI](https://cloud.google.com/sdk/docs/install), signed in as yourself, in a project of your own (`gcloud projects create <project id>` makes one):
+
+```sh
+PROJECT=<project id>
+gcloud services enable androidpublisher.googleapis.com iam.googleapis.com iamcredentials.googleapis.com sts.googleapis.com --project "$PROJECT"
+gcloud iam service-accounts create play-publisher --project "$PROJECT"
+gcloud iam workload-identity-pools create github --project "$PROJECT" --location global
+gcloud iam workload-identity-pools providers create-oidc octave-android --project "$PROJECT" --location global --workload-identity-pool github --issuer-uri https://token.actions.githubusercontent.com --attribute-mapping google.subject=assertion.sub --attribute-condition "assertion.repository_id == '1491521426' && assertion.ref == 'refs/heads/main' && assertion.environment == 'google-play' && assertion.workflow_ref == 'jellyscale-org/octave-android/.github/workflows/publish-android-tv.yml@refs/heads/main'"
+NUMBER="$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')"
+gcloud iam service-accounts add-iam-policy-binding "play-publisher@$PROJECT.iam.gserviceaccount.com" --project "$PROJECT" --role roles/iam.workloadIdentityUser --member "principal://iam.googleapis.com/projects/$NUMBER/locations/global/workloadIdentityPools/github/subject/repo:jellyscale-org@297717224/octave-android@1491521426:environment:google-play"
+```
+
+Give the service account no role in the project and make no key for it.
+
+**2. Play Console.** Under Users and permissions, click Invite new users and enter `play-publisher@<project id>.iam.gserviceaccount.com`. Give it no account permissions. Under App permissions, add Octave alone and tick only Release apps to testing tracks (leave View app information, if Play Console ticks it too).
+
+**3. GitHub environment.** In the repository's Settings, Environments, make `google-play`. Under Deployment branches and tags choose Selected branches and tags, and add one rule, for the branch `main`. Turn off Allow administrators to bypass configured protection rules, and require no reviewers. Do this before putting the key in.
+
+**4. The key and settings,** from the computer that holds the key. Neither command prints it:
+
+```sh
+base64 < ~/octave-upload-key/upload.jks | gh secret set UPLOAD_KEYSTORE_BASE64 --env google-play --repo jellyscale-org/octave-android
+sed -n 's/^storePassword=//p' ~/octave-upload-key/upload.properties | gh secret set UPLOAD_KEY_PASSWORD --env google-play --repo jellyscale-org/octave-android
+```
+
+Then the three settings that are not secret, as environment variables:
+
+```sh
+gh variable set UPLOAD_CERTIFICATE_SHA256 --env google-play --repo jellyscale-org/octave-android --body '<SHA-256 under Upload key certificate in Play Console>'
+gh variable set WORKLOAD_IDENTITY_PROVIDER --env google-play --repo jellyscale-org/octave-android --body "projects/$NUMBER/locations/global/workloadIdentityPools/github/providers/octave-android"
+gh variable set PLAY_SERVICE_ACCOUNT --env google-play --repo jellyscale-org/octave-android --body "play-publisher@$PROJECT.iam.gserviceaccount.com"
+```
+
+**Publish:** under Actions, `publish-android-tv`, Run workflow, on `main`.
+
+If Play Console still shows the app as a draft, Google's API may take only draft releases, and the run fails saying so: upload by hand until it is no longer a draft (what ends that is unverified). A run also fails, saying so, while changes of the app are in review, rather than cancel that review. With a dedicated Android TV release track, the track is `tv:qa`, not `qa`: change `track` in `app-tv/scripts/publish-play-bundle.sh`; a run fails, saying so, until then.
 
 ## The debug build
 
