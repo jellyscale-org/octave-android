@@ -1,0 +1,89 @@
+name: publish-android-tv
+
+# Android TV: puts the app bundle of main on Google Play's internal testing track. Setup: app-tv/README.md.
+# The build job has no secret. Only the publish job names the environment that holds the upload key: it takes the
+# bundle as data and runs no Gradle, no build code and no third-party action.
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      version-code: ${{ steps.bundle.outputs.version-code }}
+      sha256: ${{ steps.bundle.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The version code counts main's commits.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          install_args: java
+          version: 2026.12.18
+          # The mise release's SHASUMS256.txt holds this checksum for its linux-x64 binary.
+          sha256: a893a2fe6f59886986587b6aaa982cd0d7f978eba68b30a5e0959ad564183438
+          cache: false
+      - name: Install the compile SDK and build tools
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0"'
+      # No Gradle cache: what testers get is built from the sources and the checksummed dependencies alone.
+      - name: Build and check the unsigned bundle
+        id: bundle
+        run: |
+          app-tv/scripts/build-play-bundle.sh --unsigned
+          bundle=$(echo app-tv/build/outputs/play/octave-tv-*.aab)
+          code=${bundle##*/octave-tv-}
+          echo "version-code=${code%.aab}" >>"$GITHUB_OUTPUT"
+          echo "sha256=$(sha256sum "$bundle" | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-play-bundle
+          path: app-tv/build/outputs/play/octave-tv-*.aab
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  publish:
+    needs: build
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    # Limited to main in the repository's settings, which is what keeps every other branch from the key.
+    environment: google-play
+    permissions:
+      contents: read
+      # For signing in to Google as this workflow.
+      id-token: write
+    # One publish at a time and none discarded; the script skips a commit that is not newer than Google Play's.
+    concurrency:
+      group: publish-android-tv
+      queue: max
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: app-tv/scripts
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned-play-bundle
+          path: bundle
+      # The key is in this step's environment alone.
+      - name: Sign the bundle
+        env:
+          BUNDLE_SHA256: ${{ needs.build.outputs.sha256 }}
+          UPLOAD_KEYSTORE_BASE64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
+          UPLOAD_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
+          UPLOAD_CERTIFICATE_SHA256: ${{ vars.UPLOAD_CERTIFICATE_SHA256 }}
+        run: JAVA_HOME="$JAVA_HOME_21_X64" app-tv/scripts/sign-play-bundle.sh bundle/*.aab
+      - name: Publish to internal testing
+        env:
+          VERSION_CODE: ${{ needs.build.outputs.version-code }}
+          WORKLOAD_IDENTITY_PROVIDER: ${{ vars.WORKLOAD_IDENTITY_PROVIDER }}
+          PLAY_SERVICE_ACCOUNT: ${{ vars.PLAY_SERVICE_ACCOUNT }}
+        run: app-tv/scripts/publish-play-bundle.sh bundle/*.aab
