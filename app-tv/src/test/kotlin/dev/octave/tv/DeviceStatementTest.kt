@@ -4,6 +4,7 @@ import dev.octave.contract.AudioCapability
 import dev.octave.player.DeviceCapabilities
 import dev.octave.player.DynamicRange
 import dev.octave.player.VideoDecoder
+import dev.octave.contract.DeviceStatementHl
 import dev.octave.tv.player.statementOf
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -41,6 +42,15 @@ class DeviceStatementTest {
         assertEquals(listOf("file", "hls"), statement.delivery)
         assertEquals(true, statement.file?.choosesAudio)
         assertEquals(listOf("mkv", "mp4", "ts"), statement.file?.containers)
+    }
+
+    // Without this the server never moves a playing film to another stream. Naming nothing else there leaves the
+    // picture and sound lists above in force for converted streams.
+    @Test
+    fun itSaysItCarriesOnWhenTheServerMovesAStream() {
+        val statement = statementOf(capabilities(), limits)
+
+        assertEquals(DeviceStatementHl(streamMove = true), statement.hls)
     }
 
     // Each container names only what the player shows from it. A format it leaves out comes beside the film instead, so

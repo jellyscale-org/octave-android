@@ -4,6 +4,7 @@ import android.content.Context
 import dev.octave.contract.AudioCapability
 import dev.octave.contract.DeviceStatement
 import dev.octave.contract.DeviceStatementFile
+import dev.octave.contract.DeviceStatementHl
 import dev.octave.contract.DeviceStatementSubtitles
 import dev.octave.contract.Track
 import dev.octave.player.DECODED_UNLESS_CHOSEN
@@ -87,6 +88,8 @@ internal fun statementOf(device: DeviceCapabilities, limits: CodecLimits): Devic
         containers = CONTAINERS,
         subtitlesByContainer = SUBTITLES,
     ),
+    // The player reads the playlist again where the server moves a playing film to another stream.
+    hls = DeviceStatementHl(streamMove = true),
     // What the app draws from a link of its own, beside the film. Naming either kind leaves out the other unless it is
     // named too.
     subtitles = DeviceStatementSubtitles(externalBitmap = listOf("bitmap-cues-png"), externalText = listOf("webvtt")),
