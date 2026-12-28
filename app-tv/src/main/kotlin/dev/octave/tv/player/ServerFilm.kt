@@ -64,10 +64,6 @@ internal class ServerFeed(
     override var attempt by mutableIntStateOf(0)
         private set
 
-    // Kept from one playback to the next, until the next one's answer.
-    override var sentHdr by mutableStateOf<Boolean?>(null)
-        private set
-
     // The server said the TV must sign in again.
     var signInEnded by mutableStateOf(false)
         private set
@@ -85,6 +81,8 @@ internal class ServerFeed(
     ) { failed.stated(serverUrl, device()) }
 
     override val address: String? = viewing.server?.let(::shownAddress)
+
+    override val sentHdr: Boolean? get() = viewing.sentHdr
 
     // The film waited past its bound and stopped: what the server says is not for the screen until Try again.
     private var halted = false
@@ -538,7 +536,6 @@ internal class ServerFeed(
         if (!begun) controls.positionMs = started.playerStartMs
         begun = true
         playing = started
-        sentHdr = started.how.picture.shown != "sdr"
         restarting = false
         switchedAudio = false
         askedAudioLanguage = started.askedAudioLanguage ?: askedAudioLanguage
