@@ -69,14 +69,19 @@ internal class Signs(
      */
     fun toName(last: Playback, tracks: AskedTracks): String? {
         val wanted = tracks.subtitleLanguage
-        if (wanted != null && speaks(last.versionId, wanted)) return null
+        if (wanted != null && speaks(last, wanted)) return null
         val track = over(last, tracks.audioTrackId ?: last.selectedAudioTrackId) ?: return null
         val shows = delivered(last, track.id)
         return track.id.takeIf { shows == null || shows is PickedSubtitle.Text }
     }
 
-    private fun speaks(versionId: String, language: String): Boolean =
-        heard[versionId].orEmpty().any { it.kind == "subtitle" && it.language?.let(::baseLanguage) == baseLanguage(language) }
+    // Whether a Play's subtitle language could pick a track of the version [last] played. The server's hint skips
+    // commentary, copies of another track, text files beside the film and pictures this device can't draw.
+    private fun speaks(last: Playback, language: String): Boolean =
+        heard[last.versionId].orEmpty()
+            .filter { it.kind == "subtitle" && it.language?.let(::baseLanguage) == baseLanguage(language) }
+            .filterNot { it.commentary || it.derived == true || it.derivedFrom != null || (it.beside && it.text) }
+            .any { it.text || !cannotShow(it, last.delivery, last.subtitles, drawsPictures()) }
 }
 
 /**

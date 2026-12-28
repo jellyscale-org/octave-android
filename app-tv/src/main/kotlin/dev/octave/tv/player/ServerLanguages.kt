@@ -20,6 +20,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -56,17 +57,19 @@ internal class ServerLanguages(
     // `again`: the viewer asked to try again, so the server is asked afresh.
     @Synchronized
     fun title(again: Boolean = false): Deferred<TitleDetails?> =
-        asked?.takeUnless { again } ?: CoroutineScope(viewing + Dispatchers.IO).async { askForTitle() }.also { asked = it }
+        asked?.takeUnless { again }
+            ?: CoroutineScope(viewing + Dispatchers.IO).async { askForTitle(coroutineContext.job) }.also { asked = it }
 
-    private fun askForTitle(): TitleDetails? {
+    private fun askForTitle(request: Job): TitleDetails? {
         val title = (Catalog(SignedInCall { signedIn }).getTitle(titleId) as? CatalogResult.Ok)?.value
-        if (title == null) forgetTitle()
+        if (title == null) forgetTitle(request)
         return title
     }
 
+    // Only the request that failed: a newer one, asked at Try again, stands.
     @Synchronized
-    private fun forgetTitle() {
-        asked = null
+    private fun forgetTitle(failed: Job) {
+        if (asked === failed) asked = null
     }
 
     // The viewer left: a wait going on ends at once, and no other begins. Heard from any thread.

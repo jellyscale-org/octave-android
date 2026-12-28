@@ -41,8 +41,8 @@ internal fun Limited.named(): Named? {
     return limit.renditionIn(here)?.let { Named(renditionId = it) }
 }
 
-// A version the viewer holds the film to is converted where it is too large, never swapped.
-private fun Limited.namedHeld(versionId: String): Named? {
+// A version the film is held to is converted where it is too large, never swapped.
+internal fun Limited.namedHeld(versionId: String): Named? {
     val version = versions.find { it.id == versionId } ?: return Named(versionId)
     val size = version.filmSize() ?: return Named(versionId)
     if (limit.holds(size.width, size.height)) return Named(versionId)

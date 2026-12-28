@@ -1,13 +1,16 @@
 package dev.octave.tv
 
 import android.view.KeyEvent.KEYCODE_BACK
+import android.view.KeyEvent.KEYCODE_DPAD_CENTER
+import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import androidx.compose.ui.test.hasText
 import dev.octave.tv.QuietCoastSubtitles.ENGLISH_FORCED
 import dev.octave.tv.QuietCoastSubtitles.NOT_LOADED
 import dev.octave.tv.QuietCoastSubtitles.UNAVAILABLE
 import dev.octave.tv.QuietCoastSubtitles.refusal
-import dev.octave.tv.QuietCoastSubtitles.track
 import dev.octave.tv.SignsFilm.FRENCH_SIGNS
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -89,6 +92,43 @@ class SignsFailuresTest : SignsViewing() {
         assertEquals(1, jellyscale.plays.size)
         viewer.openSubtitles()
         assertEquals(listOf("Off"), viewer.checked())
+    }
+
+    private fun titleAsks() =
+        jellyscale.requests.count { it.method == "GET" && it.path.startsWith("/api/v1/titles/") }
+
+    // Try again pressed twice: the first of the two, failing late, leaves the answer to the second in place.
+    @Test
+    fun anEarlierTitleThatFailsLateLeavesTheNewerAnswer() {
+        // Each playback is another version, so each asks the title for its tracks.
+        jellyscale.versionOf = { "version-$it" }
+        compose.openTheLead()
+        compose.waitForPagePlay()
+        jellyscale.titleAnswer = { answer(500, "{}") }
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { players.isNotEmpty() && player.media != null }
+        viewer.sent()
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == "Try again: load subtitles and audio" }
+
+        val late = CountDownLatch(1)
+        jellyscale.titleAnswer = { late.await(10, TimeUnit.SECONDS).let { answer(500, "{}") } }
+        val before = titleAsks()
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { titleAsks() > before }
+        jellyscale.titleAnswer = null
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() != "Try again: load subtitles and audio" }
+        late.countDown()
+        viewer.letPass(2_000)
+        val asked = titleAsks()
+        endThePlayback()
+        compose.waitUntil(TIMEOUT) { players.size == 2 && player.media != null }
+        compose.waitForIdle()
+        viewer.sent()
+
+        assertEquals(asked, titleAsks())
     }
 
     @Test
