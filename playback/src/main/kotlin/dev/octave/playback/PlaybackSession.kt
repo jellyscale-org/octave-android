@@ -246,9 +246,11 @@ class PlaybackSession(
     /**
      * The viewer picked the audio track [trackId]: it plays from where the viewer is, in a playback of its own. The
      * one playing goes on until the server answers, and plays on if the server can't send the track now, which
-     * [PlaybackState.AudioRefused] says. Where the account is at its limit of live playbacks, the one playing ends
-     * first and the pick is asked again, as [PlaybackState.Restarting] says; if that is refused too, the film has
-     * ended and [PlaybackState.Refused] says why, with the pick kept for [retry].
+     * [PlaybackState.AudioRefused] says. A sound the file playing already holds is asked for as a stream, and the file
+     * also plays on where that stream is refused, other than to sign in, or gets no answer the app can use. Where the
+     * account is at its limit of live playbacks, the one playing ends first and the pick is asked again, as
+     * [PlaybackState.Restarting] says; if that is refused too, the film has ended and [PlaybackState.Refused] says why,
+     * with the pick kept for [retry].
      */
     fun chooseAudio(trackId: String, point: PlayerPoint) {
         synchronized(lock) {
@@ -945,10 +947,13 @@ private fun unavailable(answer: StartAnswer): Boolean =
 private fun atAccountLimit(answer: StartAnswer): Boolean =
     answer is StartAnswer.Refused && answer.reason == accountStreamLimit
 
-// A stream asked for only to bring a sound the file playing holds: whatever the server says against it, the file plays
-// on. Signing out and the account's limit are answered as for any Play.
-private fun againstTheStream(answer: StartAnswer): Boolean =
-    answer is StartAnswer.Refused && answer.action != Action.SIGN_IN && answer.reason != accountStreamLimit
+// A stream asked for only to bring a sound the file playing holds: whatever the server says against it, and where no
+// usable answer comes, the file plays on. Signing out and the account's limit are answered as for any Play.
+private fun againstTheStream(answer: StartAnswer): Boolean = when (answer) {
+    StartAnswer.Failed -> true
+    is StartAnswer.Refused -> answer.action != Action.SIGN_IN && answer.reason != accountStreamLimit
+    is StartAnswer.Started -> false
+}
 
 private fun Playback.holdsInFile(trackId: String): Boolean =
     delivery == "file" && audio.any { it.trackId == trackId && it.delivery == "in-file" }
