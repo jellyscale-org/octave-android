@@ -39,6 +39,36 @@ class PlaybackStreamedSoundTest {
     }
 
     @Test
+    fun aStreamThatGetsNoAnswerLeavesTheFilmPlayingAndTheSoundToBePickedAgain() {
+        viewing.session.start()
+        viewing.server.startAnswer = { _, _ -> ServerAnswer.NoAnswer }
+
+        viewing.session.chooseAudio(heldSound, viewing.point())
+
+        assertEquals(PlaybackState.AudioRefused(heldSound), viewing.states.last())
+        assertEquals(emptyList<String>(), viewing.server.ended)
+        viewing.server.startAnswer = ::ownLink
+
+        viewing.session.chooseAudio(heldSound, viewing.point())
+
+        assertEquals(heldSound, viewing.playing.selectedAudioTrackId)
+        assertEquals(listOf("hls"), askedDelivery())
+    }
+
+    @Test
+    fun afterAStreamThatGotNoAnswerTheNextPlayTakesAFileAgain() {
+        viewing.session.start()
+        viewing.server.startAnswer = { _, _ -> ServerAnswer.NoAnswer }
+        viewing.session.chooseAudio(heldSound, viewing.point())
+        viewing.server.startAnswer = ::ownLink
+
+        serverEndsThePlayback()
+
+        assertNull(viewing.asked("audioTrackId"))
+        assertEquals(listOf("file", "hls"), askedDelivery())
+    }
+
+    @Test
     fun aSoundTheServerCanNoLongerSendLeavesAFileToBePlayedAgain() {
         pickTheHeldSound()
         viewing.server.startAnswer = { count, request ->
