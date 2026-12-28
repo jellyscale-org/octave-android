@@ -17,11 +17,14 @@ import dev.octave.tv.QuietCoastSubtitles.refusal
 import dev.octave.tv.SignsFilm.ENGLISH_SIGNS
 import dev.octave.tv.SignsFilm.FRENCH_FORCED
 import dev.octave.tv.SignsFilm.FRENCH_SIGNS
+import dev.octave.tv.player.Players
 import dev.octave.tv.player.ServerPlaying
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -249,6 +252,39 @@ class SignsChoicesTest : SignsViewing() {
 
         assertEquals(listOf(FRENCH_SIGNS), viewer.checked())
         assertEquals(1, jellyscale.plays.size)
+    }
+
+    // The TV can't switch to French inside the file, so it is asked as a stream naming its signs, which the file lacks.
+    @Test
+    fun aRefusedStreamForASoundInTheFileLeavesTheFilmPlayingThoughItNamedSigns() {
+        playAFile()
+        jellyscale.subtitles = { _, _ ->
+            SignsFilm.IN_THE_FILE.replace(inFile(FRENCH_FORCED, 4), notYet(FRENCH_FORCED))
+        }
+        val (english, french) = SignsFilm.FILE_AUDIO
+        Players.make = { _, _ ->
+            val audio = listOf(english, french.copy(supported = false))
+            FakePlayer(audio = audio, subtitles = fileSubtitles).also { players += it }
+        }
+        jellyscale.play = {
+            refusal(422, "device-cannot-play", "choose-another").takeIf { _ -> it.audioTrackId == FRENCH_SOUND }
+        }
+        viewer.playTheFilm()
+        waitForFileTrack("s2")
+        viewer.openSubtitles()
+
+        viewer.chooseFrenchSound()
+        compose.waitUntil(TIMEOUT) { jellyscale.plays.size == 3 }
+        compose.waitForIdle()
+        viewer.sent()
+
+        assertEquals(listOf(null, FRENCH_FORCED, null), jellyscale.plays.map { it.subtitleTrackId })
+        val row = compose.focusedName()
+        assertTrue(row, row.startsWith("French") && row.endsWith(UNAVAILABLE))
+        assertEquals(emptyList<String>(), jellyscale.ends)
+        assertEquals(1, players.size)
+        assertFalse(player.released)
+        waitForFileTrack("s2")
     }
 
     @Test
