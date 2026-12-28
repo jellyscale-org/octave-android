@@ -43,6 +43,8 @@ for setting in ACTIONS_ID_TOKEN_REQUEST_URL ACTIONS_ID_TOKEN_REQUEST_TOKEN WORKL
   PLAY_SERVICE_ACCOUNT VERSION_CODE; do
   [[ -n ${!setting:-} ]] || stop "$setting is not set; see app-tv/README.md, Publish from GitHub Actions"
 done
+# The build job names it, and bash arithmetic runs a command written inside a value.
+[[ $VERSION_CODE =~ ^[1-9][0-9]{0,9}$ ]] || stop "VERSION_CODE is not a version code"
 
 # Workload Identity Federation: GitHub's identity token for this job, exchanged for a Google one, which is then
 # exchanged for a short-lived token of the service account invited to Play Console.

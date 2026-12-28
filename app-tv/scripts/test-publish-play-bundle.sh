@@ -199,6 +199,16 @@ expect_publish_refusal "a dedicated TV track" "dedicated Android TV track" "gith
 publish UPLOADED=5391
 expect_publish_refusal "another version code" "5391" "github sts account edit tracks upload"
 
+# The build job names the version code, and bash arithmetic runs a command written inside one.
+publish VERSION_CODE="PATH[\$(touch '$scratch/injected'; echo 0)]"
+expect_publish_refusal "a command as the version code" "VERSION_CODE is not a version code" ""
+[[ ! -e $scratch/injected ]] || expect "a command as the version code: not run" "it ran" "it did not run"
+
+for code in 0 05381 -1 '5381 ' 53810000000; do
+  publish VERSION_CODE="$code"
+  expect_publish_refusal "version code '$code'" "VERSION_CODE is not a version code" ""
+done
+
 for setting in WORKLOAD_IDENTITY_PROVIDER PLAY_SERVICE_ACCOUNT VERSION_CODE ACTIONS_ID_TOKEN_REQUEST_URL; do
   publish "$setting="
   expect_publish_refusal "no $setting" "$setting is not set" ""
