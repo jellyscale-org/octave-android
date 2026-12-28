@@ -34,7 +34,9 @@ internal fun playAsk(card: SampleCard): PlayAsk {
 // its Play opens the show's page, which says why. A lead from Continue watching resumes where its card is.
 internal fun leadPlayAsk(lead: SampleCard): PlayAsk? {
     if (lead.progress != null) return playAsk(lead)
-    if (lead.kind is SampleKind.Film) return PlayAsk(lead.title, lead.id, KIND_FILM, fromStart = true, art = lead.art)
+    if (lead.kind is SampleKind.Film) {
+        return PlayAsk(lead.title, lead.id, KIND_FILM, fromStart = true, art = lead.art, listedSdr = lead.kind.inSdr)
+    }
     val episode = lead.firstEpisode ?: return null
     return PlayAsk(
         lead.title,

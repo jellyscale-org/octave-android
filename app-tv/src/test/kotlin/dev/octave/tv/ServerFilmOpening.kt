@@ -39,6 +39,7 @@ abstract class ServerFilmOpening {
     internal val player get() = players.last()
     private val now = AtomicLong(1_000_000)
     private val madeBefore = Players.make
+    private val showsHdrBefore = Players.showsHdr
     private val clockBefore = ServerPlaying.clock
     private val deviceBefore = ServerPlaying.device
 
@@ -54,6 +55,7 @@ abstract class ServerFilmOpening {
     @After
     fun restore() {
         Players.make = madeBefore
+        Players.showsHdr = showsHdrBefore
         ServerPlaying.clock = clockBefore
         ServerPlaying.device = deviceBefore
         app.server.close()

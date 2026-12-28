@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -58,6 +59,13 @@ internal class ServerFeed(
     pictureLimit: () -> PictureLimit? = { null },
 ) : FilmFeed {
     override var link by mutableStateOf<FilmLink?>(null)
+        private set
+
+    override var attempt by mutableIntStateOf(0)
+        private set
+
+    // Kept from one playback to the next, until the next one's answer.
+    override var sentHdr by mutableStateOf<Boolean?>(null)
         private set
 
     // The server said the TV must sign in again.
@@ -380,8 +388,12 @@ internal class ServerFeed(
     private suspend fun heard(state: PlaybackState) {
         if (halted) return
         when (state) {
-            PlaybackState.Starting -> drop()
+            PlaybackState.Starting -> {
+                attempt++
+                drop()
+            }
             PlaybackState.Restarting -> {
+                attempt++
                 restarting = true
                 showAudio()
                 showSubtitles()
@@ -526,6 +538,7 @@ internal class ServerFeed(
         if (!begun) controls.positionMs = started.playerStartMs
         begun = true
         playing = started
+        sentHdr = started.how.picture.shown != "sdr"
         restarting = false
         switchedAudio = false
         askedAudioLanguage = started.askedAudioLanguage ?: askedAudioLanguage

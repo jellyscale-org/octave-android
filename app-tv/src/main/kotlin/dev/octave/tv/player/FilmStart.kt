@@ -22,8 +22,14 @@ internal enum class FilmStart(val lastsMs: Long, val holds: Holds) {
     // With reduced motion: the O crossfades to the film, which plays at once unless it turns the TV to HDR.
     Crossfade(lastsMs = 200, holds = Holds.WhenTheTvSwitches),
 
+    // With reduced motion, after plain black: the film fades in, with no O.
+    FadesIn(lastsMs = 200, holds = Holds.WhenTheTvSwitches),
+
     // A film coming back rather than opening, or the end of a wait mid-film: the lights only fade out.
     LightsOut(lastsMs = 150, holds = Holds.Never),
+
+    // The lights fade out, with their glow, to plain black.
+    LightsOutOnBlack(lastsMs = 150, holds = Holds.Never),
 }
 
 // The start a film opens with, by the device's motion setting.
@@ -51,12 +57,17 @@ internal fun DrawScope.drawFilmStart(o: TheO, start: FilmStart, ms: Float, turn:
     when (start) {
         FilmStart.OpensThroughTheO -> opensThroughTheO(o, ms, turn)
         FilmStart.Crossfade -> crossfade(o, ms, turn)
-        FilmStart.LightsOut -> {
-            val shown = 1f - through(ms, 0f, start.lastsMs.toFloat())
-            drawTheO(turn, solid = 0f, Behind.Hairline, shown)
+        FilmStart.FadesIn -> drawRect(Color.Black, alpha = start.leftAt(ms))
+        FilmStart.LightsOut -> drawTheO(turn, solid = 0f, Behind.Hairline, start.leftAt(ms))
+        FilmStart.LightsOutOnBlack -> {
+            drawRect(Color.Black)
+            drawTheO(turn, solid = 0f, Behind.Glow, start.leftAt(ms))
         }
     }
 }
+
+// How strongly what a start takes away still shows.
+private fun FilmStart.leftAt(ms: Float): Float = 1f - through(ms, 0f, lastsMs.toFloat())
 
 // Rose fills the O over its turning lights (600 ms) and holds (300 ms), then the O grows past the screen (900 ms).
 private fun DrawScope.opensThroughTheO(o: TheO, ms: Float, turn: Float): Unit = with(o) {

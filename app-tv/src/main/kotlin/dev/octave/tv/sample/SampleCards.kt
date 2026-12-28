@@ -22,7 +22,8 @@ data class SampleFirstEpisode(
 )
 
 sealed interface SampleKind {
-    data class Film(val year: Int?, val minutes: Int? = null) : SampleKind
+    // `inSdr`: whichever version plays is listed in SDR; false too where its versions aren't known.
+    data class Film(val year: Int?, val minutes: Int? = null, val inSdr: Boolean = false) : SampleKind
     // A show's year, where its season count isn't known.
     data class Show(val seasons: Int?, val year: Int? = null) : SampleKind
     data class Episode(val episode: SampleEpisode) : SampleKind

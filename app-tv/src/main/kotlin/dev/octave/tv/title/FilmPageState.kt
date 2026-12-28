@@ -13,6 +13,7 @@ import dev.octave.tv.sample.SampleCard
 import dev.octave.tv.sample.SampleFilmPage
 import dev.octave.tv.sample.SampleProgress
 import dev.octave.tv.sample.SampleVersion
+import dev.octave.tv.sample.allInSdr
 import dev.octave.tv.title.stage.PageShade
 
 // A film's buttons, side by side.
@@ -136,6 +137,7 @@ internal class FilmPageState(
     fun playFromPlay() {
         if (!page.playable) return
         val watched = resume?.watched ?: film.place?.watched?.takeIf { hasPlace }
+        val mayPlay = taken?.let(::listOf) ?: page.versions.filter { it.playsHere != false }
         val ask = PlayAsk(
             name,
             id,
@@ -148,6 +150,7 @@ internal class FilmPageState(
             triedVersionIds = tried,
             readyVersionIds = page.versions.mapNotNull { it.id },
             versionChoiceOffered = true,
+            listedSdr = mayPlay.allInSdr(),
         )
         tried = emptyList()
         play(ask)
