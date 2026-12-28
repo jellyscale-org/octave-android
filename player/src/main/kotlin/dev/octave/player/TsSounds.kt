@@ -69,6 +69,7 @@ private class PlacedSounds(private val media3: TsPayloadReader.Factory) : TsPayl
 }
 
 // The track keeps the id Media3 gives it, its PID; only the program's number in the format id gives way to the place.
+// Not being a PesReader, it isn't flushed at the file's end: a last frame sent without a packet length can be lost.
 private class PlacedSound(private val place: Int, private val reader: TsPayloadReader) : TsPayloadReader by reader {
     override fun init(adjuster: TimestampAdjuster, output: ExtractorOutput, ids: TsPayloadReader.TrackIdGenerator) {
         ids.generateNewId()

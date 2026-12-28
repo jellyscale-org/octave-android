@@ -249,6 +249,7 @@ class ServerAudioTest {
     @Test
     fun aTrackKeepsItsOutcomeNoteWhereThePlayerCantBeMatched() {
         jellyscale.title = ATMOS_TITLE
+        jellyscale.namesAudio = { ENGLISH }
         ServerPlaying.tvSound = { TvSound(passedThrough = setOf("dts", "aac"), plays = setOf("truehd", "dts", "aac")) }
         Players.make = { _, _ -> FakePlayer(audio = LEFT_ONE_OUT).also { players += it } }
         playTheFilm()
