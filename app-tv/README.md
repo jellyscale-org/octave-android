@@ -128,7 +128,7 @@ gcloud iam service-accounts add-iam-policy-binding "play-publisher@$PROJECT.iam.
 
 Give the service account no role in the project and make no key for it.
 
-**2. Play Console.** Under Users and permissions, click Invite new users and enter `play-publisher@<project id>.iam.gserviceaccount.com`. Give it no account permissions. Under App permissions, add Octave alone and tick only Release apps to testing tracks (leave View app information, if Play Console ticks it too).
+**2. Play Console.** Under Users and permissions, click Invite new users and enter `play-publisher@<project id>.iam.gserviceaccount.com`. Give it no account permissions. Under App permissions, add Octave alone and tick only Release apps to testing tracks (leave View app information, if Play Console ticks it too). Whether Release apps to testing tracks alone lets the API list tracks and commit an edit is unverified.
 
 **3. GitHub environment.** In the repository's Settings, Environments, make `google-play`. Under Deployment branches and tags choose Selected branches and tags, and add one rule, for the branch `main`. Turn off Allow administrators to bypass configured protection rules, and require no reviewers. Do this before putting the key in.
 
