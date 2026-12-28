@@ -16,6 +16,8 @@ private const val PLAYING_AT_US = 10_000_000L
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class LoadersTest {
+    private val playing = LoadingInfo.Builder().setPlaybackPositionUs(PLAYING_AT_US).build()
+
     @Test
     fun aStreamThatIsBehindLoadsAlone() {
         val sound = Stream(nextUs = 12_000_000)
@@ -61,10 +63,24 @@ class LoadersTest {
         assertEquals(1, picture.loads)
     }
 
-    private fun load(picture: Stream, sound: Stream) {
+    // A subtitle load under way may take long, and the picture must not wait for it.
+    @Test
+    fun theOtherStreamStillLoadsBesideAnUnrelatedLoad() {
+        val sound = Stream(nextUs = 12_000_000, endUs = 12_000_000)
+        val picture = Stream(nextUs = 18_000_000)
+        val subtitles = Stream(nextUs = 24_000_000).apply { continueLoading(playing) }
+
+        load(picture, sound, subtitles)
+
+        assertEquals(1, picture.loads)
+    }
+
+    private fun load(picture: Stream, sound: Stream, subtitles: Stream? = null) {
+        val streams = listOfNotNull(picture, sound, subtitles)
+        val types = listOf(C.TRACK_TYPE_VIDEO, C.TRACK_TYPE_AUDIO, C.TRACK_TYPE_TEXT)
         playerLoaders()
-            .create(listOf(picture, sound), listOf(listOf(C.TRACK_TYPE_VIDEO), listOf(C.TRACK_TYPE_AUDIO)))
-            .continueLoading(LoadingInfo.Builder().setPlaybackPositionUs(PLAYING_AT_US).build())
+            .create(streams, types.take(streams.size).map { listOf(it) })
+            .continueLoading(playing)
     }
 
     // A stream as Media3's HLS source behaves: one load at a time, and its next position is where that load ends.

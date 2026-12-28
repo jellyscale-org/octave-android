@@ -76,20 +76,18 @@ private class StragglerAlone(
         if (positions.isEmpty() || positions.max() - positions.min() <= LEVEL_US) {
             return together.continueLoading(loadingInfo)
         }
-        val started = startBehind(positions.min(), loadingInfo)
+        val behind = behind(positions.min(), loadingInfo.playbackPositionUs)
+        // Counted rather than `any`, so that every one of them is asked.
+        val started = behind.count { it.continueLoading(loadingInfo) } > 0
         // A stream that finds its end starts no load, so nothing would ask the others again.
-        if (started && !together.isLoading) continueLoading(loadingInfo)
+        if (started && behind.none { it.isLoading }) continueLoading(loadingInfo)
         return started
     }
 
     // Media3's own choice: the stream furthest behind, and any already behind playback.
-    private fun startBehind(furthestBehindUs: Long, loadingInfo: LoadingInfo): Boolean {
-        val behind = streams.filter {
-            val next = it.nextLoadPositionUs
-            next != C.TIME_END_OF_SOURCE && (next == furthestBehindUs || next <= loadingInfo.playbackPositionUs)
-        }
-        // Counted rather than `any`, so that every one of them is asked.
-        return behind.count { it.continueLoading(loadingInfo) } > 0
+    private fun behind(furthestBehindUs: Long, playbackPositionUs: Long) = streams.filter {
+        val next = it.nextLoadPositionUs
+        next != C.TIME_END_OF_SOURCE && (next == furthestBehindUs || next <= playbackPositionUs)
     }
 }
 
