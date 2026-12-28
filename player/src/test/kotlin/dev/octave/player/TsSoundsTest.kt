@@ -41,7 +41,8 @@ private const val DECODED_BYTES = 2048
  * with the French one on the lower PID, so Media3 lists it first. `alike-sounds.ts` is the same with both English.
  * `unread-first.ts` has English SMPTE 302M, which Media3 can't read, then French AAC. `unread-only.ts` has a red
  * H.264 picture and that English sound alone. `empty-entry.ts` names English, French and German sounds in its program
- * table and carries nothing for the French one.
+ * table and carries nothing for the French one. `two-programs.ts` has an English sound in one program and a French
+ * one in another.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -105,6 +106,14 @@ class TsSoundsTest {
         val places = formatsRead("empty-entry.ts").map { it.id?.substringBefore('/') to it.language }
 
         assertEquals(listOf("0" to "en", "2" to "de"), places)
+    }
+
+    // The server counts both programs' sounds, so the counts differ and neither is taken for certain.
+    @Test
+    fun onlyTheFirstProgramsSoundsAreListed() {
+        open("two-programs.ts")
+
+        assertEquals(listOf("0" to "en"), sounds().map { it.fileId to it.language })
     }
 
     private fun sounds() = player.state.audioTracks
