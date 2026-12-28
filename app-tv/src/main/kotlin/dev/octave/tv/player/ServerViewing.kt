@@ -71,7 +71,8 @@ internal class ServerViewing(
     private val heardStates = Channel<PlaybackState>(Channel.UNLIMITED)
     val states: ReceiveChannel<PlaybackState> get() = heardStates
 
-    // Whether the last Play answered sends its picture in HDR; null until one is. Known before `states` says it plays.
+    // Whether the picture is sent in HDR, as Play's answer says before `states` says it plays; null until then, and
+    // again as another Play is to be asked.
     var sentHdr by mutableStateOf<Boolean?>(null)
         private set
 
@@ -136,7 +137,11 @@ internal class ServerViewing(
         send { open -> changeWaiting.getAndSet(null)?.let(open::changed) }
     }
 
-    fun retry(paused: Boolean) = send { it.retry(paused) }
+    // The screen starts again at once, though the session may hear of it late.
+    fun retry(paused: Boolean) {
+        sentHdr = null
+        send { it.retry(paused) }
+    }
 
     fun playWithoutLimit() = send { it.playWithoutLimit() }
 
@@ -152,6 +157,7 @@ internal class ServerViewing(
     // Heard at once, so that a Play still being asked under the limit before brings nothing.
     fun relimit(point: PlayerPoint) {
         session?.halt()
+        sentHdr = null
         session?.sample(point)
         send { it.relimit(point) }
     }
@@ -212,6 +218,7 @@ internal class ServerViewing(
     }
 
     private fun heard(state: PlaybackState) {
+        if (state == PlaybackState.Starting || state == PlaybackState.Restarting) sentHdr = null
         if (!stopped) heardStates.trySend(state)
     }
 }

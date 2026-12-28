@@ -20,7 +20,9 @@ private const val LATE_MS = 5_000L
 internal fun startsOnBlack(request: PlayRequest, feed: FilmFeed, controls: PlayerControls, opening: Opening): Boolean {
     val context = LocalContext.current
     val tvShowsHdr = remember(request) { Players.showsHdr(context) }
-    val inSdr = request.listedSdr || feed.sentHdr == false || controls.state.picture?.range == DynamicRange.SDR
+    // The player open says nothing of the playback that replaces its own.
+    val playsSdr = !controls.beingReplaced && controls.state.picture?.range == DynamicRange.SDR
+    val inSdr = request.listedSdr || feed.sentHdr == false || playsSdr
     return tvShowsHdr && !inSdr && opening.isStart && !request.returning
 }
 
