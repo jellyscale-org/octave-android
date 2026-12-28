@@ -5,7 +5,6 @@ import androidx.compose.ui.test.hasText
 import dev.octave.player.SubtitleChoice
 import dev.octave.tv.QuietCoastSubtitles.ENGLISH
 import dev.octave.tv.QuietCoastSubtitles.ENGLISH_FORCED
-import dev.octave.tv.QuietCoastSubtitles.JAPANESE_PICTURES
 import dev.octave.tv.QuietCoastSubtitles.notYet
 import dev.octave.tv.QuietCoastSubtitles.offered
 import dev.octave.tv.QuietCoastSubtitles.track

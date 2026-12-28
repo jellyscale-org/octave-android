@@ -4,12 +4,16 @@ import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
+import androidx.compose.ui.test.hasText
 import dev.octave.player.SubtitleChoice
 import dev.octave.tv.QuietCoastSubtitles.ENGLISH
+import dev.octave.tv.QuietCoastSubtitles.ENGLISH_DEAF
 import dev.octave.tv.QuietCoastSubtitles.ENGLISH_FORCED
 import dev.octave.tv.QuietCoastSubtitles.FRENCH_SOUND
+import dev.octave.tv.QuietCoastSubtitles.UNAVAILABLE
+import dev.octave.tv.QuietCoastSubtitles.inFile
+import dev.octave.tv.QuietCoastSubtitles.notYet
 import dev.octave.tv.QuietCoastSubtitles.refusal
-import dev.octave.tv.QuietCoastSubtitles.track
 import dev.octave.tv.SignsFilm.ENGLISH_SIGNS
 import dev.octave.tv.SignsFilm.FRENCH_FORCED
 import dev.octave.tv.SignsFilm.FRENCH_SIGNS
@@ -54,6 +58,73 @@ class SignsChoicesTest : SignsViewing() {
         release.countDown()
         viewer.sent()
         compose.waitForIdle()
+    }
+
+    // The new sound's signs are refused, and the viewer makes a `choice` before the answer is in.
+    private fun chooseAsTheSignsAreRefused(choice: () -> Unit) {
+        jellyscale.play = {
+            refusal(422, "track-unavailable", "choose-another").takeIf { _ -> it.subtitleTrackId == FRENCH_FORCED }
+        }
+        viewer.playTheFilm()
+        waitForText()
+        viewer.openSubtitles()
+        val answer = CountDownLatch(1)
+        jellyscale.playWaitsFor = answer
+        viewer.chooseFrenchSound()
+        compose.waitUntil(TIMEOUT) { jellyscale.plays.size == 3 }
+        compose.press(KEYCODE_DPAD_LEFT)
+        choice()
+        answer.countDown()
+        compose.waitUntil(TIMEOUT) { players.size >= 2 && player.media != null }
+        compose.waitForIdle()
+        viewer.sent()
+        compose.waitForIdle()
+    }
+
+    private fun assertSaysNothingOfTheSigns() {
+        assertEquals(false, saysItCouldNotLoad())
+        compose.onNode(hasText(UNAVAILABLE)).assertDoesNotExist()
+    }
+
+    @Test
+    fun signsRefusedAfterTheViewerChoseOffAreNotSpokenOf() {
+        chooseAsTheSignsAreRefused(::chooseOff)
+
+        assertSaysNothingOfTheSigns()
+    }
+
+    @Test
+    fun signsRefusedWhileTheViewersTrackIsOnItsWayAreNotSpokenOf() {
+        chooseAsTheSignsAreRefused { viewer.chooseRow(1) }
+
+        assertSaysNothingOfTheSigns()
+    }
+
+    // The pick still waits for its playback as the new sound's signs are said: what shows stays until it comes.
+    @Test
+    fun aTrackOnItsWayAsTheSoundChangesKeepsWhatShows() {
+        playAFile()
+        // One track the file doesn't hold, so picking it takes a new playback.
+        jellyscale.subtitles = { _, _ ->
+            SignsFilm.IN_THE_FILE.replace(inFile(ENGLISH_DEAF, 1), notYet(ENGLISH_DEAF))
+        }
+        viewer.playTheFilm()
+        waitForFileTrack("s2")
+        viewer.openSubtitles()
+        val release = holdTheReportingThread()
+        viewer.chooseFrenchSound()
+        compose.press(KEYCODE_DPAD_LEFT)
+        val answer = CountDownLatch(1)
+        jellyscale.playWaitsFor = answer
+        viewer.chooseRow(2)
+
+        release.countDown()
+        compose.waitUntil(TIMEOUT) { jellyscale.plays.size == 2 }
+        compose.waitForIdle()
+
+        assertEquals("s2", player.state.subtitleTracks.singleOrNull { it.selected }?.id)
+        answer.countDown()
+        viewer.sent()
     }
 
     @Test

@@ -14,8 +14,6 @@ import java.util.Locale
 
 private const val FILE = "file"
 private const val IN_FILE = "in-file"
-private const val UNAVAILABLE = "unavailable"
-private const val PLAYER_CANNOT_SHOW = "player-cannot-show"
 
 // What the column shows. `pendingId`: the pick a new Play is on its way with. `refusedId`: the last pick the server
 // didn't play. `notLoadedId`: the last pick that didn't load. `pictures`: the subtitle shown beside the film, text or

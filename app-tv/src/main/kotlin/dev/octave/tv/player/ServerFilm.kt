@@ -123,6 +123,9 @@ internal class ServerFeed(
     // The viewer picked subtitles or turned them off.
     private val subtitlesChosen get() = request.subtitlesOff || request.subtitleTrackId != null
 
+    // What shows is the viewer's to say: a choice made, or one still on its way.
+    private val viewerDecides get() = subtitlesChosen || pendingSubtitles != null
+
     // The server ended the playback and a new one is asked: no track is known to play until it comes.
     private var restarting by mutableStateOf(false)
 
@@ -269,6 +272,7 @@ internal class ServerFeed(
     }
 
     private fun signsNotShown(refusal: PlaybackState.SignsNotShown) {
+        if (viewerDecides) return
         if (refusal.unavailable && isPictures(refusal.trackId)) unavailableSubtitles += refusal.trackId
         refusedSubtitles = refusal.trackId
         showSubtitles()
@@ -279,7 +283,7 @@ internal class ServerFeed(
     // viewer may have chosen since this was said.
     private fun signsChanged(signs: PickedSubtitle?) {
         val started = playing ?: return
-        if (subtitlesChosen) return
+        if (viewerDecides) return
         controls.pictures = null
         controls.showInFile((signs as? PickedSubtitle.InFile)?.trackId)
         pictures.of(started, signs?.trackId)?.let(controls::showPictures)
