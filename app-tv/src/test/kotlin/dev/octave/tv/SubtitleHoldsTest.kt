@@ -13,7 +13,7 @@ import dev.octave.player.SubtitleChoice
 import dev.octave.tv.QuietCoastSubtitles.ENGLISH
 import dev.octave.tv.QuietCoastSubtitles.FRENCH_SOUND
 import dev.octave.tv.QuietCoastSubtitles.NOT_LOADED
-import dev.octave.tv.QuietCoastSubtitles.TITLE
+import dev.octave.tv.QuietCoastSubtitles.TITLE_WITHOUT_SIGNS
 import dev.octave.tv.QuietCoastSubtitles.refusal
 import dev.octave.tv.player.Players
 import dev.octave.tv.player.ServerPlaying
@@ -57,7 +57,7 @@ class SubtitleHoldsTest {
         Players.make = { _, _ -> FakePlayer(audio = emptyList(), subtitles = emptyList()).also { players += it } }
         ServerPlaying.clock = Clock { now.get() }
         ServerPlaying.device = { DeviceStatement(delivery = listOf("file", "hls")) }
-        jellyscale.title = TITLE
+        jellyscale.title = TITLE_WITHOUT_SIGNS
         jellyscale.delivery = "hls"
         app.signInToServer()
         compose.openAsTheAccount()

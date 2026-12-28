@@ -1,7 +1,5 @@
 package dev.octave.tv.player
 
-import dev.octave.catalog.Catalog
-import dev.octave.catalog.CatalogResult
 import dev.octave.catalog.TitleDetails
 import dev.octave.contract.HowSound
 import dev.octave.contract.Picture
@@ -9,8 +7,6 @@ import dev.octave.contract.Track
 import dev.octave.contract.Version
 import dev.octave.player.AudioTrack
 import dev.octave.playback.StartedPlayback
-import dev.octave.session.SignIns
-import dev.octave.tv.library.SignedInCall
 
 // The Audio column of a film from the server: every audio track of the version playing, as getTitle lists them, the
 // one known to play checked, and under a track that loses sound, a terse note saying what plays.
@@ -37,10 +33,8 @@ internal class TitleTracks(
     val unloaded: Boolean = false,
 )
 
-// Asked once a viewing, and again at Try again, off the main thread.
-internal fun titleTracks(signIns: SignIns, titleId: String): TitleTracks {
-    val title = (Catalog(SignedInCall(signIns)).getTitle(titleId) as? CatalogResult.Ok)?.value
-        ?: return TitleTracks(unloaded = true)
+internal fun titleTracks(title: TitleDetails?): TitleTracks {
+    if (title == null) return TitleTracks(unloaded = true)
     val versions = versionsOf(title)
     return TitleTracks(
         allAudio = versions.tracksOf("audio"),

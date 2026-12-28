@@ -13,7 +13,7 @@ import dev.octave.tv.QuietCoastSubtitles.FRENCH
 import dev.octave.tv.QuietCoastSubtitles.FRENCH_SOUND
 import dev.octave.tv.QuietCoastSubtitles.JAPANESE_PICTURES
 import dev.octave.tv.QuietCoastSubtitles.ROWS
-import dev.octave.tv.QuietCoastSubtitles.TITLE
+import dev.octave.tv.QuietCoastSubtitles.TITLE_WITHOUT_SIGNS
 import dev.octave.tv.QuietCoastSubtitles.streamWithSound
 import dev.octave.tv.QuietCoastSubtitles.track
 import dev.octave.tv.player.Players
@@ -34,7 +34,7 @@ import org.robolectric.annotation.GraphicsMode
 private val TEXT_COPY = track("sub.ja-text", "jpn", "webvtt")
     .replace(""""forced"""", """"derivedFrom":"$JAPANESE_PICTURES","forced"""")
 
-private val TITLE_WITH_COPY = TITLE.replace(""""tracks":[""", """"tracks":[$TEXT_COPY,""")
+private val TITLE_WITH_COPY = TITLE_WITHOUT_SIGNS.replace(""""tracks":[""", """"tracks":[$TEXT_COPY,""")
 
 // A server with the simpler contract: its identity lists no optional fields, a Play answer doesn't say how the
 // container is sent, and a converted copy of a track is known by the track it was made from.

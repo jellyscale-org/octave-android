@@ -52,6 +52,13 @@ internal object QuietCoastSubtitles {
         ).joinToString(",") +
         """]}],"widePicture":null,"year":1961}"""
 
+    // The same film for what is not about signs, which would show by themselves and take a Play of their own: its forced
+    // track is a commentary's, which is never chosen for the viewer and reads the same in its row.
+    val TITLE_WITHOUT_SIGNS = TITLE.replace(
+        track(ENGLISH_FORCED, "eng", forced = true),
+        track(ENGLISH_FORCED, "eng", forced = true).replace("\"commentary\":false", "\"commentary\":true"),
+    )
+
     fun track(
         id: String,
         language: String,

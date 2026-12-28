@@ -140,14 +140,15 @@ internal class ServerFeed(
     }
 
     // The title's tracks, asked again at Try again. Until the answer comes, what shows stays as it is.
-    suspend fun lookUpTracks() {
-        val found = withContext(Dispatchers.IO) { titleTracks(source.signIns, source.titleId) }
+    suspend fun lookUpTracks(again: Boolean = false) {
+        val found = titleTracks(viewing.title(again))
         controls.tracksLoaded(found.unloaded) {
             titleTracks = found
             showAudio()
             showSubtitles()
             showUnmetLanguages()
         }
+        viewing.tracksCame()
     }
 
     // A sound system switched on or off: what this TV does with sound is read again, and the notes with it, as they
@@ -249,8 +250,38 @@ internal class ServerFeed(
             delay(RESTART_WAIT_MS)
         }
         if (end == PicturesEnd.Unavailable) unavailableSubtitles += trackId
+        if (isSigns(trackId)) return signsNotLoaded(trackId)
         viewing.clearSubtitles()
         nothingShows(notLoaded = trackId)
+    }
+
+    private fun isSigns(trackId: String): Boolean =
+        request.subtitleTrackId != trackId && subtitleTrack(trackId)?.forced == true
+
+    // Signs that show by themselves fail without turning subtitles off: another sound still brings its own.
+    private fun signsNotLoaded(trackId: String) {
+        viewing.leaveOutSigns(trackId)
+        controls.pictures = null
+        pictures.keepOnly(null)
+        notLoadedSubtitles = trackId
+        showSubtitles()
+        notices.notLoaded(trackId)
+    }
+
+    private fun signsNotShown(refusal: PlaybackState.SignsNotShown) {
+        if (refusal.unavailable && isPictures(refusal.trackId)) unavailableSubtitles += refusal.trackId
+        refusedSubtitles = refusal.trackId
+        showSubtitles()
+        notices.notLoaded(refusal.trackId)
+    }
+
+    // Signs that change with no new player: the title's tracks came late, or the sound changed inside the file.
+    private fun signsChanged(signs: PickedSubtitle?) {
+        val started = playing ?: return
+        controls.pictures = null
+        controls.showInFile((signs as? PickedSubtitle.InFile)?.trackId)
+        pictures.of(started, signs?.trackId)?.let(controls::showPictures)
+        showSubtitles()
     }
 
     // Follows what the server says plays, on the screen's own thread, each state heard to its end, in order.
@@ -368,6 +399,8 @@ internal class ServerFeed(
                 showAudio()
             }
             is PlaybackState.SubtitlesRefused -> subtitlesRefused(state)
+            is PlaybackState.SignsNotShown -> signsNotShown(state)
+            is PlaybackState.SignsChanged -> signsChanged(state.signs)
             // A change of limit has let the player go, so whether the film was paused is what was read before it did.
             is PlaybackState.SubtitlesReady ->
                 viewing.takeOver(state.playback.link.url, point(relimitedAt?.paused ?: controls.paused))
@@ -636,7 +669,7 @@ internal fun serverFeed(
     LaunchedEffect(feed) { feed.follow() }
     LaunchedEffect(feed) { feed.lookUpSound() }
     LaunchedEffect(feed, controls.tracksTries) {
-        if (controls.tracksTries > 0) feed.lookUpTracks()
+        if (controls.tracksTries > 0) feed.lookUpTracks(again = true)
     }
     LaunchedEffect(feed) { feed.followSoundOutput() }
     LaunchedEffect(feed) { feed.drawPictures() }

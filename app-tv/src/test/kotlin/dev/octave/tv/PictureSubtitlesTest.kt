@@ -16,7 +16,7 @@ import dev.octave.tv.QuietCoastSubtitles.FRENCH_SOUND
 import dev.octave.tv.QuietCoastSubtitles.JAPANESE_PICTURES
 import dev.octave.tv.QuietCoastSubtitles.LOADING
 import dev.octave.tv.QuietCoastSubtitles.NOT_LOADED
-import dev.octave.tv.QuietCoastSubtitles.TITLE
+import dev.octave.tv.QuietCoastSubtitles.TITLE_WITHOUT_SIGNS
 import dev.octave.tv.QuietCoastSubtitles.UNAVAILABLE
 import dev.octave.tv.QuietCoastSubtitles.notYet
 import dev.octave.tv.QuietCoastSubtitles.offered
@@ -73,7 +73,7 @@ class PictureSubtitlesTest {
                 subtitles = DeviceStatementSubtitles(listOf("bitmap-cues-png"), listOf("webvtt")),
             )
         }
-        jellyscale.title = TITLE
+        jellyscale.title = TITLE_WITHOUT_SIGNS
         jellyscale.delivery = "hls"
         jellyscale.placeMs = 4_000
         jellyscale.subtitles = { _, folder -> "[${offered(JAPANESE_PICTURES, folder)}]" }
@@ -244,7 +244,7 @@ class PictureSubtitlesTest {
     @Test
     fun aTextIsListedAboveThePicturesOfTheSameWords() {
         val pictures = track("sub.en-pictures", "eng", "hdmv_pgs_subtitle", text = false)
-        jellyscale.title = TITLE.replace(track(ENGLISH, "eng"), "$pictures,${track(ENGLISH, "eng")}")
+        jellyscale.title = TITLE_WITHOUT_SIGNS.replace(track(ENGLISH, "eng"), "$pictures,${track(ENGLISH, "eng")}")
         viewer.playTheFilm()
         viewer.openSubtitles()
 
@@ -259,7 +259,7 @@ class PictureSubtitlesTest {
     @Test
     fun theTrackTheServerChoseForTheLanguageShows() {
         val pictures = track("sub.en-pictures", "eng", "hdmv_pgs_subtitle", text = false)
-        jellyscale.title = TITLE.replace(track(ENGLISH, "eng"), "${track(ENGLISH, "eng")},$pictures")
+        jellyscale.title = TITLE_WITHOUT_SIGNS.replace(track(ENGLISH, "eng"), "${track(ENGLISH, "eng")},$pictures")
         jellyscale.keep(subtitles = "eng")
         jellyscale.namesSubtitles = { "sub.en-pictures" }
         jellyscale.subtitles = { _, folder -> "[${offered("sub.en-pictures", folder)}]" }

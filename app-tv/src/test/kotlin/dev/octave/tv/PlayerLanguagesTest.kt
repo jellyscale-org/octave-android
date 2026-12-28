@@ -269,7 +269,7 @@ class PlayerLanguagesTest {
 
     // A later playback the server names no subtitles for doesn't switch to the ones of the playback before it.
     @Test
-    fun aPlaybackWithoutThoseSubtitlesLeavesThePlayerToChoose() {
+    fun aPlaybackWithoutThoseSubtitlesStartsWithSubtitlesOff() {
         playedAsAFile()
         jellyscale.keep(subtitles = "eng")
         viewer.playTheFilm()
@@ -281,7 +281,7 @@ class PlayerLanguagesTest {
         viewer.moveOn(10_000)
         compose.waitUntil(TIMEOUT) { players.size == 2 && player.media != null }
         compose.waitForIdle()
-        assertEquals(SubtitleChoice.Automatic, player.media?.subtitles)
+        assertEquals(SubtitleChoice.Off, player.media?.subtitles)
         assertTrue(player.subtitleChoices.isEmpty())
     }
 
@@ -308,7 +308,7 @@ class PlayerLanguagesTest {
         val play = jellyscale.plays.single()
         assertNull(play.audioLanguage)
         assertNull(play.subtitleLanguage)
-        assertEquals(SubtitleChoice.Automatic, player.media?.subtitles)
+        assertEquals(SubtitleChoice.Off, player.media?.subtitles)
     }
 
     // Slow languages and a slow title hold the film for one wait between them. What the film speaks isn't known by then,
@@ -320,7 +320,7 @@ class PlayerLanguagesTest {
         val kept = jellyscale.languages.getValue(MAYA)
         jellyscale.languagesAnswer = { late(answer(200, kept), 1_000) }
         openTheFilm()
-        jellyscale.titleAnswer = { late(answer(200, jellyscale.title!!), 2_500) }
+        jellyscale.titleAnswer = { late(answer(200, jellyscale.title!!), 6_000) }
         compose.press(KEYCODE_DPAD_CENTER)
         // The wait itself takes three seconds of the usual timeout.
         compose.waitUntil(2 * TIMEOUT) { players.isNotEmpty() && player.media != null }

@@ -2,6 +2,7 @@ package dev.octave.tv.player
 
 import android.content.Context
 import android.os.SystemClock
+import dev.octave.catalog.TitleDetails
 import dev.octave.contract.Action
 import dev.octave.contract.DeviceStatement
 import dev.octave.playback.CallBeside
@@ -102,6 +103,13 @@ internal class ServerViewing(
 
     // Only the newest change waits to be sent.
     private val changeWaiting = AtomicReference<PlayerPoint?>(null)
+
+    // The title the session hears the tracks of, none where it didn't come.
+    suspend fun title(again: Boolean): TitleDetails? = languages?.title(again)?.await()
+
+    fun tracksCame() = send { it.tracksCame() }
+
+    fun leaveOutSigns(trackId: String) = send { it.leaveOutSigns(trackId) }
 
     fun start() {
         if (session == null) return heard(PlaybackState.Refused(NOT_SIGNED_IN, Action.SIGN_IN))

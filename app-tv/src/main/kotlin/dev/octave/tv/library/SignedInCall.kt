@@ -13,12 +13,15 @@ import dev.octave.session.SignedInServer
 internal const val NOT_SIGNED_IN_ANSWER = """{"action":"sign-in","reason":"not-signed-in","service":"jellyscale"}"""
 internal const val UNAUTHORIZED = 401
 
-// The Catalog library's requests, sent through the one signed-in client Session gives: the TV's latest sign-in.
+// The Catalog library's requests, sent through the one signed-in client Session gives.
 // Paths go on as the Catalog library encoded them. The calls block, as the Catalog library's do.
-internal class SignedInCall(private val signIns: SignIns) : ServerCall {
+internal class SignedInCall(private val signedIn: () -> SignedInServer?) : ServerCall {
+    // Whichever sign-in is in use.
+    constructor(signIns: SignIns) : this({ signIns.active.value })
+
     override fun get(path: String, query: Map<String, String>): ServerAnswer {
         // None is held once the sign-in has been forgotten, or when the kept one couldn't be read back.
-        val server = signIns.active.value
+        val server = signedIn()
             ?: return ServerAnswer.Answer(UNAUTHORIZED, NOT_SIGNED_IN_ANSWER)
         val reply = server.get(path, query)
         if (reply !is ServerReply.Answer) return ServerAnswer.NoAnswer

@@ -297,7 +297,7 @@ class ServerSubtitlesTest {
         compose.waitForIdle()
 
         assertNull(jellyscale.plays.last().subtitleTrackId)
-        assertEquals(SubtitleChoice.Automatic, player.media?.subtitles)
+        assertEquals(SubtitleChoice.Off, player.media?.subtitles)
     }
 
     // Played as a file, a track in it switches at once in the player, with no new Play; pictures show from a file.
