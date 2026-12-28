@@ -189,3 +189,13 @@ The harness shows each of these:
 - Give every `LazyRow` the full width, or Down from a card far to the right skips a shorter row.
 - A screen that replaces another (a title's page opening or closing, a season listed by Down) can take focus only once it is drawn, a frame or two after the press. `MainActivity` holds the presses that arrive meanwhile in `KeyGate`, and the new screen hands them on, in order, once it has focus; Back waits in the same line.
 - Compose cuts a node's reported bounds where a node drawn after it overlaps it. A scrolling list's content reaches past the list, so what sits above it is raised (`zIndex`), or a screen reader and the focus gate read its controls cut.
+
+## Performance targets
+
+- Treat every target in this section as provisional: it blocks nothing until measured on a real reference device and agreed by the owner.
+- Measure TV speed and memory on release builds on real devices: the Shield TV (high) and a low-memory Google TV box (low).
+- TV, high / low: move focus within 100 / 150 ms of a key press (95th percentile); reach a focusable Resume within 1.5 / 2.5 s of a cold start; keep janky frames to 3% / 8% while a key is held through Home.
+- TV: use at most 150 MB in total after scrolling through Home.
+- Playback at home, median: show the first picture within 1.5 s (original file), 2.5 s (repackaged) or 5 s (re-encoded).
+- Playback at home, median: seek within 0.8 s (original file) or 3 s (converted stream, to a part not yet made).
+- Switch subtitles within 0.3 s; switch audio with at most 1 s (original) or 2 s (converted) of silence; never restart the picture for either.
