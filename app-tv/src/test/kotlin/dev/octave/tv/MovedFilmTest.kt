@@ -5,6 +5,7 @@ import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+import android.view.KeyEvent.KEYCODE_DPAD_UP
 import android.view.KeyEvent.KEYCODE_INFO
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -27,6 +28,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -38,14 +40,17 @@ import org.robolectric.annotation.GraphicsMode
 
 private const val FIRST_SOUND = "b6c1d9a2-4e8f-4a37-9b25-7c0d1e2f3a45.0"
 private const val SECOND_SOUND = "second-sound"
+private const val SURROUND_SOUND = "surround-sound"
+private const val STEREO_ROW = "English, Dolby Digital, original"
 private const val SUBTITLE = "e2f4a6c8-1b3d-4f59-8a7c-9d0e1f2a3b4c.0"
 
-// What the server says it delivers once it has moved the film to the second version's stream.
-private const val MOVED = """{"revision":1,"versionId":"$SECOND_VERSION_ID","selectedAudioTrackId":"$SECOND_SOUND",""" +
-    """"how":{"as":"converted","container":{"sent":"converted"},""" +
-    """"picture":{"codec":"h264","hdr":"sdr","height":1080,"sent":"re-encoded","shown":"sdr","width":1920},""" +
-    """"sound":{"channels":2,"codec":"aac","filmChannels":2,"filmCodec":"ac3","sent":"converted"},""" +
-    """"why":["sound-not-played"]}}"""
+// What the server says it delivers once it has moved the film to the second version's stream, sending `soundId`.
+private fun movedTo(soundId: String) =
+    """{"revision":1,"versionId":"$SECOND_VERSION_ID","selectedAudioTrackId":"$soundId",""" +
+        """"how":{"as":"converted","container":{"sent":"converted"},""" +
+        """"picture":{"codec":"h264","hdr":"sdr","height":1080,"sent":"re-encoded","shown":"sdr","width":1920},""" +
+        """"sound":{"channels":2,"codec":"aac","filmChannels":2,"filmCodec":"ac3","sent":"converted"},""" +
+        """"why":["sound-not-played"]}}"""
 
 // A film the server moves to another version's stream while it plays: its reports say the delivery changed.
 @RunWith(RobolectricTestRunner::class)
@@ -64,6 +69,10 @@ class MovedFilmTest {
     private val clockBefore = ServerPlaying.clock
     private val deviceBefore = ServerPlaying.device
 
+    // The second version's sounds, and the one the server sends once it has moved the film there.
+    private var secondSounds = listOf(SECOND_SOUND)
+    private var sentSound = SECOND_SOUND
+
     @Before
     fun open() {
         Players.make = { _, _ -> FakePlayer().also { players += it } }
@@ -71,9 +80,12 @@ class MovedFilmTest {
         ServerPlaying.device = { DeviceStatement(delivery = listOf("file", "hls")) }
         app.server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse =
-                if (request.url.encodedPath.endsWith("/delivery")) answer(200, MOVED) else jellyscale.dispatch(request)
+                when {
+                    request.url.encodedPath.endsWith("/delivery") -> answer(200, movedTo(sentSound))
+                    else -> jellyscale.dispatch(request)
+                }
         }
-        jellyscale.titles = { withAStereoSecondVersion(it) }
+        jellyscale.titles = { withASecondVersionOf(it, secondSounds) }
         jellyscale.delivery = "hls"
         jellyscale.namesAudio = { FIRST_SOUND }
         jellyscale.namesSubtitles = { SUBTITLE }
@@ -101,12 +113,13 @@ class MovedFilmTest {
         playTheFilm()
         compose.press(KEYCODE_DPAD_CENTER)
         val played = players.size
+        compose.waitUntil(TIMEOUT) { player.showsText }
 
-        jellyscale.report = { MockResponse.Builder().code(204).addHeader("Jellyscale-Delivery-Revision", "1").build() }
-        reportIsDue()
+        theServerMovesTheFilm()
 
         assertEquals(played, players.size)
         assertEquals(1, jellyscale.plays.size)
+        assertTrue(player.showsText)
         assertFalse(player.state.playWhenReady)
         assertTrue(jellyscale.reports.last().path.contains(jellyscale.playbackId(1)))
 
@@ -120,25 +133,71 @@ class MovedFilmTest {
         compose.press(KEYCODE_DPAD_RIGHT)
         val checked = compose.onAllNodes(isSelected()).fetchSemanticsNodes()
             .mapNotNull { it.config.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull() }
-        // The new version's sound, and the subtitles as they were.
-        val subtitles = "English, for deaf and hard of hearing Not available yet"
-        assertEquals(listOf(subtitles, "English, Dolby Digital, original"), checked)
+        // The new version's sound. The delivery answer names no subtitle, so none of that version's rows is checked,
+        // though the one asked for still shows.
+        assertEquals(listOf(STEREO_ROW), checked)
     }
 
-    // The new version lists fewer sounds than the menu shows, and the row the viewer is on is one that goes.
     @Test
-    fun theOpenSoundMenuKeepsFocusOnARowWhenTheMoveTakesTheFocusedOneAway() {
+    fun theOpenSoundMenuPutsFocusOnTheCheckedRowWhenTheMoveTakesTheFocusedOneAway() {
+        secondSounds = listOf(SURROUND_SOUND, SECOND_SOUND)
+        openTheSounds()
+        repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
+        val before = compose.focusedName()
+
+        theServerMovesTheFilm()
+
+        assertNotEquals(before, compose.focusedName())
+        assertEquals("before: $before", STEREO_ROW, compose.focusedName())
+    }
+
+    @Test
+    fun withNoSoundCheckedTheFocusGoesToTheFirstRow() {
+        secondSounds = listOf(SECOND_SOUND, SURROUND_SOUND)
+        sentSound = "a-sound-not-listed"
+        openTheSounds()
+        repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
+
+        theServerMovesTheFilm()
+
+        assertEquals(STEREO_ROW, compose.focusedName())
+    }
+
+    @Test
+    fun focusStaysOnASoundTheNewListHoldsTooThoughItsRowMoves() {
+        secondSounds = listOf(SECOND_SOUND, FIRST_SOUND)
+        openTheSounds()
+        val before = compose.focusedName()
+
+        theServerMovesTheFilm()
+
+        assertEquals(before, compose.focusedName())
+    }
+
+    @Test
+    fun focusInSubtitlesStaysWhereItIsWhenTheSoundsChange() {
+        playTheFilm()
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.press(KEYCODE_DPAD_UP)
+        assertEquals("Off", compose.focusedName())
+
+        theServerMovesTheFilm()
+
+        assertEquals("Off", compose.focusedName())
+    }
+
+    // The film plays, the panel is open and focus is on the sound in use.
+    private fun openTheSounds() {
         playTheFilm()
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
         compose.press(KEYCODE_DPAD_RIGHT)
-        repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
-        val before = compose.focusedName()
+    }
 
+    private fun theServerMovesTheFilm() {
         jellyscale.report = { MockResponse.Builder().code(204).addHeader("Jellyscale-Delivery-Revision", "1").build() }
         reportIsDue()
-
-        assertEquals("before: $before", "English, Dolby Digital, original", compose.focusedName())
     }
 
     private fun playTheFilm() {
@@ -166,16 +225,24 @@ class MovedFilmTest {
     }
 }
 
-// The example film with its second version ready: one stereo sound, and the first version's subtitles.
-private fun withAStereoSecondVersion(body: String): String {
+// The example film with its second version ready, with the sounds named and the first version's subtitles. As a
+// server's do, those subtitles have ids of their own.
+private fun withASecondVersionOf(body: String, soundIds: List<String>): String {
     val title = JSONObject(withASecondVersionReady(body))
     if (title.getString("kind") != "film") return body
     val versions = title.getJSONArray("versions")
     val tracks = versions.getJSONObject(0).getJSONArray("tracks")
     val all = List(tracks.length()) { JSONObject(tracks.getJSONObject(it).toString()) }
-    val stereo = JSONObject(all.first { it.getString("id") == FIRST_SOUND }.toString())
-        .put("id", SECOND_SOUND).put("codec", "ac3").put("channels", 2).put("atmos", false).put("profile", JSONObject.NULL)
-    val kept = all.filter { it.getString("kind") == "subtitle" }
-    versions.getJSONObject(1).put("tracks", JSONArray(listOf(stereo) + kept))
+    val first = all.first { it.getString("id") == FIRST_SOUND }
+    val subtitles = all.filter { it.getString("kind") == "subtitle" }.map { it.put("id", "second-${it.getString("id")}") }
+    versions.getJSONObject(1).put("tracks", JSONArray(soundIds.map { secondVersionSound(first, it) } + subtitles))
     return title.toString()
+}
+
+// The first version's main sound, or a stereo or surround one of the same language, each a row of its own.
+private fun secondVersionSound(first: JSONObject, id: String): JSONObject {
+    val sound = JSONObject(first.toString()).put("id", id)
+    if (id == FIRST_SOUND) return sound
+    val (codec, channels) = if (id == SURROUND_SOUND) "eac3" to 6 else "ac3" to 2
+    return sound.put("codec", codec).put("channels", channels).put("atmos", false).put("profile", JSONObject.NULL)
 }

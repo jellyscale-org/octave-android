@@ -405,15 +405,17 @@ internal class PlayerControls(
 
     // The title's tracks were asked for: `unloaded` says they didn't come, and `show` puts those that came in the
     // columns. Where the rows replace Try again under focus, focus goes to the row in use once they show, and where Try
-    // again replaces the rows, to it; where nothing changes under focus, as when Try again fails again, focus stays.
+    // again replaces the rows, to it; where nothing changes under focus, as when Try again fails again, focus stays. A
+    // track under focus that is still listed keeps it, on whichever row it is now.
     fun tracksLoaded(unloaded: Boolean, show: () -> Unit) {
         val focusedKey = rows(column).getOrNull(row)?.key
         show()
         tracksUnloaded = unloaded
         if (shown != Shown.Tracks) return
         val rows = rows(column)
-        if (rows.getOrNull(row)?.key == focusedKey) return
-        row = rows.indexOfFirst { it.inUse }.coerceAtLeast(0)
+        val kept = rows.indexOfFirst { it.key == focusedKey }.takeIf { it >= 0 }
+        if (kept == row) return
+        row = kept ?: rows.indexOfFirst { it.inUse }.coerceAtLeast(0)
         rowsReplaced++
     }
 
