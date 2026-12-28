@@ -19,13 +19,13 @@ import java.io.ByteArrayOutputStream
 
 private const val PACKET = 188
 private const val PICTURE_PID = 0x100
-private const val PICTURE_SEGMENT_BYTES = 40 * 1024 * 1024
+private const val PICTURE_SEGMENT_BYTES = 68 * 1024 * 1024
 private const val FRAMES_PER_SEGMENT = 48
 
 /**
  * Picture and sound in separate HLS streams. `separate/` is six seconds of a red picture with an English and a French
- * tone, in two-second MPEG-TS segments made with ffmpeg. Each picture segment is served padded to 40 MiB, so one of
- * them is more than the player's buffer budget.
+ * tone, in two-second MPEG-TS segments made with ffmpeg. Each picture segment is served padded to 68 MiB, so one of
+ * them is more than the player's buffer budget and two are more than its ceiling.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], shadows = [PacedAudioTrack::class])
@@ -59,18 +59,38 @@ class SeparateSoundTest {
 
     @Test
     fun aNewSoundPlaysWhenThePictureAloneFillsTheBuffer() {
+        loadPaused()
+
+        changeSound("fr")
+    }
+
+    // The first change must leave the picture where it was: a segment more of it would leave no room for the second.
+    @Test
+    fun aSecondNewSoundPlaysOnceTheFirstHasLoaded() {
+        loadPaused()
+        changeSound("fr")
+        player.pause()
+        waitUntil(player) { !player.state.loading }
+
+        changeSound("en")
+    }
+
+    // Loading stops here with more of the film still to read: the buffer is full.
+    private fun loadPaused() {
         player.load(Media(server.url("/media/main.m3u8").toString()))
         player.pause()
-        // Loading stops here with more of the film still to read: the buffer is full.
         waitUntil(player) { player.state.phase == PlayerPhase.READY && !player.state.loading }
-        val french = player.state.audioTracks.single { it.language == "fr" }
+    }
 
-        player.selectAudio(french.id)
+    private fun changeSound(language: String) {
+        val chosen = player.state.audioTracks.single { it.language == language }
+
+        player.selectAudio(chosen.id)
         player.play()
         waitUntil(player) { !player.state.switchingTrack }
 
         assertFalse(player.state.trackSwitchFailed)
-        assertEquals("fr", player.state.audioTracks.single { it.selected }.language)
+        assertEquals(language, player.state.audioTracks.single { it.selected }.language)
     }
 
     // The segment with filler after each frame, as a high-bitrate picture is larger. The filler holds no start code, so
