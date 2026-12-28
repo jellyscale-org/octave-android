@@ -323,8 +323,10 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
 
     // Fail rather than play sound without picture, or picture without sound.
     override fun onTracksChanged(tracks: Tracks) {
+        // A sound nothing here reads doesn't count: the picture plays on without it.
+        val read = Tracks(tracks.groups.filterNot { it.getTrackFormat(0).sampleMimeType == UNREAD_SOUND })
         val undecodable = listOf(C.TRACK_TYPE_VIDEO, C.TRACK_TYPE_AUDIO)
-            .any { type -> tracks.containsType(type) && !tracks.isTypeSupported(type, true) }
+            .any { type -> read.containsType(type) && !read.isTypeSupported(type, true) }
         if (undecodable) return fail(PlayerFailure.DECODER_UNAVAILABLE)
         val soundStopped = reopeningSound && !tracks.isTypeSelected(C.TRACK_TYPE_AUDIO)
         if (soundStopped) reopeningSound = false

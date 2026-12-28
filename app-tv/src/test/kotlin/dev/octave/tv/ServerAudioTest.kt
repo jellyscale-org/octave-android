@@ -213,26 +213,23 @@ class ServerAudioTest {
         assertEquals("English, audio description, AAC", compose.focusedName())
     }
 
-    // A server that names the track its unpicked Play chose: that row is checked and choosable, even where the player
-    // left a track out and plays one Octave can't match. Another track in the file the player can't be matched to says
-    // it isn't available and can't be chosen, and the film plays on as it was.
+    // The server names the track its unpicked Play chose, but the player left a track out and can't be matched to the
+    // file: which one plays isn't known, so no row is checked, each can be chosen and the film plays on as it was.
     @Test
-    fun theTrackThePlayAnswerNamesIsChecked() {
+    fun aTrackTheAnswerNamesIsNotCheckedWhereThePlayerCantBeMatched() {
         jellyscale.namesAudio = { ENGLISH }
         Players.make = { _, _ -> FakePlayer(audio = LEFT_ONE_OUT).also { players += it } }
         playTheFilm()
         openAudio()
 
         assertNull(jellyscale.plays.single().audioTrackId)
-        assertEquals(listOf(ENGLISH_ROW), checkedAudio())
+        assertEquals(emptyList<String>(), checkedAudio())
         assertEquals(ENGLISH_ROW, compose.focusedName())
         assertFalse(focusedIsDisabled())
         compose.press(KEYCODE_DPAD_DOWN)
-        assertEquals("$FRENCH_ROW $UNAVAILABLE", compose.focusedName())
-        assertTrue(focusedIsDisabled())
-        compose.press(KEYCODE_DPAD_CENTER)
+        assertEquals(FRENCH_ROW, compose.focusedName())
+        assertFalse(focusedIsDisabled())
         sent()
-        assertTrue(player.audioChoices.isEmpty())
         assertEquals(1, jellyscale.plays.size)
         assertFalse(player.released)
     }
@@ -248,12 +245,10 @@ class ServerAudioTest {
         assertEquals(FRENCH_ROW, compose.focusedName())
     }
 
-    // The named track plays though the player's tracks can't be matched: its row stays checked and choosable, with
-    // the note of what this TV does with it, while the other track in the file says it can't be switched to.
+    // Where the player's tracks can't be matched, a row still says what this TV does with its sound.
     @Test
-    fun theNamedTrackKeepsItsOutcomeNoteWhereThePlayerCantBeMatched() {
+    fun aTrackKeepsItsOutcomeNoteWhereThePlayerCantBeMatched() {
         jellyscale.title = ATMOS_TITLE
-        jellyscale.namesAudio = { ENGLISH }
         ServerPlaying.tvSound = { TvSound(passedThrough = setOf("dts", "aac"), plays = setOf("truehd", "dts", "aac")) }
         Players.make = { _, _ -> FakePlayer(audio = LEFT_ONE_OUT).also { players += it } }
         playTheFilm()
@@ -261,10 +256,8 @@ class ServerAudioTest {
 
         val english = compose.focusedName()
         assertTrue(english, english.startsWith("English 7.1") && english.endsWith("Plays without Atmos"))
-        assertEquals(listOf(english), checkedAudio())
+        assertEquals(emptyList<String>(), checkedAudio())
         assertFalse(focusedIsDisabled())
-        compose.press(KEYCODE_DPAD_DOWN)
-        assertEquals("$FRENCH_ROW $UNAVAILABLE", compose.focusedName())
     }
 
     // The Play answer names the track the server chose, which the player switches to in the file; once the viewer

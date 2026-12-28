@@ -133,6 +133,10 @@ class PlaybackSession(
     // one, Play asks by the profile's languages.
     private var pick: String? = null
 
+    // The player couldn't switch to a picked sound inside the file, which a Play asking for it would only send again:
+    // every Play of this viewing from then takes a stream only, which carries the sound.
+    private var streamOnly = false
+
     // The viewer's subtitle track, for this viewing only, as the audio pick is: every Play from it asks for it, and Off
     // drops it. The player entry brings one back after Android rebuilt the app.
     private var subtitlePick: String? = target.subtitleTrackId
@@ -211,6 +215,7 @@ class PlaybackSession(
                 versionId = null
                 playedVersionId = null
                 pick = null
+                streamOnly = false
                 subtitlePick = null
             }
             hints.load()
@@ -262,19 +267,27 @@ class PlaybackSession(
             if (!replaced) note(playback, point)
             val loading = waiting?.takeIf { it.onlySubtitles }?.trackId
             dropWaiting()
+            val streamedBefore = streamOnly
+            // The app asks for a sound the file playing already holds only where its player couldn't switch to it.
+            val needsStream = playback.holdsInFile(trackId)
+            streamOnly = streamedBefore || needsStream
             val answer = ask(positionMs, trackId, subtitlePick)
             if (stopped || halted) {
                 // The next Play asks for the pick.
                 pick = trackId
                 return endOrphan(answer)
             }
-            if (unavailable(answer)) {
+            if (unavailable(answer) || (needsStream && againstTheStream(answer))) {
+                streamOnly = streamedBefore
                 refusePick(trackId)
                 if (loading == null) return
                 return chooseSubtitles(loading, PlayerPoint(null, heardPause(playback), point.link))
             }
             if (atAccountLimit(answer)) {
-                return replaceAtLimit(playback, point.paused, trackId, subtitlePick) { refusePick(trackId) }
+                return replaceAtLimit(playback, point.paused, trackId, subtitlePick) {
+                    streamOnly = streamedBefore
+                    refusePick(trackId)
+                }
             }
             // Any other answer replaces the playback; a refusal keeps the pick for Try again.
             pick = trackId
@@ -495,6 +508,7 @@ class PlaybackSession(
         // so.
         if ((askedAudio != null || askedSubtitle != null) && unavailable(answer)) {
             pick = null
+            streamOnly = false
             if (askedSubtitle != null) dropSubtitles()
             askedAudio?.let(::refusePick)
             askedSubtitle?.let { tell(PlaybackState.SubtitlesRefused(it, unavailable = askedAudio == null)) }
@@ -623,7 +637,7 @@ class PlaybackSession(
         val ownVersion = signsVersion ?: if (picked) playedVersionId ?: versionId else versionId
         val request = PlayRequest(
             audioTrackId = tracks.audioTrackId,
-            device = device(),
+            device = if (streamOnly) device().copy(delivery = listOf("hls")) else device(),
             preferredAudioLanguage = tracks.audioLanguage,
             preferredSubtitleLanguage = tracks.subtitleLanguage,
             startMs = fromMs?.let(::contractMs),
@@ -930,6 +944,14 @@ private fun unavailable(answer: StartAnswer): Boolean =
 
 private fun atAccountLimit(answer: StartAnswer): Boolean =
     answer is StartAnswer.Refused && answer.reason == accountStreamLimit
+
+// A stream asked for only to bring a sound the file playing holds: whatever the server says against it, the file plays
+// on. Signing out and the account's limit are answered as for any Play.
+private fun againstTheStream(answer: StartAnswer): Boolean =
+    answer is StartAnswer.Refused && answer.action != Action.SIGN_IN && answer.reason != accountStreamLimit
+
+private fun Playback.holdsInFile(trackId: String): Boolean =
+    delivery == "file" && audio.any { it.trackId == trackId && it.delivery == "in-file" }
 
 // A picture's decoder failing is confirmed only on a playback the server says lives: one that ended, or that the server
 // didn't answer for, says nothing of this device.

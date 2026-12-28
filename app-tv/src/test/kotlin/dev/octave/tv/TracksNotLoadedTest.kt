@@ -42,7 +42,6 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 private const val AUDIO_NOT_LOADED = "Couldn’t load the audio tracks."
-private const val TRY_AGAIN_AUDIO = "Try again: load the audio tracks"
 private const val NEITHER_LOADED = "Couldn’t load subtitles and audio."
 private const val TRY_AGAIN_BOTH = "Try again: load subtitles and audio"
 private const val UNAVAILABLE = "Not available right now"
@@ -136,28 +135,29 @@ class TracksNotLoadedTest {
         assertPlaysOn()
     }
 
-    // Try again on the audio alone that then fails for subtitles and audio together: focus moves with Try again to
-    // the one message.
+    // The title's tracks fail to come while one of the player's own sounds is under focus: focus moves to the one
+    // message's Try again.
     @Test
-    fun focusFollowsTryAgainFromAudioToTheOneMessage() {
-        Players.make = { _, _ -> FakePlayer(audio = LEFT_ONE_OUT).also { players += it } }
-        playTheFilm()
+    fun focusMovesFromThePlayersOwnSoundsToTheOneMessage() {
+        val answers = CountDownLatch(1)
+        playTheFilm(beforePlay = {
+            jellyscale.titleAnswer = {
+                answers.await(TIMEOUT, TimeUnit.MILLISECONDS)
+                answer(500, "")
+            }
+        })
         openTracks()
-        compose.waitUntil(TIMEOUT) { shows(AUDIO_NOT_LOADED) }
         compose.press(KEYCODE_DPAD_RIGHT)
-        assertEquals(TRY_AGAIN_AUDIO, compose.focusedName())
+        answers.countDown()
 
-        jellyscale.titleAnswer = { answer(500, "") }
-        compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitUntil(TIMEOUT) { shows(NEITHER_LOADED) }
         compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == TRY_AGAIN_BOTH }
         assertPlaysOn()
     }
 
     // Try again from the one message that loads tracks whose audio can't be matched: focus goes to the subtitles in
-    // use, and Audio keeps its own Try again.
+    // use, and Right reaches the sounds, none of them checked.
     @Test
-    fun focusStaysInThePanelFromTheOneMessageToAudioAlone() {
+    fun focusStaysInThePanelFromTheOneMessageToSoundsThatCantBeMatched() {
         Players.make = { _, _ -> FakePlayer(audio = LEFT_ONE_OUT).also { players += it } }
         playTheFilm(beforePlay = { jellyscale.titleAnswer = { answer(500, "") } })
         openTracks()
@@ -165,10 +165,10 @@ class TracksNotLoadedTest {
 
         jellyscale.titleAnswer = null
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitUntil(TIMEOUT) { shows(AUDIO_NOT_LOADED) }
         compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == "Off" }
         compose.press(KEYCODE_DPAD_RIGHT)
-        assertEquals(TRY_AGAIN_AUDIO, compose.focusedName())
+        assertEquals(ENGLISH_ROW, compose.focusedName())
+        assertEquals(emptyList<String>(), checkedAudio())
         assertPlaysOn()
     }
 
@@ -200,29 +200,22 @@ class TracksNotLoadedTest {
     }
 
     // The title's tracks came, but the player left one of the file's out, so none of its own can be matched to the
-    // server's and the Play answer names none: Audio says its tracks didn't load, never a list that can't be chosen,
-    // and Subtitles is as it was. Try again that matches nothing keeps focus on it; once the player's tracks match,
-    // the rows show with focus on the track playing.
+    // server's and the Play answer names none: the sounds are listed with none checked and nothing said of loading.
+    // Once the player's tracks match, the track playing is checked.
     @Test
-    fun audioTracksThatCantBeMatchedOfferTryAgain() {
+    fun audioTracksThatCantBeMatchedAreListedWithNoneChecked() {
         Players.make = { _, _ -> FakePlayer(audio = LEFT_ONE_OUT).also { players += it } }
         playTheFilm()
         openTracks()
-        compose.waitUntil(TIMEOUT) { shows(AUDIO_NOT_LOADED) }
-        assertEquals("Off", compose.focusedName())
-        assertFalse(shows(UNAVAILABLE))
-        compose.onNode(announced(AUDIO_NOT_LOADED)).assertExists()
         compose.press(KEYCODE_DPAD_RIGHT)
-        assertEquals(TRY_AGAIN_AUDIO, compose.focusedName())
-
-        tryAgainAndWait()
-        assertEquals(TRY_AGAIN_AUDIO, compose.focusedName())
-        assertTrue(shows(AUDIO_NOT_LOADED))
+        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == ENGLISH_ROW }
+        assertFalse(shows(AUDIO_NOT_LOADED))
+        assertFalse(shows(UNAVAILABLE))
+        assertEquals(emptyList<String>(), checkedAudio())
 
         compose.runOnUiThread { player.publish(player.state.copy(audioTracks = SOUNDS)) }
-        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == ENGLISH_ROW }
-        assertEquals(listOf(ENGLISH_ROW), checkedAudio())
-        assertFalse(shows(AUDIO_NOT_LOADED))
+        compose.waitUntil(TIMEOUT) { checkedAudio() == listOf(ENGLISH_ROW) }
+        assertEquals(ENGLISH_ROW, compose.focusedName())
         assertTrue(player.audioChoices.isEmpty())
         assertPlaysOn()
     }

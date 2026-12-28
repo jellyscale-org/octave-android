@@ -156,6 +156,7 @@ internal class PlayerControls(
         private set
 
     // Hears the viewer pick a server's audio track that the player can't switch to itself: a new Play asks for it.
+    // Also where that Play answered with a file the player can't be switched in.
     var onPickAudio: (trackId: String) -> Unit = {}
 
     // Hears the viewer switch to a track inside the file playing, so a later Play of this viewing asks for it.
@@ -171,6 +172,10 @@ internal class PlayerControls(
 
     // The pick a new player switches to in the file once it lists its tracks.
     private var wantedAudio: String? = null
+
+    // A track the viewer picked for a new Play to bring, until a file that the player can't be switched to it in has
+    // been answered with and it has been asked for once more.
+    private var pickForNewPlay: String? = null
 
     // One of the player's own tracks, picked before the title's tracks came to say which of the server's it is.
     private var playersAudio: String? = null
@@ -379,7 +384,7 @@ internal class PlayerControls(
     }
 
     fun rows(of: TrackColumn): List<TrackRow> {
-        if (unloaded(of)) return listOf(TrackRow.TryAgain)
+        if (tracksUnloaded) return listOf(TrackRow.TryAgain)
         return when (of) {
             TrackColumn.Subtitles -> serverSubtitles
                 ?.let { serverSubtitleRows(it, playerLink, state.subtitleTracks, viewer, unknownLanguage) }
@@ -388,24 +393,10 @@ internal class PlayerControls(
         }
     }
 
-    private fun unloaded(of: TrackColumn): Boolean = tracksUnloaded || (of == TrackColumn.Audio && audioUnmatched)
-
-    // The title's audio tracks came, but none of the file's can be matched to the player's own and the Play answer names
-    // none: Audio says its tracks didn't load, as when they don't come, and Try again asks for them and matches again.
-    val audioUnmatched: Boolean
-        get() = serverAudio?.let { it.unmatched(playerTracks(it)) } == true
-
-    // Try again took the place of Audio's rows, or they took its place, under focus: focus goes to the row in use.
-    fun audioMatchChanged() {
-        if (shown != Shown.Tracks || column != TrackColumn.Audio) return
-        focusRow(column, rows(column).indexOfFirst { it.inUse }.coerceAtLeast(0))
-    }
-
     private fun serverAudioRows(audio: ServerAudio): List<TrackRow> = serverAudioRows(
         audio,
         playingTrackId(audio, playerLink, state.audioTracks),
         bitstream = state.sound?.output == SoundOutput.PASSED_THROUGH,
-        playerTracks = playerTracks(audio),
     )
 
     // Only the player of this playback's link says which of its tracks is which.
@@ -415,16 +406,13 @@ internal class PlayerControls(
     // The title's tracks were asked for: `unloaded` says they didn't come, and `show` puts those that came in the
     // columns. Where the rows replace Try again under focus, focus goes to the row in use once they show, and where Try
     // again replaces the rows, to it; where nothing changes under focus, as when Try again fails again, focus stays.
-    // One message across both columns is drawn apart from the columns, so moving to or from it moves focus too.
     fun tracksLoaded(unloaded: Boolean, show: () -> Unit) {
         val focusedKey = rows(column).getOrNull(row)?.key
-        val spannedBoth = tracksUnloaded
         show()
         tracksUnloaded = unloaded
         if (shown != Shown.Tracks) return
         val rows = rows(column)
-        val sameLayout = spannedBoth == unloaded
-        if (sameLayout && rows.getOrNull(row)?.key == focusedKey) return
+        if (rows.getOrNull(row)?.key == focusedKey) return
         row = rows.indexOfFirst { it.inUse }.coerceAtLeast(0)
         rowsReplaced++
     }
@@ -542,7 +530,7 @@ internal class PlayerControls(
         if (covered) ask(play = false)
         // A pick that plays in a new playback keeps the panel open on its row, whose track stays listed.
         val serverColumn = if (column == TrackColumn.Audio) serverAudio else serverSubtitles
-        val keepsTracks = !putAway && shown == Shown.Tracks && (serverColumn != null || unloaded(column))
+        val keepsTracks = !putAway && shown == Shown.Tracks && (serverColumn != null || tracksUnloaded)
         // A paused film started again under another picture limit keeps How it plays open.
         val keepsInfo = !putAway && shown == Shown.Info
         if (returning) {
@@ -924,15 +912,20 @@ internal class PlayerControls(
         player?.selectSubtitles(SubtitleChoice.Track(wanted.id))
     }
 
-    // A track in the file playing, the player switches to itself; any other plays in a new playback. A track that can't
-    // be chosen says so under its row.
+    // A track in the file that the player can switch to for certain, it switches to itself; any other plays in a new
+    // playback.
     private fun pickAudio(open: VideoPlayer, choice: TrackRow.ServerAudio) {
-        if (choice.inUse || !choice.choosable) return
+        if (choice.inUse) return
         val trackId = choice.track.id
         val audio = serverAudio ?: return
-        if (!audio.inFile(trackId)) return onPickAudio(trackId)
-        // A new Play would send the same file: where the player's own track isn't known for sure, nothing switches.
-        val inFile = audio.playerTrack(trackId, state.audioTracks) ?: return
+        if (!audio.inFile(trackId)) {
+            pickForNewPlay = trackId
+            return onPickAudio(trackId)
+        }
+        val tracks = playerTracks(audio)
+        // Before the player lists its tracks, nothing is known either way.
+        if (tracks.isEmpty()) return
+        val inFile = audio.switchableTrack(trackId, tracks) ?: return onPickAudio(trackId)
         open.selectAudio(inFile.id)
         pickedAudio = trackId
         onKeepAudio(trackId)
@@ -961,10 +954,22 @@ internal class PlayerControls(
         onAudioLeft(failed?.id, playing)
     }
 
+    // A new player is switched to the pick once it lists its tracks. Where it can't be, the viewer's pick is asked for
+    // once more rather than leave another sound playing for it.
     private fun selectWantedAudio(heard: PlayerState) {
-        val wanted = wantedAudio?.let { serverAudio?.playerTrack(it, heard.audioTracks) } ?: return
+        val wanted = wantedAudio ?: return
+        val audio = serverAudio ?: return
+        if (playerTracks(audio).isEmpty()) return
         wantedAudio = null
-        player?.selectAudio(wanted.id)
+        if (!audio.inFile(wanted)) return
+        val switchable = audio.switchableTrack(wanted, heard.audioTracks)
+        if (switchable != null) {
+            player?.selectAudio(switchable.id)
+            return
+        }
+        if (wanted != pickForNewPlay) return
+        pickForNewPlay = null
+        onPickAudio(wanted)
     }
 
     // The time of a notice that has been replaced since does not take the one that replaced it away.

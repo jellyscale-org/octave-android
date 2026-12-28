@@ -28,13 +28,11 @@ private val ALERT_GAP = Tokens.sysSpaceXs.tvDp
 private val ERROR_PADDING_X = 24.tvDp
 private val ERROR_GAP = Tokens.sysSpaceM.tvDp
 
-// The title's tracks didn't load: where the rows would be, the alert and what didn't load, announced as a status, then
-// Try again on the control tone. `both`: subtitles and audio, in one message across both columns. Focus on Try again
-// counts as the column's one row, so the remote moves to it and from it as to a row.
+// The title's subtitles and audio didn't load: where the rows would be, one message across both columns, announced as a
+// status, then Try again on the control tone. Focus on Try again counts as the column's one row, so the remote moves to
+// it and from it as to a row.
 @Composable
-internal fun TracksError(controls: PlayerControls, column: TrackColumn, both: Boolean) {
-    val message = if (both) SharedR.string.tracks_not_loaded else SharedR.string.tracks_audio_not_loaded
-    val spoken = if (both) SharedR.string.tracks_try_again_both else SharedR.string.tracks_try_again_audio
+internal fun TracksError(controls: PlayerControls) {
     Column(
         Modifier.padding(horizontal = ERROR_PADDING_X),
         verticalArrangement = Arrangement.spacedBy(ERROR_GAP),
@@ -45,7 +43,7 @@ internal fun TracksError(controls: PlayerControls, column: TrackColumn, both: Bo
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(SharedR.drawable.ic_alert, ALERT, OctaveColors.textPrimary)
-            OctaveText(sharedWords(message), OctaveType.meta, color = OctaveColors.textPrimary)
+            OctaveText(sharedWords(SharedR.string.tracks_not_loaded), OctaveType.meta, color = OctaveColors.textPrimary)
         }
         SignInButton(
             sharedWords(SharedR.string.action_try_again),
@@ -53,9 +51,9 @@ internal fun TracksError(controls: PlayerControls, column: TrackColumn, both: Bo
             ButtonLook.Secondary,
             Modifier
                 .focusProperties { canFocus = controls.shown == Shown.Tracks && !controls.failed }
-                .onFocusChanged { if (it.isFocused) controls.focusedRow(column, 0) },
+                .onFocusChanged { if (it.isFocused) controls.focusedRow(TrackColumn.Subtitles, 0) },
             roomForLift = false,
-            spoken = sharedWords(spoken),
+            spoken = sharedWords(SharedR.string.tracks_try_again_both),
         ) { controls.choose(TrackRow.TryAgain) }
     }
 }
