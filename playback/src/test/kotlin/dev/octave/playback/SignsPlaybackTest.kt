@@ -1,6 +1,7 @@
 package dev.octave.playback
 
 import dev.octave.contract.DeviceStatement
+import dev.octave.contract.DeviceStatementSubtitles
 import dev.octave.contract.LanguagePreferences
 import dev.octave.contract.Track
 import dev.octave.session.ParsedAddress
@@ -89,6 +90,8 @@ class SignsPlaybackTest {
     private var serverVersion = "version.one"
     private var refusesSigns = false
     private var inFile = emptyList<String>()
+    private var cannotBeShown = emptyList<String>()
+    private var device = DeviceStatement(delivery = listOf("file", "hls"))
     private var limit: PictureLimit? = null
 
     // Plays the asked sound or its own, with the subtitle named beside the film and `inFile` in the file.
@@ -101,7 +104,8 @@ class SignsPlaybackTest {
         val name = if (fromFile) "film.mkv" else "main.m3u8"
         val subtitles = inFile.mapIndexed { order, id -> delivery(id, "in-file", fileOrder = order) } +
             listOfNotNull(named?.let { delivery(it, "webvtt", link = "${folder(count + 1)}subtitles/selected.vtt") }) +
-            listOfNotNull(delivery(SIGNS, "unavailable", reason = "player-cannot-show").takeIf { refusesSigns })
+            (cannotBeShown + listOfNotNull(SIGNS.takeIf { refusesSigns }))
+                .map { delivery(it, "unavailable", reason = "player-cannot-show") }
         val published = Published.playbacks().getValue("hls")
         val how = published.getValue("how").jsonObject
         val small = how.getValue("picture").jsonObject +
@@ -126,7 +130,7 @@ class SignsPlaybackTest {
         address,
         clock,
         PlaybackTarget("film"),
-        { DeviceStatement(delivery = listOf("file", "hls")) },
+        { device },
         { states.add(it) },
         languages,
         limit = { limit },
@@ -252,6 +256,21 @@ class SignsPlaybackTest {
             val again = if (other in neverHinted) listOf(SIGNS) else listOf(null, SIGNS)
             assertEquals("$other", listOf(null, SIGNS) + again, asked("subtitleTrackId").drop(before))
         }
+    }
+
+    // A device that draws pictures beside the film may be sent ones its player can't show from inside the file.
+    @Test
+    fun aDeviceThatDrawsPicturesMayBeSentAnyOfThem() {
+        kept = LanguagePreferences("original", null, "fra", "always")
+        tracks = withSigns + track("other", "fra", text = false)
+        cannotBeShown = listOf("other")
+        device = device.copy(subtitles = DeviceStatementSubtitles(externalBitmap = listOf("bitmap-cues-png")))
+        val session = session()
+        session.start()
+
+        endedByTheServer(session)
+
+        assertEquals(listOf(null, SIGNS, null, SIGNS), asked("subtitleTrackId"))
     }
 
     // The server gave way to another version than the one asked for: its signs are asked for in it.

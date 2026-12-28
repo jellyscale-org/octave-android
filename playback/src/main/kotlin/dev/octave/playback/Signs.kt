@@ -76,12 +76,13 @@ internal class Signs(
     }
 
     // Whether a Play's subtitle language could pick a track of the version [last] played. The server's hint skips
-    // commentary, copies of another track, text files beside the film and pictures this device can't draw.
+    // commentary, copies of another track, text files beside the film and pictures this device can't draw. A device
+    // that draws pictures may be sent any of them, whatever its player shows.
     private fun speaks(last: Playback, language: String): Boolean =
         heard[last.versionId].orEmpty()
             .filter { it.kind == "subtitle" && it.language?.let(::baseLanguage) == baseLanguage(language) }
             .filterNot { it.commentary || it.derived == true || it.derivedFrom != null || (it.beside && it.text) }
-            .any { it.text || !cannotShow(it, last.delivery, last.subtitles, drawsPictures()) }
+            .any { it.text || drawsPictures() || !cannotShow(it, last.delivery, last.subtitles, drawsPictures = false) }
 }
 
 /**
