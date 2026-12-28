@@ -59,6 +59,7 @@ class FakeServer(private val clock: FakeClock) : PlaybackCalls {
     var duringStart: () -> Unit = {}
     var playabilityAnswer: () -> ServerAnswer = { ServerAnswer.Answer(200, """{"versions":[]}""") }
     var identityAnswer: () -> ServerAnswer = { ServerAnswer.NoAnswer }
+    var deliveryAnswer: () -> ServerAnswer = { ServerAnswer.NoAnswer }
     var deleteAnswer: () -> ServerAnswer = { ServerAnswer.Answer(204, "") }
     private var starts = 0
     private var reports = 0
@@ -78,6 +79,7 @@ class FakeServer(private val clock: FakeClock) : PlaybackCalls {
 
     override fun get(path: String): ServerAnswer {
         calls.add(Call("GET", path, null, clock.now))
+        if (path.endsWith("/delivery")) return deliveryAnswer()
         return identityAnswer()
     }
 

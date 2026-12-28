@@ -21,8 +21,11 @@ internal const val conversionStopped = "conversion-stopped"
 
 /** What a report answered. */
 internal sealed interface ReportAnswer {
-    /** The playback lives; `endsSoon` is the server's warning that its conversion may stop. */
-    data class Live(val endsSoon: Boolean) : ReportAnswer
+    /**
+     * The playback lives; `endsSoon` is the server's warning that its conversion may stop. `deliveryRevision` counts
+     * the changes to what it delivers, none where the server told of none.
+     */
+    data class Live(val endsSoon: Boolean, val deliveryRevision: Int? = null) : ReportAnswer
     data class Refused(val reason: String, val action: Action) : ReportAnswer
 
     /** No answer, or one the contract does not describe: the next report tries again. */
@@ -48,7 +51,9 @@ internal fun startAnswerOf(answer: ServerAnswer): StartAnswer {
 
 internal fun reportAnswerOf(answer: ServerAnswer): ReportAnswer {
     if (answer !is ServerAnswer.Answer) return ReportAnswer.Failed
-    if (answer.status == 204) return ReportAnswer.Live(endsSoon = answer.endsSoon == conversionStopped)
+    if (answer.status == 204) {
+        return ReportAnswer.Live(answer.endsSoon == conversionStopped, answer.deliveryRevision?.toIntOrNull())
+    }
     val refusal = refusalOf(answer) ?: return ReportAnswer.Failed
     return ReportAnswer.Refused(refusal.reason, refusal.nextAction())
 }

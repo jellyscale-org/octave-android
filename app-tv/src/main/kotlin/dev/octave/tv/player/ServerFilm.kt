@@ -19,6 +19,7 @@ import dev.octave.playback.PickedSubtitle
 import dev.octave.playback.PictureLimit
 import dev.octave.playback.PlaybackState
 import dev.octave.playback.StartedPlayback
+import dev.octave.playback.delivering
 import dev.octave.playback.PlayerPoint
 import dev.octave.player.PlayerFailure
 import dev.octave.player.PlayerPhase
@@ -395,6 +396,7 @@ internal class ServerFeed(
                 controls.unplayable = Unplayable.OverLimit(state.limit, state.largerPicked, state.filmWidth)
             }
             is PlaybackState.EndsSoon -> controls.endsSoon = state.coming
+            is PlaybackState.DeliveryChanged -> delivered(state)
             is PlaybackState.ConversionStopped -> {
                 drop()
                 controls.unplayable = Unplayable.ConversionStopped(address, state.placeMs)
@@ -503,6 +505,13 @@ internal class ServerFeed(
             request.subtitlesOff = false
         }
         controls.pickedSubtitles = (subtitle as? PickedSubtitle.InFile)?.trackId
+    }
+
+    // The same playback, delivered another way: what says how the film plays follows, and the player goes on.
+    private fun delivered(change: PlaybackState.DeliveryChanged) {
+        playing = playing?.delivering(change) ?: return
+        showAudio()
+        showSubtitles()
     }
 
     // A new playback replaces the one before it, as after the server ended one while the viewer watched.
