@@ -148,7 +148,7 @@ internal class ServerFeed(
             showSubtitles()
             showUnmetLanguages()
         }
-        viewing.tracksCame()
+        if (!found.unloaded) viewing.tracksCame()
     }
 
     // A sound system switched on or off: what this TV does with sound is read again, and the notes with it, as they
@@ -275,9 +275,11 @@ internal class ServerFeed(
         notices.notLoaded(refusal.trackId)
     }
 
-    // Signs that change with no new player: the title's tracks came late, or the sound changed inside the file.
+    // Signs that change with no new player: the title's tracks came late, or the sound changed inside the file. The
+    // viewer may have chosen since this was said.
     private fun signsChanged(signs: PickedSubtitle?) {
         val started = playing ?: return
+        if (subtitlesChosen) return
         controls.pictures = null
         controls.showInFile((signs as? PickedSubtitle.InFile)?.trackId)
         pictures.of(started, signs?.trackId)?.let(controls::showPictures)

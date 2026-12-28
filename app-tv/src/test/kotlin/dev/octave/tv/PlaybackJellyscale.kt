@@ -87,6 +87,9 @@ internal class PlaybackJellyscale : Dispatcher() {
     @Volatile var languagesAnswer: ((Sent) -> MockResponse?)? = null
     @Volatile var keepLanguagesAnswer: ((Sent) -> MockResponse?)? = null
 
+    // What ending a playback answers; null ends it, as a working server does.
+    @Volatile var endAnswer: ((Sent) -> MockResponse)? = null
+
     // While set, Play waits for it before answering.
     @Volatile var playWaitsFor: CountDownLatch? = null
 
@@ -217,7 +220,7 @@ internal class PlaybackJellyscale : Dispatcher() {
                 play?.invoke(asked) ?: answer(201, playback(asked))
             }
             asked.path.endsWith("/reports") -> report?.invoke(asked) ?: empty(204)
-            asked.method == "DELETE" -> empty(204)
+            asked.method == "DELETE" -> endAnswer?.invoke(asked) ?: empty(204)
             asked.path == "/api/v1/sign-out" -> signOut?.invoke(asked) ?: answer(401, NOT_SIGNED_IN_REFUSAL)
             else -> answer(404, """{"action":"check-address","reason":"unknown-address","service":"jellyscale"}""")
         }
