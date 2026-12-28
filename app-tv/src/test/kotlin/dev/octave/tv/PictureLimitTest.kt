@@ -256,6 +256,7 @@ class PictureLimitTest {
         jellyscale.keep(subtitles = "eng")
         jellyscale.namesSubtitles = { "sub.en" }
         playSmallFilm()
+        compose.waitUntil(TIMEOUT) { players.last().showsText }
         openTheLimitMenu()
         compose.press(KEYCODE_DPAD_UP)
         compose.press(KEYCODE_DPAD_CENTER)
@@ -264,6 +265,8 @@ class PictureLimitTest {
         compose.waitForFocus(ROW_AT_1080)
         compose.waitUntil(TIMEOUT) { players.last().showsText }
         assertTrue(players.last().state.playWhenReady)
+        // The text read for the first playback shows on the new one; none is asked for again.
+        assertEquals(1, jellyscale.subtitleTexts.size)
     }
 
     @Test

@@ -116,16 +116,19 @@ class SubtitleHoldsTest {
         assertEquals(listOf("English"), viewer.checked())
     }
 
-    // The same, with the new playback's text not loading: the film plays on in French with subtitles off, the row
-    // says so, and nothing says the film couldn't play.
+    // The same, with the text still being read and the new playback's not loading: the film plays on in French with
+    // subtitles off, the row says so, and nothing says the film couldn't play.
     @Test
     fun aSoundPickWhoseSubtitleDoesntLoadPlaysWithSubtitlesOff() {
         jellyscale.sound = QuietCoastSubtitles::streamWithSound
+        val held = CountDownLatch(1)
+        jellyscale.subtitleTextWaitsFor = held
         pickEnglish()
         jellyscale.subtitleText = { refusal(500, "failed") }
 
         viewer.chooseFrenchSound()
         compose.waitUntil(TIMEOUT) { players.size == 3 && player.media != null }
+        held.countDown()
         viewer.letPass(12_000)
 
         assertEquals(FRENCH_SOUND, jellyscale.plays.last().audioTrackId)
@@ -137,10 +140,10 @@ class SubtitleHoldsTest {
     @Test
     fun anAudioPickPlaysAtOnceAndItsSubtitleFollows() {
         jellyscale.sound = QuietCoastSubtitles::streamWithSound
-        pickEnglish()
-        compose.press(KEYCODE_MEDIA_PLAY_PAUSE)
         val held = CountDownLatch(1)
         jellyscale.subtitleTextWaitsFor = held
+        pickEnglish()
+        compose.press(KEYCODE_MEDIA_PLAY_PAUSE)
 
         viewer.chooseFrenchSound()
         compose.waitUntil(TIMEOUT) { players.size == 3 && player.media != null }
@@ -160,9 +163,9 @@ class SubtitleHoldsTest {
     @Test
     fun offWhileAnAudioPicksSubtitleLoadsStaysOff() {
         jellyscale.sound = QuietCoastSubtitles::streamWithSound
-        pickEnglish()
         val held = CountDownLatch(1)
         jellyscale.subtitleTextWaitsFor = held
+        pickEnglish()
 
         viewer.chooseFrenchSound()
         compose.waitUntil(TIMEOUT) { players.size == 3 && jellyscale.subtitleTexts.size == 2 }
@@ -180,13 +183,11 @@ class SubtitleHoldsTest {
     }
 
     // The server ends the playback while its subtitle shows: the Play that replaces it starts where the film has
-    // reached, and its subtitle follows.
+    // reached, with the text already read, which isn't asked for again.
     @Test
-    fun aRestartPlaysAtOnceAndItsSubtitleFollows() {
+    fun aRestartPlaysAtOnceWithTheTextAlreadyRead() {
         pickEnglish()
         compose.waitUntil(TIMEOUT) { player.showsText }
-        val held = CountDownLatch(1)
-        jellyscale.subtitleTextWaitsFor = held
         val ended = jellyscale.playbackId(2)
         jellyscale.report = { sent -> if (ended in sent.path) answer(410, PLAYBACK_ENDED) else empty(204) }
 
@@ -194,10 +195,8 @@ class SubtitleHoldsTest {
         compose.waitUntil(TIMEOUT) { players.size == 3 && player.media != null }
         compose.waitForIdle()
         assertEquals(ENGLISH, jellyscale.plays.last().subtitleTrackId)
-        assertFalse(player.showsText)
-
-        held.countDown()
         compose.waitUntil(TIMEOUT) { player.showsText }
+        assertEquals(1, jellyscale.subtitleTexts.size)
     }
 
     // The server ends a playback whose text is still being read: the replacement reads its own, and only that shows.
