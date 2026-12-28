@@ -108,7 +108,7 @@ class TsSoundsTest {
         assertEquals(listOf("0" to "en", "2" to "de"), places)
     }
 
-    // The server counts both programs' sounds, so the counts differ and neither is taken for certain.
+    // A server that counts both programs' sounds then sends another count, and no sound is taken for certain.
     @Test
     fun onlyTheFirstProgramsSoundsAreListed() {
         open("two-programs.ts")
