@@ -12,6 +12,7 @@ import androidx.media3.exoplayer.source.MediaLoadData
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import java.io.IOException
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ssl.SSLHandshakeException
 import mockwebserver3.Dispatcher
@@ -503,10 +504,11 @@ class PlaybackTest {
     private fun waitUntil(condition: () -> Boolean) = waitUntil(player, condition = condition)
 }
 
-// What the HLS fixture's server was asked, and how it answers, as each test sets it.
+// What the HLS fixture's server was asked, and how it answers, as each test sets it. The server's thread adds to the
+// lists while a test reads them.
 private class HlsAnswers {
-    val asked = mutableListOf<RecordedRequest>()
-    val seg000AskedAt = mutableListOf<Long>()
+    val asked: MutableList<RecordedRequest> = CopyOnWriteArrayList()
+    val seg000AskedAt: MutableList<Long> = CopyOnWriteArrayList()
     var seg000BusyTimes = 0
     var segOutside = false
     var missingSegment: String? = null
