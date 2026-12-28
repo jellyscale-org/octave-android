@@ -258,6 +258,13 @@ class TextSubtitleWaitsTest {
 
         compose.waitUntil(TIMEOUT) { viewer.letPass(500); players.size > before && player.showsText }
         assertEquals(96_000L, player.subtitleText?.nextChangeAfter(0))
+
+        // Nothing is waited for, so no limit ends or remarks on what was carried over.
+        viewer.letPass(61_000)
+        assertTrue(player.showsText)
+        assertEquals(listOf("English"), viewer.checked())
+        assertFalse(rowSays(QuietCoastSubtitles.LOADING))
+        assertFalse(rowSays(QuietCoastSubtitles.NOT_LOADED))
         assertEquals(1, jellyscale.subtitleTexts.size)
     }
 
