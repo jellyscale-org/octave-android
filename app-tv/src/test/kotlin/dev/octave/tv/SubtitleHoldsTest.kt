@@ -19,6 +19,9 @@ import dev.octave.tv.player.Players
 import dev.octave.tv.player.ServerPlaying
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicLong
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -271,6 +274,33 @@ class SubtitleHoldsTest {
     }
 
     // English from beside the stream plays, in a second playback, with the panel open on it.
+    // The server moves the film to another version while a subtitle pick's Play is still out. A sound picked then gives
+    // that subtitle up, as the version moved to has no such track, and the film goes on with the sound.
+    @Test
+    fun aSoundPickAfterTheFilmMovedUnderASubtitlePickStillPlays() {
+        app.server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                if (request.url.encodedPath.endsWith("/delivery")) answer(200, movedTo(FRENCH_SOUND))
+                else jellyscale.dispatch(request)
+        }
+        jellyscale.sound = QuietCoastSubtitles::streamWithSound
+        viewer.playTheFilm()
+        viewer.openSubtitles()
+        jellyscale.report = { MockResponse.Builder().code(204).addHeader("Jellyscale-Delivery-Revision", "1").build() }
+        val slow = CountDownLatch(1)
+        jellyscale.playWaitsFor = slow
+        viewer.chooseRow(1)
+        // Pausing reports at once, behind that Play, and the sound is picked behind the report.
+        compose.press(KEYCODE_MEDIA_PLAY_PAUSE)
+        viewer.chooseFrenchSound()
+        slow.countDown()
+
+        compose.waitUntil(TIMEOUT) { players.size == 2 && player.media != null }
+
+        assertEquals(FRENCH_SOUND, jellyscale.plays.last().audioTrackId)
+        assertNull(jellyscale.plays.last().subtitleTrackId)
+    }
+
     private fun pickEnglish() {
         viewer.playTheFilm()
         viewer.openSubtitles()

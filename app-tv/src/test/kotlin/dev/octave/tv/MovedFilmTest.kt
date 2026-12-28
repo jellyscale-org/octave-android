@@ -45,7 +45,7 @@ private const val STEREO_ROW = "English, Dolby Digital, original"
 private const val SUBTITLE = "e2f4a6c8-1b3d-4f59-8a7c-9d0e1f2a3b4c.0"
 
 // What the server says it delivers once it has moved the film to the second version's stream, sending `soundId`.
-private fun movedTo(soundId: String) =
+internal fun movedTo(soundId: String) =
     """{"revision":1,"versionId":"$SECOND_VERSION_ID","selectedAudioTrackId":"$soundId",""" +
         """"how":{"as":"converted","container":{"sent":"converted"},""" +
         """"picture":{"codec":"h264","hdr":"sdr","height":1080,"sent":"re-encoded","shown":"sdr","width":1920},""" +
@@ -131,11 +131,9 @@ class MovedFilmTest {
         assertEquals("Subtitles and audio", compose.focusedName())
         compose.press(KEYCODE_DPAD_CENTER)
         compose.press(KEYCODE_DPAD_RIGHT)
-        val checked = compose.onAllNodes(isSelected()).fetchSemanticsNodes()
-            .mapNotNull { it.config.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull() }
         // The new version's sound. The delivery answer names no subtitle, so none of that version's rows is checked,
         // though the one asked for still shows.
-        assertEquals(listOf(STEREO_ROW), checked)
+        assertEquals(listOf(STEREO_ROW), checkedRows())
     }
 
     @Test
@@ -160,6 +158,7 @@ class MovedFilmTest {
 
         theServerMovesTheFilm()
 
+        assertEquals(emptyList<String>(), checkedRows())
         assertEquals(STEREO_ROW, compose.focusedName())
     }
 
@@ -186,6 +185,23 @@ class MovedFilmTest {
 
         assertEquals("Off", compose.focusedName())
     }
+
+    // A subtitle track's row does not outlast its version, and no row is checked after a move to another one, so the ring
+    // goes to the column's first row.
+    @Test
+    fun focusOnASubtitleTrackGoesToTheFirstRowWhenTheFilmMovesToAnotherVersion() {
+        playTheFilm()
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        assertNotEquals("Off", compose.focusedName())
+
+        theServerMovesTheFilm()
+
+        assertEquals("Off", compose.focusedName())
+    }
+
+    private fun checkedRows(): List<String> = compose.onAllNodes(isSelected()).fetchSemanticsNodes()
+        .mapNotNull { it.config.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull() }
 
     // The film plays, the panel is open and focus is on the sound in use.
     private fun openTheSounds() {
