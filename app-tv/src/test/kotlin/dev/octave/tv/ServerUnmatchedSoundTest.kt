@@ -39,6 +39,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
+private const val FRAMES = 60
 private const val STREAM_ONLY = """["hls"]"""
 private const val FILE_OR_STREAM = """["file","hls"]"""
 private const val CANNOT_PLAY = """{"action":"choose-another","reason":"device-cannot-play","service":"jellyscale"}"""
@@ -131,6 +132,29 @@ class ServerUnmatchedSoundTest {
         assertEquals(FILE_OR_STREAM, jellyscale.plays.last().delivery)
     }
 
+    // Frame by frame: the panel and the ring stay on the chosen row while the server takes its time, and after.
+    @Test
+    fun theRingStaysOnTheChosenRowWhileASlowStreamComes() {
+        val frames = framesOfASlowPick()
+
+        frames.assertFocusNeverMoves()
+        assertTrue(frames.first().focus!!.startsWith(FRENCH_ROW))
+        assertEquals(2, players.size)
+        assertEquals(listOf(FRENCH_ROW), checkedAudio())
+    }
+
+    @Test
+    fun theRingStaysOnTheChosenRowWhileASlowStreamIsRefused() {
+        jellyscale.play = { asked -> if (asked.delivery == STREAM_ONLY) answer(422, CANNOT_PLAY) else null }
+
+        val frames = framesOfASlowPick()
+
+        frames.assertFocusNeverMoves()
+        assertTrue(frames.last().focus!!.startsWith("$FRENCH_ROW Not available right now"))
+        assertEquals(1, players.size)
+        assertFalse(player.released)
+    }
+
     @Test
     fun aPlaybackTheServerEndedPlaysTheStreamedSoundAgain() {
         playTheFilm()
@@ -217,6 +241,20 @@ class ServerUnmatchedSoundTest {
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitForIdle()
+    }
+
+    // Every frame from the pick, first with the answer held, then with it given.
+    private fun framesOfASlowPick(): List<ShownFrame> {
+        playTheFilm()
+        val answers = CountDownLatch(1)
+        jellyscale.playWaitsFor = answers
+        pickFrench()
+        val waiting = compose.watch(FRAMES)
+        answers.countDown()
+        val answered = compose.watch(FRAMES)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        return waiting + answered
     }
 
     private fun endThePlayback() {
