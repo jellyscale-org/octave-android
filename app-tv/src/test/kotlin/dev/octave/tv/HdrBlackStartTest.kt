@@ -11,6 +11,7 @@ import dev.octave.player.PlayerPhase
 import dev.octave.tv.player.FilmOpens
 import dev.octave.tv.player.FilmStart
 import dev.octave.tv.player.Players
+import dev.octave.tv.player.ServerPlaying
 import dev.octave.tv.player.TheOTurns
 import java.util.concurrent.CountDownLatch
 import org.junit.After
@@ -43,6 +44,7 @@ private const val SWITCHED_MS = 300L
 class HdrBlackStartTest : ServerFilmOpening() {
     // On the test's clock.
     private var pressedAtMs = 0L
+    private val reportAnswered = CountDownLatch(1)
 
     @Before
     fun anHdrTv() {
@@ -50,9 +52,10 @@ class HdrBlackStartTest : ServerFilmOpening() {
         sends(DynamicRange.HDR10, "hdr10")
     }
 
-    // The test server can't close while a Play still waits.
+    // The test server can't close while a Play still waits, and the reporting thread is every test's.
     @After
-    fun letPlayGo() {
+    fun letTheCallsGo() {
+        reportAnswered.countDown()
         jellyscale.playWaitsFor?.countDown()
     }
 
@@ -199,6 +202,48 @@ class HdrBlackStartTest : ServerFilmOpening() {
         move(STILL_SWITCHING_MS)
         assertBlack()
         assertOpensAndPlays()
+    }
+
+    // What the server said of the playback before says nothing of the next one.
+    @Test
+    fun tryAgainAfterAnAnswerInSdrStaysBlackForOneInHdr() {
+        val answerPlay = tryAgainAfterAnAnswerInSdr()
+
+        sends(DynamicRange.HDR10, "hdr10")
+        answerPlay.countDown()
+        nextPlayerOpensOnBlack()
+        showFirstFrame()
+        move(STILL_SWITCHING_MS)
+        assertBlack()
+        assertOpensAndPlays()
+    }
+
+    @Test
+    fun tryAgainAfterAnAnswerInSdrShowsTheOOnceTheNextIsInSdrToo() {
+        val answerPlay = tryAgainAfterAnAnswerInSdr()
+
+        answerPlay.countDown()
+        moveUntil { players.size == 2 && player.media != null }
+        assertTrue(theOTurns())
+    }
+
+    @Test
+    fun aPlaybackReplacedAfterAnAnswerInSdrGoesBackToBlack() {
+        sends(DynamicRange.SDR, "sdr")
+        pressPlayOnTheEpisode()
+        playerOpens()
+        compose.runOnUiThread { player.pictureKnown() }
+        move(2 * FRAME_MS)
+        assertTrue(theOTurns())
+
+        val answerPlay = holdPlay()
+        sends(DynamicRange.HDR10, "hdr10")
+        endThePlayback()
+        move(200)
+        assertBlack()
+
+        answerPlay.countDown()
+        nextPlayerOpensOnBlack()
     }
 
     // A film listed as HDR can be sent in SDR, as when it is converted: that turns no TV.
@@ -443,6 +488,34 @@ class HdrBlackStartTest : ServerFilmOpening() {
 
     // The server gets time enough for each frame that the test's clock never reaches the five seconds before it answers.
     private fun playerOpens() = moveUntil(betweenFrames = { Thread.sleep(20) }) { players.isNotEmpty() && player.media != null }
+
+    private fun nextPlayerOpensOnBlack() {
+        moveUntil {
+            assertFalse(theOTurns())
+            players.size == 2 && player.media != null
+        }
+        assertBlack()
+    }
+
+    // An episode, whose range isn't listed, is sent in SDR and fails. Try again is pressed while a report is still on the
+    // wire, and Play then goes unanswered.
+    private fun tryAgainAfterAnAnswerInSdr(): CountDownLatch {
+        sends(DynamicRange.SDR, "sdr")
+        pressPlayOnTheEpisode()
+        playerOpens()
+        assertTrue(theOTurns())
+        failAt(SERVER_PLACE_MS)
+        waitForTryAgain()
+
+        val answerPlay = holdPlay()
+        ServerPlaying.reports.execute { reportAnswered.await() }
+        press(KEYCODE_DPAD_CENTER)
+        assertBlack()
+        reportAnswered.countDown()
+        move(1_000)
+        assertBlack()
+        return answerPlay
+    }
 
     // The next report hears that the playback ended, and Play is asked again. The reporting thread then waits for a Play
     // that is held, so it isn't waited for here.
