@@ -14,11 +14,15 @@ set(ffmpeg_decoders ac3 eac3 dca truehd)
 
 # Allow a pre-fetched tarball supplied via CMake cache variable or environment variable; SHA-256 is still checked.
 set(FFMPEG_TARBALL "" CACHE FILEPATH "Optional local FFmpeg release tarball verified against ffmpeg_sha256")
-set(ffmpeg_url "https://ffmpeg.org/releases/ffmpeg-${ffmpeg_version}.tar.xz")
+# The second address is for when ffmpeg.org cannot be reached: Debian's snapshot archive keeps the same file. Its
+# path holds the day Debian first had this release, so change it with the version. The hash above checks both.
+set(ffmpeg_urls
+    https://ffmpeg.org/releases/ffmpeg-${ffmpeg_version}.tar.xz
+    https://snapshot.debian.org/archive/debian/20261121T023257Z/pool/main/f/ffmpeg/ffmpeg_${ffmpeg_version}.orig.tar.xz)
 if(FFMPEG_TARBALL)
-    set(ffmpeg_url "${FFMPEG_TARBALL}")
+    set(ffmpeg_urls "${FFMPEG_TARBALL}")
 elseif(DEFINED ENV{OCTAVE_FFMPEG_TARBALL} AND NOT "$ENV{OCTAVE_FFMPEG_TARBALL}" STREQUAL "")
-    set(ffmpeg_url "$ENV{OCTAVE_FFMPEG_TARBALL}")
+    set(ffmpeg_urls "$ENV{OCTAVE_FFMPEG_TARBALL}")
 endif()
 
 # FFmpeg's names for the NDK's processors. x86_64 is for emulators only; its assembler would need nasm.
@@ -41,8 +45,10 @@ set(ffmpeg_files
 cmake_host_system_information(RESULT cores QUERY NUMBER_OF_LOGICAL_CORES)
 
 ExternalProject_Add(ffmpeg
-    URL ${ffmpeg_url}
+    URL ${ffmpeg_urls}
     URL_HASH SHA256=${ffmpeg_sha256}
+    # CMake waits forever otherwise, and never tries the next address.
+    INACTIVITY_TIMEOUT 60
     # One download folder per ABI and build type: a shared one races when Gradle builds them in parallel.
     DOWNLOAD_DIR ${CMAKE_CURRENT_BINARY_DIR}/ffmpeg-download
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
