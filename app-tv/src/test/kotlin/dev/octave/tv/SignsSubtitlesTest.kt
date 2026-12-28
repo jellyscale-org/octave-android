@@ -69,6 +69,36 @@ class SignsSubtitlesTest : SignsViewing() {
         assertNull(jellyscale.plays.single().subtitleTrackId)
     }
 
+    // A file's text that comes beside it has a link only once a Play names it, as on a stream.
+    @Test
+    fun textSignsThatComeBesideAFileShowAfterAPlayThatNamesThem() {
+        jellyscale.delivery = "file"
+
+        viewer.playTheFilm()
+        waitForText()
+
+        viewer.openSubtitles()
+        assertEquals(listOf(ENGLISH_SIGNS), viewer.checked())
+        assertEquals(listOf(null, ENGLISH_FORCED), jellyscale.plays.map { it.subtitleTrackId })
+        assertEquals(1, jellyscale.ends.size)
+    }
+
+    @Test
+    fun aTrackTheFileFlagsAsDefaultStaysOffWithLanguagesSetToOff() {
+        playAFile()
+        val english = track(ENGLISH, "eng")
+        val flagged = english.replace("\"default\":false", "\"default\":true")
+        jellyscale.title = QuietCoastSubtitles.TITLE_WITHOUT_SIGNS.replace(english, flagged)
+        check(flagged in jellyscale.title.orEmpty())
+        jellyscale.keep()
+
+        viewer.playTheFilm()
+
+        viewer.openSubtitles()
+        assertEquals(listOf("Off"), viewer.checked())
+        assertEquals(SubtitleChoice.Off, player.media?.subtitles)
+    }
+
     @Test
     fun pictureSignsShowOnAStreamWithNoSecondPlay() {
         drawsPictures = true
