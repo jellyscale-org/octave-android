@@ -46,6 +46,7 @@ import dev.octave.playback.PictureLimit
 import dev.octave.player.Media
 import dev.octave.player.PlayerPhase
 import dev.octave.player.VideoPlayer
+import dev.octave.player.displayShowsHdr
 import dev.octave.tv.rememberOpenGate
 import dev.octave.tv.title.TitleSubject
 import dev.octave.tv.title.pageColor
@@ -63,6 +64,9 @@ import dev.octave.design.OctaveTokensTvDark as Tokens
 internal object Players {
     // The client reads a link from the server; Session's for that server, which holds no credential.
     var make: (Context, OkHttpClient) -> VideoPlayer = { context, client -> VideoPlayer(context, client) }
+
+    // Whether the TV shows HDR, asked before there is a player to say so.
+    var showsHdr: (Context) -> Boolean = ::displayShowsHdr
 
     // Where the test film's link is read: off the main thread. Tests read it in step with the screen.
     var linkContext: CoroutineContext = Dispatchers.IO
@@ -102,6 +106,12 @@ internal interface FilmFeed {
 
     // A wait passed its bound: the film stops where it is, and nothing plays until Try again.
     fun stopHere()
+
+    // Counts the playbacks asked for in place of the one before, before a player has come for them.
+    val attempt: Int
+
+    // Whether the picture is sent in HDR; null until that is known.
+    val sentHdr: Boolean?
 
     // The server's address as the viewer knows it; none for a film on this device.
     val address: String?
@@ -179,7 +189,8 @@ internal fun PlayerScreen(
                     .semantics { pageColor = screen.shown },
             ) {
                 Picture(request.title, controls, surface)
-                Loader(controls, opening, waiting = waiting(link, controls))
+                val onBlack = startsOnBlack(request, feed, controls, opening)
+                Loader(controls, opening, waiting = waiting(link, controls), onBlack, feed.attempt)
                 Band(request.title, controls, lift)
                 SubtitleLines(controls, subtitles, lift, opening = !opening.done)
                 TracksOverlay(controls)
@@ -217,8 +228,10 @@ internal fun PlayerScreen(
 // the first time.
 private class BundledFeed : FilmFeed {
     override var link by mutableStateOf<FilmLink?>(null)
-    var attempt by mutableIntStateOf(0)
+    override var attempt by mutableIntStateOf(0)
         private set
+
+    override val sentHdr = false
 
     override val address: String? = null
 

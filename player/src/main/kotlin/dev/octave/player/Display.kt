@@ -16,6 +16,9 @@ private val RANGES = mapOf(
     HdrCapabilities.HDR_TYPE_DOLBY_VISION to DynamicRange.DOLBY_VISION,
 )
 
+/** Whether the TV's own screen reports, now, that it can show HDR in any format. Any thread. */
+fun displayShowsHdr(context: Context): Boolean = Screen(context).ranges().isNotEmpty()
+
 /** The TV's own screen, as the platform reports it now. Any thread. */
 internal class Screen(context: Context) {
     private val displays = context.getSystemService(DisplayManager::class.java)

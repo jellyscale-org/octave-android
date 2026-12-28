@@ -37,6 +37,8 @@ internal data class PlayAsk(
     val triedVersionIds: List<String> = emptyList(),
     val readyVersionIds: List<String>? = null,
     val versionChoiceOffered: Boolean = true,
+    // Whether whichever version plays is listed in SDR; false too where nothing lists its range.
+    val listedSdr: Boolean = false,
 )
 
 internal const val KIND_FILM = "film"
@@ -77,6 +79,7 @@ internal class PlayRequest(
     val readyVersionIds: List<String>? = null,
     val versionChoiceOffered: Boolean = true,
     limitOff: Boolean = false,
+    val listedSdr: Boolean = false,
 ) {
     // The viewer asked to play without the picture limit, which lasts as long as this request.
     var limitOff: Boolean = limitOff
@@ -132,6 +135,7 @@ internal fun PlayAsk.request(plays: Plays): PlayRequest? = when (plays) {
             triedVersionIds = triedVersionIds,
             readyVersionIds = readyVersionIds,
             versionChoiceOffered = versionChoiceOffered,
+            listedSdr = listedSdr,
         )
     }
 }

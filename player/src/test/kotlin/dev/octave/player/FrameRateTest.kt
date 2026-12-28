@@ -201,9 +201,11 @@ class FrameRateTest {
         assertEquals("the TV has taken the film's rate", TV_23_976, view.display?.mode?.modeId)
         idleUntil(activity.tookAt + 1_900)
         assertStillOpening(player)
+        assertTrue("says the TV is taking the rate", player.state.tvTakesRate)
 
         idle(ms = 200)
         waitUntil(player) { opened(player) }
+        assertFalse("and that it has", player.state.tvTakesRate)
         waitUntil(player) { player.state.phase == PlayerPhase.ENDED }
         player.release()
     }

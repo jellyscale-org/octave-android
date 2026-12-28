@@ -7,6 +7,7 @@ import androidx.compose.runtime.remember
 import dev.octave.tv.sample.SampleCard
 import dev.octave.tv.sample.SampleFirstEpisode
 import dev.octave.tv.sample.SampleKind
+import dev.octave.tv.sample.allInSdr
 import dev.octave.tv.sample.episode
 import dev.octave.tv.sample.firstReady
 import kotlinx.coroutines.Dispatchers
@@ -60,5 +61,6 @@ private fun leadWithPlay(lead: SampleCard, page: Loaded<TitleData>): SampleCard?
 
 private fun filmPlayed(lead: SampleCard, title: TitleData.Film): SampleCard {
     val kind = lead.kind as? SampleKind.Film ?: return lead
-    return lead.copy(kind = kind.copy(minutes = kind.minutes ?: title.page.film.minutes))
+    val minutes = kind.minutes ?: title.page.film.minutes
+    return lead.copy(kind = kind.copy(minutes = minutes, inSdr = title.page.versions.allInSdr()))
 }

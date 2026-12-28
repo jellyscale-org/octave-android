@@ -3,7 +3,6 @@ package dev.octave.tv.player
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.BoxScope
@@ -55,10 +54,14 @@ private const val TV_SWITCHES_MS = 4_000L
 internal val FilmOpens = SemanticsPropertyKey<FilmStart>("FilmOpens")
 private var SemanticsPropertyReceiver.filmOpens by FilmOpens
 
+// Present while the O shows, its lights turning.
+internal val TheOTurns = SemanticsPropertyKey<Unit>("TheOTurns")
+private var SemanticsPropertyReceiver.theOTurns by TheOTurns
+
 // A film's opening: the start it opens with, and whether that is over. Each player made before it is over opens the
 // film afresh; one made after plays on. A film that came back paused opens with no O, until Try again.
 internal class Opening {
-    private var cameBack = false
+    private var cameBack by mutableStateOf(false)
     var start by mutableStateOf(FilmStart.LightsOut)
         private set
     var done by mutableStateOf(false)
@@ -82,25 +85,39 @@ internal class Opening {
 
 // The O while the film is coming, and while the TV switches to HDR for it: on black with its glow until the film opens,
 // then through its start; after that, over the picture once a wait has lasted (`waiting`), its lights fading out as the
-// wait ends. There it stands clear of an open panel.
+// wait ends. There it stands clear of an open panel. With `onBlack`, a film coming has the black alone, and the O only
+// while its picture is late. `attempt` counts the playbacks asked for in place of another.
 @Composable
-internal fun BoxScope.Loader(controls: PlayerControls, opening: Opening, waiting: Boolean) {
+internal fun BoxScope.Loader(controls: PlayerControls, opening: Opening, waiting: Boolean, onBlack: Boolean, attempt: Int) {
     if (controls.failed) return
     val lights = remember { Lights() }
     if (!opening.done) {
         val ready = readyToOpen(controls.state)
         val switching = tvSwitches(controls)
         if (!ready || switching) {
-            // The picture stays hidden until the film opens, though the player may show it a moment before it says so.
-            Spacer(Modifier.matchParentSize().background(Color.Black))
-            return WaitingO(Behind.Glow, lights, crossfades = isReducedMotion())
+            val late = pictureIsLate(ready, controls, attempt)
+            return BeforeTheFilm(showsO = !onBlack || late, lights)
         }
-        return Opens(opening.start, lights) {
+        val start = if (onBlack && opening.start == FilmStart.Crossfade) FilmStart.FadesIn else opening.start
+        return Opens(start, lights) {
             opening.done = true
             controls.filmOpened()
         }
     }
     MidFilm(controls, waiting, lights)
+}
+
+// The black before a film opens, with the O on it or without; its lights fade out when it goes. The picture stays hidden,
+// though the player may show it a moment before it says so. Screen readers hear "Loading" from the black, so once
+// however often the O comes and goes.
+@Composable
+private fun BoxScope.BeforeTheFilm(showsO: Boolean, lights: Lights) {
+    var shown by remember { mutableStateOf(false) }
+    if (showsO) SideEffect { shown = true }
+    Box(Modifier.matchParentSize().background(Color.Black).saysLoading()) {
+        if (showsO) return@Box TurningO(Behind.Glow, lights, crossfades = isReducedMotion())
+        if (shown) Opens(FilmStart.LightsOutOnBlack, lights) { shown = false }
+    }
 }
 
 // Whether the film can open: its first frame has shown, or it has been ready a while without one, as a film with no
@@ -178,24 +195,29 @@ internal class Lights {
 
 // The O, its lights turning, at the center of what holds it. Screen readers hear "Loading" as it appears. The lab shows it on
 // demand, to check it over a picture that never waits.
+@Composable
+internal fun BoxScope.WaitingO(behind: Behind, lights: Lights = remember { Lights() }) {
+    TurningO(behind, lights, Modifier.saysLoading())
+}
+
+@Composable
+private fun Modifier.saysLoading(): Modifier {
+    val loading = sharedWords(SharedR.string.state_loading)
+    return semantics {
+        contentDescription = loading
+        liveRegion = LiveRegionMode.Polite
+    }
+}
+
 // `crossfades`: a crossfade follows, so the O waits as that begins.
 @Composable
-internal fun BoxScope.WaitingO(behind: Behind, lights: Lights = remember { Lights() }, crossfades: Boolean = false) {
+private fun BoxScope.TurningO(behind: Behind, lights: Lights, modifier: Modifier = Modifier, crossfades: Boolean = false) {
     // The frame clock, not an animation: with reduced motion animations end at once, and the lights still turn.
     LaunchedEffect(lights) {
         while (true) lights.frameMs = withInfiniteAnimationFrameMillis { it }
     }
-    val loading = sharedWords(SharedR.string.state_loading)
     val o = rememberTheO()
-    Canvas(
-        Modifier
-            .align(Alignment.Center)
-            .size(95.tvDp, O_TALL)
-            .semantics {
-                contentDescription = loading
-                liveRegion = LiveRegionMode.Polite
-            },
-    ) {
+    Canvas(modifier.align(Alignment.Center).size(95.tvDp, O_TALL).semantics { theOTurns = Unit }) {
         val turn = turnAt(lights.frameMs)
         if (crossfades) return@Canvas drawFilmStart(o, FilmStart.Crossfade, ms = 0f, turn)
         with(o) { drawTheO(turn, solid = 0f, behind) }

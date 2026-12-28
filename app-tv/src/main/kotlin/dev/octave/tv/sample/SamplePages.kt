@@ -47,7 +47,11 @@ data class SampleVersion(
     val minutes: Int? = null,
     // Whether the server says this version plays on this TV; null where it hasn't said.
     val playsHere: Boolean? = null,
+    val inSdr: Boolean = false,
 )
+
+// Whether these versions are all listed in SDR, so that whichever plays doesn't turn the TV to HDR.
+fun List<SampleVersion>.allInSdr(): Boolean = isNotEmpty() && all { it.inSdr }
 
 data class SampleFilmPage(
     val film: SampleTitle.Film,

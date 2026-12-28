@@ -183,8 +183,9 @@ private fun versionOf(version: Version): SampleVersion? {
     val picture = version.picture ?: return null
     val size = if (picture.height >= UHD_HEIGHT) "4K" else "${picture.height}p"
     val range = RANGES[picture.hdr] ?: picture.hdr.uppercase(Locale.ROOT)
-    val name = if (picture.hdr == "sdr") size else "$size HDR"
-    return SampleVersion(name, "${picture.height}p · $range", version.id, version.lengthMs?.let(::wholeMinutes))
+    val inSdr = picture.hdr == "sdr"
+    val name = if (inSdr) size else "$size HDR"
+    return SampleVersion(name, "${picture.height}p · $range", version.id, version.lengthMs?.let(::wholeMinutes), inSdr = inSdr)
 }
 
 private fun wholeMinutes(lengthMs: Int): Int = (lengthMs + MINUTE_MS / 2) / MINUTE_MS

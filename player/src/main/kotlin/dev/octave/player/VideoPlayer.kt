@@ -136,6 +136,8 @@ data class PlayerState(
     val picture: PictureFacts? = null,
     /** Whether the display reported, as the media was loaded, that it can show HDR in any format. */
     val screenShowsHdr: Boolean = false,
+    /** The TV is taking the film's frame rate, for which it may go black; the film opens once it has. */
+    val tvTakesRate: Boolean = false,
     /** Null until sound plays. */
     val sound: SoundFacts? = null,
     /** Why the speed stays normal for the sound playing; null while it can change. */

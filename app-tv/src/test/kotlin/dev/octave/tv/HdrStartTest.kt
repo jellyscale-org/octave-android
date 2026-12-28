@@ -25,8 +25,8 @@ import org.robolectric.annotation.GraphicsMode
 private const val SETTLING_MS = 3_800L
 private const val SETTLED_MS = 300L
 
-// A film whose picture turns the TV to HDR: the O's lights turn on over the held first frame while the TV may be black,
-// and only then does the film open, whole.
+// A film whose picture turns the TV to HDR though neither its listing nor the server said it would: the O's lights turn
+// on over the held first frame while the TV may be black, and only then does the film open, whole.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P, application = ServerPlaybackApp::class)
@@ -280,6 +280,8 @@ class HdrStartTest : ServerFilmOpening() {
     }
 
     private fun playIn(range: DynamicRange?) {
+        Players.showsHdr = { true }
+        jellyscale.titles = { it.replace("\"hdr\":\"hdr10\"", "\"hdr\":\"sdr\"") }
         Players.make = { _, _ ->
             FakePlayer(settlesLater = true, firstFrameLater = true, screenShowsHdr = true, range = range).also { players += it }
         }
