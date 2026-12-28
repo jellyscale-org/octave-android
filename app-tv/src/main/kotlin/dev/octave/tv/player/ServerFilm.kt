@@ -509,9 +509,13 @@ internal class ServerFeed(
 
     // The same playback, delivered another way: what says how the film plays follows, and the player goes on.
     private fun delivered(change: PlaybackState.DeliveryChanged) {
-        playing = playing?.delivering(change) ?: return
-        showAudio()
-        showSubtitles()
+        val delivered = playing?.delivering(change) ?: return
+        // Another version lists other tracks, so the row under focus may go, as when the title's tracks first come.
+        controls.tracksLoaded(unloaded = titleTracks?.unloaded == true) {
+            playing = delivered
+            showAudio()
+            showSubtitles()
+        }
     }
 
     // A new playback replaces the one before it, as after the server ended one while the viewer watched.

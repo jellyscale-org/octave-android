@@ -2,6 +2,7 @@ package dev.octave.tv
 
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
+import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_INFO
@@ -122,6 +123,22 @@ class MovedFilmTest {
         // The new version's sound, and the subtitles as they were.
         val subtitles = "English, for deaf and hard of hearing Not available yet"
         assertEquals(listOf(subtitles, "English, Dolby Digital, original"), checked)
+    }
+
+    // The new version lists fewer sounds than the menu shows, and the row the viewer is on is one that goes.
+    @Test
+    fun theOpenSoundMenuKeepsFocusOnARowWhenTheMoveTakesTheFocusedOneAway() {
+        playTheFilm()
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.press(KEYCODE_DPAD_RIGHT)
+        repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
+        val before = compose.focusedName()
+
+        jellyscale.report = { MockResponse.Builder().code(204).addHeader("Jellyscale-Delivery-Revision", "1").build() }
+        reportIsDue()
+
+        assertEquals("before: $before", "English, Dolby Digital, original", compose.focusedName())
     }
 
     private fun playTheFilm() {
