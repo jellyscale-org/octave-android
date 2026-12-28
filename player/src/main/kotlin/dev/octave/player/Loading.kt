@@ -1,3 +1,5 @@
+@file:OptIn(UnstableApi::class)
+
 package dev.octave.player
 
 import androidx.annotation.OptIn
@@ -26,10 +28,8 @@ private const val CEILING_BYTES = 128 * 1024 * 1024
 private const val LEVEL_US = 1_000_000L
 
 // What Media3 needs buffered to play again after running out.
-@OptIn(UnstableApi::class)
 private const val RUNNING_OUT_US = DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS * 1_000L
 
-@OptIn(UnstableApi::class)
 internal fun playerLoadControl(): LoadControl {
     val allocator = DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE)
     val budgeted = DefaultLoadControl.Builder()
@@ -40,7 +40,6 @@ internal fun playerLoadControl(): LoadControl {
     return LoadsWhenRunningOut(budgeted, allocator)
 }
 
-@OptIn(UnstableApi::class)
 internal fun playerLoaders(): CompositeSequenceableLoaderFactory = StragglerAloneFactory()
 
 /**
@@ -50,7 +49,6 @@ internal fun playerLoaders(): CompositeSequenceableLoaderFactory = StragglerAlon
  * caught up. Remove this if Media3 changes that:
  * https://github.com/androidx/media/blob/1.11.1/libraries/exoplayer/src/main/java/androidx/media3/exoplayer/source/CompositeSequenceableLoader.java
  */
-@OptIn(UnstableApi::class)
 private class StragglerAloneFactory : CompositeSequenceableLoaderFactory {
     private val stock = DefaultCompositeSequenceableLoaderFactory()
 
@@ -69,7 +67,6 @@ private class StragglerAloneFactory : CompositeSequenceableLoaderFactory {
     }
 }
 
-@OptIn(UnstableApi::class)
 private class StragglerAlone(
     private val streams: List<SequenceableLoader>,
     private val together: SequenceableLoader,
@@ -103,7 +100,6 @@ private class StragglerAlone(
  *
  * Every call is written out because Kotlin's `by` does not forward a Java interface's default methods.
  */
-@OptIn(UnstableApi::class)
 private class LoadsWhenRunningOut(
     private val budgeted: DefaultLoadControl,
     private val allocator: DefaultAllocator,
