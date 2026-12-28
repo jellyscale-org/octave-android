@@ -105,22 +105,6 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-  # The check the build and the unit tests have to pass, kept as it is; the one to require is ci-gate.
-  android-check:
-    needs: [android-build, android-unit-tests]
-    if: ${{ always() }}
-    runs-on: ubuntu-22.04
-    timeout-minutes: 5
-    steps:
-      - name: Require the build and the unit tests
-        env:
-          BUILD: ${{ needs.android-build.result }}
-          TESTS: ${{ needs.android-unit-tests.result }}
-        run: |
-          echo "android-build: $BUILD"
-          echo "android-unit-tests: $TESTS"
-          [ "$BUILD" = success ] && [ "$TESTS" = success ]
-
   android-tv-release-apk:
     runs-on: ubuntu-22.04
     timeout-minutes: 20
@@ -216,7 +200,7 @@ jobs:
   # passing, so this runs unless the run was cancelled and passes only when every job it needs succeeded or was skipped.
   # Add each new job above to needs.
   ci-gate:
-    needs: [android-build, android-unit-tests, android-check, android-tv-release-apk, android-tv-test-fixtures]
+    needs: [android-build, android-unit-tests, android-tv-release-apk, android-tv-test-fixtures]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-22.04
     timeout-minutes: 5
