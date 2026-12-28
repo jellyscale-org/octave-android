@@ -9,9 +9,13 @@ import dev.octave.playback.PictureLimit
 import dev.octave.tv.QuietCoastSubtitles.ENGLISH_FORCED
 import dev.octave.tv.SignsFilm.ENGLISH_SIGNS
 import dev.octave.tv.SignsFilm.FRENCH_SIGNS
+import dev.octave.tv.player.ServerPlaying
 import dev.octave.tv.settings.KeptSettings
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -96,7 +100,13 @@ class SignsRestartsTest : SignsViewing() {
     fun signsComeBackWithTheViewerWhereThePlaybackEndedWhileAway() {
         viewer.playTheFilm()
         waitForText()
+        val beforeAway = jellyscale.reports.size
         compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        // Putting the app away reports the pause, which is answered before the server ends the playback.
+        compose.waitUntil(TIMEOUT) { jellyscale.reports.size > beforeAway }
+        val answered = CountDownLatch(1)
+        ServerPlaying.reports.execute { answered.countDown() }
+        assertTrue(answered.await(TIMEOUT, TimeUnit.MILLISECONDS))
         jellyscale.report = { answer(410, PLAYBACK_ENDED) }
         val reported = jellyscale.reports.size
         compose.waitUntil(TIMEOUT) {
