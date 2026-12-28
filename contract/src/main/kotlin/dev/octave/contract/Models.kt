@@ -75,6 +75,16 @@ data class Chosen(
 )
 
 @Serializable
+data class CollectionItemRequest(
+    val titleId: String,
+)
+
+@Serializable
+data class CollectionNameRequest(
+    val name: String,
+)
+
+@Serializable
 data class ContinueWatching(
     val entries: List<ContinueWatchingEntry>,
     val next: String?,
@@ -87,6 +97,20 @@ data class ContinueWatchingEntry(
     val lengthMs: Int?,
     val positionMs: Int,
     val show: Show? = null,
+)
+
+@Serializable
+data class DeliveredPicture(
+    val codec: String,
+    val filmCodec: String? = null,
+    val filmHeight: Int? = null,
+    val filmWidth: Int? = null,
+    val hdr: String,
+    val height: Int,
+    val rangePreservation: String? = null,
+    val sent: String,
+    val shown: String,
+    val width: Int,
 )
 
 @Serializable
@@ -269,6 +293,14 @@ data class Identity(
 )
 
 @Serializable
+data class LanguagePreferencesRequest(
+    val audioMode: String,
+    val preferredAudioLanguage: String? = null,
+    val preferredSubtitleLanguage: String? = null,
+    val subtitleMode: String,
+)
+
+@Serializable
 data class LetterListLetter(
     val from: String,
     val letter: String,
@@ -291,6 +323,29 @@ data class LanguagePreferences(
 data class Me(
     val accountName: String? = null,
     val isOperator: Boolean,
+)
+
+@Serializable
+data class PersonalCollection(
+    val createdAt: String,
+    val id: String,
+    val items: List<SearchEntry>,
+    val name: String,
+    val updatedAt: String,
+)
+
+@Serializable
+data class PersonalCollectionList(
+    val collections: List<PersonalCollectionSummary>,
+)
+
+@Serializable
+data class PersonalCollectionSummary(
+    val createdAt: String,
+    val id: String,
+    val itemCount: Int,
+    val name: String,
+    val updatedAt: String,
 )
 
 @Serializable
@@ -352,7 +407,7 @@ data class Playback(
     val lengthMs: Int,
     val link: String,
     val mimeType: String,
-    val rendition: Rendition? = null,
+    val renditionId: String? = null,
     val reportEveryMs: Int,
     val selectedAudioTrackId: String? = null,
     val selectedSubtitleTrackId: String? = null,
@@ -367,12 +422,12 @@ data class Playback(
 data class PlaybackDelivery(
     val how: How,
     val revision: Int,
-    val selectedAudioTrackId: String? = null,
+    val selectedAudioTrackId: String?,
+    val versionId: String,
 )
 
 @Serializable
 data class PlaybackReport(
-    val audioTrackId: String? = null,
     val hlsRenditionId: String? = null,
     val paused: Boolean? = null,
     val positionMs: Int,
@@ -411,21 +466,12 @@ data class Refusal(
 data class Rendition(
     val delivery: String,
     val id: String,
-    val picture: RenditionPicture,
+    val picture: DeliveredPicture,
 )
 
 @Serializable
-data class RenditionPicture(
-    val codec: String,
-    val filmCodec: String? = null,
-    val filmHeight: Int? = null,
-    val filmWidth: Int? = null,
-    val hdr: String,
-    val height: Int,
-    val rangePreservation: String? = null,
-    val sent: String,
-    val shown: String,
-    val width: Int,
+data class ReorderCollectionRequest(
+    val titleIds: List<String>,
 )
 
 // Exactly one of film and show.
@@ -524,17 +570,11 @@ data class Track(
 
 @Serializable
 data class TrackDelivery(
-    val channels: Int? = null,
-    val codec: String? = null,
     val delivery: String,
     val fileOrder: Int?,
-    val groupId: String? = null,
-    val hlsRenditionId: String? = null,
     val hlsRenditions: List<AudioHLSRendition>? = null,
     val link: String? = null,
-    val name: String? = null,
     val reason: String?,
-    val switch: String? = null,
     val trackId: String,
 )
 

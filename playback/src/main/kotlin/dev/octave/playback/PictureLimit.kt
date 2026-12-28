@@ -2,7 +2,7 @@ package dev.octave.playback
 
 import dev.octave.contract.PlayableVersion
 import dev.octave.contract.Rendition
-import dev.octave.contract.RenditionPicture
+import dev.octave.contract.DeliveredPicture
 import dev.octave.contract.decodeIdentity
 import dev.octave.contract.decodePlayabilityAnswer
 
@@ -78,7 +78,7 @@ private data class Size(val width: Int, val height: Int)
 private fun PlayableVersion.filmSize(): Size? =
     playableHere.renditions.orEmpty().firstNotNullOfOrNull { it.picture.filmSize() }
 
-private fun RenditionPicture.filmSize(): Size? {
+private fun DeliveredPicture.filmSize(): Size? {
     if (sent == "as-it-is") return Size(width, height)
     return Size(filmWidth ?: return null, filmHeight ?: return null)
 }

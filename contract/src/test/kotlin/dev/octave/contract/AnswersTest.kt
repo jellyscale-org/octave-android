@@ -152,6 +152,27 @@ class AnswersTest {
                         preferences.preferredAudioLanguage,
                     )
                 }
+                "#/components/schemas/PersonalCollection" -> assertEquals(
+                    example,
+                    Json.encodeToJsonElement(
+                        PersonalCollection.serializer(),
+                        Json.decodeFromJsonElement(PersonalCollection.serializer(), example),
+                    ),
+                )
+                "#/components/schemas/PersonalCollectionList" -> assertEquals(
+                    example,
+                    Json.encodeToJsonElement(
+                        PersonalCollectionList.serializer(),
+                        Json.decodeFromJsonElement(PersonalCollectionList.serializer(), example),
+                    ),
+                )
+                "#/components/schemas/PersonalCollectionSummary" -> assertEquals(
+                    example,
+                    Json.encodeToJsonElement(
+                        PersonalCollectionSummary.serializer(),
+                        Json.decodeFromJsonElement(PersonalCollectionSummary.serializer(), example),
+                    ),
+                )
                 "#/components/schemas/Profile" -> assertEquals(
                     example,
                     Json.encodeToJsonElement(Profile.serializer(), Json.decodeFromJsonElement(Profile.serializer(), example)),
@@ -213,7 +234,7 @@ class AnswersTest {
         )
         assertEquals("converted", playback.how.`as`)
         assertNull(playback.how.container)
-        assertNull(playback.rendition)
+        assertEquals("720p", playback.renditionId)
     }
 
     @Test
