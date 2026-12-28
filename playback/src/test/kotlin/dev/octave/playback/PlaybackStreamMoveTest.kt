@@ -104,6 +104,35 @@ class PlaybackStreamMoveTest {
         assertNull(started.delivering(changes.single()).chosen)
     }
 
+    // A report goes out while a slow Play does, and hears of the change then.
+    private fun changeHeardWhileAPickIsOut(answer: (count: Int, request: JsonObject) -> ServerAnswer) {
+        startWithSound()
+        server.startAnswer = answer
+        viewing.slowPlays(15)
+        viewing.firstPlaybackAnswers(changedAt(1))
+        server.deliveryAnswer = { delivering(1) }
+        session.chooseAudio(NEW_SOUND, viewing.point())
+    }
+
+    @Test
+    fun aChangeHeardWhileAPickIsOutSaysNothingOfThePlaybackThatReplacesThatOne() {
+        changeHeardWhileAPickIsOut(::ownLink)
+
+        reports(2)
+
+        assertEquals(emptyList<String>(), reads)
+        assertEquals(emptyList<PlaybackState.DeliveryChanged>(), changes)
+    }
+
+    @Test
+    fun aChangeHeardWhileARefusedPickWasOutIsReadAfterTheNextReport() {
+        changeHeardWhileAPickIsOut { _, _ -> refusedPlay(422, "track-unavailable") }
+
+        reports(1)
+
+        assertEquals(listOf(NEW_VERSION), changes.map { it.versionId })
+    }
+
     // Each Play counts its changes afresh.
     @Test
     fun theFirstChangeOfTheNextPlaybackIsReadToo() {
