@@ -78,6 +78,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
     private val facts = PlayingFacts(decoders, screen, ::publish, ::onSoundStarts, ::onSoundPlays)
     private val frameRate = FrameRate()
     private val soundRestarts = SoundRestarts()
+    private val streamMoves = StreamMoves()
 
     // The film's frame rate, kept while Media3 turns the picture off for a moment to recover or prepare again: a TV
     // changing mode can drop its HDMI sound, which would kill the sound output once more.
@@ -225,6 +226,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         firstFrameShown = false
         screenShowsHdr = screen.ranges().isNotEmpty()
         soundRestarts.refill()
+        streamMoves.reset()
         facts.reset()
         frameRate.clear()
         frameRate.forced = media.matchFrameRate
@@ -363,6 +365,8 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
     override fun onPlayerError(error: PlaybackException) {
         val sound = playingSound()
         android.util.Log.w(LOG_TAG, describe(error, sound?.sampleMimeType, passesThrough(sound)))
+        // Before any switch is judged: a moved stream says nothing of the sound or the picture.
+        if (streamMoves.take(error, player.currentPosition)) return prepareAgain()
         val fallback = beforeSwitch
         if (!switchPending || fallback == null) return failOrRestart(error, passesThrough(sound))
         // The change broke playback: put back what played before it, where it was, and nothing asked for meanwhile.
@@ -410,14 +414,16 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         publish()
     }
 
+    // The same source, read again from where playback stands, with the choices and the paused state it had.
+    private fun prepareAgain() {
+        player.prepare()
+        publish()
+    }
+
     // A sound output that died, as when the TV drops its HDMI sound, is opened again where playback stands. Past that,
     // a sound switched to that fails while on trial goes back to the one before it, with the subtitles and speed since.
     private fun failOrRestart(error: PlaybackException, soundPassedThrough: Boolean) {
-        if (soundRestarts.take(error.errorCode)) {
-            player.prepare()
-            publish()
-            return
-        }
+        if (soundRestarts.take(error.errorCode)) return prepareAgain()
         val onTrial = soundTrial.onTrial(player.currentPosition)
         if (!onTrial || !failedOnSound(error, soundPassedThrough)) return fail(failureOf(error, soundPassedThrough))
         goBack(choices().copy(audioId = soundTrial.before), soundFailed = true)
