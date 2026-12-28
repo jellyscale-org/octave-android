@@ -19,6 +19,8 @@ private const val AS_IT_IS = "as-it-is"
 private const val FEWER_CHANNELS = "fewer-channels"
 private const val STEREO = 2
 
+private const val MPEG_TS = "video/mp2t"
+
 // The Dolby and DTS formats the TV passes to its output as a bitstream.
 private val PASSTHROUGH_CODECS = setOf("ac3", "eac3", "truehd", "dts")
 
@@ -77,38 +79,44 @@ internal data class ServerAudio(
         return fileTracks(playerTracks)?.getOrNull(order)
     }
 
+    // The player's track it can switch to for the server's track: known for sure, and one this TV plays.
+    fun switchableTrack(trackId: String, playerTracks: List<AudioTrack>): AudioTrack? =
+        playerTrack(trackId, playerTracks)?.takeIf { it.supported }
+
     // The server's track for the player's own track in the file; none where which one it is isn't known for sure.
     fun trackOf(playerTrackId: String, playerTracks: List<AudioTrack>): Track? =
         tracks.firstOrNull { playerTrack(it.id, playerTracks)?.id == playerTrackId }
 
-    // The track the Play answer names; none for one named by the profile's language that is in the file, where the
-    // player lists its tracks and can't be switched to it, as the player then plays the file's own.
-    fun named(playerTracks: List<AudioTrack>): String? {
-        val id = playback.selectedAudioTrackId ?: return null
-        val byLanguage = playback.askedAudioLanguage != null
-        if (byLanguage && cannotSwitch(this, id, playerTracks)) return null
-        return id
-    }
+    // The track the Play answer names; none for one in the file that the player, having listed its tracks, can't be
+    // switched to, as it may then be playing another.
+    fun named(playerTracks: List<AudioTrack>): String? =
+        playback.selectedAudioTrackId?.takeUnless { cannotSwitch(it, playerTracks) }
 
-    // The Play answer names no track, and the player's own can't be matched to the file's: which plays isn't known,
-    // and none could be switched to.
-    fun unmatched(playerTracks: List<AudioTrack>): Boolean {
-        if (named(playerTracks) != null || playerTracks.isEmpty()) return false
-        if (playback.delivery != FILE || playback.audio.none { it.delivery == IN_FILE }) return false
-        return fileTracks(playerTracks) == null
-    }
+    // Only once the player has listed its tracks: before that, nothing is known either way.
+    private fun cannotSwitch(trackId: String, playerTracks: List<AudioTrack>): Boolean =
+        playerTracks.isNotEmpty() && inFile(trackId) && switchableTrack(trackId, playerTracks) == null
 
     // The player's sound tracks in the file's order, matched one to one with the sound tracks the server lists in the
     // file. Media3 leaves out a track it can't read and lists the rest by the renderer that plays them, not by the
     // file: a track the bundled decoder plays comes after the ones the device plays. So the match holds only when the
     // player lists as many as the server and each carries its own number in the file, and it sorts them by that number.
-    // A track left out, or one without a number or sharing one, leaves the match unknown.
+    // A track left out, or one without a number or sharing one, leaves the match unknown. An MPEG-TS file's numbers are
+    // places in its program table, which the server's order is only taken to follow, so what both sides state of a
+    // sound must not differ there either.
     private fun fileTracks(playerTracks: List<AudioTrack>): List<AudioTrack>? {
         if (playback.delivery != FILE) return null
         if (playerTracks.size != playback.audio.count { it.fileOrder != null }) return null
         val numbered = playerTracks.map { (it.fileId?.toIntOrNull() ?: return null) to it }.sortedBy { it.first }
         if (numbered.zipWithNext().any { (one, next) -> next.first == one.first }) return null
-        return numbered.map { it.second }
+        val inOrder = numbered.map { it.second }
+        if (playback.mimeType == MPEG_TS && anyDiffers(inOrder)) return null
+        return inOrder
+    }
+
+    private fun anyDiffers(inOrder: List<AudioTrack>): Boolean = playback.audio.any { sent ->
+        val player = sent.fileOrder?.let(inOrder::getOrNull) ?: return@any false
+        val server = tracks.firstOrNull { it.id == sent.trackId } ?: return@any false
+        differ(server, player)
     }
 
     // The server's track the player has selected in the file.
@@ -118,9 +126,19 @@ internal data class ServerAudio(
     }
 }
 
+// A value one side leaves out says nothing, and neither does the server's 0 channels for a sound it read none of.
+private fun differ(server: Track, player: AudioTrack): Boolean =
+    differ(server.language?.let(::languageOf), player.language?.let(::languageOf)) ||
+        differ(server.channels?.takeIf { it > 0 }, player.channels)
+
+private fun <Value> differ(one: Value?, other: Value?) = one != null && other != null && one != other
+
+// The language alone, in one form for "eng" and "en"; none for an undetermined one.
+private fun languageOf(tag: String): String? = localeOf(tag).language.takeIf { it.isNotEmpty() && it != "und" }
+
 // Why a track's row carries a note.
 internal sealed interface AudioNote {
-    // The server refused the pick, or the player can't switch to it in the file.
+    // The server refused the pick.
     data object Unavailable : AudioNote
 
     // The player switched to the track in the file, and it couldn't play on this TV. It can be chosen again.
@@ -154,25 +172,13 @@ internal fun playingTrackId(audio: ServerAudio, playerLink: String?, playerTrack
     return audio.selectedInFile(playerTracks)
 }
 
-// `bitstream`: the player says it hands the sound playing to the output as it is, for a sound system to decode. A
-// track in the file that the player's own tracks can't be matched to can't be chosen: a new Play would send the same
-// file, and nothing would switch. The track playing is never one of them.
-internal fun serverAudioRows(
-    audio: ServerAudio,
-    playingId: String?,
-    bitstream: Boolean,
-    playerTracks: List<AudioTrack>,
-): List<TrackRow> = audio.tracks.map { track ->
-    val inUse = track.id == playingId
-    if (!inUse && cannotSwitch(audio, track.id, playerTracks)) {
-        return@map TrackRow.ServerAudio(track, inUse = false, note = AudioNote.Unavailable, choosable = false)
+// `bitstream`: the player says it hands the sound playing to the output as it is, for a sound system to decode. Every
+// row can be chosen: a track in the file that the player can't switch to comes in a new playback.
+internal fun serverAudioRows(audio: ServerAudio, playingId: String?, bitstream: Boolean): List<TrackRow> =
+    audio.tracks.map { track ->
+        val inUse = track.id == playingId
+        TrackRow.ServerAudio(track, inUse, note = noteFor(track, audio, playingId, bitstream))
     }
-    TrackRow.ServerAudio(track, inUse, note = noteFor(track, audio, playingId, bitstream))
-}
-
-// Only once the player has listed its tracks: before that, nothing is known either way.
-private fun cannotSwitch(audio: ServerAudio, trackId: String, playerTracks: List<AudioTrack>): Boolean =
-    playerTracks.isNotEmpty() && audio.inFile(trackId) && audio.playerTrack(trackId, playerTracks) == null
 
 private fun noteFor(track: Track, audio: ServerAudio, playingId: String?, bitstream: Boolean): AudioNote? {
     if (track.id == audio.refusedId) return AudioNote.Unavailable

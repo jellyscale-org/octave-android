@@ -10,21 +10,31 @@ import androidx.media3.extractor.Extractor
 import androidx.media3.extractor.ExtractorsFactory
 import androidx.media3.extractor.mkv.MatroskaExtractor
 import androidx.media3.extractor.text.DefaultSubtitleParserFactory
+import androidx.media3.extractor.ts.TsExtractor
 
 // Matroska's TrackEntry element.
 private const val TRACK_ENTRY = 0xAE
 private const val NANOSECONDS_PER_SECOND = 1_000_000_000f
 private val SANE_RATES = 1f..240f
 
-/** Media3's own file readers, with its Matroska reader swapped for one that keeps the frame rate the file states. */
+/**
+ * Media3's own file readers, with its Matroska reader swapped for one that keeps the frame rate the file states, and
+ * its MPEG-TS reader for one that numbers each sound by its place in the program table.
+ */
 @OptIn(UnstableApi::class)
 internal object Extractors : ExtractorsFactory {
     override fun createExtractors(): Array<Extractor> = createExtractors(Uri.EMPTY, emptyMap())
 
     override fun createExtractors(uri: Uri, responseHeaders: Map<String, List<String>>): Array<Extractor> =
         DefaultExtractorsFactory().createExtractors(uri, responseHeaders)
-            .map { extractor -> if (extractor is MatroskaExtractor) RatedMatroskaExtractor() else extractor }
+            .map(::swapped)
             .toTypedArray()
+
+    private fun swapped(extractor: Extractor): Extractor = when (extractor) {
+        is MatroskaExtractor -> RatedMatroskaExtractor()
+        is TsExtractor -> placedTsExtractor()
+        else -> extractor
+    }
 }
 
 /**

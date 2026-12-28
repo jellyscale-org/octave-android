@@ -33,7 +33,6 @@ internal sealed interface TrackRow {
         val track: Track,
         override val inUse: Boolean,
         val note: AudioNote?,
-        override val choosable: Boolean = true,
     ) : TrackRow {
         override val key = "server-audio-${track.id}"
     }

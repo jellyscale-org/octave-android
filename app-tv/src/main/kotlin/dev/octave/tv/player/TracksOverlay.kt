@@ -110,7 +110,6 @@ internal fun PlayerControls.subtitlesCovered(): Float = when {
 internal fun BoxScope.TracksOverlay(controls: PlayerControls) {
     val open = controls.tracksOpen
     LaunchedEffect(controls.rowsReplaced) { if (controls.rowsReplaced > 0) controls.focusReplacedRow() }
-    LaunchedEffect(controls.audioUnmatched) { controls.audioMatchChanged() }
     // The rows that have said "Loading" since the panel opened.
     val waited = remember(open) { mutableStateSetOf<String>() }
     Column(
@@ -149,7 +148,7 @@ private fun NeitherLoaded(controls: PlayerControls) {
         ColumnHeading(sharedWords(SharedR.string.heading_audio), Modifier.weight(1f))
     }
     Box(Modifier.padding(top = RING_REACH)) {
-        TracksError(controls, TrackColumn.Subtitles, both = true)
+        TracksError(controls)
     }
 }
 
@@ -199,11 +198,7 @@ private fun RowScope.TrackColumn(controls: PlayerControls, column: TrackColumn, 
                 verticalArrangement = Arrangement.spacedBy(ROW_GAP),
             ) {
                 controls.rows(column).forEachIndexed { index, row ->
-                    if (row == TrackRow.TryAgain) {
-                        TracksError(controls, column, both = false)
-                    } else {
-                        TrackRowItem(controls, column, index, row, waited)
-                    }
+                    TrackRowItem(controls, column, index, row, waited)
                 }
             }
         }

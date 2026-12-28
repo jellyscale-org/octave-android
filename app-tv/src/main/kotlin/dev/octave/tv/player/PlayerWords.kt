@@ -116,7 +116,7 @@ private fun spokenName(locale: Locale, viewer: Locale): String? {
 // is first taken to the two-letter one the locale data has for it
 // (https://developer.android.com/reference/java/util/Locale#getISO3Language()). A code neither names keeps its own, and
 // nothing is claimed for it. The script and region the file gave are kept: "zho-Hant" reads "Chinese (Traditional)".
-private fun localeOf(tag: String): Locale {
+internal fun localeOf(tag: String): Locale {
     val language = tag.substringBefore('-')
     val known = if (language.length == 3) LANGUAGES_BY_ISO_3[language.lowercase()] else language
     if (known == null) return Locale.forLanguageTag(language)

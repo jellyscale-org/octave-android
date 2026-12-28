@@ -43,7 +43,7 @@ internal object QuietCoastSound {
     private fun title(englishAtmos: Boolean = false): String {
         val english = sound(ENGLISH, "eng", 8, "truehd", default = true)
             .let { if (englishAtmos) it.replace("{", """{"atmos":true,""") else it }
-        val tracks = listOf(english, sound(FRENCH, "fre", 6, "dts"), described()).joinToString(",")
+        val tracks = listOf(english, sound(FRENCH, "fra", 6, "dts"), described()).joinToString(",")
         return """{"id":"$FILM_ID","kind":"film","label":null,"name":"The Quiet Coast","poster":null,"ready":true,""" +
             """"versions":[{"chapters":null,"id":"7d2a4f10-5c3e-4b9a-8f61-0e2d3c4b5a69","lengthMs":5712000,""" +
             """"picture":{"codec":"hevc","hdr":"sdr","height":1080,"width":1920},"state":"ready","tracks":[""" +

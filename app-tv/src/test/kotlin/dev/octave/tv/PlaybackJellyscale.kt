@@ -54,6 +54,9 @@ internal class Sent(val method: String, val path: String, val body: String, val 
     // The audio track a Play asked for, if any.
     val audioTrackId: String? get() = json.optString("audioTrackId").ifEmpty { null }
 
+    // How the Play says this TV takes a film.
+    val delivery: String get() = json.getJSONObject("device").getJSONArray("delivery").toString()
+
     // The subtitle track a Play asked for, if any.
     val subtitleTrackId: String? get() = json.optString("subtitleTrackId").ifEmpty { null }
 
@@ -95,6 +98,9 @@ internal class PlaybackJellyscale : Dispatcher() {
 
     // The delivery each started playback names.
     @Volatile var delivery = "file"
+
+    // What each started playback says its file is.
+    @Volatile var mimeType = "video/x-matroska"
 
     // How each started playback sends its sound, from what its Play asked; null sends `delivery` with no audio list.
     @Volatile var sound: ((Sent) -> PlayedSound)? = null
@@ -281,7 +287,7 @@ internal class PlaybackJellyscale : Dispatcher() {
             """"fileStartMs":0$streamStart,"how":{"as":"$how",$container"picture":{"codec":"h264","hdr":"sdr",""" +
             """"height":${pictureSize.second},"sent":"$pictureWay","shown":"sdr","width":${pictureSize.first}},"sound":${played.sound},"why":$why},""" +
             """"id":"${playbackId(number)}","lengthMs":5712000,"link":"${linkPath(number, played.delivery)}",""" +
-            """"mimeType":"video/x-matroska","reportEveryMs":$reportEveryMs,"startMs":$startMs,""" +
+            """"mimeType":"$mimeType","reportEveryMs":$reportEveryMs,"startMs":$startMs,""" +
             """"subtitles":${subtitlesOf(asked, folderPath(number))},""" +
             """"titleId":"$titleId","versionId":"$version"$picked}"""
     }
