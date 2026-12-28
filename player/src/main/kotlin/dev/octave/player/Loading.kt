@@ -19,7 +19,7 @@ import androidx.media3.exoplayer.upstream.DefaultAllocator
 // shortcut: neither size is measured on a low-memory TV; tune them against its memory limits on the real box.
 private const val BUFFER_BYTES = 32 * 1024 * 1024
 
-// Holds the budget and one 6 s segment of a 100 Mb/s picture with its sound, about 104 MiB.
+// No load starts past this, though one under way finishes. The budget and a 6 s segment at 100 Mb/s need 104 MiB.
 private const val CEILING_BYTES = 128 * 1024 * 1024
 
 // Streams this close load side by side, as their segments seldom end at the same instant.
