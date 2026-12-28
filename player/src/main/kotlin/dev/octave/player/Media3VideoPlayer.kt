@@ -256,6 +256,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         val source = if (link.path?.endsWith(".m3u8") == true) {
             HlsMediaSource.Factory(dataSources)
                 .setLoadErrorHandlingPolicy(FinalRefusals)
+                .setCompositeSequenceableLoaderFactory(playerLoaders())
                 .createMediaSource(item)
         } else {
             ProgressiveMediaSource.Factory(dataSources, Extractors)
