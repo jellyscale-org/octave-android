@@ -20,7 +20,7 @@ class PlaybackStreamMoveTest {
     // The profile wants English subtitles always.
     private val languages = object : ViewerLanguages {
         override fun preferences() = LanguagePreferences("original", null, "eng", "always")
-        override fun audioTracks(versionId: String): List<Track> = emptyList()
+        override fun tracks(versionId: String): List<Track> = emptyList()
     }
     private val viewing = SlowViewing(languages = languages)
     private val server = viewing.server

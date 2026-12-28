@@ -273,6 +273,33 @@ class SignsPlaybackTest {
         assertEquals(listOf(null, SIGNS, null, SIGNS), asked("subtitleTrackId"))
     }
 
+    // A film can be moved to another version only while no Play has named signs, as naming them names the version too.
+    @Test
+    fun afterAMoveToAnotherVersionNoPlayNamesTheSignsHeardOfTheOneBefore() {
+        tracks = null
+        val session = session()
+        session.start()
+        tracks = withSigns
+        session.tracksCame()
+        serverVersion = "version.two"
+        tracks = sounds + track(OTHER_SIGNS, "eng", forced = true)
+        val published = Published.examples("/api/{version}/playbacks/{playbackId}/delivery", "get", "200")
+        val moved = published.getValue("200").jsonObject + mapOf(
+            "revision" to JsonPrimitive(1),
+            "versionId" to JsonPrimitive(serverVersion),
+            "selectedAudioTrackId" to JsonPrimitive(ENGLISH_SOUND),
+        )
+        server.reportAnswer = { ServerAnswer.Answer(204, "", deliveryRevision = "1") }
+        server.deliveryAnswer = { ServerAnswer.Answer(200, JsonObject(moved).toString()) }
+        session.changed(at(1))
+        assertTrue(states.last() is PlaybackState.DeliveryChanged)
+
+        session.relimit(at(1))
+
+        assertEquals(listOf(null, null, OTHER_SIGNS), asked("subtitleTrackId"))
+        assertEquals("version.two", asked("versionId").last())
+    }
+
     // The server gave way to another version than the one asked for: its signs are asked for in it.
     @Test
     fun underAPictureLimitTheSignsAreNamedInTheirOwnVersion() {
