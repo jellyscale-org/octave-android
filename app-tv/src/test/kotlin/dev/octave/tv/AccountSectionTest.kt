@@ -388,6 +388,7 @@ internal class SignOutApp : Application(), SignInOwner, LibraryOwner {
 
     override fun onCreate() {
         super.onCreate()
+        disableTouchMode()
         signInToServer()
         runBlocking { RememberedServer.of(this@SignOutApp).keep(address) }
     }

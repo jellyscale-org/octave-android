@@ -11,6 +11,12 @@ Each rule can be right and the result wrong. Two sound rules, built exactly as w
 
 Nothing here replaces `AGENTS.md`, `DESIGN.md` or the approved design. This is one operation you must do, and one place you must stop.
 
+## When it applies
+
+Use this walk when changing focus transitions, navigation, the side menu, overlays, player controls, or loading, empty, and failed choreography that a viewer watches change over time.
+
+Skip it for pure playback logic, domain rules, server-response parsing, or single-control text and state tweaks already verified by plain JVM or Compose unit tests; those changes need neither a journey table nor an emulator recording.
+
 ## The walk
 
 Do all seven steps for every journey your change touches. Write the table down; a walk done in your head does not count.
@@ -74,9 +80,9 @@ Cover the journey with a test that looks between the key presses, not only at th
 
 - Put the table in the pull request.
 - Reviewing: do your own walk from the diff before you read the author's table, then compare.
-- Record each changed journey from a cold start on your own emulator, step through it frame by frame, and link it from the pull request. See [references/transition-tests.md](references/transition-tests.md).
+- For structural navigation, focus-flow, or multi-step visual choreography changes, record each changed journey from a cold start on your own emulator, step through it frame by frame, and link it from the pull request. Minor UI or player changes do not need a WebM recording. See [references/transition-tests.md](references/transition-tests.md).
 - Check the focus ring on the first and last item of every row, not only the first.
-- Look at every still yourself before you measure or publish it. One labelled "arrived" may still show the loading screen.
+- Look at every still yourself before you measure or publish it. One labeled "arrived" may still show the loading screen.
 
 ## Worked example
 

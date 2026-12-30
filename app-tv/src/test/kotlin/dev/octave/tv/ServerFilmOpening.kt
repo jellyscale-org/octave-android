@@ -30,7 +30,10 @@ internal const val OPENING_MS = 500L
 // A film from a jellyscale on this computer, watched as it opens. The Player library stands behind its interface, its
 // first frame coming when the test says. Once the film is asked for, the screen moves only as the test moves it.
 abstract class ServerFilmOpening {
-    @get:Rule
+    @get:Rule(order = 0)
+    val octave = OctaveTestRule()
+
+    @get:Rule(order = 1)
     val compose = createAndroidComposeRule<MainActivity>()
 
     internal val app get() = ApplicationProvider.getApplicationContext<ServerPlaybackApp>()
@@ -38,10 +41,6 @@ abstract class ServerFilmOpening {
     internal val players = mutableListOf<FakePlayer>()
     internal val player get() = players.last()
     private val now = AtomicLong(1_000_000)
-    private val madeBefore = Players.make
-    private val showsHdrBefore = Players.showsHdr
-    private val clockBefore = ServerPlaying.clock
-    private val deviceBefore = ServerPlaying.device
 
     @Before
     fun open() {
@@ -54,10 +53,6 @@ abstract class ServerFilmOpening {
 
     @After
     fun restore() {
-        Players.make = madeBefore
-        Players.showsHdr = showsHdrBefore
-        ServerPlaying.clock = clockBefore
-        ServerPlaying.device = deviceBefore
         app.server.close()
     }
 

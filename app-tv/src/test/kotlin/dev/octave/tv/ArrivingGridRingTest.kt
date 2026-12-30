@@ -5,7 +5,6 @@ import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.test.core.app.ApplicationProvider
 import org.junit.After
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -30,12 +29,15 @@ private const val LEAVING = 4
 // A viewer quick enough to leave the first card in the frame it arrives in takes the ring along: only one is drawn.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = TV_1080P, application = AnswersWhenToldApp::class)
+@Config(sdk = [36], qualifiers = TV_1080P, application = TestOctaveApp::class)
 class ArrivingGridRingTest {
-    @get:Rule
-    val compose = createAndroidComposeRule<MainActivity>()
+    private val app = AnswersWhenToldFixture()
 
-    private val app get() = ApplicationProvider.getApplicationContext<AnswersWhenToldApp>()
+    @get:Rule(order = 0)
+    val octave = OctaveTestRule { app.install() }
+
+    @get:Rule(order = 1)
+    val compose = createAndroidComposeRule<MainActivity>()
 
     @After
     fun answer() = app.answer()

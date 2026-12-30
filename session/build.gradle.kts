@@ -21,6 +21,7 @@ android {
 
 // The tests read the shared cases and the pin's example answers, so a change to either must run them again.
 tasks.withType<Test>().configureEach {
+    maxParallelForks = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
     inputs.dir(rootDir.resolve("spec/cases")).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir(rootDir.resolve("spec/contract")).withPathSensitivity(PathSensitivity.RELATIVE)
 }

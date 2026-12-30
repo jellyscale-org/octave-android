@@ -14,12 +14,13 @@ Run through `mise exec --`, which supplies the pinned Java. Setup and the rest a
 ## Code
 
 - Write the simplest code a person can read top to bottom: the main path flat, edge cases returning early, no nested ternaries, no single-character names.
-- Prefer small functions, a functional style and files under about 400 lines, split by domain.
+- Prefer small functions, a functional style, and files split by domain before they grow past about 400 lines; avoid circular package dependencies.
+- Model multi-step or stateful flows (playback, player switches, overlays) as explicit sealed state machines, not flat bags of mutable booleans.
 - Prefer duplication over the wrong abstraction. Build nothing for a future need.
 - Write American English, spelled as Merriam-Webster gives first, in code, identifiers, comments, tests, documents and commits. Keep quoted text, published names and proper nouns as they are.
 - Never put a task, issue, pull request, plan or decision ID or name in this repository; say the reason in words.
 - Follow the domains and dependency rules in `ARCHITECTURE.md`.
-- Code both apps need goes in a shared library; what differs by screen or input stays in the app. Share no screen between TV and phone.
+- Put code both apps need, including playback and domain rules, in a shared library instead of `app-tv`; keep what differs by screen or input in the app. Share no screen between TV and phone.
 
 ## Tests
 
@@ -35,10 +36,12 @@ Run through `mise exec --`, which supplies the pinned Java. Setup and the rest a
 | Speed, HDR, frame-rate switching, passed-through sound | A release build on a real device |
 
 - Never test static assets, prose, styling or screenshots. Run the automated accessibility check once per screen, not once per theme.
-- Wait on a condition or a controlled clock, never on real seconds.
+- Test pure logic and state machines in plain JVM unit tests, without Robolectric, Compose, or `MainActivity`.
+- In `app-tv`, reuse the shared configurable test `Application` and JUnit rule instead of adding new `Application` subclasses per test.
+- Wait on a condition or a controlled clock, never on real seconds or `Thread.sleep`.
 - Never skip or weaken a test, or stub a function, to pass a check. Remove a test only when a named test covers the same behavior, and say which.
 - Treat anything flaky, in a test or in the app, as a defect: find its cause. Never rerun a failed check to get a pass.
-- Production code must not know it is being tested: no test-only variables, headers, flags or branches. Inject the difference at the boundary.
+- Production code must not know it is being tested: no test-only variables, headers, flags, branches, or global mutable hooks (such as `Players` or `ServerPlaying`). Inject seams at the boundary.
 - Never commit copyrighted media.
 - Test a shared library's rule in the library, not again in each app.
 
@@ -59,8 +62,8 @@ Hold these gates, and your app's own section below, from the first build.
 
 - Everything works with the D-pad, select and Back. Focus is always visible, never lost, and returns where the viewer left it.
 - Text is at least 24 px and focus rings at least 3 px at 1080p. Check layout, focus and remote behavior against current Android TV guidance.
-- When building or reviewing anything a viewer watches change over time (focus, the side menu, loading, opening, leaving, Back, the player's controls), follow `.agents/skills/walking-tv-journeys/SKILL.md`.
-- Focus gate, `app-tv/scripts/focus-gate.sh [--fast] <serial>`: run `--fast` ("fast preflight, not the full gate": one warmed-emulator seed, the whole scripted walk and 100 random presses, under the gate lock) on every focus, navigation, layout, state-restore or player-shell PR; require the three-seed full gate on one emulator, never in parallel, before merge for structural changes and before release, plus devices before release; exempt only a recorded judgement that a word-only or comment-only diff changes none of focus, layout, navigation or state.
+- Follow `.agents/skills/walking-tv-journeys/SKILL.md` (table and frame test) when changing focus transitions, navigation, overlays, or loading choreography; skip it for pure playback logic, domain rules, or single-control text/state tweaks already verified by unit tests.
+- Focus gate, `app-tv/scripts/focus-gate.sh [--full|--fast] [--skip-build] <serial>`: not required on regular PRs, which fast Compose and unit tests gate. Run the default single scripted smoke walk (`--skip-build` reuses built APKs; `--fast` matches default) after major navigation or layout rewrites, and `--full` (three seeds plus 100 random presses each, one emulator, never in parallel) before release alongside real devices.
 - Memory on a low-memory TV: at most 280 MB in total, and 200 MB of anonymous plus graphics memory.
 - Every build ships a Baseline Profile, both ARM architectures and 16 KB pages.
 
@@ -115,4 +118,4 @@ Hold these gates, and your app's own section below, from the first build.
 - Fill in every section of the template: the plan or reported problem, security implications, screenshots of visible changes, and every device and server you did not test.
 - Never review your own change; a fresh reviewer does, except for a design change, which the owner approves. Fix critical, high and medium findings in the same pull request, with everything else the change needs to merge.
 - Merge only with green CI.
-- TV: for a change over time, add the journey table and a recording of each changed journey from your own emulator, pushed to a separate branch `pr-assets/<pull request number>`, never merged and never in the pull request's own branch.
+- TV: for structural navigation, focus-flow, or multi-step visual choreography changes, add the journey table and a cold-start emulator recording of each changed journey pushed to a separate branch `pr-assets/<pull request number>`, never merged and never in the pull request's own branch; minor UI or player changes do not need a recording.

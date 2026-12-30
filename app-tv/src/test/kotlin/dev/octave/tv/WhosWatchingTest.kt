@@ -254,12 +254,15 @@ class WhosWatchingTest {
 // Who's watching? with one account: no label, as there is nothing to tell apart.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = TV_1080P, application = HeldSignInApp::class)
+@Config(sdk = [36], qualifiers = TV_1080P, application = TestSignInOctaveApp::class)
 class WhosWatchingOneAccountTest {
-    @get:Rule
-    val compose = createAndroidComposeRule<MainActivity>()
+    private val app = HeldSignInFixture()
 
-    private val app get() = ApplicationProvider.getApplicationContext<HeldSignInApp>()
+    @get:Rule(order = 0)
+    val octave = OctaveTestRule { app.install() }
+
+    @get:Rule(order = 1)
+    val compose = createAndroidComposeRule<MainActivity>()
 
     private fun open() = compose.openAfterItsProcessEnded(compose.activityRule.scenario)
 

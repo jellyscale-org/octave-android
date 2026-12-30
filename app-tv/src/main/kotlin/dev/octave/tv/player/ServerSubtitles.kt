@@ -5,7 +5,6 @@ import dev.octave.playback.StartedPlayback
 import dev.octave.playback.cannotShow as cannotBeShown
 import dev.octave.player.SubtitleChoice
 import dev.octave.player.SubtitleTrack
-import java.text.Collator
 import java.util.Locale
 
 // The Subtitles column of a film from a server: Off, then every subtitle track of the version playing, as getTitle
@@ -104,11 +103,17 @@ internal fun serverSubtitleRows(
     unknownLanguage: String,
 ): List<TrackRow> {
     val shows = showing(subtitles, playerLink, playerTracks)
-    val collator = Collator.getInstance(viewer).apply { strength = Collator.PRIMARY }
-    val byName = Comparator<Track> { one, other ->
-        collator.compare(shownLanguage(one, viewer, unknownLanguage), shownLanguage(other, viewer, unknownLanguage))
-    }.thenBy(::markPlace).thenBy { !it.text }
-    val rows = subtitles.tracks.sortedWith(byName).map { track ->
+    val ordered = sortedSubtitles(
+        tracks = subtitles.tracks,
+        viewer = viewer,
+        unknownLanguage = unknownLanguage,
+        language = { it.language },
+        name = { it.title },
+        forced = { it.forced },
+        forDeaf = { it.hearingImpaired },
+        tieBreak = { !it.text },
+    )
+    val rows = ordered.map { track ->
         TrackRow.ServerSubtitles(
             track,
             inUse = shows == Showing.Track(track.id),
@@ -117,16 +122,6 @@ internal fun serverSubtitleRows(
         )
     }
     return listOf(TrackRow.SubtitlesOff(shows == Showing.Nothing)) + rows
-}
-
-private fun shownLanguage(track: Track, viewer: Locale, unknownLanguage: String): String =
-    languageNamed(track.language, track.title, viewer) ?: unknownLanguage
-
-// The plain track, then the one for the deaf, then the one for signs, as their names read.
-private fun markPlace(track: Track): Int = when {
-    track.forced -> 2
-    track.hearingImpaired -> 1
-    else -> 0
 }
 
 // Pictures that come beside the film, rather than out of the file the player reads.

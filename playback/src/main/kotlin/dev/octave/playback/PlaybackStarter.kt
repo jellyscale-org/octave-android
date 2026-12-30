@@ -1,0 +1,131 @@
+package dev.octave.playback
+
+import dev.octave.contract.Playback
+import dev.octave.session.ServerAddress
+
+// Starts, restarts, and activates playbacks, and cleans up pending replacements.
+internal class PlaybackStarter(
+    private val calls: PlaybackCalls,
+    private val server: ServerAddress,
+    private val lifecycle: SessionLifecycle,
+    private val tracks: TrackSelectionState,
+    private val limits: LimitAndVersionState,
+    private val reportClock: ReportClock,
+    private val requester: PlayRequester,
+    private val onHearEndsSoon: (Boolean) -> Unit,
+    private val onHoldsForText: (StartAnswer, Playback, Boolean) -> Boolean,
+    private val tell: (PlaybackState) -> Unit,
+    private val show: (PlaybackState) -> Unit,
+) {
+    // `shown`: the playback the server ended, whose player still shows the film while Play is asked again.
+    fun begin(fromMs: Long?, paused: Boolean, shown: Playback? = null) {
+        if (lifecycle.isStopping) return
+        val askedAudio = tracks.pick
+        val askedSubtitle = tracks.subtitlePick
+        val answer = requester.ask(fromMs, askedAudio, askedSubtitle)
+        if (lifecycle.isStopping) {
+            if (answer is StartAnswer.Started) calls.delete(endPath(answer.playback.id))
+            return
+        }
+        // The picks can't be sent now: the film plays again without them, and each picked track says so.
+        if ((askedAudio != null || askedSubtitle != null) && unavailable(answer)) {
+            tracks.pick = null
+            tracks.streamOnly = false
+            if (askedSubtitle != null) tracks.dropSubtitles()
+            askedAudio?.let { tell(PlaybackState.AudioRefused(it)) }
+            askedSubtitle?.let { tell(PlaybackState.SubtitlesRefused(it, unavailable = askedAudio == null)) }
+            return begin(fromMs, paused, shown)
+        }
+        dropPickLeftOut(answer)
+        if (shown == null) return answered(answer, paused)
+        if (onHoldsForText(answer, shown, false)) return
+        // The film plays on while Play is asked, so the viewer may have paused or played since.
+        answered(answer, reportClock.heardPause(shown))
+    }
+
+    // Asked for and answered with no subtitle: the pick is dropped, as a refused one is.
+    private fun dropPickLeftOut(answer: StartAnswer) {
+        val wanted = tracks.subtitlePick ?: return
+        if (answer !is StartAnswer.Started || answer.playback.selectedSubtitleTrackId != null) return
+        tracks.dropSubtitles()
+        tell(PlaybackState.SubtitlesRefused(wanted, unavailable = false))
+    }
+
+    fun answered(answer: StartAnswer, paused: Boolean) {
+        when (answer) {
+            is StartAnswer.Started -> play(answer.playback, paused)
+            is StartAnswer.Refused -> show(limits.refusalState(answer))
+            StartAnswer.Failed -> show(PlaybackState.Failed)
+        }
+    }
+
+    // `fromMs`: where it starts on the version's clock, its own start unless the film has moved on since it was asked.
+    // `answeredAtMs`: when Play answered, from which its reports are due. `subtitleTrackId`: the subtitle it shows.
+    fun play(
+        playback: Playback,
+        paused: Boolean,
+        fromMs: Long = playback.startMs.toLong(),
+        answeredAtMs: Long = reportClock.answeredPostAtMs,
+        subtitleTrackId: String? = playback.selectedSubtitleTrackId ?: tracks.signsUnnamed(playback)?.trackId,
+    ) {
+        // A delivery this release does not know is the server's to answer for, not this device's.
+        if (playback.delivery != "file" && playback.delivery != "hls") {
+            calls.delete(endPath(playback.id))
+            return show(PlaybackState.UnknownDelivery)
+        }
+        val link = linkOf(playback, server)
+        if (link == null) {
+            calls.delete(endPath(playback.id))
+            return show(PlaybackState.Failed)
+        }
+        lifecycle.current = playback
+        lifecycle.clearEndedAway()
+        tracks.soundUnknownIn = null
+        reportClock.clearSample()
+        lifecycle.endedMeanwhile = null
+        onHearEndsSoon(false)
+        val limitChose = limits.noteStarted(playback)
+        reportClock.onStarted(fromMs, answeredAtMs)
+        val picked = subtitleTrackId != null && subtitleTrackId == tracks.subtitlePick
+        val byItself = !picked && (playback.selectedSubtitleTrackId == null || tracks.asked.subtitleTrackId != null)
+        tracks.signsShown = subtitleTrackId.takeIf { byItself }
+        val chosen = playback.chosen.takeUnless { limitChose }
+        val started = startedPlayback(
+            playback,
+            link,
+            server,
+            tracks.asked,
+            picked,
+            tracks.drawsPictures,
+            fromMs,
+            subtitleTrackId,
+            limits.limited?.limit,
+            chosen,
+        )
+        show(PlaybackState.Playing(started, paused))
+        tracks.signsNotShown?.let(tell)
+        tracks.signsNotShown = null
+    }
+
+    // A playback waiting to take over is no longer wanted: the server hears so at once.
+    fun dropWaiting() {
+        val dropped = lifecycle.waiting ?: return
+        lifecycle.waiting = null
+        // A subtitle pick not yet taken is not given up unless the server moved the film to another version.
+        if (dropped.onlySubtitles && dropped.playback.versionId == limits.playedVersionId) {
+            tracks.pickSubtitles(dropped.trackId)
+        }
+        calls.delete(endPath(dropped.playback.id))
+    }
+
+    // After any end, Play again from where the viewer was, saying nothing unless Play is refused.
+    fun restart(paused: Boolean, showing: Playback? = lifecycle.current) {
+        dropWaiting()
+        val old = lifecycle.current
+        lifecycle.current = null
+        lifecycle.clearEndedAway()
+        if (old != null) calls.delete(endPath(old.id))
+        if (!lifecycle.playing) show(PlaybackState.Starting) else tell(PlaybackState.Restarting)
+        begin(reportClock.positionMs, paused, shown = showing.takeIf { lifecycle.playing })
+    }
+}

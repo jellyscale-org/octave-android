@@ -30,9 +30,12 @@ private const val LATE_ANSWER_WAIT = 2_000L
 // A refusal only whoever runs the server can help with has OK, not Try again. On a list OK leaves the words to be read.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = TV_1080P, application = ListsAskOperatorApp::class)
+@Config(sdk = [36], qualifiers = TV_1080P, application = TestOctaveApp::class)
 class ListAskOperatorTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val octave = OctaveTestRule { TestOctaveApp.configure(library = ::listsAskOperatorLibrary) }
+
+    @get:Rule(order = 1)
     val compose = createAndroidComposeRule<MainActivity>()
 
     @Before
@@ -52,9 +55,12 @@ class ListAskOperatorTest {
 // On a title's page OK closes the page.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = TV_1080P, application = TitleAskOperatorApp::class)
+@Config(sdk = [36], qualifiers = TV_1080P, application = TestOctaveApp::class)
 class PageAskOperatorTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val octave = OctaveTestRule { TestOctaveApp.configure(library = ::titleAskOperatorLibrary) }
+
+    @get:Rule(order = 1)
     val compose = createAndroidComposeRule<MainActivity>()
 
     @Before
@@ -75,9 +81,14 @@ class PageAskOperatorTest {
 // A page the server refused opens once Try again is answered.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = TV_1080P, application = RefusesTitlesApp::class)
+@Config(sdk = [36], qualifiers = TV_1080P, application = TestOctaveApp::class)
 class PageTryAgainTest {
-    @get:Rule
+    private val server = RefusesTitlesFixture()
+
+    @get:Rule(order = 0)
+    val octave = OctaveTestRule { server.install() }
+
+    @get:Rule(order = 1)
     val compose = createAndroidComposeRule<MainActivity>()
 
     @Before
@@ -89,7 +100,7 @@ class PageTryAgainTest {
         compose.openTheLead()
         compose.waitForFocus("Try again")
 
-        ApplicationProvider.getApplicationContext<RefusesTitlesApp>().answering = true
+        server.answering = true
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitForPagePlay()
         // The year; Play carries the running time and when it ends.
@@ -100,9 +111,14 @@ class PageTryAgainTest {
 // Back while a page loads returns to Details, and the answer that comes after is dropped.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = TV_1080P, application = SlowTitleApp::class)
+@Config(sdk = [36], qualifiers = TV_1080P, application = TestOctaveApp::class)
 class PageLoadingBackTest {
-    @get:Rule
+    private val app = SlowTitleFixture()
+
+    @get:Rule(order = 0)
+    val octave = OctaveTestRule { app.install() }
+
+    @get:Rule(order = 1)
     val compose = createAndroidComposeRule<MainActivity>()
 
     @Before
@@ -110,7 +126,6 @@ class PageLoadingBackTest {
 
     @Test
     fun aLateAnswerOpensNothing() {
-        val app = ApplicationProvider.getApplicationContext<SlowTitleApp>()
         compose.waitForLead("The Quiet Coast")
         app.holds = true
         compose.openTheLead()

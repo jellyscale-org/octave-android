@@ -21,7 +21,9 @@ internal class StreamMoves {
     /** Whether to read the playlist again after [error], met at [positionMs]. */
     @OptIn(UnstableApi::class)
     fun take(error: PlaybackException, positionMs: Long): Boolean {
-        val refused = error.cause as? HttpDataSource.InvalidResponseCodeException
+        val refused = generateSequence<Throwable>(error) { it.cause }
+            .filterIsInstance<HttpDataSource.InvalidResponseCodeException>()
+            .firstOrNull()
         if (refused?.responseCode != MOVED) return false
         if (abs(positionMs - lastAtMs) > SAME_PLACE_MS) reset()
         if (left == 0) return false

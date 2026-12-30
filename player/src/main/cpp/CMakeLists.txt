@@ -8,9 +8,18 @@ include(ExternalProject)
 
 set(CMAKE_CXX_STANDARD 11)
 
-set(ffmpeg_version 7.1.6)
-set(ffmpeg_sha256 d1406dea139dba8b99409d78222272fe25fe30cc5dad7e11c70874f45e4ed17f)
+set(ffmpeg_version 9.1)
+set(ffmpeg_sha256 1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433)
 set(ffmpeg_decoders ac3 eac3 dca truehd)
+
+# Allow a pre-fetched tarball supplied via CMake cache variable or environment variable; SHA-256 is still checked.
+set(FFMPEG_TARBALL "" CACHE FILEPATH "Optional local FFmpeg release tarball verified against ffmpeg_sha256")
+set(ffmpeg_url "https://ffmpeg.org/releases/ffmpeg-${ffmpeg_version}.tar.xz")
+if(FFMPEG_TARBALL)
+    set(ffmpeg_url "${FFMPEG_TARBALL}")
+elseif(DEFINED ENV{OCTAVE_FFMPEG_TARBALL} AND NOT "$ENV{OCTAVE_FFMPEG_TARBALL}" STREQUAL "")
+    set(ffmpeg_url "$ENV{OCTAVE_FFMPEG_TARBALL}")
+endif()
 
 # FFmpeg's names for the NDK's processors. x86_64 is for emulators only; its assembler would need nasm.
 set(ffmpeg_target_armv7-a --arch=arm --cpu=armv7-a)
@@ -23,7 +32,7 @@ endif()
 
 list(TRANSFORM ffmpeg_decoders PREPEND --enable-decoder= OUTPUT_VARIABLE ffmpeg_enabled_decoders)
 
-set(ffmpeg_prefix ${CMAKE_CURRENT_BINARY_DIR}/ffmpeg)
+set(ffmpeg_prefix ${CMAKE_CURRENT_BINARY_DIR}/ffmpeg-${ffmpeg_version})
 set(ffmpeg_files
     ${ffmpeg_prefix}/lib/libavcodec.a
     ${ffmpeg_prefix}/lib/libswresample.a
@@ -32,7 +41,7 @@ set(ffmpeg_files
 cmake_host_system_information(RESULT cores QUERY NUMBER_OF_LOGICAL_CORES)
 
 ExternalProject_Add(ffmpeg
-    URL https://ffmpeg.org/releases/ffmpeg-${ffmpeg_version}.tar.xz
+    URL ${ffmpeg_url}
     URL_HASH SHA256=${ffmpeg_sha256}
     # One download folder per ABI and build type: a shared one races when Gradle builds them in parallel.
     DOWNLOAD_DIR ${CMAKE_CURRENT_BINARY_DIR}/ffmpeg-download
@@ -63,7 +72,6 @@ ExternalProject_Add(ffmpeg
         --disable-avdevice
         --disable-avformat
         --disable-swscale
-        --disable-postproc
         --disable-avfilter
         --disable-symver
         --enable-swresample

@@ -66,11 +66,21 @@ internal fun busyFor(seconds: Long) = SignInState.Busy(System.currentTimeMillis(
 // Octave opened to sign in first, in a build that can't keep a sign-in.
 internal class SignInApp : Application(), SignInOwner {
     override val signIn = ScriptedSignIn()
+
+    override fun onCreate() {
+        super.onCreate()
+        disableTouchMode()
+    }
 }
 
 // The same, in a build that keeps the sign-in in the device's protected store.
 internal class KeptSignInApp : Application(), SignInOwner {
     override val signIn = ScriptedSignIn(keepsSignIn = true)
+
+    override fun onCreate() {
+        super.onCreate()
+        disableTouchMode()
+    }
 }
 
 // The address step shows once Octave has read whether it keeps a server, which is not on the main thread.

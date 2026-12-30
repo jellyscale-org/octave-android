@@ -99,8 +99,5 @@ private fun formatName(id: Int?): String? = id?.let { sharedWords(it) }
 private fun channelWords(channels: Int): String = when (channels) {
     MONO -> sharedWords(SharedR.string.tracks_mono)
     STEREO -> sharedWords(SharedR.string.tracks_stereo)
-    6 -> "5.1"
-    7 -> "6.1"
-    8 -> "7.1"
-    else -> sharedWords(SharedR.string.tracks_channel_count, "count" to channels)
+    else -> channelLayout(channels) ?: sharedWords(SharedR.string.tracks_channel_count, "count" to channels)
 }

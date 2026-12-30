@@ -10,7 +10,6 @@ import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.test.core.app.ApplicationProvider
 import dev.octave.tv.title.LoadingPage
 import dev.octave.tv.title.LoadingTitle
 import dev.octave.tv.ui.theme.OctaveTheme
@@ -30,12 +29,15 @@ import org.robolectric.annotation.GraphicsMode
 // tabs, so nothing rises as the page fills in.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = TV_1080P, application = SlowTitleApp::class)
+@Config(sdk = [36], qualifiers = TV_1080P, application = TestOctaveApp::class)
 class ShowLoadingTest {
-    @get:Rule
-    val compose = createAndroidComposeRule<MainActivity>()
+    private val app = SlowTitleFixture()
 
-    private val app get() = ApplicationProvider.getApplicationContext<SlowTitleApp>()
+    @get:Rule(order = 0)
+    val octave = OctaveTestRule { app.install() }
+
+    @get:Rule(order = 1)
+    val compose = createAndroidComposeRule<MainActivity>()
 
     @Before
     fun open() = compose.openWithRemote(compose.activityRule.scenario)
@@ -71,12 +73,15 @@ class ShowLoadingTest {
 // the description TMDB gives, so the title doesn't rise as the page fills in.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = TV_1080P, application = SlowFactsApp::class)
+@Config(sdk = [36], qualifiers = TV_1080P, application = TestOctaveApp::class)
 class FilmLoadingTest {
-    @get:Rule
-    val compose = createAndroidComposeRule<MainActivity>()
+    private val app = slowFactsFixture()
 
-    private val app get() = ApplicationProvider.getApplicationContext<SlowFactsApp>()
+    @get:Rule(order = 0)
+    val octave = OctaveTestRule { app.install() }
+
+    @get:Rule(order = 1)
+    val compose = createAndroidComposeRule<MainActivity>()
 
     @Before
     fun open() = compose.openWithRemote(compose.activityRule.scenario)
@@ -109,12 +114,15 @@ class FilmLoadingTest {
 // Keys pressed while a film's page waits for its description and facts go nowhere, and the page opens on Play as ever.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = TV_1080P, application = SlowFactsApp::class)
+@Config(sdk = [36], qualifiers = TV_1080P, application = TestOctaveApp::class)
 class KeysWhileLoadingTest {
-    @get:Rule
-    val compose = createAndroidComposeRule<MainActivity>()
+    private val app = slowFactsFixture()
 
-    private val app get() = ApplicationProvider.getApplicationContext<SlowFactsApp>()
+    @get:Rule(order = 0)
+    val octave = OctaveTestRule { app.install() }
+
+    @get:Rule(order = 1)
+    val compose = createAndroidComposeRule<MainActivity>()
 
     @Before
     fun open() = compose.openWithRemote(compose.activityRule.scenario)

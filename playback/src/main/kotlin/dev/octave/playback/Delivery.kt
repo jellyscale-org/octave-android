@@ -11,15 +11,19 @@ internal class DeliveryRevisions {
     private var read = 0
 
     fun told(playbackId: String, revision: Int) {
-        if (playbackId != this.playbackId) read = 0
-        this.playbackId = playbackId
-        told = revision
+        if (playbackId != this.playbackId) {
+            this.playbackId = playbackId
+            told = revision
+            read = 0
+            return
+        }
+        told = maxOf(told, revision)
     }
 
     fun unread(playbackId: String): Boolean = playbackId == this.playbackId && told > read
 
     fun read(revision: Int) {
-        read = revision
+        read = maxOf(read, revision)
     }
 }
 

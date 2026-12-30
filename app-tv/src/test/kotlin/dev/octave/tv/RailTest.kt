@@ -14,7 +14,6 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.test.core.app.ApplicationProvider
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -333,16 +332,21 @@ class RailTest {
 // While a screen's titles load, focus is on the place of what will take it, and the menu is a press away.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = TV_1080P, application = SlowListsApp::class)
+@Config(sdk = [36], qualifiers = TV_1080P, application = TestOctaveApp::class)
 class RailWhileLoadingTest {
-    @get:Rule
+    private val server = SlowListsFixture()
+
+    @get:Rule(order = 0)
+    val octave = OctaveTestRule { server.install() }
+
+    @get:Rule(order = 1)
     val compose = createAndroidComposeRule<MainActivity>()
 
     @Before
     fun open() = compose.openWithRemote(compose.activityRule.scenario)
 
     @After
-    fun answer() = ApplicationProvider.getApplicationContext<SlowListsApp>().answer.countDown()
+    fun answer() = server.answer.countDown()
 
     // Once Home's titles arrive, focus goes to its Play where the viewer waited on Play's place, and stays in the menu
     // where they went there.
@@ -350,7 +354,7 @@ class RailWhileLoadingTest {
     fun homeTakesFocusOnceLoadedWhereTheViewerWaited() {
         compose.waitForFocus("Play, Loading")
 
-        ApplicationProvider.getApplicationContext<SlowListsApp>().answer.countDown()
+        server.answer.countDown()
 
         compose.waitForFocus("Play")
     }
@@ -362,7 +366,7 @@ class RailWhileLoadingTest {
         compose.waitForFocus("Home")
         compose.press(KEYCODE_DPAD_DOWN)
 
-        ApplicationProvider.getApplicationContext<SlowListsApp>().answer.countDown()
+        server.answer.countDown()
 
         compose.waitForLead("The Quiet Coast")
         compose.assertFocused("Films")
@@ -383,7 +387,7 @@ class RailWhileLoadingTest {
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.waitForFocus("Loading")
 
-        ApplicationProvider.getApplicationContext<SlowListsApp>().answer.countDown()
+        server.answer.countDown()
 
         compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull()?.startsWith("Loading") == false }
         assertTrue(compose.focusedName(), compose.focusedName().contains(", "))

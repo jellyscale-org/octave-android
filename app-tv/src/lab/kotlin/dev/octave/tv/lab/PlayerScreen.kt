@@ -59,10 +59,9 @@ private enum class Over { Facts, Nothing, Loader }
  * switches between normal speed and 1.5x, Menu plays the next sound track.
  */
 @Composable
-internal fun PlayerScreen(file: File, onBack: () -> Unit) {
+internal fun PlayerScreen(file: File, client: OkHttpClient, onBack: () -> Unit) {
     val context = LocalContext.current
-    // The library asks for a client. The lab loads files only and has no INTERNET permission.
-    val player = remember { VideoPlayer(context, OkHttpClient()) }
+    val player = remember(client) { VideoPlayer(context, client) }
     var state by remember { mutableStateOf(player.state) }
     var positionMs by remember { mutableLongStateOf(0) }
     var askedSpeed by remember { mutableFloatStateOf(1f) }

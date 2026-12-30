@@ -19,15 +19,19 @@ const val TV_1080P = "w960dp-h540dp-land-television-xhdpi-notouch-dpad"
 // A 4K Android TV: 960 by 540 dp at xxxhdpi, 3840 by 2160 pixels, the design's 1920 by 1080 canvas twice as large.
 const val TV_4K = "w960dp-h540dp-land-television-xxxhdpi-notouch-dpad"
 
-// A TV is never in touch mode, where nothing clickable can take focus. Robolectric's window starts in it, so
-// Octave is opened again once it is off.
+// A TV is never in touch mode, where nothing clickable can take focus. Robolectric's window starts in it unless the
+// test Application turned it off before launch; recreate only when touch mode is still on.
 internal fun AndroidComposeTestRule<*, MainActivity>.openWithRemote(scenario: ActivityScenario<MainActivity>) {
     drawPicturesInStep()
     InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
     // Octave reads what the TV keeps off the main thread before its first screen. Rebuilt before that has come, the
     // activity would open again, unwaited for; once it has, the rebuilt one opens at once on the opening kept.
     waitUntil(OPENING_MILLIS) { opened(scenario) }
-    scenario.recreate()
+    var inTouchMode = false
+    scenario.onActivity { activity -> inTouchMode = activity.window.decorView.isInTouchMode }
+    if (inTouchMode) {
+        scenario.recreate()
+    }
     waitForIdle()
 }
 

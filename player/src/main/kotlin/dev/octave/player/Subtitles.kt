@@ -119,9 +119,9 @@ internal class Subtitles(context: Context) {
     }
 }
 
-// Media3's subtitles, kept out of the picture's foot. Media3's own setting for that moves only cues with no line, and
-// it gives every plain WebVTT cue one (WebvttSubtitle.getCues in 1.11.1). It does hold any cue inside its view, though,
-// so here the view itself ends above the foot. The text keeps its size and each cue its place, down to that end.
+// Media3 1.11.1 workaround: `SubtitleView` bottom padding only moves cues with no line, and `WebvttSubtitle.getCues`
+// gives every plain WebVTT cue one. It does keep cues inside its view, so the view itself ends above the foot while
+// keeping each cue's text size and relative position.
 @OptIn(UnstableApi::class)
 private class LinesView(context: Context) : FrameLayout(context) {
     private val lines = SubtitleView(context)
@@ -130,8 +130,8 @@ private class LinesView(context: Context) : FrameLayout(context) {
     private var foot = 0f
 
     init {
-        // Lines too tall for the room left run on over what covers the picture, rather than being cut. Media3 sends only
-        // one with a percentage place near the foot off the top instead (SubtitlePainter in 1.11.1).
+        // Lines too tall for the room left run on over what covers the picture instead of clipping.
+        // Media3 1.11.1 workaround: `SubtitlePainter` sends only percentage-positioned cues near the foot off the top.
         clipChildren = false
         lines.clipChildren = false
         addView(lines, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
@@ -173,7 +173,7 @@ private fun Cue.inTheUpper(share: Float): Cue {
     return buildUpon().setLine(lineInTheUpper(share), Cue.LINE_TYPE_FRACTION).build()
 }
 
-// Media3 draws a vertical cue's text across, its line counted up from the foot (CanvasSubtitleOutput in 1.11.1).
+// Media3 1.11.1 workaround: `CanvasSubtitleOutput` draws vertical cues across with lines counted up from the foot.
 @OptIn(UnstableApi::class)
 private fun Cue.lineInTheUpper(share: Float): Float {
     if (verticalType == Cue.TYPE_UNSET) return line / share

@@ -3,8 +3,8 @@ package dev.octave.tv.library
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import dev.octave.tv.PlaybackRuntime
 import dev.octave.tv.home.RetryContinue
-import dev.octave.tv.player.ServerPlaying
 import dev.octave.tv.sample.SampleCard
 import dev.octave.tv.sample.SampleRow
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -50,4 +50,4 @@ internal fun RefreshAfterPlaying(playing: Any?, lists: LibraryLists) {
     }
 }
 
-private val reportsSent = ServerPlaying.reports.asCoroutineDispatcher()
+private val reportsSent = PlaybackRuntime.reports.asCoroutineDispatcher()

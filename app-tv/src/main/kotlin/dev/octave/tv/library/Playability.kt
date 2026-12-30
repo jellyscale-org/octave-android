@@ -7,7 +7,7 @@ import dev.octave.contract.decodePlayabilityAnswer
 import dev.octave.contract.encodePlayabilityRequest
 import dev.octave.session.ServerReply
 import dev.octave.session.SignedInServer
-import dev.octave.tv.player.ServerPlaying
+import dev.octave.tv.PlaybackRuntime
 import dev.octave.tv.title.TitleKind
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -40,7 +40,7 @@ internal suspend fun Library.titlePlayableHere(
 // Whether each version the server answers for plays on this TV, by the version's id; null where it gives no answer,
 // or one that names a version twice.
 private suspend fun SignedInServer.playsHere(titleId: String, device: () -> DeviceStatement): Map<String, Boolean>? {
-    val statement = ServerPlaying.failed.stated(server.url, device())
+    val statement = PlaybackRuntime.failed.stated(server.url, device())
     val body = encodePlayabilityRequest(PlayabilityRequest(statement))
     val reply = ask("${titlePath(titleId)}/playability", body) as? ServerReply.Answer ?: return null
     if (reply.status != 200) return null

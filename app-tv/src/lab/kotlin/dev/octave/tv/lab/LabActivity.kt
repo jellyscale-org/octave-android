@@ -28,25 +28,29 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import okhttp3.OkHttpClient
 import java.io.File
 
 /** A developer tool, never in release: plays the files copied into this app's `test-media` folder. */
 class LabActivity : ComponentActivity() {
+    // The library asks for a client. The lab loads files only and has no INTERNET permission.
+    private val client by lazy { OkHttpClient() }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Asking for the folder creates it, so the app owns it before anything is copied in.
         val folder = getExternalFilesDir("test-media")
-        setContent { Lab(folder) }
+        setContent { Lab(folder, client) }
     }
 }
 
 @Composable
-private fun Lab(folder: File?) {
+private fun Lab(folder: File?, client: OkHttpClient) {
     var chosen by remember { mutableStateOf<File?>(null) }
     var playing by remember { mutableStateOf(false) }
     val file = chosen
     if (playing && file != null) {
-        PlayerScreen(file, onBack = { playing = false })
+        PlayerScreen(file, client, onBack = { playing = false })
         return
     }
     FileList(folder, lastPlayed = file) {

@@ -63,7 +63,10 @@ private fun PlaybackJellyscale.holdsOneLivePlayback() {
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P, application = ServerPlaybackApp::class)
 class AccountLimitSwitchTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val octave = OctaveTestRule()
+
+    @get:Rule(order = 1)
     val compose = createAndroidComposeRule<MainActivity>()
 
     private val app get() = ApplicationProvider.getApplicationContext<ServerPlaybackApp>()
@@ -72,10 +75,6 @@ class AccountLimitSwitchTest {
     private val player get() = players.last()
     private val now = AtomicLong(1_000_000)
     private val viewer = SubtitleViewer(compose, players, now)
-    private val madeBefore = Players.make
-    private val clockBefore = ServerPlaying.clock
-    private val deviceBefore = ServerPlaying.device
-    private val soundBefore = ServerPlaying.tvSound
 
     @Before
     fun open() {
@@ -89,10 +88,6 @@ class AccountLimitSwitchTest {
 
     @After
     fun restore() {
-        Players.make = madeBefore
-        ServerPlaying.clock = clockBefore
-        ServerPlaying.device = deviceBefore
-        ServerPlaying.tvSound = soundBefore
         app.server.close()
     }
 

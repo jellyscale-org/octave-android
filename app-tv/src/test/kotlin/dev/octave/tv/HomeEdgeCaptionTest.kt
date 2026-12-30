@@ -105,9 +105,13 @@ private fun longTitledHome(): HomeState {
 // Every card laid out in the row, with the words drawn in its caption, which is the foot of the card.
 private fun AndroidComposeTestRule<*, ComponentActivity>.cards(): List<Seen> {
     val screen = onRoot().captureToImage().asAndroidBitmap()
-    return onAllNodes(anyCard).fetchSemanticsNodes().map { node ->
-        val title = node.config.getOrNull(SemanticsProperties.ContentDescription)?.single().orEmpty()
-        val card = node.boundsInRoot
-        Seen(title.substringBefore(","), card.left, card.right, screen.inkIn(card.copy(top = card.bottom - CAPTION_FOOT)))
+    try {
+        return onAllNodes(anyCard).fetchSemanticsNodes().map { node ->
+            val title = node.config.getOrNull(SemanticsProperties.ContentDescription)?.single().orEmpty()
+            val card = node.boundsInRoot
+            Seen(title.substringBefore(","), card.left, card.right, screen.inkIn(card.copy(top = card.bottom - CAPTION_FOOT)))
+        }
+    } finally {
+        screen.recycle()
     }
 }

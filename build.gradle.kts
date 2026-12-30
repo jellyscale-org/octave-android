@@ -11,12 +11,13 @@ plugins {
     alias(libs.plugins.compose.compiler) apply false
     alias(libs.plugins.android.test) apply false
     alias(libs.plugins.baselineprofile) apply false
-    alias(libs.plugins.roborazzi) apply false
 }
 
-// The CI cache restores the build cache, and a green run must have run its tests, so no test task is replayed from it.
-allprojects {
-    tasks.withType<Test>().configureEach {
-        outputs.doNotCacheIf("a green run must have run its tests") { true }
+// The CI cache restores the build cache, and a green run must have run its tests, so no test task is replayed from it in CI.
+if (providers.environmentVariable("CI").isPresent) {
+    allprojects {
+        tasks.withType<Test>().configureEach {
+            outputs.doNotCacheIf("a green run must have run its tests") { true }
+        }
     }
 }

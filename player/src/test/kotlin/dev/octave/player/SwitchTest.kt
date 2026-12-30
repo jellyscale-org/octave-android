@@ -144,6 +144,26 @@ class SwitchTest {
         waitUntil(player) { player.state.isPlaying }
     }
 
+    @Test
+    fun audioAndSpeedRequestedDuringASwitchBothApplyWithoutChangingSpeedMidSwitch() {
+        val seen = mutableListOf<PlayerState>()
+        player.setListener { seen += it }
+        player.load(Media(film()))
+        waitUntil(player) { player.state.phase == PlayerPhase.READY && player.state.sound != null }
+        val (mono, stereo, _) = player.state.audioTracks
+
+        player.selectAudio(stereo.id)
+        assertTrue(player.state.switchingTrack)
+        player.selectAudio(mono.id)
+        player.setSpeed(1.5f)
+        waitUntil(player) { !player.state.switchingTrack && player.state.speed == 1.5f && player.state.isPlaying }
+
+        assertNull(player.state.failure)
+        assertEquals(mono.id, player.state.audioTracks.single { it.selected }.id)
+        assertEquals(1.5f, player.state.speed)
+        assertTrue("speed changed mid-switch", seen.none { it.switchingTrack && it.speed != 1f })
+    }
+
     private fun film(): String {
         val file = folder.newFile("switch.mkv")
         javaClass.getResourceAsStream("/switch.mkv")!!.use { input -> file.outputStream().use(input::copyTo) }
