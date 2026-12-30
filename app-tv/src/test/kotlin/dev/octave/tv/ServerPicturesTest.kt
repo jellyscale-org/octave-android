@@ -143,16 +143,17 @@ class ServerPicturesTest {
         assertTrue("$next", next is Fetched.Bytes)
     }
 
-    // Three stalled posters hold every place for fetching; once their cards are gone, the next poster loads.
+    // Three distinct stalled posters each take a fetch place; once their cards are gone, the next poster loads.
     @Test
     fun postersNoLongerWantedGiveUpTheirPlaces() {
         signIn()
         val stall = stalled()
         jellyscale.answer = { if (it == OTHER_POSTER) picture() else stall(it) }
+        val stalledNames = listOf(POSTER, POSTER_IN_ITS_FOLDER, WIDE)
 
         runBlocking {
-            val gone = List(3) { index ->
-                launch(Dispatchers.IO) { Pictures.load(pictures, DrawnPicture(POSTER, 200, 300 + index)) }
+            val gone = stalledNames.map { name ->
+                launch(Dispatchers.IO) { Pictures.load(pictures, DrawnPicture(name, 200, 300)) }
             }
             assertTrue(jellyscale.stalledAsked.await(WAIT_SECONDS, TimeUnit.SECONDS))
             gone.forEach { it.cancelAndJoin() }

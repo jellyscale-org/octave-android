@@ -36,8 +36,10 @@ internal class Turn private constructor(private val degrees: Float, private val 
         )
     }
 
-    // Turned upright, then scaled to the size it is drawn, in one step.
+    // Turned upright, then scaled to the size it is drawn, in one step. Returns the decoded bitmap
+    // directly when no rotation, mirroring, or scaling is needed.
     fun upright(decoded: Bitmap, width: Int, height: Int): Bitmap {
+        if (degrees == 0f && !mirrored && decoded.width == width && decoded.height == height) return decoded
         val (turnedWidth, turnedHeight) = shown(decoded.width, decoded.height)
         val scaling = matrix().apply { postScale(width.toFloat() / turnedWidth, height.toFloat() / turnedHeight) }
         val drawn = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, scaling, true)

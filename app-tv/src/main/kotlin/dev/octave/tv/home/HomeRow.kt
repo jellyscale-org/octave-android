@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -55,6 +56,9 @@ import dev.octave.tv.leaveForRail
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 import dev.octave.tv.NoChasing
+import dev.octave.tv.pictures.DrawnPicture
+import dev.octave.tv.pictures.LocalPictureSource
+import dev.octave.tv.pictures.Pictures
 import dev.octave.tv.player.PlayAsk
 import dev.octave.tv.sample.SampleCard
 import dev.octave.tv.sharedWords
@@ -68,7 +72,11 @@ import dev.octave.tv.ui.theme.PICTURE_LIFT
 import dev.octave.tv.ui.theme.isReducedMotion
 import dev.octave.tv.ui.theme.liftedRingReach
 import dev.octave.tv.ui.theme.tvDp
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+
+private const val PREFETCH_AHEAD = 6
 
 private fun KeyEvent.isSidewaysPress(): Boolean =
     type == KeyEventType.KeyDown && (key == Key.DirectionLeft || key == Key.DirectionRight)
@@ -129,6 +137,23 @@ internal fun LazyItemScope.HomeRow(
     // From the row's pictures' room down to the end of a full caption, in pixels.
     val tall = pictureHeight(picture, wide)
     val captionedBelowHeading = with(density) { (place.above + tall).roundToPx() } + fullCaptionReach(tall)
+    val pictureSource = LocalPictureSource.current
+    val prefetchPixels = with(density) { picture.roundToPx() to tall.roundToPx() }
+    LaunchedEffect(pictureSource.server, cards, state.place, wide, layout, prefetchPixels) {
+        if (state.place <= 0 || layout == CardLayout.Peeking) return@LaunchedEffect
+        val lastVisible = state.scroll.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: state.place
+        val start = (lastVisible + 1).coerceAtLeast(state.place + 1)
+        val end = (start + PREFETCH_AHEAD).coerceAtMost(cards.size)
+        if (start >= end) return@LaunchedEffect
+        coroutineScope {
+            for (index in start until end) {
+                val card = cards[index]
+                val name = if (wide) card.art.wide else card.art.poster
+                if (name == null) continue
+                launch { Pictures.prefetch(pictureSource, DrawnPicture(name, prefetchPixels.first, prefetchPixels.second)) }
+            }
+        }
+    }
     RestAtPlaceWhenRelaidOut(state, layout)
     Column(modifier.fillMaxWidth().onFocusChanged { if (it.hasFocus) onFocus() }) {
         RowHeading(state, heading, layout, headingPlace)

@@ -14,10 +14,13 @@ import dev.octave.tv.accounts.ProfileCalls
 import dev.octave.tv.accounts.ServerProfileCalls
 import dev.octave.tv.library.Library
 import dev.octave.tv.library.SampleLibrary
+import dev.octave.tv.pictures.KeptColours
+import dev.octave.tv.pictures.Pictures
 import dev.octave.tv.player.Players
 import dev.octave.tv.player.ServerPlaying
 import dev.octave.tv.player.TvSound
 import dev.octave.tv.settings.KeptSettings
+import dev.octave.tv.title.stage.StagePictures
 import kotlin.coroutines.CoroutineContext
 import okhttp3.OkHttpClient
 import org.junit.rules.TestWatcher
@@ -40,6 +43,9 @@ internal open class TestOctaveApp : Application(), LibraryOwner {
     override fun onCreate() {
         super.onCreate()
         disableTouchMode()
+        Pictures.forgetAll()
+        KeptColours.forgetAll()
+        StagePictures.forgetAll()
     }
 
     override val library: Library

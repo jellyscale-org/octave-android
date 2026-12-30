@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -25,10 +26,15 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CollectionItemInfo
 import androidx.compose.ui.semantics.collectionItemInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import dev.octave.tv.home.pictureHeight
+import dev.octave.tv.pictures.DrawnPicture
+import dev.octave.tv.pictures.LocalPictureSource
+import dev.octave.tv.pictures.Pictures
 import dev.octave.tv.sample.SampleTitle
 import dev.octave.tv.showsWhole
 import dev.octave.tv.title.TitleKind
@@ -39,7 +45,11 @@ import dev.octave.tv.ui.theme.tvDp
 import dev.octave.tv.CONTENT_START
 import dev.octave.tv.LocalRailEntry
 import dev.octave.tv.LocalTakesOver
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import dev.octave.design.OctaveTokensTvDark as Tokens
+
+private const val GRID_PREFETCH_AHEAD = 6
 
 // The grid's rows: a row of posters with their captions, or at the largest text one title a line with its words beside
 // its poster. Each row is one item of the list, keyed by its titles.
@@ -62,6 +72,9 @@ internal fun LazyListScope.gridRows(
         // A row that peeks past the safe area shows its pictures only, but the row with focus keeps its words:
         // focus rests only on a card in view, and its words are never hidden while the grid comes to rest.
         val whole by remember(list) { derivedStateOf { list.showsWhole(rowIndex + controlItems) } }
+        if (rowIndex == grid.place / columns) {
+            PrefetchUpcoming(shown, rowIndex, list, controlItems, posterWidth)
+        }
         GridRow(
             grid = grid,
             titles = titles,
@@ -206,6 +219,33 @@ internal class ScreenMover(
 
     override fun showControls() {
         if (controlsInList) scroller.jumpTo(0)
+    }
+}
+
+@Composable
+private fun PrefetchUpcoming(
+    rows: List<List<SampleTitle>>,
+    rowIndex: Int,
+    list: LazyListState,
+    controlItems: Int,
+    posterWidth: Int,
+) {
+    val source = LocalPictureSource.current
+    val density = LocalDensity.current
+    val width = posterWidth.tvDp
+    val height = pictureHeight(width, wide = false)
+    val pixels = with(density) { width.roundToPx() to height.roundToPx() }
+    LaunchedEffect(source.server, rows, rowIndex, pixels) {
+        val lastVisibleRow = ((list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: (rowIndex + controlItems)) - controlItems)
+            .coerceAtLeast(rowIndex)
+        val upcoming = rows.drop(lastVisibleRow + 1).flatten().take(GRID_PREFETCH_AHEAD)
+        if (upcoming.isEmpty()) return@LaunchedEffect
+        coroutineScope {
+            upcoming.forEach { title ->
+                val poster = title.poster ?: return@forEach
+                launch { Pictures.prefetch(source, DrawnPicture(poster, pixels.first, pixels.second)) }
+            }
+        }
     }
 }
 

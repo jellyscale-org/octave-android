@@ -6,6 +6,7 @@ import dev.octave.session.serverClient
 import dev.octave.tv.pictures.KeptColours
 import dev.octave.tv.pictures.Pictures
 import dev.octave.tv.settings.fingerprintOf
+import dev.octave.tv.title.stage.StagePictures
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -100,6 +101,7 @@ internal class KeptPictures(
     private fun forgetDrawn() {
         Pictures.forgetAll()
         KeptColours.forgetAll()
+        StagePictures.forgetAll()
     }
 
     private fun heldFingerprints(): Set<String> = signIns.signedIn.value.map(::fingerprintOf).toSet()

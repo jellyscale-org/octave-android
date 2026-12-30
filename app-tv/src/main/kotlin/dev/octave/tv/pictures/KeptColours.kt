@@ -43,7 +43,10 @@ object KeptColours {
     suspend fun load(server: String, name: String, source: PictureSource): TitleColour? {
         kept(server, name)?.let { return it }
         val startedAfter = forgotten
-        val fetched = source.fetch(name) as? Fetched.Bytes ?: return null
+        // Share the in-flight byte fetch when given the server's source directly; wrapped sources
+        // that retry inside `fetch` already share each attempt through `fetchPatiently`.
+        val raw = if (source.server == server) Pictures.fetchBytes(source, name) else source.fetch(name)
+        val fetched = raw as? Fetched.Bytes ?: return null
         val colour = withContext(Dispatchers.Default) { decodeColour(fetched.bytes) } ?: return null
         keep(server, name, colour, startedAfter)
         return colour
