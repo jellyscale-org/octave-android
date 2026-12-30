@@ -4,6 +4,7 @@ import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.captureToImage
@@ -19,10 +20,13 @@ import dev.octave.tv.sample.SampleCard
 import dev.octave.tv.sample.SampleKind
 import dev.octave.tv.sample.SampleRow
 import dev.octave.tv.ui.theme.OctaveTheme
+import kotlin.math.roundToInt
 import dev.octave.design.R as SharedR
 
 private const val FRAME_MILLIS = 16
 private const val SETTLE_FRAMES = 90
+private const val RING_SCAN_ROOM = 48f
+private val ringScratch = ThreadLocal.withInitial { IntArray(0) }
 
 // One drawn frame of a row while a key is held and after: where it has scrolled to, in pixels, which card has
 // focus, how many pixels of that card are on screen, and how many pixels of its focus ring are drawn.
@@ -49,7 +53,11 @@ internal fun AndroidComposeTestRule<*, ComponentActivity>.showToRemote(
 ) {
     drawPicturesInStep()
     InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
-    scenario.recreate()
+    var inTouchMode = false
+    scenario.onActivity { activity -> inTouchMode = activity.window.decorView.isInTouchMode }
+    if (inTouchMode) {
+        scenario.recreate()
+    }
     runOnUiThread {
         activity.setContent {
             OctaveTheme(higherContrast = false, reducedMotion = reducedMotion) {
@@ -102,14 +110,35 @@ private fun AndroidComposeTestRule<*, ComponentActivity>.frame(home: HomeState, 
     val row = home.rows.first()
     val node = onAllNodes(isFocused()).fetchSemanticsNodes().singleOrNull()
     val scroll = row.scroll.firstVisibleItemIndex * stride + row.scroll.firstVisibleItemScrollOffset
-    return Frame(held, scroll, row.place, node?.boundsInRoot?.width?.toInt() ?: 0, ringPixels())
+    return Frame(held, scroll, row.place, node?.boundsInRoot?.width?.toInt() ?: 0, ringPixels(node?.boundsInRoot))
 }
 
-// The focus ring is the only thing drawn in its colour on this Home.
-private fun AndroidComposeTestRule<*, ComponentActivity>.ringPixels(): Int {
+// The focus ring is the only thing drawn in its colour on this Home. Scans only the region around the focused node
+// when known, reusing a scratch buffer and recycling the captured bitmap immediately.
+private fun AndroidComposeTestRule<*, ComponentActivity>.ringPixels(focusedBounds: Rect?): Int {
     val screen = onRoot().captureToImage().asAndroidBitmap()
-    val pixels = IntArray(screen.width * screen.height)
-    screen.getPixels(pixels, 0, screen.width, 0, 0, screen.width, screen.height)
-    val ring = StandardColors.focusRing.toArgb()
-    return pixels.count { it == ring }
+    try {
+        val left = if (focusedBounds != null) (focusedBounds.left - RING_SCAN_ROOM).roundToInt().coerceAtLeast(0) else 0
+        val top = if (focusedBounds != null) (focusedBounds.top - RING_SCAN_ROOM).roundToInt().coerceAtLeast(0) else 0
+        val right = if (focusedBounds != null) (focusedBounds.right + RING_SCAN_ROOM).roundToInt().coerceAtMost(screen.width) else screen.width
+        val bottom = if (focusedBounds != null) (focusedBounds.bottom + RING_SCAN_ROOM).roundToInt().coerceAtMost(screen.height) else screen.height
+        val width = (right - left).coerceAtLeast(0)
+        val height = (bottom - top).coerceAtLeast(0)
+        val count = width * height
+        if (count == 0) return 0
+        var pixels = ringScratch.get()!!
+        if (pixels.size < count) {
+            pixels = IntArray(count)
+            ringScratch.set(pixels)
+        }
+        screen.getPixels(pixels, 0, width, left, top, width, height)
+        val ring = StandardColors.focusRing.toArgb()
+        var matches = 0
+        for (index in 0 until count) {
+            if (pixels[index] == ring) matches++
+        }
+        return matches
+    } finally {
+        screen.recycle()
+    }
 }

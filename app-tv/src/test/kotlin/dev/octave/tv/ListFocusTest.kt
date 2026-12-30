@@ -8,7 +8,6 @@ import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.test.core.app.ApplicationProvider
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Before
@@ -40,9 +39,12 @@ private fun AndroidComposeTestRule<*, MainActivity>.openSettingsFromHomesRow() {
 // Home's list refused: Right, Select on Home's row, and Home's row after Settings all return to Try again.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = TV_1080P, application = RefusesListsApp::class)
+@Config(sdk = [36], qualifiers = TV_1080P, application = TestOctaveApp::class)
 class FailedHomeFocusTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val octave = OctaveTestRule { RefusesListsFixture().install() }
+
+    @get:Rule(order = 1)
     val compose = createAndroidComposeRule<MainActivity>()
 
     @Before
@@ -113,9 +115,12 @@ class FailedHomeFocusTest {
 // Shows' list refused: Back from Try again opens the menu on Shows, and Right or Select there returns to Try again.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = TV_1080P, application = RefusesShowsApp::class)
+@Config(sdk = [36], qualifiers = TV_1080P, application = TestOctaveApp::class)
 class FailedShowsFocusTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val octave = OctaveTestRule { TestOctaveApp.configure(library = ::refusesShowsLibrary) }
+
+    @get:Rule(order = 1)
     val compose = createAndroidComposeRule<MainActivity>()
 
     @Before
@@ -154,12 +159,15 @@ class FailedShowsFocusTest {
 // Home's Try again, once it brings Home, moves focus to its lead.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = TV_1080P, application = RefusesHomeApp::class)
+@Config(sdk = [36], qualifiers = TV_1080P, application = TestOctaveApp::class)
 class BackToAFailedHomeTest {
-    @get:Rule
-    val compose = createAndroidComposeRule<MainActivity>()
+    private val app = RefusesHomeFixture()
 
-    private val app get() = ApplicationProvider.getApplicationContext<RefusesHomeApp>()
+    @get:Rule(order = 0)
+    val octave = OctaveTestRule { app.install() }
+
+    @get:Rule(order = 1)
+    val compose = createAndroidComposeRule<MainActivity>()
 
     @Before
     fun open() = compose.openWithRemote(compose.activityRule.scenario)
@@ -201,12 +209,15 @@ class BackToAFailedHomeTest {
 // Lists that answer late: their answer leaves focus on the row the viewer moved to, and in Settings.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = TV_1080P, application = HeldListsApp::class)
+@Config(sdk = [36], qualifiers = TV_1080P, application = TestOctaveApp::class)
 class LateListFocusTest {
-    @get:Rule
-    val compose = createAndroidComposeRule<MainActivity>()
+    private val app = HeldListsFixture()
 
-    private val app get() = ApplicationProvider.getApplicationContext<HeldListsApp>()
+    @get:Rule(order = 0)
+    val octave = OctaveTestRule { app.install() }
+
+    @get:Rule(order = 1)
+    val compose = createAndroidComposeRule<MainActivity>()
 
     @Before
     fun open() = compose.openWithRemote(compose.activityRule.scenario)

@@ -149,7 +149,7 @@ class SlowSwitchViewingTest {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(WAIT_SECONDS)
         while (!condition()) {
             check(System.nanoTime() < deadline) { "waited too long for $what" }
-            Thread.sleep(10)
+            Thread.sleep(1)
         }
     }
 }

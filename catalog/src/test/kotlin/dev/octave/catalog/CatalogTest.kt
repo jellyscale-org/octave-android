@@ -161,6 +161,15 @@ class CatalogTest {
     }
 
     @Test
+    fun aNonErrorStatusWithARefusalBodyIsAFailureNotARefusal() {
+        val body = """{"service":"jellyscale","reason":"not-signed-in","action":"sign-in"}"""
+        for (status in listOf(0, 201, 204, 301, 302, 307)) {
+            server.answer(status, body)
+            assertEquals("status $status", CatalogResult.Failed, catalog.filmPage())
+        }
+    }
+
+    @Test
     fun aReasonOrActionThisReleaseHasNeverSeenStillGivesAnActionToFollow() {
         server.answer(400, """{"service":"jellyscale","reason":"new-reason","action":"new-action"}""")
         val page = catalog.filmPage()

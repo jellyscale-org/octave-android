@@ -22,9 +22,12 @@ private const val SOURCES = "Facts and pictures come from $FACTS_ADDRESS, which 
 // over Play, and Down to its cast, its director and studio, and where they came from, on one screen.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = TV_1080P, application = FactsApp::class)
+@Config(sdk = [36], qualifiers = TV_1080P, application = TestOctaveApp::class)
 class ServerFactsTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val octave = OctaveTestRule { TestOctaveApp.configure(library = ::factsLibrary) }
+
+    @get:Rule(order = 1)
     val compose = createAndroidComposeRule<MainActivity>()
 
     @Before
@@ -53,9 +56,12 @@ class ServerFactsTest {
 // all: here the studio, and the director, so the cast is headed Cast alone.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = TV_1080P, application = MarkedFactsApp::class)
+@Config(sdk = [36], qualifiers = TV_1080P, application = TestOctaveApp::class)
 class MarkedFactsTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val octave = OctaveTestRule { TestOctaveApp.configure(library = ::markedFactsLibrary) }
+
+    @get:Rule(order = 1)
     val compose = createAndroidComposeRule<MainActivity>()
 
     @Before
@@ -78,9 +84,12 @@ class MarkedFactsTest {
 // buttons: one Down shows both, and Up returns to Play.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = TV_1080P, application = RatedOnlyApp::class)
+@Config(sdk = [36], qualifiers = TV_1080P, application = TestOctaveApp::class)
 class RatedOnlyFactsTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val octave = OctaveTestRule { TestOctaveApp.configure(library = ::ratedOnlyLibrary) }
+
+    @get:Rule(order = 1)
     val compose = createAndroidComposeRule<MainActivity>()
 
     @Before
@@ -108,9 +117,12 @@ class RatedOnlyFactsTest {
 // they came from.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = TV_1080P, application = ExamplesApp::class)
+@Config(sdk = [36], qualifiers = TV_1080P, application = TestOctaveApp::class)
 class UnnamedSourceFactsTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val octave = OctaveTestRule { TestOctaveApp.configure(library = ::examplesLibrary) }
+
+    @get:Rule(order = 1)
     val compose = createAndroidComposeRule<MainActivity>()
 
     @Before

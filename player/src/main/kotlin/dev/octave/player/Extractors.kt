@@ -38,9 +38,9 @@ internal object Extractors : ExtractorsFactory {
 }
 
 /**
- * Media3's Matroska reader times a video track's frames by the track's default frame duration but leaves
- * its frame rate unset, so this one gives that duration as the rate. A track that states none keeps no rate.
- * Built as Media3's default factory builds its Matroska reader.
+ * Media3 1.11.1 workaround: `MatroskaExtractor` times a video track's frames by the track's default frame duration
+ * but leaves `Format.frameRate` unset, so this sets that duration as the frame rate when none is present.
+ * Built as Media3's default factory builds its Matroska reader; remove when Media3 populates `frameRate`.
  */
 @OptIn(UnstableApi::class)
 private class RatedMatroskaExtractor : MatroskaExtractor(DefaultSubtitleParserFactory(), 0) {

@@ -4,6 +4,7 @@ import dev.octave.contract.Track
 import dev.octave.player.AudioTrack
 import dev.octave.player.PlayerState
 import dev.octave.player.SubtitleTrack
+import dev.octave.tv.languageNamed
 import java.text.Collator
 import java.util.Locale
 
@@ -58,27 +59,47 @@ internal sealed interface TrackRow {
 
 // Off, then each subtitle track this TV can show, by the name the viewer reads, in the order their language gives.
 // Two names alike keep the player's order.
-// shortcut: the marks sort by their English words; revisit when the words are translated.
 internal fun subtitleRows(state: PlayerState, viewer: Locale, unknownLanguage: String): List<TrackRow> {
     val tracks = state.subtitleTracks.filter { it.supported }
-    val collator = Collator.getInstance(viewer).apply { strength = Collator.PRIMARY }
-    val byName = Comparator<SubtitleTrack> { one, other ->
-        collator.compare(shownLanguage(one, viewer, unknownLanguage), shownLanguage(other, viewer, unknownLanguage))
-    }.thenBy(::markPlace)
+    val ordered = sortedSubtitles(
+        tracks = tracks,
+        viewer = viewer,
+        unknownLanguage = unknownLanguage,
+        language = { it.language },
+        name = { it.name },
+        forced = { it.forced },
+        forDeaf = { it.forDeaf },
+    )
     return listOf(TrackRow.SubtitlesOff(tracks.none { it.selected })) +
-        tracks.sortedWith(byName).map { TrackRow.Subtitles(it) }
+        ordered.map { TrackRow.Subtitles(it) }
 }
 
-// The language a track's name leads with, or the unknown word it shows in its place.
-private fun shownLanguage(track: SubtitleTrack, viewer: Locale, unknownLanguage: String): String =
-    languageNamed(track.language, track.name, viewer) ?: unknownLanguage
-
-// Two tracks in one language: the plain one, then the one for the deaf, then the one for signs, as their names read.
-// shortcut: the marks read in English, so they sort by the words Octave shows today.
-private fun markPlace(track: SubtitleTrack): Int = when {
-    track.forced -> 2
-    track.forDeaf -> 1
-    else -> 0
+// Tracks sorted by the name the viewer reads in their language's order, plain before deaf before signs.
+// `tieBreak` orders tracks sharing a name and mark (for example text before pictures); tracks otherwise keep order.
+// shortcut: the marks sort by their English words; revisit when the words are translated.
+internal fun <T> sortedSubtitles(
+    tracks: List<T>,
+    viewer: Locale,
+    unknownLanguage: String,
+    language: (T) -> String?,
+    name: (T) -> String?,
+    forced: (T) -> Boolean,
+    forDeaf: (T) -> Boolean,
+    tieBreak: (T) -> Boolean = { false },
+): List<T> {
+    val collator = Collator.getInstance(viewer).apply { strength = Collator.PRIMARY }
+    val byName = Comparator<T> { one, other ->
+        val oneLabel = languageNamed(language(one), name(one), viewer) ?: unknownLanguage
+        val otherLabel = languageNamed(language(other), name(other), viewer) ?: unknownLanguage
+        collator.compare(oneLabel, otherLabel)
+    }.thenBy { track ->
+        when {
+            forced(track) -> 2
+            forDeaf(track) -> 1
+            else -> 0
+        }
+    }.thenBy(tieBreak)
+    return tracks.sortedWith(byName)
 }
 
 internal fun audioRows(state: PlayerState): List<TrackRow> =

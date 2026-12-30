@@ -347,12 +347,15 @@ class WhosWatchingArrivalTest {
 // The only account's discs are larger: they too come where their placeholders stood.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = TV_1080P, application = AnswersWhenToldSignedInApp::class)
+@Config(sdk = [36], qualifiers = TV_1080P, application = TestSignInOctaveApp::class)
 class WhosWatchingOneAccountArrivalTest {
-    @get:Rule
-    val compose = createAndroidComposeRule<MainActivity>()
+    private val app = AnswersWhenToldSignedInFixture()
 
-    private val app get() = ApplicationProvider.getApplicationContext<AnswersWhenToldSignedInApp>()
+    @get:Rule(order = 0)
+    val octave = OctaveTestRule { app.install() }
+
+    @get:Rule(order = 1)
+    val compose = createAndroidComposeRule<MainActivity>()
 
     @Test
     fun theDiscsComeWhereTheirPlaceholdersStood() {

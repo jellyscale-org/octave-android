@@ -86,13 +86,15 @@ private const val SHEET_ROW_HEIGHT = 36
 private const val SHEET_ROW_PITCH = 40
 private val CLOCK_TIME = Regex("""^\d{1,2}:\d{2}( ?[APap]\.?[Mm]\.?)?$""")
 
-// The binding gate: no wrong, lost or invisible focus in three runs of checked single taps: the sign-in's first, then
-// the whole scripted tour's, then RANDOM_TAPS at random.
+// No wrong, lost or invisible focus in checked single taps: smokeWalk runs the sign-in and whole scripted tour once;
+// firstRun, secondRun and thirdRun each follow the tour with RANDOM_TAPS random taps.
 @RunWith(AndroidJUnit4::class)
 @SdkSuppress(minSdkVersion = 34)
 class FocusTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val remote = Remote(instrumentation.uiAutomation)
+
+    @Test fun smokeWalk() = run(seed = 1, includeRandomTaps = false)
 
     @Test fun firstRun() = run(seed = 1)
 
@@ -106,7 +108,7 @@ class FocusTest {
     // The middle of Any time when last checked, the times being below it.
     private var anyTimeMiddle: Int? = null
 
-    private fun run(seed: Int) {
+    private fun run(seed: Int, includeRandomTaps: Boolean = true) {
         failureShot = "focus-gate-failure-seed$seed.png"
         val random = Random(seed)
         val tour = tour()
@@ -117,12 +119,13 @@ class FocusTest {
         var taps = 0
         // Every counted press, so the three seeds can be compared once they have all finished.
         val presses = mutableListOf<String>()
-        val walkTaps = tour.count { it is Step.Tap } + RANDOM_TAPS
+        val walkTaps = tour.count { it is Step.Tap } + if (includeRandomTaps) RANDOM_TAPS else 0
 
         val oracle = HomeOracle(openSampleHome(seed))
         check(oracle, SCREEN_QUIET_MILLIS) { "seed $seed, at start" }
 
-        for (step in gateSteps(tour) { randomStep(random, oracle) }) {
+        val steps = if (includeRandomTaps) gateSteps(tour) { randomStep(random, oracle) } else tour.asSequence()
+        for (step in steps) {
             val scripted = walked.size < tour.size
             walked.add(step)
             history.addLast(describe(step))
@@ -146,11 +149,17 @@ class FocusTest {
                 presses.add(describe(step))
             }
         }
-        requireWholeWalk(tour, walked)
-        GateRuns.record(seed, presses, walkTaps)
+        val randomSummary = if (includeRandomTaps) {
+            requireWholeWalk(tour, walked)
+            GateRuns.record(seed, presses, walkTaps)
+            ", then $RANDOM_TAPS random taps"
+        } else {
+            kotlin.check(walked == tour) { "the scripted walk was cut short: ${walked.size} of ${tour.size} steps" }
+            ""
+        }
         // focus-gate.sh requires each seed's line to say so.
-        val summary = "seed $seed: the whole scripted walk, ${tour.size} steps to its last (${describe(tour.last())}), " +
-            "then $RANDOM_TAPS random taps: $signInTaps sign-in + $taps checked single taps, no wrong, lost or " +
+        val summary = "seed $seed: the whole scripted walk, ${tour.size} steps to its last (${describe(tour.last())})" +
+            "$randomSummary: $signInTaps sign-in + $taps checked single taps, no wrong, lost or " +
             "clipped focus; ${remote.secondReads} keys to or from a title's cast read twice"
         Log.i("FocusTest", summary)
         // In what the gate prints too.

@@ -7,7 +7,9 @@ import mockwebserver3.SocketEffect
 import okhttp3.Dns
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -91,6 +93,23 @@ class SignedInServerTest {
         val tookMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
         assertEquals(ServerReply.NoAnswer, answer)
         assertTrue("the report took $tookMs ms", tookMs < TimeUnit.SECONDS.toMillis(10))
+    }
+
+    @Test
+    fun reportsWithTheSameEffectiveTimeoutReuseOneClient() {
+        val signedIn = signedIn()
+        val first = signedIn.reportClient(2_000)
+        val same = signedIn.reportClient(2_000)
+        val other = signedIn.reportClient(5_000)
+        val capped = signedIn.reportClient(TimeUnit.SECONDS.toMillis(REPORT_LIMIT_SECONDS))
+        val overCap = signedIn.reportClient(TimeUnit.SECONDS.toMillis(REPORT_LIMIT_SECONDS + 30))
+
+        assertSame(first, same)
+        assertNotSame(first, other)
+        assertSame(capped, overCap)
+        assertEquals(2_000, first.callTimeoutMillis)
+        assertEquals(5_000, other.callTimeoutMillis)
+        assertEquals(TimeUnit.SECONDS.toMillis(REPORT_LIMIT_SECONDS).toInt(), capped.callTimeoutMillis)
     }
 
     @Test

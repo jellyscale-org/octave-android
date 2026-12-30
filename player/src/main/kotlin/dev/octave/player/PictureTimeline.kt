@@ -2,20 +2,11 @@ package dev.octave.player
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.os.Handler
-import android.os.Looper
 import androidx.annotation.OptIn
 import androidx.media3.common.Player
 import androidx.media3.common.text.Cue
 import androidx.media3.common.util.UnstableApi
 import java.util.concurrent.Executors
-import kotlin.math.ceil
-
-// Position reports are estimates, so a wake can come a little early: it then waits this long rather than spin.
-private const val SHORTEST_WAIT_MS = 10L
-
-// The film keeps the time of its sound, which can drift from the device's clock over a long wait.
-private const val LONGEST_WAIT_MS = 10_000L
 
 // All pictures showing at once: one whole 4K canvas, 32 MB decoded.
 private const val MOST_PIXELS = 3_840L * 2_160
@@ -24,21 +15,18 @@ private const val MOST_PIXELS = 3_840L * 2_160
 private const val PNG_DEPTH_AT = 24
 private const val MOST_DEPTH = 8
 
-internal val SHOWING_STATES = setOf(Player.STATE_BUFFERING, Player.STATE_READY)
-
-/** How long the device's clock waits for the film to play on [filmMs]. */
-internal fun Player.waitFor(filmMs: Long): Long =
-    ceil(filmMs / playbackParameters.speed.toDouble()).toLong().coerceIn(SHORTEST_WAIT_MS, LONGEST_WAIT_MS)
-
 /**
  * Finds which subtitle pictures belong to the film's position and decodes those alone, away from the main thread.
  * [onChange] hears of new [cues] to draw. Call [sync] on whatever may move the film or stop it; between those it wakes
  * itself only where a picture is due to come or go.
  */
 @OptIn(UnstableApi::class)
-internal class PictureTimeline(private val player: Player, private val onChange: () -> Unit) {
-    private val main = Handler(Looper.getMainLooper())
-    private val wake = Runnable(::sync)
+internal class PictureTimeline(player: Player, private val onChange: () -> Unit) {
+    private val schedule = CueSchedule(
+        player = player,
+        clear = { want(Showing()) },
+        update = ::update,
+    )
     private val decoding = Executors.newSingleThreadExecutor { work -> Thread(work, DECODING_THREAD) }
 
     // Read by the decoding thread too, to leave out what is no longer wanted.
@@ -49,33 +37,39 @@ internal class PictureTimeline(private val player: Player, private val onChange:
     var pictures: SubtitlePictures? = null
         set(value) {
             field = value
-            sync()
+            schedule.sync()
         }
 
     /** Whether the viewer chose these subtitles. */
-    var chosen = false
+    var chosen: Boolean
+        get() = schedule.chosen
         set(value) {
-            field = value
-            sync()
+            schedule.chosen = value
         }
 
     /** What to draw now, the last on top. */
     var cues: List<Cue> = emptyList()
         private set
 
-    fun sync() {
-        main.removeCallbacks(wake)
-        val shown = pictures?.takeIf { chosen && player.playbackState in SHOWING_STATES } ?: return want(Showing())
-        val position = player.currentPosition
-        want(shown.at(position))
-        if (!player.isPlaying) return
-        val next = shown.nextChangeAfter(position) ?: return
-        main.postDelayed(wake, player.waitFor(next - position))
-    }
+    fun sync() = schedule.sync()
 
     fun release() {
+        // Clear wanted before shutting down so any racing worker stops without posting or retaining bitmaps.
+        wanted = Showing()
+        decoding.shutdownNow()
         pictures = null
-        decoding.shutdown()
+        schedule.cancelAll()
+        decoded = emptyMap()
+        cues = emptyList()
+    }
+
+    private fun update(positionMs: Long, playing: Boolean): Long? {
+        val shown = pictures ?: run {
+            want(Showing())
+            return null
+        }
+        want(shown.at(positionMs))
+        return if (playing) shown.nextChangeAfter(positionMs) else null
     }
 
     // What shows stays until what follows is decoded, so pictures that follow each other leave no gap.
@@ -83,11 +77,12 @@ internal class PictureTimeline(private val player: Player, private val onChange:
         if (next == wanted) return
         wanted = next
         if (next.pictures.isEmpty()) return draw(next, emptyMap())
+        if (decoding.isShutdown) return
         val before = decoded
         decoding.execute {
             if (next !== wanted) return@execute
             val bitmaps = decode(next.pictures, before)
-            main.post { if (next === wanted) draw(next, bitmaps) }
+            schedule.post { if (next === wanted) draw(next, bitmaps) }
         }
     }
 

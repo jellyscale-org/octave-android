@@ -7,8 +7,8 @@ import dev.octave.contract.Profile
 import dev.octave.session.Answered
 import dev.octave.session.SignIns
 import dev.octave.session.SignedInServer
+import dev.octave.tv.PlaybackRuntime
 import dev.octave.tv.RailProfile
-import dev.octave.tv.player.ServerPlaying
 import dev.octave.tv.settings.endsSession
 import dev.octave.tv.settings.fingerprintOf
 import dev.octave.tv.shownPlainly
@@ -275,7 +275,7 @@ internal class TvProfiles(private val signIns: SignIns, private val calls: Profi
     // Waited for without holding on to the reporting thread, so the wait can be given up at once.
     private suspend fun lastReportSent() {
         val sent = CompletableDeferred<Unit>()
-        ServerPlaying.reports.execute { sent.complete(Unit) }
+        PlaybackRuntime.reports.execute { sent.complete(Unit) }
         sent.await()
     }
 

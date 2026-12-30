@@ -101,9 +101,12 @@ private class EmptyShowLibrary(title: String) : Library {
 // action, no choices and no tabs. From the server, whose shows carry no note, the words take focus as one block.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = TV_1080P, application = NoEpisodesApp::class)
+@Config(sdk = [36], qualifiers = TV_1080P, application = TestOctaveApp::class)
 class ShowWithoutEpisodesTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val octave = OctaveTestRule { TestOctaveApp.configure(library = ::noEpisodesLibrary) }
+
+    @get:Rule(order = 1)
     val compose = createAndroidComposeRule<MainActivity>()
 
     @Before

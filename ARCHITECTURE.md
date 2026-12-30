@@ -11,18 +11,20 @@
 
 - Contract: the pinned server contract and how to read it.
 - Session (core): the server, who is signed in, the credential, and the signed-in network path.
-- Playback (core): one viewing, from Play to stop, and its reports to the server.
+- Playback (core): one viewing, from Play to stop, its state machine, reports to the server, and reconciliation with Player.
 - Player (core): the platform's video engine; it shows the picture and reports what happened.
 - Catalog: what the viewer browses, and their place in it as the server gives it.
 - Design language: tokens, words and component rules.
-- App shell: the app's screens, navigation and input.
+- App shell: thin UI shell for the app's screens, navigation, rendering state, and input.
 - Distribution: builds, signing and releases.
 
 ## Dependency rules
 
 - Depend only this way: App shell to Catalog, Playback and Session; Catalog and Playback to Session; Playback to Player through its interface.
-- Session, Playback and Catalog may read Contract; App shell may construct Player and show its picture.
+- Keep playback-to-player reconciliation (track switching, restart decisions, recovery, progress reporting, and state machines) in `playback` or a shared coordinator library, so `app-tv` and `app-mobile` stay thin UI shells.
+- Session, Playback and Catalog may read Contract; App shell may construct Player and show its picture. Do not import `contract` models directly in `app-tv` or `app-mobile` for domain rules that belong in shared libraries.
 - Keep Contract free of requests, platform APIs and credentials.
+- Keep pure-Kotlin shared modules (`contract`, `catalog`, and `playback`) free of Android platform dependencies so their rules and state machines run in plain JVM unit tests.
 - Let only Session hold the account credential; give other domains no way to read it.
 - Fetch public pictures through Session's client, without the credential.
 - Treat a temporary picture link like a media link.

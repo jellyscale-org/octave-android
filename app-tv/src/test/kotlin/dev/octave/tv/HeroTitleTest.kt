@@ -93,9 +93,12 @@ class HeroTitleTest {
 // room kept for either, and Down has nothing to reach.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = TV_1080P, application = NoYearApp::class)
+@Config(sdk = [36], qualifiers = TV_1080P, application = TestOctaveApp::class)
 class SparseTitleTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val octave = OctaveTestRule { TestOctaveApp.configure(library = ::noYearLibrary) }
+
+    @get:Rule(order = 1)
     val compose = createAndroidComposeRule<MainActivity>()
 
     @Before

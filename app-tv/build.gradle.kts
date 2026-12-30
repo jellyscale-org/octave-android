@@ -92,18 +92,43 @@ androidComponents.onVariants { variant ->
 
 // The tests read the shared cases and the pinned contract's example answers, so a change to either must run them again.
 tasks.withType<Test>().configureEach {
-    // The Robolectric tests are most of the check's time; a GitHub-hosted runner for a public repository has four cores.
-    maxParallelForks = 4
+    // The Robolectric tests are most of the check's time; cap at four forks to match GitHub-hosted runners.
+    maxParallelForks = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
     inputs.dir(rootDir.resolve("spec/cases")).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir(rootDir.resolve("spec/contract")).withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
-// -PtestShard=1/3 runs the second of three slices of the unit-test classes, so that three runners share them: a class
-// is in the slice its file path hashes to.
+// -PtestShard=1/4 runs the second of four slices of the unit-test classes, so runners share them. Known heaviest
+// suites are distributed round-robin across shards; all other classes are hashed deterministically by file path.
 providers.gradleProperty("testShard").orNull?.let { shard ->
     val (index, count) = shard.split("/").map(String::toInt)
+    val heavyIndexByName = listOf(
+        "HeldKeyTest",
+        "HomeEdgeCaptionTest",
+        "HomeSidewaysQuickPressTest",
+        "PageTextSizeTest",
+        "ServerPicturesTest",
+        "HomeShowOnScreenTest",
+        "ReducedMotionTest",
+        "HomeNavigationTest",
+        "ServerPlaybackTest",
+        "PlayerTest",
+        "HowItPlaysTest",
+        "HdrBlackStartTest",
+    ).withIndex().associate { (position, name) -> name to position }
     tasks.withType<Test>().configureEach {
-        include(Spec<FileTreeElement> { it.isDirectory || it.relativePath.pathString.hashCode().mod(count) == index })
+        include(
+            Spec<FileTreeElement> { element ->
+                if (element.isDirectory) return@Spec true
+                val className = element.name.removeSuffix(".class").substringBefore('$')
+                val heavyIndex = heavyIndexByName[className]
+                if (heavyIndex != null) {
+                    heavyIndex % count == index
+                } else {
+                    element.relativePath.pathString.hashCode().mod(count) == index
+                }
+            },
+        )
     }
 }
 

@@ -1,9 +1,11 @@
 package dev.octave.tv
 
-import android.app.Application
 import dev.octave.catalog.Catalog
 import dev.octave.catalog.ServerAnswer
 import dev.octave.catalog.ServerCall
+import dev.octave.session.ParsedAddress
+import dev.octave.session.ServerAddress
+import dev.octave.session.SignIns
 import dev.octave.tv.accounts.MAYA
 import dev.octave.tv.accounts.SAM
 import dev.octave.tv.accounts.ScriptedProfiles
@@ -12,18 +14,13 @@ import dev.octave.tv.library.ContractExamples
 import dev.octave.tv.library.Library
 import dev.octave.tv.library.Loaded
 import dev.octave.tv.library.SampleLibrary
+import dev.octave.tv.library.SignedInCall
 import dev.octave.tv.sample.SampleRow
 import dev.octave.tv.sample.SampleTitle
-import dev.octave.tv.library.SignedInCall
-import dev.octave.session.ParsedAddress
-import dev.octave.session.ServerAddress
-import dev.octave.session.SignIns
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
 import okhttp3.Dns
-import org.json.JSONArray
 import org.json.JSONObject
 
 // Octave as a server would fill it: the Catalog library, asking a server made of the pinned contract's example
@@ -45,12 +42,10 @@ private fun libraryOf(server: ServerCall): Library = CatalogLibrary(Catalog(serv
 private fun isTitle(path: String) = path.startsWith("/api/v1/titles/")
 
 // The example show with a named season, an empty and a whitespace-only name, and its specials after them.
-internal class NamedSeasonsApp : Application(), LibraryOwner {
-    override val library: Library = libraryOf { path, query ->
-        val answer = examples.get(path, query)
-        if (!isTitle(path) || answer !is ServerAnswer.Answer) return@libraryOf answer
-        ServerAnswer.Answer(answer.status, withNamedSeasons(answer.body))
-    }
+internal fun namedSeasonsLibrary(): Library = libraryOf { path, query ->
+    val answer = examples.get(path, query)
+    if (!isTitle(path) || answer !is ServerAnswer.Answer) return@libraryOf answer
+    ServerAnswer.Answer(answer.status, withNamedSeasons(answer.body))
 }
 
 private fun withNamedSeasons(body: String): String {
@@ -66,103 +61,102 @@ private fun withNamedSeasons(body: String): String {
 }
 
 // The contract's films and shows, as its examples give them.
-internal class ExamplesApp : Application(), LibraryOwner {
-    override val library: Library = CatalogLibrary(Catalog(examples))
-}
+internal fun examplesLibrary(): Library = CatalogLibrary(Catalog(examples))
 
 // The address the TVs in these tests are signed in to, which the title pages name as their facts' source.
 internal const val FACTS_ADDRESS = "media.example.com"
 
 // The contract's films and shows from a server signed in to at an address, so a film's page shows the facts it
 // reports.
-internal class FactsApp : Application(), LibraryOwner {
-    override val library: Library = CatalogLibrary(Catalog(examples), address = { FACTS_ADDRESS })
-}
+internal fun factsLibrary(): Library = CatalogLibrary(Catalog(examples), address = { FACTS_ADDRESS })
 
-// As FactsApp, but the studio's name carries a control and a direction mark, and the director is blank.
-internal class MarkedFactsApp : Application(), LibraryOwner {
-    override val library: Library = CatalogLibrary(
-        Catalog { path, query ->
-            val answer = examples.get(path, query)
-            if (!isTitle(path) || answer !is ServerAnswer.Answer) return@Catalog answer
-            val marked = answer.body
-                .replace("\"Studio One\"", "\"Studio\\u202E One\\u0007\"")
-                .replace("\"Director A\"", "\"   \"")
-            ServerAnswer.Answer(answer.status, marked)
-        },
-        address = { FACTS_ADDRESS },
-    )
-}
+// As factsLibrary, but the studio's name carries a control and a direction mark, and the director is blank.
+internal fun markedFactsLibrary(): Library = CatalogLibrary(
+    Catalog { path, query ->
+        val answer = examples.get(path, query)
+        if (!isTitle(path) || answer !is ServerAnswer.Answer) return@Catalog answer
+        val marked = answer.body
+            .replace("\"Studio One\"", "\"Studio\\u202E One\\u0007\"")
+            .replace("\"Director A\"", "\"   \"")
+        ServerAnswer.Answer(answer.status, marked)
+    },
+    address = { FACTS_ADDRESS },
+)
 
-// As FactsApp, but the film's description, director, studio and cast are blank: only its genres and rating show.
-internal class RatedOnlyApp : Application(), LibraryOwner {
-    override val library: Library = CatalogLibrary(
-        Catalog { path, query ->
-            val answer = examples.get(path, query)
-            if (!isTitle(path) || answer !is ServerAnswer.Answer) return@Catalog answer
-            val blank = listOf("A keeper returns to a coast lashed by storms.", "Director A", "Studio One", "Performer A", "Performer B")
-                .fold(answer.body) { body, words -> body.replace("\"$words\"", "\"   \"") }
-            ServerAnswer.Answer(answer.status, blank)
-        },
-        address = { FACTS_ADDRESS },
-    )
-}
+// As factsLibrary, but the film's description, director, studio and cast are blank: only its genres and rating show.
+internal fun ratedOnlyLibrary(): Library = CatalogLibrary(
+    Catalog { path, query ->
+        val answer = examples.get(path, query)
+        if (!isTitle(path) || answer !is ServerAnswer.Answer) return@Catalog answer
+        val blank = listOf("A keeper returns to a coast lashed by storms.", "Director A", "Studio One", "Performer A", "Performer B")
+            .fold(answer.body) { body, words -> body.replace("\"$words\"", "\"   \"") }
+        ServerAnswer.Answer(answer.status, blank)
+    },
+    address = { FACTS_ADDRESS },
+)
 
-// The server refuses the lists until the test lets it answer. Counting requests would not do: Robolectric opens
+// The server refuses the lists until the test lets it answer. Counting requests would not do: Robolectric may open
 // Octave twice, and the first may ask too.
-internal class RefusesListsApp : Application(), LibraryOwner {
+internal class RefusesListsFixture {
     @Volatile var answering = false
 
-    override val library = libraryOf { path, query ->
+    val library: Library = libraryOf { path, query ->
         if (answering) examples.get(path, query) else ServerAnswer.Answer(503, UNAVAILABLE)
     }
+
+    fun install() = TestOctaveApp.configure(library = { library })
 }
 
 // The server holds every list until the test lets it answer, so each screen shows its titles loading.
-internal class SlowListsApp : Application(), LibraryOwner {
+internal class SlowListsFixture {
     val answer = CountDownLatch(1)
 
-    override val library = libraryOf { path, query ->
+    val library: Library = libraryOf { path, query ->
         if (!isTitle(path)) answer.await(TITLE_WAIT_SECONDS, TimeUnit.SECONDS)
         examples.get(path, query)
     }
+
+    fun install() = TestOctaveApp.configure(library = { library })
 }
 
 // The server refuses Shows' whole list, and answers everything else, Recently added's few newest shows included.
-internal class RefusesShowsApp : Application(), LibraryOwner {
-    override val library = libraryOf { path, query ->
-        val wholeList = path.startsWith("/api/v1/shows") && "limit" !in query
-        if (wholeList) ServerAnswer.Answer(503, UNAVAILABLE) else examples.get(path, query)
-    }
+internal fun refusesShowsLibrary(): Library = libraryOf { path, query ->
+    val wholeList = path.startsWith("/api/v1/shows") && "limit" !in query
+    if (wholeList) ServerAnswer.Answer(503, UNAVAILABLE) else examples.get(path, query)
 }
 
 // The server refuses Home's few newest titles until the test lets it answer, and answers the whole lists.
-internal class RefusesHomeApp : Application(), LibraryOwner {
+internal class RefusesHomeFixture {
     @Volatile var answering = false
 
-    override val library = libraryOf { path, query ->
+    val library: Library = libraryOf { path, query ->
         val homeList = "limit" in query
         if (homeList && !answering) ServerAnswer.Answer(503, UNAVAILABLE) else examples.get(path, query)
     }
+
+    fun install() = TestOctaveApp.configure(library = { library })
 }
 
 // The server holds every list until the test lets it answer, then refuses them all, or, once `empty`, answers that
 // there are none; `served` says it has answered.
-internal class HeldListsApp : Application(), LibraryOwner {
+internal class HeldListsFixture {
     val answer = CountDownLatch(1)
     @Volatile var empty = false
     @Volatile var served = false
 
-    override val library = libraryOf { path, query ->
+    val library: Library = libraryOf { path, query ->
         if (isTitle(path)) return@libraryOf examples.get(path, query)
         answer.await(LIST_WAIT_SECONDS, TimeUnit.SECONDS)
         served = true
         if (empty) emptyServer.get(path, query) else ServerAnswer.Answer(503, UNAVAILABLE)
     }
+
+    fun install() = TestOctaveApp.configure(library = { library })
 }
 
-private const val EMPTY_FILMS ="""{"films":[],"next":null}"""
+private const val EMPTY_FILMS = """{"films":[],"next":null}"""
 private const val EMPTY_SHOWS = """{"next":null,"shows":[]}"""
+
 // A server with nothing on it.
 internal val emptyServer = ServerCall { path, _ ->
     val body = when {
@@ -174,83 +168,71 @@ internal val emptyServer = ServerCall { path, _ ->
 }
 
 // A library with no films and no shows yet.
-internal class EmptyApp : Application(), LibraryOwner {
-    override val library = libraryOf(emptyServer)
-}
+internal fun emptyLibrary(): Library = libraryOf(emptyServer)
 
 // Octave opens holding a sign-in to a server with nothing on it: the empty states name that server.
-internal class EmptyHeldSignInApp : Application(), SignInOwner, LibraryOwner {
-    override val signIn = ScriptedSignIn(keepsSignIn = true)
-
-    override val signIns = SignIns().apply { add(HELD_ACCOUNT, "held-credential", Dns.SYSTEM, HELD_SIGNED_IN_ON) }
-
-    override val profileCalls = ScriptedProfiles()
-
-    override val library = libraryOf(emptyServer)
-}
+internal fun configureEmptyHeldSignIn() = TestOctaveApp.configure(
+    library = { emptyLibrary() },
+    signIn = { ScriptedSignIn(keepsSignIn = true) },
+    signIns = { SignIns().apply { add(HELD_ACCOUNT, "held-credential", Dns.SYSTEM, HELD_SIGNED_IN_ON) } },
+    profileCalls = { ScriptedProfiles() },
+)
 
 private const val FAILED = """{"action":"retry","reason":"failed","service":"jellyscale"}"""
 
 // Octave opens holding a sign-in to a server that refuses every list, so a list's failure names the address it asked.
-internal class FailedListsHeldSignInApp : Application(), SignInOwner, LibraryOwner {
-    override val signIn = ScriptedSignIn(keepsSignIn = true)
-
-    override val signIns = SignIns().apply { add(HELD_ACCOUNT, "held-credential", Dns.SYSTEM, HELD_SIGNED_IN_ON) }
-
-    override val profileCalls = ScriptedProfiles()
-
-    override val library = libraryOf { path, query ->
-        if (isTitle(path)) examples.get(path, query) else ServerAnswer.Answer(503, FAILED)
-    }
-}
+internal fun configureFailedListsHeldSignIn() = TestOctaveApp.configure(
+    library = {
+        libraryOf { path, query ->
+            if (isTitle(path)) examples.get(path, query) else ServerAnswer.Answer(503, FAILED)
+        }
+    },
+    signIn = { ScriptedSignIn(keepsSignIn = true) },
+    signIns = { SignIns().apply { add(HELD_ACCOUNT, "held-credential", Dns.SYSTEM, HELD_SIGNED_IN_ON) } },
+    profileCalls = { ScriptedProfiles() },
+)
 
 // Every title has gone from the server since its list was read.
-internal class TitleGoneApp : Application(), LibraryOwner {
-    override val library = libraryOf { path, query ->
-        if (isTitle(path)) ServerAnswer.Answer(404, NOT_FOUND) else examples.get(path, query)
-    }
+internal fun titleGoneLibrary(): Library = libraryOf { path, query ->
+    if (isTitle(path)) ServerAnswer.Answer(404, NOT_FOUND) else examples.get(path, query)
 }
 
 // The film is on the server but can't play yet.
-internal class NotReadyApp : Application(), LibraryOwner {
-    override val library = libraryOf { path, query ->
-        val answer = examples.get(path, query)
-        if (!isTitle(path) || answer !is ServerAnswer.Answer) return@libraryOf answer
-        ServerAnswer.Answer(answer.status, answer.body.replaceFirst("\"ready\":true", "\"ready\":false"))
-    }
+internal fun notReadyLibrary(): Library = libraryOf { path, query ->
+    val answer = examples.get(path, query)
+    if (!isTitle(path) || answer !is ServerAnswer.Answer) return@libraryOf answer
+    ServerAnswer.Answer(answer.status, answer.body.replaceFirst("\"ready\":true", "\"ready\":false"))
 }
 
 private const val ASK_OPERATOR = """{"action":"ask-operator","reason":"version-not-served","service":"jellyscale"}"""
 
 // The server refuses the lists, and says only whoever runs it can help.
-internal class ListsAskOperatorApp : Application(), LibraryOwner {
-    override val library = libraryOf { path, query ->
-        if (isTitle(path)) examples.get(path, query) else ServerAnswer.Answer(404, ASK_OPERATOR)
-    }
+internal fun listsAskOperatorLibrary(): Library = libraryOf { path, query ->
+    if (isTitle(path)) examples.get(path, query) else ServerAnswer.Answer(404, ASK_OPERATOR)
 }
 
 // The server refuses every title the same way.
-internal class TitleAskOperatorApp : Application(), LibraryOwner {
-    override val library = libraryOf { path, query ->
-        if (isTitle(path)) ServerAnswer.Answer(404, ASK_OPERATOR) else examples.get(path, query)
-    }
+internal fun titleAskOperatorLibrary(): Library = libraryOf { path, query ->
+    if (isTitle(path)) ServerAnswer.Answer(404, ASK_OPERATOR) else examples.get(path, query)
 }
 
 // The server refuses titles until the test lets it answer.
-internal class RefusesTitlesApp : Application(), LibraryOwner {
+internal class RefusesTitlesFixture {
     @Volatile var answering = false
 
-    override val library = libraryOf { path, query ->
+    val library: Library = libraryOf { path, query ->
         if (!isTitle(path) || answering) examples.get(path, query) else ServerAnswer.Answer(503, UNAVAILABLE)
     }
+
+    fun install() = TestOctaveApp.configure(library = { library })
 }
 
 // A title's answer waits until the test lets it through, once the test says it holds: Home asks for its lead's page
 // before it shows, and that answer comes at once.
-internal open class SlowTitleApp(
+internal open class SlowTitleFixture(
     address: String? = null,
     private val edit: (String) -> String = { it },
-) : Application(), LibraryOwner {
+) {
     @Volatile var holds = false
 
     // Counted down once the title's request has reached the server. Octave asks from a background thread, which a
@@ -262,7 +244,7 @@ internal open class SlowTitleApp(
     // Counted down once the title's answer has left the server.
     val titleAnswered = CountDownLatch(1)
 
-    override val library: Library = CatalogLibrary(
+    val library: Library = CatalogLibrary(
         Catalog { path, query ->
             if (!isTitle(path) || !holds) return@Catalog examples.get(path, query)
             titleAsked.countDown()
@@ -274,10 +256,13 @@ internal open class SlowTitleApp(
         },
         address = { address },
     )
+
+    fun install() = TestOctaveApp.configure(library = { library })
 }
 
-// As SlowTitleApp, with the facts TMDB gives: a film's page fills in with its description, two lines long as most are.
-internal class SlowFactsApp : SlowTitleApp(FACTS_ADDRESS, { it.replace(SHORT_SYNOPSIS, LONG_SYNOPSIS) })
+// As SlowTitleFixture, with the facts TMDB gives: a film's page fills in with its description, two lines long as most are.
+internal fun slowFactsFixture(): SlowTitleFixture =
+    SlowTitleFixture(FACTS_ADDRESS) { it.replace(SHORT_SYNOPSIS, LONG_SYNOPSIS) }
 
 private const val SHORT_SYNOPSIS = "A keeper returns to a coast lashed by storms."
 private const val LONG_SYNOPSIS = "A lighthouse keeper returns to the coast he left as a boy, where the storms that " +
@@ -286,62 +271,63 @@ private const val LONG_SYNOPSIS = "A lighthouse keeper returns to the coast he l
 private const val TITLE_WAIT_SECONDS = 10L
 
 // A show on the server with no episode yet.
-internal class NoEpisodesApp : Application(), LibraryOwner {
-    override val library = libraryOf { path, query ->
-        val answer = examples.get(path, query)
-        if (!isTitle(path) || answer !is ServerAnswer.Answer) return@libraryOf answer
-        ServerAnswer.Answer(answer.status, answer.body.replace(Regex("\"seasons\":\\[.*]"), "\"seasons\":[]"))
-    }
+internal fun noEpisodesLibrary(): Library = libraryOf { path, query ->
+    val answer = examples.get(path, query)
+    if (!isTitle(path) || answer !is ServerAnswer.Answer) return@libraryOf answer
+    ServerAnswer.Answer(answer.status, answer.body.replace(Regex("\"seasons\":\\[.*]"), "\"seasons\":[]"))
 }
 
 // The server knows no year for the film and gives no facts from TMDB: its page has no meta line and no description.
-internal class NoYearApp : Application(), LibraryOwner {
-    override val library = libraryOf { path, query ->
-        val answer = examples.get(path, query)
-        if (!isTitle(path) || answer !is ServerAnswer.Answer) return@libraryOf answer
-        ServerAnswer.Answer(answer.status, answer.body.replace(Regex("\"year\":\\d+"), "\"year\":null"))
-    }
+internal fun noYearLibrary(): Library = libraryOf { path, query ->
+    val answer = examples.get(path, query)
+    if (!isTitle(path) || answer !is ServerAnswer.Answer) return@libraryOf answer
+    ServerAnswer.Answer(answer.status, answer.body.replace(Regex("\"year\":\\d+"), "\"year\":null"))
 }
 
 // The server doesn't know how long the film is.
-internal class NoRunningTimeApp : Application(), LibraryOwner {
-    override val library = libraryOf { path, query ->
-        val answer = examples.get(path, query)
-        if (!isTitle(path) || answer !is ServerAnswer.Answer) return@libraryOf answer
-        ServerAnswer.Answer(answer.status, answer.body.replace(Regex("\"lengthMs\":\\d+"), "\"lengthMs\":null"))
-    }
+internal fun noRunningTimeLibrary(): Library = libraryOf { path, query ->
+    val answer = examples.get(path, query)
+    if (!isTitle(path) || answer !is ServerAnswer.Answer) return@libraryOf answer
+    ServerAnswer.Answer(answer.status, answer.body.replace(Regex("\"lengthMs\":\\d+"), "\"lengthMs\":null"))
 }
 
 private const val NOT_SIGNED_IN = """{"action":"sign-in","reason":"not-signed-in","service":"jellyscale"}"""
 
 // Octave signs in first, then shows the server's titles until the test has the server end the TV's sign-in.
-internal class SignedOutApp : Application(), SignInOwner, LibraryOwner {
+internal class SignedOutFixture {
     @Volatile var signedIn = true
 
-    override val signIn = ScriptedSignIn()
+    val signIn = ScriptedSignIn()
 
-    override val library = libraryOf { path, query ->
+    val library: Library = libraryOf { path, query ->
         if (signedIn) examples.get(path, query) else ServerAnswer.Answer(401, NOT_SIGNED_IN)
     }
+
+    fun install() = TestOctaveApp.configure(library = { library }, signIn = { signIn })
 }
 
 // Octave signs in, but holds no sign-in to send with its requests, as after Android ended it and brought its screen
 // back.
-internal class NoSignInHeldApp : Application(), SignInOwner, LibraryOwner {
-    override val signIn = ScriptedSignIn()
+internal class NoSignInHeldFixture {
+    val signIn = ScriptedSignIn()
+    val library: Library = libraryOf(SignedInCall(SignIns()))
 
-    override val library = libraryOf(SignedInCall(SignIns()))
+    fun install() = TestOctaveApp.configure(library = { library }, signIn = { signIn })
 }
 
 // Octave opens holding a sign-in, as after a restart in a build that keeps it, with the server's titles.
-internal class HeldSignInApp : Application(), SignInOwner, LibraryOwner {
-    override val signIn = ScriptedSignIn(keepsSignIn = true)
+internal class HeldSignInFixture {
+    val signIn = ScriptedSignIn(keepsSignIn = true)
+    val signIns = SignIns().apply { add(HELD_ACCOUNT, "held-credential", Dns.SYSTEM, HELD_SIGNED_IN_ON) }
+    val profileCalls = ScriptedProfiles()
+    val library: Library = libraryOf(examples)
 
-    override val signIns = SignIns().apply { add(HELD_ACCOUNT, "held-credential", Dns.SYSTEM, HELD_SIGNED_IN_ON) }
-
-    override val profileCalls = ScriptedProfiles()
-
-    override val library = libraryOf(examples)
+    fun install() = TestOctaveApp.configure(
+        library = { library },
+        signIn = { signIn },
+        signIns = { signIns },
+        profileCalls = { profileCalls },
+    )
 }
 
 // The account a test TV holds as it opens, on a server this computer may reach.
@@ -351,31 +337,31 @@ internal val HELD_ACCOUNT: ServerAddress =
 // 3 December 2026, 9:00 UTC: the day the held sign-in was approved.
 internal const val HELD_SIGNED_IN_ON = 1_796_298_000_000L
 
-
-
 // The lists' answers wait until the test lets them through, so that a test can see what a list shows meanwhile. Home's
 // lead, the newest film, leads a row of posters, as the state boards draw it; a title's own page answers at once.
-internal class SlowLeadListsApp : Application(), LibraryOwner {
+internal class SlowLeadListsFixture {
     // Counted down once a list's request has reached the server.
     val listsAsked = CountDownLatch(1)
 
     val answerLists = CountDownLatch(1)
 
-    override val library: Library = CatalogLibrary(Catalog { path, query ->
+    val library: Library = CatalogLibrary(Catalog { path, query ->
         if (isTitle(path)) return@Catalog examples.get(path, query)
         listsAsked.countDown()
         answerLists.await(LIST_WAIT_SECONDS, TimeUnit.SECONDS)
         examples.get(path, query)
     })
+
+    fun install() = TestOctaveApp.configure(library = { library })
 }
 
 // Home as the sample draws it, answered after the test lets it through: the lead, and Recently added under it.
-internal class SlowSampleApp : Application(), LibraryOwner {
+internal class SlowSampleFixture {
     val listsAsked = CountDownLatch(1)
 
     val answerLists = CountDownLatch(1)
 
-    override val library: Library = object : Library by SampleLibrary {
+    val library: Library = object : Library by SampleLibrary {
         override val atHand = false
 
         override fun home(): Loaded<List<SampleRow>> {
@@ -384,17 +370,20 @@ internal class SlowSampleApp : Application(), LibraryOwner {
             return SampleLibrary.home()
         }
     }
+
+    fun install() = TestOctaveApp.configure(library = { library })
 }
 
 private const val LIST_WAIT_SECONDS = 30L
 
 // Every list waits, each time it is asked, until the test says what the server answers; a title's own page answers at
 // once.
-internal open class AnswersWhenToldApp : Application(), LibraryOwner {
+internal open class AnswersWhenToldFixture {
     @Volatile private var told = CountDownLatch(1)
     @Volatile private var server: ServerCall = examples
 
-    private val filmsOwed = AtomicInteger()
+    private val filmsLock = Object()
+    private var filmsOwed = 0
 
     private val held = libraryOf { path, query ->
         if (isTitle(path)) return@libraryOf examples.get(path, query)
@@ -402,12 +391,21 @@ internal open class AnswersWhenToldApp : Application(), LibraryOwner {
         server.get(path, query)
     }
 
-    override val library: Library = object : Library by held {
+    val library: Library = object : Library by held {
         override fun films(): Loaded<List<SampleTitle>> {
-            filmsOwed.incrementAndGet()
-            return held.films().also { filmsOwed.decrementAndGet() }
+            synchronized(filmsLock) { filmsOwed++ }
+            return try {
+                held.films()
+            } finally {
+                synchronized(filmsLock) {
+                    filmsOwed--
+                    if (filmsOwed == 0) filmsLock.notifyAll()
+                }
+            }
         }
     }
+
+    open fun install() = TestOctaveApp.configure(library = { library })
 
     fun answer(with: ServerCall = examples) {
         server = with
@@ -417,9 +415,12 @@ internal open class AnswersWhenToldApp : Application(), LibraryOwner {
     // Holds the calling thread, so no frame is drawn, until every ask for films has its decoded answer.
     fun awaitFilms() {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(LIST_WAIT_SECONDS)
-        while (filmsOwed.get() > 0) {
-            check(System.nanoTime() < deadline) { "the films never came" }
-            Thread.sleep(1)
+        synchronized(filmsLock) {
+            while (filmsOwed > 0) {
+                val remainingMs = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())
+                check(remainingMs > 0) { "the films never came" }
+                filmsLock.wait(remainingMs)
+            }
         }
     }
 
@@ -429,15 +430,23 @@ internal open class AnswersWhenToldApp : Application(), LibraryOwner {
     }
 }
 
-// As AnswersWhenToldApp, holding a sign-in with two profiles, so Octave opens on Who's watching?.
-internal class AnswersWhenToldSignedInApp : AnswersWhenToldApp(), SignInOwner {
-    override val signIn = ScriptedSignIn(keepsSignIn = true)
-    override val signIns = SignIns()
-    override val account = Account(signIns)
+// As AnswersWhenToldFixture, holding a sign-in with two profiles, so Octave opens on Who's watching?.
+internal class AnswersWhenToldSignedInFixture : AnswersWhenToldFixture() {
+    val signIn = ScriptedSignIn(keepsSignIn = true)
+    val signIns = SignIns()
+    val account = Account(signIns)
 
-    override val profileCalls = ScriptedProfiles().apply {
+    val profileCalls = ScriptedProfiles().apply {
         has(signIns.add(HELD_ACCOUNT, "held-credential", Dns.SYSTEM, HELD_SIGNED_IN_ON), MAYA to "Maya", SAM to "Sam")
     }
+
+    override fun install() = TestOctaveApp.configure(
+        library = { library },
+        signIn = { signIn },
+        signIns = { signIns },
+        account = { account },
+        profileCalls = { profileCalls },
+    )
 }
 
 // A server that refuses everything for now.

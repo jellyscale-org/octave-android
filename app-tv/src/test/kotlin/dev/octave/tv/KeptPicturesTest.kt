@@ -396,7 +396,7 @@ class KeptPicturesTest {
 
         val kept = { keptPictureFiles().sumOf(File::length) }
         val until = System.currentTimeMillis() + SETTLES_WITHIN_MS
-        while (kept() > limit && System.currentTimeMillis() < until) Thread.sleep(20)
+        while (kept() > limit && System.currentTimeMillis() < until) Thread.sleep(2)
         assertTrue("${kept()} kept of $limit", kept() in 1..limit)
     }
 

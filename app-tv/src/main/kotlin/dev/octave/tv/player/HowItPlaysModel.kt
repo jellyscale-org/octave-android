@@ -8,6 +8,7 @@ import dev.octave.player.PictureFacts
 import dev.octave.player.SoundFacts
 import dev.octave.player.SoundFormat
 import dev.octave.player.SoundOutput
+import dev.octave.tv.languageNamed
 import java.util.Locale
 
 // How it plays: the film beside this TV, from the Play answer's how and the player's own facts. Any fact the app

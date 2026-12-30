@@ -6,7 +6,6 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.test.core.app.ApplicationProvider
 import dev.octave.catalog.ServerAnswer
 import dev.octave.catalog.ServerCall
 import dev.octave.tv.library.ContractExamples
@@ -43,12 +42,15 @@ private const val WIDE_CARDS_RISE = 4f
 // the placeholders had them.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = TV_1080P, application = AnswersWhenToldApp::class)
+@Config(sdk = [36], qualifiers = TV_1080P, application = TestOctaveApp::class)
 class LeadArrivalTest {
-    @get:Rule
-    val compose = createAndroidComposeRule<MainActivity>()
+    private val app = AnswersWhenToldFixture()
 
-    private val app get() = ApplicationProvider.getApplicationContext<AnswersWhenToldApp>()
+    @get:Rule(order = 0)
+    val octave = OctaveTestRule { app.install() }
+
+    @get:Rule(order = 1)
+    val compose = createAndroidComposeRule<MainActivity>()
 
     @Before
     fun openLoading() {

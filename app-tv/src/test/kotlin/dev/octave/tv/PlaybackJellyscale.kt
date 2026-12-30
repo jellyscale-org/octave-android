@@ -388,6 +388,11 @@ internal class ServerPlaybackApp : Application(), SignInOwner, LibraryOwner {
 
     override val library = CatalogLibrary(Catalog(SignedInCall(signIns)), Plays.FromServer(signIns))
 
+    override fun onCreate() {
+        super.onCreate()
+        disableTouchMode()
+    }
+
     // The address the server listens on, as the player's links begin. Its URL names "localhost", which may reach
     // another program here first.
     val origin: String get() = "http://127.0.0.1:${server.port}"

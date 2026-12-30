@@ -18,6 +18,7 @@ import dev.octave.contract.Track
 import dev.octave.contract.Version
 import dev.octave.contract.WidePicture
 import dev.octave.session.SignedInServer
+import dev.octave.tv.localeOf
 import dev.octave.tv.pictures.LARGEST_PICTURE_PIXELS
 import dev.octave.tv.pictures.NoPictures
 import dev.octave.tv.pictures.PictureSource
@@ -226,7 +227,8 @@ private fun tracksOf(version: Version): SampleTracks? {
 private fun trackName(track: Track): String? {
     track.title?.let { return it }
     val language = track.language ?: return null
-    return Locale.forLanguageTag(language).displayLanguage.takeIf { it.isNotBlank() && it != language }
+    val locale = localeOf(language)
+    return locale.displayLanguage.takeIf { it.isNotBlank() && it != locale.language }
 }
 
 // A show with no episode yet has no season to show.

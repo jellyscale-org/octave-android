@@ -6,7 +6,6 @@ import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.test.core.app.ApplicationProvider
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -30,12 +29,15 @@ private const val WHILE = 45
 // ring on Play's place from the first frame until Play arrives there.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = TV_1080P, application = AnswersWhenToldSignedInApp::class)
+@Config(sdk = [36], qualifiers = TV_1080P, application = TestSignInOctaveApp::class)
 class OpeningFromWhosWatchingTest {
-    @get:Rule
-    val compose = createAndroidComposeRule<MainActivity>()
+    private val app = AnswersWhenToldSignedInFixture()
 
-    private val app get() = ApplicationProvider.getApplicationContext<AnswersWhenToldSignedInApp>()
+    @get:Rule(order = 0)
+    val octave = OctaveTestRule { app.install() }
+
+    @get:Rule(order = 1)
+    val compose = createAndroidComposeRule<MainActivity>()
 
     @Before
     fun open() {

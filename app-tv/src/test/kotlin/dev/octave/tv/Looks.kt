@@ -72,14 +72,56 @@ internal fun AndroidComposeTestRule<*, *>.screen(): Bitmap {
     return onRoot().captureToImage().asAndroidBitmap()
 }
 
-internal fun Bitmap.count(area: Rect, color: Color): Int {
-    val wanted = color.toArgb()
-    val columns = area.left.roundToInt().coerceAtLeast(0) until area.right.roundToInt().coerceAtMost(width)
-    val lines = area.top.roundToInt().coerceAtLeast(0) until area.bottom.roundToInt().coerceAtMost(height)
-    return lines.sumOf { y -> columns.count { x -> getPixel(x, y) == wanted } }
+private val pixelScratch = ThreadLocal.withInitial { IntArray(0) }
+
+private fun Bitmap.readRegion(area: Rect): RegionPixels {
+    val left = area.left.roundToInt().coerceAtLeast(0)
+    val top = area.top.roundToInt().coerceAtLeast(0)
+    val right = area.right.roundToInt().coerceAtMost(width)
+    val bottom = area.bottom.roundToInt().coerceAtMost(height)
+    val regionWidth = (right - left).coerceAtLeast(0)
+    val regionHeight = (bottom - top).coerceAtLeast(0)
+    val count = regionWidth * regionHeight
+    if (count == 0) return RegionPixels(IntArray(0), 0, 0)
+    var buffer = pixelScratch.get()!!
+    if (buffer.size < count) {
+        buffer = IntArray(count)
+        pixelScratch.set(buffer)
+    }
+    getPixels(buffer, 0, regionWidth, left, top, regionWidth, regionHeight)
+    return RegionPixels(buffer, regionWidth, regionHeight)
 }
 
-internal fun Bitmap.inkIn(area: Rect): Int = inkColors.sumOf { count(area, it) }
+private class RegionPixels(val pixels: IntArray, val width: Int, val height: Int) {
+    val size: Int get() = width * height
+}
+
+private val inkArgbs = inkColors.map(Color::toArgb).toIntArray()
+
+internal fun Bitmap.count(area: Rect, color: Color): Int {
+    val wanted = color.toArgb()
+    val region = readRegion(area)
+    var matches = 0
+    for (index in 0 until region.size) {
+        if (region.pixels[index] == wanted) matches++
+    }
+    return matches
+}
+
+internal fun Bitmap.inkIn(area: Rect): Int {
+    val region = readRegion(area)
+    var matches = 0
+    for (index in 0 until region.size) {
+        val pixel = region.pixels[index]
+        for (ink in inkArgbs) {
+            if (pixel == ink) {
+                matches++
+                break
+            }
+        }
+    }
+    return matches
+}
 
 internal fun Bitmap.assertWords(area: Rect) {
     val found = inkIn(area)
@@ -93,11 +135,22 @@ internal fun Bitmap.assertNoWords(area: Rect) {
 
 // How many separate lines of words are drawn in an area, read row by row from the pixels.
 internal fun Bitmap.wordLines(area: Rect): Int {
-    val columns = area.left.roundToInt().coerceAtLeast(0) until area.right.roundToInt().coerceAtMost(width)
+    val region = readRegion(area)
     var lines = 0
     var inLine = false
-    for (y in area.top.roundToInt().coerceAtLeast(0) until area.bottom.roundToInt().coerceAtMost(height)) {
-        val drawn = inkColors.any { color -> columns.any { x -> getPixel(x, y) == color.toArgb() } }
+    for (row in 0 until region.height) {
+        val start = row * region.width
+        var drawn = false
+        for (column in 0 until region.width) {
+            val pixel = region.pixels[start + column]
+            for (ink in inkArgbs) {
+                if (pixel == ink) {
+                    drawn = true
+                    break
+                }
+            }
+            if (drawn) break
+        }
         if (drawn && !inLine) lines++
         inLine = drawn
     }

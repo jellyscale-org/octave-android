@@ -11,8 +11,8 @@ import dev.octave.contract.SUBTITLES_OFF
 import dev.octave.contract.SUBTITLES_WHEN_NEEDED
 import dev.octave.contract.audioLanguage
 import dev.octave.contract.wantsSubtitles
-import dev.octave.tv.player.LANGUAGES_BY_ISO_3
-import dev.octave.tv.player.languageNamed
+import dev.octave.tv.LANGUAGES_BY_ISO_3
+import dev.octave.tv.languageNamed
 import java.text.Collator
 import java.util.Locale
 

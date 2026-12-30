@@ -1,7 +1,5 @@
 package dev.octave.player
 
-import android.os.Handler
-import android.os.Looper
 import androidx.media3.common.Player
 import androidx.media3.common.text.Cue
 
@@ -9,35 +7,44 @@ import androidx.media3.common.text.Cue
  * Finds which lines of the subtitle [text] belong to the film's position. [onChange] hears of new [cues] to draw. Call
  * [sync] on whatever may move the film or stop it; between those it wakes itself only where lines are due to change.
  */
-internal class TextTimeline(private val player: Player, private val onChange: () -> Unit) {
-    private val main = Handler(Looper.getMainLooper())
-    private val wake = Runnable(::sync)
+internal class TextTimeline(player: Player, private val onChange: () -> Unit) {
+    private val schedule = CueSchedule(
+        player = player,
+        clear = { show(emptyList()) },
+        update = ::update,
+    )
 
     var text: SubtitleText? = null
         set(value) {
             field = value
-            sync()
+            schedule.sync()
         }
 
     /** Whether the viewer chose these subtitles. */
-    var chosen = false
+    var chosen: Boolean
+        get() = schedule.chosen
         set(value) {
-            field = value
-            sync()
+            schedule.chosen = value
         }
 
     /** What to draw now. */
     var cues: List<Cue> = emptyList()
         private set
 
-    fun sync() {
-        main.removeCallbacks(wake)
-        val shown = text?.takeIf { chosen && player.playbackState in SHOWING_STATES } ?: return show(emptyList())
-        val position = player.currentPosition
-        show(shown.at(position))
-        if (!player.isPlaying) return
-        val next = shown.nextChangeAfter(position) ?: return
-        main.postDelayed(wake, player.waitFor(next - position))
+    fun sync() = schedule.sync()
+
+    fun release() {
+        text = null
+        schedule.cancelAll()
+    }
+
+    private fun update(positionMs: Long, playing: Boolean): Long? {
+        val shown = text ?: run {
+            show(emptyList())
+            return null
+        }
+        show(shown.at(positionMs))
+        return if (playing) shown.nextChangeAfter(positionMs) else null
     }
 
     private fun show(next: List<Cue>) {

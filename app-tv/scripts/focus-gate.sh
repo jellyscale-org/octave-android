@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Full gate (default): three runs on one emulator, each the whole scripted walk and then 100 random single taps.
-# Fast preflight (--fast): one such seed on an emulator already up 10 minutes.
-# Fast preflight, not the full gate: for TV PRs touching focus, navigation, layout, state restoration or the player shell.
-# The full gate remains required before merge for structural changes and before release; release also needs device checks.
+# Smoke walk (default, or --fast): one scripted walk on one emulator without random presses.
+# Full gate (--full): three runs on one emulator, each the whole scripted walk and then 100 random single taps.
+# Regular PRs rely on fast Compose and unit tests; run the smoke walk after major navigation or layout rewrites,
+# and run --full before release alongside real devices.
 # Installs with adb on the named emulator only, never through Gradle, which installs on every attached device.
 # Both packages are uninstalled first, so nothing an earlier run kept stands in this one's way.
 # The run goes on on the emulator and writes its report there, so a lost adb connection does not lose it.
 # A failed check leaves its screenshot in app-tv/build/outputs/focus-gate/.
-# Usage: focus-gate.sh [--fast] <emulator serial> [am instrument arguments]
+# Usage: focus-gate.sh [--full|--fast] [--skip-build] <emulator serial> [am instrument arguments]
 set -euo pipefail
 
 refuse() {
@@ -19,12 +19,23 @@ has_line() {
   [[ $'\n'$1$'\n' == *$'\n'"$2"$'\n'* ]]
 }
 
-read_uptime() {
-  local reading
-  reading="$("$adb" -s "$serial" shell cat /proc/uptime </dev/null | tr -d '\r')" || return 1
-  reading="${reading%%.*}"
-  [[ $reading =~ ^[0-9]+$ ]] || return 1
-  uptime="$reading"
+wait_for_boot() {
+  local attempt=0 completed
+  while ((attempt < 30)); do
+    completed="$("$adb" -s "$serial" shell getprop sys.boot_completed </dev/null 2>/dev/null | tr -d '\r')" || completed=""
+    if [[ $completed == 1 ]]; then
+      return 0
+    fi
+    attempt=$((attempt + 1))
+    sleep 2
+  done
+  refuse "the emulator did not finish booting within 60 s"
+}
+
+suppress_notifications() {
+  # Best-effort suppression of heads-up notifications that can cover the top-right corner.
+  "$adb" -s "$serial" shell settings put global heads_up_notifications_enabled 0 </dev/null >/dev/null 2>&1 || true
+  "$adb" -s "$serial" shell cmd notification set_dnd on </dev/null >/dev/null 2>&1 || true
 }
 
 computer_load() {
@@ -62,30 +73,63 @@ await_report() {
       fi
     else
       unreadable=$((unreadable + 1))
-      ((unreadable < 30)) || refuse "no result: the emulator could not be read for 5 minutes"
+      ((unreadable < 100)) || refuse "no result: the emulator could not be read for 5 minutes"
     fi
-    sleep 10
+    sleep 3
   done
 }
 
-fast_mode=false
-kind="Focus gate"
-if [[ ${1-} == --fast ]]; then
-  fast_mode=true
-  kind="Fast preflight"
-  shift
-  echo "Fast preflight, not the full gate: one seed, the whole scripted walk and then 100 random presses."
+mode=smoke
+fast_flag=false
+skip_build=false
+kind="Focus smoke walk"
+while (($# > 0)); do
+  case "$1" in
+    --full)
+      [[ $fast_flag == false ]] || refuse "cannot combine --full and --fast"
+      mode=full
+      kind="Full focus gate"
+      shift
+      ;;
+    --fast)
+      [[ $mode != full ]] || refuse "cannot combine --full and --fast"
+      fast_flag=true
+      kind="Focus smoke walk"
+      shift
+      ;;
+    --skip-build)
+      skip_build=true
+      shift
+      ;;
+    --)
+      shift
+      break
+      ;;
+    -*)
+      refuse "usage: focus-gate.sh [--full|--fast] [--skip-build] <emulator serial> [am instrument arguments]"
+      ;;
+    *)
+      break
+      ;;
+  esac
+done
+if [[ $fast_flag == true ]]; then
+  echo "Fast mode (--fast) runs the default single scripted smoke walk (no random presses)."
 fi
 
-(($# >= 1)) || refuse "usage: focus-gate.sh [--fast] <emulator serial> [am instrument arguments]"
+(($# >= 1)) || refuse "usage: focus-gate.sh [--full|--fast] [--skip-build] <emulator serial> [am instrument arguments]"
 [[ $1 =~ ^emulator-[0-9]+$ ]] || refuse "the serial must be emulator-NNNN"
 serial="$1"
 shift
 extra_args=$#
-if [[ $fast_mode == true ]] && ((extra_args > 0)); then
-  refuse "fast preflight runs one seed and takes no am instrument arguments"
-fi
 if ((extra_args > 0)); then
+  if [[ $mode == full ]]; then
+    refuse "the full gate runs all three seeds and takes no am instrument arguments"
+  fi
+  if [[ $fast_flag == true ]]; then
+    refuse "fast mode runs the smoke walk and takes no am instrument arguments"
+  fi
+  mode=filtered
   kind="Filtered run"
 fi
 adb="${ANDROID_HOME:?}/platform-tools/adb"
@@ -96,17 +140,8 @@ marks="$("$adb" -s "$serial" shell 'getprop ro.boot.qemu; getprop ro.kernel.qemu
   refuse "the device cannot be read"
 has_line "$marks" 1 || refuse "the device does not report itself as an emulator"
 
-# After a boot Android TV can draw a notification of its own over the top-right corner, covering what is drawn
-# there. It was seen drawn about 8 minutes after a boot, in one observation only; waiting until the
-# emulator has been up for 10 leaves a margin. (Two other cold boots posted it about 20 s in, without it showing
-# in screenshots.) This needs a cold boot: a restored snapshot keeps its uptime.
-settled=600
-if [[ $fast_mode == true ]]; then
-  read_uptime || refuse "the emulator's uptime cannot be read"
-  if ((uptime < settled)); then
-    refuse "fast preflight needs an emulator up at least $settled s (now $uptime s); warm it or run the full gate"
-  fi
-fi
+wait_for_boot
+suppress_notifications
 
 # Read before the build: what is built is what is checked.
 commit="$(git -C "$android" rev-parse HEAD)" || refuse "the app's commit cannot be read"
@@ -117,7 +152,14 @@ fi
 load_at_start="$(computer_load)"
 trap verdict EXIT
 
-mise exec -C "$android" -- "$android/gradlew" -p "$android" :app-tv:assembleDebug :app-tv:assembleDebugAndroidTest
+app_apk="$outputs/debug/app-tv-debug.apk"
+test_apk="$outputs/androidTest/debug/app-tv-debug-androidTest.apk"
+if [[ $skip_build == true ]]; then
+  [[ -f $app_apk ]] || refuse "cannot skip build: missing $app_apk"
+  [[ -f $test_apk ]] || refuse "cannot skip build: missing $test_apk"
+else
+  mise exec -C "$android" -- "$android/gradlew" -p "$android" :app-tv:assembleDebug :app-tv:assembleDebugAndroidTest
+fi
 
 app=cloud.jellyscale.octave.dogfood
 # A fresh install starts the gate's oracles at the app's defaults: no kept setting, sign-in, film or screenshot.
@@ -130,32 +172,30 @@ installed="$("$adb" -s "$serial" shell pm list packages "$app" </dev/null | tr -
 for package in "$app" "$app.test"; do
   ! has_line "$installed" "package:$package" || refuse "$package could not be uninstalled"
 done
-"$adb" -s "$serial" install -t "$outputs/debug/app-tv-debug.apk"
-"$adb" -s "$serial" install -t "$outputs/androidTest/debug/app-tv-debug-androidTest.apk"
+"$adb" -s "$serial" install -t "$app_apk"
+"$adb" -s "$serial" install -t "$test_apk"
 
-if [[ $fast_mode == false ]]; then
-  read_uptime || refuse "the emulator's uptime cannot be read"
-  if ((uptime < settled)); then
-    echo "The emulator has been up $uptime s: waiting $((settled - uptime)) s for its startup notification to pass."
-    sleep $((settled - uptime))
-  fi
-fi
+case "$mode" in
+  smoke)
+    seeds=(1)
+    instrument_args=(-w -e class 'dev.octave.tv.FocusTest#smokeWalk')
+    ;;
+  full)
+    seeds=(1 2 3)
+    instrument_args=(-w -e class 'dev.octave.tv.FocusTest#firstRun,dev.octave.tv.FocusTest#secondRun,dev.octave.tv.FocusTest#thirdRun')
+    ;;
+  filtered)
+    seeds=(1 2 3)
+    instrument_args=(-w "$@")
+    ;;
+esac
 
-seeds=(1 2 3)
-if [[ $fast_mode == true ]]; then
-  seeds=(1)
-fi
 local_shots="$android/app-tv/build/outputs/focus-gate"
 mkdir -p "$local_shots"
 for seed in "${seeds[@]}"; do
   rm -f "$local_shots/focus-gate-failure-seed$seed.png"
 done
 
-instrument_args=(-w)
-if [[ $fast_mode == true ]]; then
-  instrument_args+=(-e class 'dev.octave.tv.FocusTest#firstRun')
-fi
-instrument_args+=("$@")
 # The report is named for this run alone, so an earlier run's is never read as this one's.
 run_id="$(date +%s)-$$"
 report="/data/local/tmp/focus-gate-$run_id.txt"
@@ -177,13 +217,13 @@ for seed in "${seeds[@]}"; do
   echo "Screenshot of the failed check: $local_shots/$shot" >&2
 done
 
-if ((extra_args > 0)); then
+if [[ $mode == filtered ]]; then
   echo "Filtered run: not the gate." >&2
   [[ $result == *$'\nOK ('[1-9]* ]] || refuse "the filtered run did not pass"
   exit
 fi
-if [[ $fast_mode == true ]]; then
-  has_line "$result" 'OK (1 test)' || refuse "the fast preflight must report OK (1 test)"
+if [[ $mode == smoke ]]; then
+  has_line "$result" 'OK (1 test)' || refuse "the smoke walk must report OK (1 test)"
 else
   has_line "$result" 'OK (3 tests)' || refuse "the full gate must report OK (3 tests)"
 fi

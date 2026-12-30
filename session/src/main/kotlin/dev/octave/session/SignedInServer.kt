@@ -25,6 +25,7 @@ import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 // The contract asks an app to wait at least 15 seconds for an answer.
@@ -223,13 +224,21 @@ class SignedInServer internal constructor(
         .addInterceptor(Interceptor { chain -> chain.proceed(withCredential(chain.request())) })
         .build()
 
+    // Reuses one derived client per report timeout so repeated reports share the pool without rebuilding a client.
+    private val reportClients = ConcurrentHashMap<Long, OkHttpClient>()
+
     /**
      * A playback's report: given up at [limitMillis], and never later than [REPORT_LIMIT_SECONDS], so a report the
      * server hardly answers holds the next one for no longer. Every other call keeps the whole [CALL_LIMIT_SECONDS].
      */
-    fun postReport(path: String, json: String, limitMillis: Long): ServerReply {
+    fun postReport(path: String, json: String, limitMillis: Long): ServerReply =
+        send(reportClient(limitMillis), postRequest(server.at(path), json))
+
+    internal fun reportClient(limitMillis: Long): OkHttpClient {
         val limit = limitMillis.coerceAtMost(TimeUnit.SECONDS.toMillis(REPORT_LIMIT_SECONDS))
-        return send(http.newBuilder().callTimeout(limit, TimeUnit.MILLISECONDS).build(), postRequest(server.at(path), json))
+        return reportClients.computeIfAbsent(limit) { timeout ->
+            http.newBuilder().callTimeout(timeout, TimeUnit.MILLISECONDS).build()
+        }
     }
 
     /** [query]'s values are not encoded yet. */

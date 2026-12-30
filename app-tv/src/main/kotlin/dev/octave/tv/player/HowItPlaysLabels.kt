@@ -7,6 +7,7 @@ import dev.octave.contract.Track
 import dev.octave.playback.PictureLimit
 import dev.octave.playback.StartedPlayback
 import dev.octave.player.DynamicRange
+import dev.octave.tv.languageNamed
 import java.util.Locale
 
 // Plain-language labels for How it plays: picture size, dynamic range, audio track format and channels,
@@ -186,10 +187,7 @@ internal fun howFormatOf(track: Track, words: HowItPlaysWords): String? {
 internal fun howChannelWords(channels: Int, words: HowItPlaysWords): String = when (channels) {
     1 -> words.mono
     2 -> words.stereo
-    6 -> "5.1"
-    7 -> "6.1"
-    8 -> "7.1"
-    else -> words.channelCount(channels)
+    else -> channelLayout(channels) ?: words.channelCount(channels)
 }
 
 internal fun versionPlaying(

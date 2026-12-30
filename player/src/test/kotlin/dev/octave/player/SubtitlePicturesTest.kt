@@ -349,6 +349,22 @@ class SubtitlePicturesTest {
         assertTrue(drawn().shows(Color.RED))
     }
 
+    @Test
+    fun releaseDropsShownCuesAndPendingWake() {
+        // The player beside it has work of its own waiting at first.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
+        val timeline = PictureTimeline(PlayingFilm()) {}
+        timeline.chosen = true
+        timeline.pictures = pictures(cue(0, 1_000, picture(Color.RED)), cue(1_000, 2_000, picture(Color.GREEN)))
+        waitUntil(player) { timeline.cues.isNotEmpty() }
+        assertTrue(shadowOf(Looper.getMainLooper()).nextScheduledTaskTime > Duration.ZERO)
+
+        timeline.release()
+
+        assertTrue(timeline.cues.isEmpty())
+        assertEquals(Duration.ZERO, shadowOf(Looper.getMainLooper()).nextScheduledTaskTime)
+    }
+
     private fun assertShowsItsMoments(name: String) {
         val answer = JSONObject(PUBLISHED.resolve("$name/manifest.json").readText())
         val expected = JSONObject(PUBLISHED.resolve("$name/expected-cues.json").readText())

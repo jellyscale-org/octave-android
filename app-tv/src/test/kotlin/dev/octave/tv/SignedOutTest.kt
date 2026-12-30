@@ -30,12 +30,15 @@ private const val ADD_AN_ACCOUNT = "Add an account"
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = TV_1080P, application = SignedOutApp::class)
+@Config(sdk = [36], qualifiers = TV_1080P, application = TestSignInOctaveApp::class)
 class SignedOutTest {
-    @get:Rule
-    val compose = createAndroidComposeRule<MainActivity>()
+    private val app = SignedOutFixture()
 
-    private val app get() = ApplicationProvider.getApplicationContext<SignedOutApp>()
+    @get:Rule(order = 0)
+    val octave = OctaveTestRule { app.install() }
+
+    @get:Rule(order = 1)
+    val compose = createAndroidComposeRule<MainActivity>()
 
     @Before
     fun signIn() {
@@ -84,14 +87,19 @@ class SignedOutTest {
 // With no sign-in held, the server's titles are never asked for: the TV is signed out.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = TV_1080P, application = NoSignInHeldApp::class)
+@Config(sdk = [36], qualifiers = TV_1080P, application = TestSignInOctaveApp::class)
 class NoSignInHeldTest {
-    @get:Rule
+    private val app = NoSignInHeldFixture()
+
+    @get:Rule(order = 0)
+    val octave = OctaveTestRule { app.install() }
+
+    @get:Rule(order = 1)
     val compose = createAndroidComposeRule<MainActivity>()
 
     @Test
     fun homeGivesWayToWhosWatching() {
-        compose.openSignedIn(ApplicationProvider.getApplicationContext<NoSignInHeldApp>().signIn, FIRST_CODE)
+        compose.openSignedIn(app.signIn, FIRST_CODE)
 
         compose.waitForFocus(ADD_AN_ACCOUNT)
         assertFalse(compose.hasWords("The Quiet Coast"))

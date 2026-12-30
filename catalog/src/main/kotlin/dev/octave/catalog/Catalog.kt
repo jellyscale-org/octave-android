@@ -111,46 +111,12 @@ class Catalog(private val server: ServerCall) {
     }
 
     /** Every film, page by page: the server's cursor goes back as from until the list ends. */
-    fun allFilms(request: CatalogRequest = CatalogRequest()): CatalogResult<List<Film>> {
-        val films = mutableListOf<Film>()
-        val asked = mutableSetOf<String>()
-        var from = request.from
-        while (true) {
-            if (from != null) asked.add(from)
-            val page = filmPage(request.copy(from = from))
-            val filmsPage = when (page) {
-                is CatalogResult.Ok -> page.value
-                is CatalogResult.Refused -> return page
-                CatalogResult.Failed -> return CatalogResult.Failed
-            }
-            films.addAll(filmsPage.films)
-            val next = filmsPage.next ?: return CatalogResult.Ok(films)
-            // A cursor already asked for would go round the same pages for ever.
-            if (!asked.add(next)) return CatalogResult.Ok(films)
-            from = next
-        }
-    }
+    fun allFilms(request: CatalogRequest = CatalogRequest()): CatalogResult<List<Film>> =
+        allPages(request, ::filmPage, FilmList::films, FilmList::next)
 
     /** Every show, page by page: the server's cursor goes back as from until the list ends. */
-    fun allShows(request: CatalogRequest = CatalogRequest()): CatalogResult<List<Show>> {
-        val shows = mutableListOf<Show>()
-        val asked = mutableSetOf<String>()
-        var from = request.from
-        while (true) {
-            if (from != null) asked.add(from)
-            val page = showPage(request.copy(from = from))
-            val showsPage = when (page) {
-                is CatalogResult.Ok -> page.value
-                is CatalogResult.Refused -> return page
-                CatalogResult.Failed -> return CatalogResult.Failed
-            }
-            shows.addAll(showsPage.shows)
-            val next = showsPage.next ?: return CatalogResult.Ok(shows)
-            // A cursor already asked for would go round the same pages for ever.
-            if (!asked.add(next)) return CatalogResult.Ok(shows)
-            from = next
-        }
-    }
+    fun allShows(request: CatalogRequest = CatalogRequest()): CatalogResult<List<Show>> =
+        allPages(request, ::showPage, ShowList::shows, ShowList::next)
 
     /** Where each first letter begins, for a jump into the list in name order. */
     fun filmLetters(order: CatalogOrder = CatalogOrder.ASC): CatalogResult<List<LetterListLetter>> {
@@ -216,6 +182,30 @@ private fun listQuery(request: CatalogRequest): Map<String, String> {
     return query
 }
 
+private fun <Page, Item> allPages(
+    request: CatalogRequest,
+    fetch: (CatalogRequest) -> CatalogResult<Page>,
+    itemsOf: (Page) -> List<Item>,
+    nextOf: (Page) -> String?,
+): CatalogResult<List<Item>> {
+    val items = mutableListOf<Item>()
+    val asked = mutableSetOf<String>()
+    var from = request.from
+    while (true) {
+        if (from != null) asked.add(from)
+        val page = when (val result = fetch(request.copy(from = from))) {
+            is CatalogResult.Ok -> result.value
+            is CatalogResult.Refused -> return result
+            CatalogResult.Failed -> return CatalogResult.Failed
+        }
+        items.addAll(itemsOf(page))
+        val next = nextOf(page) ?: return CatalogResult.Ok(items)
+        // A cursor already asked for would go round the same pages forever.
+        if (!asked.add(next)) return CatalogResult.Ok(items)
+        from = next
+    }
+}
+
 // An answer the contract does not describe is not a crash: it is a failure to show anything.
 private fun <T> decoded(answer: ServerAnswer, decode: (String) -> T): CatalogResult<T> = when (answer) {
     is ServerAnswer.NoAnswer -> CatalogResult.Failed
@@ -230,14 +220,17 @@ private fun <T> decodedAnswer(answer: ServerAnswer.Answer, decode: (String) -> T
             CatalogResult.Failed
         }
     }
-    val refusal = refusalOf(answer.body)
+    val refusal = refusalOf(answer)
     if (refusal == null) return CatalogResult.Failed
     return CatalogResult.Refused(refusal.reason, refusal.nextAction())
 }
 
-// Only jellyscale may refuse this app's requests.
-private fun refusalOf(body: String): Refusal? = try {
-    decodeRefusal(body)
-} catch (error: IllegalArgumentException) {
-    null
+// Only jellyscale may refuse this app's requests, and only with an error status: any other answer is an error.
+private fun refusalOf(answer: ServerAnswer.Answer): Refusal? {
+    if (answer.status !in 400..599) return null
+    return try {
+        decodeRefusal(answer.body)
+    } catch (error: IllegalArgumentException) {
+        null
+    }
 }

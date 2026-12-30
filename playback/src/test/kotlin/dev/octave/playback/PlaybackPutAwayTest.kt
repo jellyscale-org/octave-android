@@ -196,4 +196,24 @@ class PlaybackPutAwayTest {
 
         assertEquals("/api/v1/playbacks/p1/reports", server.reportCalls.last().path)
     }
+
+    @Test
+    fun puttingAwayAgainAfterReturningWithoutAReportDoesNotKeepStaleEndedAway() {
+        val session = playingFilm()
+        putAway(session)
+
+        server.reportAnswer = { ended() }
+        passAMinute(session)
+        assertEquals(2, server.reportCalls.size)
+
+        // Return and immediately go away again before any new report is sent.
+        session.comeBack()
+        session.putAway()
+        clock.now += 1_000
+        session.tick(paused)
+
+        // Because returning cleared endedAway, the playback is reported again rather than suppressed.
+        assertEquals(3, server.reportCalls.size)
+        assertEquals(1, server.startRequests.size)
+    }
 }

@@ -11,7 +11,6 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.test.core.app.ApplicationProvider
 import dev.octave.tv.grid.SORT_WORDS_TAG
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
@@ -111,9 +110,9 @@ private fun AndroidComposeTestRule<*, *>.block(tag: String): Rect =
 private fun AndroidComposeTestRule<*, *>.cards() =
     onAllNodes(control(LEAD)).fetchSemanticsNodes().isNotEmpty()
 
-// Answers the lists held by the app this test opened with.
-private fun AndroidComposeTestRule<*, *>.answerTheLists() {
-    ApplicationProvider.getApplicationContext<SlowLeadListsApp>().answerLists.countDown()
+// Answers the lists held by the fixture this test opened with.
+private fun answerTheLists(app: SlowLeadListsFixture) {
+    app.answerLists.countDown()
 }
 
 // Asserts a block and what arrives in its place stand in the same place: its start, its top and its width.
@@ -127,12 +126,15 @@ private fun assertStandsWhereItWas(stood: Rect, arrived: Rect, what: String) {
 // poster arrives where its block stood, and the lead's words stand in the shapes they will take.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = TV_1080P, application = SlowLeadListsApp::class)
+@Config(sdk = [36], qualifiers = TV_1080P, application = TestOctaveApp::class)
 class HomeLoadingTest {
-    @get:Rule
-    val compose = createAndroidComposeRule<MainActivity>()
+    private val app = SlowLeadListsFixture()
 
-    private val app get() = ApplicationProvider.getApplicationContext<SlowLeadListsApp>()
+    @get:Rule(order = 0)
+    val octave = OctaveTestRule { app.install() }
+
+    @get:Rule(order = 1)
+    val compose = createAndroidComposeRule<MainActivity>()
 
     @Before
     fun open() {
@@ -161,7 +163,7 @@ class HomeLoadingTest {
         repeat(PATIENCE_FRAMES / 4) { compose.mainClock.advanceTimeByFrame() }
         assertFalse(compose.blocksAreDrawn())
 
-        compose.answerTheLists()
+        answerTheLists(app)
         assertTrue("the lead is drawn", compose.drawsUntil { compose.hasWords(LEAD) })
         assertFalse(compose.blocksAreDrawn())
 
@@ -175,7 +177,7 @@ class HomeLoadingTest {
         compose.mainClock.advanceTimeBy(PATIENCE_MS + 200)
         val stood = compose.block(LOADING_PICTURE_TAG)
 
-        compose.answerTheLists()
+        answerTheLists(app)
         assertTrue(compose.drawsUntil { compose.hasWords(LEAD) })
 
         assertStandsWhereItWas(stood, compose.card(FIRST_POSTER).fetchSemanticsNode().boundsInRoot, "the first poster")
@@ -199,7 +201,7 @@ class HomeLoadingTest {
         compose.mainClock.advanceTimeBy(PATIENCE_MS + 200)
         val stood = compose.block(LOADING_PICTURE_TAG)
 
-        compose.answerTheLists()
+        answerTheLists(app)
         assertTrue(compose.drawsUntil { compose.hasWords(LEAD) })
 
         // Within a few pixels: the row's heading and its count share a baseline, which a block cannot reproduce.
@@ -213,12 +215,15 @@ class HomeLoadingTest {
 // Home's lead while it loads: a title, its facts and its buttons, standing where the lead draws them.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = TV_1080P, application = SlowSampleApp::class)
+@Config(sdk = [36], qualifiers = TV_1080P, application = TestOctaveApp::class)
 class LeadLoadingTest {
-    @get:Rule
-    val compose = createAndroidComposeRule<MainActivity>()
+    private val app = SlowSampleFixture()
 
-    private val app get() = ApplicationProvider.getApplicationContext<SlowSampleApp>()
+    @get:Rule(order = 0)
+    val octave = OctaveTestRule { app.install() }
+
+    @get:Rule(order = 1)
+    val compose = createAndroidComposeRule<MainActivity>()
 
     @Before
     fun open() {
@@ -249,12 +254,15 @@ class LeadLoadingTest {
 // poster arrives where its block stood.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = TV_1080P, application = SlowLeadListsApp::class)
+@Config(sdk = [36], qualifiers = TV_1080P, application = TestOctaveApp::class)
 class GridLoadingTest {
-    @get:Rule
-    val compose = createAndroidComposeRule<MainActivity>()
+    private val app = SlowLeadListsFixture()
 
-    private val app get() = ApplicationProvider.getApplicationContext<SlowLeadListsApp>()
+    @get:Rule(order = 0)
+    val octave = OctaveTestRule { app.install() }
+
+    @get:Rule(order = 1)
+    val compose = createAndroidComposeRule<MainActivity>()
 
     @Before
     fun open() {
@@ -290,7 +298,7 @@ class GridLoadingTest {
         compose.mainClock.advanceTimeBy(PATIENCE_MS + 200)
         val stood = compose.block(LOADING_PICTURE_TAG)
 
-        compose.answerTheLists()
+        answerTheLists(app)
         assertTrue("the grid is drawn", compose.drawsUntil { compose.cards() })
 
         assertStandsWhereItWas(stood, compose.card(LEAD).fetchSemanticsNode().boundsInRoot, "the first poster")
@@ -304,7 +312,7 @@ class GridLoadingTest {
         val stood = compose.block(LOADING_SORT_TAG)
         val words = compose.block(SORT_WORDS_TAG)
 
-        compose.answerTheLists()
+        answerTheLists(app)
         assertTrue("the grid is drawn", compose.drawsUntil { compose.cards() })
 
         val arrived = compose.onNode(control("Sort: Title, A to Z")).fetchSemanticsNode().boundsInRoot
@@ -317,9 +325,12 @@ class GridLoadingTest {
 // A list the server refuses says why with one way forward, and the viewer's next press lands on it, the rail in view.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = TV_1080P, application = RefusesListsApp::class)
+@Config(sdk = [36], qualifiers = TV_1080P, application = TestOctaveApp::class)
 class ListErrorTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val octave = OctaveTestRule { RefusesListsFixture().install() }
+
+    @get:Rule(order = 1)
     val compose = createAndroidComposeRule<MainActivity>()
 
     @Before
@@ -344,9 +355,12 @@ class ListErrorTest {
 // draws them, and Try again is focused.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = TV_1080P, application = FailedListsHeldSignInApp::class)
+@Config(sdk = [36], qualifiers = TV_1080P, application = TestSignInOctaveApp::class)
 class FailedListWordsTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val octave = OctaveTestRule { configureFailedListsHeldSignIn() }
+
+    @get:Rule(order = 1)
     val compose = createAndroidComposeRule<MainActivity>()
 
     @Before
@@ -368,9 +382,12 @@ class FailedListWordsTest {
 // focus follows the tab chosen.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = TV_1080P, application = EmptyApp::class)
+@Config(sdk = [36], qualifiers = TV_1080P, application = TestOctaveApp::class)
 class EmptyListTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val octave = OctaveTestRule { TestOctaveApp.configure(library = ::emptyLibrary) }
+
+    @get:Rule(order = 1)
     val compose = createAndroidComposeRule<MainActivity>()
 
     @Before
@@ -405,9 +422,12 @@ class EmptyListTest {
 // An empty server the TV is signed in to: the sentence names its address, as the boards draw it.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = TV_1080P, application = EmptyHeldSignInApp::class)
+@Config(sdk = [36], qualifiers = TV_1080P, application = TestSignInOctaveApp::class)
 class EmptyServerNamedTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val octave = OctaveTestRule { configureEmptyHeldSignIn() }
+
+    @get:Rule(order = 1)
     val compose = createAndroidComposeRule<MainActivity>()
 
     @Before

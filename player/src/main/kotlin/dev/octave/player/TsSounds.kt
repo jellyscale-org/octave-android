@@ -41,9 +41,9 @@ private val SOUND_TYPES = setOf(
 )
 
 /**
- * Media3's MPEG-TS reader, built as its default factory builds it, but numbering each sound by its place among the
- * sounds of the program table: its format id is "place/PID". Media3 alone writes "program/PID" and lists sounds by
- * PID, which isn't the order the server counts them in. A sound it can't read is listed too, so it holds its place.
+ * Media3 1.11.1 workaround: `TsExtractor` writes format ids as `"program/PID"` ordered by PID instead of the
+ * server's program-table order and omits unregistered audio streams (`BSSD`, `Opus`). This numbers each sound by
+ * its table place (`"place/PID"`) and lists unreadable sounds as placeholders so later track indexes stay aligned.
  */
 internal fun placedTsExtractor() = TsExtractor(
     TsExtractor.MODE_SINGLE_PMT,

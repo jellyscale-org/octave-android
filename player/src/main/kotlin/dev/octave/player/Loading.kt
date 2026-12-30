@@ -92,9 +92,9 @@ private class StragglerAlone(
 }
 
 /**
- * Media3's load control with its one buffer budget, passed only while playback is running out and never past a ceiling.
- * The budget counts all streams together, so a large picture alone could fill it, and a newly picked sound in its own
- * stream would never load. Past the budget, [playerLoaders] has only the stream behind read on.
+ * Media3 1.11.1 workaround: `DefaultLoadControl` shares one buffer budget across all streams, so a large picture
+ * stream alone could fill it and starve a newly picked separate sound stream. This allows loading past the budget
+ * while playback is running out (up to [CEILING_BYTES]); past the budget, [playerLoaders] loads only the stream behind.
  *
  * Every call is written out because Kotlin's `by` does not forward a Java interface's default methods.
  */

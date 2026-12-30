@@ -17,8 +17,8 @@ import dev.octave.playback.PlaybackState
 import dev.octave.playback.PlaybackTarget
 import dev.octave.playback.PlayerPoint
 import dev.octave.session.ServerAddress
+import dev.octave.tv.PlaybackRuntime
 import java.util.concurrent.Executor
-import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.channels.Channel
@@ -38,16 +38,19 @@ internal object ServerPlaying {
     var device: (Context) -> DeviceStatement = ::deviceStatement
 
     // What this TV confirmed it cannot play, for the statement of every Play.
-    var failed = FailedPaths()
+    var failed: FailedPaths
+        get() = PlaybackRuntime.failed
+        set(value) {
+            PlaybackRuntime.failed = value
+        }
 
     // What this TV does with sound, asked once for the Audio column, off the main thread.
     var tvSound: (Context) -> TvSound = ::readTvSound
 
     // One thread for every viewing, so a viewing's end is sent after whatever it sent before, even once its screen
     // has gone, and before the next viewing's Play.
-    val reports: Executor = Executors.newSingleThreadExecutor { task ->
-        Thread(task, "octave-playback").apply { isDaemon = true }
-    }
+    val reports: Executor
+        get() = PlaybackRuntime.reports
 }
 
 // One viewing of a title's film from the signed-in server, from Play until the viewer leaves the player: the Playback

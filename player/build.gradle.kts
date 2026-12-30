@@ -15,10 +15,19 @@ android {
 
     defaultConfig {
         minSdk = libs.versions.minSdk.get().toInt()
-        // Both ARM architectures for TVs; x86_64 for emulators.
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         consumerProguardFiles("consumer-rules.pro")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    buildTypes {
+        debug {
+            // Both ARM architectures for TVs; x86_64 for emulators.
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+        }
+        release {
+            // Release builds ship only ARM architectures.
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+        }
     }
 
     // The bundled sound decoder: see src/main/cpp/CMakeLists.txt.
@@ -46,6 +55,7 @@ android {
 
 // The tests read the published subtitle pictures, so a changed contract must run them again.
 tasks.withType<Test>().configureEach {
+    maxParallelForks = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
     inputs.dir(rootDir.resolve("spec/contract")).withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
