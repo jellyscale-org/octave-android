@@ -15,7 +15,7 @@ enum class DolbyVisionProfile7Mode {
     /** Leave Profile 7 untouched so Media3 uses native Profile 7 or HDR10 HEVC fallback. */
     OFF,
 
-    /** Convert Profile 7 MEL to Profile 8.1 on the fly; refuse FEL and fall back cleanly to HDR10. */
+    /** Convert verified Profile 7 MEL to Profile 8.1 on the fly; refuse FEL and unknown EL and fall back to HDR10. */
     MEL_TO_8_1,
 
     /** Convert any Profile 7 (MEL or FEL) to Profile 8.1 on the fly, dropping the enhancement layer. */
@@ -65,6 +65,7 @@ internal object DolbyVisionRpuNative : DolbyVisionAccessUnitConverter {
     const val ERR_CONVERT_FAILED = -2
     const val ERR_FEL_REJECTED = -3
     const val ERR_OVERFLOW = -4
+    const val ERR_EL_UNKNOWN_REJECTED = -5
 
     const val STATS_LENGTH = 5
 
@@ -129,6 +130,54 @@ internal fun advertiseAsProfile8(format: Format): Format {
 }
 
 /**
+ * Whether a playback failure should trigger transformation-scoped fallback from Profile 7 -> 8.1
+ * conversion back to Media3's HEVC HDR10 base-layer path. Only picture-decoder failures on an
+ * actively rewritten, decoder-attached session qualify; unrelated network, source, audio, or
+ * subtitle failures never trigger conversion fallback.
+ */
+internal fun shouldTriggerConversionFallback(
+    session: DolbyVisionConversionSession?,
+    failure: PlayerFailure,
+): Boolean {
+    if (session == null || !session.wasRewritten || !session.wasDecoderAttached) return false
+    return failure == PlayerFailure.PICTURE_DECODER_FAILED || failure == PlayerFailure.DECODER_UNAVAILABLE
+}
+
+/** Snapshot of playback state preserved across a transformation-scoped HDR10 fallback reload. */
+internal data class ConversionFallbackReload(
+    val media: Media,
+    val playWhenReady: Boolean,
+    val subtitlePictures: SubtitlePictures?,
+    val subtitleText: SubtitleText?,
+)
+
+internal fun buildConversionFallbackReload(
+    media: Media,
+    positionMs: Long,
+    playWhenReady: Boolean,
+    audioId: String?,
+    subtitles: SubtitleChoice,
+    chapters: List<Chapter>,
+    subtitlePictures: SubtitlePictures?,
+    subtitleText: SubtitleText?,
+): ConversionFallbackReload = ConversionFallbackReload(
+    media = Media(
+        link = media.link,
+        startPositionMs = positionMs.coerceAtLeast(0L),
+        audioId = audioId,
+        subtitles = subtitles,
+        chapters = chapters,
+        matchFrameRate = media.matchFrameRate,
+        notSentAsIs = media.notSentAsIs,
+        onlyReported = media.onlyReported,
+        dolbyVisionProfile7Mode = DolbyVisionProfile7Mode.OFF,
+    ),
+    playWhenReady = playWhenReady,
+    subtitlePictures = subtitlePictures,
+    subtitleText = subtitleText,
+)
+
+/**
  * Per-load state shared between the extractor (which rewrites `Format.codecs`) and the codec adapter
  * (which rewrites Annex B RPU NALs and drops EL NALs before MediaCodec queues each frame).
  */
@@ -149,11 +198,18 @@ internal class DolbyVisionConversionSession(
     var targetCodecs: String? = null
         private set
 
+    val wasRewritten: Boolean get() = sourceCodecs != null && targetCodecs != null
+
+    private val decoderAttached = AtomicBoolean(false)
+    val wasDecoderAttached: Boolean get() = decoderAttached.get()
+
     private val elType = AtomicInteger(DolbyVisionRpuNative.EL_UNKNOWN)
     private val convertedUnits = AtomicLong(0)
     private val strippedElUnits = AtomicLong(0)
     private val refusedUnits = AtomicLong(0)
     private val aborted = AtomicBoolean(false)
+
+    val isAborted: Boolean get() = aborted.get()
 
     @Volatile
     private var fellBack = false
@@ -167,13 +223,28 @@ internal class DolbyVisionConversionSession(
         onStatsChanged()
     }
 
+    fun matchesRewrittenFormat(codecs: String?): Boolean =
+        wasRewritten && codecs != null && codecs == targetCodecs
+
+    fun markDecoderAttached() {
+        decoderAttached.set(true)
+    }
+
     fun markFallback(reason: String) {
         fellBack = true
         fallbackReason = reason
     }
 
+    /**
+     * Converts `[offset, offset + size)` of [buffer] in place.
+     *
+     * Returns the converted byte length (`>= 0`) when safe to submit to the Profile 8.1 decoder, or
+     * a negative error code when rejected, failed, or already aborted. Callers MUST NOT submit the
+     * unchanged Profile 7 bytes when a negative value is returned.
+     */
     fun filterAccessUnit(buffer: ByteBuffer, offset: Int, size: Int, statsScratch: IntArray): Int {
-        if (!active || aborted.get()) return size
+        if (!active || !wasRewritten) return size
+        if (aborted.get()) return DolbyVisionRpuNative.ERR_CONVERT_FAILED
         statsScratch.fill(0)
         val result = converter.convertAccessUnit(buffer, offset, size, buffer.capacity(), allowFel, statsScratch)
         var notify = false
@@ -191,12 +262,13 @@ internal class DolbyVisionConversionSession(
             return result
         }
         refusedUnits.incrementAndGet()
-        if (result == DolbyVisionRpuNative.ERR_FEL_REJECTED && aborted.compareAndSet(false, true)) {
-            onAbort("FEL detected in MEL-only mode")
+        val reason = abortReasonFor(result)
+        if (aborted.compareAndSet(false, true)) {
+            onAbort(reason)
         } else if (notify) {
             onStatsChanged()
         }
-        return size
+        return result
     }
 
     fun snapshot(): DolbyVisionConversionFacts? {
@@ -217,5 +289,13 @@ internal class DolbyVisionConversionSession(
             fellBackToHdr10 = fellBack,
             fallbackReason = fallbackReason,
         )
+    }
+
+    private fun abortReasonFor(code: Int): String = when (code) {
+        DolbyVisionRpuNative.ERR_FEL_REJECTED -> "FEL detected in MEL-only mode"
+        DolbyVisionRpuNative.ERR_EL_UNKNOWN_REJECTED -> "Unknown enhancement layer in MEL-only mode"
+        DolbyVisionRpuNative.ERR_OVERFLOW -> "Converted RPU exceeded input buffer capacity"
+        DolbyVisionRpuNative.ERR_CONVERT_FAILED -> "Profile 7 RPU conversion failed"
+        else -> "Invalid Dolby Vision access unit buffer"
     }
 }

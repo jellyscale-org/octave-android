@@ -17,6 +17,7 @@ const ERR_INVALID_ARGS: i32 = -1;
 const ERR_CONVERT_FAILED: i32 = -2;
 const ERR_FEL_REJECTED: i32 = -3;
 const ERR_OVERFLOW: i32 = -4;
+const ERR_EL_UNKNOWN_REJECTED: i32 = -5;
 
 const STATS_LEN: usize = 5;
 
@@ -89,6 +90,15 @@ fn contains_dovi_nalu(data: &[u8]) -> bool {
 /// On any error (parse failure, FEL rejection when `!allow_fel`, or capacity overflow), `buf` is
 /// left untouched and a negative error code is returned.
 fn convert_access_unit(buf: &mut [u8], size: usize, allow_fel: bool) -> Result<(usize, ConvertStats), (i32, ConvertStats)> {
+    convert_access_unit_with_limit(buf, size, buf.len(), allow_fel)
+}
+
+fn convert_access_unit_with_limit(
+    buf: &mut [u8],
+    size: usize,
+    capacity_limit: usize,
+    allow_fel: bool,
+) -> Result<(usize, ConvertStats), (i32, ConvertStats)> {
     let mut stats = ConvertStats::default();
     if size == 0 || size > buf.len() {
         return Err((ERR_INVALID_ARGS, stats));
@@ -143,9 +153,15 @@ fn convert_access_unit(buf: &mut [u8], size: usize, allow_fel: bool) -> Result<(
                     };
 
                     if rpu.dovi_profile == 7 {
-                        if !allow_fel && stats.el_type == EL_TYPE_FEL {
-                            stats.rpu_refused += 1;
-                            return Err((ERR_FEL_REJECTED, stats));
+                        if !allow_fel {
+                            if stats.el_type == EL_TYPE_FEL {
+                                stats.rpu_refused += 1;
+                                return Err((ERR_FEL_REJECTED, stats));
+                            }
+                            if stats.el_type != EL_TYPE_MEL {
+                                stats.rpu_refused += 1;
+                                return Err((ERR_EL_UNKNOWN_REJECTED, stats));
+                            }
                         }
                         if rpu.convert_with_mode(ConversionMode::To81).is_err() {
                             stats.rpu_refused += 1;
@@ -173,7 +189,8 @@ fn convert_access_unit(buf: &mut [u8], size: usize, allow_fel: bool) -> Result<(
             unit = next;
         }
 
-        if out.len() > buf.len() {
+        let max_len = capacity_limit.min(buf.len());
+        if out.len() > max_len {
             stats.rpu_refused += 1;
             return Err((ERR_OVERFLOW, stats));
         }
@@ -253,6 +270,85 @@ pub unsafe extern "C" fn Java_dev_octave_player_DolbyVisionRpuNative_nativeConve
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dolby_vision::rpu::generate::{GenerateConfig, VideoShot};
+
+    fn make_profile7_mel_rpu() -> DoviRpu {
+        let mut rpus = GenerateConfig {
+            length: 1,
+            shots: vec![VideoShot {
+                start: 0,
+                duration: 1,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }
+        .generate_rpu_list()
+        .expect("generate valid base RPU");
+        let mut rpu = rpus.remove(0);
+        rpu.convert_with_mode(ConversionMode::ToMel)
+            .expect("convert generated RPU to Profile 7 MEL");
+        rpu
+    }
+
+    fn make_profile7_mel_nalu() -> Vec<u8> {
+        let rpu = make_profile7_mel_rpu();
+        let bytes = rpu.write_hevc_unspec62_nalu().expect("serialize MEL NALU");
+        let reparsed = DoviRpu::parse_unspec62_nalu(&bytes).expect("reparse MEL NALU");
+        assert_eq!(reparsed.dovi_profile, 7);
+        assert_eq!(reparsed.el_type, Some(DoviELType::MEL));
+        bytes
+    }
+
+    fn make_profile7_fel_nalu() -> Vec<u8> {
+        let mut rpu = make_profile7_mel_rpu();
+        let mapping = rpu.rpu_data_mapping.as_mut().expect("Profile 7 has mapping data");
+        let nlq = mapping.nlq.as_mut().expect("Profile 7 has NLQ data");
+        nlq.nlq_offset = [512; 3];
+        nlq.vdr_in_max_int = [0; 3];
+        nlq.vdr_in_max = [1_048_576; 3];
+        nlq.linear_deadzone_slope = [2_048; 3];
+        rpu.modified = true;
+        let bytes = rpu.write_hevc_unspec62_nalu().expect("serialize FEL NALU");
+        let reparsed = DoviRpu::parse_unspec62_nalu(&bytes).expect("reparse FEL NALU");
+        assert_eq!(reparsed.dovi_profile, 7);
+        assert_eq!(reparsed.el_type, Some(DoviELType::FEL));
+        bytes
+    }
+
+    fn make_profile7_unknown_el_nalu() -> Vec<u8> {
+        let mut rpu = make_profile7_mel_rpu();
+        rpu.header.use_prev_vdr_rpu_flag = true;
+        rpu.rpu_data_mapping = None;
+        rpu.el_type = None;
+        rpu.modified = true;
+        let bytes = rpu.write_hevc_unspec62_nalu().expect("serialize unknown-EL NALU");
+        let reparsed = DoviRpu::parse_unspec62_nalu(&bytes).expect("reparse unknown-EL NALU");
+        assert_eq!(reparsed.dovi_profile, 7);
+        assert_eq!(reparsed.el_type, None);
+        bytes
+    }
+
+    fn extract_nalus(data: &[u8]) -> Vec<(u8, Vec<u8>)> {
+        let mut units = Vec::new();
+        let mut unit = 0;
+        while unit < data.len() {
+            let sc = start_code_len(data, unit).expect("valid start code");
+            let payload = unit + sc;
+            let next = next_start_code(data, payload);
+            units.push((nal_unit_type(data[payload]), data[payload..next].to_vec()));
+            unit = next;
+        }
+        units
+    }
+
+    fn build_access_unit(nalus: &[&[u8]]) -> Vec<u8> {
+        let mut out = Vec::new();
+        for nalu in nalus {
+            out.extend_from_slice(&[0x00, 0x00, 0x00, 0x01]);
+            out.extend_from_slice(nalu);
+        }
+        out
+    }
 
     #[test]
     fn non_dovi_access_unit_is_untouched() {
@@ -296,6 +392,120 @@ mod tests {
         let err = convert_access_unit(&mut buf, len, false).unwrap_err();
         assert_eq!(err.0, ERR_CONVERT_FAILED);
         assert_eq!(err.1.rpu_refused, 1);
+        assert_eq!(buf, original);
+    }
+
+    #[test]
+    fn mel_profile7_converts_to_profile81_strips_el_and_preserves_base_layer() {
+        let vps: &[u8] = &[0x40, 0x01, 0x0C, 0x01, 0xFF, 0xFF];
+        let idr: &[u8] = &[0x26, 0x01, 0xAF, 0x11, 0x22, 0x33, 0x44];
+        let el: &[u8] = &[0x7E, 0x01, 0xDE, 0xAD, 0xBE, 0xEF];
+        let mel_rpu = make_profile7_mel_nalu();
+
+        let mut buf = build_access_unit(&[vps, idr, el, &mel_rpu]);
+        let input_len = buf.len();
+        buf.resize(input_len + 64, 0);
+
+        let (new_len, stats) = convert_access_unit(&mut buf, input_len, false).unwrap();
+        assert_eq!(stats.profile, 7);
+        assert_eq!(stats.el_type, EL_TYPE_MEL);
+        assert_eq!(stats.rpu_converted, 1);
+        assert_eq!(stats.el_stripped, 1);
+        assert_eq!(stats.rpu_refused, 0);
+
+        let units = extract_nalus(&buf[..new_len]);
+        assert_eq!(units.len(), 3);
+        assert_eq!(units[0], (32, vps.to_vec()));
+        assert_eq!(units[1], (19, idr.to_vec()));
+        assert_eq!(units[2].0, NAL_UNIT_TYPE_RPU);
+        assert!(units.iter().all(|(ty, _)| *ty != NAL_UNIT_TYPE_ENHANCEMENT_LAYER));
+
+        let converted_rpu = DoviRpu::parse_unspec62_nalu(&units[2].1).expect("parse converted 8.1 RPU");
+        assert_eq!(converted_rpu.dovi_profile, 8);
+        assert_eq!(converted_rpu.el_type, None);
+        assert!(converted_rpu.header.disable_residual_flag);
+    }
+
+    #[test]
+    fn fel_profile7_rejected_in_mel_only_mode_leaving_buffer_untouched() {
+        let idr: &[u8] = &[0x26, 0x01, 0x10, 0x20, 0x30];
+        let el: &[u8] = &[0x7E, 0x01, 0xAA, 0xBB];
+        let fel_rpu = make_profile7_fel_nalu();
+
+        let mut buf = build_access_unit(&[idr, el, &fel_rpu]);
+        let original = buf.clone();
+        let len = buf.len();
+
+        let (code, stats) = convert_access_unit(&mut buf, len, false).unwrap_err();
+        assert_eq!(code, ERR_FEL_REJECTED);
+        assert_eq!(stats.profile, 7);
+        assert_eq!(stats.el_type, EL_TYPE_FEL);
+        assert_eq!(stats.rpu_refused, 1);
+        assert_eq!(buf, original);
+    }
+
+    #[test]
+    fn fel_profile7_converts_to_profile81_when_allow_fel_enabled() {
+        let idr: &[u8] = &[0x26, 0x01, 0x55, 0x66, 0x77];
+        let el: &[u8] = &[0x7E, 0x01, 0xAA, 0xBB, 0xCC];
+        let fel_rpu = make_profile7_fel_nalu();
+
+        let mut buf = build_access_unit(&[idr, el, &fel_rpu]);
+        let input_len = buf.len();
+        buf.resize(input_len + 64, 0);
+
+        let (new_len, stats) = convert_access_unit(&mut buf, input_len, true).unwrap();
+        assert_eq!(stats.profile, 7);
+        assert_eq!(stats.el_type, EL_TYPE_FEL);
+        assert_eq!(stats.rpu_converted, 1);
+        assert_eq!(stats.el_stripped, 1);
+        assert_eq!(stats.rpu_refused, 0);
+
+        let units = extract_nalus(&buf[..new_len]);
+        assert_eq!(units.len(), 2);
+        assert_eq!(units[0], (19, idr.to_vec()));
+        assert_eq!(units[1].0, NAL_UNIT_TYPE_RPU);
+
+        let converted_rpu = DoviRpu::parse_unspec62_nalu(&units[1].1).expect("parse converted FEL->8.1 RPU");
+        assert_eq!(converted_rpu.dovi_profile, 8);
+        assert_eq!(converted_rpu.el_type, None);
+        assert!(converted_rpu.header.disable_residual_flag);
+    }
+
+    #[test]
+    fn unknown_el_profile7_rejected_conservatively_in_mel_only_mode() {
+        let idr: &[u8] = &[0x26, 0x01, 0x42, 0x43];
+        let unknown_rpu = make_profile7_unknown_el_nalu();
+
+        let mut buf = build_access_unit(&[idr, &unknown_rpu]);
+        let original = buf.clone();
+        let len = buf.len();
+
+        let (code, stats) = convert_access_unit(&mut buf, len, false).unwrap_err();
+        assert_eq!(code, ERR_EL_UNKNOWN_REJECTED);
+        assert_eq!(stats.profile, 7);
+        assert_eq!(stats.el_type, EL_TYPE_UNKNOWN);
+        assert_eq!(stats.rpu_refused, 1);
+        assert_eq!(buf, original);
+    }
+
+    #[test]
+    fn capacity_overflow_returns_err_overflow_leaving_buffer_untouched() {
+        let idr: &[u8] = &[0x26, 0x01, 0x11, 0x22];
+        let mel_rpu = make_profile7_mel_nalu();
+        let mut buf = build_access_unit(&[idr, &mel_rpu]);
+        let original = buf.clone();
+        let len = buf.len();
+
+        // Reject when the output limit is smaller than the converted access unit.
+        let (code, stats) = convert_access_unit_with_limit(&mut buf, len, 4, false).unwrap_err();
+        assert_eq!(code, ERR_OVERFLOW);
+        assert_eq!(stats.rpu_refused, 1);
+        assert_eq!(buf, original);
+
+        // Also reject invalid size > buf.len().
+        let (invalid_code, _) = convert_access_unit(&mut buf, len + 1, false).unwrap_err();
+        assert_eq!(invalid_code, ERR_INVALID_ARGS);
         assert_eq!(buf, original);
     }
 }
