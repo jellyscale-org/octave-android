@@ -8,22 +8,32 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import dev.octave.player.DynamicRange
+import dev.octave.player.displaySwitchesFrameRateWithBlank
 import kotlinx.coroutines.delay
 
 // How long the first picture may take before the O shows on the black.
 private const val LATE_MS = 5_000L
 
-// Whether a film's start is on plain black: on a TV that shows HDR, until the film is known to come in SDR. A picture in
-// HDR turns the TV, which may go black for it and would cut the O in two. So the O comes only after that, to open the
-// film.
+internal fun shouldStartOnBlack(
+    tvShowsHdr: Boolean,
+    inSdr: Boolean,
+    switchesFrameRateWithBlank: Boolean,
+    isStart: Boolean,
+    returning: Boolean,
+): Boolean = (switchesFrameRateWithBlank || (tvShowsHdr && !inSdr)) && isStart && !returning
+
+// Whether a film's start is on plain black: whenever the TV may blank the screen, either for HDR on a TV that shows
+// it until the film is known to come in SDR, or for a frame-rate switch that is not seamless. That keeps the O from
+// being cut in two, so it comes once to open the film.
 @Composable
 internal fun startsOnBlack(request: PlayRequest, feed: FilmFeed, controls: PlayerControls, opening: Opening): Boolean {
     val context = LocalContext.current
     val tvShowsHdr = remember(request) { Players.showsHdr(context) }
+    val switchesRate = remember(request) { displaySwitchesFrameRateWithBlank(context, controls.matchFrameRate()) }
     // The player open says nothing of the playback that replaces its own.
     val playsSdr = !controls.beingReplaced && controls.state.picture?.range == DynamicRange.SDR
     val inSdr = request.listedSdr || feed.sentHdr == false || playsSdr
-    return tvShowsHdr && !inSdr && opening.isStart && !request.returning
+    return shouldStartOnBlack(tvShowsHdr, inSdr, switchesRate, opening.isStart, request.returning)
 }
 
 // Whether the first picture is late. The time counts from Play, and afresh from each playback that replaces the one
