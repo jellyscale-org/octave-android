@@ -9,7 +9,9 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.octave.tv.pictures.KeptColours
 import dev.octave.tv.pictures.Pictures
+import dev.octave.tv.title.stage.StagePictures
 import kotlin.coroutines.EmptyCoroutineContext
 import org.junit.Assert.assertTrue
 
@@ -22,6 +24,11 @@ const val TV_4K = "w960dp-h540dp-land-television-xxxhdpi-notouch-dpad"
 // A TV is never in touch mode, where nothing clickable can take focus. Robolectric's window starts in it unless the
 // test Application turned it off before launch; recreate only when touch mode is still on.
 internal fun AndroidComposeTestRule<*, MainActivity>.openWithRemote(scenario: ActivityScenario<MainActivity>) {
+    // Each test starts from a fresh process's empty in-memory picture caches, even when custom test Applications
+    // share one Robolectric JVM. `openAgain` leaves them warm to mirror in-process Activity recreation.
+    Pictures.forgetAll()
+    KeptColours.forgetAll()
+    StagePictures.forgetAll()
     drawPicturesInStep()
     InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
     // Octave reads what the TV keeps off the main thread before its first screen. Rebuilt before that has come, the

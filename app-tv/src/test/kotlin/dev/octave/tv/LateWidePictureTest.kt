@@ -15,7 +15,10 @@ import dev.octave.catalog.ServerAnswer
 import dev.octave.catalog.ServerCall
 import dev.octave.tv.library.CatalogLibrary
 import dev.octave.tv.pictures.Fetched
+import dev.octave.tv.pictures.KeptColours
 import dev.octave.tv.pictures.PictureSource
+import dev.octave.tv.pictures.Pictures
+import dev.octave.tv.title.stage.StagePictures
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
@@ -95,11 +98,25 @@ internal class LateWide : PictureSource {
 internal class LateWidePageApp : Application(), LibraryOwner {
     val pictures = LateWide()
     override val library = CatalogLibrary(Catalog(server("$NEWER,$FILM")), posters = pictures)
+
+    override fun onCreate() {
+        super.onCreate()
+        Pictures.forgetAll()
+        KeptColours.forgetAll()
+        StagePictures.forgetAll()
+    }
 }
 
 internal class LateWideHomeApp : Application(), LibraryOwner {
     val pictures = LateWide()
     override val library = CatalogLibrary(Catalog(server(FILM)), posters = pictures)
+
+    override fun onCreate() {
+        super.onCreate()
+        Pictures.forgetAll()
+        KeptColours.forgetAll()
+        StagePictures.forgetAll()
+    }
 }
 
 // A title's page while the server is too busy to send its wide picture: the poster stands, and the wide picture takes
