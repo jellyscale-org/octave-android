@@ -1,0 +1,221 @@
+package dev.octave.player
+
+import androidx.annotation.OptIn
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.util.UnstableApi
+import java.nio.ByteBuffer
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+
+/** How Dolby Vision Profile 7 streams are handled when the display supports Dolby Vision. */
+enum class DolbyVisionProfile7Mode {
+    /** Leave Profile 7 untouched so Media3 uses native Profile 7 or HDR10 HEVC fallback. */
+    OFF,
+
+    /** Convert Profile 7 MEL to Profile 8.1 on the fly; refuse FEL and fall back cleanly to HDR10. */
+    MEL_TO_8_1,
+
+    /** Convert any Profile 7 (MEL or FEL) to Profile 8.1 on the fly, dropping the enhancement layer. */
+    ALL_TO_8_1,
+}
+
+/** Enhancement layer classification parsed live from the Dolby Vision RPU. */
+enum class DolbyVisionEnhancementLayer { UNKNOWN, MEL, FEL }
+
+/** Live diagnostics for client-side Dolby Vision Profile 7 to 8.1 conversion. */
+data class DolbyVisionConversionFacts(
+    val sourceCodecs: String,
+    val targetCodecs: String,
+    val enhancementLayer: DolbyVisionEnhancementLayer = DolbyVisionEnhancementLayer.UNKNOWN,
+    val convertedAccessUnits: Long = 0,
+    val strippedEnhancementUnits: Long = 0,
+    val refusedAccessUnits: Long = 0,
+    val fellBackToHdr10: Boolean = false,
+    val fallbackReason: String? = null,
+)
+
+/** Seam for native Annex B access-unit RPU conversion so JVM tests can run without JNI. */
+internal interface DolbyVisionAccessUnitConverter {
+    val available: Boolean
+
+    /**
+     * Converts the Annex B access unit in `[offset, offset + size)` of [buffer] in place.
+     * Writes `[profile, elType, rpuConverted, elStripped, rpuRefused]` into [statsOut].
+     * Returns the new access unit size (>= 0), or a negative error code leaving [buffer] untouched.
+     */
+    fun convertAccessUnit(
+        buffer: ByteBuffer,
+        offset: Int,
+        size: Int,
+        capacity: Int,
+        allowFel: Boolean,
+        statsOut: IntArray,
+    ): Int
+}
+
+internal object DolbyVisionRpuNative : DolbyVisionAccessUnitConverter {
+    const val EL_UNKNOWN = 0
+    const val EL_MEL = 1
+    const val EL_FEL = 2
+
+    const val ERR_INVALID_ARGS = -1
+    const val ERR_CONVERT_FAILED = -2
+    const val ERR_FEL_REJECTED = -3
+    const val ERR_OVERFLOW = -4
+
+    const val STATS_LENGTH = 5
+
+    override val available: Boolean by lazy {
+        try {
+            System.loadLibrary("octave_dovi")
+            true
+        } catch (_: UnsatisfiedLinkError) {
+            false
+        }
+    }
+
+    override fun convertAccessUnit(
+        buffer: ByteBuffer,
+        offset: Int,
+        size: Int,
+        capacity: Int,
+        allowFel: Boolean,
+        statsOut: IntArray,
+    ): Int {
+        if (!available) return ERR_INVALID_ARGS
+        return nativeConvertAccessUnit(buffer, offset, size, capacity, allowFel, statsOut)
+    }
+
+    @JvmStatic
+    private external fun nativeConvertAccessUnit(
+        buffer: ByteBuffer,
+        offset: Int,
+        size: Int,
+        capacity: Int,
+        allowFel: Boolean,
+        statsOut: IntArray,
+    ): Int
+}
+
+private const val PREFIX_DVHE_07 = "dvhe.07"
+private const val PREFIX_DVH1_07 = "dvh1.07"
+
+/** Whether [format] is an unencrypted, limited-range HDR10-compatible Dolby Vision Profile 7 track. */
+@OptIn(UnstableApi::class)
+internal fun isConvertibleProfile7(format: Format): Boolean {
+    if (format.sampleMimeType != MimeTypes.VIDEO_DOLBY_VISION) return false
+    if (format.drmInitData != null) return false
+    if (format.colorInfo?.colorRange == C.COLOR_RANGE_FULL) return false
+    return toProfile8Codecs(format.codecs) != null
+}
+
+/** Converts `dvhe.07.06` -> `dvhe.08.06` or `dvh1.07.09` -> `dvh1.08.09`; null for any other string. */
+internal fun toProfile8Codecs(codecs: String?): String? {
+    if (codecs == null) return null
+    if (!codecs.startsWith(PREFIX_DVHE_07) && !codecs.startsWith(PREFIX_DVH1_07)) return null
+    if (codecs.length > 7 && codecs[7] != '.') return null
+    return codecs.substring(0, 5) + "08" + codecs.substring(7)
+}
+
+/** Rewrites [format]'s codec string to Profile 8 while keeping all other metadata intact. */
+@OptIn(UnstableApi::class)
+internal fun advertiseAsProfile8(format: Format): Format {
+    if (!isConvertibleProfile7(format)) return format
+    val target = toProfile8Codecs(format.codecs) ?: return format
+    return format.buildUpon().setCodecs(target).build()
+}
+
+/**
+ * Per-load state shared between the extractor (which rewrites `Format.codecs`) and the codec adapter
+ * (which rewrites Annex B RPU NALs and drops EL NALs before MediaCodec queues each frame).
+ */
+internal class DolbyVisionConversionSession(
+    val mode: DolbyVisionProfile7Mode,
+    private val converter: DolbyVisionAccessUnitConverter = DolbyVisionRpuNative,
+    private val onStatsChanged: () -> Unit = {},
+    private val onAbort: (String) -> Unit,
+) {
+    val active: Boolean get() = mode != DolbyVisionProfile7Mode.OFF && converter.available
+    val allowFel: Boolean get() = mode == DolbyVisionProfile7Mode.ALL_TO_8_1
+
+    @Volatile
+    var sourceCodecs: String? = null
+        private set
+
+    @Volatile
+    var targetCodecs: String? = null
+        private set
+
+    private val elType = AtomicInteger(DolbyVisionRpuNative.EL_UNKNOWN)
+    private val convertedUnits = AtomicLong(0)
+    private val strippedElUnits = AtomicLong(0)
+    private val refusedUnits = AtomicLong(0)
+    private val aborted = AtomicBoolean(false)
+
+    @Volatile
+    private var fellBack = false
+
+    @Volatile
+    private var fallbackReason: String? = null
+
+    fun recordTrackRewrite(source: String, target: String) {
+        sourceCodecs = source
+        targetCodecs = target
+        onStatsChanged()
+    }
+
+    fun markFallback(reason: String) {
+        fellBack = true
+        fallbackReason = reason
+    }
+
+    fun filterAccessUnit(buffer: ByteBuffer, offset: Int, size: Int, statsScratch: IntArray): Int {
+        if (!active || aborted.get()) return size
+        statsScratch.fill(0)
+        val result = converter.convertAccessUnit(buffer, offset, size, buffer.capacity(), allowFel, statsScratch)
+        var notify = false
+        val detectedEl = statsScratch[1]
+        if (detectedEl != DolbyVisionRpuNative.EL_UNKNOWN && elType.getAndSet(detectedEl) != detectedEl) {
+            notify = true
+        }
+        if (result >= 0) {
+            if (statsScratch[2] > 0 && convertedUnits.getAndAdd(statsScratch[2].toLong()) == 0L) {
+                notify = true
+            }
+            if (statsScratch[3] > 0) strippedElUnits.addAndGet(statsScratch[3].toLong())
+            if (statsScratch[4] > 0) refusedUnits.addAndGet(statsScratch[4].toLong())
+            if (notify) onStatsChanged()
+            return result
+        }
+        refusedUnits.incrementAndGet()
+        if (result == DolbyVisionRpuNative.ERR_FEL_REJECTED && aborted.compareAndSet(false, true)) {
+            onAbort("FEL detected in MEL-only mode")
+        } else if (notify) {
+            onStatsChanged()
+        }
+        return size
+    }
+
+    fun snapshot(): DolbyVisionConversionFacts? {
+        val source = sourceCodecs ?: return null
+        val target = targetCodecs ?: return null
+        val layer = when (elType.get()) {
+            DolbyVisionRpuNative.EL_MEL -> DolbyVisionEnhancementLayer.MEL
+            DolbyVisionRpuNative.EL_FEL -> DolbyVisionEnhancementLayer.FEL
+            else -> DolbyVisionEnhancementLayer.UNKNOWN
+        }
+        return DolbyVisionConversionFacts(
+            sourceCodecs = source,
+            targetCodecs = target,
+            enhancementLayer = layer,
+            convertedAccessUnits = convertedUnits.get(),
+            strippedEnhancementUnits = strippedElUnits.get(),
+            refusedAccessUnits = refusedUnits.get(),
+            fellBackToHdr10 = fellBack,
+            fallbackReason = fallbackReason,
+        )
+    }
+}

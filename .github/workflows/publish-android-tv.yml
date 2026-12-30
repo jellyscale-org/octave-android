@@ -33,6 +33,10 @@ jobs:
           cache: false
       - name: Install the compile SDK and build tools
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0"'
+      - name: Set up Rust Android targets
+        run: |
+          rustup toolchain install 1.95.0 --profile minimal --target aarch64-linux-android --target armv7-linux-androideabi
+          rustup default 1.95.0
       # No Gradle cache: what testers get is built from the sources and the checksummed dependencies alone.
       - name: Build and check the unsigned bundle
         id: bundle

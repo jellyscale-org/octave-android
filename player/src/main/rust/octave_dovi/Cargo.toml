@@ -1,0 +1,20 @@
+[package]
+name = "octave_dovi"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+
+[lib]
+name = "octave_dovi"
+crate-type = ["cdylib"]
+
+[dependencies]
+dolby_vision = { version = "3.5.0", default-features = false }
+jni-sys = "0.4"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

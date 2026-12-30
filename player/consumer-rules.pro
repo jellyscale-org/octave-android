@@ -9,3 +9,8 @@
 -keep,includedescriptorclasses class androidx.media3.decoder.ffmpeg.FfmpegAudioDecoder {
   private java.nio.ByteBuffer growOutputBuffer(androidx.media3.decoder.SimpleDecoderOutputBuffer, int);
 }
+
+# Native Dolby Vision RPU conversion bridge.
+-keep,includedescriptorclasses class dev.octave.player.DolbyVisionRpuNative {
+    native <methods>;
+}

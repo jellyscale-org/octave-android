@@ -35,29 +35,48 @@ private fun playbackFacts(state: PlayerState, positionMs: Long, askedSpeed: Floa
     "Switch: ${switchState(state)}",
 )
 
-private fun pictureFacts(picture: PictureFacts?, aspectRatio: Float?) = listOf(
-    "Video format: ${picture?.format ?: UNKNOWN}",
-    "Playback path: ${playbackPath(picture)}",
-    "Video decoder: ${picture?.decoder ?: UNKNOWN}",
-    "Decoder MIME: ${picture?.decoderMimeType ?: UNKNOWN}",
-    "Hardware decoder: ${picture?.hardwareDecoder?.let(::yesNo) ?: UNKNOWN}",
-    "Source codecs: ${picture?.codecs ?: UNKNOWN}",
-    "Dolby Vision profile: ${picture?.dolbyVisionProfile ?: UNKNOWN}",
-    "Color info: ${picture?.colorInfo ?: UNKNOWN}",
-    "Decoded size: ${size(picture)}",
-    "Pixel shape: ${picture?.pixelAspectRatio?.let { decimal(it, 3) } ?: UNKNOWN}",
-    "Picture aspect ratio: ${aspectRatio?.let { decimal(it, 3) } ?: UNKNOWN}",
-    "Range shown: ${picture?.range ?: UNKNOWN}",
-    "Frame rate: ${picture?.frameRate?.let { "${decimal(it, 3)} fps" } ?: UNKNOWN}",
-    "Display rate: ${picture?.displayRefreshRate?.let { "${decimal(it, 3)} Hz" } ?: UNKNOWN}",
-    "Frame rate matched: ${picture?.frameRateMatched?.let(::yesNo) ?: UNKNOWN}",
-)
+private fun pictureFacts(picture: PictureFacts?, aspectRatio: Float?): List<String> {
+    val conversion = picture?.dolbyVisionConversion
+    return buildList {
+        add("Video format: ${picture?.format ?: UNKNOWN}")
+        add("Playback path: ${playbackPath(picture)}")
+        add("Video decoder: ${picture?.decoder ?: UNKNOWN}")
+        add("Decoder MIME: ${picture?.decoderMimeType ?: UNKNOWN}")
+        add("Hardware decoder: ${picture?.hardwareDecoder?.let(::yesNo) ?: UNKNOWN}")
+        add("Source codecs: ${picture?.codecs ?: UNKNOWN}")
+        if (conversion != null) {
+            add("Transformed codecs: ${if (conversion.fellBackToHdr10) "none (fell back)" else conversion.targetCodecs}")
+            add("Enhancement layer: ${conversion.enhancementLayer}")
+            add("RPU converted: ${conversion.convertedAccessUnits} (EL dropped: ${conversion.strippedEnhancementUnits}, refused: ${conversion.refusedAccessUnits})")
+            if (conversion.fallbackReason != null) {
+                add("Fallback reason: ${conversion.fallbackReason}")
+            }
+        }
+        add("Dolby Vision profile: ${picture?.dolbyVisionProfile ?: UNKNOWN}")
+        add("Color info: ${picture?.colorInfo ?: UNKNOWN}")
+        add("Decoded size: ${size(picture)}")
+        add("Pixel shape: ${picture?.pixelAspectRatio?.let { decimal(it, 3) } ?: UNKNOWN}")
+        add("Picture aspect ratio: ${aspectRatio?.let { decimal(it, 3) } ?: UNKNOWN}")
+        add("Range shown: ${picture?.range ?: UNKNOWN}")
+        add("Frame rate: ${picture?.frameRate?.let { "${decimal(it, 3)} fps" } ?: UNKNOWN}")
+        add("Display rate: ${picture?.displayRefreshRate?.let { "${decimal(it, 3)} Hz" } ?: UNKNOWN}")
+        add("Frame rate matched: ${picture?.frameRateMatched?.let(::yesNo) ?: UNKNOWN}")
+    }
+}
 
 private fun playbackPath(picture: PictureFacts?): String {
     val format = picture?.format ?: return UNKNOWN
     val decoderMime = picture.decoderMimeType
+    val conversion = picture.dolbyVisionConversion
+    if (conversion != null && !conversion.fellBackToHdr10 && decoderMime == "video/dolby-vision") {
+        return "client DV 7 -> 8.1 (${conversion.sourceCodecs} -> ${conversion.targetCodecs})"
+    }
     if (format == "video/dolby-vision" && decoderMime != null && decoderMime != "video/dolby-vision") {
-        return "HDR10 fallback ($format -> $decoderMime)"
+        return if (conversion?.fellBackToHdr10 == true) {
+            "HDR10 fallback after P7->8.1 abort ($format -> $decoderMime)"
+        } else {
+            "HDR10 fallback ($format -> $decoderMime)"
+        }
     }
     return "native"
 }

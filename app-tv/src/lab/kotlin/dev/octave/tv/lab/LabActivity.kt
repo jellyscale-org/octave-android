@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.octave.player.DolbyVisionProfile7Mode
 import kotlinx.coroutines.delay
 import okhttp3.OkHttpClient
 import java.io.File
@@ -54,6 +55,7 @@ private fun Lab(folder: File?, client: OkHttpClient) {
     var showingCapabilities by remember { mutableStateOf(false) }
     var focusCapabilities by remember { mutableStateOf(false) }
     var capabilities by remember { mutableStateOf<LabCapabilitiesReport?>(null) }
+    var dvMode by remember { mutableStateOf(DolbyVisionProfile7Mode.MEL_TO_8_1) }
 
     LaunchedEffect(context, showingCapabilities) {
         if (showingCapabilities || capabilities == null) {
@@ -63,7 +65,7 @@ private fun Lab(folder: File?, client: OkHttpClient) {
 
     val file = chosen
     if (playing && file != null) {
-        PlayerScreen(file, client, onBack = { playing = false })
+        PlayerScreen(file, client, dvMode, onBack = { playing = false })
         return
     }
     if (showingCapabilities) {
@@ -77,7 +79,11 @@ private fun Lab(folder: File?, client: OkHttpClient) {
     FileList(
         folder = folder,
         lastPlayed = file,
+        dvMode = dvMode,
         preferCapabilitiesFocus = focusCapabilities,
+        onCycleDvMode = {
+            dvMode = DolbyVisionProfile7Mode.entries[(dvMode.ordinal + 1) % DolbyVisionProfile7Mode.entries.size]
+        },
         onShowCapabilities = {
             focusCapabilities = false
             showingCapabilities = true
@@ -94,7 +100,9 @@ private fun Lab(folder: File?, client: OkHttpClient) {
 private fun FileList(
     folder: File?,
     lastPlayed: File?,
+    dvMode: DolbyVisionProfile7Mode,
     preferCapabilitiesFocus: Boolean,
+    onCycleDvMode: () -> Unit,
     onShowCapabilities: () -> Unit,
     onPlay: (File) -> Unit,
 ) {
@@ -121,8 +129,13 @@ private fun FileList(
     Column(Modifier.fillMaxSize().background(Color.Black).verticalScroll(rememberScrollState()).padding(48.dp)) {
         FileRow(
             name = "Device capabilities & statement",
-            modifier = Modifier.focusRequester(capabilitiesFocus).padding(bottom = 16.dp),
+            modifier = Modifier.focusRequester(capabilitiesFocus),
             onSelect = onShowCapabilities,
+        )
+        FileRow(
+            name = "DV Profile 7 -> 8.1: ${dvModeLabel(dvMode)}",
+            modifier = Modifier.padding(bottom = 16.dp),
+            onSelect = onCycleDvMode,
         )
         if (files.isEmpty()) BasicText("No files in test-media", style = labText(Color.White))
         for (file in files) {
@@ -130,6 +143,12 @@ private fun FileList(
             key(file) { FileRow(file.name, requester) { onPlay(file) } }
         }
     }
+}
+
+private fun dvModeLabel(mode: DolbyVisionProfile7Mode): String = when (mode) {
+    DolbyVisionProfile7Mode.OFF -> "OFF (Media3 HDR10 fallback)"
+    DolbyVisionProfile7Mode.MEL_TO_8_1 -> "MEL only (libdovi -> 8.1, FEL -> HDR10)"
+    DolbyVisionProfile7Mode.ALL_TO_8_1 -> "ALL - MEL + FEL (libdovi -> 8.1)"
 }
 
 @Composable

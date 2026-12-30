@@ -1,6 +1,7 @@
 package dev.octave.player
 
 import android.content.Context
+import android.media.MediaCodecInfo.CodecProfileLevel
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -12,6 +13,7 @@ import androidx.media3.decoder.ffmpeg.FfmpegLibrary
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
+import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
@@ -127,6 +129,28 @@ internal class Decoders(private val context: Context, private val screen: Screen
     /** Whether this device, or the decoder bundled with the player, can decode [format]. Any thread. */
     fun canDecode(format: Format): Boolean = softMatch(format).isNotEmpty() || format.sampleMimeType?.let(FfmpegLibrary::supportsFormat) == true
 
+    /**
+     * Whether this device benefits from client-side Profile 7 -> 8.1 conversion: its display reports
+     * Dolby Vision and its Dolby Vision decoder advertises Profile 8 without advertising Profile 7.
+     */
+    fun canConvertProfile7To81(): Boolean {
+        val dvDecoders = try {
+            getDecoderInfos(MimeTypes.VIDEO_DOLBY_VISION, false, false)
+        } catch (_: MediaCodecUtil.DecoderQueryException) {
+            emptyList()
+        }
+        if (dvDecoders.isEmpty()) return false
+        var supportsProfile7 = false
+        var supportsProfile8 = false
+        for (decoder in dvDecoders) {
+            for (level in decoder.profileLevels) {
+                if (level.profile == CodecProfileLevel.DolbyVisionProfileDvheDtb) supportsProfile7 = true
+                if (level.profile == CodecProfileLevel.DolbyVisionProfileDvheSt) supportsProfile8 = true
+            }
+        }
+        return supportsProfile8 && !supportsProfile7
+    }
+
     private fun softMatch(format: Format): List<MediaCodecInfo> = try {
         MediaCodecUtil.getDecoderInfosSoftMatch(this, format, false, false)
     } catch (_: MediaCodecUtil.DecoderQueryException) {
@@ -139,6 +163,7 @@ internal class SurroundRenderers(
     context: Context,
     decoders: Decoders,
     private val onOutputChanged: () -> Unit,
+    private val currentConversion: () -> DolbyVisionConversionSession? = { null },
 ) : DefaultRenderersFactory(context) {
     var sink: SurroundSink? = null
         private set
@@ -148,6 +173,9 @@ internal class SurroundRenderers(
         // The bundled FFmpeg decoder, after the device's own, for sound the device cannot decode.
         setExtensionRendererMode(EXTENSION_RENDERER_MODE_ON)
     }
+
+    override fun getCodecAdapterFactory(): MediaCodecAdapter.Factory =
+        DolbyVisionCodecAdapterFactory(super.getCodecAdapterFactory(), currentConversion)
 
     override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioOutputPlaybackParams: Boolean): AudioSink? {
         val built = super.buildAudioSink(context, enableFloatOutput, enableAudioOutputPlaybackParams) ?: return null

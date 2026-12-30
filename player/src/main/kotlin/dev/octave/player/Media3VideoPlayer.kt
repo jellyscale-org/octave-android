@@ -2,6 +2,7 @@ package dev.octave.player
 
 import android.content.Context
 import android.net.Uri
+import android.os.Handler
 import android.os.Looper
 import android.view.SurfaceView
 import android.view.ViewGroup
@@ -67,11 +68,16 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         }
     private var chapters: List<Chapter> = emptyList()
     private var wantedSpeed = 1f
+    private val main = Handler(Looper.getMainLooper())
+    private var currentMedia: Media? = null
+    @Volatile
+    private var conversionSession: DolbyVisionConversionSession? = null
+    private var conversionFallbackFacts: DolbyVisionConversionFacts? = null
     private val screen = Screen(context)
     private var screenShowsHdr = false
     private val decoders = Decoders(context, screen)
-    private val renderers = SurroundRenderers(context, decoders, ::onSoundOutputChanged)
-    private val facts = PlayingFacts(decoders, screen, ::publish, ::onSoundStarts, ::onSoundPlays)
+    private val renderers = SurroundRenderers(context, decoders, ::onSoundOutputChanged) { conversionSession }
+    private val facts = PlayingFacts(decoders, screen, ::currentConversionFacts, ::publish, ::onSoundStarts, ::onSoundPlays)
     private val frameRate = FrameRate()
     private val soundRestarts = SoundRestarts()
     private val streamMoves = StreamMoves()
@@ -196,6 +202,12 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
     }
 
     override fun load(media: Media) {
+        loadMedia(media, allowConversion = true, fallbackFacts = null)
+    }
+
+    private fun loadMedia(media: Media, allowConversion: Boolean, fallbackFacts: DolbyVisionConversionFacts?) {
+        currentMedia = media
+        conversionFallbackFacts = fallbackFacts
         failure = null
         loadTrouble = null
         pausedForSound = false
@@ -226,11 +238,22 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         val dataSources = mediaDataSources(mediaClient, link)
         if (dataSources == null) {
             // The previous media's position and length must not outlive it.
+            conversionSession = null
             player.clearMediaItems()
             chapters = emptyList()
             fail(PlayerFailure.UNSUPPORTED)
             return
         }
+        val session = if (allowConversion && media.dolbyVisionProfile7Mode != DolbyVisionProfile7Mode.OFF && decoders.canConvertProfile7To81()) {
+            DolbyVisionConversionSession(
+                mode = media.dolbyVisionProfile7Mode,
+                onStatsChanged = { main.post { if (!released) publish() } },
+                onAbort = { reason -> main.post { fallBackFromConversion(reason) } },
+            ).takeIf { it.active }
+        } else {
+            null
+        }
+        conversionSession = session
         // A playlist is read as HLS: its segments are named inside its own folder, on the same origin the
         // one client reaches. Anything else is one whole file, which cannot name further addresses.
         val item = MediaItem.fromUri(link)
@@ -240,7 +263,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
                 .setCompositeSequenceableLoaderFactory(playerLoaders())
                 .createMediaSource(item)
         } else {
-            ProgressiveMediaSource.Factory(dataSources, Extractors)
+            ProgressiveMediaSource.Factory(dataSources, extractorsFor(session))
                 .setLoadErrorHandlingPolicy(FinalRefusals)
                 .createMediaSource(item)
         }
@@ -252,6 +275,31 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         player.prepare()
         // Media3 reports later; the previous media's end or failure must not linger until then.
         publish()
+    }
+
+    private fun currentConversionFacts(): DolbyVisionConversionFacts? =
+        conversionSession?.snapshot() ?: conversionFallbackFacts
+
+    private fun fallBackFromConversion(reason: String) {
+        if (released) return
+        val session = conversionSession ?: return
+        val media = currentMedia ?: return
+        session.markFallback(reason)
+        val snapshot = session.snapshot()
+        conversionSession = null
+        val resumeMs = player.currentPosition.coerceAtLeast(0L)
+        val fallbackMedia = Media(
+            link = media.link,
+            startPositionMs = resumeMs,
+            audioId = audioId,
+            subtitles = subtitleChoice,
+            chapters = chapters,
+            matchFrameRate = media.matchFrameRate,
+            notSentAsIs = media.notSentAsIs,
+            onlyReported = media.onlyReported,
+            dolbyVisionProfile7Mode = DolbyVisionProfile7Mode.OFF,
+        )
+        loadMedia(fallbackMedia, allowConversion = false, fallbackFacts = snapshot)
     }
 
     override fun play() = setPlaying(true)
@@ -339,6 +387,12 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         android.util.Log.w(LOG_TAG, describe(error, sound?.sampleMimeType, passesThrough(sound)))
         // Before any switch is judged: a moved stream says nothing of the sound or the picture.
         if (streamMoves.take(error, player.currentPosition)) return prepareAgain()
+        // Transformation-scoped recovery: if Profile 7 -> 8.1 conversion failed on the picture decoder,
+        // drop back to native Media3 HDR10 fallback without failing playback or losing audio passthrough.
+        if (conversionSession != null && !failedOnSound(error, passesThrough(sound))) {
+            fallBackFromConversion("Dolby Vision decoder failed (${error.errorCodeName})")
+            return
+        }
         val fallback = switches.before
         if (!switches.pending || fallback == null) return failOrRestart(error, passesThrough(sound))
         // The change broke playback: put back what played before it, where it was, and nothing asked for meanwhile.
