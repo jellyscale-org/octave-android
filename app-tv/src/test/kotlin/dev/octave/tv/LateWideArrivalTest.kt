@@ -16,7 +16,9 @@ import dev.octave.tv.library.SampleLibrary
 import dev.octave.tv.pictures.AssetPictures
 import dev.octave.tv.pictures.Fetched
 import dev.octave.tv.pictures.PictureSource
+import dev.octave.tv.pictures.Pictures
 import dev.octave.tv.title.stage.SAFE_STRENGTH
+import dev.octave.tv.title.stage.StagePictures
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.delay
 import org.junit.Assert.assertEquals
@@ -42,6 +44,12 @@ internal class LateSampleApp : Application(), LibraryOwner {
     @Volatile var sent = false
     @Volatile var color = Color.White
     val asks = AtomicInteger()
+
+    override fun onCreate() {
+        super.onCreate()
+        Pictures.forgetAll()
+        StagePictures.forgetAll()
+    }
 
     override val library: Library = object : Library by SampleLibrary {
         override fun pictures(assets: AssetManager): PictureSource = object : PictureSource {

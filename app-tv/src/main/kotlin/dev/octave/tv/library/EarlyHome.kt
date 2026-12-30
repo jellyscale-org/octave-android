@@ -21,6 +21,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
 // How long what was loaded early is kept: after that, Home asks for it itself.
@@ -32,6 +34,9 @@ private const val PAST_REPEAT_MILLIS = 100L
 // How many cards of each of Home's rows its first screen shows beside the lead, the last one cut off.
 private const val CONTINUING_SHOWN = 5
 private const val RECENT_SHOWN = 8
+
+// How many pictures download in parallel after the lead's first picture has arrived.
+private const val PREFETCH_AT_ONCE = 4
 
 // Home loaded for the profile that keeps focus on Who's watching?, so that choosing it finds Home there, or sooner. One
 // account's at a time, each asked with its own sign-in: nothing is selected, the sign-in in use stays, and nothing of
@@ -114,7 +119,8 @@ internal class EarlyHome(
             }
         }
 
-    // The pictures Home's first screen draws, one at a time into the account's own folder, none held in memory.
+    // The pictures Home's first screen draws, into the account's own folder, none held in memory.
+    // The first picture runs alone so opening Home cancels before extra fetches start.
     private suspend fun fetchPictures(
         source: PictureSource,
         lead: SampleCard?,
@@ -127,10 +133,25 @@ internal class EarlyHome(
         val color = lead?.art?.poster
         val wide = continuing.drop(1).take(CONTINUING_SHOWN).map { it.art.wide }
         val posters = recent.filterNot { continuing.isEmpty() && it.id == lead?.id }.take(RECENT_SHOWN).map { it.art.poster }
+        val names = (listOf(stage, color) + wide + posters).filterNotNull().distinct()
+        if (names.isEmpty()) return
+        val first = names.first()
+        val rest = names.drop(1)
         withContext(Dispatchers.IO) {
-            (listOf(stage, color) + wide + posters).filterNotNull().distinct().forEach { name ->
-                ensureActive()
-                withContext(NonCancellable) { source.fetch(name) }
+            ensureActive()
+            withContext(NonCancellable) { source.fetch(first) }
+            ensureActive()
+            if (rest.isEmpty()) return@withContext
+            val places = Semaphore(PREFETCH_AT_ONCE)
+            coroutineScope {
+                rest.forEach { name ->
+                    launch {
+                        places.withPermit {
+                            ensureActive()
+                            withContext(NonCancellable) { source.fetch(name) }
+                        }
+                    }
+                }
             }
         }
     }
