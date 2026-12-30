@@ -52,6 +52,7 @@ internal interface DolbyVisionAccessUnitConverter {
         size: Int,
         capacity: Int,
         allowFel: Boolean,
+        melConfirmed: Boolean,
         statsOut: IntArray,
     ): Int
 }
@@ -84,10 +85,11 @@ internal object DolbyVisionRpuNative : DolbyVisionAccessUnitConverter {
         size: Int,
         capacity: Int,
         allowFel: Boolean,
+        melConfirmed: Boolean,
         statsOut: IntArray,
     ): Int {
         if (!available) return ERR_INVALID_ARGS
-        return nativeConvertAccessUnit(buffer, offset, size, capacity, allowFel, statsOut)
+        return nativeConvertAccessUnit(buffer, offset, size, capacity, allowFel, melConfirmed, statsOut)
     }
 
     @JvmStatic
@@ -97,6 +99,7 @@ internal object DolbyVisionRpuNative : DolbyVisionAccessUnitConverter {
         size: Int,
         capacity: Int,
         allowFel: Boolean,
+        melConfirmed: Boolean,
         statsOut: IntArray,
     ): Int
 }
@@ -104,12 +107,18 @@ internal object DolbyVisionRpuNative : DolbyVisionAccessUnitConverter {
 private const val PREFIX_DVHE_07 = "dvhe.07"
 private const val PREFIX_DVH1_07 = "dvh1.07"
 
-/** Whether [format] is an unencrypted, limited-range HDR10-compatible Dolby Vision Profile 7 track. */
+/** Whether [format] is an unencrypted, limited-range PQ (HDR10-compatible) Dolby Vision Profile 7 track. */
 @OptIn(UnstableApi::class)
 internal fun isConvertibleProfile7(format: Format): Boolean {
     if (format.sampleMimeType != MimeTypes.VIDEO_DOLBY_VISION) return false
     if (format.drmInitData != null) return false
-    if (format.colorInfo?.colorRange == C.COLOR_RANGE_FULL) return false
+    val colorInfo = format.colorInfo
+    if (colorInfo != null) {
+        if (colorInfo.colorRange == C.COLOR_RANGE_FULL) return false
+        if (colorInfo.colorTransfer != Format.NO_VALUE && colorInfo.colorTransfer != C.COLOR_TRANSFER_ST2084) {
+            return false
+        }
+    }
     return toProfile8Codecs(format.codecs) != null
 }
 
@@ -246,7 +255,16 @@ internal class DolbyVisionConversionSession(
         if (!active || !wasRewritten) return size
         if (aborted.get()) return DolbyVisionRpuNative.ERR_CONVERT_FAILED
         statsScratch.fill(0)
-        val result = converter.convertAccessUnit(buffer, offset, size, buffer.capacity(), allowFel, statsScratch)
+        val melConfirmed = elType.get() == DolbyVisionRpuNative.EL_MEL
+        val result = converter.convertAccessUnit(
+            buffer = buffer,
+            offset = offset,
+            size = size,
+            capacity = buffer.capacity(),
+            allowFel = allowFel,
+            melConfirmed = melConfirmed,
+            statsOut = statsScratch,
+        )
         var notify = false
         val detectedEl = statsScratch[1]
         if (detectedEl != DolbyVisionRpuNative.EL_UNKNOWN && elType.getAndSet(detectedEl) != detectedEl) {

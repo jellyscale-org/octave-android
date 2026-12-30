@@ -73,6 +73,16 @@ class DolbyVisionConversionTest {
         assertFalse(isConvertibleProfile7(fullRangeP7))
         assertSame(fullRangeP7, advertiseAsProfile8(fullRangeP7))
 
+        val hlgP7 = p7.buildUpon().setColorInfo(
+            ColorInfo.Builder()
+                .setColorSpace(C.COLOR_SPACE_BT2020)
+                .setColorTransfer(C.COLOR_TRANSFER_HLG)
+                .setColorRange(C.COLOR_RANGE_LIMITED)
+                .build(),
+        ).build()
+        assertFalse(isConvertibleProfile7(hlgP7))
+        assertSame(hlgP7, advertiseAsProfile8(hlgP7))
+
         val encryptedP7 = p7.buildUpon().setDrmInitData(DrmInitData(emptyList())).build()
         assertFalse(isConvertibleProfile7(encryptedP7))
         assertSame(encryptedP7, advertiseAsProfile8(encryptedP7))
@@ -126,22 +136,24 @@ class DolbyVisionConversionTest {
             val recording = RecordingCodecAdapter()
             val adapter = DolbyVisionConversionAdapter(recording, session)
 
-            // Frame 1: MEL converts cleanly -> submits shortened converted size.
+            // Frame 1: MEL converts cleanly -> submits shortened converted size and confirms MEL for subsequent frames.
             fake.nextEl = DolbyVisionRpuNative.EL_MEL
             fake.nextResult = 40
             fake.nextConverted = 1
             fake.nextStripped = 1
             adapter.queueInputBuffer(0, 0, 50, 1_000L, MediaCodec.BUFFER_FLAG_KEY_FRAME)
             assertEquals(listOf(QueuedCall(40, MediaCodec.BUFFER_FLAG_KEY_FRAME)), recording.calls)
+            assertEquals(listOf(false), fake.seenMelConfirmed)
             assertTrue(aborts.isEmpty())
 
-            // Frame 2: fails/rejects -> must queue 0 bytes (flags 0), never original 50 bytes.
+            // Frame 2: sees melConfirmed == true from Frame 1; fails/rejects -> must queue 0 bytes (flags 0), never 50.
             fake.nextEl = detectedEl
             fake.nextResult = errorCode
             fake.nextConverted = 0
             fake.nextStripped = 0
             adapter.queueInputBuffer(0, 0, 50, 2_000L, MediaCodec.BUFFER_FLAG_KEY_FRAME)
             assertEquals(QueuedCall(0, 0), recording.calls.last())
+            assertEquals(listOf(false, true), fake.seenMelConfirmed)
             assertEquals(listOf(expectedReason), aborts)
             assertTrue(session.isAborted)
 
@@ -317,6 +329,7 @@ class DolbyVisionConversionTest {
         var nextConverted = 0
         var nextStripped = 0
         var invocations = 0
+        val seenMelConfirmed = mutableListOf<Boolean>()
 
         override fun convertAccessUnit(
             buffer: ByteBuffer,
@@ -324,9 +337,11 @@ class DolbyVisionConversionTest {
             size: Int,
             capacity: Int,
             allowFel: Boolean,
+            melConfirmed: Boolean,
             statsOut: IntArray,
         ): Int {
             invocations++
+            seenMelConfirmed += melConfirmed
             statsOut[0] = 7
             statsOut[1] = nextEl
             statsOut[2] = nextConverted
