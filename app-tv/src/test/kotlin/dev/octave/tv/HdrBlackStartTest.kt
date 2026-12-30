@@ -3,6 +3,8 @@ package dev.octave.tv
 import android.provider.Settings
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
+import android.view.KeyEvent.KEYCODE_DPAD_DOWN
+import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
 import androidx.lifecycle.Lifecycle
@@ -427,6 +429,43 @@ class HdrBlackStartTest : ServerFilmOpening() {
         assertTrue(theOTurns())
     }
 
+    // Before Android 12, Match frame rate can blank the TV even for an SDR film, so start on plain black until the
+    // first frame arrives instead of cutting the O in two.
+    @Test
+    @Config(sdk = [30])
+    fun anSdrFilmStartsOnBlackWithMatchFrameRateOnAndroid11() {
+        lists(LISTED_SDR)
+        sends(DynamicRange.SDR, "sdr")
+        enableMatchFrameRate()
+        val answerPlay = holdPlay()
+
+        pressPlayOnTheFilm()
+        assertBlack()
+        val loading = loadingNode()
+
+        answerPlay.countDown()
+        playerOpens()
+        assertEquals(true, player.media?.matchFrameRate)
+        assertBlack()
+
+        takesTheFilmsRate(true)
+        assertBlack()
+        assertEquals("heard once", loading, loadingNode())
+
+        takesTheFilmsRate(false)
+        assertBlack()
+
+        showFirstFrame()
+        assertTrue(opensThroughTheO())
+        assertFalse(isLoading())
+        move(1_500)
+        assertTrue(opensThroughTheO())
+        assertFalse(player.state.playWhenReady)
+        move(500)
+        assertFalse(isOpening())
+        assertTrue(player.state.isPlaying)
+    }
+
     // Coming back paused, it is no start: nothing holds its picture on black.
     @Test
     fun aFilmPutAwayDuringTheBlackComesBackPaused() {
@@ -455,6 +494,18 @@ class HdrBlackStartTest : ServerFilmOpening() {
 
     private fun lists(range: String) {
         jellyscale.titles = { it.replace(LISTED_HDR, range) }
+    }
+
+    private fun enableMatchFrameRate() {
+        compose.openSettings()
+        while (!compose.focusedName().startsWith("Playback")) compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_RIGHT)
+        repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
+        assertTrue(compose.focusedName().startsWith("Match frame rate, Off"))
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { compose.focusedName().startsWith("Match frame rate, On") }
+        repeat(3) { compose.press(KEYCODE_BACK) }
+        compose.press(KEYCODE_DPAD_RIGHT)
     }
 
     // Home asks the server for everything again.

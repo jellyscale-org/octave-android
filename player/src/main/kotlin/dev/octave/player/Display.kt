@@ -2,6 +2,7 @@ package dev.octave.player
 
 import android.content.Context
 import android.hardware.display.DisplayManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.Display
@@ -18,6 +19,16 @@ private val RANGES = mapOf(
 
 /** Whether the TV's own screen reports, now, that it can show HDR in any format. Any thread. */
 fun displayShowsHdr(context: Context): Boolean = Screen(context).ranges().isNotEmpty()
+
+/**
+ * Whether the TV may blank the screen to match a film's frame rate. Before Android 12 only the viewer's
+ * [matchFrameRate] choice forces a display mode switch; from Android 12 the system's setting decides. Any thread.
+ */
+fun displaySwitchesFrameRateWithBlank(context: Context, matchFrameRate: Boolean): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return matchFrameRate
+    val preference = context.getSystemService(DisplayManager::class.java)?.matchContentFrameRateUserPreference
+    return preference == DisplayManager.MATCH_CONTENT_FRAMERATE_ALWAYS
+}
 
 /** The TV's own screen, as the platform reports it now. Any thread. */
 internal class Screen(context: Context) {
