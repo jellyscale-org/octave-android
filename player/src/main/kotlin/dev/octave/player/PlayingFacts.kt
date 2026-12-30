@@ -21,12 +21,14 @@ internal class PlayingFacts(
     private var videoDecoder: String? = null
     private var audioDecoder: String? = null
     private var output: SoundOutput? = null
+    private var audioTrackEncoding: String? = null
 
     /** Forgets the previous media's facts. */
     fun reset() {
         videoDecoder = null
         audioDecoder = null
         output = null
+        audioTrackEncoding = null
     }
 
     fun picture(player: ExoPlayer): PictureFacts? {
@@ -46,6 +48,9 @@ internal class PlayingFacts(
             range = videoDecoder?.let { shownRange(format, decoders.isDolbyVision(it), screen.ranges()) },
             displayRefreshRate = refreshRate,
             frameRateMatched = matchesFrameRate(frameRate, refreshRate),
+            codecs = format.codecs,
+            colorInfo = format.colorInfo?.let(::describeColorInfo),
+            decoderMimeType = decoders.mimeType(videoDecoder),
         )
     }
 
@@ -57,6 +62,7 @@ internal class PlayingFacts(
             atmos = atmosIn(format.sampleMimeType),
             decoder = audioDecoder,
             output = output,
+            encoding = audioTrackEncoding,
         )
     }
 
@@ -83,6 +89,7 @@ internal class PlayingFacts(
     // Raw sound out means it was decoded here; anything else went to a sound system as it is.
     override fun onAudioTrackInitialized(eventTime: AnalyticsListener.EventTime, audioTrackConfig: AudioSink.AudioTrackConfig) {
         output = if (Util.isEncodingLinearPcm(audioTrackConfig.encoding)) SoundOutput.DECODED else SoundOutput.PASSED_THROUGH
+        audioTrackEncoding = encodingName(audioTrackConfig.encoding)
         onChange()
     }
 

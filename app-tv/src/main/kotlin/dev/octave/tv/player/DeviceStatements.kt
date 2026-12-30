@@ -78,7 +78,11 @@ internal fun readTvSound(context: Context): TvSound {
     )
 }
 
-internal fun statementOf(device: DeviceCapabilities, limits: CodecLimits): DeviceStatement = DeviceStatement(
+internal fun statementOf(
+    device: DeviceCapabilities,
+    limits: CodecLimits,
+    onReject: ((String) -> Unit)? = null,
+): DeviceStatement = DeviceStatement(
     audio = audioOf(device, limits),
     cannotPlay = emptyList(),
     // The Player library plays a whole file and, through Media3's HLS module, a converted HLS stream.
@@ -93,7 +97,7 @@ internal fun statementOf(device: DeviceCapabilities, limits: CodecLimits): Devic
     // What the app draws from a link of its own, beside the film. Naming either kind leaves out the other unless it is
     // named too.
     subtitles = DeviceStatementSubtitles(externalBitmap = listOf("bitmap-cues-png"), externalText = listOf("webvtt")),
-    video = videoOf(device, limits),
+    video = videoOf(device, limits, onReject),
 )
 
 // Media3 reads all three as files (https://developer.android.com/media/media3/exoplayer/supported-formats).

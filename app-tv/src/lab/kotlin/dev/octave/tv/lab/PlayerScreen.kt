@@ -50,19 +50,20 @@ import java.io.File
 private const val SEEK_STEP_MS = 10_000L
 private const val TEST_SPEED = 1.5f
 
-// What shows over the picture: the facts, nothing, or the app's mid-film loader, held up over a picture that never
-// waits so that it can be judged over any frame.
-private enum class Over { Facts, Nothing, Loader }
+// What shows over the picture: the facts, device capabilities & statement, nothing, or the app's mid-film loader,
+// held up over a picture that never waits so that it can be judged over any frame.
+private enum class Over { Facts, Device, Nothing, Loader }
 
 /**
- * Select plays or pauses, Left and Right seek, Up shows the facts, then nothing, then the app's mid-film loader, Down
- * switches between normal speed and 1.5x, Menu plays the next sound track.
+ * Select plays or pauses, Left and Right seek, Up cycles facts, device capabilities, nothing, and the app's mid-film
+ * loader, Down switches between normal speed and 1.5x, Menu plays the next sound track.
  */
 @Composable
 internal fun PlayerScreen(file: File, client: OkHttpClient, onBack: () -> Unit) {
     val context = LocalContext.current
     val player = remember(client) { VideoPlayer(context, client) }
     var state by remember { mutableStateOf(player.state) }
+    var capabilities by remember { mutableStateOf<LabCapabilitiesReport?>(null) }
     var positionMs by remember { mutableLongStateOf(0) }
     var askedSpeed by remember { mutableFloatStateOf(1f) }
     var over by remember { mutableStateOf(Over.Facts) }
@@ -72,6 +73,9 @@ internal fun PlayerScreen(file: File, client: OkHttpClient, onBack: () -> Unit) 
         player.setListener { state = it }
         player.load(Media(Uri.fromFile(file).toString()))
         onDispose { player.release() }
+    }
+    LaunchedEffect(context, state.soundOutputChanges) {
+        capabilities = readLabCapabilities(context)
     }
     LaunchedEffect(player) {
         focus.requestFocus()
@@ -112,7 +116,8 @@ internal fun PlayerScreen(file: File, client: OkHttpClient, onBack: () -> Unit) 
             modifier = Modifier.align(Alignment.Center).then(shape),
         )
         when (over) {
-            Over.Facts -> Facts(file.name, factColumns(state, positionMs, askedSpeed))
+            Over.Facts -> Facts(file.name, factColumns(state, positionMs, askedSpeed, capabilities?.passthrough))
+            Over.Device -> DeviceCapabilitiesOverlay(capabilities)
             Over.Nothing -> Unit
             Over.Loader -> WaitingO(Behind.Hairline)
         }

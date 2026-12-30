@@ -29,6 +29,12 @@ data class PictureFacts(
     val displayRefreshRate: Float?,
     /** Whether the display now runs at the frame rate or a whole multiple of it. */
     val frameRateMatched: Boolean?,
+    /** The codec string from the file, such as `dvhe.07.06` or `hvc1.2.4.L153`. */
+    val codecs: String? = null,
+    /** Human-readable color metadata from the stream, when reported. */
+    val colorInfo: String? = null,
+    /** The MIME type of the selected video decoder, when known. */
+    val decoderMimeType: String? = null,
 )
 
 /** The sound as it plays. A null fact was not reported: show it as Unknown. */
@@ -41,6 +47,8 @@ data class SoundFacts(
     /** Null while passed through: no decoder runs. */
     val decoder: String?,
     val output: SoundOutput?,
+    /** Human-readable name of the audio track encoding, when known. */
+    val encoding: String? = null,
 )
 
 enum class DynamicRange { SDR, HDR10, HDR10_PLUS, HLG, DOLBY_VISION }
@@ -104,4 +112,51 @@ private fun rangeOf(colorInfo: ColorInfo?): DynamicRange? = when (colorInfo?.col
     C.COLOR_TRANSFER_HLG -> DynamicRange.HLG
     C.COLOR_TRANSFER_SDR, C.COLOR_TRANSFER_GAMMA_2_2, C.COLOR_TRANSFER_SRGB -> DynamicRange.SDR
     else -> null
+}
+
+/** Formats color space, transfer, and range for diagnostics, omitting unset fields. */
+@OptIn(UnstableApi::class)
+internal fun describeColorInfo(colorInfo: ColorInfo): String? {
+    val colorSpace = when (colorInfo.colorSpace) {
+        C.COLOR_SPACE_BT601 -> "BT601"
+        C.COLOR_SPACE_BT709 -> "BT709"
+        C.COLOR_SPACE_BT2020 -> "BT2020"
+        C.COLOR_SPACE_DISPLAY_P3 -> "Display P3"
+        else -> null
+    }
+    val transfer = when (colorInfo.colorTransfer) {
+        C.COLOR_TRANSFER_LINEAR -> "Linear"
+        C.COLOR_TRANSFER_SDR -> "SDR"
+        C.COLOR_TRANSFER_SRGB -> "sRGB"
+        C.COLOR_TRANSFER_GAMMA_2_2 -> "Gamma 2.2"
+        C.COLOR_TRANSFER_ST2084 -> "ST2084 PQ"
+        C.COLOR_TRANSFER_HLG -> "HLG"
+        else -> null
+    }
+    val range = when (colorInfo.colorRange) {
+        C.COLOR_RANGE_LIMITED -> "Limited"
+        C.COLOR_RANGE_FULL -> "Full"
+        else -> null
+    }
+    val parts = listOfNotNull(colorSpace, transfer, range)
+    if (parts.isEmpty()) return null
+    return parts.joinToString(" / ")
+}
+
+/** Human-readable name for a Media3 audio track encoding constant. */
+internal fun encodingName(encoding: Int): String = when (encoding) {
+    C.ENCODING_PCM_8BIT -> "PCM 8-bit"
+    C.ENCODING_PCM_16BIT -> "PCM 16-bit"
+    C.ENCODING_PCM_24BIT -> "PCM 24-bit"
+    C.ENCODING_PCM_32BIT -> "PCM 32-bit"
+    C.ENCODING_PCM_FLOAT -> "PCM Float"
+    C.ENCODING_AC3 -> "AC-3"
+    C.ENCODING_E_AC3 -> "E-AC-3"
+    C.ENCODING_E_AC3_JOC -> "E-AC-3 JOC"
+    C.ENCODING_DOLBY_TRUEHD -> "TrueHD"
+    C.ENCODING_DTS -> "DTS"
+    C.ENCODING_DTS_HD -> "DTS-HD"
+    C.ENCODING_DTS_UHD_P2 -> "DTS:X"
+    C.ENCODING_AC4 -> "AC-4"
+    else -> "encoding $encoding"
 }
