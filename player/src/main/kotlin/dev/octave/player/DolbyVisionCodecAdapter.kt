@@ -8,9 +8,9 @@ import androidx.media3.exoplayer.mediacodec.ForwardingMediaCodecAdapter
 import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
 
 /**
- * Wraps Dolby Vision video decoders with [DolbyVisionConversionAdapter] whenever client-side
- * Profile 7 -> 8.1 conversion is active for the current load. Non-Dolby-Vision decoders (including
- * HEVC HDR10 fallback and audio decoders) pass through untouched with zero per-frame overhead.
+ * Wraps the selected Dolby Vision video decoder with [DolbyVisionConversionAdapter] strictly when
+ * client-side Profile 7 -> 8.1 conversion actively rewrote that track's codec string for this load.
+ * Unrelated tracks (native Profile 8/5, HEVC fallback, and audio) pass through untouched.
  */
 @OptIn(UnstableApi::class)
 internal class DolbyVisionCodecAdapterFactory(
@@ -22,6 +22,8 @@ internal class DolbyVisionCodecAdapterFactory(
         val session = currentSession()
         if (session == null || !session.active) return adapter
         if (configuration.codecInfo.mimeType != MimeTypes.VIDEO_DOLBY_VISION) return adapter
+        if (!session.matchesRewrittenFormat(configuration.format.codecs)) return adapter
+        session.markDecoderAttached()
         return DolbyVisionConversionAdapter(adapter, session)
     }
 }
@@ -40,12 +42,22 @@ internal class DolbyVisionConversionAdapter(
         presentationTimeUs: Long,
         flags: Int,
     ) {
-        var queuedSize = size
-        if (size > 0 && (flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) {
-            getInputBuffer(index)?.let { buffer ->
-                queuedSize = session.filterAccessUnit(buffer, offset, size, statsScratch)
-            }
+        if (size <= 0 || (flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) {
+            super.queueInputBuffer(index, offset, size, presentationTimeUs, flags)
+            return
         }
-        super.queueInputBuffer(index, offset, queuedSize, presentationTimeUs, flags)
+        val buffer = getInputBuffer(index)
+        if (buffer == null) {
+            // Never queue uninspected bytes into a Profile 8.1 decoder when the input buffer cannot be accessed.
+            super.queueInputBuffer(index, offset, 0, presentationTimeUs, 0)
+            return
+        }
+        val filtered = session.filterAccessUnit(buffer, offset, size, statsScratch)
+        if (filtered < 0) {
+            // Release the input slot with 0 bytes so rejected/failed Profile 7 bytes are never submitted unchanged.
+            super.queueInputBuffer(index, offset, 0, presentationTimeUs, 0)
+            return
+        }
+        super.queueInputBuffer(index, offset, filtered, presentationTimeUs, flags)
     }
 }

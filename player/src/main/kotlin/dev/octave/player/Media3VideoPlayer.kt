@@ -202,10 +202,24 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
     }
 
     override fun load(media: Media) {
-        loadMedia(media, allowConversion = true, fallbackFacts = null)
+        loadMedia(
+            media = media,
+            allowConversion = true,
+            fallbackFacts = null,
+            initialPlayWhenReady = true,
+            preservedPictures = null,
+            preservedText = null,
+        )
     }
 
-    private fun loadMedia(media: Media, allowConversion: Boolean, fallbackFacts: DolbyVisionConversionFacts?) {
+    private fun loadMedia(
+        media: Media,
+        allowConversion: Boolean,
+        fallbackFacts: DolbyVisionConversionFacts?,
+        initialPlayWhenReady: Boolean,
+        preservedPictures: SubtitlePictures?,
+        preservedText: SubtitleText?,
+    ) {
         currentMedia = media
         conversionFallbackFacts = fallbackFacts
         failure = null
@@ -229,8 +243,8 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         soundTrial.end()
         failedAudioId = null
         audioId = media.audioId
-        pictureSubtitles.pictures = null
-        textSubtitles.text = null
+        pictureSubtitles.pictures = preservedPictures
+        textSubtitles.text = preservedText
         subtitleChoice = media.subtitles
         chapters = media.chapters
         val link = Uri.parse(media.link)
@@ -244,12 +258,13 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
             fail(PlayerFailure.UNSUPPORTED)
             return
         }
+        var createdSession: DolbyVisionConversionSession? = null
         val session = if (allowConversion && media.dolbyVisionProfile7Mode != DolbyVisionProfile7Mode.OFF && decoders.canConvertProfile7To81()) {
             DolbyVisionConversionSession(
                 mode = media.dolbyVisionProfile7Mode,
-                onStatsChanged = { main.post { if (!released) publish() } },
-                onAbort = { reason -> main.post { fallBackFromConversion(reason) } },
-            ).takeIf { it.active }
+                onStatsChanged = { main.post { if (!released && conversionSession === createdSession) publish() } },
+                onAbort = { reason -> main.post { createdSession?.let { fallBackFromConversion(it, reason) } } },
+            ).takeIf { it.active }?.also { createdSession = it }
         } else {
             null
         }
@@ -270,7 +285,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         player.setMediaSource(source, media.startPositionMs)
         applyChoices()
         reportChapterStarts()
-        wantsToPlay = true
+        wantsToPlay = initialPlayWhenReady
         player.playWhenReady = false
         player.prepare()
         // Media3 reports later; the previous media's end or failure must not linger until then.
@@ -280,26 +295,31 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
     private fun currentConversionFacts(): DolbyVisionConversionFacts? =
         conversionSession?.snapshot() ?: conversionFallbackFacts
 
-    private fun fallBackFromConversion(reason: String) {
-        if (released) return
-        val session = conversionSession ?: return
+    private fun fallBackFromConversion(failedSession: DolbyVisionConversionSession, reason: String) {
+        // Ignore stale callbacks from an earlier load or sessions that never rewrote a Profile 7 track.
+        if (released || conversionSession !== failedSession || !failedSession.wasRewritten) return
         val media = currentMedia ?: return
-        session.markFallback(reason)
-        val snapshot = session.snapshot()
+        failedSession.markFallback(reason)
+        val snapshot = failedSession.snapshot()
         conversionSession = null
-        val resumeMs = player.currentPosition.coerceAtLeast(0L)
-        val fallbackMedia = Media(
-            link = media.link,
-            startPositionMs = resumeMs,
+        val reload = buildConversionFallbackReload(
+            media = media,
+            positionMs = player.currentPosition,
+            playWhenReady = wantsToPlay,
             audioId = audioId,
             subtitles = subtitleChoice,
             chapters = chapters,
-            matchFrameRate = media.matchFrameRate,
-            notSentAsIs = media.notSentAsIs,
-            onlyReported = media.onlyReported,
-            dolbyVisionProfile7Mode = DolbyVisionProfile7Mode.OFF,
+            subtitlePictures = pictureSubtitles.pictures,
+            subtitleText = textSubtitles.text,
         )
-        loadMedia(fallbackMedia, allowConversion = false, fallbackFacts = snapshot)
+        loadMedia(
+            media = reload.media,
+            allowConversion = false,
+            fallbackFacts = snapshot,
+            initialPlayWhenReady = reload.playWhenReady,
+            preservedPictures = reload.subtitlePictures,
+            preservedText = reload.subtitleText,
+        )
     }
 
     override fun play() = setPlaying(true)
@@ -387,10 +407,12 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         android.util.Log.w(LOG_TAG, describe(error, sound?.sampleMimeType, passesThrough(sound)))
         // Before any switch is judged: a moved stream says nothing of the sound or the picture.
         if (streamMoves.take(error, player.currentPosition)) return prepareAgain()
-        // Transformation-scoped recovery: if Profile 7 -> 8.1 conversion failed on the picture decoder,
-        // drop back to native Media3 HDR10 fallback without failing playback or losing audio passthrough.
-        if (conversionSession != null && !failedOnSound(error, passesThrough(sound))) {
-            fallBackFromConversion("Dolby Vision decoder failed (${error.errorCodeName})")
+        // Transformation-scoped recovery: only picture-decoder failures on an actively rewritten,
+        // decoder-attached Profile 7 -> 8.1 session drop back to Media3's HDR10 base-layer path.
+        val activeSession = conversionSession
+        val playerFailure = failureOf(error, passesThrough(sound))
+        if (activeSession != null && shouldTriggerConversionFallback(activeSession, playerFailure)) {
+            fallBackFromConversion(activeSession, "Dolby Vision decoder failed (${error.errorCodeName})")
             return
         }
         val fallback = switches.before
