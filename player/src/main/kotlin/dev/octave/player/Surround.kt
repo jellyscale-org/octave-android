@@ -10,13 +10,11 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.decoder.ffmpeg.FfmpegLibrary
 import androidx.media3.exoplayer.DefaultRenderersFactory
-import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
-import androidx.media3.exoplayer.video.VideoRendererEventListener
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -100,8 +98,9 @@ internal class SurroundSink(
 
 /**
  * Finds decoders and remembers what it found. Hides Dolby Vision decoders from a screen that does not
- * report Dolby Vision, which could show wrong colours: Media3 1.11.1 then plays the base layer where the
- * profile has one (8.1 as HDR10, 8.4 as HLG) and refuses the others, such as profiles 5 and 7.
+ * report Dolby Vision, which could show wrong colors. Media3 1.12 falls back to HEVC HDR10 for
+ * backward-compatible profiles (limited-range PQ profile 7 and profile 8) and cleanly refuses
+ * non-backward-compatible profiles such as profile 5 and full-range profile 7.
  */
 @OptIn(UnstableApi::class)
 internal class Decoders(private val context: Context, private val screen: Screen) : MediaCodecSelector {
@@ -121,17 +120,9 @@ internal class Decoders(private val context: Context, private val screen: Screen
         return decoder.hardwareAccelerated && !decoder.softwareOnly
     }
 
-    fun isDolbyVision(name: String?): Boolean = name?.let(found::get)?.mimeType == MimeTypes.VIDEO_DOLBY_VISION
+    fun mimeType(name: String?): String? = name?.let(found::get)?.mimeType
 
-    /**
-     * Whether a Dolby Vision picture would reach only decoders that do not list its profile, which can show
-     * wrong colours: profile 7 on a Dolby Vision decoder made for profile 5, say. Media3 picks one anyway.
-     */
-    fun wouldMiscolour(format: Format): Boolean {
-        if (format.sampleMimeType != MimeTypes.VIDEO_DOLBY_VISION) return false
-        val candidates = softMatch(format)
-        return candidates.isNotEmpty() && candidates.none { it.isFormatFunctionallySupported(context, format) }
-    }
+    fun isDolbyVision(name: String?): Boolean = mimeType(name) == MimeTypes.VIDEO_DOLBY_VISION
 
     /** Whether this device, or the decoder bundled with the player, can decode [format]. Any thread. */
     fun canDecode(format: Format): Boolean = softMatch(format).isNotEmpty() || format.sampleMimeType?.let(FfmpegLibrary::supportsFormat) == true
@@ -146,7 +137,7 @@ internal class Decoders(private val context: Context, private val screen: Screen
 @OptIn(UnstableApi::class)
 internal class SurroundRenderers(
     context: Context,
-    private val decoders: Decoders,
+    decoders: Decoders,
     private val onOutputChanged: () -> Unit,
 ) : DefaultRenderersFactory(context) {
     var sink: SurroundSink? = null
@@ -156,23 +147,6 @@ internal class SurroundRenderers(
         setMediaCodecSelector(decoders)
         // The bundled FFmpeg decoder, after the device's own, for sound the device cannot decode.
         setExtensionRendererMode(EXTENSION_RENDERER_MODE_ON)
-    }
-
-    override fun buildVideoRenderers(
-        context: Context,
-        extensionRendererMode: Int,
-        mediaCodecSelector: MediaCodecSelector,
-        enableDecoderFallback: Boolean,
-        eventHandler: Handler,
-        eventListener: VideoRendererEventListener,
-        allowedVideoJoiningTimeMs: Long,
-        out: ArrayList<Renderer>,
-    ) {
-        val built = ArrayList<Renderer>()
-        super.buildVideoRenderers(
-            context, extensionRendererMode, mediaCodecSelector, enableDecoderFallback, eventHandler, eventListener, allowedVideoJoiningTimeMs, built,
-        )
-        built.mapTo(out) { DolbyVisionGuard(it, decoders) }
     }
 
     override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioOutputPlaybackParams: Boolean): AudioSink? {

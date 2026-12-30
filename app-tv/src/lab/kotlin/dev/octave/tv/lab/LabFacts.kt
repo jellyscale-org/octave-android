@@ -10,10 +10,15 @@ import java.util.Locale
 private const val UNKNOWN = "Unknown"
 
 /** The facts in three columns: playback, picture and sound. Only what the player reports; the rest reads Unknown. */
-internal fun factColumns(state: PlayerState, positionMs: Long, askedSpeed: Float): List<List<String>> = listOf(
+internal fun factColumns(
+    state: PlayerState,
+    positionMs: Long,
+    askedSpeed: Float,
+    reportedPassthrough: List<String>? = null,
+): List<List<String>> = listOf(
     playbackFacts(state, positionMs, askedSpeed),
     pictureFacts(state.picture, state.pictureAspectRatio),
-    soundFacts(state.sound, state.audioTracks),
+    soundFacts(state.sound, state.audioTracks, reportedPassthrough),
 )
 
 private fun playbackFacts(state: PlayerState, positionMs: Long, askedSpeed: Float) = listOf(
@@ -32,26 +37,47 @@ private fun playbackFacts(state: PlayerState, positionMs: Long, askedSpeed: Floa
 
 private fun pictureFacts(picture: PictureFacts?, aspectRatio: Float?) = listOf(
     "Video format: ${picture?.format ?: UNKNOWN}",
+    "Playback path: ${playbackPath(picture)}",
     "Video decoder: ${picture?.decoder ?: UNKNOWN}",
+    "Decoder MIME: ${picture?.decoderMimeType ?: UNKNOWN}",
     "Hardware decoder: ${picture?.hardwareDecoder?.let(::yesNo) ?: UNKNOWN}",
+    "Source codecs: ${picture?.codecs ?: UNKNOWN}",
+    "Dolby Vision profile: ${picture?.dolbyVisionProfile ?: UNKNOWN}",
+    "Color info: ${picture?.colorInfo ?: UNKNOWN}",
     "Decoded size: ${size(picture)}",
     "Pixel shape: ${picture?.pixelAspectRatio?.let { decimal(it, 3) } ?: UNKNOWN}",
     "Picture aspect ratio: ${aspectRatio?.let { decimal(it, 3) } ?: UNKNOWN}",
-    "Dolby Vision profile: ${picture?.dolbyVisionProfile ?: UNKNOWN}",
     "Range shown: ${picture?.range ?: UNKNOWN}",
     "Frame rate: ${picture?.frameRate?.let { "${decimal(it, 3)} fps" } ?: UNKNOWN}",
     "Display rate: ${picture?.displayRefreshRate?.let { "${decimal(it, 3)} Hz" } ?: UNKNOWN}",
     "Frame rate matched: ${picture?.frameRateMatched?.let(::yesNo) ?: UNKNOWN}",
 )
 
-private fun soundFacts(sound: SoundFacts?, tracks: List<AudioTrack>) = listOf(
+private fun playbackPath(picture: PictureFacts?): String {
+    val format = picture?.format ?: return UNKNOWN
+    val decoderMime = picture.decoderMimeType
+    if (format == "video/dolby-vision" && decoderMime != null && decoderMime != "video/dolby-vision") {
+        return "HDR10 fallback ($format -> $decoderMime)"
+    }
+    return "native"
+}
+
+private fun soundFacts(sound: SoundFacts?, tracks: List<AudioTrack>, reportedPassthrough: List<String>?) = listOf(
     "Audio format: ${sound?.format ?: UNKNOWN}",
     "Channels: ${sound?.channels ?: UNKNOWN}",
     "Atmos: ${sound?.atmos?.let(::yesNo) ?: UNKNOWN}",
     "Sound output: ${sound?.output?.let(::outputName) ?: UNKNOWN}",
+    "AudioTrack encoding: ${sound?.encoding ?: UNKNOWN}",
     "Audio decoder: ${sound?.decoder ?: UNKNOWN}",
+    "Reported passthrough: ${passthroughLabel(reportedPassthrough)}",
     "Sound tracks:",
 ) + tracks.mapIndexed(::trackLine).ifEmpty { listOf("  $UNKNOWN") }
+
+private fun passthroughLabel(reported: List<String>?): String = when {
+    reported == null -> UNKNOWN
+    reported.isEmpty() -> "none"
+    else -> reported.joinToString(", ")
+}
 
 private fun switchState(state: PlayerState): String {
     if (state.switchingTrack) return "switching"

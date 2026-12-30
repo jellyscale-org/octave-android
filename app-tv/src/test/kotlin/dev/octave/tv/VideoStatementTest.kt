@@ -209,4 +209,56 @@ class VideoStatementTest {
 
         assertEquals(statedBy(decoders, steps, display), statedBy(decoders, steps, display))
     }
+
+    @Test
+    fun onRejectReportsDecisionsWithoutChangingTheStatement() {
+        val hardware = decoder("hevc-hw", MAIN, MAIN_10_HDR10, VideoProfile("Main 10", level = null), width = 3840, height = 2160)
+        val software = decoder("hevc-sw", MAIN, hardware = false)
+        val dvWithProfile9 = decoder("dv", VideoProfile("8"), VideoProfile("9"), format = "video/dolby-vision")
+        val device = DeviceCapabilities(
+            videoDecoders = listOf(hardware, software, dvWithProfile9),
+            audioDecoders = emptyList(),
+            displayRanges = listOf(DynamicRange.HDR10, DynamicRange.DOLBY_VISION),
+            passthrough = emptyList(),
+        )
+        val limits = FakeCodecs(
+            mapOf(
+                "hevc-hw" to listOf(Step(3840, 2160, 60.0), Step(1920, 1080, 60.0)),
+                "hevc-sw" to listOf(UHD_8K_AT_30),
+                "dv" to listOf(Step(1920, 1080, 30.0)),
+            ),
+        )
+        val notes = mutableListOf<String>()
+
+        val baseline = statementOf(device, limits).video.orEmpty()
+        val withNotes = statementOf(device, limits, notes::add).video.orEmpty()
+
+        assertEquals(baseline, withNotes)
+        assertTrue(notes.any { it.contains("hevc-sw") && it.contains("software") && it.contains("hardware") })
+        assertTrue(notes.any { it.contains("level missing") })
+        assertTrue(notes.any { it.contains("8-bit profile") })
+        assertTrue(notes.any { it.contains("7680x4320") && it.contains("frameRate returned null") })
+        assertTrue(notes.any { it.contains("profile 9") && it.contains("8-bit H.264") })
+        assertTrue(notes.any { it.contains("does not list profile 7") })
+        assertTrue(notes.any { it.contains("3840x2160") && it.contains("DV decoder frameRate returned null") })
+        assertTrue(notes.any { it.startsWith("collapsed:") && it.contains("covered by") })
+    }
+
+    @Test
+    fun onRejectReportsMissingDisplayDolbyVisionWithoutChangingTheStatement() {
+        val device = DeviceCapabilities(
+            videoDecoders = listOf(decoder("hevc", MAIN_10_HDR10), dolbyVision),
+            audioDecoders = emptyList(),
+            displayRanges = listOf(DynamicRange.HDR10),
+            passthrough = emptyList(),
+        )
+        val limits = FakeCodecs(mapOf("hevc" to listOf(UHD_AT_60), "dolby" to listOf(UHD_AT_60)))
+        val notes = mutableListOf<String>()
+
+        val baseline = statementOf(device, limits).video.orEmpty()
+        val withNotes = statementOf(device, limits, notes::add).video.orEmpty()
+
+        assertEquals(baseline, withNotes)
+        assertEquals(1, notes.count { it.contains("display does not report DOLBY_VISION") })
+    }
 }

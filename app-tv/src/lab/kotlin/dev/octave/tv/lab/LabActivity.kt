@@ -2,6 +2,7 @@ package dev.octave.tv.lab
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -24,6 +25,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -46,21 +48,56 @@ class LabActivity : ComponentActivity() {
 
 @Composable
 private fun Lab(folder: File?, client: OkHttpClient) {
+    val context = LocalContext.current
     var chosen by remember { mutableStateOf<File?>(null) }
     var playing by remember { mutableStateOf(false) }
+    var showingCapabilities by remember { mutableStateOf(false) }
+    var focusCapabilities by remember { mutableStateOf(false) }
+    var capabilities by remember { mutableStateOf<LabCapabilitiesReport?>(null) }
+
+    LaunchedEffect(context, showingCapabilities) {
+        if (showingCapabilities || capabilities == null) {
+            capabilities = readLabCapabilities(context)
+        }
+    }
+
     val file = chosen
     if (playing && file != null) {
         PlayerScreen(file, client, onBack = { playing = false })
         return
     }
-    FileList(folder, lastPlayed = file) {
-        chosen = it
-        playing = true
+    if (showingCapabilities) {
+        BackHandler {
+            showingCapabilities = false
+            focusCapabilities = true
+        }
+        DeviceCapabilitiesScreen(capabilities)
+        return
     }
+    FileList(
+        folder = folder,
+        lastPlayed = file,
+        preferCapabilitiesFocus = focusCapabilities,
+        onShowCapabilities = {
+            focusCapabilities = false
+            showingCapabilities = true
+        },
+        onPlay = {
+            focusCapabilities = false
+            chosen = it
+            playing = true
+        },
+    )
 }
 
 @Composable
-private fun FileList(folder: File?, lastPlayed: File?, onPlay: (File) -> Unit) {
+private fun FileList(
+    folder: File?,
+    lastPlayed: File?,
+    preferCapabilitiesFocus: Boolean,
+    onShowCapabilities: () -> Unit,
+    onPlay: (File) -> Unit,
+) {
     var files by remember { mutableStateOf(emptyList<File>()) }
     // Read again and again: neither a copy into the folder nor a relaunch with the lab already on top is sure to
     // send a lifecycle event.
@@ -71,16 +108,25 @@ private fun FileList(folder: File?, lastPlayed: File?, onPlay: (File) -> Unit) {
         }
     }
     val focusTarget = lastPlayed?.takeIf { it in files } ?: files.firstOrNull()
-    val focus = remember { FocusRequester() }
-    // Only when the first rows appear, so that a file copied in later does not move the focus.
-    LaunchedEffect(files.isEmpty()) {
-        if (files.isNotEmpty()) focus.requestFocus()
+    val capabilitiesFocus = remember { FocusRequester() }
+    val fileFocus = remember { FocusRequester() }
+    // Move focus when opening, when the first rows appear, or when returning from the capabilities screen.
+    LaunchedEffect(files.isEmpty(), preferCapabilitiesFocus) {
+        when {
+            preferCapabilitiesFocus || files.isEmpty() -> capabilitiesFocus.requestFocus()
+            else -> fileFocus.requestFocus()
+        }
     }
 
     Column(Modifier.fillMaxSize().background(Color.Black).verticalScroll(rememberScrollState()).padding(48.dp)) {
+        FileRow(
+            name = "Device capabilities & statement",
+            modifier = Modifier.focusRequester(capabilitiesFocus).padding(bottom = 16.dp),
+            onSelect = onShowCapabilities,
+        )
         if (files.isEmpty()) BasicText("No files in test-media", style = labText(Color.White))
         for (file in files) {
-            val requester = if (file == focusTarget) Modifier.focusRequester(focus) else Modifier
+            val requester = if (file == focusTarget) Modifier.focusRequester(fileFocus) else Modifier
             key(file) { FileRow(file.name, requester) { onPlay(file) } }
         }
     }

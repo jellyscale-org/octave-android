@@ -53,19 +53,78 @@ private class Taken(val tenBit: Boolean, val capability: VideoCapability)
 // are not stated: the platform reports no decoder's support for them.
 // shortcut: a decoder's level is the highest it lists for the profile, whatever the HEVC tier or the size; upgrade when
 // the contract names tiers.
-internal fun videoOf(device: DeviceCapabilities, limits: CodecLimits): List<VideoCapability> {
+internal fun videoOf(
+    device: DeviceCapabilities,
+    limits: CodecLimits,
+    onReject: ((String) -> Unit)? = null,
+): List<VideoCapability> {
     val display = device.displayRanges.toSet()
+    val dolbyVisionDecoders = dolbyVisionDecodersOf(device, display, onReject)
     return VIDEO_CODECS.flatMap { (format, codec) ->
-        val taken = preferred(device.videoDecoders, format).flatMap { takenBy(it, codec, display, limits) }
-        val dolbyVision = dolbyVisionOf(codec, device, display, taken, limits)
-        withoutCovered((taken + dolbyVision).map { it.capability }.distinct())
+        val taken = preferred(device.videoDecoders, format, onReject)
+            .flatMap { takenBy(it, codec, display, limits, onReject) }
+        val dolbyVision = dolbyVisionOf(codec, dolbyVisionDecoders, taken, limits, onReject)
+        withoutCovered((taken + dolbyVision).map { it.capability }.distinct(), onReject)
+    }
+}
+
+private fun dolbyVisionDecodersOf(
+    device: DeviceCapabilities,
+    display: Set<DynamicRange>,
+    onReject: ((String) -> Unit)?,
+): List<VideoDecoder> {
+    if (DynamicRange.DOLBY_VISION !in display) {
+        if (onReject != null) {
+            val hasDecoder = device.videoDecoders.any { it.format == DOLBY_VISION_FORMAT }
+            val detail = if (hasDecoder) "" else " (no $DOLBY_VISION_FORMAT decoder present)"
+            onReject("rejected: Dolby Vision skipped because display does not report DOLBY_VISION$detail")
+        }
+        return emptyList()
+    }
+    val decoders = preferred(device.videoDecoders, DOLBY_VISION_FORMAT, onReject)
+    if (onReject != null) reportDolbyVisionProfiles(decoders, onReject)
+    return decoders
+}
+
+private fun reportDolbyVisionProfiles(decoders: List<VideoDecoder>, onReject: (String) -> Unit) {
+    for (decoder in decoders) {
+        val numericProfiles = decoder.profiles.mapNotNull { it.name.toIntOrNull() }
+        for (profile in decoder.profiles) {
+            val number = profile.name.toIntOrNull()
+            when {
+                number == null -> onReject(
+                    "rejected: Dolby Vision decoder ${decoder.name} profile '${profile.name}' skipped (not numeric)",
+                )
+                number == 9 -> onReject(
+                    "rejected: Dolby Vision decoder ${decoder.name} profile 9 skipped (excluded 8-bit H.264 base layer)",
+                )
+                number !in DOLBY_VISION_CODECS -> onReject(
+                    "rejected: Dolby Vision decoder ${decoder.name} profile $number skipped (no base codec mapping)",
+                )
+            }
+        }
+        if (7 !in numericProfiles) {
+            onReject("note: Dolby Vision decoder ${decoder.name} does not list profile 7")
+        }
     }
 }
 
 // Where any decoder is hardware, only those: a software decoder may say it takes a picture it can't keep up with.
-private fun preferred(decoders: List<VideoDecoder>, format: String): List<VideoDecoder> {
+private fun preferred(
+    decoders: List<VideoDecoder>,
+    format: String,
+    onReject: ((String) -> Unit)?,
+): List<VideoDecoder> {
     val ofFormat = decoders.filter { it.format == format }
-    return ofFormat.filter { it.hardware == true }.ifEmpty { ofFormat }
+    val hardware = ofFormat.filter { it.hardware == true }
+    if (hardware.isEmpty()) return ofFormat
+    if (onReject != null) {
+        ofFormat.filter { it.hardware != true }.forEach { skipped ->
+            val kind = if (skipped.hardware == false) "software" else "unclassified"
+            onReject("rejected: $format decoder ${skipped.name} ($kind) skipped because hardware decoder exists")
+        }
+    }
+    return hardware
 }
 
 private fun takenBy(
@@ -73,11 +132,20 @@ private fun takenBy(
     codec: String,
     display: Set<DynamicRange>,
     limits: CodecLimits,
+    onReject: ((String) -> Unit)?,
 ): List<Taken> {
     val sizes = sizesOf(decoder).mapNotNull { size ->
-        limits.frameRate(decoder.name, decoder.format, size.width, size.height)?.let { size to it }
+        val frameRate = limits.frameRate(decoder.name, decoder.format, size.width, size.height)
+        if (frameRate == null) {
+            onReject?.invoke(
+                "rejected: ${decoder.format} decoder ${decoder.name} size ${size.width}x${size.height} dropped (frameRate returned null)",
+            )
+            null
+        } else {
+            size to frameRate
+        }
     }
-    return kindsOf(decoder, display).flatMap { (kind, profiles) ->
+    return kindsOf(decoder, display, onReject).flatMap { (kind, profiles) ->
         sizes.map { (size, frameRate) ->
             val capability = VideoCapability(
                 codec = codec,
@@ -102,20 +170,68 @@ private fun sizesOf(decoder: VideoDecoder): List<Size> {
 }
 
 // VP8 has no profiles or levels: ffprobe gives its pictures neither, and the server reads a missing level as 0.
-private fun kindsOf(decoder: VideoDecoder, display: Set<DynamicRange>): Map<Kind, List<String>> {
+private fun kindsOf(
+    decoder: VideoDecoder,
+    display: Set<DynamicRange>,
+    onReject: ((String) -> Unit)?,
+): Map<Kind, List<String>> {
     if (decoder.format == VP8_FORMAT) return mapOf(Kind(0, listOf("sdr"), false) to emptyList())
     return decoder.profiles
-        .mapNotNull { profile -> kindOf(decoder.format, profile, display)?.let { it to profileName(profile.name) } }
+        .mapNotNull { profile ->
+            kindOf(decoder.format, decoder.name, profile, display, onReject)?.let { it to profileName(profile.name) }
+        }
         .groupBy({ it.first }, { it.second })
         .mapValues { (_, names) -> names.distinct() }
 }
 
 // A profile the decoder lists without a level this TV can name in ffprobe's numbers is not stated.
-private fun kindOf(format: String, profile: VideoProfile, display: Set<DynamicRange>): Kind? {
-    val level = profile.level?.let { ffprobeLevel(format, it) } ?: return null
+private fun kindOf(
+    format: String,
+    decoderName: String,
+    profile: VideoProfile,
+    display: Set<DynamicRange>,
+    onReject: ((String) -> Unit)?,
+): Kind? {
+    val rawLevel = profile.level
+    if (rawLevel == null) {
+        onReject?.invoke("rejected: $format decoder $decoderName profile '${profile.name}' skipped (level missing)")
+        return null
+    }
+    val level = ffprobeLevel(format, rawLevel)
+    if (level == null) {
+        onReject?.invoke("rejected: $format decoder $decoderName profile '${profile.name}' skipped (level $rawLevel unmapped)")
+        return null
+    }
     val tenBit = profile.bitDepth == TEN_BITS || profile.name.endsWith(" 10")
-    val ranges = RANGE_NAMES.filter { (range, _) -> range in decoderRanges(profile, tenBit) && shownBy(range, display) }
+    val available = decoderRanges(profile, tenBit)
+    val ranges = RANGE_NAMES.filter { (range, _) -> range in available && shownBy(range, display) }
+    if (onReject != null) reportDroppedRanges(format, decoderName, profile, tenBit, available, display, onReject)
     return Kind(level, ranges.values.toList(), tenBit)
+}
+
+private fun reportDroppedRanges(
+    format: String,
+    decoderName: String,
+    profile: VideoProfile,
+    tenBit: Boolean,
+    available: Set<DynamicRange>,
+    display: Set<DynamicRange>,
+    onReject: (String) -> Unit,
+) {
+    if (!tenBit) {
+        val displayHasHdr = display.any { it != DynamicRange.SDR && it != DynamicRange.DOLBY_VISION }
+        if (displayHasHdr) {
+            onReject("rejected: $format decoder $decoderName profile '${profile.name}' HDR dropped (8-bit profile)")
+        }
+        return
+    }
+    for ((range, name) in RANGE_NAMES) {
+        if (range != DynamicRange.SDR && range in available && !shownBy(range, display)) {
+            onReject(
+                "rejected: $format decoder $decoderName profile '${profile.name}' range $name dropped (display does not report $range)",
+            )
+        }
+    }
 }
 
 // What the decoder takes of this profile, apart from what the display shows.
@@ -135,24 +251,42 @@ private fun profileName(name: String): String = name.lowercase().replace(' ', '-
 // takes fewer frames than the base decoder doesn't hold back the plain picture.
 private fun dolbyVisionOf(
     codec: String,
-    device: DeviceCapabilities,
-    display: Set<DynamicRange>,
+    dolbyVisionDecoders: List<VideoDecoder>,
     taken: List<Taken>,
     limits: CodecLimits,
-): List<Taken> {
-    if (DynamicRange.DOLBY_VISION !in display) return emptyList()
-    return preferred(device.videoDecoders, DOLBY_VISION_FORMAT).flatMap { decoder ->
-        val profiles = decoder.profiles.mapNotNull { it.name.toIntOrNull() }
-            .filter { DOLBY_VISION_CODECS[it] == codec }
-            .sorted()
-        if (profiles.isEmpty()) return@flatMap emptyList()
-        taken.filter { it.tenBit }.mapNotNull { shownAsDolbyVision(it, decoder, profiles, limits) }
+    onReject: ((String) -> Unit)?,
+): List<Taken> = dolbyVisionDecoders.flatMap { decoder ->
+    val profiles = decoder.profiles.mapNotNull { it.name.toIntOrNull() }
+        .filter { DOLBY_VISION_CODECS[it] == codec }
+        .sorted()
+    if (profiles.isEmpty()) return@flatMap emptyList()
+    val tenBit = taken.filter { it.tenBit }
+    if (tenBit.isEmpty()) {
+        if (onReject != null) {
+            onReject(
+                "rejected: Dolby Vision $codec profile(s) ${profiles.joinToString()} on ${decoder.name} skipped (no 10-bit $codec base entries)",
+            )
+        }
+        return@flatMap emptyList()
     }
+    tenBit.mapNotNull { shownAsDolbyVision(it, decoder, profiles, limits, onReject) }
 }
 
-private fun shownAsDolbyVision(base: Taken, decoder: VideoDecoder, profiles: List<Int>, limits: CodecLimits): Taken? {
+private fun shownAsDolbyVision(
+    base: Taken,
+    decoder: VideoDecoder,
+    profiles: List<Int>,
+    limits: CodecLimits,
+    onReject: ((String) -> Unit)?,
+): Taken? {
     val entry = base.capability
-    val frameRate = limits.frameRate(decoder.name, decoder.format, entry.maxWidth, entry.maxHeight) ?: return null
+    val frameRate = limits.frameRate(decoder.name, decoder.format, entry.maxWidth, entry.maxHeight)
+    if (frameRate == null) {
+        onReject?.invoke(
+            "rejected: Dolby Vision ${decoder.name} ${entry.codec} ${entry.maxWidth}x${entry.maxHeight} skipped (DV decoder frameRate returned null)",
+        )
+        return null
+    }
     val shown = entry.copy(
         maxFrameRate = minOf(frameRate, entry.maxFrameRate),
         ranges = entry.ranges + DOLBY_VISION_RANGE,
@@ -162,12 +296,29 @@ private fun shownAsDolbyVision(base: Taken, decoder: VideoDecoder, profiles: Lis
 }
 
 // An entry another one holds in full says nothing more. Of two that hold each other, the first stays.
-private fun withoutCovered(entries: List<VideoCapability>): List<VideoCapability> =
+private fun withoutCovered(
+    entries: List<VideoCapability>,
+    onReject: ((String) -> Unit)?,
+): List<VideoCapability> =
     entries.filterIndexed { index, entry ->
-        entries.withIndex().none { (other, candidate) ->
+        val covering = entries.withIndex().firstOrNull { (other, candidate) ->
             other != index && covers(candidate, entry) && (!covers(entry, candidate) || other < index)
+        }?.value
+        if (covering != null && onReject != null) {
+            onReject("collapsed: ${describeCapability(entry)} covered by ${describeCapability(covering)}")
         }
+        covering == null
     }
+
+private fun describeCapability(entry: VideoCapability): String {
+    val profiles = entry.profiles.joinToString("/").ifEmpty { "none" }
+    val ranges = entry.ranges.joinToString("/")
+    val dv = entry.dolbyVisionProfiles
+        ?.takeIf { it.isNotEmpty() }
+        ?.joinToString("/", prefix = " dv=[", postfix = "]")
+        .orEmpty()
+    return "${entry.codec}($profiles L${entry.maxLevel} ${entry.maxWidth}x${entry.maxHeight}@${entry.maxFrameRate} [$ranges]$dv)"
+}
 
 private fun covers(wide: VideoCapability, narrow: VideoCapability): Boolean =
     wide.codec == narrow.codec &&

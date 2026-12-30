@@ -59,7 +59,8 @@ class LoadControlTest {
 
     private fun hold(bytes: Int) {
         val allocator = control.getAllocator(player)
-        repeat(bytes / allocator.individualAllocationLength) { allocator.allocate() }
+        val step = allocator.individualAllocationLength
+        repeat((bytes + step - 1) / step) { allocator.allocate() }
     }
 
     private fun parameters(bufferedMs: Long) = LoadControl.Parameters(

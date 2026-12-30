@@ -80,6 +80,81 @@ class FactsTest {
         assertEquals(null, knownChannels(sound.setChannelCount(Format.NO_VALUE).build()))
     }
 
+    @Test
+    fun describesColorInfoOmittingUnsetFields() {
+        val hdr10 = ColorInfo.Builder()
+            .setColorSpace(C.COLOR_SPACE_BT2020)
+            .setColorTransfer(C.COLOR_TRANSFER_ST2084)
+            .setColorRange(C.COLOR_RANGE_LIMITED)
+            .build()
+        val fullHlg = ColorInfo.Builder()
+            .setColorSpace(C.COLOR_SPACE_BT709)
+            .setColorTransfer(C.COLOR_TRANSFER_HLG)
+            .setColorRange(C.COLOR_RANGE_FULL)
+            .build()
+        val sdrOnly = ColorInfo.Builder().setColorTransfer(C.COLOR_TRANSFER_SDR).build()
+        val empty = ColorInfo.Builder().build()
+
+        assertEquals("BT2020 / ST2084 PQ / Limited", describeColorInfo(hdr10))
+        assertEquals("BT709 / HLG / Full", describeColorInfo(fullHlg))
+        assertEquals("SDR", describeColorInfo(sdrOnly))
+        assertEquals(null, describeColorInfo(empty))
+    }
+
+    @Test
+    fun namesAudioTrackEncodingsForDiagnostics() {
+        assertEquals("PCM 16-bit", encodingName(C.ENCODING_PCM_16BIT))
+        assertEquals("PCM Float", encodingName(C.ENCODING_PCM_FLOAT))
+        assertEquals("AC-3", encodingName(C.ENCODING_AC3))
+        assertEquals("E-AC-3", encodingName(C.ENCODING_E_AC3))
+        assertEquals("E-AC-3 JOC", encodingName(C.ENCODING_E_AC3_JOC))
+        assertEquals("TrueHD", encodingName(C.ENCODING_DOLBY_TRUEHD))
+        assertEquals("DTS", encodingName(C.ENCODING_DTS))
+        assertEquals("DTS-HD", encodingName(C.ENCODING_DTS_HD))
+        assertEquals("DTS:X", encodingName(C.ENCODING_DTS_UHD_P2))
+        assertEquals("AC-4", encodingName(C.ENCODING_AC4))
+        assertEquals("encoding 999", encodingName(999))
+    }
+
+    @Test
+    fun exposesOptionalDiagnosticFieldsOnPictureAndSoundFacts() {
+        val defaultPicture = PictureFacts(
+            format = MimeTypes.VIDEO_H265,
+            decoder = "c2.android.hevc.decoder",
+            hardwareDecoder = true,
+            width = 3840,
+            height = 2160,
+            pixelAspectRatio = 1f,
+            frameRate = 24f,
+            dolbyVisionProfile = null,
+            range = DynamicRange.HDR10,
+            displayRefreshRate = 24f,
+            frameRateMatched = true,
+        )
+        assertEquals(null, defaultPicture.codecs)
+        assertEquals(null, defaultPicture.colorInfo)
+        assertEquals(null, defaultPicture.decoderMimeType)
+
+        val diagnosticPicture = defaultPicture.copy(
+            codecs = "dvhe.07.06",
+            colorInfo = "BT2020 / ST2084 PQ / Limited",
+            decoderMimeType = MimeTypes.VIDEO_H265,
+        )
+        assertEquals("dvhe.07.06", diagnosticPicture.codecs)
+        assertEquals("BT2020 / ST2084 PQ / Limited", diagnosticPicture.colorInfo)
+        assertEquals(MimeTypes.VIDEO_H265, diagnosticPicture.decoderMimeType)
+
+        val defaultSound = SoundFacts(
+            format = MimeTypes.AUDIO_TRUEHD,
+            channels = 8,
+            atmos = null,
+            decoder = null,
+            output = SoundOutput.PASSED_THROUGH,
+        )
+        assertEquals(null, defaultSound.encoding)
+        assertEquals("TrueHD", defaultSound.copy(encoding = encodingName(C.ENCODING_DOLBY_TRUEHD)).encoding)
+    }
+
     private fun picture(transfer: Int?): Format {
         val colour = transfer?.let { ColorInfo.Builder().setColorTransfer(it).setColorSpace(C.COLOR_SPACE_BT2020).build() }
         return Format.Builder().setSampleMimeType(MimeTypes.VIDEO_H265).setColorInfo(colour).build()
