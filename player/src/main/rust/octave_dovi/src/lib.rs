@@ -1,0 +1,301 @@
+use std::cell::RefCell;
+use std::slice;
+
+use dolby_vision::rpu::ConversionMode;
+use dolby_vision::rpu::dovi_rpu::DoviRpu;
+use dolby_vision::rpu::rpu_data_nlq::DoviELType;
+use jni_sys::{JNIEnv, jboolean, jclass, jint, jintArray, jobject};
+
+const NAL_UNIT_TYPE_RPU: u8 = 62;
+const NAL_UNIT_TYPE_ENHANCEMENT_LAYER: u8 = 63;
+
+const EL_TYPE_UNKNOWN: i32 = 0;
+const EL_TYPE_MEL: i32 = 1;
+const EL_TYPE_FEL: i32 = 2;
+
+const ERR_INVALID_ARGS: i32 = -1;
+const ERR_CONVERT_FAILED: i32 = -2;
+const ERR_FEL_REJECTED: i32 = -3;
+const ERR_OVERFLOW: i32 = -4;
+
+const STATS_LEN: usize = 5;
+
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
+struct ConvertStats {
+    profile: i32,
+    el_type: i32,
+    rpu_converted: i32,
+    el_stripped: i32,
+    rpu_refused: i32,
+}
+
+thread_local! {
+    static SCRATCH: RefCell<Vec<u8>> = RefCell::new(Vec::new());
+}
+
+#[inline]
+fn nal_unit_type(header_byte: u8) -> u8 {
+    (header_byte >> 1) & 0x3F
+}
+
+#[inline]
+fn start_code_len(data: &[u8], at: usize) -> Option<usize> {
+    let rest = data.get(at..)?;
+    if rest.len() >= 3 && rest[0] == 0 && rest[1] == 0 && rest[2] == 1 {
+        Some(3)
+    } else if rest.len() >= 4 && rest[0] == 0 && rest[1] == 0 && rest[2] == 0 && rest[3] == 1 {
+        Some(4)
+    } else {
+        None
+    }
+}
+
+/// Finds the start index of the next Annex B start code at or after `from`, or `data.len()`.
+fn next_start_code(data: &[u8], from: usize) -> usize {
+    let limit = data.len();
+    let mut i = from;
+    while i + 2 < limit {
+        if data[i] == 0 && data[i + 1] == 0 && data[i + 2] == 1 {
+            return if i > from && data[i - 1] == 0 { i - 1 } else { i };
+        }
+        i += 1;
+    }
+    limit
+}
+
+fn contains_dovi_nalu(data: &[u8]) -> bool {
+    let mut unit = 0;
+    while unit < data.len() {
+        let Some(sc_len) = start_code_len(data, unit) else {
+            return false;
+        };
+        let payload = unit + sc_len;
+        if payload >= data.len() {
+            return false;
+        }
+        let nalu_type = nal_unit_type(data[payload]);
+        if nalu_type == NAL_UNIT_TYPE_RPU || nalu_type == NAL_UNIT_TYPE_ENHANCEMENT_LAYER {
+            return true;
+        }
+        unit = next_start_code(data, payload);
+    }
+    false
+}
+
+/// Converts a single Annex B HEVC access unit in-place inside `buf[..size]`, with total writable
+/// space `buf.len()`. Drops NAL type 63 (EL) and converts Profile 7 NAL type 62 (RPU) to Profile
+/// 8.1 via `dolby_vision::rpu::ConversionMode::To81`.
+///
+/// On any error (parse failure, FEL rejection when `!allow_fel`, or capacity overflow), `buf` is
+/// left untouched and a negative error code is returned.
+fn convert_access_unit(buf: &mut [u8], size: usize, allow_fel: bool) -> Result<(usize, ConvertStats), (i32, ConvertStats)> {
+    let mut stats = ConvertStats::default();
+    if size == 0 || size > buf.len() {
+        return Err((ERR_INVALID_ARGS, stats));
+    }
+
+    if start_code_len(&buf[..size], 0).is_none() || !contains_dovi_nalu(&buf[..size]) {
+        return Ok((size, stats));
+    }
+
+    let result = SCRATCH.with(|cell| {
+        let mut out = cell.borrow_mut();
+        out.clear();
+        let cap = out.capacity();
+        if cap < size {
+            out.reserve(size - cap);
+        }
+
+        let input = &buf[..size];
+        let mut unit = 0;
+        while unit < size {
+            let Some(sc_len) = start_code_len(input, unit) else {
+                out.extend_from_slice(&input[unit..size]);
+                break;
+            };
+            let payload = unit + sc_len;
+            if payload >= size {
+                out.extend_from_slice(&input[unit..size]);
+                break;
+            }
+            let next = next_start_code(input, payload);
+            let nalu_type = nal_unit_type(input[payload]);
+
+            match nalu_type {
+                NAL_UNIT_TYPE_ENHANCEMENT_LAYER => {
+                    stats.el_stripped += 1;
+                }
+                NAL_UNIT_TYPE_RPU => {
+                    let nalu = &input[payload..next];
+                    let mut rpu = match DoviRpu::parse_unspec62_nalu(nalu) {
+                        Ok(parsed) => parsed,
+                        Err(_) => {
+                            stats.rpu_refused += 1;
+                            return Err((ERR_CONVERT_FAILED, stats));
+                        }
+                    };
+
+                    stats.profile = rpu.dovi_profile as i32;
+                    stats.el_type = match rpu.el_type {
+                        Some(DoviELType::MEL) => EL_TYPE_MEL,
+                        Some(DoviELType::FEL) => EL_TYPE_FEL,
+                        None => EL_TYPE_UNKNOWN,
+                    };
+
+                    if rpu.dovi_profile == 7 {
+                        if !allow_fel && stats.el_type == EL_TYPE_FEL {
+                            stats.rpu_refused += 1;
+                            return Err((ERR_FEL_REJECTED, stats));
+                        }
+                        if rpu.convert_with_mode(ConversionMode::To81).is_err() {
+                            stats.rpu_refused += 1;
+                            return Err((ERR_CONVERT_FAILED, stats));
+                        }
+                        let converted = match rpu.write_hevc_unspec62_nalu() {
+                            Ok(bytes) => bytes,
+                            Err(_) => {
+                                stats.rpu_refused += 1;
+                                return Err((ERR_CONVERT_FAILED, stats));
+                            }
+                        };
+                        out.extend_from_slice(&input[unit..payload]);
+                        out.extend_from_slice(&converted);
+                        stats.rpu_converted += 1;
+                    } else {
+                        out.extend_from_slice(&input[unit..next]);
+                    }
+                }
+                _ => {
+                    out.extend_from_slice(&input[unit..next]);
+                }
+            }
+
+            unit = next;
+        }
+
+        if out.len() > buf.len() {
+            stats.rpu_refused += 1;
+            return Err((ERR_OVERFLOW, stats));
+        }
+
+        let new_size = out.len();
+        buf[..new_size].copy_from_slice(&out[..new_size]);
+        Ok((new_size, stats))
+    });
+
+    result
+}
+
+unsafe fn write_stats(env: *mut JNIEnv, stats_out: jintArray, stats: ConvertStats) {
+    if env.is_null() || stats_out.is_null() {
+        return;
+    }
+    let funcs = unsafe { *env };
+    if funcs.is_null() {
+        return;
+    }
+    let len = unsafe { ((*funcs).v1_1.GetArrayLength)(env, stats_out) };
+    if len >= STATS_LEN as jint {
+        let values: [jint; STATS_LEN] = [
+            stats.profile,
+            stats.el_type,
+            stats.rpu_converted,
+            stats.el_stripped,
+            stats.rpu_refused,
+        ];
+        unsafe { ((*funcs).v1_1.SetIntArrayRegion)(env, stats_out, 0, STATS_LEN as jint, values.as_ptr()) };
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn Java_dev_octave_player_DolbyVisionRpuNative_nativeConvertAccessUnit(
+    env: *mut JNIEnv,
+    _class: jclass,
+    buffer: jobject,
+    offset: jint,
+    size: jint,
+    capacity: jint,
+    allow_fel: jboolean,
+    stats_out: jintArray,
+) -> jint {
+    if env.is_null() || buffer.is_null() || offset < 0 || size <= 0 || capacity < offset + size {
+        return ERR_INVALID_ARGS;
+    }
+
+    let funcs = unsafe { *env };
+    if funcs.is_null() {
+        return ERR_INVALID_ARGS;
+    }
+    let base_ptr = unsafe { ((*funcs).v1_4.GetDirectBufferAddress)(env, buffer) } as *mut u8;
+    let direct_cap = unsafe { ((*funcs).v1_4.GetDirectBufferCapacity)(env, buffer) };
+    if base_ptr.is_null() || direct_cap < (offset as i64 + size as i64) {
+        return ERR_INVALID_ARGS;
+    }
+
+    let effective_cap = (capacity as i64).min(direct_cap) as usize;
+    let offset_usize = offset as usize;
+    let size_usize = size as usize;
+    let writable_len = effective_cap - offset_usize;
+
+    let slice = unsafe { slice::from_raw_parts_mut(base_ptr.add(offset_usize), writable_len) };
+    match convert_access_unit(slice, size_usize, allow_fel) {
+        Ok((new_size, stats)) => {
+            unsafe { write_stats(env, stats_out, stats) };
+            new_size as jint
+        }
+        Err((code, stats)) => {
+            unsafe { write_stats(env, stats_out, stats) };
+            code
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn non_dovi_access_unit_is_untouched() {
+        // VPS (32) + IDR (19) Annex B units
+        let mut buf = vec![
+            0x00, 0x00, 0x00, 0x01, 0x40, 0x01, 0xAA, 0xBB,
+            0x00, 0x00, 0x00, 0x01, 0x26, 0x01, 0xCC, 0xDD,
+        ];
+        let original = buf.clone();
+        let len = buf.len();
+        let (new_len, stats) = convert_access_unit(&mut buf, len, false).unwrap();
+        assert_eq!(new_len, len);
+        assert_eq!(buf, original);
+        assert_eq!(stats, ConvertStats::default());
+    }
+
+    #[test]
+    fn strips_enhancement_layer_nal_type_63() {
+        // IDR (19) + EL (63 -> 0x7E 0x01)
+        let mut buf = vec![
+            0x00, 0x00, 0x00, 0x01, 0x26, 0x01, 0x11, 0x22,
+            0x00, 0x00, 0x00, 0x01, 0x7E, 0x01, 0x99, 0x88, 0x77,
+        ];
+        let len = buf.len();
+        let (new_len, stats) = convert_access_unit(&mut buf, len, false).unwrap();
+        assert_eq!(new_len, 8);
+        assert_eq!(&buf[..new_len], &[0x00, 0x00, 0x00, 0x01, 0x26, 0x01, 0x11, 0x22]);
+        assert_eq!(stats.el_stripped, 1);
+        assert_eq!(stats.rpu_converted, 0);
+    }
+
+    #[test]
+    fn malformed_rpu_leaves_buffer_untouched() {
+        // IDR (19) + malformed RPU (62 -> 0x7C 0x01)
+        let mut buf = vec![
+            0x00, 0x00, 0x00, 0x01, 0x26, 0x01, 0x11, 0x22,
+            0x00, 0x00, 0x00, 0x01, 0x7C, 0x01, 0xFF, 0xEE,
+        ];
+        let original = buf.clone();
+        let len = buf.len();
+        let err = convert_access_unit(&mut buf, len, false).unwrap_err();
+        assert_eq!(err.0, ERR_CONVERT_FAILED);
+        assert_eq!(err.1.rpu_refused, 1);
+        assert_eq!(buf, original);
+    }
+}

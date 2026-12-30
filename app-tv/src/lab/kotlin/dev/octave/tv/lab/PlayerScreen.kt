@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -38,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import dev.octave.player.DolbyVisionProfile7Mode
 import dev.octave.player.Media
 import dev.octave.player.PlayerPhase
 import dev.octave.player.VideoPlayer
@@ -59,7 +61,12 @@ private enum class Over { Facts, Device, Nothing, Loader }
  * loader, Down switches between normal speed and 1.5x, Menu plays the next sound track.
  */
 @Composable
-internal fun PlayerScreen(file: File, client: OkHttpClient, onBack: () -> Unit) {
+internal fun PlayerScreen(
+    file: File,
+    client: OkHttpClient,
+    dvMode: DolbyVisionProfile7Mode = DolbyVisionProfile7Mode.OFF,
+    onBack: () -> Unit,
+) {
     val context = LocalContext.current
     val player = remember(client) { VideoPlayer(context, client) }
     var state by remember { mutableStateOf(player.state) }
@@ -69,9 +76,9 @@ internal fun PlayerScreen(file: File, client: OkHttpClient, onBack: () -> Unit) 
     var over by remember { mutableStateOf(Over.Facts) }
     val focus = remember { FocusRequester() }
 
-    DisposableEffect(player) {
+    DisposableEffect(player, dvMode) {
         player.setListener { state = it }
-        player.load(Media(Uri.fromFile(file).toString()))
+        player.load(Media(Uri.fromFile(file).toString(), dolbyVisionProfile7Mode = dvMode))
         onDispose { player.release() }
     }
     LaunchedEffect(context, state.soundOutputChanges) {
@@ -126,10 +133,12 @@ internal fun PlayerScreen(file: File, client: OkHttpClient, onBack: () -> Unit) 
 
 @Composable
 private fun Facts(name: String, columns: List<List<String>>) {
-    Column(Modifier.padding(32.dp).background(Color.Black.copy(alpha = 0.85f)).padding(12.dp)) {
+    Column(Modifier.fillMaxWidth().padding(32.dp).background(Color.Black.copy(alpha = 0.85f)).padding(12.dp)) {
         BasicText(name, style = labText(Color.White))
-        Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
-            for (lines in columns) BasicText(lines.joinToString("\n"), style = labText(Color.White))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            for (lines in columns) {
+                BasicText(lines.joinToString("\n"), style = labText(Color.White), modifier = Modifier.weight(1f))
+            }
         }
     }
 }

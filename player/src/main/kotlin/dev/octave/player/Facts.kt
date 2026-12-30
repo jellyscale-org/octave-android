@@ -35,6 +35,8 @@ data class PictureFacts(
     val colorInfo: String? = null,
     /** The MIME type of the selected video decoder, when known. */
     val decoderMimeType: String? = null,
+    /** Live client-side Profile 7 -> 8.1 conversion diagnostics when conversion was attempted. */
+    val dolbyVisionConversion: DolbyVisionConversionFacts? = null,
 )
 
 /** The sound as it plays. A null fact was not reported: show it as Unknown. */

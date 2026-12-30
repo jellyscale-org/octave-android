@@ -103,6 +103,19 @@ jobs:
         with:
           path: player/.cxx
           key: ${{ runner.os }}-player-cxx-android-build-${{ hashFiles('player/src/main/cpp/CMakeLists.txt', 'gradle/libs.versions.toml') }}
+      - name: Set up Rust Android targets
+        run: |
+          rustup toolchain install 1.95.0 --profile minimal --target aarch64-linux-android --target armv7-linux-androideabi --target x86_64-linux-android
+          rustup default 1.95.0
+      - uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            player/build/rust-target
+          key: ${{ runner.os }}-rust-dovi-android-build-${{ hashFiles('player/src/main/rust/octave_dovi/Cargo.lock') }}
+      - run: cargo test --locked --manifest-path player/src/main/rust/octave_dovi/Cargo.toml --target-dir player/build/rust-target/host
       # Everything `check` runs except the Android TV unit tests, which run in their own job.
       # The format lab is built unsigned so that it does not rot.
       - run: ./gradlew check -x :app-tv:testDebugUnitTest assembleDebug :app-tv:assembleLab
@@ -167,6 +180,18 @@ jobs:
         with:
           path: player/.cxx
           key: ${{ runner.os }}-player-cxx-android-unit-tests-${{ hashFiles('player/src/main/cpp/CMakeLists.txt', 'gradle/libs.versions.toml') }}
+      - name: Set up Rust Android targets
+        run: |
+          rustup toolchain install 1.95.0 --profile minimal --target aarch64-linux-android --target armv7-linux-androideabi --target x86_64-linux-android
+          rustup default 1.95.0
+      - uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            player/build/rust-target
+          key: ${{ runner.os }}-rust-dovi-android-unit-tests-${{ hashFiles('player/src/main/rust/octave_dovi/Cargo.lock') }}
       # The Android TV unit tests are most of the check's time, so four runners share them.
       - run: ./gradlew :app-tv:testDebugUnitTest -PtestShard=${{ matrix.shard }}
       - name: Collect the failure reports
@@ -225,6 +250,18 @@ jobs:
         with:
           path: player/.cxx
           key: ${{ runner.os }}-player-cxx-android-tv-release-apk-${{ hashFiles('player/src/main/cpp/CMakeLists.txt', 'gradle/libs.versions.toml') }}
+      - name: Set up Rust Android targets
+        run: |
+          rustup toolchain install 1.95.0 --profile minimal --target aarch64-linux-android --target armv7-linux-androideabi
+          rustup default 1.95.0
+      - uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            player/build/rust-target
+          key: ${{ runner.os }}-rust-dovi-android-tv-release-apk-${{ hashFiles('player/src/main/rust/octave_dovi/Cargo.lock') }}
       # The release APK, the bundle uploaded to Google Play with the APK bundletool makes from it, and the dogfood APK.
       - run: ./gradlew assembleRelease :app-tv:bundleRelease :app-tv:packageReleaseUniversalApk :app-tv:assembleDogfood
       - run: app-tv/scripts/check-release-apk.sh
@@ -295,6 +332,18 @@ jobs:
         with:
           path: player/.cxx
           key: ${{ runner.os }}-player-cxx-android-tv-test-fixtures-${{ hashFiles('player/src/main/cpp/CMakeLists.txt', 'gradle/libs.versions.toml') }}
+      - name: Set up Rust Android targets
+        run: |
+          rustup toolchain install 1.95.0 --profile minimal --target aarch64-linux-android --target armv7-linux-androideabi --target x86_64-linux-android
+          rustup default 1.95.0
+      - uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            player/build/rust-target
+          key: ${{ runner.os }}-rust-dovi-android-tv-test-fixtures-${{ hashFiles('player/src/main/rust/octave_dovi/Cargo.lock') }}
       # The focus gate and benchmarks compile here; they run on an emulator by hand. Every module's instrumented
       # sources compile here too, so one that no longer builds is caught without an emulator.
       - run: ./gradlew :app-tv:assembleDebugAndroidTest :player:assembleDebugAndroidTest :session:assembleDebugAndroidTest :app-tv:baselineprofile:assembleBenchmarkRelease

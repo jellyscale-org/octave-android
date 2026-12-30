@@ -14,6 +14,7 @@ import androidx.media3.exoplayer.audio.AudioSink
 internal class PlayingFacts(
     private val decoders: Decoders,
     private val screen: Screen,
+    private val currentConversion: () -> DolbyVisionConversionFacts?,
     private val onChange: () -> Unit,
     private val onSoundStarts: () -> Unit,
     private val onSoundPlays: () -> Unit,
@@ -36,6 +37,9 @@ internal class PlayingFacts(
         val size = player.videoSize
         val frameRate = format.frameRate.takeIf { it > 0f }
         val refreshRate = screen.refreshRate()
+        val conversion = currentConversion()
+        // Report the untouched source codec/profile even when Profile 7 was advertised as 8.1 for conversion.
+        val sourceCodecs = conversion?.sourceCodecs ?: format.codecs
         return PictureFacts(
             format = format.sampleMimeType,
             decoder = videoDecoder,
@@ -44,13 +48,14 @@ internal class PlayingFacts(
             height = size.height.takeIf { it > 0 },
             pixelAspectRatio = size.pixelWidthHeightRatio.takeIf { size.width > 0 && it > 0f },
             frameRate = frameRate,
-            dolbyVisionProfile = dolbyVisionProfile(format.codecs),
+            dolbyVisionProfile = dolbyVisionProfile(sourceCodecs),
             range = videoDecoder?.let { shownRange(format, decoders.isDolbyVision(it), screen.ranges()) },
             displayRefreshRate = refreshRate,
             frameRateMatched = matchesFrameRate(frameRate, refreshRate),
-            codecs = format.codecs,
+            codecs = sourceCodecs,
             colorInfo = format.colorInfo?.let(::describeColorInfo),
             decoderMimeType = decoders.mimeType(videoDecoder),
+            dolbyVisionConversion = conversion,
         )
     }
 

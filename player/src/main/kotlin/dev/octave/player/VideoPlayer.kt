@@ -92,6 +92,7 @@ class Media(
     val matchFrameRate: Boolean = false,
     val notSentAsIs: Set<SoundFormat> = DECODED_UNLESS_CHOSEN,
     val onlyReported: Boolean = false,
+    val dolbyVisionProfile7Mode: DolbyVisionProfile7Mode = DolbyVisionProfile7Mode.OFF,
 ) {
     /** In order of their start. */
     val chapters = chapters.sortedBy { it.startMs }
