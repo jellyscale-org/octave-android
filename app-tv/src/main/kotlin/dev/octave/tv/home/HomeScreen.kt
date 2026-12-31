@@ -1,6 +1,8 @@
 package dev.octave.tv.home
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,51 +13,49 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LocalPinnableContainer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import dev.octave.tv.CONTENT_START
 import dev.octave.tv.player.PlayAsk
 import dev.octave.tv.title.LARGEST_TEXT
 import dev.octave.tv.title.TitleColoredFor
 import dev.octave.tv.title.TitleKind
+import dev.octave.tv.ui.theme.OctaveColors
+import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveTokens
-import dev.octave.tv.ui.theme.isHigherContrast
 import dev.octave.tv.ui.theme.isLargeText
 import dev.octave.tv.ui.theme.isReducedMotion
 import dev.octave.tv.ui.theme.tvDp
-import dev.octave.design.OctaveTokensTvDark as Tokens
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import dev.octave.design.OctaveTokensTvDark as Tokens
 
-private const val UNSET_NANOS = -1L
-private const val NANOS_PER_MILLI = 1_000_000f
+// Describes one Home row slot on screen (or kept offscreen above for synchronous Up focus).
+private data class RowSlot(
+    val rowIndex: Int,
+    val state: RowState,
+    val headingTop: Int,
+    val cardsTop: Int?,
+    val interactive: Boolean,
+    val offscreen: Boolean = false,
+)
 
-// One frame at 60 Hz: the key arrived roughly a frame before the glide's first frame, so the first frame already moves
-// and the glide finishes about `sysMotionDurationEnter` ms after the key.
-private const val FRAME_NANOS = 16_666_667L
-
-// The heading canvas Y for the row being focused, used as the glide distance when moving between Home's slots.
-private fun headingTopFor(zone: HomeZone, hasContinueRow: Boolean, continueFailed: Boolean, large: Boolean): Int = when {
-    large && zone == HomeZone.Continue -> CW_HEADING_TOP
-    large -> Tokens.sysSpaceInsetY
-    zone == HomeZone.Continue && hasContinueRow -> CW_HEADING_TOP
-    zone == HomeZone.Continue && continueFailed -> CW_NEXT_HEADING_TOP
-    zone == HomeZone.Continue -> CW_HEADING_TOP
-    else -> POSTER_HEADING_TOP
+// Keeps per-row layout/draw animations alive across slot changes so arriving rows glide from where they actually
+// stood and leaving rows fade out where they stood without per-frame recomposition.
+private class RowMotion(initialTopPx: Float, initialAlpha: Float) {
+    val top = Animatable(initialTopPx)
+    val alpha = Animatable(initialAlpha)
 }
 
 // Keeps a lazy row's item composed while off screen so focus can still be asked for in it.
@@ -81,14 +81,13 @@ internal fun HomeScreen(
 ) {
     val large = isLargeText()
     val reducedMotion by rememberUpdatedState(isReducedMotion())
-    val higherContrast = isHigherContrast()
     home.reducedMotion = reducedMotion
 
     val heldKeys = LocalHeldDirectionKeys.current
     val backdrop = rememberHomeBackdrop(home, heldKeys, large, reducedMotion)
 
-    // Opening focus / return from page, player, rail, or recreation. If the target card isn't composed yet (e.g., after
-    // font-scale recreation into large text), scroll to it, wait one frame, and focus it.
+    // Opening focus / return from page, player, rail, or recreation. If the target card isn't composed yet (for
+    // example after font-scale recreation into large text), scroll to it, wait one frame, and focus it.
     LaunchedEffect(home) {
         if (!takesFocus()) return@LaunchedEffect
         if (home.focusTopRow()) return@LaunchedEffect
@@ -97,92 +96,16 @@ internal fun HomeScreen(
         withFrameNanos {}
         if (takesFocus()) row.focusPlace()
     }
-    // Handle programmatic focus requests (e.g. after Continue watching retry succeeds).
     LaunchedEffect(home.pendingFocus) {
         if (home.pendingFocus > 0) home.focusTopRow()
     }
 
-    var retryWaiting by remember { mutableStateOf(false) }
-    LaunchedEffect(home.continueFailed, home.continueFailureCount) {
-        retryWaiting = false
-    }
-    val wrappedRetry: RetryContinue? = onRetryContinue?.let { retry ->
-        { focusWaits ->
-            retryWaiting = true
-            retry(focusWaits)
-        }
-    }
     val tokens = OctaveTokens
     val easing = remember(tokens.sysMotionEasingEnter) {
         tokens.sysMotionEasingEnter.let { CubicBezierEasing(it[0], it[1], it[2], it[3]) }
     }
     val density = LocalDensity.current
-    var fromZone by remember { mutableStateOf(home.activeZone) }
-    var fromSlot by remember { mutableStateOf(home.activeSlot) }
-    var lastHeadingTop by remember {
-        mutableIntStateOf(headingTopFor(home.activeZone, home.hasContinueRow, home.continueFailed, large))
-    }
-    var glideStartOffsetPx by remember { mutableIntStateOf(0) }
-    var glideProgress by remember { mutableFloatStateOf(1f) }
-    val targetZone = home.activeZone
-    val targetSlot = home.activeSlot
-    val targetHeadingTop = headingTopFor(targetZone, home.hasContinueRow, home.continueFailed, large)
-    val slideOffsetPx = when {
-        reducedMotion || tokens.sysMotionDurationEnter <= 0 -> 0
-        fromZone != targetZone || fromSlot != targetSlot -> {
-            val deltaPx = with(density) { (lastHeadingTop - targetHeadingTop).tvDp.toPx() }
-            val startOffset = if (glideProgress < 1f) glideStartOffsetPx else deltaPx.roundToInt()
-            if (glideProgress < 1f) {
-                (startOffset * (1f - glideProgress)).roundToInt()
-            } else {
-                // On the very first frame after the key, already start at the eased step (~1 frame into the glide).
-                val initial = easing.transform((FRAME_NANOS / NANOS_PER_MILLI / tokens.sysMotionDurationEnter).coerceAtMost(1f))
-                (deltaPx * (1f - initial)).roundToInt()
-            }
-        }
-        glideProgress < 1f -> (glideStartOffsetPx * (1f - glideProgress)).roundToInt()
-        else -> 0
-    }
-    LaunchedEffect(home, tokens.sysMotionDurationEnter, easing, reducedMotion, large) {
-        snapshotFlow { home.activeZone to home.activeSlot }
-            .distinctUntilChanged()
-            .collectLatest { (nextZone, nextSlot) ->
-                val currentHeading = headingTopFor(nextZone, home.hasContinueRow, home.continueFailed, large)
-                if (fromZone == nextZone && fromSlot == nextSlot) {
-                    lastHeadingTop = currentHeading
-                    return@collectLatest
-                }
-                if (reducedMotion || tokens.sysMotionDurationEnter <= 0) {
-                    fromZone = nextZone
-                    fromSlot = nextSlot
-                    lastHeadingTop = currentHeading
-                    glideStartOffsetPx = 0
-                    glideProgress = 1f
-                    return@collectLatest
-                }
-                val currentVisualOffset = if (glideProgress < 1f) {
-                    (glideStartOffsetPx * (1f - glideProgress)).roundToInt()
-                } else {
-                    0
-                }
-                val newDeltaPx = with(density) { (lastHeadingTop - currentHeading).tvDp.roundToPx() }
-                glideStartOffsetPx = newDeltaPx + currentVisualOffset
-                lastHeadingTop = currentHeading
-                glideProgress = 0f
-                var start = UNSET_NANOS
-                while (glideProgress < 1f) {
-                    withFrameNanos { now ->
-                        // The first frame after the key draws at ~1 frame in before this effect's first vsync.
-                        if (start == UNSET_NANOS) start = now - 2 * FRAME_NANOS
-                        val t = ((now - start) / NANOS_PER_MILLI / tokens.sysMotionDurationEnter).coerceIn(0f, 1f)
-                        glideProgress = easing.transform(t)
-                    }
-                }
-                fromZone = nextZone
-                fromSlot = nextSlot
-                glideStartOffsetPx = 0
-            }
-    }
+    val glideDuration = if (reducedMotion) 0 else tokens.sysMotionDurationEnter
 
     // Wrap the page in TitleColoredFor driven by the settled backdrop color so picture, ground, and shade crossfade
     // together after the 300 ms rest (including from 130% text where the picture gives way to the ground).
@@ -191,135 +114,149 @@ internal fun HomeScreen(
             val listHeight = maxHeight - Tokens.sysSpaceInsetY.tvDp
             HomeBackdrop(
                 controller = backdrop,
-                fromZone = { fromZone },
-                toZone = { targetZone },
-                glideProgress = { glideProgress },
+                displayZone = { home.activeZone },
                 largeText = large,
-                higherContrast = higherContrast,
             )
 
-            val slot = home.activeSlot
-            val activeZone = home.activeZone
-
             if (large) {
-                LargeHomeContent(home, listHeight, slideOffsetPx, onOpen, onPlay, wrappedRetry)
+                LargeHomeContent(home, listHeight, glideDuration, easing, onOpen, onPlay, onRetryContinue)
             } else {
-                Box(Modifier.fillMaxSize().offset { IntOffset(0, slideOffsetPx) }) {
-                    // Words above the active row (immediate update on focus change). Keep HomeLeadBlock composed even
-                    // while on a poster row so Up from Recently added focuses Play synchronously on the same frame.
-                    val showLeadWords = activeZone == HomeZone.Continue
-                    home.headCard?.let { card ->
-                        val leadModifier = if (showLeadWords) {
-                            Modifier.fillMaxSize().alignBottomAt(CW_BUTTONS_FOOT)
-                        } else {
-                            Modifier.fillMaxSize().offset { IntOffset(0, -10_000) }.clearAndSetSemantics {}
-                        }
-                        Box(leadModifier) {
-                            HomeLeadBlock(home, card, onOpen, onPlay)
-                        }
-                    }
-                    if (!showLeadWords) {
-                        home.rows.getOrNull(slot)?.focusedCard?.let { card ->
-                            Box(
-                                Modifier
-                                    .fillMaxSize()
-                                    .alignBottomAt(POSTER_FACTS_FOOT),
-                            ) {
-                                HomePosterTitleBlock(card)
-                            }
-                        }
-                    }
+                val slot = home.activeSlot
+                val activeZone = home.activeZone
+                val failedCw = activeZone == HomeZone.Continue && home.continueFailed && onRetryContinue != null
 
-                    // Active row + optional peeking next row at exact fixed coordinates.
-                    // Render every visible row through ONE single `for` loop keyed by heading so transitioning between
-                    // Empty CW (660/732) and Poster row (508/586) updates coordinates in place without disposing
-                    // HomeRow or dropping focus.
-                    val failedCw = activeZone == HomeZone.Continue && home.continueFailed && wrappedRetry != null
-                    if (failedCw) {
-                        val cwHeading = androidx.compose.ui.res.stringResource(HOME_CONTINUE_HEADING)
-                        dev.octave.tv.ui.theme.OctaveText(
-                            cwHeading,
-                            ROW_HEADING,
+                // Words above the poster row (immediate update on focus change).
+                val showLeadWords = activeZone == HomeZone.Continue
+                if (!showLeadWords) {
+                    home.rows.getOrNull(slot)?.focusedCard?.let { card ->
+                        Box(
                             Modifier
-                                .offset { IntOffset(0, CW_HEADING_TOP.tvDp.roundToPx()) }
-                                .padding(start = CONTENT_START.tvDp),
-                            dev.octave.tv.ui.theme.OctaveColors.textPrimary,
-                        )
-                        ContinueProblem(
-                            home = home,
-                            onRetry = wrappedRetry,
-                            modifier = Modifier
-                                .offset { IntOffset(0, CW_CARDS_TOP.tvDp.roundToPx()) }
-                                .padding(start = CONTENT_START.tvDp),
-                        )
+                                .fillMaxSize()
+                                .alignBottomAt(POSTER_FACTS_FOOT),
+                        ) {
+                            HomePosterTitleBlock(card)
+                        }
                     }
+                }
 
-                    data class RowSlot(
-                        val rowIndex: Int,
-                        val state: RowState,
-                        val headingTop: Int,
-                        val cardsTop: Int?,
-                        val interactive: Boolean,
-                        val offscreen: Boolean = false,
+                if (failedCw) {
+                    val cwHeading = stringResource(HOME_CONTINUE_HEADING)
+                    OctaveText(
+                        cwHeading,
+                        ROW_HEADING,
+                        Modifier
+                            .offset { IntOffset(0, CW_HEADING_TOP.tvDp.roundToPx()) }
+                            .padding(start = CONTENT_START.tvDp),
+                        OctaveColors.textPrimary,
                     )
+                    ContinueProblem(
+                        home = home,
+                        onRetry = onRetryContinue,
+                        modifier = Modifier
+                            .offset { IntOffset(0, CW_CARDS_TOP.tvDp.roundToPx()) }
+                            .padding(start = CONTENT_START.tvDp),
+                    )
+                }
 
-                    val visibleSlots = buildList {
-                        when {
-                            failedCw -> {
-                                home.rows.firstOrNull()?.let { recentRow ->
-                                    add(RowSlot(0, recentRow, CW_NEXT_HEADING_TOP, CW_NEXT_POSTERS_TOP, interactive = false))
+                val visibleSlots = buildList {
+                    when {
+                        failedCw -> {
+                            home.rows.firstOrNull()?.let { recentRow ->
+                                add(RowSlot(0, recentRow, CW_NEXT_HEADING_TOP, CW_NEXT_POSTERS_TOP, interactive = false))
+                            }
+                        }
+                        activeZone == HomeZone.Continue -> {
+                            home.rows.firstOrNull()?.let { firstRow ->
+                                add(RowSlot(0, firstRow, CW_HEADING_TOP, CW_CARDS_TOP, interactive = true))
+                            }
+                            if (home.hasContinueRow) {
+                                home.rows.getOrNull(1)?.let { nextRow ->
+                                    add(RowSlot(1, nextRow, CW_NEXT_HEADING_TOP, CW_NEXT_POSTERS_TOP, interactive = false))
                                 }
                             }
-                            activeZone == HomeZone.Continue -> {
-                                home.rows.firstOrNull()?.let { firstRow ->
-                                    add(RowSlot(0, firstRow, CW_HEADING_TOP, CW_CARDS_TOP, interactive = true))
-                                }
-                                if (home.hasContinueRow) {
-                                    home.rows.getOrNull(1)?.let { nextRow ->
-                                        add(RowSlot(1, nextRow, CW_NEXT_HEADING_TOP, CW_NEXT_POSTERS_TOP, interactive = false))
-                                    }
+                        }
+                        else -> {
+                            if (slot > 0) {
+                                home.rows.getOrNull(slot - 1)?.let { prevRow ->
+                                    add(RowSlot(slot - 1, prevRow, CW_HEADING_TOP, CW_CARDS_TOP, interactive = true, offscreen = true))
                                 }
                             }
-                            else -> {
-                                // Keep the row immediately above composed offscreen so Up focuses its saved card
-                                // synchronously on the same frame without waiting on pendingFocus.
-                                if (slot > 0) {
-                                    home.rows.getOrNull(slot - 1)?.let { prevRow ->
-                                        add(RowSlot(slot - 1, prevRow, CW_HEADING_TOP, CW_CARDS_TOP, interactive = true, offscreen = true))
-                                    }
-                                }
-                                home.rows.getOrNull(slot)?.let { activeRow ->
-                                    add(RowSlot(slot, activeRow, POSTER_HEADING_TOP, POSTER_CARDS_TOP, interactive = true))
-                                }
-                                home.rows.getOrNull(slot + 1)?.let { nextRow ->
-                                    add(RowSlot(slot + 1, nextRow, POSTER_NEXT_HEADING_TOP, null, interactive = false))
-                                }
+                            home.rows.getOrNull(slot)?.let { activeRow ->
+                                add(RowSlot(slot, activeRow, POSTER_HEADING_TOP, POSTER_CARDS_TOP, interactive = true))
+                            }
+                            home.rows.getOrNull(slot + 1)?.let { nextRow ->
+                                add(RowSlot(slot + 1, nextRow, POSTER_NEXT_HEADING_TOP, null, interactive = false))
                             }
                         }
                     }
+                }
 
-                    visibleSlots.forEach { entry ->
-                        key(entry.state.row.heading) {
-                            val rowModifier = if (entry.offscreen) {
-                                Modifier.offset { IntOffset(0, -10_000) }.clearAndSetSemantics {}
-                            } else {
-                                Modifier
-                            }
-                            HomeRow(
-                                state = entry.state,
-                                rowIndex = entry.rowIndex,
-                                home = home,
-                                headingTop = entry.headingTop,
-                                cardsTop = entry.cardsTop,
-                                large = false,
-                                interactive = entry.interactive,
-                                showPosition = false,
-                                listHeight = listHeight,
-                                onOpen = onOpen,
-                                onPlay = onPlay,
-                                modifier = rowModifier,
-                            )
+                val motions = remember(home) { mutableMapOf<Int, RowMotion>() }
+                visibleSlots.forEach { entry ->
+                    key(entry.state.row.heading) {
+                        val headingKey = entry.state.row.heading
+                        val targetTopPx = with(density) { entry.headingTop.tvDp.toPx() }
+                        val targetAlpha = if (entry.offscreen) 0f else 1f
+                        val motion = motions.getOrPut(headingKey) {
+                            RowMotion(initialTopPx = targetTopPx, initialAlpha = targetAlpha)
                         }
+                        LaunchedEffect(motion, targetTopPx, targetAlpha, glideDuration) {
+                            if (glideDuration <= 0) {
+                                motion.top.snapTo(targetTopPx)
+                                motion.alpha.snapTo(targetAlpha)
+                                return@LaunchedEffect
+                            }
+                            val spec = tween<Float>(glideDuration, easing = easing)
+                            if (entry.offscreen) {
+                                // Fade the leaving row out where it stands instead of snapping it off screen.
+                                motion.alpha.animateTo(0f, spec)
+                                motion.top.snapTo(targetTopPx)
+                            } else {
+                                launch { motion.top.animateTo(targetTopPx, spec) }
+                                launch { motion.alpha.animateTo(1f, spec) }
+                            }
+                        }
+                        val relativeCardsTop = entry.cardsTop?.let { it - entry.headingTop }
+                        val rowModifier = if (entry.offscreen) {
+                            Modifier
+                                .offset {
+                                    val y = if (motion.alpha.value > 0f) motion.top.value.roundToInt() else -10_000
+                                    IntOffset(0, y)
+                                }
+                                .graphicsLayer { alpha = motion.alpha.value }
+                                .clearAndSetSemantics {}
+                        } else {
+                            Modifier
+                                .offset { IntOffset(0, motion.top.value.roundToInt()) }
+                                .graphicsLayer { alpha = motion.alpha.value }
+                        }
+                        HomeRow(
+                            state = entry.state,
+                            rowIndex = entry.rowIndex,
+                            home = home,
+                            headingTop = 0,
+                            cardsTop = relativeCardsTop,
+                            large = false,
+                            interactive = entry.interactive,
+                            showPosition = false,
+                            listHeight = listHeight,
+                            onOpen = onOpen,
+                            onPlay = onPlay,
+                            modifier = rowModifier,
+                        )
+                    }
+                }
+
+                // Draw HomeLeadBlock above the gliding row so a departing row never covers Play's focus ring on Up.
+                // Keep it composed offscreen on poster rows so Up focuses Play synchronously on the same frame.
+                home.headCard?.let { card ->
+                    val leadModifier = if (showLeadWords) {
+                        Modifier.fillMaxSize().alignBottomAt(CW_BUTTONS_FOOT)
+                    } else {
+                        Modifier.fillMaxSize().offset { IntOffset(0, -10_000) }.clearAndSetSemantics {}
+                    }
+                    Box(leadModifier) {
+                        HomeLeadBlock(home, card, onOpen, onPlay)
                     }
                 }
             }
@@ -327,13 +264,14 @@ internal fun HomeScreen(
     }
 }
 
-// Large-text layout (130%+): picture gives way to ambient ground; keeps lead and row 0 composed so Down/Up
-// stay synchronous even for rapid presses.
+// Large-text layout (130%+): picture gives way to ambient ground; keeps lead and row composed so Down/Up stay
+// synchronous, and glides only the row so Play stays visible throughout.
 @Composable
 private fun LargeHomeContent(
     home: HomeState,
-    listHeight: androidx.compose.ui.unit.Dp,
-    slideOffsetPx: Int,
+    listHeight: Dp,
+    glideDuration: Int,
+    easing: CubicBezierEasing,
     onOpen: (id: String, name: String, kind: TitleKind?) -> Unit,
     onPlay: (PlayAsk) -> Unit,
     onRetryContinue: RetryContinue?,
@@ -341,6 +279,19 @@ private fun LargeHomeContent(
     val slot = home.activeSlot
     val onLead = home.topRow < 0 && home.headCard != null
     val topInset = if (LocalDensity.current.fontScale >= LARGEST_TEXT) Tokens.sysSpaceInsetY else 150
+    val density = LocalDensity.current
+    val headingTop = if (onLead) CW_HEADING_TOP else Tokens.sysSpaceInsetY
+    val relativeCardsTop = if (onLead) CW_CARDS_TOP - CW_HEADING_TOP else 64
+    val targetTopPx = with(density) { headingTop.tvDp.toPx() }
+    val rowTop = remember { Animatable(targetTopPx) }
+    LaunchedEffect(targetTopPx, glideDuration) {
+        if (glideDuration <= 0) {
+            rowTop.snapTo(targetTopPx)
+        } else {
+            rowTop.animateTo(targetTopPx, tween(glideDuration, easing = easing))
+        }
+    }
+
     Box(Modifier.fillMaxSize()) {
         if (home.headCard != null) {
             home.headCard?.let { card ->
@@ -369,15 +320,15 @@ private fun LargeHomeContent(
                     state = row,
                     rowIndex = shownRowIndex,
                     home = home,
-                    headingTop = if (onLead) 660 else Tokens.sysSpaceInsetY,
-                    cardsTop = if (onLead) 732 else Tokens.sysSpaceInsetY + 64,
+                    headingTop = 0,
+                    cardsTop = relativeCardsTop,
                     large = true,
                     interactive = !onLead,
                     showPosition = !onLead,
                     listHeight = listHeight,
                     onOpen = onOpen,
                     onPlay = onPlay,
-                    modifier = Modifier.offset { IntOffset(0, slideOffsetPx) },
+                    modifier = Modifier.offset { IntOffset(0, rowTop.value.roundToInt()) },
                 )
             }
         }

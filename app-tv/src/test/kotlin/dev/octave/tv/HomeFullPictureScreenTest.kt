@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.sp
 import dev.octave.contract.Action
 import dev.octave.tv.home.CW_CARDS_TOP
 import dev.octave.tv.home.CW_HEADING_TOP
+import dev.octave.tv.home.HOME_BUTTONS_RIGHT
 import dev.octave.tv.home.CW_NEXT_HEADING_TOP
 import dev.octave.tv.home.HOME_LEAD_ONE_LINE_STEPS
 import dev.octave.tv.home.HOME_LEAD_WRAP_STEP
@@ -120,6 +121,19 @@ class HomeFullPictureScreenTest {
         val details = compose.onNode(hasContentDescription("Details")).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         val startOver = compose.onNode(hasContentDescription("Start over")).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         assertTrue("Details at $details must sit right of Start over at $startOver", details.left >= startOver.right)
+    }
+
+    @Test
+    @Config(fontScale = 1.29f)
+    fun at129TextDetailsAndRingStayInsideFixedButtonsShadeBand() {
+        compose.openWithRemote(compose.activityRule.scenario)
+        compose.waitForFocus("Resume")
+
+        val details = compose.onNode(hasContentDescription("Details")).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "Details right edge ${details.right} + ring reach must stay inside $HOME_BUTTONS_RIGHT",
+            details.right + 16f <= HOME_BUTTONS_RIGHT,
+        )
     }
 }
 
