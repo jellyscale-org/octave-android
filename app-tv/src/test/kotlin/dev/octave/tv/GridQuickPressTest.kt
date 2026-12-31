@@ -71,7 +71,7 @@ class GridQuickPressTest {
 
     @Test
     fun quickDownBackRightReturnsToTheNewCard() =
-        assertBackReturnsToTheNewCard(KEYCODE_DPAD_DOWN, "Glasshouse")
+        assertBackReturnsToTheNewCard(KEYCODE_DPAD_DOWN, "Grandad’s 80th")
 
     // One title a line, Right reaches the letters and Back returns from them to the card left, so Down then moves on
     // to the next title.
@@ -140,7 +140,7 @@ class GridQuickPressTest {
     }
 
     private companion object {
-        const val ROW_FIVE_FIRST = "Pebble Arithmetic"
+        const val ROW_FIVE_FIRST = "Salt Road Postcards"
         const val LARGE_ROW_FIVE_FIRST = "The Glass Sea"
     }
 }
