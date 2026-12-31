@@ -1,4 +1,4 @@
-The Kotlin standard library and kotlinx.coroutines.
+The Kotlin standard library, kotlinx.coroutines and kotlinx.serialization.
 
 Copyright JetBrains s.r.o. and Kotlin Programming Language contributors.
 

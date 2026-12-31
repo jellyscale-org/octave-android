@@ -77,7 +77,8 @@ class SettingsTextSizeTest(private val textScale: Float) {
         compose.press(KEYCODE_DPAD_UP)
         compose.press(KEYCODE_DPAD_CENTER)
         val licences = listOf(
-            "Octave", "FFmpeg 7.1.6", "Android Jetpack", "Kotlin", "Guava", "OkHttp,", "Protocol Buffers",
+            "Octave", "FFmpeg 9.1", "dolby_vision 3.5.0", "Rust Standard Library 1.95.0",
+            "Android Jetpack", "Kotlin", "Guava", "OkHttp,", "Okio,", "ZXing,", "Protocol Buffers",
             "Public Suffix List", "Phosphor Icons 2.1.1,", "Geist,", "Geist Serif",
         )
         licences.forEachIndexed { index, licence ->

@@ -90,12 +90,15 @@ androidComponents.onVariants { variant ->
     variant.sources.assets?.addStaticSourceDirectory("../spec/contract")
 }
 
-// The tests read the shared cases and the pinned contract's example answers, so a change to either must run them again.
+// The tests read the shared cases, the pinned contract's example answers, and FFmpeg's build and notice files, so a
+// change to any of them must run them again.
 tasks.withType<Test>().configureEach {
     // The Robolectric tests are most of the check's time; cap at four forks to match GitHub-hosted runners.
     maxParallelForks = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
     inputs.dir(rootDir.resolve("spec/cases")).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir(rootDir.resolve("spec/contract")).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(rootDir.resolve("player/src/main/cpp/CMakeLists.txt")).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(rootDir.resolve("player/src/main/assets/ffmpeg/NOTICE.txt")).withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 // -PtestShard=1/4 runs the second of four slices of the unit-test classes, so runners share them. Known heaviest

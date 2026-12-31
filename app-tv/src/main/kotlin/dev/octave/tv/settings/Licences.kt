@@ -9,18 +9,27 @@ import android.content.res.AssetManager
 internal data class Licence(val name: String, val licence: String, val texts: List<String>)
 
 private const val APACHE = "licences/apache-2.0.txt"
+private const val MIT = "licences/mit.txt"
 
 internal val LICENCES = listOf(
     Licence("Octave", "GNU General Public License 3.0 or later", listOf("licences/octave.txt", "licences/gpl-3.0.txt")),
     Licence(
-        "FFmpeg 7.1.6",
+        "FFmpeg 9.1",
         "GNU Lesser General Public License 2.1 or later",
         listOf("ffmpeg/NOTICE.txt", "ffmpeg/COPYING.LGPLv2.1"),
+    ),
+    Licence("dolby_vision 3.5.0", "MIT License", listOf("licences/dolby-vision.txt", MIT)),
+    Licence(
+        "Rust Standard Library 1.95.0",
+        "MIT License, Unicode License v3 and zlib License",
+        listOf("licences/rust.txt", MIT, "licences/unicode-3.0.txt"),
     ),
     Licence("Android Jetpack, with Compose, Media3 and DataStore", "Apache License 2.0", listOf("licences/androidx.txt", APACHE)),
     Licence("Kotlin and its kotlinx libraries", "Apache License 2.0", listOf("licences/kotlin.txt", APACHE)),
     Licence("Guava", "Apache License 2.0", listOf("licences/guava.txt", APACHE)),
     Licence("OkHttp", "Apache License 2.0", listOf("licences/okhttp.txt", APACHE)),
+    Licence("Okio", "Apache License 2.0", listOf("licences/okio.txt", APACHE)),
+    Licence("ZXing", "Apache License 2.0", listOf("licences/zxing.txt", APACHE)),
     Licence("Protocol Buffers, inside DataStore", "BSD 3-Clause License", listOf("licences/protobuf.txt")),
     Licence(
         "Public Suffix List, inside OkHttp",

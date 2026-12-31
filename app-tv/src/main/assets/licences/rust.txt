@@ -1,0 +1,48 @@
+liboctave_dovi.so statically links the Rust Standard Library from rustc 1.95.0. Its copyright notices, from
+COPYRIGHT-library.html shipped with rustc 1.95.0, cover the in-tree standard library and the out-of-tree crates used
+in its Android builds:
+
+Rust Standard Library (library/core, library/alloc, library/std; Apache-2.0 OR MIT): The Rust Project Developers
+(https://thanks.rust-lang.org).
+
+library/backtrace (Apache-2.0 OR MIT): Copyright (c) 2014 Alex Crichton; The Rust Project Developers.
+
+library/std/src/sync/mpmc (Apache-2.0 OR MIT): Copyright (c) 2019 The Crossbeam Project Developers; The Rust Project
+Developers.
+
+library/core/src/unicode/unicode_data.rs (Unicode-3.0): Copyright 1991-2024 Unicode, Inc.
+
+cfg-if 1.0.4 (MIT OR Apache-2.0): Copyright (c) 2014 Alex Crichton.
+
+dlmalloc 0.2.11 (MIT/Apache-2.0): Copyright (c) 2014 Alex Crichton.
+
+gimli 0.32.3 (MIT OR Apache-2.0): Copyright (c) 2015 The Rust Project Developers.
+
+hashbrown 0.16.1 (MIT OR Apache-2.0): Copyright (c) 2016 Amanieu d'Antras.
+
+libc 0.2.178 (MIT OR Apache-2.0): Copyright (c) 2014-2020 The Rust Project Developers.
+
+rustc-demangle 0.1.27 (MIT/Apache-2.0): Copyright (c) 2014 Alex Crichton.
+
+unwinding 0.2.8 (MIT OR Apache-2.0): Gary Guo; no copyright line is stated in its LICENSE-MIT file.
+
+foldhash 0.2.0 (Zlib):
+
+Copyright (c) 2024 Orson Peters
+
+This software is provided 'as-is', without any express or implied warranty. In no event will the authors be held
+liable for any damages arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose, including commercial applications, and to alter
+it and redistribute it freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not claim that you wrote the original software. If
+you use this software in a product, an acknowledgment in the product documentation would be appreciated but is not
+required.
+
+2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original
+software.
+
+3. This notice may not be removed or altered from any source distribution.
+
+Octave elects the MIT License for the dual-licensed Rust components. The MIT License and Unicode License v3 follow.

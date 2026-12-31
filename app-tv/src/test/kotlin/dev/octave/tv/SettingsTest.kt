@@ -392,11 +392,15 @@ class SettingsTest {
     private companion object {
         val LICENCES = listOf(
             "Octave, GNU General Public License 3.0 or later" to "Octave is free software",
-            "FFmpeg 7.1.6, GNU Lesser General Public License 2.1 or later" to "This app contains FFmpeg 7.1.6",
+            "FFmpeg 9.1, GNU Lesser General Public License 2.1 or later" to "This app contains FFmpeg 9.1",
+            "dolby_vision 3.5.0, MIT License" to "Dolby Vision Profile 7 conversion",
+            "Rust Standard Library 1.95.0, MIT License, Unicode License v3 and zlib License" to "liboctave_dovi.so statically links",
             "Android Jetpack, with Compose, Media3 and DataStore, Apache License 2.0" to "Android Jetpack (AndroidX)",
             "Kotlin and its kotlinx libraries, Apache License 2.0" to "The Kotlin standard library",
             "Guava, Apache License 2.0" to "Guava: Google Core Libraries",
             "OkHttp, Apache License 2.0" to "OkHttp.",
+            "Okio, Apache License 2.0" to "Okio.",
+            "ZXing, Apache License 2.0" to "ZXing (\"Zebra Crossing\")",
             "Protocol Buffers, inside DataStore, BSD 3-Clause License" to "Copyright 2008 Google Inc.",
             "Public Suffix List, inside OkHttp, Mozilla Public License 2.0" to "The Public Suffix List, which OkHttp",
             "Phosphor Icons 2.1.1, MIT License" to "MIT License",
