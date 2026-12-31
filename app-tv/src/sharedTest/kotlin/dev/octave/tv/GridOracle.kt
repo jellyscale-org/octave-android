@@ -4,11 +4,11 @@ import android.view.KeyEvent
 
 // What a viewer expects to have focus on Films and Shows. Written from the intended behaviour, with its own
 // copy of the titles, what has been watched, the orders and the sizes: it shares nothing with the app.
-private const val COLUMNS = 5
+private const val COLUMNS = 6
 
 // In dp.
-private const val POSTER_WIDTH = 140
-private const val POSTER_HEIGHT = 210
+private const val POSTER_WIDTH = 120
+private const val POSTER_HEIGHT = 180
 private const val SORT_HEIGHT = 28
 private const val ROW_HEIGHT = 36
 private const val LETTER_WIDTH = 20
@@ -118,7 +118,7 @@ internal class GridOracle(private val library: Library, private val onOpen: (Str
 
     val expected: Expected
         get() = when (val at = spot) {
-            Spot.Card -> Expected.Card(shown[place], POSTER_WIDTH, POSTER_HEIGHT)
+            Spot.Card -> Expected.Card(shown[place], POSTER_WIDTH, POSTER_HEIGHT, captioned = false)
             Spot.SortButton -> Expected.Control("Sort: ${ORDERS[sort]}", height = SORT_HEIGHT)
             is Spot.Letter -> Expected.Control("Jump to ${at.letter}", width = LETTER_WIDTH)
             is Spot.SortRow -> Expected.Control(ORDERS[at.order], height = ROW_HEIGHT)

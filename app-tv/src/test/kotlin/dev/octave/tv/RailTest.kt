@@ -83,13 +83,13 @@ class RailTest {
     fun selectOnTheCurrentRowReturnsToTheScreen() {
         compose.openFilms()
         compose.press(KEYCODE_DPAD_DOWN)
-        compose.assertFocused("Glasshouse")
+        compose.assertFocused("Grandad’s 80th")
         compose.press(KEYCODE_DPAD_LEFT)
         compose.assertFocused("Films")
 
         compose.press(KEYCODE_DPAD_CENTER)
 
-        compose.assertFocused("Glasshouse")
+        compose.assertFocused("Grandad’s 80th")
     }
 
     // Right from the menu returns to what the screen had focused, wherever focus is along the menu.
@@ -97,7 +97,7 @@ class RailTest {
     fun rightFromAnyRowReturnsToTheScreen() {
         compose.openFilms()
         compose.press(KEYCODE_DPAD_DOWN)
-        compose.assertFocused("Glasshouse")
+        compose.assertFocused("Grandad’s 80th")
         compose.press(KEYCODE_DPAD_LEFT)
         compose.assertFocused("Films")
         compose.press(KEYCODE_DPAD_DOWN)
@@ -106,7 +106,7 @@ class RailTest {
 
         compose.press(KEYCODE_DPAD_RIGHT)
 
-        compose.assertFocused("Glasshouse")
+        compose.assertFocused("Grandad’s 80th")
     }
 
     // From Films' or Shows' content, Back goes to the menu with the grid where it was; Back again opens Home with
@@ -254,7 +254,7 @@ class RailTest {
     fun choosingTheScreenUnderSettingsReturnsToIt() {
         compose.openFilms()
         compose.press(KEYCODE_DPAD_DOWN)
-        compose.assertFocused("Glasshouse")
+        compose.assertFocused("Grandad’s 80th")
         compose.press(KEYCODE_DPAD_LEFT)
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_DOWN)
@@ -267,7 +267,7 @@ class RailTest {
 
         compose.press(KEYCODE_DPAD_CENTER)
 
-        compose.assertFocused("Glasshouse")
+        compose.assertFocused("Grandad’s 80th")
         compose.onNode(hasText("Settings") and isHeading()).assertDoesNotExist()
     }
 
