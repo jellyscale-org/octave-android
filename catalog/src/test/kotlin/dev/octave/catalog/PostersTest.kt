@@ -78,4 +78,32 @@ class PostersTest {
         )
         for (picture in refused) assertNull(picture, pictureAddress(picture, server))
     }
+
+    @Test
+    fun discreteWidthTiersAndFormatAppendToThreeSegmentV1Paths() {
+        val poster = "/api/stream/v1/pictures/9a1c2e4f-6b7d-4c88-9d3e-2f4a6b8c0d12/poster/AtVrTl4sY_NAkBYy3mjM9dP9bzbVPE5mKYoKaSVyOro"
+        val wide = "/api/stream/v1/pictures/9a1c2e4f-6b7d-4c88-9d3e-2f4a6b8c0d12/wide/AtVrTl4sY_NAkBYy3mjM9dP9bzbVPE5mKYoKaSVyOro"
+        val still = "/api/stream/v1/pictures/9a1c2e4f-6b7d-4c88-9d3e-2f4a6b8c0d12/still/AtVrTl4sY_NAkBYy3mjM9dP9bzbVPE5mKYoKaSVyOro"
+        assertEquals("https://films.example.test:8443$poster?w=300&format=webp", pictureAddress(poster, server, 300, "webp"))
+        assertEquals("https://films.example.test:8443$still?w=600&format=webp", pictureAddress(still, server, 600, "webp"))
+        assertEquals("https://films.example.test:8443$wide?w=1920&format=webp", pictureAddress(wide, server, 1920, "webp"))
+    }
+
+    @Test
+    fun legacyTwoSegmentPathOmitsSizeAndFormatQueryParameters() {
+        val legacy = "/api/stream/v1/pictures/9a1c2e4f-6b7d-4c88-9d3e-2f4a6b8c0d12/AtVrTl4sY_NAkBYy3mjM9dP9bzbVPE5mKYoKaSVyOro"
+        assertEquals("https://films.example.test:8443$legacy", pictureAddress(legacy, server, 300, "webp"))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun unsupportedWidthTierIsRejected() {
+        val poster = "/api/stream/v1/pictures/9a1c2e4f-6b7d-4c88-9d3e-2f4a6b8c0d12/poster/AtVrTl4sY_NAkBYy3mjM9dP9bzbVPE5mKYoKaSVyOro"
+        pictureAddress(poster, server, 500, "webp")
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun unsupportedFormatIsRejected() {
+        val poster = "/api/stream/v1/pictures/9a1c2e4f-6b7d-4c88-9d3e-2f4a6b8c0d12/poster/AtVrTl4sY_NAkBYy3mjM9dP9bzbVPE5mKYoKaSVyOro"
+        pictureAddress(poster, server, 300, "avif")
+    }
 }

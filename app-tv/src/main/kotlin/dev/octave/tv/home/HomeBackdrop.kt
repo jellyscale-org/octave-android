@@ -33,8 +33,10 @@ import dev.octave.tv.pictures.Fetched
 import dev.octave.tv.pictures.KeptColours
 import dev.octave.tv.pictures.LONGEST_RETRY_WAIT_MS
 import dev.octave.tv.pictures.LocalPictureSource
+import dev.octave.tv.pictures.PICTURE_TIER_SMALL
 import dev.octave.tv.pictures.PictureSource
 import dev.octave.tv.pictures.Pictures
+import dev.octave.tv.pictures.pictureWidthTier
 import dev.octave.tv.sample.SampleCard
 import dev.octave.tv.title.stage.STAGE_WIDTH
 import dev.octave.tv.title.stage.StagePicture
@@ -364,7 +366,7 @@ internal suspend fun prepareBackdropFrame(
         nameColour(card.title)
     } else {
         KeptColours.kept(source.server, colorPic)
-            ?: KeptColours.load(source.server, colorPic) { Pictures.fetchBytes(source, it) }
+            ?: KeptColours.load(source.server, colorPic) { Pictures.fetchBytes(source, it, widthTier = PICTURE_TIER_SMALL) }
             ?: nameColour(card.title)
     }
     if (largeText) {
@@ -444,10 +446,11 @@ private suspend fun loadHomeStagePictureOnce(
     rtl: Boolean,
 ): StageLoad {
     StagePictures.cached(source.server, name, width, height, rtl)?.let { return StageLoad.Ready(it) }
-    val refetch = suspend { (Pictures.fetchBytes(source, name) as? Fetched.Bytes)?.bytes }
+    val tier = pictureWidthTier(width)
+    val refetch = suspend { (Pictures.fetchBytes(source, name, widthTier = tier) as? Fetched.Bytes)?.bytes }
     val startedGeneration = Pictures.generation()
     var later = false
-    val picture = Pictures.withFetchedBytes(source, name) { fetched ->
+    val picture = Pictures.withFetchedBytes(source, name, widthTier = tier) { fetched ->
         when (fetched) {
             is Fetched.Bytes -> Pictures.withDecodePlace {
                 decodeStagePicture(fetched.bytes, width, height, rtl, refetch)
