@@ -87,8 +87,8 @@ class ServerSubtitlesTest {
         app.server.close()
     }
 
-    // Off, then every track by its language and purpose. On a stream, pictures can't show and a file beside the film
-    // isn't sent yet: both stay listed and focusable, are read as disabled, and Select on them asks for nothing.
+    // Off, then every track by its language and purpose. On a stream, pictures can't show and stay listed, focusable,
+    // and disabled; a text file beside the film can be chosen.
     @Test
     fun everyTrackIsListedAndOnesThatCantBeChosenSayWhy() {
         viewer.playTheFilm()
@@ -100,15 +100,75 @@ class ServerSubtitlesTest {
             compose.press(KEYCODE_DPAD_DOWN)
             assertEquals(row, compose.focusedName())
         }
-        listOf(ROWS[5], ROWS[6]).forEach { row ->
-            val node = compose.onAllNodes(hasContentDescription(row)).fetchSemanticsNodes().single()
-            assertTrue(row, node.config.contains(SemanticsProperties.Disabled))
-        }
-        compose.press(KEYCODE_DPAD_CENTER)
+        val japanese = compose.onAllNodes(hasContentDescription(ROWS[5])).fetchSemanticsNodes().single()
+        assertTrue(ROWS[5], japanese.config.contains(SemanticsProperties.Disabled))
+        val spanish = compose.onAllNodes(hasContentDescription(ROWS[6])).fetchSemanticsNodes().single()
+        assertFalse(ROWS[6], spanish.config.contains(SemanticsProperties.Disabled))
         compose.press(KEYCODE_DPAD_UP)
         compose.press(KEYCODE_DPAD_CENTER)
         viewer.sent()
         assertEquals(1, jellyscale.plays.size)
+    }
+
+    // A text subtitle file beside the film can be picked in the player, loads as WebVTT, and shows checked.
+    @Test
+    fun aTextFileBesideTheFilmCanBePickedAndShowsItsText() {
+        jellyscale.subtitles = { named, folder ->
+            if (named.subtitleTrackId == SPANISH_BESIDE) {
+                """[{"delivery":"webvtt","fileOrder":null,"link":"${folder}subtitles/selected.vtt","reason":null,"trackId":"$SPANISH_BESIDE"}]"""
+            } else {
+                "[]"
+            }
+        }
+        viewer.playTheFilm()
+        viewer.openSubtitles()
+        viewer.chooseRow(6)
+
+        compose.waitUntil(TIMEOUT) { players.size == 2 }
+        assertEquals(SPANISH_BESIDE, jellyscale.plays.last().subtitleTrackId)
+        compose.waitUntil(TIMEOUT) { player.showsText }
+        assertEquals(SubtitleChoice.Text, player.media?.subtitles)
+        assertEquals("Spanish", compose.focusedName())
+        assertEquals(listOf("Spanish"), viewer.checked())
+    }
+
+    // A picture subtitle file beside the film stays unpickable with "Not available yet".
+    @Test
+    fun aPictureFileBesideTheFilmStaysUnpickable() {
+        jellyscale.title = QuietCoastSubtitles.TITLE.replace(
+            QuietCoastSubtitles.track(SPANISH_BESIDE, "spa", beside = true),
+            QuietCoastSubtitles.track(SPANISH_BESIDE, "spa", "hdmv_pgs_subtitle", text = false, beside = true),
+        )
+        viewer.playTheFilm()
+        viewer.openSubtitles()
+        repeat(6) { compose.press(KEYCODE_DPAD_DOWN) }
+
+        assertEquals("Spanish ${QuietCoastSubtitles.NOT_YET}", compose.focusedName())
+        val node = compose.onAllNodes(hasContentDescription("Spanish ${QuietCoastSubtitles.NOT_YET}")).fetchSemanticsNodes().single()
+        assertTrue(node.config.contains(SemanticsProperties.Disabled))
+        compose.press(KEYCODE_DPAD_CENTER)
+        viewer.sent()
+        assertEquals(1, jellyscale.plays.size)
+    }
+
+    // A sidecar text file whose WebVTT fails to load keeps the film playing with subtitles off and says it couldn't load.
+    @Test
+    fun aTextFileBesideTheFilmThatFailsToLoadKeepsPlaying() {
+        jellyscale.subtitles = { named, folder ->
+            if (named.subtitleTrackId == SPANISH_BESIDE) {
+                """[{"delivery":"webvtt","fileOrder":null,"link":"${folder}subtitles/selected.vtt","reason":null,"trackId":"$SPANISH_BESIDE"}]"""
+            } else {
+                "[]"
+            }
+        }
+        jellyscale.subtitleText = { answer(404, """{"action":"reload","reason":"track-not-found","service":"jellyscale"}""") }
+        viewer.playTheFilm()
+        viewer.openSubtitles()
+        viewer.chooseRow(6)
+
+        compose.waitUntil(TIMEOUT) { viewer.letPass(500); compose.focusedName() == "Spanish $NOT_LOADED" }
+        assertEquals(listOf("Off"), viewer.checked())
+        assertTrue(player.state.playWhenReady)
     }
 
     // More rows than the panel holds: the list scrolls so the focused row, its note and its ring stay whole inside the
