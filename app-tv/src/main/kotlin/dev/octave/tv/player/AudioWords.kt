@@ -1,7 +1,11 @@
 package dev.octave.tv.player
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
 import dev.octave.contract.Track
+import dev.octave.tv.R
 import dev.octave.tv.sharedWords
 import dev.octave.design.R as SharedR
 
@@ -33,9 +37,66 @@ private const val MONO = 1
 private const val STEREO = 2
 
 // "English 7.1, Dolby TrueHD Atmos, original": language, then purpose or surround channels, then format where it
-// matters, then whether it is the title's own main track.
+// matters, then whether it is the title's own main track. Commentaries use their speaker title instead.
 @Composable
-internal fun serverAudioName(track: Track): String {
+internal fun serverAudioName(track: Track, allTracks: List<Track> = emptyList()): String {
+    if (track.commentary) {
+        val labels = rememberCommentaryLabels(allTracks.ifEmpty { listOf(track) })
+        return labels[track.id]?.inline ?: ordinaryAudioName(track)
+    }
+    return ordinaryAudioName(track)
+}
+
+@Composable
+internal fun rememberCommentaryLabels(allTracks: List<Track>): Map<String, AudioRowLabel> {
+    val viewer = LocalConfiguration.current.locales[0]
+    val only = stringResource(R.string.tracks_commentary_only)
+    val unknownLanguage = stringResource(R.string.how_unknown_language)
+    val mono = sharedWords(SharedR.string.tracks_mono)
+    val stereo = sharedWords(SharedR.string.tracks_stereo)
+    val ac3 = sharedWords(SharedR.string.tracks_format_ac3)
+    val eac3 = sharedWords(SharedR.string.tracks_format_eac3)
+    val truehd = sharedWords(SharedR.string.tracks_format_truehd)
+    val dts = sharedWords(SharedR.string.tracks_format_dts)
+    val dtsHdMa = sharedWords(SharedR.string.tracks_format_dts_hd_ma)
+    val aac = sharedWords(SharedR.string.tracks_format_aac)
+    val audioDescription = stringResource(R.string.tracks_purpose_audio_description)
+    val hardOfHearing = stringResource(R.string.tracks_purpose_hard_of_hearing)
+    val numberedPattern = stringResource(R.string.tracks_commentary_numbered)
+    val prefixedPattern = stringResource(R.string.tracks_commentary_prefixed)
+    val duplicatePattern = stringResource(SharedR.string.tracks_numbered)
+    val channelCountPattern = stringResource(SharedR.string.tracks_channel_count)
+    val atmosPattern = stringResource(SharedR.string.tracks_format_atmos)
+    val strings = remember(
+        only, unknownLanguage, mono, stereo, ac3, eac3, truehd, dts, dtsHdMa, aac,
+        audioDescription, hardOfHearing, numberedPattern, prefixedPattern, duplicatePattern,
+        channelCountPattern, atmosPattern,
+    ) {
+        CommentaryStrings(
+            only = only,
+            numbered = { n -> numberedPattern.replace("{number}", n.toString()) },
+            prefixed = { t -> prefixedPattern.replace("{title}", t) },
+            duplicate = { name, n -> duplicatePattern.replace("{name}", name).replace("{number}", n.toString()) },
+            unknownLanguage = unknownLanguage,
+            mono = mono,
+            stereo = stereo,
+            channels = { count -> channelCountPattern.replace("{count}", count.toString()) },
+            ac3 = ac3,
+            eac3 = eac3,
+            truehd = truehd,
+            dts = dts,
+            dtsHdMa = dtsHdMa,
+            aac = aac,
+            atmos = { format -> atmosPattern.replace("{format}", format) },
+            audioDescription = audioDescription,
+            hardOfHearing = hardOfHearing,
+        )
+    }
+    return remember(allTracks, viewer, strings) { commentaryLabels(allTracks, viewer, strings) }
+}
+
+@Composable
+private fun ordinaryAudioName(track: Track): String {
     val language = languageName(track.language, track.title)
     val layout = channelLayout(track.channels)
     val name = when {

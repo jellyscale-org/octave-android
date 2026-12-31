@@ -253,4 +253,9 @@
     <string name="how_tech_stereo">Stereo</string>
     <string name="how_tech_channels">{count, plural, one {# channel} other {# channels}}</string>
     <string name="how_tech_channels_layout">{count, plural, one {# channel} other {# channels}} ({layout})</string>
+    <string name="tracks_commentary_only">Commentary</string>
+    <string name="tracks_commentary_numbered">Commentary {number}</string>
+    <string name="tracks_commentary_prefixed">Commentary: {title}</string>
+    <string name="tracks_purpose_audio_description">audio description</string>
+    <string name="tracks_purpose_hard_of_hearing">for hard of hearing</string>
 </resources>

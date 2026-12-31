@@ -188,6 +188,11 @@ private fun UnmetLanguage(unmet: UnmetLanguages, column: TrackColumn) {
 // A column's heading, and under it its rows, which scroll with room above for the first row's ring.
 @Composable
 private fun RowScope.TrackColumn(controls: PlayerControls, column: TrackColumn, waited: MutableSet<String>, heading: String) {
+    val commentaries = if (column == TrackColumn.Audio) {
+        rememberCommentaryLabels(controls.serverAudio?.tracks.orEmpty())
+    } else {
+        emptyMap()
+    }
     Column(Modifier.weight(1f)) {
         ColumnHeading(heading)
         UnmetLanguage(controls.unmetLanguages, column)
@@ -199,7 +204,7 @@ private fun RowScope.TrackColumn(controls: PlayerControls, column: TrackColumn, 
                 verticalArrangement = Arrangement.spacedBy(ROW_GAP),
             ) {
                 controls.rows(column).forEachIndexed { index, row ->
-                    TrackRowItem(controls, column, index, row, waited)
+                    TrackRowItem(controls, column, index, row, waited, commentaries)
                 }
             }
         }
@@ -210,14 +215,23 @@ private fun RowScope.TrackColumn(controls: PlayerControls, column: TrackColumn, 
 // never a fill. Every row keeps room for
 // the check, and below large text for two lines of name, cut after two, so the rows keep one pitch and nothing moves
 // as focus or the choice moves. At large text a name is never cut: its row grows to hold it. A note shows under the
-// name, in secondary text, and is read with it; its row grows to hold it. A track that can't be chosen keeps its focus,
+// name, in secondary text, and is read with it; its row grows to hold it. A commentary shows its speakers above its
+// label without purpose, with any note on a line under that. A track that can't be chosen keeps its focus,
 // shows its name in secondary text too, and is read as disabled; Select does nothing on it. Once a row has said
 // "Loading" its note's line stays, empty, until the panel closes, so that the rows below don't jump back.
 @Composable
-private fun TrackRowItem(controls: PlayerControls, column: TrackColumn, index: Int, row: TrackRow, waited: MutableSet<String>) {
+private fun TrackRowItem(
+    controls: PlayerControls,
+    column: TrackColumn,
+    index: Int,
+    row: TrackRow,
+    waited: MutableSet<String>,
+    commentaries: Map<String, AudioRowLabel>,
+) {
     var focused by remember { mutableStateOf(false) }
     val colors = OctaveColors
-    val name = trackName(row)
+    val commentary = (row as? TrackRow.ServerAudio)?.track?.id?.let(commentaries::get)
+    val rowLabel = commentary ?: AudioRowLabel(trackName(row))
     val note = noteWords(row)
     val asPictures = (row as? TrackRow.ServerSubtitles)?.asPictures == true
     val pictures = if (asPictures) sharedWords(SharedR.string.tracks_shown_as_pictures) else null
@@ -227,11 +241,13 @@ private fun TrackRowItem(controls: PlayerControls, column: TrackColumn, index: I
     val label = if (row.inUse) OctaveType.label else OctaveType.label.copy(fontWeight = FontWeight.Normal)
     val large = isLargeText()
     val twoLines = with(LocalDensity.current) { (label.fontSize * label.lineHeight.value * NAME_LINES).toDp() }
+    val multiLine = commentary != null
     val height = when {
         large -> Modifier.heightIn(min = controlSize())
-        note != null || row.key in waited -> Modifier.heightIn(min = max(controlSize(), twoLines))
+        multiLine || note != null || row.key in waited -> Modifier.heightIn(min = max(controlSize(), twoLines))
         else -> Modifier.height(max(controlSize(), twoLines))
     }
+    val verticalPad = if (multiLine) 10.tvDp else 0.tvDp
     val check = Tokens.sysSizeIcon.tvDp
     Row(
         Modifier
@@ -244,23 +260,24 @@ private fun TrackRowItem(controls: PlayerControls, column: TrackColumn, index: I
                 if (it.isFocused) controls.focusedRow(column, index)
             }
             .semantics {
-                contentDescription = listOfNotNull(name, note, pictures).joinToString(" ")
+                contentDescription = listOfNotNull(rowLabel.title, rowLabel.beneath, note, pictures).joinToString(" ")
                 selected = row.inUse
                 if (!choosable) disabled()
             }
             .clickable(interactionSource = null, indication = null, role = Role.RadioButton) { controls.choose(row) }
             .focusRing(focused, colors.focusRing)
-            .padding(horizontal = ROW_PADDING_X),
+            .padding(horizontal = ROW_PADDING_X, vertical = verticalPad),
         horizontalArrangement = Arrangement.spacedBy(CHECK_GAP),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             OctaveText(
-                name,
+                rowLabel.displayTitle,
                 label,
                 maxLines = if (large) Int.MAX_VALUE else NAME_LINES,
                 color = if (choosable) colors.textPrimary else colors.textSecondary,
             )
+            rowLabel.beneath?.let { OctaveText(it, OctaveType.meta, color = colors.textSecondary) }
             when {
                 note != null -> OctaveText(note, OctaveType.meta, color = colors.textSecondary)
                 row.key in waited -> OctaveText("", OctaveType.meta, Modifier.clearAndSetSemantics {})
