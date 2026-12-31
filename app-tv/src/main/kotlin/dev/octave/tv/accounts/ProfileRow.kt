@@ -10,12 +10,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -31,27 +29,26 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
-import dev.octave.tv.PictureBlock
-import dev.octave.tv.Placeholders
 import dev.octave.tv.R
-import dev.octave.tv.WordsBlock
 import dev.octave.tv.settings.rememberNextInView
 import dev.octave.tv.sharedWords
 import dev.octave.tv.signin.ButtonLook
 import dev.octave.tv.signin.Refusal
 import dev.octave.tv.signin.SignInButton
-import dev.octave.tv.signin.announced
 import dev.octave.tv.ui.theme.BUTTON_LIFT
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
@@ -75,10 +72,6 @@ internal enum class DiscSize(val disc: Int, val pitch: Int, val words: TextUnit)
 
 private const val NAME_GAP = 16
 private const val INITIAL_SHARE = 0.4f
-
-// How many discs stand in for an account's profiles until they have come.
-private const val PLACEHOLDER_DISCS = 3
-private const val PLACEHOLDER_NAME = 120
 
 private const val FAILED_GAP = 32
 
@@ -176,24 +169,21 @@ private fun ProfileChoice(
     }
 }
 
-// An account's row while its profiles load: nothing at first, then discs in the placeholder tone. Where `spoken`, a
-// screen reader says so as they show.
+// An account's row while its profiles load with nothing remembered: holds empty room in the discs' place, with no
+// placeholder discs. Where `spoken`, a screen reader hears that it is loading.
 @Composable
 internal fun LoadingRow(size: DiscSize, spoken: Boolean) {
+    val loading = sharedWords(SharedR.string.state_loading)
     InTheDiscsPlace(size) {
-        Placeholders(loading = true, if (spoken) Modifier.announced() else Modifier.clearAndSetSemantics {}) {
-            Row {
-                repeat(PLACEHOLDER_DISCS) {
-                    Column(Modifier.width(size.pitch.tvDp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        PictureBlock(size.disc.tvDp, size.disc.tvDp, shape = CircleShape)
-                        // As tall as a name's room, so that the disc stands where the one it stands in for will.
-                        Box(Modifier.height(nameRoom(size)), contentAlignment = Alignment.Center) {
-                            WordsBlock(OctaveType.body, PLACEHOLDER_NAME.tvDp, gap = (NAME_GAP + NAME_GAP / 2).tvDp)
-                        }
-                    }
-                }
+        val state = if (spoken) {
+            Modifier.semantics {
+                contentDescription = loading
+                liveRegion = LiveRegionMode.Polite
             }
+        } else {
+            Modifier.clearAndSetSemantics {}
         }
+        Box(state)
     }
 }
 
