@@ -36,6 +36,7 @@ internal interface TechnicalDetailsWords {
     val converted: String
     val sentAsItIs: String
     val shownInStandardRangeOnTv: String
+    val convertedWithoutEnhancementLayer: String
     val decodedOnTv: String
     val inFile: String
     val sidecar: String
@@ -43,6 +44,7 @@ internal interface TechnicalDetailsWords {
     val monoCap: String
     val stereoCap: String
 
+    fun dvProfile(range: String, profile: String): String
     fun channelsCount(count: Int): String
     fun channelsWithLayout(count: Int, layout: String): String
 }
@@ -151,7 +153,21 @@ private fun videoRow(input: HowItPlaysInput, words: TechnicalDetailsWords): Tech
     val origRange = rangeName(how.picture.hdr, words.how)
     val delivCodec = videoCodecName(how.picture.codec)
     val delivDims = dimensions(how.picture.width, how.picture.height)
-    val shownRangeCode = effectiveShownRange(how, input.playerPicture)
+    val convertingDolbyVision = isConvertingDolbyVision(how, input.playerPicture, input.dolbyVisionFallback)
+    if (convertingDolbyVision) {
+        val baseRange = rangeName(how.picture.hdr, words.how) ?: words.how.dolbyVision
+        val sourceMajor = how.picture.sourceProfile?.substringBefore('.')?.takeIf { it.isNotBlank() }
+        val deliveredProfile = how.picture.deliveredProfile?.takeIf { it.isNotBlank() }
+        val dvOrigRange = sourceMajor?.let { words.dvProfile(baseRange, it) } ?: baseRange
+        val dvDelivRange = deliveredProfile?.let { words.dvProfile(baseRange, it) } ?: baseRange
+        val original = TechnicalCell(joinDots(origCodec, origDims), dvOrigRange)
+        val delivered = TechnicalCell(
+            joinDots(delivCodec, delivDims),
+            joinDots(dvDelivRange, words.convertedWithoutEnhancementLayer),
+        )
+        return TechnicalRow(words.video, original, delivered, differs = true)
+    }
+    val shownRangeCode = effectiveShownRange(how, input.playerPicture, input.dolbyVisionFallback)
     val delivRange = rangeName(shownRangeCode, words.how)
     val tvStandardizes = picAsItIs && shownRangeCode == "sdr" && how.picture.hdr.let { it != null && it != "sdr" }
     val deliveredSecondary = when {

@@ -130,25 +130,31 @@ internal class Decoders(private val context: Context, private val screen: Screen
     fun canDecode(format: Format): Boolean = softMatch(format).isNotEmpty() || format.sampleMimeType?.let(FfmpegLibrary::supportsFormat) == true
 
     /**
-     * Whether this device benefits from client-side Profile 7 -> 8.1 conversion: its display reports
-     * Dolby Vision and its Dolby Vision decoder advertises Profile 8 without advertising Profile 7.
+     * Whether this device can convert Profile 7 MEL to Profile 8.1, delegating to the same
+     * [canConvertProfile7To81] rule used when building the server device statement.
      */
     fun canConvertProfile7To81(): Boolean {
-        val dvDecoders = try {
+        val all = try {
             getDecoderInfos(MimeTypes.VIDEO_DOLBY_VISION, false, false)
         } catch (_: MediaCodecUtil.DecoderQueryException) {
             emptyList()
         }
-        if (dvDecoders.isEmpty()) return false
-        var supportsProfile7 = false
-        var supportsProfile8 = false
-        for (decoder in dvDecoders) {
-            for (level in decoder.profileLevels) {
-                if (level.profile == CodecProfileLevel.DolbyVisionProfileDvheDtb) supportsProfile7 = true
-                if (level.profile == CodecProfileLevel.DolbyVisionProfileDvheSt) supportsProfile8 = true
+        val hardware = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            all.filter { it.hardwareAccelerated && !it.softwareOnly }
+        } else {
+            emptyList()
+        }
+        val chosen = hardware.ifEmpty { all }
+        val profiles = chosen.flatMap { decoder ->
+            decoder.profileLevels.mapNotNull { level ->
+                when (level.profile) {
+                    CodecProfileLevel.DolbyVisionProfileDvheDtb -> 7
+                    CodecProfileLevel.DolbyVisionProfileDvheSt -> 8
+                    else -> null
+                }
             }
         }
-        return supportsProfile8 && !supportsProfile7
+        return canConvertProfile7To81(screen.ranges(), profiles)
     }
 
     private fun softMatch(format: Format): List<MediaCodecInfo> = try {

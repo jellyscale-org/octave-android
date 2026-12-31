@@ -6,6 +6,8 @@ import dev.octave.player.DeviceCapabilities
 import dev.octave.player.DynamicRange
 import dev.octave.player.VideoDecoder
 import dev.octave.player.VideoProfile
+import dev.octave.player.canConvertProfile7To81
+import dev.octave.player.profile7To81ConverterAvailable
 
 // ffprobe's codec names, by the sample type a decoder takes.
 private val VIDEO_CODECS = mapOf(
@@ -43,6 +45,13 @@ private val PROFILE_7_HDR10_TRANSFORMATION = DolbyVisionTransformation(
     containers = listOf("mkv"),
 )
 
+private val PROFILE_7_TO_8_1_TRANSFORMATION = DolbyVisionTransformation(
+    from = "7.6",
+    to = "8.1",
+    enhancementLayers = listOf("mel"),
+    containers = listOf("mkv"),
+)
+
 private data class Size(val width: Int, val height: Int)
 
 // The sizes a decoder is asked about, largest first, besides the largest it reports itself.
@@ -66,13 +75,18 @@ internal fun videoOf(
     device: DeviceCapabilities,
     limits: CodecLimits,
     onReject: ((String) -> Unit)? = null,
+    converterAvailable: Boolean = profile7To81ConverterAvailable(),
 ): List<VideoCapability> {
     val display = device.displayRanges.toSet()
     val dolbyVisionDecoders = dolbyVisionDecodersOf(device, display, onReject)
+    val dolbyVisionProfiles = dolbyVisionDecoders.flatMap { decoder ->
+        decoder.profiles.mapNotNull { it.name.toIntOrNull() }
+    }
+    val canConvertTo81 = canConvertProfile7To81(display, dolbyVisionProfiles, converterAvailable)
     return VIDEO_CODECS.flatMap { (format, codec) ->
         val taken = preferred(device.videoDecoders, format, onReject)
             .flatMap { takenBy(it, codec, display, limits, onReject) }
-        val dolbyVision = dolbyVisionOf(codec, dolbyVisionDecoders, taken, limits, onReject)
+        val dolbyVision = dolbyVisionOf(codec, dolbyVisionDecoders, taken, limits, canConvertTo81, onReject)
         withoutCovered((taken + dolbyVision).map { it.capability }.distinct(), onReject)
     }
 }
@@ -269,6 +283,7 @@ private fun dolbyVisionOf(
     dolbyVisionDecoders: List<VideoDecoder>,
     taken: List<Taken>,
     limits: CodecLimits,
+    canConvertTo81: Boolean,
     onReject: ((String) -> Unit)?,
 ): List<Taken> = dolbyVisionDecoders.flatMap { decoder ->
     val profiles = decoder.profiles.mapNotNull { it.name.toIntOrNull() }
@@ -284,7 +299,7 @@ private fun dolbyVisionOf(
         }
         return@flatMap emptyList()
     }
-    tenBit.mapNotNull { shownAsDolbyVision(it, decoder, profiles, limits, onReject) }
+    tenBit.mapNotNull { shownAsDolbyVision(it, decoder, profiles, limits, canConvertTo81, onReject) }
 }
 
 private fun shownAsDolbyVision(
@@ -292,6 +307,7 @@ private fun shownAsDolbyVision(
     decoder: VideoDecoder,
     profiles: List<Int>,
     limits: CodecLimits,
+    canConvertTo81: Boolean,
     onReject: ((String) -> Unit)?,
 ): Taken? {
     val entry = base.capability
@@ -302,10 +318,16 @@ private fun shownAsDolbyVision(
         )
         return null
     }
+    val transformations = if (canConvertTo81 && entry.codec == "hevc" && 8 in profiles && 7 !in profiles) {
+        (entry.dolbyVisionTransformations.orEmpty() + PROFILE_7_TO_8_1_TRANSFORMATION).distinct()
+    } else {
+        entry.dolbyVisionTransformations
+    }
     val shown = entry.copy(
         maxFrameRate = minOf(frameRate, entry.maxFrameRate),
         ranges = entry.ranges + DOLBY_VISION_RANGE,
         dolbyVisionProfiles = profiles,
+        dolbyVisionTransformations = transformations,
     )
     return Taken(base.tenBit, shown)
 }

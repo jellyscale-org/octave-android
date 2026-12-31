@@ -655,6 +655,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
             speed = player.playbackParameters.speed,
             chapter = chapterPlaying(),
             picture = facts.picture(player),
+            dolbyVisionFallback = conversionFallbackFacts,
             screenShowsHdr = screenShowsHdr,
             tvTakesRate = screenSwitch.holdsSound,
             sound = facts.sound(player),

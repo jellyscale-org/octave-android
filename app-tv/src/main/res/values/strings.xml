@@ -199,6 +199,9 @@
     <string name="how_summary_tv_changes_range">Sent as it is. This TV changes the range.</string>
     <string name="how_summary_tv_changes_sound">Sent as it is. This TV changes the sound.</string>
     <string name="how_summary_tv_changes_both">Sent as it is. This TV changes the range and sound.</string>
+    <string name="how_summary_tv_converts_dv">Sent as it is. This TV converts the Dolby Vision.</string>
+    <string name="how_summary_tv_converts_dv_and_sound">Sent as it is. This TV converts the Dolby Vision and changes the sound.</string>
+    <string name="how_why_dv_converted">This TV doesn’t support this kind of Dolby Vision, so Octave converts it here.</string>
     <string name="how_why_data_cap">A data limit is set for this play, so picture and sound are converted to stay under it.</string>
     <string name="how_why_size_not_played">This TV plays up to {size}, so the picture is converted.</string>
     <string name="how_why_interlaced_not_played">This TV doesn’t support interlaced pictures, so the picture is converted.</string>
@@ -240,6 +243,8 @@
     <string name="how_tech_converted">converted</string>
     <string name="how_tech_sent_as_it_is">Sent as it is</string>
     <string name="how_tech_shown_standard_on_tv">shown in standard range on this TV</string>
+    <string name="how_tech_converted_without_el">converted on this TV, without the enhancement layer</string>
+    <string name="how_tech_dv_profile">{range} Profile {profile}</string>
     <string name="how_tech_decoded_on_tv">Decoded on this TV</string>
     <string name="how_tech_in_file">In file</string>
     <string name="how_tech_sidecar">Sidecar</string>

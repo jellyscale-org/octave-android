@@ -58,6 +58,9 @@ internal interface HowItPlaysWords {
     val summaryTvChangesRange: String
     val summaryTvChangesSound: String
     val summaryTvChangesBoth: String
+    val summaryTvConvertsDolbyVision: String
+    val summaryTvConvertsDolbyVisionAndSound: String
+    val whyDolbyVisionConverted: String
     val whyDataCap: String
     val whyLimitRange: String
     val whyLimitSound: String

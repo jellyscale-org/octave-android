@@ -169,11 +169,39 @@ internal class ServerFeed(
         val url = serverUrl ?: return
         if (controls.playerLink != started.link.url) return
         val transform = started.how.picture.transform
+        if (transform == TRANSFORM_76_TO_81) {
+            if (hasFellBackToHdr10(controls.state)) {
+                failedTransformationEntry(started.versionId, TRANSFORM_76_TO_HDR10)
+                    ?.let { failed.transformationPlayed(url, it) }
+                return
+            }
+            if (isActivelyConvertingTo81(controls.state)) {
+                failedTransformationEntry(started.versionId, TRANSFORM_76_TO_81)
+                    ?.let { failed.transformationPlayed(url, it) }
+            }
+            return
+        }
         if (transform != null) {
             failedTransformationEntry(started.versionId, transform)?.let { failed.transformationPlayed(url, it) }
             return
         }
         failed.played(url, started.versionId, started.how.picture.sent)
+    }
+
+    // The player fell back from Profile 7 -> 8.1 conversion to HDR10 in the same file: record 7.6->8.1 as failed.
+    suspend fun dolbyVisionFallback() {
+        val started = playing ?: return
+        val url = serverUrl ?: return
+        if (controls.playerLink != started.link.url) return
+        if (started.how.picture.transform != TRANSFORM_76_TO_81) return
+        val fallback = controls.state.dolbyVisionFallback
+            ?: controls.state.picture?.dolbyVisionConversion?.takeIf { it.fellBackToHdr10 }
+            ?: return
+        val reason = failedTransformationReason(fallback.fallbackReason)
+        withContext(Dispatchers.IO) {
+            val entry = failedTransformationEntry(started.versionId, TRANSFORM_76_TO_81, reason) ?: return@withContext
+            failed.failedTransformation(url, entry, device())
+        }
     }
 
     // A sample bound to the link of the player it was read from, so the session drops it once a new playback has
@@ -270,9 +298,13 @@ internal class ServerFeed(
     // the main thread.
     private suspend fun holdAgainstDevice(failure: PlaybackState.PictureFailed) {
         val url = serverUrl ?: return
+        val fellBack = hasFellBackToHdr10(controls.state)
+        val effectiveTransform = effectiveFailureTransform(failure.transform, fellBack)
         withContext(Dispatchers.IO) {
-            if (failure.transform != null) {
-                val transform = failedTransformationEntry(failure.versionId, failure.transform) ?: return@withContext
+            if (effectiveTransform != null) {
+                val reason = if (effectiveTransform == TRANSFORM_76_TO_81) "decoder-failed" else null
+                val transform = failedTransformationEntry(failure.versionId, effectiveTransform, reason)
+                    ?: return@withContext
                 failed.failedTransformation(url, transform, device())
                 return@withContext
             }
@@ -308,7 +340,13 @@ internal class ServerFeed(
             request.positionMs = started.playerStartMs
             controls.playerLink = started.link.url
         }
-        link = FilmLink(started.link.url, reader, started.playerStartMs, state.startPaused)
+        link = FilmLink(
+            started.link.url,
+            reader,
+            started.playerStartMs,
+            state.startPaused,
+            dolbyVisionProfile7Mode = dolbyVisionProfile7ModeFor(started.how.picture.transform),
+        )
         tracks.askForTrackLeftInFile(started)
     }
 
@@ -403,8 +441,12 @@ internal fun serverFeed(
     LaunchedEffect(feed, controls.state.phase) {
         if (controls.state.phase == PlayerPhase.FAILED) feed.playerFailed()
     }
-    LaunchedEffect(feed, controls.state.firstFrameShown) {
+    val activeConversion = isActivelyConvertingTo81(controls.state)
+    LaunchedEffect(feed, controls.state.firstFrameShown, activeConversion) {
         if (controls.state.firstFrameShown) feed.picturePlays()
+    }
+    LaunchedEffect(feed, controls.state.dolbyVisionFallback) {
+        if (controls.state.dolbyVisionFallback != null) feed.dolbyVisionFallback()
     }
     LaunchedEffect(feed.signInEnded) {
         if (feed.signInEnded) signInEnded()

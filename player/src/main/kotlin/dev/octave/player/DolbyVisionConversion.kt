@@ -22,6 +22,24 @@ enum class DolbyVisionProfile7Mode {
     ALL_TO_8_1,
 }
 
+/** Whether the native Dolby Vision RPU conversion library loaded on this device. */
+fun profile7To81ConverterAvailable(): Boolean = DolbyVisionRpuNative.available
+
+/**
+ * Single answer for whether this device can convert Dolby Vision Profile 7 MEL to Profile 8.1:
+ * the display reports Dolby Vision, the preferred Dolby Vision decoder(s) list Profile 8 without
+ * listing Profile 7, and the native RPU conversion library loads.
+ */
+fun canConvertProfile7To81(
+    displayRanges: Collection<DynamicRange>,
+    dolbyVisionProfiles: Collection<Int>,
+    converterAvailable: Boolean = DolbyVisionRpuNative.available,
+): Boolean =
+    converterAvailable &&
+        DynamicRange.DOLBY_VISION in displayRanges &&
+        8 in dolbyVisionProfiles &&
+        7 !in dolbyVisionProfiles
+
 /** Enhancement layer classification parsed live from the Dolby Vision RPU. */
 enum class DolbyVisionEnhancementLayer { UNKNOWN, MEL, FEL }
 

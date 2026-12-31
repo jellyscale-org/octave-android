@@ -210,6 +210,11 @@ internal class EnglishHowWords : HowItPlaysWords {
     override val summaryTvChangesRange = "Sent as it is. This TV changes the range."
     override val summaryTvChangesSound = "Sent as it is. This TV changes the sound."
     override val summaryTvChangesBoth = "Sent as it is. This TV changes the range and sound."
+    override val summaryTvConvertsDolbyVision = "Sent as it is. This TV converts the Dolby Vision."
+    override val summaryTvConvertsDolbyVisionAndSound =
+        "Sent as it is. This TV converts the Dolby Vision and changes the sound."
+    override val whyDolbyVisionConverted =
+        "This TV doesn’t support this kind of Dolby Vision, so Octave converts it here."
     override val whyDataCap = "A data limit is set for this play, so picture and sound are converted to stay under it."
     override val whyLimitRange = "Converted to fit your limit."
     override val whyLimitSound = "Converted to fit your limit."
@@ -267,6 +272,7 @@ internal class EnglishTechnicalWords : TechnicalDetailsWords {
     override val converted = "converted"
     override val sentAsItIs = "Sent as it is"
     override val shownInStandardRangeOnTv = "shown in standard range on this TV"
+    override val convertedWithoutEnhancementLayer = "converted on this TV, without the enhancement layer"
     override val decodedOnTv = "Decoded on this TV"
     override val inFile = "In file"
     override val sidecar = "Sidecar"
@@ -274,6 +280,7 @@ internal class EnglishTechnicalWords : TechnicalDetailsWords {
     override val monoCap = "Mono"
     override val stereoCap = "Stereo"
 
+    override fun dvProfile(range: String, profile: String) = "$range Profile $profile"
     override fun channelsCount(count: Int) = if (count == 1) "1 channel" else "$count channels"
     override fun channelsWithLayout(count: Int, layout: String) = "${channelsCount(count)} ($layout)"
 }

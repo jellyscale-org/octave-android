@@ -135,6 +135,8 @@ data class PlayerState(
     val chapter: Int? = null,
     /** Null until a picture plays. */
     val picture: PictureFacts? = null,
+    /** Set when a Profile 7 -> 8.1 conversion fell back to HDR10 in the same file; survives until the next load. */
+    val dolbyVisionFallback: DolbyVisionConversionFacts? = null,
     /** Whether the display reported, as the media was loaded, that it can show HDR in any format. */
     val screenShowsHdr: Boolean = false,
     /** The TV is taking the film's frame rate, for which it may go black; the film opens once it has. */
