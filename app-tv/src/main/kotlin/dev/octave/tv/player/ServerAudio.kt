@@ -59,6 +59,7 @@ internal fun versionsOf(title: TitleDetails): List<Version> = when (title) {
 // `tvSound`: what this TV does with each format, for the notes before choosing; none until it is read.
 // `switchedInFile`: the viewer has switched tracks inside this playback's file since its Play answered.
 // `failedIds`: the tracks switched to in the file that couldn't play on this TV.
+// `loadingId`: the picked track that has waited long enough for a new Play to say "Loading".
 internal data class ServerAudio(
     val tracks: List<Track>,
     val playback: StartedPlayback,
@@ -67,6 +68,7 @@ internal data class ServerAudio(
     val tvSound: TvSound? = null,
     val switchedInFile: Boolean = false,
     val failedIds: Set<String> = emptySet(),
+    val loadingId: String? = null,
 ) {
     // Whether the track is in the file playing, for the player to switch to itself.
     fun inFile(trackId: String): Boolean =
@@ -129,6 +131,9 @@ private fun differ(server: Track, player: AudioTrack): Boolean =
 
 // Why a track's row carries a note.
 internal sealed interface AudioNote {
+    // A pick waiting for a new Play has waited long enough to say so.
+    data object Loading : AudioNote
+
     // The server refused the pick.
     data object Unavailable : AudioNote
 
@@ -172,6 +177,7 @@ internal fun serverAudioRows(audio: ServerAudio, playingId: String?, bitstream: 
     }
 
 private fun noteFor(track: Track, audio: ServerAudio, playingId: String?, bitstream: Boolean): AudioNote? {
+    if (track.id == audio.loadingId) return AudioNote.Loading
     if (track.id == audio.refusedId) return AudioNote.Unavailable
     if (track.id in audio.failedIds) return AudioNote.CouldNotPlayHere
     val before = beforeChoosing(track, audio.tvSound)

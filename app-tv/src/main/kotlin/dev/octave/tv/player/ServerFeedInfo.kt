@@ -12,11 +12,12 @@ internal fun projectServerAudio(
     tvSound: TvSound?,
     switchedAudio: Boolean,
     failedAudio: Set<String>,
+    loadingAudio: String? = null,
 ): ServerAudio? {
     if (started == null) return null
     val tracks = titleTracks?.allAudio?.get(started.versionId).orEmpty()
     if (tracks.isEmpty()) return null
-    return ServerAudio(tracks, started, refusedAudio, restarting, tvSound, switchedAudio, failedAudio)
+    return ServerAudio(tracks, started, refusedAudio, restarting, tvSound, switchedAudio, failedAudio, loadingAudio)
 }
 
 internal fun projectServerSubtitles(
