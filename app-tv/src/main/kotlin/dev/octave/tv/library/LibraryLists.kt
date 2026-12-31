@@ -8,6 +8,7 @@ import dev.octave.tv.sample.SampleRow
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -128,11 +129,12 @@ internal class LibraryLists(
     }
 
     // Marks a film or episode as watched/not watched for the active profile and refreshes Continue watching on success.
-    suspend fun setTitleWatched(titleId: String, watched: Boolean): Loaded<Unit> {
+    // Runs on the lists scope so leaving the page or overlay mid-request still finishes the mark and refreshes Home.
+    suspend fun setTitleWatched(titleId: String, watched: Boolean): Loaded<Unit> = scope.async {
         val result = withContext(Dispatchers.IO) { library.setTitleWatched(titleId, watched) }
         if (result is Loaded.Ready) refreshContinuing()
-        return result
-    }
+        result
+    }.await()
 
     // Continue watching's Try again: Home keeps what it has until the answer. Once it comes, `focusWaits` says whether
     // Try again still has focus, which moves to the first card of Continue watching (or Play if empty).

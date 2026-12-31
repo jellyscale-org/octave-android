@@ -25,12 +25,14 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -95,6 +97,12 @@ internal fun GridScreen(
     val setWatched = LocalSetTitleWatched.current
     val filmMenu = remember(grid) { SingleWatchedMenuState() }
     val watchedOverrides = remember(grid) { mutableStateMapOf<String, Boolean>() }
+    var menuClosedFocus by remember(grid) { mutableIntStateOf(0) }
+    LaunchedEffect(menuClosedFocus) {
+        if (menuClosedFocus == 0) return@LaunchedEffect
+        withFrameNanos {}
+        grid.focusPlace()
+    }
     val onHoldFilm: ((WatchedMenuItem, Boolean) -> Unit)? = if (setWatched != null && grid.collection == Collection.Films) {
         { item, byHold -> filmMenu.open(item, openedByHold = byHold) }
     } else {
@@ -282,7 +290,7 @@ internal fun GridScreen(
             onSucceeded = { id, watched -> watchedOverrides[id] = watched },
             onClose = {
                 filmMenu.close()
-                grid.focusPlace()
+                menuClosedFocus++
             },
         )
     }

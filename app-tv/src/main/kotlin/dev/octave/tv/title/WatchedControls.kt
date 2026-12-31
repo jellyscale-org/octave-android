@@ -70,6 +70,7 @@ import dev.octave.tv.ui.theme.OctaveType
 import dev.octave.tv.ui.theme.cornerShape
 import dev.octave.tv.ui.theme.focusRing
 import dev.octave.tv.ui.theme.tvDp
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -254,7 +255,15 @@ internal fun Modifier.holdSelectWatchedMenu(
     val scope = rememberCoroutineScope()
     var holdJob by remember { mutableStateOf<Job?>(null) }
     var holdOpened by remember { mutableStateOf(false) }
-    return onPreviewKeyEvent { event ->
+    return this
+        .onFocusChanged {
+            if (!it.isFocused) {
+                holdJob?.cancel()
+                holdJob = null
+                holdOpened = false
+            }
+        }
+        .onPreviewKeyEvent { event ->
         val code = event.nativeKeyEvent.keyCode
         val isSelect = code == AndroidKeyEvent.KEYCODE_DPAD_CENTER || code == AndroidKeyEvent.KEYCODE_ENTER
         if (!isSelect) return@onPreviewKeyEvent false
@@ -370,8 +379,16 @@ internal fun ShowWatchedOverlay(
     menu: ShowWatchedMenu,
     onSetWatched: suspend (String, Boolean) -> Loaded<Unit>,
 ) {
-    if (!menu.open) return
     val scope = rememberCoroutineScope()
+    var wasOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(menu.open) {
+        if (wasOpen && !menu.open) {
+            withFrameNanos {}
+            state.watchedButton.requestFocus()
+        }
+        wasOpen = menu.open
+    }
+    if (!menu.open) return
     val density = LocalDensity.current
     val currentAt = state.resumeAt ?: state.first
     val currentSeason = state.page.seasons.getOrNull(currentAt.season)
@@ -386,22 +403,15 @@ internal fun ShowWatchedOverlay(
     val safeY = with(density) { Tokens.sysSpaceInsetY.tvDp.roundToPx() }
     var origin by remember { mutableStateOf(Offset.Zero) }
 
-    val closeAndFocusButton = {
-        menu.close()
-        state.watchedButton.requestFocus()
-        Unit
-    }
+    val closeAndFocusButton = { menu.close() }
     BackHandler {
-        if (menu.confirming != null) {
-            menu.backFromConfirm()
-            menu.focusBackInMenu()
-        } else {
+        if (!menu.backFromConfirm()) {
             closeAndFocusButton()
         }
     }
     LaunchedEffect(menu.open, menu.confirming) {
         withFrameNanos {}
-        if (menu.confirming != null) menu.cancelButton.requestFocus() else menu.episodeRow.requestFocus()
+        if (menu.confirming != null) menu.cancelButton.requestFocus() else menu.focusBackInMenu()
     }
 
     Box(
@@ -410,10 +420,7 @@ internal fun ShowWatchedOverlay(
             .onGloballyPositioned { origin = it.positionInRoot() }
             .onPreviewKeyEvent {
                 if (it.type == KeyEventType.KeyDown && it.nativeKeyEvent.keyCode == AndroidKeyEvent.KEYCODE_BACK) {
-                    if (menu.confirming != null) {
-                        menu.backFromConfirm()
-                        menu.focusBackInMenu()
-                    } else {
+                    if (!menu.backFromConfirm()) {
                         closeAndFocusButton()
                     }
                     true
@@ -457,14 +464,8 @@ internal fun ShowWatchedOverlay(
                 menu.errorRes?.let { WatchedMenuError(it) }
                 if (currentEpisode != null) {
                     val epWatched = state.isEpisodeWatched(currentAt)
-                    val epLabel = if (currentSeason.number == 0) {
-                        stringResource(R.string.format_show_special, state.name, currentEpisode.number)
-                    } else {
-                        stringResource(R.string.action_mark_episode_watched, currentEpisode.number)
-                    }
-                    val chosenLabel = if (epWatched) stringResource(SharedR.string.action_mark_not_watched) else epLabel
                     WatchedMenuRow(
-                        label = chosenLabel,
+                        label = tileTitle(currentEpisode),
                         chosen = epWatched,
                         requester = menu.episodeRow,
                         onClick = {
@@ -476,8 +477,8 @@ internal fun ShowWatchedOverlay(
                                 val res = onSetWatched(id, next)
                                 if (res is Loaded.Ready) {
                                     state.applyEpisodeWatched(currentAt, next)
-                                    closeAndFocusButton()
-                                } else {
+                                    if (menu.open) closeAndFocusButton()
+                                } else if (menu.open) {
                                     menu.showError(next)
                                 }
                             }
@@ -511,7 +512,7 @@ internal fun ShowWatchedOverlay(
                     },
                 )
             } else {
-                ShowWatchedConfirmation(state, menu, target, onSetWatched, closeAndFocusButton)
+                ShowWatchedConfirmation(state, menu, target, scope, onSetWatched, closeAndFocusButton)
             }
         }
     }
@@ -522,10 +523,10 @@ private fun ShowWatchedConfirmation(
     state: ShowPageState,
     menu: ShowWatchedMenu,
     target: WatchedTarget,
+    scope: CoroutineScope,
     onSetWatched: suspend (String, Boolean) -> Loaded<Unit>,
     onDone: () -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
     val markWatched = when (target) {
         is WatchedTarget.Season -> target.markWatched
         is WatchedTarget.Show -> target.markWatched
@@ -576,7 +577,6 @@ private fun ShowWatchedConfirmation(
         onFocused = {},
         onClick = {
             menu.backFromConfirm()
-            menu.focusBackInMenu()
         },
     )
     PageButton(
@@ -599,8 +599,8 @@ private fun ShowWatchedConfirmation(
                         is WatchedTarget.Season -> state.applySeasonWatched(target.index, markWatched)
                         is WatchedTarget.Show -> state.applyShowWatched(markWatched)
                     }
-                    onDone()
-                } else {
+                    if (menu.open) onDone()
+                } else if (menu.open) {
                     menu.showError(markWatched)
                 }
             }
@@ -662,8 +662,8 @@ internal fun SingleWatchedMenuOverlay(
     onSucceeded: (id: String, watched: Boolean) -> Unit,
     onClose: () -> Unit,
 ) {
-    val item = menu.item ?: return
     val scope = rememberCoroutineScope()
+    val item = menu.item ?: return
     val density = LocalDensity.current
     val menuWidthPx = with(density) { ONE_ROW_MENU_WIDTH.tvDp.roundToPx() }
     val gapPx = with(density) { MENU_GAP.tvDp.roundToPx() }
@@ -737,11 +737,13 @@ internal fun SingleWatchedMenuOverlay(
                     scope.launch {
                         val result = onSetWatched(item.id, next)
                         if (result is Loaded.Ready) {
-                            menu.showDone(next)
                             onSucceeded(item.id, next)
-                            delay(CONFIRM_FLASH_MS)
-                            onClose()
-                        } else {
+                            if (menu.item?.id == item.id && menu.busy) {
+                                menu.showDone(next)
+                                delay(CONFIRM_FLASH_MS)
+                                if (menu.item?.id == item.id) onClose()
+                            }
+                        } else if (menu.item?.id == item.id && menu.busy) {
                             menu.showError(next)
                         }
                     }

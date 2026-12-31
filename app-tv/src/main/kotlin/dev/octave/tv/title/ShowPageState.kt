@@ -378,11 +378,8 @@ internal class ShowPageState(
             return true
         }
         if (watchedMenu.open) {
-            if (watchedMenu.backFromConfirm()) {
-                watchedMenu.focusBackInMenu()
-            } else {
+            if (!watchedMenu.backFromConfirm()) {
                 watchedMenu.close()
-                watchedButton.requestFocus()
             }
             return true
         }

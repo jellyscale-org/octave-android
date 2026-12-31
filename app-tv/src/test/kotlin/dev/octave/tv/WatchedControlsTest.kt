@@ -1,19 +1,38 @@
 package dev.octave.tv
 
+import android.os.SystemClock
+import android.view.KeyEvent
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.input.key.KeyEvent as ComposeKeyEvent
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyPress
+import androidx.compose.ui.test.performSemanticsAction
 import dev.octave.contract.Action
 import dev.octave.tv.grid.Collection
 import dev.octave.tv.grid.GridScreen
 import dev.octave.tv.grid.GridState
+import dev.octave.tv.home.HOLD_SELECT_MS
+import dev.octave.tv.library.Library
+import dev.octave.tv.library.LibraryLists
 import dev.octave.tv.library.Loaded
+import dev.octave.tv.library.SampleLibrary
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import dev.octave.tv.sample.SampleArt
 import dev.octave.tv.sample.SampleCard
 import dev.octave.tv.sample.SampleEpisodeFacts
@@ -155,14 +174,128 @@ class WatchedControlsTest {
         val unreadyConfig = rule.onNode(hasContentDescription("3, Pending, Not ready yet")).fetchSemanticsNode().config
         assertFalse(unreadyConfig.contains(SemanticsActions.CustomActions))
 
-        // Open menu -> season row uses custom name -> confirmation asks by that name and focuses Cancel.
+        // Open menu -> episode row keeps its title and check when watched.
         rule.onNodeWithContentDescription("Mark as watched").performClick()
         rule.waitForIdle()
+        rule.onNodeWithContentDescription("1 · Opening").assertIsDisplayed().assertIsSelected()
+
+        // Season row uses custom name -> confirmation asks by that name and focuses Cancel.
         rule.onNodeWithContentDescription("The Last Winter").assertIsDisplayed().performClick()
         rule.waitForIdle()
         rule.onNode(hasText("Mark all of The Last Winter as watched?")).assertIsDisplayed()
         rule.onNode(hasText("Octave will forget which episodes you had already watched.")).assertIsDisplayed()
-        assertTrue(rule.onNode(hasContentDescription("Cancel")).fetchSemanticsNode().config.contains(androidx.compose.ui.semantics.SemanticsProperties.Focused))
+        assertTrue(rule.onNode(hasContentDescription("Cancel")).fetchSemanticsNode().config.contains(SemanticsProperties.Focused))
+
+        // Cancel returns focus to the season row that opened the confirmation.
+        rule.onNodeWithContentDescription("Cancel").performClick()
+        rule.waitForIdle()
+        assertTrue(rule.onNodeWithContentDescription("The Last Winter").fetchSemanticsNode().config.contains(SemanticsProperties.Focused))
+
+        // Back from the whole-show confirmation returns focus to Whole show.
+        rule.onNodeWithContentDescription("Whole show").performClick()
+        rule.waitForIdle()
+        rule.onNode(hasContentDescription("Cancel")).performKeyPress(
+            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK)),
+        )
+        rule.waitForIdle()
+        assertTrue(rule.onNodeWithContentDescription("Whole show").fetchSemanticsNode().config.contains(SemanticsProperties.Focused))
+    }
+
+    @Test
+    fun filmPosterHoldMenuClosesAndNextShortSelectOpensTitle() {
+        val opened = mutableListOf<String>()
+        val filmsGrid = GridState(
+            Collection.Films,
+            listOf(
+                SampleTitle.Film("Copper Sky", 2023, 95, id = "f-1", watched = false),
+                SampleTitle.Film("Paper Lanterns", 2022, 88, id = "f-2", watched = false),
+            ),
+        )
+        rule.mainClock.autoAdvance = false
+
+        rule.setContent {
+            OctaveTheme(higherContrast = false, reducedMotion = true) {
+                CompositionLocalProvider(LocalSetTitleWatched provides { _, _ -> Loaded.Ready(Unit) }) {
+                    GridScreen(filmsGrid, onOpen = { id, _, _ -> opened += id })
+                }
+            }
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.waitForIdle()
+
+        val poster = rule.onNode(hasContentDescription("Copper Sky, no picture, 2023 · 1 h 35 min"))
+        val second = rule.onNode(hasContentDescription("Paper Lanterns, no picture, 2022 · 1 h 28 min"))
+        val downAt = SystemClock.uptimeMillis()
+        // Focus moving away mid-hold cancels the hold so the menu never opens.
+        poster.performSemanticsAction(SemanticsActions.RequestFocus)
+        rule.mainClock.advanceTimeByFrame()
+        rule.waitForIdle()
+        poster.performKeyPress(ComposeKeyEvent(KeyEvent(downAt, downAt, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 0)))
+        rule.mainClock.advanceTimeBy(HOLD_SELECT_MS / 2)
+        second.performSemanticsAction(SemanticsActions.RequestFocus)
+        rule.mainClock.advanceTimeBy(HOLD_SELECT_MS)
+        rule.mainClock.advanceTimeByFrame()
+        rule.waitForIdle()
+        rule.onNode(hasText("Mark as watched")).assertDoesNotExist()
+
+        // Focus back, hold Select past 500 ms with repeats, release into menu, Back closes it, then short Select opens.
+        poster.performSemanticsAction(SemanticsActions.RequestFocus)
+        rule.mainClock.advanceTimeByFrame()
+        rule.waitForIdle()
+        poster.performKeyPress(ComposeKeyEvent(KeyEvent(downAt, downAt + 30, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 0)))
+        rule.mainClock.advanceTimeBy(HOLD_SELECT_MS + 100L)
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeByFrame()
+        rule.waitForIdle()
+        val menuRow = rule.onNodeWithContentDescription("Mark as watched")
+        menuRow.assertIsDisplayed()
+        assertTrue(menuRow.performKeyPress(ComposeKeyEvent(KeyEvent(downAt, downAt + 600, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 1, KeyEvent.FLAG_LONG_PRESS))))
+        assertTrue(menuRow.performKeyPress(ComposeKeyEvent(KeyEvent(downAt, downAt + 620, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER, 0))))
+        assertTrue(menuRow.performKeyPress(ComposeKeyEvent(KeyEvent(downAt, downAt + 640, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, 0))))
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        rule.onNode(hasText("Mark as watched")).assertDoesNotExist()
+
+        poster.performKeyPress(ComposeKeyEvent(KeyEvent(downAt, downAt + 700, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 0)))
+        poster.performKeyPress(ComposeKeyEvent(KeyEvent(downAt, downAt + 740, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER, 0)))
+        rule.waitForIdle()
+        assertEquals(listOf("f-1"), opened)
+    }
+
+    @Test
+    fun setTitleWatchedFinishesAndRefreshesEvenIfCallerCancels() = runBlocking {
+        val started = CompletableDeferred<Unit>()
+        val gate = CompletableDeferred<Unit>()
+        val refreshed = CompletableDeferred<Unit>()
+        var marked = false
+        var continuingCalls = 0
+        val fakeLibrary = object : Library by SampleLibrary {
+            override val atHand: Boolean = true
+            override fun setTitleWatched(titleId: String, watched: Boolean): Loaded<Unit> {
+                started.complete(Unit)
+                runBlocking { gate.await() }
+                marked = watched
+                return Loaded.Ready(Unit)
+            }
+            override fun continueWatching(): Loaded<List<SampleCard>> {
+                continuingCalls++
+                if (continuingCalls >= 2) refreshed.complete(Unit)
+                return Loaded.Ready(emptyList())
+            }
+        }
+        val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val lists = LibraryLists(fakeLibrary, appScope)
+            val callerJob = launch(Dispatchers.IO) { lists.setTitleWatched("film-1", true) }
+            withTimeout(5_000) { started.await() }
+            callerJob.cancel()
+            gate.complete(Unit)
+            withTimeout(5_000) { refreshed.await() }
+            assertTrue(marked)
+            assertTrue(continuingCalls >= 2)
+        } finally {
+            appScope.cancel()
+        }
     }
 
     @Test

@@ -257,7 +257,7 @@ private fun tileFoot(facts: SampleEpisodeFacts, watched: Boolean = facts.watched
 
 // "2 · Low Tide"; "Episode 1" for one known by its number alone.
 @Composable
-private fun tileTitle(facts: SampleEpisodeFacts): String {
+internal fun tileTitle(facts: SampleEpisodeFacts): String {
     val name = facts.title ?: return episodeTitle(facts)
     return factPair(facts.number.toString(), name)
 }
