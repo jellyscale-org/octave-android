@@ -35,7 +35,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 // A film's page with the remote, on the evening the Finish by tests are set in: 21:40. Nine Winters North has two
-// versions, and the facts a server takes from TMDB: its genres, rating, director, studio and people. The first release
+// versions, and the facts a server takes from TMDB: its genres, director, studio and people. The first release
 // shows no place, so the page offers Play, never Resume.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -67,9 +67,8 @@ class FilmPageTest {
     }
 
     // The page opens on Play, which says how long the film runs and when it ends; the meta line names the genres and
-    // the year, and nothing marks the film new while the server can't say when it was added. TMDB's rating and
-    // everything else under the buttons waits for Down: nothing peeks in. No watched control, no track choice, no
-    // Resume.
+    // the year, and nothing marks the film new while the server can't say when it was added. Everything else under the
+    // buttons waits for Down: nothing peeks in. No watched control, no track choice, no Resume, no TMDB score.
     @Test
     fun aFilmOpensOnPlayWithItsRunningTimeAndWhenItEnds() {
         compose.openNineWintersNorth()
@@ -176,8 +175,10 @@ class FilmPageTest {
             compose.onNode(hasText("Nine Winters North")).assertIsDisplayed()
             listOf(
                 "Cast & Crew", "Ingrid Hale", "Maren Voss", "Directed by", "Studio", "Northlight Pictures",
-                "TMDB rating", "7.6 / 10", SOURCES,
+                SOURCES,
             ).forEach { compose.onNode(hasText(it), useUnmergedTree = true).assertIsDisplayed() }
+            listOf("TMDB rating", "/ 10")
+                .forEach { compose.onNode(hasText(it, substring = true), useUnmergedTree = true).assertDoesNotExist() }
             compose.onNode(hasText(DESCRIPTION_START, substring = true)).assertDoesNotExist()
         }
         compose.press(KEYCODE_DPAD_UP)
@@ -332,8 +333,8 @@ class FilmPageTest {
         compose.assertFocusedInsideTheSafeAreaAt4k(READ_MORE)
     }
 
-    // A film with no facts from TMDB, whose description shows whole at rest, has nothing below its buttons: no rating,
-    // genres, cast or source, and Down stays on Play.
+    // A film with no facts from TMDB, whose description shows whole at rest, has nothing below its buttons: no genres,
+    // cast or source, and Down stays on Play.
     @Test
     fun aFilmWithNothingBelowStaysOnPlay() {
         compose.openFilmCalled("Midnight Laundromat")

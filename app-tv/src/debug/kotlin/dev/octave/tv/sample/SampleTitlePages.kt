@@ -21,7 +21,6 @@ private const val SAMPLE_ADDRESS = "media.example.com"
 private val saltmarshFacts = SampleFacts(
     from = SAMPLE_ADDRESS,
     genres = listOf("Drama"),
-    rating = 8.1,
     studio = "Tidewater Television",
     people = listOf(
         SamplePerson("Nell Garrow"),
@@ -37,7 +36,6 @@ private val saltmarshFacts = SampleFacts(
 private val nineWintersFacts = SampleFacts(
     from = SAMPLE_ADDRESS,
     genres = listOf("Drama", "Adventure"),
-    rating = 7.6,
     director = "Petra Lind",
     studio = "Northlight Pictures",
     people = listOf(

@@ -279,16 +279,18 @@ class ShowPageTest {
         compose.assertRingAroundFocus()
     }
 
-    // The show's studio and TMDB rating are in its details, on the cast's screen; none of it is on the page itself.
+    // The show's studio is in its details, on the cast's screen, with no TMDB score; none of it is on the page itself.
     @Test
-    fun theShowsRatingIsInItsDetails() {
+    fun theShowsStudioIsInItsDetailsWithNoScore() {
         compose.openSaltmarshRadio()
         compose.onNode(hasText("TMDB", substring = true)).assertDoesNotExist()
 
         repeat(DOWNS_TO_THE_CAST) { compose.press(KEYCODE_DPAD_DOWN) }
 
-        listOf("Nell Garrow", "Studio", "Tidewater Television", "TMDB rating", "8.1 / 10")
+        listOf("Nell Garrow", "Studio", "Tidewater Television")
             .forEach { compose.onNode(hasText(it), useUnmergedTree = true).assertIsDisplayed() }
+        listOf("TMDB rating", "/ 10")
+            .forEach { compose.onNode(hasText(it, substring = true), useUnmergedTree = true).assertDoesNotExist() }
     }
 
     // A season whose episodes have stills shows them as cards, each reached whole with its ring round its still; an
