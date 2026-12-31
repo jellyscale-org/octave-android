@@ -75,7 +75,7 @@ class TabsScrimTest {
         assertTrue("$stand, the ring round ${compose.focusedName()} is at $ring", ring >= RING_RATIO)
         (1..app.seasonCount).map { "Season $it" }.minus(compose.focusedName()).forEach { name ->
             val at = compose.card(name).fetchSemanticsNode().boundsInRoot
-            val words = screen.leastContrast(StandardColors.tabTextRest, overAndUnderTheName(at))
+            val words = screen.leastContrast(StandardColors.tabTextSelected, overAndUnderTheName(at))
             assertTrue("$stand, the name $name is at $words", words >= NAME_RATIO)
         }
         compose.press(key)
