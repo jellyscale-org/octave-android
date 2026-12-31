@@ -1,7 +1,10 @@
 package dev.octave.tv.player
 
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.view.SurfaceView
+import android.view.WindowManager
 import android.widget.FrameLayout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
@@ -10,6 +13,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -153,6 +157,13 @@ internal fun PlayerScreen(
 
     LaunchedEffect(controls, screenReader) { controls.onScreenReaderChanged(screenReader) }
 
+    // Declared before PlayerLifecycle so disposal runs after player.release() (and any display-mode restore).
+    DisposableEffect(surface) {
+        onDispose {
+            surface.keepScreenOn = false
+            surface.context.findActivity()?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
     PlayerLifecycle(request, controls, surface, subtitles, lift, link) { returning, startMs ->
         val holds = opening.playerOpened(returning, start)
         if (opening.isStart) controls.startsAt(startMs)
@@ -429,4 +440,10 @@ private fun BoxScope.Picture(title: String, controls: PlayerControls, surface: S
     ) {
         AndroidView(factory = { surface }, modifier = Modifier.align(Alignment.Center).then(controls.pictureShape))
     }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }

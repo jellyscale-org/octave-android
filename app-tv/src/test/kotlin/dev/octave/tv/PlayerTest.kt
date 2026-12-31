@@ -608,6 +608,51 @@ class PlayerTest {
         assertFalse(picture.keepScreenOn)
     }
 
+    // Leaving the film clears keepScreenOn on its surface and the window flag, however the viewer left.
+    @Test
+    fun leavingAPlayingFilmReleasesKeepScreenOn() {
+        playTheFilm()
+        val picture = checkNotNull(player.shownOn)
+        assertTrue(picture.keepScreenOn)
+        compose.activity.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+
+        compose.press(KEYCODE_BACK)
+
+        assertFalse(picture.keepScreenOn)
+        val flags = compose.activity.window.attributes.flags
+        assertEquals(0, flags and android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
+    @Test
+    fun leavingAtTheEndReleasesKeepScreenOn() {
+        playTheFilm()
+        val picture = checkNotNull(player.shownOn)
+        assertTrue(picture.keepScreenOn)
+
+        compose.runOnUiThread { player.end() }
+        compose.waitForIdle()
+
+        assertFalse(picture.keepScreenOn)
+        val flags = compose.activity.window.attributes.flags
+        assertEquals(0, flags and android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
+    @Test
+    fun leavingAfterAnErrorReleasesKeepScreenOn() {
+        playTheFilm()
+        val picture = checkNotNull(player.shownOn)
+        assertTrue(picture.keepScreenOn)
+
+        compose.runOnUiThread { player.fail(dev.octave.player.PlayerFailure.NETWORK) }
+        compose.waitForIdle()
+        assertFalse(picture.keepScreenOn)
+        compose.press(KEYCODE_BACK)
+
+        assertFalse(picture.keepScreenOn)
+        val flags = compose.activity.window.attributes.flags
+        assertEquals(0, flags and android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
     // Put away with Home or the screen going off, the player is let go; back in front, a new one opens at the same
     // place, paused, with the band on Play.
     @Test

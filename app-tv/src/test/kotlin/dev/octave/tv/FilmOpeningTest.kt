@@ -128,6 +128,20 @@ class FilmOpeningTest {
         assertTrue(checkNotNull(player.shownOn).keepScreenOn)
     }
 
+    @Test
+    fun leavingWhileTheFilmOpensReleasesKeepScreenOn() {
+        playTheFilm()
+        val picture = checkNotNull(player.shownOn)
+        assertTrue(picture.keepScreenOn)
+
+        compose.mainClock.autoAdvance = true
+        compose.press(KEYCODE_BACK)
+
+        assertFalse(picture.keepScreenOn)
+        val flags = compose.activity.window.attributes.flags
+        assertEquals(0, flags and android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
     // The film opens through the O in about 1.8 s, holding its first frame, paused, until the O has opened: no sound
     // comes while the O still covers the picture.
     @Test
