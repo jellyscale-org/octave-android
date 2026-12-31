@@ -77,6 +77,12 @@ fun interface ServerCall {
      * already percent-encoded: use it as it is, never encoding it again. The query values are not encoded.
      */
     fun get(path: String, query: Map<String, String>): ServerAnswer
+
+    /** Sends one PUT with a JSON body to the already percent-encoded [path]. */
+    fun put(path: String, json: String): ServerAnswer = ServerAnswer.NoAnswer
+
+    /** Sends one DELETE to the already percent-encoded [path]. */
+    fun delete(path: String): ServerAnswer = ServerAnswer.NoAnswer
 }
 
 /**
@@ -144,28 +150,39 @@ class Catalog(private val server: ServerCall) {
         if (titleId in unaskableIds) return CatalogResult.Failed
         return decoded(server.get(titlePath(titleId), emptyMap()), ::decodeTitleDetails)
     }
+
+    /** Removes a film, show, episode (hiding its whole show), or special from the active profile's Continue watching. */
+    fun removeFromContinueWatching(titleId: String): CatalogResult<Unit> {
+        if (titleId in unaskableIds) return CatalogResult.Failed
+        return emptyOk(server.delete("$continueWatchingPath/${encodeSegment(titleId)}"))
+    }
+
+    /** Marks a film, episode, season, or show as watched or not watched for the active profile. */
+    fun setTitleWatched(titleId: String, watched: Boolean): CatalogResult<Unit> {
+        if (titleId in unaskableIds) return CatalogResult.Failed
+        return emptyOk(server.put("${titlePath(titleId)}/watched", """{"watched":$watched}"""))
+    }
 }
 
 private val unaskableIds = setOf("", ".", "..")
 
 // The title's id goes into the path as one segment: every other byte is escaped, so it cannot change the path.
-fun titlePath(titleId: String): String {
-    val segment = buildString {
-        for (byte in titleId.toByteArray(Charsets.UTF_8)) {
-            val value = byte.toInt() and 0xFF
-            val character = value.toChar()
-            if (character in 'A'..'Z' || character in 'a'..'z' || character in '0'..'9' ||
-                character == '-' || character == '_'
-            ) {
-                append(character)
-            } else {
-                append('%')
-                append(hexDigits[value shr 4])
-                append(hexDigits[value and 0x0F])
-            }
+fun titlePath(titleId: String): String = "$titlesPath/${encodeSegment(titleId)}"
+
+private fun encodeSegment(value: String): String = buildString {
+    for (byte in value.toByteArray(Charsets.UTF_8)) {
+        val code = byte.toInt() and 0xFF
+        val character = code.toChar()
+        if (character in 'A'..'Z' || character in 'a'..'z' || character in '0'..'9' ||
+            character == '-' || character == '_'
+        ) {
+            append(character)
+        } else {
+            append('%')
+            append(hexDigits[code shr 4])
+            append(hexDigits[code and 0x0F])
         }
     }
-    return "$titlesPath/$segment"
 }
 
 private const val hexDigits = "0123456789ABCDEF"
@@ -207,6 +224,15 @@ private fun <Page, Item> allPages(
 }
 
 // An answer the contract does not describe is not a crash: it is a failure to show anything.
+private fun emptyOk(answer: ServerAnswer): CatalogResult<Unit> = when (answer) {
+    is ServerAnswer.NoAnswer -> CatalogResult.Failed
+    is ServerAnswer.Answer -> if (answer.status == 204 || answer.status == 200) {
+        CatalogResult.Ok(Unit)
+    } else {
+        refusalOf(answer)?.let { CatalogResult.Refused(it.reason, it.nextAction()) } ?: CatalogResult.Failed
+    }
+}
+
 private fun <T> decoded(answer: ServerAnswer, decode: (String) -> T): CatalogResult<T> = when (answer) {
     is ServerAnswer.NoAnswer -> CatalogResult.Failed
     is ServerAnswer.Answer -> decodedAnswer(answer, decode)

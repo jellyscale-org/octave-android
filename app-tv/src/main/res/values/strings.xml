@@ -253,4 +253,9 @@
     <string name="how_tech_stereo">Stereo</string>
     <string name="how_tech_channels">{count, plural, one {# channel} other {# channels}}</string>
     <string name="how_tech_channels_layout">{count, plural, one {# channel} other {# channels}} ({layout})</string>
+    <!-- Continue watching hold menu labels and failure messages. -->
+    <string name="action_mark_episode_watched">Mark episode %1$d as watched</string>
+    <string name="action_mark_specials_episode_watched">Mark Specials, episode %1$d as watched</string>
+    <string name="error_mark_watched">Couldn’t mark it as watched. Try again.</string>
+    <string name="error_remove_continue">Couldn’t remove it. Try again.</string>
 </resources>

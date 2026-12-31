@@ -31,16 +31,22 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.scrollBy
 import androidx.compose.ui.semantics.semantics
@@ -70,6 +76,9 @@ import dev.octave.tv.ui.theme.PICTURE_LIFT
 import dev.octave.tv.ui.theme.isReducedMotion
 import dev.octave.tv.ui.theme.liftedRingReach
 import dev.octave.tv.ui.theme.tvDp
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
@@ -101,6 +110,9 @@ internal fun HomeRow(
     onPlay: (PlayAsk) -> Unit,
     modifier: Modifier = Modifier,
     cardsTopDeltaPx: () -> Float = { 0f },
+    onOpenCardMenu: ((SampleCard, Rect) -> Unit)? = null,
+    onA11yMarkWatched: ((SampleCard, Rect) -> Unit)? = null,
+    onA11yRemoveContinue: ((SampleCard, Rect) -> Unit)? = null,
 ) {
     val heading = stringResource(state.row.heading)
     val cards = state.row.cards
@@ -213,30 +225,94 @@ internal fun HomeRow(
                         val whole by remember(state) { derivedStateOf { state.scroll.showsWhole(index) } }
                         val name = cardName(card, wide, withNote = layout == CardLayout.Large)
                         val action = card.progress?.let { stringResource(continueAction(it)) }
+                        val hasHoldMenu = wide && allowFocus && onOpenCardMenu != null
+                        val detailsLabel = if (hasHoldMenu) stringResource(SharedR.string.action_details) else ""
+                        val markLabel = if (hasHoldMenu) markWatchedLabel(card) else ""
+                        val removeLabel = if (hasHoldMenu) stringResource(SharedR.string.action_remove_from_continue) else ""
+                        var cardBounds by remember { mutableStateOf(Rect.Zero) }
+                        var holdJob by remember { mutableStateOf<Job?>(null) }
+                        var holdOpened by remember { mutableStateOf(false) }
                         val size = if (layout == CardLayout.Large) Modifier.fillParentMaxWidth() else Modifier
+                        val activate = {
+                            if (card.progress == null) {
+                                onOpen(card.id, card.title, card.kind.titleKind())
+                            } else {
+                                onPlay(playAsk(card))
+                            }
+                        }
                         Box(
                             size
                                 .focusRequester(state.requesterFor(cardKey))
                                 .focusProperties { canFocus = allowFocus }
+                                .onGloballyPositioned { coords ->
+                                    cardBounds = Rect(
+                                        coords.positionInRoot(),
+                                        Size(coords.size.width.toFloat(), coords.size.height.toFloat()),
+                                    )
+                                }
                                 .onFocusChanged {
                                     focused = it.isFocused
-                                    if (!it.isFocused || !allowFocus) return@onFocusChanged
+                                    if (!it.isFocused) {
+                                        holdJob?.cancel()
+                                        holdJob = null
+                                        holdOpened = false
+                                        return@onFocusChanged
+                                    }
+                                    if (!allowFocus) return@onFocusChanged
                                     home.cardFocused(rowIndex, index)
                                     follower.follow(index)
                                 }
-                                .semantics { contentDescription = name }
+                                .onPreviewKeyEvent { event ->
+                                    if (!hasHoldMenu) return@onPreviewKeyEvent false
+                                    val code = event.nativeKeyEvent.keyCode
+                                    val isSelect = code == AndroidKeyEvent.KEYCODE_DPAD_CENTER || code == AndroidKeyEvent.KEYCODE_ENTER
+                                    if (!isSelect) return@onPreviewKeyEvent false
+                                    when (event.nativeKeyEvent.action) {
+                                        AndroidKeyEvent.ACTION_DOWN -> {
+                                            if (event.nativeKeyEvent.repeatCount == 0 && holdJob == null) {
+                                                holdOpened = false
+                                                holdJob = scope.launch {
+                                                    delay(HOLD_SELECT_MS)
+                                                    holdOpened = true
+                                                    onOpenCardMenu(card, cardBounds)
+                                                }
+                                            }
+                                            true
+                                        }
+                                        AndroidKeyEvent.ACTION_UP -> {
+                                            holdJob?.cancel()
+                                            holdJob = null
+                                            if (holdOpened) {
+                                                holdOpened = false
+                                            } else {
+                                                activate()
+                                            }
+                                            true
+                                        }
+                                        else -> false
+                                    }
+                                }
+                                .semantics {
+                                    contentDescription = name
+                                    if (hasHoldMenu) {
+                                        customActions = buildList {
+                                            add(CustomAccessibilityAction(detailsLabel) { onOpen(card.id, card.title, card.kind.titleKind()); true })
+                                            if (onA11yMarkWatched != null) {
+                                                add(CustomAccessibilityAction(markLabel) { onA11yMarkWatched(card, cardBounds); true })
+                                            }
+                                            if (onA11yRemoveContinue != null) {
+                                                add(CustomAccessibilityAction(removeLabel) { onA11yRemoveContinue(card, cardBounds); true })
+                                            }
+                                        }
+                                    }
+                                }
                                 .clickable(
                                     enabled = allowFocus,
                                     interactionSource = null,
                                     indication = null,
                                     onClickLabel = action,
-                                ) {
-                                    if (card.progress == null) {
-                                        onOpen(card.id, card.title, card.kind.titleKind())
-                                        return@clickable
-                                    }
-                                    onPlay(playAsk(card))
-                                },
+                                    onClick = activate,
+                                ),
                         ) {
                             when (layout) {
                                 CardLayout.Card -> HomeCard(card, wide, focused = focused && interactive)

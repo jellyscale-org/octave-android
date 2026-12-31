@@ -19,11 +19,17 @@ internal class SignedInCall(private val signedIn: () -> SignedInServer?) : Serve
     // Whichever sign-in is in use.
     constructor(signIns: SignIns) : this({ signIns.active.value })
 
-    override fun get(path: String, query: Map<String, String>): ServerAnswer {
+    override fun get(path: String, query: Map<String, String>): ServerAnswer = send { it.get(path, query) }
+
+    override fun put(path: String, json: String): ServerAnswer = send { it.put(path, json) }
+
+    override fun delete(path: String): ServerAnswer = send { it.delete(path) }
+
+    private fun send(call: (SignedInServer) -> ServerReply): ServerAnswer {
         // None is held once the sign-in has been forgotten, or when the kept one couldn't be read back.
         val server = signedIn()
             ?: return ServerAnswer.Answer(UNAUTHORIZED, NOT_SIGNED_IN_ANSWER)
-        val reply = server.get(path, query)
+        val reply = call(server)
         if (reply !is ServerReply.Answer) return ServerAnswer.NoAnswer
         // The server says this TV must sign in again, so the screen asks for it: forget this sign-in, and only this
         // one, so nothing more is sent with it.

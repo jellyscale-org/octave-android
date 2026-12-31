@@ -30,6 +30,7 @@ import dev.octave.tv.grid.GridScreen
 import dev.octave.tv.grid.GridState
 import dev.octave.tv.grid.rememberGrid
 import dev.octave.tv.grid.SortMenu
+import dev.octave.tv.home.ContinueCardActions
 import dev.octave.tv.home.HomeLoading
 import dev.octave.tv.home.HomeScreen
 import dev.octave.tv.home.HomeState
@@ -294,7 +295,13 @@ internal fun AppShell(
                                 LaunchedEffect(loading) { shown.loadingChanged(loading) }
                                 CompositionLocalProvider(LocalTakesOver provides takesOver) {
                                     if (shownHome != null) {
-                                        HomeScreen(shownHome, layers::openPage, layers::play, takesFocus, lists.continueRetry())
+                                        val continueActions = remember(lists) {
+                                            ContinueCardActions(
+                                                onMarkWatched = { titleId -> lists.setTitleWatched(titleId, watched = true) },
+                                                onRemove = { titleId -> lists.removeFromContinueWatching(titleId) },
+                                            )
+                                        }
+                                        HomeScreen(shownHome, layers::openPage, layers::play, takesFocus, lists.continueRetry(), continueActions)
                                         return@CompositionLocalProvider
                                     }
                                     if (tab == Tab.Home && loading) {
