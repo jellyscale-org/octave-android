@@ -44,6 +44,7 @@ import dev.octave.tv.sample.SampleProgress
 import dev.octave.tv.sample.SampleSeason
 import dev.octave.tv.sample.SampleShowPage
 import dev.octave.tv.sample.SampleTitle
+import dev.octave.tv.sample.SampleVersion
 import dev.octave.tv.sample.allRegularEpisodesWatched
 import dev.octave.tv.sample.allWatched
 import dev.octave.tv.search.SearchResults
@@ -130,7 +131,13 @@ class WatchedControlsTest {
             id = "film-1",
         )
         val state = FilmPageState(
-            page = SampleFilmPage(film, note = null, art = SampleArt(), tracks = null),
+            page = SampleFilmPage(
+                film,
+                note = null,
+                art = SampleArt(),
+                tracks = null,
+                versions = listOf(SampleVersion("4K HDR"), SampleVersion("1080p")),
+            ),
             gate = KeyGate(),
             play = {},
             continuing = { continuing },
@@ -150,15 +157,20 @@ class WatchedControlsTest {
         rule.waitForIdle()
         assertEquals(listOf("film-1" to true), calls)
         assertTrue(state.watched)
-        rule.onNodeWithContentDescription("Watched").assertExists()
+        val checkBounds = rule.onNodeWithContentDescription("Watched").assertExists().fetchSemanticsNode().boundsInRoot
+        val moreBefore = rule.onNodeWithContentDescription("More").fetchSemanticsNode().boundsInRoot
         rule.onNode(hasContentDescription("Play", substring = true)).assertExists()
 
-        // Failure keeps watched state unchanged and shows inline error.
+        // Failure keeps watched state unchanged, leaves More unmoved, and starts the inline error at the check button.
         result = Loaded.Problem("failed", Action.RETRY)
         rule.onNodeWithContentDescription("Watched").performClick()
         rule.waitForIdle()
         assertTrue(state.watched)
-        rule.onNode(hasText("Couldn’t mark it as not watched. Try again.")).assertIsDisplayed()
+        val errorBounds = rule.onNode(hasText("Couldn’t mark it as not watched. Try again.")).assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        val moreAfter = rule.onNodeWithContentDescription("More").fetchSemanticsNode().boundsInRoot
+        assertEquals(moreBefore, moreAfter)
+        assertEquals(checkBounds.left, errorBounds.left, 48f)
     }
 
     @Test

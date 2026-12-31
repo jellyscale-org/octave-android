@@ -47,6 +47,7 @@ import dev.octave.tv.library.Loaded
 import dev.octave.tv.sample.SampleCard
 import dev.octave.tv.sample.SampleKind
 import dev.octave.tv.title.DIM
+import dev.octave.tv.title.DimSideMenu
 import dev.octave.tv.title.MENU_CORNERS
 import dev.octave.tv.title.MENU_PADDING
 import dev.octave.tv.title.MenuRow
@@ -202,6 +203,7 @@ internal fun ContinueCardMenuOverlay(
     onClose: (SampleCard) -> Unit,
 ) {
     val card = menu.openCard ?: return
+    DimSideMenu()
     val density = LocalDensity.current
     val detailsLabel = stringResource(SharedR.string.action_details)
     val markLabel = markWatchedLabel(card)

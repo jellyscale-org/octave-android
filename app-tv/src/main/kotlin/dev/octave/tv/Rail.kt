@@ -36,7 +36,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
@@ -57,6 +59,7 @@ import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 import dev.octave.tv.accounts.ProfileDisc
 import dev.octave.tv.grid.Icon
+import dev.octave.tv.title.DIM
 import dev.octave.tv.ui.theme.BUTTON_LIFT
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
@@ -222,22 +225,27 @@ internal fun Rail(
     modifier: Modifier = Modifier,
     drawnWhenClosed: Boolean = true,
     overPicture: Boolean = false,
+    dimmed: () -> Boolean = { false },
 ) {
     state.current = current
     val iconsInPrimary = overPicture && !state.hasFocus
     Box(
         modifier
             .fillMaxHeight()
-            .graphicsLayer { translationX = -opening() * PUSH.tvDp.toPx() }
+            .graphicsLayer {
+                translationX = -opening() * PUSH.tvDp.toPx()
+                if (dimmed()) compositingStrategy = CompositingStrategy.Offscreen
+            }
             .drawWithContent {
                 if (drawnWhenClosed) {
                     drawContent()
-                    return@drawWithContent
+                } else {
+                    val right = opening() * OPEN_WIDTH.tvDp.toPx()
+                    if (right > 0f) clipRect(left = 0f, top = 0f, right = right, bottom = size.height) {
+                        this@drawWithContent.drawContent()
+                    }
                 }
-                val right = opening() * OPEN_WIDTH.tvDp.toPx()
-                if (right > 0f) clipRect(left = 0f, top = 0f, right = right, bottom = size.height) {
-                    this@drawWithContent.drawContent()
-                }
+                if (dimmed()) drawRect(DIM, blendMode = BlendMode.SrcAtop)
             }
             .onFocusChanged { state.hasFocus = it.hasFocus }
             .focusProperties {

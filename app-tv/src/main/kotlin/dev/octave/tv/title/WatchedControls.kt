@@ -20,9 +20,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -57,6 +60,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.octave.tv.R
@@ -92,6 +96,25 @@ import dev.octave.design.R as SharedR
 internal val LocalSetTitleWatched = staticCompositionLocalOf<(suspend (titleId: String, watched: Boolean) -> Loaded<Unit>)?>(
     { null },
 )
+
+// Tracks open hold menus so AppShell can dim the closed side menu over Home, Films, and Search.
+internal class SideMenuDim {
+    private var count by mutableIntStateOf(0)
+    val active: Boolean get() = count > 0
+    fun enter() { count++ }
+    fun leave() { count-- }
+}
+
+internal val LocalSideMenuDim = compositionLocalOf<SideMenuDim?> { null }
+
+@Composable
+internal fun DimSideMenu() {
+    val dim = LocalSideMenuDim.current ?: return
+    DisposableEffect(dim) {
+        dim.enter()
+        onDispose { dim.leave() }
+    }
+}
 
 private const val WATCHED_MENU_WIDTH = 560
 private const val ONE_ROW_MENU_WIDTH = 480
@@ -396,8 +419,12 @@ internal fun FilmWatchedButton(state: FilmPageState, onSetWatched: suspend (Stri
         errorRes?.let { res ->
             Row(
                 Modifier
-                    .align(Alignment.BottomCenter)
-                    .offset(y = 36.tvDp)
+                    .align(Alignment.BottomStart)
+                    .layout { measurable, _ ->
+                        val placeable = measurable.measure(Constraints())
+                        val gap = Tokens.sysSpaceXs.tvDp.roundToPx()
+                        layout(0, 0) { placeable.place(0, gap) }
+                    }
                     .semantics { liveRegion = LiveRegionMode.Polite },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.tvDp),
@@ -760,6 +787,7 @@ internal fun SingleWatchedMenuOverlay(
 ) {
     val scope = rememberCoroutineScope()
     val item = menu.item ?: return
+    DimSideMenu()
     val density = LocalDensity.current
     val menuWidthPx = with(density) { ONE_ROW_MENU_WIDTH.tvDp.roundToPx() }
     val gapPx = with(density) { MENU_GAP.tvDp.roundToPx() }
