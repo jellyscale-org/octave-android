@@ -16,8 +16,6 @@ data class SamplePerson(
 data class SampleFacts(
     val from: String,
     val genres: List<String> = emptyList(),
-    // From 0 to 10.
-    val rating: Double? = null,
     val director: String? = null,
     val studio: String? = null,
     // The director first, where named, then the cast.
