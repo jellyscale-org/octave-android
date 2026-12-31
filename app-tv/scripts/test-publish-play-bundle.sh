@@ -125,7 +125,7 @@ fi'
 
 all_steps="github sts account edit tracks upload track commit"
 released() {
-  printf '{"tracks":[{"track":"production"},{"track":"qa","releases":[{"versionCodes":["%s"],"status":"completed"}]}]}' "$1"
+  printf '{"tracks":[{"track":"production"},{"track":"beta"},{"track":"alpha"},{"track":"internal"},{"track":"tv:beta"},{"track":"tv:internal","releases":[{"versionCodes":["%s"],"status":"completed"}]},{"track":"tv:production"}]}' "$1"
 }
 
 publish() {
@@ -159,7 +159,9 @@ publish
 expect "a publish: status" "$status" 0
 expect "a publish: calls, none repeated" "$steps" "$all_steps"
 expect "a publish: release" "$(jq -c . "$scratch/calls/track.body")" \
-  '{"track":"qa","releases":[{"versionCodes":["5381"],"status":"completed"}]}'
+  '{"track":"tv:internal","releases":[{"versionCodes":["5381"],"status":"completed"}]}'
+[[ $(cat "$scratch/calls/arguments") == *"/tracks/tv%3Ainternal"* ]] ||
+  expect "a publish: track URL" "$(cat "$scratch/calls/arguments")" "… /tracks/tv%3Ainternal …"
 expect "a publish: signed in to Google Play" "$(cat "$scratch/calls/upload.header")" "Authorization: Bearer play-secret"
 [[ $(cat "$scratch/calls/arguments") == *'"scope":["https://www.googleapis.com/auth/androidpublisher"]'* ]] ||
   expect "a publish: scope asked" "$(cat "$scratch/calls/arguments")" "… the Google Play scope alone …"
@@ -193,8 +195,10 @@ expect_publish_refusal "no answer" "no answer" "github sts account edit tracks u
 publish TRACKS='{"tracks":[{"track":"production"},{"track":"internal"}]}'
 expect_publish_refusal "another track name" "production, internal" "github sts account edit tracks"
 
-publish TRACKS='{"tracks":[{"track":"production"},{"track":"qa"},{"track":"tv:qa"}]}'
-expect_publish_refusal "a dedicated TV track" "dedicated Android TV track" "github sts account edit tracks"
+publish TRACKS='{"tracks":[{"track":"production"},{"track":"beta"},{"track":"alpha"},{"track":"internal"},{"track":"tv:beta"},{"track":"tv:production"}]}'
+expect_publish_refusal "a missing dedicated TV internal track" \
+  "has no track tv:internal; it has: production, beta, alpha, internal, tv:beta, tv:production" \
+  "github sts account edit tracks"
 
 publish UPLOADED=5391
 expect_publish_refusal "another version code" "5391" "github sts account edit tracks upload"

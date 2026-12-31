@@ -6,8 +6,10 @@
 set -euo pipefail
 
 bundle="${1:?usage: publish-play-bundle.sh <signed bundle>}"
-# Google's name for internal testing; with a dedicated Android TV release track it is tv:qa.
-track=qa
+# Dedicated Android TV internal testing track. Google's tracks page names internal testing "qa"
+# (https://developers.google.com/android-publisher/tracks), so "tv:qa" for Android TV,
+# but edits/tracks returned "internal" and "tv:internal" for this app.
+track=tv:internal
 publisher=https://androidpublisher.googleapis.com
 app=androidpublisher/v3/applications/cloud.jellyscale.octave
 
@@ -72,9 +74,9 @@ tracks="$(with_token "$token" "Google Play lists no tracks" "$publisher/$app/edi
 jq -e --arg track "$track" 'any(.tracks[]?; .track == $track)' <<<"$tracks" >/dev/null ||
   stop "Google Play has no track $track; it has: $(jq -r '[.tracks[]?.track] | join(", ")' <<<"$tracks")"
 
-# qa stays listed beside a dedicated Android TV track, where a TV bundle would then belong.
+# internal stays listed beside a dedicated Android TV track, where a TV bundle would then belong.
 if [[ $track != tv:* ]] && jq -e 'any(.tracks[]?; .track | startswith("tv:"))' <<<"$tracks" >/dev/null; then
-  stop "Google Play has a dedicated Android TV track; set track to tv:qa in app-tv/scripts/publish-play-bundle.sh"
+  stop "Google Play has a dedicated Android TV track; set track to tv:internal in app-tv/scripts/publish-play-bundle.sh"
 fi
 
 # The newest wins, whatever order the runs come in. A TV version code ends in 1 (app-tv/README.md).
