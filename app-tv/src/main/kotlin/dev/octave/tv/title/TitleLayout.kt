@@ -177,14 +177,16 @@ private fun PageColumn(
 @Composable
 internal fun wordsWidth(): Int = if (isLargeText()) LARGE_WORDS_WIDTH else REST_WORDS_WIDTH
 
-// Play, then More where it shows, side by side, their lifted rings clear of each other. Nothing moves with focus.
+// Play, then More where it shows, side by side, their lifted rings and outer edges clear of each other. Nothing moves
+// with focus. At large text, Play grows wider and lifts further, so the gap widens to match.
 @Composable
 internal fun PageButtons(content: @Composable () -> Unit) {
+    val gap = if (isLargeText()) Tokens.sysSpaceL.tvDp else Tokens.sysSpaceM.tvDp
     Row(
         Modifier
             .padding(top = WORDS_TO_BUTTONS.tvDp)
             .drawnOnlyWhole(),
-        horizontalArrangement = Arrangement.spacedBy(Tokens.sysSpaceM.tvDp),
+        horizontalArrangement = Arrangement.spacedBy(gap),
         verticalAlignment = Alignment.CenterVertically,
     ) { content() }
 }
