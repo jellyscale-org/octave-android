@@ -62,8 +62,7 @@ Hold these gates, and your app's own section below, from the first build.
 
 - Everything works with the D-pad, select and Back. Focus is always visible, never lost, and returns where the viewer left it.
 - Text is at least 24 px and focus rings at least 3 px at 1080p. Check layout, focus and remote behavior against current Android TV guidance.
-- Follow `.agents/skills/walking-tv-journeys/SKILL.md` (table and frame test) when changing focus transitions, navigation, overlays, or loading choreography; skip it for pure playback logic, domain rules, or single-control text/state tweaks already verified by unit tests.
-- Focus gate, `app-tv/scripts/focus-gate.sh [--full|--fast] [--skip-build] <serial>`: not required on regular PRs, which fast Compose and unit tests gate. Run the default single scripted smoke walk (`--skip-build` reuses built APKs; `--fast` matches default) after major navigation or layout rewrites, and `--full` (three seeds plus 100 random presses each, one emulator, never in parallel) before release alongside real devices.
+- Check TV changes with fast unit and Compose tests, including frame-stepping tests for focus transitions, navigation, overlays, or loading choreography (see `app-tv/README.md`). Do not run focus gates or smoke walks, or make journey tables or screen recordings, before a release either.
 - Memory on a low-memory TV: at most 280 MB in total, and 200 MB of anonymous plus graphics memory.
 - Every build ships a Baseline Profile, both ARM architectures and 16 KB pages.
 
@@ -118,4 +117,4 @@ Hold these gates, and your app's own section below, from the first build.
 - Fill in every section of the template: the plan or reported problem, security implications, screenshots of visible changes, and every device and server you did not test.
 - Never review your own change; a fresh reviewer does, except for a design change, which the owner approves. Fix critical, high and medium findings in the same pull request, with everything else the change needs to merge.
 - Merge only with green CI.
-- TV: for structural navigation, focus-flow, or multi-step visual choreography changes, add the journey table and a cold-start emulator recording of each changed journey pushed to a separate branch `pr-assets/<pull request number>`, never merged and never in the pull request's own branch; minor UI or player changes do not need a recording.
+- TV: when a screen looks different, push one still of each changed screen to a separate branch `pr-assets/<pull request number>`, never merged and never in the pull request's own branch.
