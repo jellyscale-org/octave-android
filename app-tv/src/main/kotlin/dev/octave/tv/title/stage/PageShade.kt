@@ -20,6 +20,7 @@ import androidx.compose.ui.util.lerp
 import dev.octave.tv.CONTENT_START
 import dev.octave.tv.title.PageDescription
 import dev.octave.tv.title.TITLE_COLUMN
+import dev.octave.tv.ui.theme.BUTTON_LIFT
 import dev.octave.tv.ui.theme.OctaveTokens
 import dev.octave.tv.ui.theme.isHigherContrast
 import dev.octave.tv.ui.theme.tvDp
@@ -34,8 +35,19 @@ import dev.octave.design.OctaveTokensTvDark as Tokens
 // each in the largest text the picture shows with, brought whole above the screen's foot.
 internal const val MOST_RISE = 410
 
-// The furthest a text-tile show at up to 129% text scrolls the page to bring its tallest tile whole inside the safe area.
-internal const val TILE_RISE = 80
+// How far a text-tile show can scroll its words up at `fontScale`, in canvas pixels, to keep its lifted tile inside
+// the safe area. Uses the scroll check's own ring reach so 100% text (which fits without scrolling) stays at 0.
+private const val TILE_ROW_TOP = 862f
+private const val TILE_BASE_HEIGHT = 152f
+private const val TILE_SCROLL_SLACK = 24
+
+private fun tileRise(fontScale: Float, stageHeight: Float): Int {
+    val tileHeight = TILE_BASE_HEIGHT * fontScale
+    val ring = (Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth) * BUTTON_LIFT
+    val liftedBottom = TILE_ROW_TOP + tileHeight + tileHeight * (BUTTON_LIFT - 1f) / 2f + ring
+    val overflow = (liftedBottom - (stageHeight - Tokens.sysSpaceInsetY)).toInt()
+    return if (overflow > 0) overflow + TILE_SCROLL_SLACK else 0
+}
 
 // How strong the scrim behind a title page's words is: behind the title, behind the rest under it, behind season tabs
 // past them, and behind the episode row.
@@ -56,9 +68,10 @@ internal data class PageStrengths(val atRest: Strengths, val open: Strengths) {
 private val ALL_SAFE = PageStrengths(SAFE, SAFE)
 
 // The shade over a title page's picture, worked out once for the page and kept with it, so it is the same after the
-// player. `rise` is how far in canvas pixels the page can scroll its words up over the picture (as episodes do).
+// player. `wordsRise` says the page scrolls its words up over the picture as a show with stills does; `tileScroll`
+// says a show with text tiles can scroll up at larger text sizes.
 // Never worked out again: a page keeps its title and picture, and a new text size, density or direction rebuilds it.
-internal class PageShade(val rise: Int = 0) {
+internal class PageShade(val wordsRise: Boolean = false, val tileScroll: Boolean = false) {
     // None until the picture has been read under the page's words.
     var strengths by mutableStateOf<PageStrengths?>(null)
 
@@ -93,7 +106,13 @@ internal fun ReadPageShade(source: StageSource?, words: () -> Rect, marks: Stage
     val tones = remember(tokens) { toneBounds(tokens) }
     val higherContrast = isHigherContrast()
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val fontScale = LocalDensity.current.fontScale
     val shade = page.shade
+    val rise = when {
+        shade.wordsRise -> MOST_RISE
+        shade.tileScroll -> tileRise(fontScale, fades.height / fades.unit)
+        else -> 0
+    }
     val atRest = !page.cast && page.description?.open != true
     LaunchedEffect(source, higherContrast, tokens, fades, atRest, shade) {
         if (source == null || higherContrast || !atRest) return@LaunchedEffect
@@ -108,7 +127,7 @@ internal fun ReadPageShade(source: StageSource?, words: () -> Rect, marks: Stage
                 val groups = listOf(ofTitle(byWords), underTitle(byWords), tabsPastTheWords(resting, fades.unit), episodes)
                 val rights = listOf(right, right, STAGE_WIDTH.toFloat(), STAGE_WIDTH.toFloat())
                 val places = groups.zip(rights) { group, to ->
-                    group.passed(shade.rise, fades.unit, fades.height).within(to, fades.unit, rtl)
+                    group.passed(rise, fades.unit, fades.height).within(to, fades.unit, rtl)
                 }
                 val openRight = (page.description?.openRight ?: 0) / fades.unit
                 val openPlaces = page.description?.whenOpen?.let { opened ->

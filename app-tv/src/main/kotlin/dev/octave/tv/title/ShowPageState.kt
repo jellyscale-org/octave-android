@@ -18,9 +18,7 @@ import dev.octave.tv.sample.SampleShowPage
 import dev.octave.tv.sample.episode
 import dev.octave.tv.sample.firstReady
 import dev.octave.tv.sample.nextEpisode
-import dev.octave.tv.title.stage.MOST_RISE
 import dev.octave.tv.title.stage.PageShade
-import dev.octave.tv.title.stage.TILE_RISE
 
 // A season keeps one shape: still cards where any of its episodes has a still, else text tiles.
 internal val SampleSeason.hasStills: Boolean get() = episodes.any { !it.still.isNullOrBlank() }
@@ -116,7 +114,7 @@ internal class ShowPageState(
         gate,
         page.note,
         page.facts,
-        PageShade(rise = if (hasStills) MOST_RISE else TILE_RISE),
+        PageShade(wordsRise = hasStills, tileScroll = !hasStills && !noEpisodes),
         own = ::ownRows,
         focusOwn = ::focusOwn,
     )
