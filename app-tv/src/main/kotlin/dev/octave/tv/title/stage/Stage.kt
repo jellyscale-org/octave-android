@@ -37,6 +37,7 @@ import dev.octave.tv.sample.SampleArt
 import dev.octave.tv.title.leaving
 import dev.octave.tv.ui.theme.OctaveCorners
 import dev.octave.tv.ui.theme.OctaveColors
+import dev.octave.tv.ui.theme.isHigherContrast
 import dev.octave.tv.ui.theme.tvDp
 import kotlin.math.max
 import dev.octave.design.OctaveTokensTvDark as Tokens
@@ -109,24 +110,28 @@ internal fun Stage(
     val wide = art.wide
     val load = if (wide == null) StageLoad.Failed else rememberWidePicture(wide, shape.height)
     val shown = load as? StageLoad.Shown
-    val arrival = rememberArrival(shown, page)
+    val higherContrast = isHigherContrast()
+    val shadeReady = page == null || higherContrast || page.cast || page.shade.strengths != null
+    val arrival = rememberArrival(shown, page) { shadeReady }
     val held = arrival.step == ArrivalStep.Waiting
     val form = stageForm(art, wideAbsent = load is StageLoad.Failed || load is StageLoad.Later || held)
     SideEffect { onForm(form) }
     val picture = shown?.picture
-    // The shade stays at its strongest until the picture is in, then reads it.
-    val readable = picture?.source?.takeIf { arrival.step == ArrivalStep.In }
+    // Start reading the picture as soon as it is decoded (even while waiting to fade in) so its shade is ready on the
+    // very first frame the picture appears instead of flashing at 0.94.
+    val readable = picture?.source
     val overPoster = arrival.step == ArrivalStep.Fading && art.poster != null
     val overCard = arrival.step == ArrivalStep.Fading && art.poster == null
     val unit = with(LocalDensity.current) { 1.tvDp.toPx() }
     val fades = StageFades(shape.height * unit, unit, shape.fadeIn * unit, shape.fadeOut)
-    if (page != null && form == StageForm.Wide) ReadPageShade(readable, words, marks, fades, page)
+    if (page != null && picture != null) ReadPageShade(readable, words, marks, fades, page)
     // On a title page with no picture, the ground alone shows with no type card and no shade.
     val plainGround = page != null && form == StageForm.TypeCard
     val shaded = form != StageForm.Poster && !plainGround
+    val waitForShade = page != null && !shadeReady && form == StageForm.Wide && !overPoster
     // A lone poster or plain ground has no scrim, so a picture that follows starts afresh.
     val drawn = remember(shaded) { DrawnScrim() }
-    val behindWords = page?.takeIf { shaded }?.let { rememberWordsScrim(words, marks, it, drawn) }
+    val behindWords = page?.takeIf { shaded && !waitForShade }?.let { rememberWordsScrim(words, marks, it, drawn) }
     val corner = when {
         page != null || form == StageForm.Poster -> null
         form == StageForm.Wide -> scrimStrength(readable, marks, fades)
@@ -152,7 +157,17 @@ internal fun Stage(
         // A lone poster or plain ground has no shade, so over either the picture and its shade come in together; on a
         // Home type card the shade is already there, so the picture comes in alone.
         val pictureBringsShade = overPoster || (overCard && page != null)
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (pictureBringsShade) arrival.share.value else 1f }) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    alpha = when {
+                        waitForShade -> 0f
+                        pictureBringsShade -> arrival.share.value
+                        else -> 1f
+                    }
+                },
+        ) {
             if (form == StageForm.Wide) {
                 picture?.let {
                     WidePicture(it, shape, Modifier.graphicsLayer { alpha = if (overCard && page == null) arrival.share.value else 1f })
@@ -160,8 +175,8 @@ internal fun Stage(
             }
             behindWords?.let { StackScrims(it, drawn) }
             corner?.let { Scrim(words(), it, shape.height) }
-            if (shaded) overPicture()
         }
+        if (shaded) overPicture()
         if (form == StageForm.Poster || overPoster) {
             val fade = Modifier.graphicsLayer { alpha = if (overPoster) 1f - arrival.share.value else 1f }
             PosterPlace(title, art, shape, page?.let { fade.leaving(told = false, it.moved) } ?: fade)

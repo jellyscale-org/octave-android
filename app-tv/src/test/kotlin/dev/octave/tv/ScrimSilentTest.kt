@@ -26,6 +26,9 @@ import dev.octave.tv.pictures.LocalPictureSource
 import dev.octave.tv.pictures.PictureSource
 import dev.octave.tv.sample.SampleArt
 import dev.octave.tv.title.stage.PageShade
+import dev.octave.tv.title.stage.PageStrengths
+import dev.octave.tv.title.stage.SAFE_STRENGTH
+import dev.octave.tv.title.stage.Strengths
 import dev.octave.tv.title.stage.PageStand
 import dev.octave.tv.title.stage.ScrimStrength
 import dev.octave.tv.title.stage.ShadePatch
@@ -58,7 +61,10 @@ class ScrimSilentTest {
     // the stage was read once they had moved.
     @Test
     fun readingTheStageAsThePageTurnsLeavesTheScrimWhereItWasDrawn() {
-        val stand = PageStand(shade, ScrollState(0))
+        val stand = PageStand(shade.apply {
+            val safe = Strengths(SAFE_STRENGTH, SAFE_STRENGTH, SAFE_STRENGTH, SAFE_STRENGTH)
+            strengths = PageStrengths(safe, safe)
+        }, ScrollState(0))
         val source = object : PictureSource {
             override val server = "white-stage"
             override suspend fun fetch(name: String) = Fetched.Bytes(blackBut(Pixels(0, 0, 1920, 1080)))

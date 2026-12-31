@@ -23,18 +23,23 @@ internal class Arrival(atOnce: Boolean) {
     val share = Animatable(if (atOnce) 1f else 0f)
 }
 
-// How a stage's wide picture comes in. One that comes as the page opens is there at once. One sent late, once a poster
-// or a type card has stood in its place, waits for an open description to close, so that the words and the picture
-// never move together, then fades in.
+// How a stage's wide picture comes in. One that comes as the page opens is there at once (held invisible in `Stage`
+// until its shade is read). One sent late, once a poster or a type card has stood in its place, waits for an open
+// description to close and for its shade reading to finish, so the words, picture, and final shade arrive together.
 @Composable
-internal fun rememberArrival(shown: StageLoad.Shown?, page: PageStand?): Arrival {
+internal fun rememberArrival(
+    shown: StageLoad.Shown?,
+    page: PageStand?,
+    shadeReady: () -> Boolean = { true },
+): Arrival {
     val stand by rememberUpdatedState(page)
+    val isReady by rememberUpdatedState(shadeReady)
     val tokens = OctaveTokens
     val arrival = remember(shown) { Arrival(atOnce = shown?.late != true) }
     LaunchedEffect(arrival) {
         if (arrival.step == ArrivalStep.In) return@LaunchedEffect
         // A closing description takes the page back to its top, which it may still be on its way to.
-        if (stand.showsDescription()) snapshotFlow { stand.showsDescription() || stand.isScrolling() }.first { !it }
+        snapshotFlow { stand.showsDescription() || stand.isScrolling() || !isReady() }.first { !it }
         arrival.step = ArrivalStep.Fading
         arrival.share.animateTo(1f, tween(tokens.sysMotionDurationCrossfade, easing = standardEasing(tokens)))
         arrival.step = ArrivalStep.In
