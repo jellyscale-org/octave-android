@@ -1,6 +1,7 @@
 package dev.octave.tv.player
 
 import android.graphics.BlurMaskFilter
+import android.graphics.CornerPathEffect
 import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
@@ -23,6 +24,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -30,7 +32,6 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -41,7 +42,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
 import dev.octave.tv.sharedWords
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveType
@@ -60,12 +60,15 @@ private const val SHADOW_BLUR_PX = 8
 private const val SHADOW_OFFSET_Y_PX = 2
 private const val LINE_HEIGHT_PX = 6
 
-// Arc geometry for the circular arrow (clockwise for forward, mirrored for backward).
-// Starts just left of 12 o'clock and sweeps clockwise to about 10:30, where the arrowhead finishes the turn.
-private const val ARC_START_DEG = -98f
-private const val ARC_SWEEP_DEG = 304f
-private const val ARROW_HEAD_LENGTH_PX = 34
-private const val ARROW_HEAD_HALF_WIDTH_PX = 22
+// Exact ring and arrowhead geometry measured clockwise from 12 o'clock (in 1080p canvas px).
+private const val ARC_START_FROM_TOP_DEG = 20f
+private const val ARC_END_FROM_TOP_DEG = 308f
+private const val HEAD_BASE_FROM_TOP_DEG = 303f
+private const val HEAD_OUTER_RADIUS_PX = 89
+private const val HEAD_INNER_RADIUS_PX = 55
+private const val HEAD_TIP_RADIUS_PX = 71
+private const val HEAD_TIP_FROM_TOP_DEG = 345f
+private const val HEAD_CORNER_RADIUS_PX = 3
 
 private val OUTLINE_COLOR = Color.Black.copy(alpha = 0.80f)
 private val SHADOW_COLOR = Color.Black.copy(alpha = 0.45f)
@@ -102,14 +105,16 @@ internal fun BoxScope.PictureSkipOverlay(
     val colors = OctaveColors
     val loadingWords = sharedWords(SharedR.string.state_loading)
     val density = LocalDensity.current
-    val canvasSide = ((RING_RADIUS_PX + ARROW_HEAD_HALF_WIDTH_PX + EDGE_PX + SHADOW_BLUR_PX * 2) * 2).toInt().tvDp
+    val canvasSide = ((HEAD_OUTER_RADIUS_PX + EDGE_PX + SHADOW_BLUR_PX * 2) * 2).toInt().tvDp
     val ringRadius = with(density) { RING_RADIUS_PX.tvDp.toPx() }
     val ringStroke = with(density) { RING_STROKE_PX.tvDp.toPx() }
     val edgeWidth = with(density) { (EDGE_PX * 2).toInt().tvDp.toPx() }
     val shadowBlur = with(density) { SHADOW_BLUR_PX.tvDp.toPx() }
     val shadowDrop = with(density) { SHADOW_OFFSET_Y_PX.tvDp.toPx() }
-    val headLength = with(density) { ARROW_HEAD_LENGTH_PX.tvDp.toPx() }
-    val headHalfWidth = with(density) { ARROW_HEAD_HALF_WIDTH_PX.tvDp.toPx() }
+    val headOuterRadius = with(density) { HEAD_OUTER_RADIUS_PX.tvDp.toPx() }
+    val headInnerRadius = with(density) { HEAD_INNER_RADIUS_PX.tvDp.toPx() }
+    val headTipRadius = with(density) { HEAD_TIP_RADIUS_PX.tvDp.toPx() }
+    val headCornerRadius = with(density) { HEAD_CORNER_RADIUS_PX.tvDp.toPx() }
 
     val shadowPaint = remember(shadowBlur) {
         android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
@@ -117,11 +122,28 @@ internal fun BoxScope.PictureSkipOverlay(
             maskFilter = BlurMaskFilter(shadowBlur, BlurMaskFilter.Blur.NORMAL)
         }
     }
+    val headCornerEffect = remember(headCornerRadius) { CornerPathEffect(headCornerRadius) }
+    val headFillPaint = remember(headCornerEffect) {
+        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            style = android.graphics.Paint.Style.FILL
+            pathEffect = headCornerEffect
+        }
+    }
+    val headOutlinePaint = remember(edgeWidth, headCornerEffect) {
+        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            style = android.graphics.Paint.Style.STROKE
+            strokeWidth = edgeWidth
+            strokeJoin = android.graphics.Paint.Join.ROUND
+            color = OUTLINE_COLOR.toArgb()
+            pathEffect = headCornerEffect
+        }
+    }
 
     val arrowColor = if (snapshot.rose) colors.playerFill else colors.playerTextPrimary
     val durationMs = controls.lengthMs ?: 0L
     val numberText = formatSkipDistance(snapshot.distanceMs)
-    val numberSp = (skipNumberSizePx(snapshot.distanceMs) / 2f).sp
+    // Fixed in canvas px so the number stays inside the ring at every TV text size (46 / 37 / 30 px).
+    val numberSp = with(density) { skipNumberSizePx(snapshot.distanceMs).tvDp.toSp() }
     val numberStyle = OctaveType.time.copy(
         fontSize = numberSp,
         fontWeight = FontWeight.SemiBold,
@@ -154,19 +176,22 @@ internal fun BoxScope.PictureSkipOverlay(
                     rotate(degrees = skip.angle, pivot = center) {
                         drawSkipArrow(
                             center = center,
-                            radius = ringRadius,
-                            strokeWidth = ringStroke,
+                            ringRadius = ringRadius,
+                            ringStroke = ringStroke,
                             edgeWidth = edgeWidth,
-                            headLength = headLength,
-                            headHalfWidth = headHalfWidth,
+                            headOuterRadius = headOuterRadius,
+                            headInnerRadius = headInnerRadius,
+                            headTipRadius = headTipRadius,
                             fill = arrowColor,
                             shadowPaint = shadowPaint,
+                            headFillPaint = headFillPaint,
+                            headOutlinePaint = headOutlinePaint,
                             shadowDrop = shadowDrop,
                         )
                     }
                 }
             }
-            // Dark outline behind fill keeps the number crisp on bright snow without touching the ring.
+            // Dark outline behind fill keeps the number crisp on bright pictures without touching the ring.
             BasicText(
                 text = numberText,
                 style = numberOutlineStyle,
@@ -194,43 +219,44 @@ internal fun BoxScope.PictureSkipOverlay(
     }
 }
 
+private fun polarFromTop(center: Offset, radius: Float, degreesFromTop: Float): Offset {
+    val rad = (degreesFromTop - 90f) * (PI / 180.0)
+    return Offset(
+        center.x + (radius * cos(rad)).toFloat(),
+        center.y + (radius * sin(rad)).toFloat(),
+    )
+}
+
 private fun DrawScope.drawSkipArrow(
     center: Offset,
-    radius: Float,
-    strokeWidth: Float,
+    ringRadius: Float,
+    ringStroke: Float,
     edgeWidth: Float,
-    headLength: Float,
-    headHalfWidth: Float,
+    headOuterRadius: Float,
+    headInnerRadius: Float,
+    headTipRadius: Float,
     fill: Color,
     shadowPaint: android.graphics.Paint,
+    headFillPaint: android.graphics.Paint,
+    headOutlinePaint: android.graphics.Paint,
     shadowDrop: Float,
 ) {
-    val endAngleDeg = ARC_START_DEG + ARC_SWEEP_DEG
-    val endRad = endAngleDeg * (PI / 180.0)
-    // Position the arrowhead at the arc's end, pointing along the forward tangent with a slight inward curve.
-    val endPoint = Offset(
-        center.x + (radius * cos(endRad)).toFloat(),
-        center.y + (radius * sin(endRad)).toFloat(),
-    )
-    val tangentAngleDeg = endAngleDeg + 90f - 8f
-    val tangentRad = tangentAngleDeg * (PI / 180.0)
-    val dir = Offset(cos(tangentRad).toFloat(), sin(tangentRad).toFloat())
-    val normal = Offset(-dir.y, dir.x)
-
-    // Base slightly overlaps the arc end so the ring and arrowhead join seamlessly with no gap.
-    val base = endPoint - dir * (headLength * 0.25f)
-    val tip = base + dir * headLength
-    val leftWing = base + normal * headHalfWidth
-    val rightWing = base - normal * headHalfWidth
+    val outer = polarFromTop(center, headOuterRadius, HEAD_BASE_FROM_TOP_DEG)
+    val inner = polarFromTop(center, headInnerRadius, HEAD_BASE_FROM_TOP_DEG)
+    val tip = polarFromTop(center, headTipRadius, HEAD_TIP_FROM_TOP_DEG)
     val arrowHead = Path().apply {
         moveTo(tip.x, tip.y)
-        lineTo(leftWing.x, leftWing.y)
-        lineTo(rightWing.x, rightWing.y)
+        lineTo(outer.x, outer.y)
+        lineTo(inner.x, inner.y)
         close()
     }
+    val nativeHead = arrowHead.asAndroidPath()
 
-    val arcTopLeft = Offset(center.x - radius, center.y - radius)
-    val arcSize = Size(radius * 2, radius * 2)
+    // Android drawArc measures 0 deg at 3 o'clock clockwise, so subtract 90 deg from top-based design angles.
+    val arcStart = ARC_START_FROM_TOP_DEG - 90f
+    val arcSweep = ARC_END_FROM_TOP_DEG - ARC_START_FROM_TOP_DEG
+    val arcTopLeft = Offset(center.x - ringRadius, center.y - ringRadius)
+    val arcSize = Size(ringRadius * 2, ringRadius * 2)
 
     // 1. Soft shadow behind ring + arrowhead.
     drawIntoCanvas { canvas ->
@@ -238,50 +264,47 @@ private fun DrawScope.drawSkipArrow(
         native.save()
         native.translate(0f, shadowDrop)
         shadowPaint.style = android.graphics.Paint.Style.STROKE
-        shadowPaint.strokeWidth = strokeWidth + edgeWidth
+        shadowPaint.strokeWidth = ringStroke + edgeWidth
         shadowPaint.strokeCap = android.graphics.Paint.Cap.ROUND
         native.drawArc(
             arcTopLeft.x,
             arcTopLeft.y,
             arcTopLeft.x + arcSize.width,
             arcTopLeft.y + arcSize.height,
-            ARC_START_DEG,
-            ARC_SWEEP_DEG,
+            arcStart,
+            arcSweep,
             false,
             shadowPaint,
         )
         shadowPaint.style = android.graphics.Paint.Style.FILL_AND_STROKE
         shadowPaint.strokeWidth = edgeWidth
         shadowPaint.strokeJoin = android.graphics.Paint.Join.ROUND
-        native.drawPath(arrowHead.asAndroidPath(), shadowPaint)
+        native.drawPath(nativeHead, shadowPaint)
         native.restore()
     }
 
     // 2. Dark edge outline behind both shapes so no outline seam shows where the arrowhead meets the ring.
     drawArc(
         color = OUTLINE_COLOR,
-        startAngle = ARC_START_DEG,
-        sweepAngle = ARC_SWEEP_DEG,
+        startAngle = arcStart,
+        sweepAngle = arcSweep,
         useCenter = false,
         topLeft = arcTopLeft,
         size = arcSize,
-        style = Stroke(width = strokeWidth + edgeWidth, cap = StrokeCap.Round),
+        style = Stroke(width = ringStroke + edgeWidth, cap = StrokeCap.Round),
     )
-    drawPath(
-        path = arrowHead,
-        color = OUTLINE_COLOR,
-        style = Stroke(width = edgeWidth, join = StrokeJoin.Round),
-    )
+    drawIntoCanvas { canvas -> canvas.nativeCanvas.drawPath(nativeHead, headOutlinePaint) }
 
-    // 3. Solid fill on top.
+    // 3. Solid fill on top with slightly rounded arrowhead corners.
     drawArc(
         color = fill,
-        startAngle = ARC_START_DEG,
-        sweepAngle = ARC_SWEEP_DEG,
+        startAngle = arcStart,
+        sweepAngle = arcSweep,
         useCenter = false,
         topLeft = arcTopLeft,
         size = arcSize,
-        style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+        style = Stroke(width = ringStroke, cap = StrokeCap.Round),
     )
-    drawPath(path = arrowHead, color = fill)
+    headFillPaint.color = fill.toArgb()
+    drawIntoCanvas { canvas -> canvas.nativeCanvas.drawPath(nativeHead, headFillPaint) }
 }

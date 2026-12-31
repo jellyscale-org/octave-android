@@ -273,7 +273,10 @@ private fun PlayerControls.handle(event: KeyEvent): Boolean {
         return true
     }
     if (event.type != KeyEventType.KeyDown) return false
-    if (event.key != Key.DirectionLeft && event.key != Key.DirectionRight) return press(event.key)
+    val mediaSkipOnPicture =
+        (event.key == Key.MediaRewind || event.key == Key.MediaFastForward) &&
+            (shown == Shown.Nothing || shown == Shown.Timeline)
+    if (event.key != Key.DirectionLeft && event.key != Key.DirectionRight && !mediaSkipOnPicture) return press(event.key)
     return direction(event.key, event.nativeKeyEvent.repeatCount, event.nativeKeyEvent.eventTime)
 }
 

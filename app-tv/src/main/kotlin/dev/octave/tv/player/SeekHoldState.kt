@@ -152,6 +152,14 @@ internal class SeekHoldState {
         onLetFrameGo()
     }
 
+    // Hides a picture hold after the key went unheard and frees any held frame, while leaving a short press open in
+    // case its remote release arrives after a long frame stall.
+    fun stopPictureHold(onLetFrameGo: () -> Unit) {
+        seekingTo = null
+        pictureHold = false
+        onLetFrameGo()
+    }
+
     fun consumeForPlay(): Long? {
         val place = seekingTo
         seekingTo = null

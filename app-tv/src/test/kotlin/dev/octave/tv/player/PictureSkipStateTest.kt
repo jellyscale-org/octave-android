@@ -67,38 +67,38 @@ class PictureSkipStateTest {
     fun pressesAccumulateResetOnDirectionChangeAndClampToEnds() {
         val state = PictureSkipState()
         assertEquals(55_000L, state.beginPress(forward = true, skipMs = 10_000L, fallbackPositionMs = 45_000L, durationMs = 90_000L))
-        state.onSeeked()
+        state.onSeeked(55_000L)
         assertEquals(10_000L, state.currentDistanceMs)
 
         assertEquals(65_000L, state.beginPress(forward = true, skipMs = 10_000L, fallbackPositionMs = 55_000L, durationMs = 90_000L))
-        state.onSeeked()
+        state.onSeeked(65_000L)
         assertEquals(20_000L, state.currentDistanceMs)
 
         assertEquals(75_000L, state.beginPress(forward = true, skipMs = 10_000L, fallbackPositionMs = 65_000L, durationMs = 90_000L))
-        state.onSeeked()
+        state.onSeeked(75_000L)
         assertEquals(30_000L, state.currentDistanceMs)
 
         // Changing direction starts the count over.
         assertEquals(65_000L, state.beginPress(forward = false, skipMs = 10_000L, fallbackPositionMs = 75_000L, durationMs = 90_000L))
-        state.onSeeked()
+        state.onSeeked(65_000L)
         assertEquals(10_000L, state.currentDistanceMs)
         assertFalse(checkNotNull(state.snapshot).forward)
 
         // Forward to the end stops at the exact remaining distance.
         assertEquals(75_000L, state.beginPress(forward = true, skipMs = 10_000L, fallbackPositionMs = 65_000L, durationMs = 90_000L))
-        state.onSeeked()
+        state.onSeeked(75_000L)
         assertEquals(85_000L, state.beginPress(forward = true, skipMs = 10_000L, fallbackPositionMs = 75_000L, durationMs = 90_000L))
-        state.onSeeked()
+        state.onSeeked(85_000L)
         assertEquals(90_000L, state.beginPress(forward = true, skipMs = 10_000L, fallbackPositionMs = 85_000L, durationMs = 90_000L))
-        state.onSeeked()
+        state.onSeeked(90_000L)
         assertEquals(25_000L, state.currentDistanceMs)
     }
 
     @Test
-    fun pressTurnEasesOutWithinLimitAndQuickPressesDoNotQueueMultipleSpins() {
+    fun pressTurnEasesOutWithinLimitAndQuickPressesCapTurnsWithoutSnapping() {
         val state = PictureSkipState()
         state.beginPress(forward = true, skipMs = 10_000L, fallbackPositionMs = 0L, durationMs = TWO_HOURS_MS)
-        state.onSeeked()
+        state.onSeeked(10_000L)
         state.frame(0L, loading = false, reducedMotion = false)
         state.frame(100L, loading = false, reducedMotion = false)
         val firstAngle = state.angle
@@ -111,16 +111,30 @@ class PictureSkipStateTest {
         val lateRate = (state.angle - midAngle) / 0.4f
         assertTrue("expected ease-out: firstRate=$firstRate, lateRate=$lateRate", firstRate > lateRate)
 
-        // Rapid presses while turning must not push remaining rotation past one full turn.
+        // Rapid presses mid-turn must never queue more than about one turn and must finish without snapping.
+        state.beginPress(forward = true, skipMs = 10_000L, fallbackPositionMs = 10_000L, durationMs = TWO_HOURS_MS)
+        state.onSeeked(20_000L)
+        state.frame(900L, loading = false, reducedMotion = false)
+        state.frame(1_200L, loading = false, reducedMotion = false)
         repeat(4) {
-            state.beginPress(forward = true, skipMs = 10_000L, fallbackPositionMs = 0L, durationMs = TWO_HOURS_MS)
-            state.onSeeked()
+            state.beginPress(forward = true, skipMs = 10_000L, fallbackPositionMs = 20_000L, durationMs = TWO_HOURS_MS)
+            state.onSeeked(30_000L)
         }
-        state.frame(950L, loading = false, reducedMotion = false)
-        val start = state.angle
-        state.frame(1_950L, loading = false, reducedMotion = false)
-        // After one press turn duration, it settles cleanly at rest (0 deg).
-        assertEquals(start, start, 0f)
+        var t = 1_200L
+        var totalTurned = 0f
+        var prev = state.angle
+        state.frame(t, loading = false, reducedMotion = false)
+        repeat(60) {
+            t += 20L
+            state.frame(t, loading = false, reducedMotion = false)
+            val cur = state.angle
+            val rawDelta = cur - prev
+            val step = if (rawDelta < -180f) rawDelta + 360f else rawDelta
+            assertTrue("unexpected snap between frames: $prev -> $cur", step in -0.5f..15f)
+            totalTurned += step
+            prev = cur
+        }
+        assertTrue("queued too many turns: turned $totalTurned deg", totalTurned <= 450f)
         assertEquals(0f, state.angle, 0.01f)
     }
 
@@ -128,7 +142,7 @@ class PictureSkipStateTest {
     fun loadingTurnsRoseAfter300msAndFinishesTurnThenFades() {
         val state = PictureSkipState()
         state.beginPress(forward = true, skipMs = 10_000L, fallbackPositionMs = 0L, durationMs = TWO_HOURS_MS)
-        state.onSeeked()
+        state.onSeeked(10_000L)
         state.frame(0L, loading = true, reducedMotion = false)
         state.frame(250L, loading = true, reducedMotion = false)
         assertFalse(state.rose)
@@ -164,10 +178,67 @@ class PictureSkipStateTest {
     }
 
     @Test
+    fun pressingOrHoldingDuringSlowLoadStaysRoseAndNeverDropsLoading() {
+        val state = PictureSkipState()
+        state.beginPress(forward = true, skipMs = 10_000L, fallbackPositionMs = 0L, durationMs = TWO_HOURS_MS)
+        state.onSeeked(10_000L)
+        state.frame(0L, loading = true, reducedMotion = false)
+        state.frame(350L, loading = true, reducedMotion = false)
+        assertTrue(state.rose)
+        assertTrue(state.loadsOnPicture)
+
+        // Second press while still buffering keeps arrow rose and owning loading.
+        state.beginPress(forward = true, skipMs = 10_000L, fallbackPositionMs = 10_000L, durationMs = TWO_HOURS_MS)
+        assertTrue(state.rose)
+        assertTrue(state.loadsOnPicture)
+
+        // Holding while still buffering keeps arrow rose and owning loading.
+        state.updateHold(forward = true, distanceMs = 40_000L, targetMs = 40_000L, speed = 1)
+        assertTrue(state.rose)
+        assertTrue(state.loadsOnPicture)
+
+        // Releasing while still buffering keeps arrow rose with zero gap.
+        state.onSeeked(40_000L)
+        assertTrue(state.rose)
+        assertTrue(state.loadsOnPicture)
+        assertEquals(40_000L, state.currentDistanceMs)
+    }
+
+    @Test
+    fun onSeekedReplacesUnsoughtHoldPreviewWithThePlaceReallySought() {
+        val state = PictureSkipState()
+        state.beginPress(forward = true, skipMs = 10_000L, fallbackPositionMs = 3_600_000L, durationMs = TWO_HOURS_MS)
+        state.updateHold(forward = true, distanceMs = 40_000L, targetMs = 3_640_000L, speed = 1)
+        assertEquals(40_000L, state.currentDistanceMs)
+
+        // Short press after a late frame actually seeks only one step (3_610_000).
+        state.onSeeked(3_610_000L)
+        val snap = checkNotNull(state.snapshot)
+        assertEquals(10_000L, snap.distanceMs)
+        assertEquals(3_610_000L, snap.targetMs)
+    }
+
+    @Test
+    fun twoKeysAtOnceStartsFromRealPositionNotUnsoughtHoldTarget() {
+        val state = PictureSkipState()
+        state.beginPress(forward = true, skipMs = 10_000L, fallbackPositionMs = 3_600_000L, durationMs = TWO_HOURS_MS)
+        state.updateHold(forward = true, distanceMs = 40_000L, targetMs = 3_640_000L, speed = 1)
+
+        // Left pressed while Right is still held (never sought).
+        val target = state.beginPress(forward = false, skipMs = 10_000L, fallbackPositionMs = 3_600_000L, durationMs = TWO_HOURS_MS)
+        assertEquals(3_590_000L, target)
+        state.onSeeked(target)
+        val snap = checkNotNull(state.snapshot)
+        assertFalse(snap.forward)
+        assertEquals(10_000L, snap.distanceMs)
+        assertEquals(3_590_000L, snap.targetMs)
+    }
+
+    @Test
     fun hidesAfterOneAndAHalfSecondsAndFadesOver150Ms() {
         val state = PictureSkipState()
         state.beginPress(forward = true, skipMs = 10_000L, fallbackPositionMs = 0L, durationMs = TWO_HOURS_MS)
-        state.onSeeked()
+        state.onSeeked(10_000L)
         state.frame(0L, loading = false, reducedMotion = false)
         state.frame(1_400L, loading = false, reducedMotion = false)
         assertTrue(state.visible)
@@ -198,7 +269,7 @@ class PictureSkipStateTest {
     fun reducedMotionNeverTurnsAndPulsesGentlyWhileLoading() {
         val state = PictureSkipState()
         state.beginPress(forward = true, skipMs = 10_000L, fallbackPositionMs = 0L, durationMs = TWO_HOURS_MS)
-        state.onSeeked()
+        state.onSeeked(10_000L)
         state.frame(0L, loading = true, reducedMotion = true)
         state.frame(400L, loading = true, reducedMotion = true)
         assertTrue(state.rose)
@@ -218,7 +289,7 @@ class PictureSkipStateTest {
     fun dismissForBarHandsOverToOOnlyWhenAlreadyRoseAndLoading() {
         val roseState = PictureSkipState()
         roseState.beginPress(forward = true, skipMs = 10_000L, fallbackPositionMs = 0L, durationMs = TWO_HOURS_MS)
-        roseState.onSeeked()
+        roseState.onSeeked(10_000L)
         roseState.frame(0L, loading = true, reducedMotion = false)
         roseState.frame(350L, loading = true, reducedMotion = false)
         assertTrue(roseState.rose)
@@ -229,7 +300,7 @@ class PictureSkipStateTest {
 
         val earlyState = PictureSkipState()
         earlyState.beginPress(forward = true, skipMs = 10_000L, fallbackPositionMs = 0L, durationMs = TWO_HOURS_MS)
-        earlyState.onSeeked()
+        earlyState.onSeeked(10_000L)
         earlyState.frame(0L, loading = true, reducedMotion = false)
         earlyState.frame(100L, loading = true, reducedMotion = false)
         assertFalse(earlyState.rose)
