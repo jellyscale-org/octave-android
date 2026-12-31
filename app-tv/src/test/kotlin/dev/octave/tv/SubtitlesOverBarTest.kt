@@ -202,17 +202,16 @@ class SubtitlesOverBarTest {
         assertLinesClearTheBar()
     }
 
-    // A skip shows the bar with no buttons, which is less tall; the lines go only as far up as it.
+    // A skip on the picture keeps the bar hidden and never lifts the subtitles.
     @Test
     fun aSkipLiftsTheLinesOnlyClearOfTheTimeline() {
         playTheFilm()
         compose.press(KEYCODE_DPAD_RIGHT)
-        assertLinesClearTheBar()
-        val overTheTimeline = player.subtitlesCovered
+        assertEquals(0f, player.subtitlesCovered, 0.001f)
 
         compose.press(KEYCODE_DPAD_DOWN)
         assertLinesClearTheBar()
-        assertTrue(player.subtitlesCovered > overTheTimeline)
+        assertTrue(player.subtitlesCovered > 0f)
     }
 
     // The bubble over a held seek's marker stands above the bar's own top at the largest text; the lines clear it too.
@@ -220,6 +219,7 @@ class SubtitlesOverBarTest {
     @Config(fontScale = 2f)
     fun aHeldSeeksBubbleIsClearOfTheLinesAtTheLargestText() {
         playTheFilm()
+        compose.press(KEYCODE_DPAD_UP)
         val held = compose.holdDown(KEYCODE_DPAD_RIGHT, repeats = 0, everyMillis = 50)
         held.keep(1_500)
 
@@ -247,8 +247,9 @@ class SubtitlesOverBarTest {
         assertEquals("$heights", heights.sorted(), heights)
     }
 
-    // What the lines are told in each frame of a hold that ends just under its bubble.
+    // What the lines are told in each frame of a hold on the timeline that ends just under its bubble.
     private fun holdRight(): List<Float> {
+        compose.press(KEYCODE_DPAD_UP)
         val held = compose.holdDown(KEYCODE_DPAD_RIGHT, repeats = 0, everyMillis = 50)
         compose.mainClock.autoAdvance = false
         val heights = List(60) {

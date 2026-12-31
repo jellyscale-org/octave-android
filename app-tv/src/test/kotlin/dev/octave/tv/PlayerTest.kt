@@ -71,7 +71,7 @@ private fun AndroidComposeTestRule<*, *>.trackRowBounds(): List<Rect> =
 
 // Where each of the bar's buttons is laid out.
 private fun AndroidComposeTestRule<*, *>.buttonBounds(): List<Rect> =
-    listOf("Back 10 seconds", "Play", "Forward 10 seconds", "Subtitles and audio", "How it plays")
+    listOf("Play", "Subtitles and audio", "How it plays")
         .map { onNode(hasContentDescription(it)).fetchSemanticsNode().boundsInRoot }
 
 // How much of the film the timeline shows loaded.
@@ -185,7 +185,8 @@ class PlayerTest {
         assertEquals(PLACE_MS + 10_000, player.position)
         assertTrue(player.state.isPlaying)
         assertEquals(FILM, compose.focusedName())
-        compose.onNode(hasText("0:55")).assertIsDisplayed()
+        compose.onNode(hasText("10")).assertIsDisplayed()
+        compose.onNode(hasContentDescription("Timeline")).assertDoesNotExist()
     }
 
     // Down, Select, Down, Select: four presses, the list opening on Off, the subtitle in use.
@@ -354,12 +355,13 @@ class PlayerTest {
         compose.onNode(hasText("1:15")).assertIsDisplayed()
     }
 
-    // Held, the band shows on the timeline and the picture holds its frame while the marker moves on, by 10 s a second
-    // on a film this short. The bubble shows where and how far; the times stay at the playing place. Only the release
-    // seeks, once, and the film plays on.
+    // Held on the timeline, the picture holds its frame while the marker moves on, by 10 s a second on a film this
+    // short. The bubble shows where and how far; the times stay at the playing place. Only the release seeks, once, and
+    // the film plays on.
     @Test
     fun holdingRightMovesTheMarkerOnAndSeeksOnceOnRelease() {
         playTheFilm()
+        compose.press(KEYCODE_DPAD_UP)
 
         val held = compose.holdDown(KEYCODE_DPAD_RIGHT, repeats = 0, everyMillis = 50)
         held.keep(1_900)
@@ -416,6 +418,7 @@ class PlayerTest {
     @Test
     fun backWhileHoldingCancelsTheSeek() {
         playTheFilm()
+        compose.press(KEYCODE_DPAD_UP)
 
         val held = compose.holdDown(KEYCODE_DPAD_RIGHT, repeats = 0, everyMillis = 50)
         held.keep(600)
@@ -445,12 +448,10 @@ class PlayerTest {
         val before = compose.buttonBounds()
 
         compose.press(KEYCODE_DPAD_RIGHT)
-        compose.press(KEYCODE_DPAD_RIGHT)
 
         assertEquals("Subtitles and audio", compose.focusedName())
         compose.onNode(hasText("Subtitles and audio")).assertExists()
         compose.onNode(hasText("Play")).assertDoesNotExist()
-        compose.onNode(hasText("Forward 10 seconds")).assertDoesNotExist()
         assertEquals(before, compose.buttonBounds())
     }
 
@@ -492,7 +493,7 @@ class PlayerTest {
         assertEquals("How it plays", compose.focusedName())
         compose.press(KEYCODE_DPAD_RIGHT)
         assertEquals("How it plays", compose.focusedName())
-        val leftward = listOf("Subtitles and audio", "Forward 10 seconds", "Pause", "Back 10 seconds", "Back 10 seconds")
+        val leftward = listOf("Subtitles and audio", "Pause", "Pause")
         leftward.forEach { name ->
             compose.press(KEYCODE_DPAD_LEFT)
             assertEquals(name, compose.focusedName())
@@ -501,9 +502,8 @@ class PlayerTest {
         assertEquals("Timeline", compose.focusedName())
         compose.press(KEYCODE_DPAD_DOWN)
         assertEquals("Pause", compose.focusedName())
-        compose.press(KEYCODE_DPAD_LEFT)
         compose.press(KEYCODE_DPAD_CENTER)
-        assertEquals(PLACE_MS - 10_000, player.position)
+        assertFalse(player.state.playWhenReady)
     }
 
     @Test

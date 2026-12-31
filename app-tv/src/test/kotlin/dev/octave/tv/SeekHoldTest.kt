@@ -4,6 +4,7 @@ import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -72,9 +73,12 @@ class SeekHoldTest {
         compose.waitForIdle()
     }
 
-    private fun hold(key: Int): HeldDown = compose.holdDown(key, repeats = 0, everyMillis = 50).also { it.keep(HELD_MS) }
+    private fun hold(key: Int, onTimeline: Boolean = true): HeldDown {
+        if (onTimeline && compose.focusedName() != "Timeline") compose.press(KEYCODE_DPAD_UP)
+        return compose.holdDown(key, repeats = 0, everyMillis = 50).also { it.keep(HELD_MS) }
+    }
 
-    private fun holdRight(): HeldDown = hold(KEYCODE_DPAD_RIGHT)
+    private fun holdRight(onTimeline: Boolean = true): HeldDown = hold(KEYCODE_DPAD_RIGHT, onTimeline)
 
     private fun assertAhead(by: Long) = assertTrue("$by ms ahead", by in AHEAD_MS)
 
@@ -85,7 +89,7 @@ class SeekHoldTest {
         playTheFilm()
         compose.runOnUiThread { player.publish(player.state.copy(durationMs = null)) }
 
-        val held = holdRight()
+        val held = holdRight(onTimeline = false)
         assertTrue(player.state.playWhenReady)
         assertEquals(FILM, compose.focusedName())
         held.release()

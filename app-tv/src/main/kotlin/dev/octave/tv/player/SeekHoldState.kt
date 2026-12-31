@@ -22,6 +22,12 @@ internal class SeekHoldState {
     // Where the press itself put the marker, before any hold moved it on.
     private var skippedTo: Long? = null
 
+    // On the picture, the anchor and initial stepped distance so hold steps and the displayed count share one value.
+    private var pictureHold = false
+    private var pictureAnchorMs = 0L
+    private var pictureStartDistanceMs = 0L
+    private var pictureDistanceMs = 0L
+
     val holdHeld: Boolean get() = hold.held
     val seeksForward: Boolean get() = hold.forward
 
@@ -48,6 +54,8 @@ internal class SeekHoldState {
         fallbackPositionMs: Long,
         skipMs: Long,
         onShowTimeline: () -> Unit,
+        pictureAnchorMs: Long? = null,
+        pictureTargetMs: Long? = null,
     ) {
         if ((durationMs ?: 0L) <= 0L) return
         if (repeats > 0) {
@@ -56,12 +64,22 @@ internal class SeekHoldState {
         }
         hold.begin(key, atMs)
         onShowTimeline()
+        if (pictureAnchorMs != null && pictureTargetMs != null) {
+            pictureHold = true
+            this.pictureAnchorMs = pictureAnchorMs
+            pictureStartDistanceMs = kotlin.math.abs(pictureTargetMs - pictureAnchorMs)
+            pictureDistanceMs = pictureStartDistanceMs
+            seekingTo = pictureTargetMs
+            skippedTo = pictureTargetMs
+            return
+        }
+        pictureHold = false
         move(if (hold.forward) skipMs else -skipMs, durationMs, fallbackPositionMs)
         skippedTo = seekingTo
     }
 
-    // A frame drawn while Left or Right is down. Held, the band shows on the timeline, a playing film holds its frame
-    // and the marker moves on.
+    // A frame drawn while Left or Right is down. On the bar's timeline, the marker moves smoothly and opens the bubble;
+    // on the picture, it moves in 10 s / 30 s / 1 min steps so the displayed count and seek target match exactly.
     fun frame(
         atMs: Long,
         durationMs: Long?,
@@ -69,14 +87,34 @@ internal class SeekHoldState {
         player: VideoPlayer?,
         fallbackPositionMs: Long,
         onHoldOnTimeline: () -> Unit,
+        onPictureHold: (forward: Boolean, distanceMs: Long, targetMs: Long, speed: Int) -> Unit = { _, _, _, _ -> },
+        onPictureUnheard: () -> Unit = {},
     ) {
-        val by = hold.moved(atMs, durationMs ?: 0L)
+        val lengthMs = durationMs ?: 0L
+        val by = hold.moved(atMs, lengthMs)
+        if (pictureHold && hold.unheard) {
+            onPictureUnheard()
+            return
+        }
         if (!hold.held) return
-        onHoldOnTimeline()
         if (!frameHeld && !paused && player != null) {
             frameHeld = true
             player.pause()
         }
+        if (pictureHold) {
+            val rawTotal = pictureStartDistanceMs + hold.rawDistance(lengthMs)
+            val maxDistance = if (hold.forward) lengthMs - pictureAnchorMs else pictureAnchorMs
+            pictureDistanceMs = steppedHoldDistance(rawTotal, pictureDistanceMs, hold.speed, maxDistance)
+            val target = if (hold.forward) {
+                (pictureAnchorMs + pictureDistanceMs).coerceAtMost(lengthMs)
+            } else {
+                (pictureAnchorMs - pictureDistanceMs).coerceAtLeast(0L)
+            }
+            seekingTo = target
+            onPictureHold(hold.forward, pictureDistanceMs, target, seekSpeed(durationMs))
+            return
+        }
+        onHoldOnTimeline()
         move(by, durationMs, fallbackPositionMs)
     }
 
@@ -94,6 +132,7 @@ internal class SeekHoldState {
         if (cancelled) return onDrop()
         val place = (if (hold.shortAt(atMs)) skippedTo else seekingTo) ?: return onLetFrameGo()
         seekingTo = null
+        pictureHold = false
         onSeek(place)
         onLetFrameGo()
     }
@@ -108,6 +147,7 @@ internal class SeekHoldState {
     // seeks, and a frame held for it plays on. The key's repeats and release then move nothing.
     fun drop(onLetFrameGo: () -> Unit) {
         seekingTo = null
+        pictureHold = false
         hold.end()
         onLetFrameGo()
     }
@@ -115,6 +155,7 @@ internal class SeekHoldState {
     fun consumeForPlay(): Long? {
         val place = seekingTo
         seekingTo = null
+        pictureHold = false
         hold.end()
         frameHeld = false
         return place
@@ -130,6 +171,7 @@ internal class SeekHoldState {
 
     fun resetForNewPlayer() {
         frameHeld = false
+        pictureHold = false
         hold.end()
         seekingTo = null
     }

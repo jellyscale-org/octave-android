@@ -266,8 +266,8 @@ class ServerSubtitlesTest {
         assertEquals(SubtitleChoice.Text, player.media?.subtitles)
         compose.waitUntil(TIMEOUT) { player.showsText }
 
-        // Back paused on the band's Play: Right twice reaches Subtitles and audio.
-        repeat(2) { compose.press(KEYCODE_DPAD_RIGHT) }
+        // Back paused on the band's Play: Right reaches Subtitles and audio.
+        compose.press(KEYCODE_DPAD_RIGHT)
         assertEquals("Subtitles and audio", compose.focusedName())
         compose.press(KEYCODE_DPAD_CENTER)
         viewer.waitForTracks()

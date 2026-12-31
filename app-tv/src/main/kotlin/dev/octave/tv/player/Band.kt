@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -54,6 +55,7 @@ import dev.octave.tv.ui.theme.focusRing
 import dev.octave.tv.ui.theme.liftedRingReach
 import dev.octave.tv.ui.theme.isLargeText
 import dev.octave.tv.ui.theme.isReducedMotion
+import dev.octave.tv.ui.theme.isScreenReaderOn
 import dev.octave.tv.ui.theme.tvDp
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
@@ -179,33 +181,45 @@ private fun statusLine(controls: PlayerControls): String? {
 // edge sits past the bar's own end.
 @Composable
 private fun BandButtons(controls: PlayerControls, endRoom: Dp, modifier: Modifier) {
+    val reader = isScreenReaderOn()
     val step = (controls.skipMs() / 1000).toInt()
     val playing = !controls.showsPlay
     // shortcut: Next episode and Quality join the row once Octave can do them; speed and the sleep timer are left out
     // by design, so the player's normal-speed guard for passed-through DTS and TrueHD is never asked to act.
-    val buttons = listOf(
-        BarButton(BandControl.SkipBack, SharedR.drawable.ic_skip_back, sharedWords(SharedR.string.action_skip_back, "count" to step)),
-        BarButton(
-            BandControl.PlayPause,
-            if (playing) SharedR.drawable.ic_pause else SharedR.drawable.ic_play,
-            sharedWords(if (playing) SharedR.string.action_pause else SharedR.string.action_play),
-        ),
-        BarButton(
-            BandControl.SkipForward,
-            SharedR.drawable.ic_skip_forward,
-            sharedWords(SharedR.string.action_skip_forward, "count" to step),
-        ),
-        BarButton(BandControl.Tracks, SharedR.drawable.ic_subtitles_and_audio, sharedWords(SharedR.string.action_subtitles_and_audio)),
-        BarButton(BandControl.Info, SharedR.drawable.ic_info, sharedWords(SharedR.string.action_how_it_plays)),
-    )
+    val buttons = buildList {
+        if (reader) {
+            add(BarButton(BandControl.SkipBack, SharedR.drawable.ic_skip_back, sharedWords(SharedR.string.action_skip_back, "count" to step)))
+        }
+        add(
+            BarButton(
+                BandControl.PlayPause,
+                if (playing) SharedR.drawable.ic_pause else SharedR.drawable.ic_play,
+                sharedWords(if (playing) SharedR.string.action_pause else SharedR.string.action_play),
+            ),
+        )
+        if (reader) {
+            add(
+                BarButton(
+                    BandControl.SkipForward,
+                    SharedR.drawable.ic_skip_forward,
+                    sharedWords(SharedR.string.action_skip_forward, "count" to step),
+                ),
+            )
+        }
+        add(BarButton(BandControl.Tracks, SharedR.drawable.ic_subtitles_and_audio, sharedWords(SharedR.string.action_subtitles_and_audio)))
+        add(BarButton(BandControl.Info, SharedR.drawable.ic_info, sharedWords(SharedR.string.action_how_it_plays)))
+    }
+    val transportCount = if (reader) READER_TRANSPORT_COUNT else COMPACT_TRANSPORT_COUNT
     var focused by remember { mutableStateOf<BandControl?>(null) }
     val named = buttons.firstOrNull { it.control == focused }?.name
     Layout(
         content = {
             buttons.forEach { button ->
-                IconButton(controls, button) { isFocused ->
-                    if (isFocused) focused = button.control
-                    if (!isFocused && focused == button.control) focused = null
+                key(button.control) {
+                    IconButton(controls, button) { isFocused ->
+                        if (isFocused) focused = button.control
+                        if (!isFocused && focused == button.control) focused = null
+                    }
                 }
             }
             // With no button focused the first name is measured, though never placed, so the room holds.
@@ -215,7 +229,7 @@ private fun BandButtons(controls: PlayerControls, endRoom: Dp, modifier: Modifie
     ) { measurables, constraints ->
         val placeables = measurables.dropLast(1).map { it.measure(Constraints()) }
         val name = measurables.last().measure(Constraints())
-        val lefts = buttonLefts(placeables.map { it.width }, liftedRingReach(BUTTON, BUTTON_LIFT).tvDp.roundToPx())
+        val lefts = buttonLefts(placeables.map { it.width }, liftedRingReach(BUTTON, BUTTON_LIFT).tvDp.roundToPx(), transportCount)
         val gap = NAME_GAP.roundToPx()
         val height = BUTTON.roundToPx() + gap + name.height
         layout(constraints.maxWidth, height) {
@@ -230,17 +244,18 @@ private fun BandButtons(controls: PlayerControls, endRoom: Dp, modifier: Modifie
 
 private class BarButton(val control: BandControl, val icon: Int, val name: String)
 
-// Three transport buttons (SkipBack, PlayPause, SkipForward), then the secondary buttons set apart by `l`.
-private const val TRANSPORT_COUNT = 3
+// Transport buttons before the secondary group set apart by `l`: 3 with a screen reader, 1 (Pause/Play) without.
+private const val READER_TRANSPORT_COUNT = 3
+private const val COMPACT_TRANSPORT_COUNT = 1
 
 // Each button's left edge: the first its lifted ring's reach inside the left safe edge, so its lifted shape and
 // whole ring stay inside it; then `xs` apart, with the secondary buttons `l` from the transport.
-private fun Density.buttonLefts(widths: List<Int>, start: Int): List<Int> {
+private fun Density.buttonLefts(widths: List<Int>, start: Int, transportCount: Int): List<Int> {
     val apart = Tokens.sysSpaceXs.tvDp.roundToPx()
     val setApart = TRANSPORT_APART.roundToPx()
     return widths.runningFold(start) { left, width -> left + width + apart }
         .dropLast(1)
-        .mapIndexed { index, left -> if (index >= TRANSPORT_COUNT) left + setApart - apart else left }
+        .mapIndexed { index, left -> if (index >= transportCount) left + setApart - apart else left }
 }
 
 // A name centered on `center`, moved inward only as far as it must to stay between the safe edges, 0 and `rightEdge`.

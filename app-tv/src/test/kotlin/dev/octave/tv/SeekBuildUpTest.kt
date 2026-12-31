@@ -73,6 +73,7 @@ class SeekBuildUpTest {
         compose.press(KEYCODE_DPAD_CENTER)
         compose.runOnUiThread { player.publish(player.state.copy(durationMs = TWO_HOURS_MS)) }
         playOnTo(HALFWAY_MS)
+        compose.press(KEYCODE_DPAD_UP)
     }
 
     @After
@@ -216,6 +217,7 @@ class SeekBuildUpTest {
         before.forEach { (what, keys) ->
             keys()
             playOnTo(HALFWAY_MS)
+            if (compose.focusedName() != "Timeline") compose.press(KEYCODE_DPAD_UP)
 
             val held = down(KEYCODE_DPAD_RIGHT)
             held.keep(HELD_AFTER_MS + 1_000)
@@ -347,6 +349,7 @@ class SeekBuildUpTest {
     private fun assertBubbleKeepsItsWidth() {
         val widths = listOf(KEYCODE_DPAD_RIGHT to 1, KEYCODE_DPAD_LEFT to -1).flatMap { (key, way) ->
             playOnTo(HALFWAY_MS)
+            if (compose.focusedName() != "Timeline") compose.press(KEYCODE_DPAD_UP)
             val held = down(key)
             held.keep(HELD_AFTER_MS + 100)
             val shown = (1..3).map { speed ->

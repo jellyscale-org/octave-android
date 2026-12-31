@@ -315,7 +315,7 @@ class SubtitleHoldsTest {
         compose.activityRule.scenario.recreate()
         compose.waitUntil(TIMEOUT) { players.size == 3 && player.media != null }
         compose.waitForIdle()
-        repeat(2) { compose.press(KEYCODE_DPAD_RIGHT) }
+        compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_CENTER)
         viewer.waitForTracks()
     }
