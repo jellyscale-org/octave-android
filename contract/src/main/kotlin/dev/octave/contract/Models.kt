@@ -209,8 +209,11 @@ data class DolbyVisionTransformation(
 
 @Serializable
 data class Episode(
+    // TMDB's episode synopsis, omitted by the server when it has none.
+    val description: String? = null,
     val id: String,
     val lastNumber: Int?,
+    val lengthMs: Int? = null,
     val name: String?,
     val number: Int?,
     val ready: Boolean,
@@ -218,6 +221,8 @@ data class Episode(
     val seasonNumber: Int,
     val seasonSpecials: Boolean,
     val showName: String,
+    // The episode's still picture path, omitted by the server when it has none cached.
+    val still: String? = null,
     val watched: Boolean? = null,
 )
 

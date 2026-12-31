@@ -46,7 +46,8 @@ internal fun showFacts(details: ShowDetails, from: String?): SampleFacts? {
         studio = plainFact(details.studio),
         people = listOfNotNull(creator?.let { SamplePerson(it, creates = true) }) + cast.map { SamplePerson(it) },
     )
-    return facts.takeIf { it.saysAnything() || plainFact(details.description) != null }
+    val hasShownEpisodeFacts = details.seasons.any { season -> season.episodes.any { !it.still.isNullOrBlank() } }
+    return facts.takeIf { it.saysAnything() || plainFact(details.description) != null || hasShownEpisodeFacts }
 }
 
 // The description, which shows only with the address it comes from.

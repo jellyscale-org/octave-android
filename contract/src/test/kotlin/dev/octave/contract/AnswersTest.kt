@@ -350,6 +350,35 @@ class AnswersTest {
         assertEquals("Studio One", show.studio)
     }
 
+    @Test
+    fun seasonAndShowEpisodesDecodeFactsAndDropMalformedValues() {
+        val still = "/api/stream/v1/pictures/9a1c2e4f-6b7d-4c88-9d3e-2f4a6b8c0d12/still/AtVrTl4sY_NAkBYy3mjM9dP9bzbVPE5mKYoKaSVyOro"
+        val base = """"lastNumber":null,"ready":true,"seasonName":null,"seasonNumber":1,"seasonSpecials":false,"showName":"Harbor Light""""
+        val episodes = """[
+            {"id":"ep-1","name":"Signal","number":1,$base,"description":"The tide turns.","still":"$still","lengthMs":3180000},
+            {"id":"ep-2","name":"Fog","number":2,$base},
+            {"id":"ep-3","name":"Gale","number":3,$base,"description":42,"still":"   ","lengthMs":2700000}
+        ]"""
+        val show = decodeShowDetails(
+            """{"id":"show-1","kind":"show","name":"Harbor Light","poster":null,"widePicture":null,"year":2023,"seasons":[{"id":"s-1","name":null,"number":1,"specials":false,"episodes":$episodes}]}""",
+        )
+        val season = decodeSeasonDetails(
+            """{"id":"s-1","kind":"season","name":null,"number":1,"showId":"show-1","showName":"Harbor Light","specials":false,"episodes":$episodes}""",
+        )
+        for (list in listOf(show.seasons.single().episodes, season.episodes)) {
+            assertEquals(3, list.size)
+            assertEquals("The tide turns.", list[0].description)
+            assertEquals(still, list[0].still)
+            assertEquals(3_180_000, list[0].lengthMs)
+            assertNull(list[1].description)
+            assertNull(list[1].still)
+            assertNull(list[1].lengthMs)
+            assertNull(list[2].description)
+            assertNull(list[2].still)
+            assertEquals(2_700_000, list[2].lengthMs)
+        }
+    }
+
     // A version is playable with no reason, or not playable with exactly the reason and action the contract names.
     @Test
     fun aPlayabilityAnswerMustBeAsTheContractGivesIt() {
