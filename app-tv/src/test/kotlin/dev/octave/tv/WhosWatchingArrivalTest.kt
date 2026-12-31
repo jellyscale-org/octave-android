@@ -172,21 +172,20 @@ class WhosWatchingArrivalTest {
         assertTrue(compose.activity.isFinishing)
     }
 
-    // A server slow to answer doesn't leave the screen blank for good: it says it is loading, once, and what is
-    // around the discs stays where it is as they come.
+    // A server slow to answer doesn't leave the screen blank for good: it says it is loading, once, with no placeholder
+    // discs, and what is around the discs stays where it is as they come.
     @Test
     fun aSlowAnswerShowsTheScreenLoadingAndNothingMovesAsTheDiscsCome() {
         open()
         assertEquals(ArrivalFrame.Ringless, frames(PAST_THE_WAIT, MAYA_DISC).last())
         compose.onAllNodes(hasContentDescription(LOADING)).assertCountEquals(1)
+        compose.onAllNodes(hasTestTag(LOADING_PICTURE_TAG)).assertCountEquals(0)
         val heading = bounds(hasText(WHOS_WATCHING))
         val addAnAccount = bounds(hasText(ADD_AN_ACCOUNT))
-        val placeholderTop = compose.onAllNodes(hasTestTag(LOADING_PICTURE_TAG)).onFirst().top()
 
         answer(app.first, app.second)
 
         assertEquals(ArrivalFrame.Ringed, frames(PAST_THE_WAIT, MAYA_DISC).last())
-        assertEquals(placeholderTop, bounds(hasContentDescription(MAYA_DISC)).top)
         assertEquals(heading, bounds(hasText(WHOS_WATCHING)))
         assertEquals(addAnAccount, bounds(hasText(ADD_AN_ACCOUNT)))
     }
@@ -344,7 +343,7 @@ class WhosWatchingArrivalTest {
     private fun bounds(node: SemanticsMatcher) = compose.onNode(node).fetchSemanticsNode().boundsInRoot
 }
 
-// The only account's discs are larger: they too come where their placeholders stood.
+// The only account's row holds its empty room with no placeholder discs until the real discs arrive.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P, application = TestSignInOctaveApp::class)
@@ -358,21 +357,25 @@ class WhosWatchingOneAccountArrivalTest {
     val compose = createAndroidComposeRule<MainActivity>()
 
     @Test
-    fun theDiscsComeWhereTheirPlaceholdersStood() {
+    fun theRowHoldsItsRoomWithoutPlaceholderDiscs() {
         val told = CompletableDeferred<Unit>()
         app.profileCalls.list = {
             told.await()
             null
         }
         compose.openWithRemote(compose.activityRule.scenario)
-        val placeholders = compose.onAllNodes(hasTestTag(LOADING_PICTURE_TAG))
-        compose.waitUntil(OPENING_MILLIS) { placeholders.fetchSemanticsNodes().isNotEmpty() }
-        val placeholderTop = placeholders.onFirst().top()
+        compose.waitUntil(OPENING_MILLIS) {
+            compose.onAllNodes(hasText(ADD_AN_ACCOUNT)).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onAllNodes(hasTestTag(LOADING_PICTURE_TAG)).assertCountEquals(0)
+        val heading = compose.onNode(hasText(WHOS_WATCHING)).fetchSemanticsNode().boundsInRoot
+        val addAnAccount = compose.onNode(hasText(ADD_AN_ACCOUNT)).fetchSemanticsNode().boundsInRoot
 
         told.complete(Unit)
         compose.waitForFocus("Maya")
 
-        assertEquals(placeholderTop, compose.onNode(hasContentDescription("Maya")).top())
+        assertEquals(heading, compose.onNode(hasText(WHOS_WATCHING)).fetchSemanticsNode().boundsInRoot)
+        assertEquals(addAnAccount, compose.onNode(hasText(ADD_AN_ACCOUNT)).fetchSemanticsNode().boundsInRoot)
     }
 }
 
