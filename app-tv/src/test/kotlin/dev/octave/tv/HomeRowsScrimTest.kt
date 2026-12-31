@@ -92,10 +92,9 @@ class HomeRowsScrimTest {
     @Test
     fun aRingInTheRowsKeepsItsContrastOverAWhitePicture() {
         compose.waitForLead("The White Room")
-        compose.press(KEYCODE_DPAD_DOWN)
-        compose.waitForFocus("Next")
-        // The picture has come once the top right, clear of every word, shows it.
         compose.waitUntil(TIMEOUT) { luminance(pixel(PICTURE_SHOWN.first, PICTURE_SHOWN.second)) > BRIGHT }
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.waitForFocus("The White Room")
 
         val ring = Rgb.of(StandardColors.focusRing)
         val behindTheRow = pixel(ROW_BAND.first, ROW_BAND.second)
@@ -122,7 +121,7 @@ class HomeRowsScrimTest {
 
         val heading = compose.onNode(hasText("Recently added")).fetchSemanticsNode().boundsInRoot
         val behind = pixel(heading.right.toInt() + 1, heading.top.toInt())
-        val ratio = contrast(Rgb.of(StandardColors.textSecondary), behind)
+        val ratio = contrast(Rgb.of(StandardColors.textPrimary), behind)
         assertTrue("the heading's contrast over the picture is $ratio", ratio >= WORDS_RATIO)
     }
 

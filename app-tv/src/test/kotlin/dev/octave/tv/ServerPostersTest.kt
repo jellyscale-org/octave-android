@@ -115,6 +115,8 @@ class ServerPostersTest {
     fun homeShowsEachTitlesPoster() {
         compose.waitForFocus("Play")
         compose.press(KEYCODE_DPAD_DOWN)
+        compose.waitForFocus("The Lantern Keeper")
+        compose.press(KEYCODE_DPAD_RIGHT)
         compose.waitForFocus("The Quiet Coast")
         compose.assertFocusedPictureShows(QUIET_COAST_COLOUR)
         assertFalse(compose.focusedName(), compose.focusedName().contains("no picture"))
@@ -158,6 +160,8 @@ class BusyPostersTest {
         val app = compose.activity.application as BusyPostersApp
         compose.waitForFocus("Play")
         compose.press(KEYCODE_DPAD_DOWN)
+        compose.waitForFocus("The Lantern Keeper")
+        compose.press(KEYCODE_DPAD_RIGHT)
         compose.waitForFocus("The Quiet Coast")
         // Half a minute of too busy: the card waits for its poster all the while.
         advanceSeconds(30)
@@ -212,6 +216,8 @@ class HangingPosterTest {
         val app = compose.activity.application as HangingPosterApp
         compose.waitForFocus("Play")
         compose.press(KEYCODE_DPAD_DOWN)
+        compose.waitForFocus("The Lantern Keeper")
+        compose.press(KEYCODE_DPAD_RIGHT)
         compose.waitForFocus("The Quiet Coast, 1961")
 
         compose.press(KEYCODE_DPAD_RIGHT)

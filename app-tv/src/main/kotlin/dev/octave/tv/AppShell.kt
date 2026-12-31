@@ -33,6 +33,7 @@ import dev.octave.tv.grid.SortMenu
 import dev.octave.tv.home.HomeLoading
 import dev.octave.tv.home.HomeScreen
 import dev.octave.tv.home.HomeState
+import dev.octave.tv.home.ON_TRY_AGAIN
 import dev.octave.tv.library.Library
 import dev.octave.tv.library.LibraryLists
 import dev.octave.tv.library.RefreshAfterPlaying
@@ -85,13 +86,26 @@ internal fun AppShell(
     // Continue watching or its newest titles' pages, so that its Play or Resume says and does what it will.
     val homeRows = lists.homeRows()
     val lead = homeRows?.let { rememberHomeLead(library, lists, it) }
-    // Continue watching brought by its Try again builds Home anew, even with nothing in it, to open on the first row.
     val continueFailed = lists.continuing is Loaded.Problem
     val home = homeRows?.let { rows ->
         (lead as? Loaded.Ready)?.let { chosen ->
-            rememberSaveable(rows, chosen.value, continueFailed, saver = HomeState.saver(rows, chosen.value)) {
-                HomeState.of(rows, chosen.value, onRows = lists.takeOpensOnRows())
+            val created = rememberSaveable(
+                library,
+                saver = HomeState.saver(rows, chosen.value, continueFailed),
+            ) {
+                HomeState.of(rows, chosen.value, continueFailed = continueFailed, onRows = lists.takeOpensOnRows())
             }
+            LaunchedEffect(rows, chosen.value, continueFailed, lists.continuingFailures) {
+                created.update(
+                    newRows = rows,
+                    newLead = chosen.value,
+                    newContinueFailed = continueFailed,
+                    tryAgainHadFocus = lists.takeOpensOnRows(),
+                    retryAttempted = lists.continuingFailures > 0,
+                    answeredByRetry = lists.takeAnsweredByRetry(),
+                )
+            }
+            created
         }
     }
     // The choices kept on this device, as read when Octave opened until they are read again; the grids open in the
@@ -163,8 +177,6 @@ internal fun AppShell(
 
     val back = ShellBack(menu, layers, focus, navigation, rail, tabs, search, settings, player)
     BackToRail(gate, rail, stays = back::stays, leavesRail = back::leavesRail) {
-        // A ring kept on a card while the page glides is let go, so the menu's is the only one.
-        if (menu.tab == Tab.Home) tabs.home?.releaseRing()
         rail.focusCurrent()
         true
     }

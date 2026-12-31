@@ -22,6 +22,9 @@ internal class LibraryLists(private val library: Library, private val scope: Cor
     var shows by mutableStateOf(firstAnswer(library::shows))
         private set
 
+    var continuingFailures by mutableStateOf(0)
+        private set
+
     // Whether Continue watching's Try again is asking, which meanwhile does nothing more.
     private var retrying = false
 
@@ -31,6 +34,9 @@ internal class LibraryLists(private val library: Library, private val scope: Cor
     // Whether Home, as it is next built, opens on its first row: Try again brought Continue watching while it still
     // had focus.
     private var opensOnRows = false
+
+    // Whether the most recent Continue watching answer came from pressing Try again (rather than a post-play refresh).
+    private var answeredByRetry = false
 
     init {
         if (!library.atHand) {
@@ -55,15 +61,19 @@ internal class LibraryLists(private val library: Library, private val scope: Cor
 
     // Continue watching asked again after a play, with Home still showing what it had, which the answer replaces.
     // `after` runs first, off the main thread, for what must reach the server before it is asked.
-    fun refreshContinuing(after: CoroutineDispatcher = Dispatchers.IO) = askContinuing(after) { continuing = it }
+    fun refreshContinuing(after: CoroutineDispatcher = Dispatchers.IO) = askContinuing(after) {
+        answeredByRetry = false
+        continuing = it
+    }
 
     // Continue watching's Try again: Home keeps what it has until the answer. Once it comes, `focusWaits` says whether
-    // Try again still has focus, which then moves to the first row's first card; to the lead's Play where the answer
-    // holds a single title, which leads with no row of its own.
+    // Try again still has focus, which moves to the first card of Continue watching (or Play if empty).
     fun retryContinuing(focusWaits: () -> Boolean) {
         if (retrying) return
         askContinuing { answer ->
-            opensOnRows = answer is Loaded.Ready && answer.value.size != 1 && focusWaits()
+            answeredByRetry = true
+            if (answer is Loaded.Problem) continuingFailures++
+            opensOnRows = answer is Loaded.Ready && answer.value.isNotEmpty() && focusWaits()
             continuing = answer
         }
         retrying = true
@@ -71,6 +81,9 @@ internal class LibraryLists(private val library: Library, private val scope: Cor
 
     // Whether Home opens on its first row, asked once as it is built.
     fun takeOpensOnRows(): Boolean = opensOnRows.also { opensOnRows = false }
+
+    // Whether the latest Continue watching answer came from Try again, consumed once when HomeState updates.
+    fun takeAnsweredByRetry(): Boolean = answeredByRetry.also { answeredByRetry = false }
 
     // Asks for Continue watching, `after` first, off the main thread, for what must reach the server before it is
     // asked. A newer ask makes this one's answer stale, and ends a Try again still asking.

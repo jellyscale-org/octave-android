@@ -48,7 +48,7 @@ class HomeLeadLargeTextTest(private val textScale: Float) {
         compose.press(KEYCODE_DPAD_LEFT)
         compose.assertFocused(PLAY)
         compose.press(KEYCODE_DPAD_DOWN)
-        compose.assertFocused("East of the Orchard")
+        compose.assertFocused("The Long Quiet")
         compose.assertFocusedInsideTheSafeArea("the row at ${textScale * 100}%")
         compose.press(KEYCODE_DPAD_UP)
         compose.assertFocused(PLAY)

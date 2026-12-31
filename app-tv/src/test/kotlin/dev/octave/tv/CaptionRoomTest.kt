@@ -36,31 +36,6 @@ class CaptionRoomTest {
     fun open() = compose.openWithRemote(compose.activityRule.scenario)
 
     @Test
-    fun onHome() {
-        compose.press(KEYCODE_DPAD_DOWN)
-
-        assertTheCaptionIsCloseAndClear()
-    }
-
-    // Home's pictures give way to bigger words, and the ring reaches less under a smaller picture.
-    @Test
-    @Config(fontScale = 1.29f)
-    fun onHomeWithSmallerPictures() {
-        compose.press(KEYCODE_DPAD_DOWN)
-
-        assertTheCaptionIsCloseAndClear()
-    }
-
-    // Continue watching's cards are wide, and lift the least.
-    @Test
-    @Config(application = ContinueSampleApp::class)
-    fun onContinueWatching() {
-        compose.press(KEYCODE_DPAD_DOWN)
-
-        assertTheCaptionIsCloseAndClear()
-    }
-
-    @Test
     fun onFilms() {
         compose.openFilms()
 

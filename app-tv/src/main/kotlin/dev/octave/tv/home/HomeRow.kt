@@ -1,5 +1,6 @@
 package dev.octave.tv.home
 
+import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
@@ -10,8 +11,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
@@ -37,26 +38,22 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInParent
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.scrollBy
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.max
 import dev.octave.tv.CONTENT_START
 import dev.octave.tv.LocalRailEntry
-import dev.octave.tv.leaveForRail
-import dev.octave.design.OctaveTokensTvDark as Tokens
-import dev.octave.design.R as SharedR
 import dev.octave.tv.NoChasing
+import dev.octave.tv.leaveForRail
 import dev.octave.tv.pictures.DrawnPicture
 import dev.octave.tv.pictures.LocalPictureSource
 import dev.octave.tv.pictures.prefetchWindow
@@ -73,155 +70,157 @@ import dev.octave.tv.ui.theme.PICTURE_LIFT
 import dev.octave.tv.ui.theme.isReducedMotion
 import dev.octave.tv.ui.theme.liftedRingReach
 import dev.octave.tv.ui.theme.tvDp
-import kotlin.math.roundToInt
+import dev.octave.design.OctaveTokensTvDark as Tokens
+import dev.octave.design.R as SharedR
 
 private const val PREFETCH_AHEAD = 6
+
+internal val ROW_HEADING = OctaveType.body.copy(fontWeight = FontWeight.SemiBold)
 
 private fun KeyEvent.isSidewaysPress(): Boolean =
     type == KeyEventType.KeyDown && (key == Key.DirectionLeft || key == Key.DirectionRight)
 
+// One horizontal row on Home, positioned at exact canvas coordinates (`headingTop` and `cardsTop` in canvas px).
+// When `interactive` is false (peeking at the foot), nothing in the row can receive focus.
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun LazyItemScope.HomeRow(
+internal fun HomeRow(
     state: RowState,
-    // The row Up goes to; none above the first.
-    above: RowState?,
+    rowIndex: Int,
+    home: HomeState,
+    headingTop: Int,
+    cardsTop: Int?,
     large: Boolean,
-    // Rows below the one with focus show their pictures only.
-    captioned: () -> Boolean,
-    // The height a large card's words may take: from under the row's heading to the foot of the safe area.
+    interactive: Boolean,
+    showPosition: Boolean,
     listHeight: Dp,
-    onFocus: () -> Unit,
     onOpen: (id: String, name: String, kind: TitleKind?) -> Unit,
     onPlay: (PlayAsk) -> Unit,
     modifier: Modifier = Modifier,
-    // Where the heading sits in the row's room.
-    headingPlace: Modifier = Modifier,
-    // Which card draws the ring while the page glides between rows.
-    ring: RowRing? = null,
-    // Hears where the top of a lifted card's ring is on the screen, in canvas pixels.
-    onRingTopPlaced: ((Float) -> Unit)? = null,
 ) {
     val heading = stringResource(state.row.heading)
     val cards = state.row.cards
     val wide = state.row.wide
     val railEntry = LocalRailEntry.current
     val scope = rememberCoroutineScope()
-    // Read as the screen is composed at large text, where a row changes how it is laid out when it gains or loses
-    // focus; below it only drawing reads it, so captions change without composing anything again.
     val layout = when {
         !large -> CardLayout.Card
-        captioned() -> CardLayout.Large
+        interactive -> CardLayout.Large
         else -> CardLayout.Peeking
     }
-    // Where its cards stand, and how big the picture at a card's start is, which carries its ring.
-    val place = rowPlace(wide, layout, state.shrinkSteps)
-    val picture = place.picture
-    // While gliding, the follower keeps that much of the picture in view: a card row's lifted ring reach; a large
-    // card's picture stands that far inside its card besides, so both count there.
-    val pictureReachCanvas = liftedRingReach(picture, PICTURE_LIFT)
+    val place = rowPlace(wide, layout)
+    val pictureReachCanvas = liftedRingReach(place.pictureWidth, PICTURE_LIFT)
     val leastCanvas = when (layout) {
-        CardLayout.Card -> pictureReachCanvas
-        CardLayout.Large -> pictureReachCanvas
+        CardLayout.Card, CardLayout.Large -> pictureReachCanvas
         CardLayout.Peeking -> Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth
     }
-    val (leastInView, pictureWidth) = with(LocalDensity.current) { leastCanvas.tvDp.toPx() to picture.toPx() }
+    val (leastInView, pictureWidthPx) = with(LocalDensity.current) { leastCanvas.tvDp.toPx() to place.pictureWidth.toPx() }
     val reducedMotion by rememberUpdatedState(isReducedMotion())
-    val follower = remember(state, scope, leastInView, pictureWidth) {
-        FocusFollower(state.scroll, scope, leastInView, pictureWidth) { reducedMotion }
+    val follower = remember(state, scope, leastInView, pictureWidthPx) {
+        FocusFollower(state.scroll, scope, leastInView, pictureWidthPx) { reducedMotion }
     }
-    val wordsHeight = largeWordsHeight(heading, listHeight, place.above)
     val density = LocalDensity.current
-    val unit = with(density) { 1.tvDp.toPx() }
-    // From the row's pictures' room down to the end of a full caption, in pixels.
-    val tall = pictureHeight(picture, wide)
-    val captionedBelowHeading = with(density) { (place.above + tall).roundToPx() } + fullCaptionReach(tall)
-    val prefetchPixels = with(density) { picture.roundToPx() to tall.roundToPx() }
-    PrefetchUpcomingCards(state, cards, wide, layout, prefetchPixels.first, prefetchPixels.second)
+    val prefetchPixels = with(density) { place.pictureWidth.roundToPx() to place.pictureHeight.roundToPx() }
+    if (interactive) {
+        PrefetchUpcomingCards(state, cards, wide, layout, prefetchPixels.first, prefetchPixels.second)
+    }
     RestAtPlaceWhenRelaidOut(state, layout)
-    Column(modifier.fillMaxWidth().onFocusChanged { if (it.hasFocus) onFocus() }) {
-        RowHeading(state, heading, layout, headingPlace)
-        // The follower scrolls the row, not Compose's own bring-into-view.
-        CompositionLocalProvider(LocalBringIntoViewSpec provides NoChasing) {
-            LazyRow(
-                state = state.scroll,
-                // Full width, so that a short row is still the one below a card far to the right.
-                modifier = Modifier
-                    .fillMaxWidth()
-                    // The room above the pictures holds their lifted ring, `s` under the row's top.
-                    .onGloballyPositioned { row ->
-                        onRingTopPlaced?.invoke(row.positionInRoot().y / unit + Tokens.sysSpaceS)
-                        state.captionedHeight = row.positionInParent().y.roundToInt() + captionedBelowHeading
-                    }
-                    .focusProperties {
-                        // A row is entered at the card it last had, drawn since then or not.
-                        onEnter = { state.focusPlace() }
-                        // Right stops at the row's end, never jumping to another row; Left from its first card
-                        // reaches the rail. Up goes to the row above by name, not by which control is drawn
-                        // nearest: the lead, kept composed off screen, stays where the page last measured it, which
-                        // can be nearer than that row.
-                        onExit = {
-                            if (requestedFocusDirection == FocusDirection.Right) cancelFocusChange()
-                            if (requestedFocusDirection == FocusDirection.Left) leaveForRail(railEntry)
-                            if (requestedFocusDirection == FocusDirection.Up) above?.focusPlace()
-                        }
-                    }
-                    .focusGroup()
-                    .onPreviewKeyEvent {
-                        if (it.isSidewaysPress()) follower.catchUp(state.place)
-                        false
-                    }
-                    .semantics {
-                        contentDescription = heading
-                        // In place of the row's own: a screen reader scrolls the row, and shows a card, through it.
-                        scrollBy { x, _ -> follower.scrollFromOutside(state.place, x) }
-                    },
-                contentPadding = PaddingValues(start = place.start, end = place.end, top = place.above),
-                horizontalArrangement = Arrangement.spacedBy(place.gutter),
-            ) {
-                itemsIndexed(cards) { index, card ->
-                    // Up or Down can come back to the row's place before the row has scrolled to it.
-                    if (index == state.place) KeepComposed()
-                    var focused by remember { mutableStateOf(false) }
-                    val isPlace = index == state.place
-                    // Ring, lift and play mark: on the focused card, unless another keeps them while the page glides.
-                    val ringed = ring?.drawn(focused, isPlace) ?: focused
-                    val placed = Modifier.onGloballyPositioned { picture ->
-                        val top = picture.positionInRoot().y
-                        ring?.placed(focused, index == state.place, top, top + picture.size.height)
-                    }
-                    // Keyed by the row's state: choosing Home again brings a new one to the same item.
-                    val whole by remember(state) { derivedStateOf { state.scroll.showsWhole(index) } }
-                    val name = cardName(card, wide, withNote = layout == CardLayout.Large)
-                    // On Continue watching, Select resumes, or plays a title not yet started.
-                    val action = card.progress?.let { stringResource(continueAction(it)) }
-                    // One focus target for the card whatever its layout, so focus stays on it as the layout changes.
-                    val size = if (layout == CardLayout.Large) Modifier.fillParentMaxWidth() else Modifier
-                    Box(
-                        size
-                            .focusRequester(state.cards[index])
-                            .onFocusChanged {
-                                focused = it.isFocused
-                                if (!it.isFocused) return@onFocusChanged
-                                state.place = index
-                                follower.follow(index)
-                            }
-                            .semantics { contentDescription = name }
-                            // Select resumes a card with a place, and opens any other's page.
-                            .clickable(interactionSource = null, indication = null, onClickLabel = action) {
-                                if (card.progress == null) {
-                                    onOpen(card.id, card.title, card.kind.titleKind())
-                                    return@clickable
+    val wordsHeight = largeWordsHeight(heading, listHeight, place.above)
+    // On Empty CW, row 0 sits directly below Play/Details and must stay focusable synchronously for rapid Down/Up
+    // combos; peeking rows under another row (e.g. row 1 under CW or next poster row at y 990) cannot be focused.
+    val allowFocus = interactive || (rowIndex == 0 && !home.hasContinueRow && !home.continueFailed)
+    val peekingFocus = if (!allowFocus) Modifier.focusProperties { canFocus = false } else Modifier
+
+    Box(modifier.fillMaxWidth().then(peekingFocus)) {
+        // Heading placed at exact canvas y (`headingTop`).
+        RowHeading(
+            state = state,
+            heading = heading,
+            showPosition = showPosition && large && interactive,
+            modifier = Modifier.offset { IntOffset(0, headingTop.tvDp.roundToPx()) },
+        )
+        // Cards row placed at exact canvas y (`cardsTop`); omitted when only the heading peeks at the foot.
+        if (cardsTop != null) {
+            CompositionLocalProvider(LocalBringIntoViewSpec provides NoChasing) {
+                LazyRow(
+                    state = state.scroll,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .offset { IntOffset(0, cardsTop.tvDp.roundToPx()) }
+                        .focusProperties {
+                            onEnter = {
+                                if (!allowFocus) {
+                                    cancelFocusChange()
+                                } else if (!state.focusPlace()) {
+                                    state.scroll.jumpToRest(state.place)
+                                    if (!state.focusPlace()) cancelFocusChange()
                                 }
-                                onPlay(playAsk(card))
-                            },
-                    ) {
-                        when (layout) {
-                            CardLayout.Card -> HomeCard(card, wide, state.shrinkSteps, ringed, captioned, placed)
-                            // Nothing at large text is outside the safe area: a large card's words show once it is
-                            // whole inside it.
-                            CardLayout.Large -> LargeHomeCard(card, wide, ringed, wordsHeight, placed) { whole }
-                            CardLayout.Peeking -> PeekingCard(card, wide)
+                            }
+                            onExit = {
+                                if (!allowFocus) {
+                                    cancelFocusChange()
+                                } else {
+                                    if (requestedFocusDirection == FocusDirection.Right) cancelFocusChange()
+                                    if (requestedFocusDirection == FocusDirection.Left) leaveForRail(railEntry)
+                                }
+                            }
+                        }
+                        .focusGroup()
+                        .onPreviewKeyEvent {
+                            if (!allowFocus) return@onPreviewKeyEvent false
+                            if (it.isSidewaysPress()) follower.catchUp(state.place)
+                            if (it.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                            when (it.nativeKeyEvent.keyCode) {
+                                AndroidKeyEvent.KEYCODE_DPAD_DOWN -> {
+                                    if (home.topRow == ON_LEAD) home.focusDownFromLead() else home.focusDownFromRow(rowIndex)
+                                }
+                                AndroidKeyEvent.KEYCODE_DPAD_UP -> home.focusUpFromRow(rowIndex)
+                                else -> false
+                            }
+                        }
+                        .semantics {
+                            contentDescription = heading
+                            scrollBy { x, _ -> if (interactive) follower.scrollFromOutside(state.place, x) else false }
+                        },
+                    contentPadding = PaddingValues(start = place.start, end = place.end),
+                    horizontalArrangement = Arrangement.spacedBy(place.gutter),
+                ) {
+                    itemsIndexed(cards) { index, card ->
+                        if (index == state.place && allowFocus) KeepComposed()
+                        var focused by remember { mutableStateOf(false) }
+                        val whole by remember(state) { derivedStateOf { state.scroll.showsWhole(index) } }
+                        val name = cardName(card, wide, withNote = layout == CardLayout.Large)
+                        val action = card.progress?.let { stringResource(continueAction(it)) }
+                        val size = if (layout == CardLayout.Large) Modifier.fillParentMaxWidth() else Modifier
+                        Box(
+                            size
+                                .focusRequester(state.cards[index])
+                                .focusProperties { canFocus = allowFocus }
+                                .onFocusChanged {
+                                    focused = it.isFocused
+                                    if (!it.isFocused || !allowFocus) return@onFocusChanged
+                                    home.cardFocused(rowIndex, index)
+                                    follower.follow(index)
+                                }
+                                .semantics { contentDescription = name }
+                                .clickable(
+                                    enabled = allowFocus,
+                                    interactionSource = null,
+                                    indication = null,
+                                    onClickLabel = action,
+                                ) {
+                                    if (card.progress == null) {
+                                        onOpen(card.id, card.title, card.kind.titleKind())
+                                        return@clickable
+                                    }
+                                    onPlay(playAsk(card))
+                                },
+                        ) {
+                            when (layout) {
+                                CardLayout.Card -> HomeCard(card, wide, focused = focused && interactive)
+                                CardLayout.Large -> LargeHomeCard(card, wide, focused && interactive, wordsHeight) { whole }
+                                CardLayout.Peeking -> PeekingCard(card, wide)
+                            }
                         }
                     }
                 }
@@ -230,7 +229,6 @@ internal fun LazyItemScope.HomeRow(
     }
 }
 
-// The card's name for a screen reader. At large text it carries the note, which only that layout puts on the card.
 @Composable
 private fun cardName(card: SampleCard, wide: Boolean, withNote: Boolean): String {
     val spoken = spokenName(card, wide)
@@ -239,8 +237,6 @@ private fun cardName(card: SampleCard, wide: Boolean, withNote: Boolean): String
     return "$spoken. $note"
 }
 
-// A row whose layout changes, gaining or losing focus at large text, rests at its place in the new one, where the
-// place's card is the first: the follower knew only the old layout.
 @Composable
 private fun RestAtPlaceWhenRelaidOut(state: RowState, layout: CardLayout) {
     val laidOut = remember(state) { arrayOf(layout) }
@@ -251,29 +247,23 @@ private fun RestAtPlaceWhenRelaidOut(state: RowState, layout: CardLayout) {
     }
 }
 
-// A row's heading: 28 SemiBold, in the secondary tone.
-internal val ROW_HEADING = OctaveType.body.copy(fontWeight = FontWeight.SemiBold)
-
-// What the row holds. At large text the focused row also gives the focused card's place, and a row below gives none.
 @Composable
-private fun RowHeading(state: RowState, heading: String, layout: CardLayout, place: Modifier) {
+private fun RowHeading(state: RowState, heading: String, showPosition: Boolean, modifier: Modifier = Modifier) {
     val position = sharedWords(
         SharedR.string.home_card_position,
         "position" to state.place + 1,
         "count" to state.row.cards.size,
-    ).takeIf { layout == CardLayout.Large }
+    ).takeIf { showPosition }
     Row(
-        place.padding(start = CONTENT_START.tvDp, end = Tokens.sysSpaceInsetX.tvDp),
+        modifier.padding(start = CONTENT_START.tvDp, end = Tokens.sysSpaceInsetX.tvDp),
         horizontalArrangement = Arrangement.spacedBy(Tokens.sysSpaceM.tvDp),
     ) {
-        val secondary = OctaveColors.textSecondary
-        OctaveText(heading, ROW_HEADING, Modifier.alignByBaseline().semantics { heading() }, secondary)
-        position?.let { OctaveText(it, OctaveType.meta, Modifier.alignByBaseline(), secondary) }
+        val color = OctaveColors.textPrimary
+        OctaveText(heading, ROW_HEADING, Modifier.alignByBaseline().semantics { heading() }, color)
+        position?.let { OctaveText(it, OctaveType.meta, Modifier.alignByBaseline(), OctaveColors.textSecondary) }
     }
 }
 
-// The list's height less the row's heading above a large card, the room over the card for its ring (`topRoom`) and
-// the foot of the safe area.
 @Composable
 private fun largeWordsHeight(heading: String, listHeight: Dp, topRoom: Dp): Dp {
     val density = LocalDensity.current

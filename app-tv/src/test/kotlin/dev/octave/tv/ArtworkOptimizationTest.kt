@@ -438,7 +438,7 @@ class ArtworkOptimizationTest {
         val peakInFlight = AtomicInteger()
         val fourParallel = CountDownLatch(4)
         val releaseRest = CompletableDeferred<Unit>()
-        val allFinished = CountDownLatch(7)
+        val allFinished = CountDownLatch(6)
 
         val continuing = (0 until 6).map { index ->
             SampleCard("Film $index", SampleKind.Film(2024), null, art = SampleArt(wide = "wide-$index", poster = "poster-$index"), id = "film-$index")

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -36,41 +37,44 @@ private val ALERT = 28.tvDp
 // Asks for Continue watching again; once the answer comes, `focusWaits` says whether Try again still has focus.
 internal typealias RetryContinue = (focusWaits: () -> Boolean) -> Unit
 
-// Continue watching didn't load: where its row would be, under the lead, the alert and what didn't load, announced as
-// a status, then Try again on the control tone. Down from the lead reaches Try again, and Down from it the first row.
-// Try again keeps focus while it asks; brought, the row takes its place and focus its first card.
+// Continue watching didn't load: stands in Continue watching's own slot (heading at y 660, alert + message + Try again
+// from y 732). Re-announces politely each time a retry fails again. Down goes to Recently added; Up goes to Play.
 @Composable
-internal fun ContinueProblem(home: HomeState, onRetry: RetryContinue, modifier: Modifier) {
+internal fun ContinueProblem(home: HomeState, onRetry: RetryContinue, modifier: Modifier = Modifier) {
     var focused by remember { mutableStateOf(false) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(Tokens.sysSpaceM.tvDp)) {
-        Row(
-            Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-            horizontalArrangement = Arrangement.spacedBy(Tokens.sysSpaceXs.tvDp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(SharedR.drawable.ic_alert, ALERT, OctaveColors.textPrimary)
-            OctaveText(sharedWords(SharedR.string.error_load_continue), OctaveType.meta, color = OctaveColors.textPrimary)
+        key(home.continueFailureCount) {
+            Row(
+                Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+                horizontalArrangement = Arrangement.spacedBy(Tokens.sysSpaceXs.tvDp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(SharedR.drawable.ic_alert, ALERT, OctaveColors.textPrimary)
+                OctaveText(sharedWords(SharedR.string.error_load_continue), OctaveType.meta, color = OctaveColors.textPrimary)
+            }
         }
         SignInButton(
             sharedWords(SharedR.string.action_try_again),
             home.tryAgain,
             ButtonLook.Secondary,
             Modifier
-                // Right stops at Try again's end, as it does at the lead's buttons'.
                 .focusProperties { right = FocusRequester.Cancel }
                 .onFocusChanged {
                     focused = it.isFocused
                     if (!it.isFocused) return@onFocusChanged
-                    home.onTryAgain = true
-                    home.showRow(ON_LEAD)
-                    // Try again draws its own ring, so no row keeps one while the page glides to it.
-                    home.releaseRing()
+                    home.showRow(ON_TRY_AGAIN)
                 }
                 .onPreviewKeyEvent {
-                    val down = it.nativeKeyEvent.keyCode == AndroidKeyEvent.KEYCODE_DPAD_DOWN
-                    if (!down || home.rows.isEmpty()) return@onPreviewKeyEvent false
-                    if (it.type == KeyEventType.KeyDown) home.focusFirstRow()
-                    true
+                    if (it.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    when (it.nativeKeyEvent.keyCode) {
+                        AndroidKeyEvent.KEYCODE_DPAD_DOWN -> {
+                            home.focusDownFromTryAgain()
+                        }
+                        AndroidKeyEvent.KEYCODE_DPAD_UP -> {
+                            home.focusUpFromTryAgain()
+                        }
+                        else -> false
+                    }
                 },
             roomForLift = false,
         ) { onRetry { focused } }
