@@ -1,15 +1,78 @@
 name: publish-android-tv
 
 # Android TV: puts the app bundle of main on Google Play's internal testing track. Setup: app-tv/README.md.
-# The build job has no secret. Only the publish job names the environment that holds the upload key: it takes the
-# bundle as data and runs no Gradle, no build code and no third-party action.
+# Runs automatically after android.yml succeeds on a push to main, and can still be started by hand on main.
+# Only main pushes from this repository (or a manual run on main) pass the job guards. The check and build jobs have
+# no secret. Only the publish job names the environment that holds the upload key: it takes the bundle as data and runs
+# no Gradle, no build code and no third-party action.
 on:
   workflow_dispatch:
+  workflow_run:
+    workflows: [android]
+    types: [completed]
+    branches: [main]
 
 permissions: {}
 
 jobs:
+  check:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (
+        github.event_name == 'workflow_dispatch' ||
+        (
+          github.event_name == 'workflow_run' &&
+          github.event.workflow_run.event == 'push' &&
+          github.event.workflow_run.head_branch == 'main' &&
+          github.event.workflow_run.head_repository != null &&
+          format('{0}', github.event.workflow_run.head_repository.id) == github.repository_id &&
+          github.event.workflow_run.conclusion == 'success' &&
+          github.event.workflow_run.path == '.github/workflows/android.yml' &&
+          github.event.workflow_run.head_sha != ''
+        )
+      )
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      publish: ${{ steps.decide.outputs.publish }}
+      ref: ${{ steps.decide.outputs.ref }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Full history lets the script verify ancestry on main and diff against the previous passing android run.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Decide whether to publish
+        id: decide
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          GITHUB_REF: ${{ github.ref }}
+          HEAD_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: .github/scripts/check-publish-needed.sh
+
   build:
+    needs: check
+    if: >-
+      needs.check.outputs.publish == 'true' &&
+      github.ref == 'refs/heads/main' &&
+      (
+        github.event_name == 'workflow_dispatch' ||
+        (
+          github.event_name == 'workflow_run' &&
+          github.event.workflow_run.event == 'push' &&
+          github.event.workflow_run.head_branch == 'main' &&
+          github.event.workflow_run.head_repository != null &&
+          format('{0}', github.event.workflow_run.head_repository.id) == github.repository_id &&
+          github.event.workflow_run.conclusion == 'success' &&
+          github.event.workflow_run.path == '.github/workflows/android.yml' &&
+          github.event.workflow_run.head_sha != ''
+        )
+      )
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     permissions:
@@ -20,6 +83,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.check.outputs.ref }}
           # The version code counts main's commits.
           fetch-depth: 0
           persist-credentials: false
@@ -55,7 +119,25 @@ jobs:
           overwrite: true
 
   publish:
-    needs: build
+    needs: [check, build]
+    if: >-
+      needs.check.result == 'success' &&
+      needs.check.outputs.publish == 'true' &&
+      needs.build.result == 'success' &&
+      github.ref == 'refs/heads/main' &&
+      (
+        github.event_name == 'workflow_dispatch' ||
+        (
+          github.event_name == 'workflow_run' &&
+          github.event.workflow_run.event == 'push' &&
+          github.event.workflow_run.head_branch == 'main' &&
+          github.event.workflow_run.head_repository != null &&
+          format('{0}', github.event.workflow_run.head_repository.id) == github.repository_id &&
+          github.event.workflow_run.conclusion == 'success' &&
+          github.event.workflow_run.path == '.github/workflows/android.yml' &&
+          github.event.workflow_run.head_sha != ''
+        )
+      )
     runs-on: ubuntu-22.04
     timeout-minutes: 20
     # Limited to main in the repository's settings, which is what keeps every other branch from the key.
