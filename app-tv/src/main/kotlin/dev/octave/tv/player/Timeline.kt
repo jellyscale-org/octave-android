@@ -53,6 +53,7 @@ import dev.octave.tv.grid.TonightClock
 import dev.octave.tv.home.clockTime
 import dev.octave.tv.sharedWords
 import dev.octave.tv.title.scaled
+import dev.octave.tv.ui.theme.FOCUS_RING_REACH
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
@@ -73,7 +74,7 @@ private val TRACK_INSET = (TRACK_AREA - TRACK_HEIGHT) / 2
 private val TIMELINE_GAP = Tokens.sysSpaceL.tvDp - TRACK_INSET
 // How far the focus ring round the thumb's room reaches past it. The times' cap line sits a gap under the ring and a held
 // key's bubble a gap above it, whether the timeline has focus or not, so neither moves as focus comes.
-private val RING_REACH = (Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth).tvDp
+private val RING_REACH = FOCUS_RING_REACH.tvDp
 private val TIMES_CAP_GAP = RING_REACH + Tokens.sysSpaceXs.tvDp
 private val BUBBLE_ABOVE = RING_REACH + Tokens.sysSpaceXs.tvDp
 private val TIMES_APART = Tokens.sysSpaceM.tvDp

@@ -224,6 +224,33 @@ class LetterIndexTest {
         assertEquals(first, compose.card(FILMS_NEWEST.first()).assertIsDisplayed().fetchSemanticsNode().boundsInRoot)
     }
 
+    // Focusing a letter never paints the ring's dark edge over the neighboring letter above it.
+    @Test
+    fun focusingALetterLeavesTheNeighborAboveWhole() {
+        enterAtB()
+        val above = compose.card("Jump to B").fetchSemanticsNode().boundsInRoot
+        val before = copyArea(compose.screen(), above)
+
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.assertFocused("Jump to C")
+        val after = copyArea(compose.screen(), above)
+
+        val lost = before.indices.count { index ->
+            isGlyph(before[index]) && !isGlyph(after[index])
+        }
+        assertEquals("focusing C erased $lost pixels of B above it", 0, lost)
+    }
+
+    private fun copyArea(screen: android.graphics.Bitmap, box: androidx.compose.ui.geometry.Rect): List<Int> =
+        (box.top.toInt() until box.bottom.toInt()).flatMap { y ->
+            (box.left.toInt() until box.right.toInt()).map { x -> screen.getPixel(x, y) }
+        }
+
+    private fun isGlyph(pixel: Int): Boolean =
+        android.graphics.Color.red(pixel) > 100 ||
+            android.graphics.Color.green(pixel) > 100 ||
+            android.graphics.Color.blue(pixel) > 100
+
     // From Bumper Cars, the first card: along the row into the letters at G, then up to B past E and C.
     private fun enterAtB() {
         repeat(4) { compose.press(KEYCODE_DPAD_RIGHT) }

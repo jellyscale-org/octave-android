@@ -58,6 +58,7 @@ import dev.octave.tv.grid.Icon
 import dev.octave.tv.rememberKeptWhole
 import dev.octave.tv.rememberOpenGate
 import dev.octave.tv.sample.SampleVersion
+import dev.octave.tv.ui.theme.FOCUS_RING_REACH
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveCorners
 import dev.octave.tv.ui.theme.OctaveText
@@ -84,7 +85,7 @@ internal const val HEADING_SIZE = 32
 private val ROW_HEIGHT = Tokens.sysSizeControl.tvDp
 private val HEADING_GAP = Tokens.sysSpaceM.tvDp
 // What the focus ring takes past a row, kept inside the rows' scroll so it is never cut.
-private val RING_REACH = (Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth).tvDp
+private val RING_REACH = FOCUS_RING_REACH.tvDp
 internal val DIM = Color.Black.copy(alpha = 0.3f)
 private const val ICON_SIZE = 30
 private const val CARET_RIGHT = -90f

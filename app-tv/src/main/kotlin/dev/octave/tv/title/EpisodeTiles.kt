@@ -53,7 +53,7 @@ import dev.octave.tv.title.stage.WORDS_RATIO
 import dev.octave.tv.title.stage.WithoutMarks
 import dev.octave.tv.title.stage.episodeMark
 import dev.octave.tv.ui.theme.BUTTON_LIFT
-import dev.octave.tv.ui.theme.FOCUS_RING_EDGE
+import dev.octave.tv.ui.theme.FOCUS_RING_REACH
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
@@ -74,7 +74,7 @@ private const val TILE_PADDING = 24
 private const val TITLE_LINES = 2
 private const val EDGE = 2
 private const val NOT_READY_EDGE = 0.28f
-private const val RING_REACH = 8 + FOCUS_RING_EDGE
+private val RING_REACH = FOCUS_RING_REACH
 
 // The worst-case lines under a still card: title (2), length (1), and note (2).
 private const val STILL_TITLE_LINES = 2

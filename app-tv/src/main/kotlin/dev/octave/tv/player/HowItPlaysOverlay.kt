@@ -52,6 +52,7 @@ import dev.octave.tv.sharedWords
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveType
 import dev.octave.tv.ui.theme.TightText
+import dev.octave.tv.ui.theme.FOCUS_RING_REACH
 import dev.octave.tv.ui.theme.capHeightCanvas
 import dev.octave.tv.ui.theme.tvDp
 import dev.octave.design.OctaveTokensTvDark as Tokens
@@ -66,7 +67,7 @@ private val PANEL_PADDING_X = 48.tvDp
 private val PANEL_MIN_HEIGHT = 540.tvDp
 private val PANEL_MAX_HEIGHT = 920.tvDp
 
-internal val HOW_RING_REACH = (Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth).tvDp
+internal val HOW_RING_REACH = FOCUS_RING_REACH.tvDp
 internal val HOW_ROOM_BELOW = Tokens.sysSpaceInsetY.tvDp + HOW_RING_REACH
 
 private val HEADING_TO_SUMMARY = 8.tvDp
