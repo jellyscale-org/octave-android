@@ -98,6 +98,17 @@ run
 expect_refusal "a commit main does not have" "not on origin's main"
 
 fresh_checkout
+git -C "$scratch/origin" checkout -q --detach HEAD
+git -C "$scratch/origin" commit -qm "off branch tagged main" --allow-empty
+tagged_sha="$(git -C "$scratch/origin" rev-parse HEAD)"
+git -C "$scratch/origin" tag main "$tagged_sha"
+git -C "$scratch/origin" checkout -q -
+git -C "$checkout" fetch -q origin "refs/tags/main:refs/tags/main"
+git -C "$checkout" checkout -q --detach "$tagged_sha"
+run
+expect_refusal "a commit only a tag named main has" "not on origin's main"
+
+fresh_checkout
 rm -rf "$checkout"
 git clone -q --depth 1 "file://$scratch/origin" "$checkout"
 leave_earlier_bundles

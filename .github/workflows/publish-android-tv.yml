@@ -1,4 +1,6 @@
 name: publish-android-tv
+# Records the exact target commit SHA in display_title, since a workflow_run's own head_sha is main's tip when queued.
+run-name: publish-android-tv ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
 
 # Android TV: puts the app bundle of main on Google Play's internal testing track. Setup: app-tv/README.md.
 # Runs automatically after android.yml succeeds on a push to main, and can still be started by hand on main.
@@ -42,7 +44,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Full history lets the script verify ancestry on main and diff against the previous passing android run.
+          # Full history lets the script verify ancestry on main and diff against the newest covered publish run.
           fetch-depth: 0
           persist-credentials: false
       - name: Decide whether to publish
@@ -140,7 +142,9 @@ jobs:
       )
     runs-on: ubuntu-22.04
     timeout-minutes: 20
-    # Limited to main in the repository's settings, which is what keeps every other branch from the key.
+    # Limited to main in the repository's settings, which guards runs started by hand. A workflow_run always executes
+    # as main, so there the job conditions and check-publish-needed.sh are what keep other branches and forks from
+    # the key; do not loosen them.
     environment: google-play
     permissions:
       contents: read
