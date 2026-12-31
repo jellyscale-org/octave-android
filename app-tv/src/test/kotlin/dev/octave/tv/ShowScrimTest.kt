@@ -380,6 +380,12 @@ class ShowScrimTest {
         listOf(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN).forEach(compose::press)
         val scrolledMeta = compose.onNode(androidx.compose.ui.test.hasText("season", substring = true), useUnmergedTree = true)
             .fetchSemanticsNode().boundsInRoot
+        val measuredScroll = meta.top - scrolledMeta.top
+        val allowedRise = dev.octave.tv.title.stage.tileRise(fontScale = 1.29f, stageHeight = 1080f)
+        assertTrue(
+            "measured scroll $measuredScroll exceeds tileRise $allowedRise",
+            measuredScroll <= allowedRise,
+        )
         assertTrue(
             "expected meta $scrolledMeta to scroll into bright spot $bright at 129% text",
             scrolledMeta.top < bright.bottom && scrolledMeta.bottom > bright.top,

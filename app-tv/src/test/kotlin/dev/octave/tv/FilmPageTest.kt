@@ -385,3 +385,52 @@ class FilmPageTest {
         val POSTER_PLACE = Rect(1255f, 54f, 1824f, 908f)
     }
 }
+
+// At 129% text, Play's lifted focus ring and its outer dark edge stay clear of More even with a long Play line.
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = TV_1080P, fontScale = 1.29f)
+class PageButtonsGapTest {
+    @get:Rule
+    val compose = androidx.compose.ui.test.junit4.v2.createComposeRule()
+
+    @Test
+    fun at129TextLongPlayLineRingClearsMore() {
+        compose.setContent {
+            dev.octave.tv.ui.theme.OctaveTheme(higherContrast = false, reducedMotion = false) {
+                dev.octave.tv.title.PageButtons {
+                    val playFocus = androidx.compose.ui.focus.FocusRequester()
+                    val moreFocus = androidx.compose.ui.focus.FocusRequester()
+                    androidx.compose.runtime.LaunchedEffect(Unit) { playFocus.requestFocus() }
+                    dev.octave.tv.title.PlayButton(
+                        action = "Resume",
+                        line = "Season 12, episode 24 · 2 h 58 min left, ends at 11:59 PM",
+                        spoken = "Resume",
+                        watched = 0.4f,
+                        requester = playFocus,
+                        onFocused = {},
+                        onClick = {},
+                    )
+                    dev.octave.tv.title.RoundButton(
+                        icon = dev.octave.design.R.drawable.ic_more,
+                        caption = "More",
+                        spoken = "More",
+                        requester = moreFocus,
+                        onFocused = {},
+                        onClick = {},
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        val play = compose.onNode(hasContentDescription("Resume")).fetchSemanticsNode().boundsInRoot
+        val more = compose.onNode(hasContentDescription("More")).fetchSemanticsNode().boundsInRoot
+        val lift = (play.width / 2f) * (BUTTON_LIFT - 1f)
+        val ringReach = dev.octave.tv.ui.theme.FOCUS_RING_REACH * BUTTON_LIFT
+
+        assertTrue(
+            "Play's ring reaches ${play.right + lift + ringReach}, More starts at ${more.left}",
+            play.right + lift + ringReach < more.left,
+        )
+    }
+}

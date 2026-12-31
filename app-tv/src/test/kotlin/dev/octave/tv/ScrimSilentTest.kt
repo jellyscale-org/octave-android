@@ -100,8 +100,8 @@ class ScrimSilentTest {
                 Box(Modifier.fillMaxSize().background(ComposeColor.White)) {
                     ShadePatches {
                         listOf(
-                            ShadePatch(top = 100f, right = 1000f, strength = 0.5f, fadeAbove = 0f, fadeAcross = 0f),
-                            ShadePatch(top = 300f, right = 1600f, strength = 0.6f, fadeAbove = 0f, fadeAcross = 0f),
+                            ShadePatch(top = 100f, right = 1000f, strength = 0.5f, fadeAbove = 0f, fadeAcross = 1f),
+                            ShadePatch(top = 300f, right = 1600f, strength = 0.6f, fadeAbove = 0f, fadeAcross = 1f),
                         )
                     }
                 }
