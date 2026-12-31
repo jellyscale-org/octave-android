@@ -41,7 +41,7 @@ private const val TILE_ROW_TOP = 862f
 private const val TILE_BASE_HEIGHT = 152f
 private const val TILE_SCROLL_SLACK = 24
 
-private fun tileRise(fontScale: Float, stageHeight: Float): Int {
+internal fun tileRise(fontScale: Float, stageHeight: Float): Int {
     val tileHeight = TILE_BASE_HEIGHT * fontScale
     val ring = (Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth) * BUTTON_LIFT
     val liftedBottom = TILE_ROW_TOP + tileHeight + tileHeight * (BUTTON_LIFT - 1f) / 2f + ring
