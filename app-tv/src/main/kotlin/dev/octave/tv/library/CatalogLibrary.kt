@@ -80,6 +80,21 @@ internal class CatalogLibrary(
     override fun continueWatching(): Loaded<List<SampleCard>> =
         catalog.continueWatchingPage().loaded { page -> page.entries.map(::continueCard) }
 
+    override fun genreCandidates(profileKey: String): List<String> {
+        val filmGenres = (catalog.filmFilters() as? CatalogResult.Ok)?.value?.genres.orEmpty()
+        val showGenres = (catalog.showFilters() as? CatalogResult.Ok)?.value?.genres.orEmpty()
+        if (filmGenres.isEmpty() && showGenres.isEmpty()) return emptyList()
+        return mergeAndShuffleGenres(filmGenres, showGenres, profileKey, currentLocalDayKey())
+    }
+
+    override fun genreRow(genre: String, excludedIds: Set<String>, profileKey: String): SampleRow? {
+        val request = newestFirst.copy(limit = GENRE_SOURCE_LIMIT, genre = genre, watched = false)
+        val films = catalog.filmPage(request) as? CatalogResult.Ok ?: return null
+        val shows = catalog.showPage(request) as? CatalogResult.Ok ?: return null
+        val combined = films.value.films.map(::filmCard) + shows.value.shows.map(::showCard)
+        return buildGenreRow(genre, combined, excludedIds, profileKey, currentLocalDayKey())
+    }
+
     // shortcut: every page of the list is asked for before it shows; load pages as the grid scrolls once a library
     // is large enough for the wait to show.
     override fun films(): Loaded<List<SampleTitle>> = catalog.allFilms(newestFirst).loaded { it.map(::filmTitle) }

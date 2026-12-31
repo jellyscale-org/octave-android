@@ -102,7 +102,7 @@ internal fun HomeRow(
     modifier: Modifier = Modifier,
     cardsTopDeltaPx: () -> Float = { 0f },
 ) {
-    val heading = stringResource(state.row.heading)
+    val heading = state.row.genre?.let { stringResource(state.row.heading, it) } ?: stringResource(state.row.heading)
     val cards = state.row.cards
     val wide = state.row.wide
     val railEntry = LocalRailEntry.current

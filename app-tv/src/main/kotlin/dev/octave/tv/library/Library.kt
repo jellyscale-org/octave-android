@@ -66,6 +66,12 @@ internal interface Library {
     // to play. None from a library that keeps no viewer's places.
     fun continueWatching(): Loaded<List<SampleCard>> = Loaded.Ready(emptyList())
 
+    // Genres from the library in daily per-profile order, for Home's unwatched genre rows.
+    fun genreCandidates(profileKey: String): List<String> = emptyList()
+
+    // One unwatched genre row excluding `excludedIds`; null when the genre fails or has fewer than six titles left.
+    fun genreRow(genre: String, excludedIds: Set<String>, profileKey: String): SampleRow? = null
+
     // Newest added first, as the grids expect.
     fun films(): Loaded<List<SampleTitle>>
 

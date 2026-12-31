@@ -78,10 +78,11 @@ internal fun AppShell(
     account: AccountChoices? = null,
     server: String? = null,
     kept: KeptChoices = KeptChoices(),
+    profileKey: String = "",
 ) {
     val menu = rememberSaveable(saver = MenuScreens.saver) { MenuScreens() }
     val scope = rememberCoroutineScope()
-    val lists = remember(library) { LibraryLists(library, scope) }
+    val lists = remember(library, profileKey) { LibraryLists(library, scope, profileKey) }
     // Home and each grid exist once their titles have come, and there are some; Home once its lead is chosen too, from
     // Continue watching or its newest titles' pages, so that its Play or Resume says and does what it will.
     val homeRows = lists.homeRows()
