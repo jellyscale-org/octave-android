@@ -1,5 +1,6 @@
 package dev.octave.tv.grid
 
+import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
@@ -13,16 +14,24 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -33,18 +42,28 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CollectionInfo
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.collectionInfo
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.octave.tv.NoChasing
+import dev.octave.tv.R
+import dev.octave.tv.home.LocalHeldDirectionKeys
 import dev.octave.tv.moveToItem
+import dev.octave.tv.sharedWords
 import dev.octave.tv.showsWhole
 import dev.octave.tv.title.TitleColoredFor
 import dev.octave.tv.title.TitleKind
 import dev.octave.tv.ui.theme.OctaveTokens
 import dev.octave.tv.ui.theme.isLargeText
 import dev.octave.tv.ui.theme.isReducedMotion
+import dev.octave.tv.ui.theme.isScreenReaderOn
 import dev.octave.tv.ui.theme.tvDp
 import kotlinx.coroutines.delay
 import dev.octave.design.OctaveTokensTvDark as Tokens
@@ -64,6 +83,9 @@ internal fun GridScreen(
 ) {
     val large = isLargeText()
     val reducedMotion = isReducedMotion()
+    val screenReader = isScreenReaderOn()
+    val heldKeys = LocalHeldDirectionKeys.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val backdrop = rememberGridBackdrop(grid, largeText = large, reducedMotion = reducedMotion)
 
     TitleColoredFor(backdrop.shown.color) {
@@ -73,6 +95,7 @@ internal fun GridScreen(
             val fit = gridFit(if (large) maxHeight - Tokens.sysSpaceInsetY.tvDp else maxHeight)
             val fullPicture = fit.layout == GridLayout.FullPicture
             val columns = fit.columns
+            val letterHoldEnabled = fit.layout != GridLayout.Lines && grid.sort.byTitle
             // Read inside the list's content, so that a list laid out at once after an order change has its new titles.
             val rows by remember(grid, columns) { derivedStateOf { grid.shown.chunked(columns) } }
             // One title a line: the sort line heads the list and scrolls away above the first title.
@@ -103,8 +126,61 @@ internal fun GridScreen(
                 }
             }
 
+            val currentReduced by rememberUpdatedState(reducedMotion)
+            val currentReader by rememberUpdatedState(screenReader)
+            val currentColumns by rememberUpdatedState(columns)
+            LaunchedEffect(grid, grid.letterHold.needsClock) {
+                if (!grid.letterHold.needsClock) return@LaunchedEffect
+                while (grid.letterHold.needsClock) {
+                    withFrameMillis { frameMs ->
+                        grid.letterHold.onFrame(frameMs) { direction ->
+                            grid.stepLetterByHold(direction, currentColumns, currentReduced, currentReader)
+                        }
+                    }
+                }
+            }
+
+            // Focus after a deferred screen-reader announcement so the letter and count read before the title.
+            LaunchedEffect(grid, grid.letterHold.pendingFocusIndex) {
+                val target = grid.letterHold.pendingFocusIndex ?: return@LaunchedEffect
+                withFrameNanos {}
+                grid.letterHold.consumePendingFocus()
+                grid.focusCard(target)
+            }
+
+            // Releases a hold if the original card scrolled off screen while a screen reader was active.
+            var sawKeyHeld by remember { mutableStateOf(false) }
+            LaunchedEffect(heldKeys.isHeld, grid.letterHold.phase) {
+                val phase = grid.letterHold.phase
+                val active = phase is LetterHoldPhase.Pending ||
+                    phase is LetterHoldPhase.Holding ||
+                    phase is LetterHoldPhase.AtEnd
+                if (!active) {
+                    sawKeyHeld = false
+                    return@LaunchedEffect
+                }
+                if (heldKeys.isHeld) {
+                    sawKeyHeld = true
+                } else if (sawKeyHeld) {
+                    sawKeyHeld = false
+                    grid.letterHold.release(screenReader = currentReader)
+                }
+            }
+
+            DisposableEffect(lifecycle, grid) {
+                val observer = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_PAUSE) grid.letterHold.cancel()
+                }
+                lifecycle.addObserver(observer)
+                onDispose {
+                    lifecycle.removeObserver(observer)
+                    grid.letterHold.cancel()
+                }
+            }
+
             // Large-text plate follows focus once it has rested; full-picture title and year change immediately.
             val focused = grid.shown.getOrNull(grid.place)
+            val heldLetter = grid.letterHold.shownLetter
             val tokens = OctaveTokens
             LaunchedEffect(focused) {
                 val showing = focused ?: return@LaunchedEffect
@@ -122,21 +198,27 @@ internal fun GridScreen(
                     if (fullPicture) {
                         Box(Modifier.height(fit.plateRoom).fillMaxWidth()) {
                             FilterLine(grid, Modifier.padding(top = Tokens.sysSpaceInsetY.tvDp), fullPicture = true)
+                            LetterAnnouncementNode(grid)
                             focused?.let {
-                                FullPictureTitleBlock(it, Modifier.gridWordsFoot(GRID_FULL_WORDS_FOOT))
+                                FullPictureTitleBlock(
+                                    it,
+                                    Modifier.gridWordsFoot(GRID_FULL_WORDS_FOOT),
+                                    heldLetter = heldLetter,
+                                    countWordsRes = grid.collection.countWords,
+                                )
                             }
                         }
                     } else if (fit.layout == GridLayout.Plated) {
-                        GridHeader(grid, fit.plateRoom)
+                        LetterAnnouncementNode(grid)
+                        GridHeader(grid, fit.plateRoom, heldLetter)
                     }
                     CompositionLocalProvider(LocalBringIntoViewSpec provides NoChasing) {
                         LazyColumn(
                             state = list,
                             modifier = Modifier
                                 .weight(1f)
-                                .onPreviewKeyEvent {
-                                    if (it.isVerticalPress()) scroller.catchUp()
-                                    false
+                                .onPreviewKeyEvent { event ->
+                                    handleGridKey(event, grid, columns, letterHoldEnabled, reducedMotion, screenReader, scroller)
                                 }
                                 .semantics {
                                     contentDescription = label
@@ -178,12 +260,78 @@ private fun Modifier.gridWordsFoot(footOffset: Int): Modifier = layout { measura
     }
 }
 
+// Polite live region announcing the landed letter and title count once on release or media-key step.
+@Composable
+private fun LetterAnnouncementNode(grid: GridState) {
+    val spoken = grid.letterHold.announcement ?: return
+    val countText = sharedWords(grid.collection.countWords, "count" to spoken.count)
+    val words = stringResource(R.string.format_two_facts, spoken.letter.toString(), countText)
+    key(spoken.seq) {
+        Spacer(
+            Modifier
+                .size(0.dp)
+                .semantics {
+                    contentDescription = words
+                    liveRegion = LiveRegionMode.Polite
+                },
+        )
+    }
+}
+
+private fun handleGridKey(
+    event: KeyEvent,
+    grid: GridState,
+    columns: Int,
+    letterHoldEnabled: Boolean,
+    reducedMotion: Boolean,
+    screenReader: Boolean,
+    scroller: RowScroller,
+): Boolean {
+    val hold = grid.letterHold
+    val native = event.nativeKeyEvent
+    if (letterHoldEnabled && (event.key == Key.MediaRewind || event.key == Key.MediaFastForward)) {
+        if (event.type != KeyEventType.KeyDown) return true
+        if (native.repeatCount > 0) return true
+        val direction = if (event.key == Key.MediaFastForward) 1 else -1
+        return grid.stepLetterByMediaKey(direction, reducedMotion, screenReader)
+    }
+    if (event.type == KeyEventType.KeyUp) {
+        if (!hold.isHoldingKey(event.key)) return false
+        val cancelled = (native.flags and AndroidKeyEvent.FLAG_CANCELED) != 0
+        hold.release(key = event.key, cancelled = cancelled, screenReader = screenReader)
+        return true
+    }
+    if (event.type != KeyEventType.KeyDown) return false
+    val isVertical = event.key == Key.DirectionUp || event.key == Key.DirectionDown
+    if (isVertical && letterHoldEnabled) {
+        // Remote repeats never move rows in a title order; letter stepping runs on the frame clock.
+        if (native.repeatCount > 0) return true
+        val direction = if (event.key == Key.DirectionDown) 1 else -1
+        scroller.catchUp()
+        // Up from the first row leaves for the sort line instead of starting a hold.
+        if (direction < 0 && grid.place / columns == 0) {
+            hold.cancel()
+            return false
+        }
+        hold.startPending(event.key, direction)
+        return false
+    }
+    if (isVertical) {
+        scroller.catchUp()
+        return false
+    }
+    if (native.repeatCount == 0 && (hold.phase is LetterHoldPhase.Pending || hold.phase is LetterHoldPhase.Holding || hold.phase is LetterHoldPhase.AtEnd)) {
+        hold.cancel()
+    }
+    return false
+}
+
 // The sort line, then the plate of the focused title under it.
 @Composable
-private fun GridHeader(grid: GridState, plateRoom: androidx.compose.ui.unit.Dp) {
+private fun GridHeader(grid: GridState, plateRoom: androidx.compose.ui.unit.Dp, heldLetter: HeldLetter? = null) {
     Column(Modifier.height(plateRoom).fillMaxWidth()) {
         FilterLine(grid)
-        grid.resting?.let { GridPlate(it) }
+        grid.resting?.let { GridPlate(it, heldLetter = heldLetter, countWordsRes = grid.collection.countWords) }
     }
 }
 

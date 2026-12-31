@@ -2,6 +2,7 @@ package dev.octave.tv
 
 import android.os.SystemClock
 import android.view.KeyEvent
+import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -19,8 +20,8 @@ import org.robolectric.annotation.GraphicsMode
 
 private const val FRAME_MILLIS = 16
 
-// Up or Down held in the grid, drawn frame by frame: every repeat moves one row, and no frame is without focus
-// on screen.
+// Up or Down held in the grid in a non-title order (or one title a line at 200% text), drawn frame by frame: every
+// repeat moves one row, and no frame is without focus on screen. In title orders, holding steps by letters instead.
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P)
@@ -33,6 +34,13 @@ class GridHeldKeyTest(private val everyMillis: Int, private val textScale: Float
         RuntimeEnvironment.setFontScale(textScale)
         compose.openWithRemote(compose.activityRule.scenario)
         compose.openFilms()
+        if (textScale < 2f) {
+            compose.press(KEYCODE_DPAD_UP)
+            compose.press(KEYCODE_DPAD_CENTER)
+            repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
+            compose.press(KEYCODE_DPAD_CENTER)
+            compose.press(KEYCODE_DPAD_DOWN)
+        }
         compose.mainClock.autoAdvance = false
     }
 

@@ -51,3 +51,7 @@ internal fun letterStarts(shown: List<SampleTitle>): Map<Char, Int> {
     shown.forEachIndexed { index, title -> starts.putIfAbsent(letterOf(title.title), index) }
     return starts
 }
+
+// How many titles each letter has in the list as shown.
+internal fun letterCounts(shown: List<SampleTitle>): Map<Char, Int> =
+    shown.groupingBy { letterOf(it.title) }.eachCount()
