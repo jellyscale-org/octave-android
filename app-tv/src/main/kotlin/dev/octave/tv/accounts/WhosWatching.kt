@@ -90,8 +90,9 @@ internal fun WhosWatching(
 ) {
     LaunchedEffect(profiles) { profiles.refreshAll() }
     val state = remember(profiles) { WhosWatchingFocus() }
-    // Read as a flow, so that moving focus doesn't recompose the screen.
-    LaunchedEffect(state) { snapshotFlow { state.focused }.collect { onRest(it?.let(profiles::withFingerprint)) } }
+    // Read as a flow, so that moving focus doesn't recompose the screen. A remembered profile is heard of again once its
+    // server has said which one is in use.
+    LaunchedEffect(state) { snapshotFlow { state.focused?.let(profiles::withFingerprint) }.collect { onRest(it) } }
     val waited = rememberLasting(true)
     val rows = accounts.associate { fingerprintOf(it) to focusKeys(it, profiles.profilesOf(it)) }
     val loading = accounts.any { profiles.profilesOf(it) == AccountProfiles.Loading }
