@@ -1,5 +1,6 @@
 package dev.octave.tv.player
 
+import dev.octave.contract.DolbyVisionTransformation
 import dev.octave.contract.VideoCapability
 import dev.octave.player.DeviceCapabilities
 import dev.octave.player.DynamicRange
@@ -33,6 +34,14 @@ private val RANGE_NAMES = mapOf(
 
 private const val DOLBY_VISION_RANGE = "dolby-vision"
 private const val TEN_BITS = 10
+
+// Every 10-bit HEVC entry that displays HDR10 can play Dolby Vision Profile 7.6 MKV directly as HDR10 via Media3's
+// backward-compatible base-layer fallback. enhancementLayers is left out so it applies to every enhancement layer.
+private val PROFILE_7_HDR10_TRANSFORMATION = DolbyVisionTransformation(
+    from = "7.6",
+    to = "hdr10",
+    containers = listOf("mkv"),
+)
 
 private data class Size(val width: Int, val height: Int)
 
@@ -146,6 +155,11 @@ private fun takenBy(
         }
     }
     return kindsOf(decoder, display, onReject).flatMap { (kind, profiles) ->
+        val transformations = if (codec == "hevc" && kind.tenBit && "hdr10" in kind.ranges) {
+            listOf(PROFILE_7_HDR10_TRANSFORMATION)
+        } else {
+            null
+        }
         sizes.map { (size, frameRate) ->
             val capability = VideoCapability(
                 codec = codec,
@@ -157,6 +171,7 @@ private fun takenBy(
                 maxWidth = size.width,
                 profiles = profiles,
                 ranges = kind.ranges,
+                dolbyVisionTransformations = transformations,
             )
             Taken(kind.tenBit, capability)
         }
@@ -317,14 +332,19 @@ private fun describeCapability(entry: VideoCapability): String {
         ?.takeIf { it.isNotEmpty() }
         ?.joinToString("/", prefix = " dv=[", postfix = "]")
         .orEmpty()
-    return "${entry.codec}($profiles L${entry.maxLevel} ${entry.maxWidth}x${entry.maxHeight}@${entry.maxFrameRate} [$ranges]$dv)"
+    val transforms = entry.dolbyVisionTransformations
+        ?.takeIf { it.isNotEmpty() }
+        ?.joinToString("/", prefix = " tx=[", postfix = "]") { "${it.from}->${it.to}" }
+        .orEmpty()
+    return "${entry.codec}($profiles L${entry.maxLevel} ${entry.maxWidth}x${entry.maxHeight}@${entry.maxFrameRate} [$ranges]$dv$transforms)"
 }
 
-private fun covers(wide: VideoCapability, narrow: VideoCapability): Boolean =
+internal fun covers(wide: VideoCapability, narrow: VideoCapability): Boolean =
     wide.codec == narrow.codec &&
         wide.profiles.containsAll(narrow.profiles) &&
         wide.ranges.containsAll(narrow.ranges) &&
         wide.dolbyVisionProfiles.orEmpty().containsAll(narrow.dolbyVisionProfiles.orEmpty()) &&
+        wide.dolbyVisionTransformations.orEmpty().containsAll(narrow.dolbyVisionTransformations.orEmpty()) &&
         wide.maxLevel >= narrow.maxLevel &&
         wide.maxWidth >= narrow.maxWidth &&
         wide.maxHeight >= narrow.maxHeight &&

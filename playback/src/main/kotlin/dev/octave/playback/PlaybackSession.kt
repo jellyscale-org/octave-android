@@ -353,5 +353,9 @@ class PlaybackSession(
 
 private fun failedAs(playback: Playback, live: Boolean, onPicture: Boolean): PlaybackState {
     if (!live || !onPicture) return PlaybackState.Failed
-    return PlaybackState.PictureFailed(playback.versionId, playback.how.picture.sent)
+    return PlaybackState.PictureFailed(
+        playback.versionId,
+        playback.how.picture.sent,
+        playback.how.picture.transform,
+    )
 }

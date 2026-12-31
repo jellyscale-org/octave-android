@@ -2,6 +2,7 @@ package dev.octave.tv
 
 import dev.octave.contract.CannotPlay
 import dev.octave.contract.DeviceStatement
+import dev.octave.contract.FailedTransformation
 import dev.octave.contract.VideoCapability
 import okhttp3.HttpUrl
 import java.util.concurrent.Executor
@@ -17,18 +18,29 @@ internal const val PICTURE_RE_ENCODED = "re-encoded"
 // own entries (a track id) and compare `audio` too.
 internal class FailedPaths {
     private class Failed(val server: HttpUrl, val entry: CannotPlay, val video: List<VideoCapability>?)
+    private class FailedTransform(val server: HttpUrl, val entry: FailedTransformation, val video: List<VideoCapability>?)
 
     private val kept = mutableListOf<Failed>()
+    private val keptTransforms = mutableListOf<FailedTransform>()
 
-    // The statement with what failed on [server] added to its list. What this TV's decoders or display report now
+    // The statement with what failed on [server] added to its lists. What this TV's decoders or display report now
     // differing from what they reported at the failure forgets the entry, since a decoder, driver or display change may
     // have mended it.
     @Synchronized
     fun stated(server: HttpUrl?, statement: DeviceStatement): DeviceStatement {
         kept.removeAll { it.video != statement.video }
+        keptTransforms.removeAll { it.video != statement.video }
         val entries = kept.filter { it.server == server }.map { it.entry }
-        if (entries.isEmpty()) return statement
-        return statement.copy(cannotPlay = statement.cannotPlay.orEmpty() + entries)
+        val transforms = keptTransforms.filter { it.server == server }.map { it.entry }
+        if (entries.isEmpty() && transforms.isEmpty()) return statement
+        return statement.copy(
+            cannotPlay = if (entries.isEmpty()) statement.cannotPlay else statement.cannotPlay.orEmpty() + entries,
+            failedTransformations = if (transforms.isEmpty()) {
+                statement.failedTransformations
+            } else {
+                statement.failedTransformations.orEmpty() + transforms
+            },
+        )
     }
 
     // A confirmed failure, learned under the capability [statement] states.
@@ -36,6 +48,13 @@ internal class FailedPaths {
     fun failed(server: HttpUrl, entry: CannotPlay, statement: DeviceStatement) {
         if (kept.any { it.server == server && it.entry == entry }) return
         kept += Failed(server, entry, statement.video)
+    }
+
+    // A confirmed picture decoder failure on a client-side Dolby Vision transformation route.
+    @Synchronized
+    fun failedTransformation(server: HttpUrl, entry: FailedTransformation, statement: DeviceStatement) {
+        if (keptTransforms.any { it.server == server && it.entry == entry }) return
+        keptTransforms += FailedTransform(server, entry, statement.video)
     }
 
     // A playback of [versionId], its picture sent as [sent], showed its first frame: that path works now.
@@ -47,6 +66,12 @@ internal class FailedPaths {
                 it.entry.trackId == null &&
                 (it.entry.picture ?: PICTURE_AS_IT_IS) == sent
         }
+    }
+
+    // A playback using [entry]'s client-side Dolby Vision transformation showed its first frame: that route works now.
+    @Synchronized
+    fun transformationPlayed(server: HttpUrl, entry: FailedTransformation) {
+        keptTransforms.removeAll { it.server == server && it.entry == entry }
     }
 }
 

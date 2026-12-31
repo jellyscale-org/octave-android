@@ -161,9 +161,10 @@ sealed interface PlaybackState {
 
     /**
      * The player's decoder failed on the picture of [versionId], sent as [picture] (the contract's `how.picture.sent`),
-     * and the server says the playback was live. The playback has been ended. The device cannot play that version that way.
+     * and the server says the playback was live. The playback has been ended. When [transform] names a client-side
+     * Dolby Vision transformation, only that transformation failed, not the file itself.
      */
-    data class PictureFailed(val versionId: String, val picture: String) : PlaybackState
+    data class PictureFailed(val versionId: String, val picture: String, val transform: String? = null) : PlaybackState
 
     /**
      * The server delivers the playing film another way, as after it moved it to another stream: these are the version,
