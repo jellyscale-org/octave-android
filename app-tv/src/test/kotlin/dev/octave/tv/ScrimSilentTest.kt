@@ -32,6 +32,7 @@ import dev.octave.tv.title.stage.ShadePatch
 import dev.octave.tv.title.stage.ShadePatches
 import dev.octave.tv.title.stage.Stage
 import dev.octave.tv.title.stage.StageMarks
+import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -65,7 +66,9 @@ class ScrimSilentTest {
         compose.setContent {
             CompositionLocalProvider(LocalPictureSource provides source) {
                 OctaveTheme(higherContrast = false, reducedMotion = false) {
-                    Stage("Glasshouse", SampleArt(wide = "b-white.png"), { Rect(120f, wordsTop, 980f, 984f) }, StageMarks(), page = stand)
+                    Box(Modifier.fillMaxSize().background(OctaveColors.ground)) {
+                        Stage("Glasshouse", SampleArt(wide = "b-white.png"), { Rect(120f, wordsTop, 980f, 984f) }, StageMarks(), page = stand)
+                    }
                 }
             }
         }
