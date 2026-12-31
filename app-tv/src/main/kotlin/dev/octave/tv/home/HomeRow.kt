@@ -125,7 +125,7 @@ internal fun HomeRow(
     onA11yMarkWatched: ((SampleCard, Rect) -> Unit)? = null,
     onA11yRemoveContinue: ((SampleCard, Rect) -> Unit)? = null,
 ) {
-    val heading = stringResource(state.row.heading)
+    val heading = state.row.genre?.let { stringResource(state.row.heading, it) } ?: stringResource(state.row.heading)
     val cards = state.row.cards
     val wide = state.row.wide
     val railEntry = LocalRailEntry.current

@@ -346,10 +346,10 @@ internal fun HomeScreen(
                     }
                 }
 
-                val motions = remember(home) { mutableMapOf<Int, RowMotion>() }
+                val motions = remember(home) { mutableMapOf<String, RowMotion>() }
                 visibleSlots.forEach { entry ->
-                    key(entry.state.row.heading) {
-                        val headingKey = entry.state.row.heading
+                    key(entry.state.row.key) {
+                        val headingKey = entry.state.row.key
                         val reservedRelativeCardsTop = if (entry.state.row.wide) {
                             CW_CARDS_TOP - CW_HEADING_TOP
                         } else {
@@ -528,7 +528,7 @@ private fun LargeHomeContent(
         val shownRow = if (onLead) home.rows.firstOrNull() else home.rows.getOrNull(slot)
         val shownRowIndex = if (onLead) 0 else slot
         shownRow?.let { row ->
-            key(row.row.heading) {
+            key(row.row.key) {
                 HomeRow(
                     state = row,
                     rowIndex = shownRowIndex,
