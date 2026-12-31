@@ -93,6 +93,8 @@ class Media(
     val notSentAsIs: Set<SoundFormat> = DECODED_UNLESS_CHOSEN,
     val onlyReported: Boolean = false,
     val dolbyVisionProfile7Mode: DolbyVisionProfile7Mode = DolbyVisionProfile7Mode.OFF,
+    /** Primary-first HLS `STABLE-RENDITION-ID` values for the server's chosen audio track on separate-stream HLS. */
+    val audioRenditionIds: List<String> = emptyList(),
 ) {
     /** In order of their start. */
     val chapters = chapters.sortedBy { it.startMs }
