@@ -23,7 +23,6 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.LocalPinnableContainer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
@@ -85,7 +84,7 @@ internal fun HomeScreen(
     val higherContrast = isHigherContrast()
     home.reducedMotion = reducedMotion
 
-    val heldKeys = remember { HeldDirectionKeys() }
+    val heldKeys = LocalHeldDirectionKeys.current
     val backdrop = rememberHomeBackdrop(home, heldKeys, large, reducedMotion)
 
     // Opening focus / return from page, player, rail, or recreation. If the target card isn't composed yet (e.g., after
@@ -187,14 +186,7 @@ internal fun HomeScreen(
     // Wrap the page in TitleColoredFor driven by the settled backdrop color so picture, ground, and shade crossfade
     // together after the 300 ms rest (including from 130% text where the picture gives way to the ground).
     TitleColoredFor(backdrop.shown.color) {
-        BoxWithConstraints(
-            Modifier
-                .fillMaxSize()
-                .onPreviewKeyEvent {
-                    heldKeys.onKey(it)
-                    false
-                },
-        ) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
             val listHeight = maxHeight - Tokens.sysSpaceInsetY.tvDp
             HomeBackdrop(
                 controller = backdrop,

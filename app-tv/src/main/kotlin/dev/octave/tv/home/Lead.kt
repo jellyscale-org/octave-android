@@ -141,9 +141,7 @@ internal fun HomeLeadBlock(
         widthCanvasPx = widthCanvas,
     )
     Column(
-        modifier
-            .padding(start = CONTENT_START.tvDp)
-            .widthIn(max = widthCanvas.tvDp),
+        modifier.padding(start = CONTENT_START.tvDp),
         verticalArrangement = Arrangement.Bottom,
     ) {
         TightText(
@@ -253,7 +251,7 @@ private fun LeadActions(
                     else -> false
                 }
             },
-        horizontalArrangement = Arrangement.spacedBy(Tokens.sysSpaceGutter.tvDp),
+        horizontalArrangement = Arrangement.spacedBy(if (isLargeText()) Tokens.sysSpaceL.tvDp else Tokens.sysSpaceGutter.tvDp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PlayButton(
