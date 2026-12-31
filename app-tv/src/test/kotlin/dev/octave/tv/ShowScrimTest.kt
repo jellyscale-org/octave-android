@@ -363,6 +363,35 @@ class ShowScrimTest {
         assertEquals(LIGHTEST, shades.episodes)
     }
 
+    // A show without stills still scrolls when an episode tile takes focus at 129% text: a bright spot just above
+    // the meta line at rest must be shaded so the meta line keeps 4.5:1 once scrolled into it.
+    @Test
+    @Config(fontScale = 1.29f)
+    fun aShowWithoutStillsAt129TextShadesABrightSpotAboveTheMetaLine() {
+        val bright = Rect(120, 340, 600, 385)
+        app.bright = bright
+        compose.openShowCalled("Harbour Lights")
+        val meta = compose.onNode(androidx.compose.ui.test.hasText("season", substring = true), useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue("expected bright spot $bright just above meta $meta at rest", meta.top >= bright.bottom)
+        val shades = compose.settledShades()
+        assertTrue("expected words shade to cover scrolled meta line, got $shades", shades.words!! > OVER_WHITE)
+
+        listOf(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN).forEach(compose::press)
+        val scrolledMeta = compose.onNode(androidx.compose.ui.test.hasText("season", substring = true), useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "expected meta $scrolledMeta to scroll into bright spot $bright at 129% text",
+            scrolledMeta.top < bright.bottom && scrolledMeta.bottom > bright.top,
+        )
+        val sampleY = ((maxOf(scrolledMeta.top, bright.top.toFloat()) + minOf(scrolledMeta.bottom, bright.bottom.toFloat())) / 2f).toInt()
+        val pixel = compose.screen().getPixel(bright.left + 4, sampleY)
+        val bgLuminance = dev.octave.tv.title.stage.luminance(dev.octave.tv.title.stage.Rgb.ofPixel(pixel))
+        val textLuminance = dev.octave.tv.title.stage.luminance(dev.octave.tv.title.stage.Rgb.of(StandardColors.textPrimary))
+        val ratio = (textLuminance + 0.05) / (bgLuminance + 0.05)
+        assertTrue("meta line contrast over scrolled bright spot was $ratio (pixel #${Integer.toHexString(pixel)})", ratio >= 4.5)
+    }
+
     // Down to an episode and on to the cast and details before the picture has come: the shade stays at its strongest, and
     // once the page is back at rest eases to what the page needs.
     @Test

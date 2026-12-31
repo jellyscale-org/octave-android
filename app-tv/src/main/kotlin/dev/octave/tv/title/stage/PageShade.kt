@@ -32,7 +32,10 @@ import dev.octave.design.OctaveTokensTvDark as Tokens
 
 // The furthest a still card scrolls the page, in canvas pixels: the tallest one, its name and description on two lines
 // each in the largest text the picture shows with, brought whole above the screen's foot.
-private const val MOST_RISE = 410
+internal const val MOST_RISE = 410
+
+// The furthest a text-tile show at up to 129% text scrolls the page to bring its tallest tile whole inside the safe area.
+internal const val TILE_RISE = 80
 
 // How strong the scrim behind a title page's words is: behind the title, behind the rest under it, behind season tabs
 // past them, and behind the episode row.
@@ -53,9 +56,9 @@ internal data class PageStrengths(val atRest: Strengths, val open: Strengths) {
 private val ALL_SAFE = PageStrengths(SAFE, SAFE)
 
 // The shade over a title page's picture, worked out once for the page and kept with it, so it is the same after the
-// player. `wordsRise` says the page scrolls its words up over the picture, as a show with still cards does.
+// player. `rise` is how far in canvas pixels the page can scroll its words up over the picture (as episodes do).
 // Never worked out again: a page keeps its title and picture, and a new text size, density or direction rebuilds it.
-internal class PageShade(val wordsRise: Boolean = false) {
+internal class PageShade(val rise: Int = 0) {
     // None until the picture has been read under the page's words.
     var strengths by mutableStateOf<PageStrengths?>(null)
 
@@ -105,7 +108,7 @@ internal fun ReadPageShade(source: StageSource?, words: () -> Rect, marks: Stage
                 val groups = listOf(ofTitle(byWords), underTitle(byWords), tabsPastTheWords(resting, fades.unit), episodes)
                 val rights = listOf(right, right, STAGE_WIDTH.toFloat(), STAGE_WIDTH.toFloat())
                 val places = groups.zip(rights) { group, to ->
-                    group.passed(shade.wordsRise, fades.unit, fades.height).within(to, fades.unit, rtl)
+                    group.passed(shade.rise, fades.unit, fades.height).within(to, fades.unit, rtl)
                 }
                 val openRight = (page.description?.openRight ?: 0) / fades.unit
                 val openPlaces = page.description?.whenOpen?.let { opened ->
@@ -138,12 +141,12 @@ private fun pageStrengths(read: List<Float>): PageStrengths {
 
 private fun Mark.movedDown(by: Int): Mark = copy(box = box.translate(Offset(0f, by.toFloat())))
 
-// Every place the marks pass as a still card scrolls a page whose words `rise`, inside the safe area and the screen.
-private fun List<Mark>.passed(rise: Boolean, unit: Float, height: Float): List<Mark> {
-    if (!rise) return onScreenAll(height)
+// Every place the marks pass as a page scrolls its words up by `rise` canvas pixels, inside the safe area and the screen.
+private fun List<Mark>.passed(rise: Int, unit: Float, height: Float): List<Mark> {
+    if (rise <= 0) return onScreenAll(height)
     val safeTop = Tokens.sysSpaceInsetY * unit
     return mapNotNull {
-        val top = maxOf(it.box.top - MOST_RISE * unit, safeTop)
+        val top = maxOf(it.box.top - rise * unit, safeTop)
         it.copy(box = it.box.copy(top = minOf(it.box.top, top))).onScreen(height)
     }
 }
