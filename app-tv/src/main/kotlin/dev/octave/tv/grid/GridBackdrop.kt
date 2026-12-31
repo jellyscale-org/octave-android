@@ -257,7 +257,10 @@ internal fun rememberGridBackdrop(
     val currentLarge by rememberUpdatedState(largeText)
     val currentContrast by rememberUpdatedState(higherContrast)
     LaunchedEffect(grid, source.server, size, rtl) {
-        snapshotFlow { grid.shown.getOrNull(grid.place)?.let(::gridTitleToCard) to heldKeys.isHeld }
+        snapshotFlow {
+            grid.shown.getOrNull(grid.place)?.let(::gridTitleToCard) to
+                (heldKeys.isHeld || grid.letterHold.blocksBackdrop)
+        }
             .distinctUntilChanged()
             .collect { (card, held) ->
                 val isOpening = openingNeedsLoad[0]

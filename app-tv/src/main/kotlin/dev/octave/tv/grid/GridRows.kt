@@ -41,6 +41,7 @@ import dev.octave.tv.showsWhole
 import dev.octave.tv.title.TitleKind
 import dev.octave.tv.title.titleKind
 import dev.octave.tv.ui.theme.PICTURE_LIFT
+import dev.octave.tv.ui.theme.isScreenReaderOn
 import dev.octave.tv.ui.theme.liftedRingReach
 import dev.octave.tv.ui.theme.tvDp
 import dev.octave.tv.CONTENT_START
@@ -191,11 +192,22 @@ private fun RowScope.GridCard(
             grid.focusedCard(index)
         }
         .semantics { collectionItemInfo = CollectionItemInfo(rowIndex, 1, column, 1) }
-    val takesOver = LocalTakesOver.current && grid.spot == Spot.Card && index == grid.place
+    val holdRingIndex = if (isScreenReaderOn()) grid.letterHold.holdRingIndex else null
+    val takesOver = (LocalTakesOver.current && grid.spot == Spot.Card && index == grid.place) || index == holdRingIndex
+    val suppressOwnRing = holdRingIndex != null && index != holdRingIndex
     if (layout == GridLayout.Lines) {
         LineCard(title, posterWidth, showWords, onSelect, modifier.weight(1f), takesOver)
     } else {
-        PosterCard(title, posterWidth, showWords, onSelect, modifier, takesOver = takesOver, showCaption = layout != GridLayout.FullPicture)
+        PosterCard(
+            title,
+            posterWidth,
+            showWords,
+            onSelect,
+            modifier,
+            takesOver = takesOver,
+            showCaption = layout != GridLayout.FullPicture,
+            suppressFocusRing = suppressOwnRing,
+        )
     }
 }
 
@@ -218,6 +230,11 @@ internal class ScreenMover(
 
     override fun showControls() {
         if (controlsInList) scroller.jumpTo(0)
+    }
+
+    override fun isTitleVisible(index: Int): Boolean {
+        val targetItem = topItem(index / columns)
+        return scroller.list.layoutInfo.visibleItemsInfo.any { it.index == targetItem }
     }
 }
 

@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -26,6 +27,7 @@ import dev.octave.tv.home.POSTER_TITLE_TO_FACTS
 import dev.octave.tv.title.TITLE_RATIO
 import dev.octave.tv.home.rememberHomeTitle
 import dev.octave.tv.sample.SampleTitle
+import dev.octave.tv.sharedWords
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
@@ -41,6 +43,8 @@ import dev.octave.design.OctaveTokensTvDark as Tokens
 internal const val PLATE_TITLE_TAG = "plate-title"
 internal const val PLATE_FACTS_TAG = "plate-facts"
 internal const val PLATE_WORDS_TAG = "plate-words"
+internal val ShownLetterTitle = SemanticsPropertyKey<String>("ShownLetterTitle")
+internal val ShownLetterCount = SemanticsPropertyKey<String>("ShownLetterCount")
 
 // The sizes the plate's title steps down through to stay on one line, in canvas pixels.
 private val PLATE_TITLE_STEPS = listOf(128, 96, 72)
@@ -52,19 +56,31 @@ internal val PLATE_WORDS_GAP = Tokens.sysSpaceXl
 internal const val CANVAS_WIDTH = 1920
 
 // Title and year above Films and Shows in the full-picture layout: 88, 72, 56 on one line, then two lines at 48,
-// then ellipsis. Always printed, max 860 wide from x 120; year alone in primary text.
+// then ellipsis. Always printed, max 860 wide from x 120; year alone in primary text. When holding through letters,
+// the letter and its title count take their place in the same type.
 @Composable
-internal fun FullPictureTitleBlock(title: SampleTitle, modifier: Modifier = Modifier) {
+internal fun FullPictureTitleBlock(
+    title: SampleTitle,
+    modifier: Modifier = Modifier,
+    heldLetter: HeldLetter? = null,
+    countWordsRes: Int = 0,
+) {
+    val heading = heldLetter?.letter?.toString() ?: title.title
+    val countText = heldLetter?.takeIf { countWordsRes != 0 }?.let { sharedWords(countWordsRes, "count" to it.count) }
     val set = rememberHomeTitle(
-        title = title.title,
+        title = heading,
         oneLineSteps = HOME_POSTER_ONE_LINE_STEPS,
         wrapStep = HOME_POSTER_WRAP_STEP,
         widthCanvasPx = HOME_TITLE_WIDTH,
     )
-    val year = when (title) {
-        is SampleTitle.Film -> title.year
-        is SampleTitle.Show -> title.year
-    }?.toString()
+    val meta = if (heldLetter != null) {
+        countText
+    } else {
+        when (title) {
+            is SampleTitle.Film -> title.year
+            is SampleTitle.Show -> title.year
+        }?.toString()
+    }
     Column(
         modifier
             .padding(start = CONTENT_START.tvDp)
@@ -73,28 +89,32 @@ internal fun FullPictureTitleBlock(title: SampleTitle, modifier: Modifier = Modi
         verticalArrangement = Arrangement.Bottom,
     ) {
         TightText(
-            title.title,
+            heading,
             set.style,
             Modifier
                 .widthIn(max = HOME_TITLE_WIDTH.tvDp)
                 .clearAndSetSemantics {
                     testTag = PLATE_TITLE_TAG
                     heading()
+                    if (heldLetter != null) this[ShownLetterTitle] = heading
                 },
             OctaveColors.textDisplay,
             maxLines = set.maxLines,
             ratio = TITLE_RATIO,
         )
-        if (year != null) {
-            OctaveText(
-                year,
-                OctaveType.meta,
-                Modifier
-                    .padding(top = POSTER_TITLE_TO_FACTS.tvDp)
-                    .clearAndSetSemantics { testTag = PLATE_FACTS_TAG },
-                OctaveColors.textPrimary,
-            )
-        }
+        // Always reserve the year/count line so titles without a year (or a letter without a count) never shift down.
+        OctaveText(
+            meta ?: "\u00A0",
+            OctaveType.meta,
+            Modifier
+                .padding(top = POSTER_TITLE_TO_FACTS.tvDp)
+                .clearAndSetSemantics {
+                    testTag = PLATE_FACTS_TAG
+                    if (countText != null) this[ShownLetterCount] = countText
+                },
+            OctaveColors.textPrimary,
+            maxLines = 1,
+        )
     }
 }
 
@@ -102,15 +122,17 @@ internal fun FullPictureTitleBlock(title: SampleTitle, modifier: Modifier = Modi
 // screen ground the title's colour fills. It is not in the screen's reading order: the focused card's name carries
 // the title and the facts.
 @Composable
-internal fun GridPlate(resting: SampleTitle) {
-    val facts = plateFacts(resting)
+internal fun GridPlate(resting: SampleTitle, heldLetter: HeldLetter? = null, countWordsRes: Int = 0) {
+    val heading = heldLetter?.letter?.toString() ?: resting.title
+    val countText = heldLetter?.let { sharedWords(countWordsRes, "count" to it.count) }
+    val facts = countText ?: plateFacts(resting)
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
     val room = with(density) { (CANVAS_WIDTH - CONTENT_START - Tokens.sysSpaceInsetX).tvDp.roundToPx() }
     val factsWidth = remember(facts, room) { factsWidth(facts, room, measurer) }
     val titleRoom = (room - factsWidth - Tokens.sysSpaceL * 2).coerceAtLeast(room / 2)
-    val titleStyle = remember(resting.title, titleRoom, measurer) {
-        plateTitleStyle(resting.title, OctaveType.hero, measurer, titleRoom)
+    val titleStyle = remember(heading, titleRoom, measurer) {
+        plateTitleStyle(heading, OctaveType.hero, measurer, titleRoom)
     }
     // The facts' cap line sits as far above their baseline as the title's does above theirs, so both baselines meet.
     val factsGap = PLATE_WORDS_GAP.tvDp +
@@ -121,11 +143,14 @@ internal fun GridPlate(resting: SampleTitle) {
             .semantics { testTag = PLATE_WORDS_TAG },
     ) {
         OctaveText(
-            resting.title,
+            heading,
             titleStyle,
             Modifier
                 .capLineBelow(PLATE_WORDS_GAP.tvDp, titleStyle)
-                .clearAndSetSemantics { testTag = PLATE_TITLE_TAG },
+                .clearAndSetSemantics {
+                    testTag = PLATE_TITLE_TAG
+                    if (heldLetter != null) this[ShownLetterTitle] = heading
+                },
             OctaveColors.textDisplay,
             maxLines = 1,
         )
@@ -135,7 +160,10 @@ internal fun GridPlate(resting: SampleTitle) {
             OctaveType.body,
             Modifier
                 .capLineBelow(factsGap, OctaveType.body)
-                .clearAndSetSemantics { testTag = PLATE_FACTS_TAG },
+                .clearAndSetSemantics {
+                    testTag = PLATE_FACTS_TAG
+                    if (countText != null) this[ShownLetterCount] = countText
+                },
             OctaveColors.textSecondary,
             maxLines = 1,
         )

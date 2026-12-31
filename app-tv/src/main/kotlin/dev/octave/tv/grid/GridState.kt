@@ -48,6 +48,9 @@ internal interface GridMover {
 
     // What sits above the grid, which scrolls away at large text.
     fun showControls()
+
+    // True when the row holding this title is already laid out on screen.
+    fun isTitleVisible(index: Int): Boolean = false
 }
 
 private object StandingStill : GridMover {
@@ -86,11 +89,14 @@ internal class GridState(
         browse(titles, this.sort, Locale.getDefault())
     }
     val letterStarts: Map<Char, Int> by derivedStateOf { letterStarts(shown) }
+    val letterCounts: Map<Char, Int> by derivedStateOf { letterCounts(shown) }
 
-    // The rose letter: the focused card's, while the list is in a title order.
+    val letterHold = LetterHoldController()
+
+    // The rose letter: the held letter while stepping, otherwise the focused card's, while the list is in a title order.
     val currentLetter: Char? by derivedStateOf {
         if (!this.sort.byTitle) return@derivedStateOf null
-        shown.getOrNull(this.place)?.let { letterOf(it.title) }
+        letterHold.shownLetter?.letter ?: shown.getOrNull(this.place)?.let { letterOf(it.title) }
     }
 
     // Where focus is now, and where Right from the rail returns to.
@@ -129,6 +135,7 @@ internal class GridState(
     }
 
     fun focused(at: Spot) {
+        if (at != Spot.Card) letterHold.cancel()
         spot = at
         if (at == Spot.Index || at == Spot.InSheet) return
         returnSpot = at
@@ -136,6 +143,7 @@ internal class GridState(
 
     fun focusedCard(index: Int) {
         place = index
+        letterHold.onCardFocused(index)
         focused(Spot.Card)
     }
 
@@ -160,6 +168,57 @@ internal class GridState(
         val at = index.coerceIn(0, shown.lastIndex)
         mover.showTitle(at)
         cards.getValue(shown[at].id).requestFocus()
+    }
+
+    // Moves to a letter's first title during a hold, jumping with reduced motion or when the row is not yet composed.
+    fun focusCardFromHold(index: Int, reducedMotion: Boolean) {
+        if (shown.isEmpty()) return
+        val at = index.coerceIn(0, shown.lastIndex)
+        if (reducedMotion || !mover.isTitleVisible(at)) {
+            mover.showTitle(at)
+        }
+        cards.getValue(shown[at].id).requestFocus()
+    }
+
+    // Advances one letter step while holding Up or Down. With a screen reader on, leaves real focus until release so
+    // intermediate titles are not read aloud.
+    fun stepLetterByHold(
+        direction: Int,
+        columns: Int,
+        reducedMotion: Boolean,
+        screenReader: Boolean,
+    ): Pair<HeldLetter, Int>? {
+        if (!sort.byTitle) return null
+        val target = nextLetterByHold(shown, letterStarts, place, direction, columns) ?: return null
+        val letter = letterOf(shown[target].title)
+        val count = letterCounts[letter] ?: return null
+        if (screenReader) {
+            place = target
+            if (reducedMotion) mover.showTitle(target) else mover.previewTitle(target)
+        } else {
+            focusCardFromHold(target, reducedMotion)
+        }
+        return HeldLetter(letter, count) to target
+    }
+
+    // Moves one letter per press of Rewind or Fast-forward in a title order, showing the letter and count above the grid.
+    fun stepLetterByMediaKey(
+        direction: Int,
+        reducedMotion: Boolean,
+        screenReader: Boolean,
+    ): Boolean {
+        if (!sort.byTitle) return false
+        val target = nextLetterByMediaKey(shown, letterStarts, place, direction) ?: return true
+        val letter = letterOf(shown[target].title)
+        val count = letterCounts[letter] ?: return true
+        letterHold.showMediaStep(HeldLetter(letter, count), target, deferFocus = screenReader)
+        if (screenReader) {
+            place = target
+            if (reducedMotion) mover.showTitle(target) else mover.previewTitle(target)
+        } else {
+            focusCardFromHold(target, reducedMotion)
+        }
+        return true
     }
 
     // Answers whether Back stays on this screen: from the sheet, the sort line or the letters, it returns to the grid.
@@ -194,6 +253,7 @@ internal class GridState(
     // The order applies at once, the menu closes, and focus returns to the pill that opened it, as the Designer rules
     // for a TV menu.
     fun chooseSort(chosen: Sort) {
+        letterHold.cancel()
         sort = chosen
         sortOpen = false
         place = 0
