@@ -4,11 +4,14 @@ import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocusable
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -16,7 +19,6 @@ import androidx.compose.ui.unit.sp
 import dev.octave.contract.Action
 import dev.octave.tv.home.CW_CARDS_TOP
 import dev.octave.tv.home.CW_HEADING_TOP
-import dev.octave.tv.home.HOME_BUTTONS_RIGHT
 import dev.octave.tv.home.CW_NEXT_HEADING_TOP
 import dev.octave.tv.home.HOME_LEAD_ONE_LINE_STEPS
 import dev.octave.tv.home.HOME_LEAD_WRAP_STEP
@@ -24,6 +26,7 @@ import dev.octave.tv.home.HOME_POSTER_ONE_LINE_STEPS
 import dev.octave.tv.home.HOME_POSTER_WRAP_STEP
 import dev.octave.tv.home.HOME_TITLE_WIDTH
 import dev.octave.tv.home.POSTER_NEXT_HEADING_TOP
+import dev.octave.tv.home.computeButtonsShadeRight
 import dev.octave.tv.home.homeTitleSet
 import dev.octave.tv.library.Library
 import dev.octave.tv.library.Loaded
@@ -90,13 +93,18 @@ class HomeFullPictureScreenTest {
         compose.openWithRemote(compose.activityRule.scenario)
         compose.waitForFocus("Resume")
 
-        val headingTop = compose.onNode(hasText("Recently added")).fetchSemanticsNode().positionInRoot.y
+        val headingTop = compose.onNode(hasText("Recently added"), useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y
         assertEquals(CW_NEXT_HEADING_TOP.toFloat(), headingTop, 2f)
 
         val focusablePeek = compose.onAllNodes(
             hasContentDescription("The Long Quiet", substring = true) and isFocusable(),
         ).fetchSemanticsNodes()
         assertTrue("peeking card under Continue watching must not be focusable", focusablePeek.isEmpty())
+
+        val spokenPeek = compose.onAllNodes(
+            hasContentDescription("The Long Quiet", substring = true),
+        ).fetchSemanticsNodes()
+        assertTrue("peeking card under Continue watching must be hidden from screen readers", spokenPeek.isEmpty())
     }
 
     @Test
@@ -131,9 +139,82 @@ class HomeFullPictureScreenTest {
 
         val details = compose.onNode(hasContentDescription("Details")).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         assertTrue(
-            "Details right edge ${details.right} + ring reach must stay inside $HOME_BUTTONS_RIGHT",
-            details.right + 16f <= HOME_BUTTONS_RIGHT,
+            "Details right edge ${details.right} + ring reach must stay inside 1360",
+            details.right + 16f <= 1360,
         )
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = TV_1080P, application = TestOctaveApp::class)
+class HomeRetryEmptyFocusTest {
+    @Volatile private var shouldFail = true
+
+    @get:Rule(order = 0)
+    val octave = OctaveTestRule {
+        shouldFail = true
+        TestOctaveApp.configure(library = {
+            object : Library by SampleLibrary {
+                override val atHand: Boolean = false
+                override fun continueWatching(): Loaded<List<SampleCard>> {
+                    return if (shouldFail) {
+                        Loaded.Problem("unavailable", Action.RETRY)
+                    } else {
+                        Loaded.Ready(emptyList())
+                    }
+                }
+            }
+        })
+    }
+
+    @get:Rule(order = 1)
+    val compose = createAndroidComposeRule<MainActivity>()
+
+    @Test
+    fun tryAgainReturningEmptyMovesFocusToPlayThroughRealWiring() {
+        compose.openWithRemote(compose.activityRule.scenario)
+        compose.waitForFocus("Play")
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.waitForFocus("Try again")
+
+        shouldFail = false
+        compose.press(android.view.KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(hasText("Couldn’t load Continue watching.")).fetchSemanticsNodes().isEmpty()
+        }
+        compose.waitForFocus("Play")
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = TV_1080P)
+class HomeButtonsShadeWidthTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    fun buttonsShadeRightCoversLongestQualityLineAndScalesWithTextSize() {
+        var right100 = 0
+        var right115 = 0
+        var right129 = 0
+        compose.setContent {
+            val base = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(base.density, 1f)) {
+                right100 = computeButtonsShadeRight(rememberTextMeasurer(), LocalDensity.current)
+            }
+            CompositionLocalProvider(LocalDensity provides Density(base.density, 1.15f)) {
+                right115 = computeButtonsShadeRight(rememberTextMeasurer(), LocalDensity.current)
+            }
+            CompositionLocalProvider(LocalDensity provides Density(base.density, 1.29f)) {
+                right129 = computeButtonsShadeRight(rememberTextMeasurer(), LocalDensity.current)
+            }
+        }
+        compose.waitForIdle()
+        assertTrue("right100 ($right100) must cover Details edge x 1241 + ring reach", right100 >= 1241)
+        assertTrue("right115 ($right115) must be wider than right100 ($right100)", right115 > right100)
+        assertTrue("right129 ($right129) must be wider than right115 ($right115)", right129 > right115)
     }
 }
 
@@ -161,7 +242,7 @@ class HomeFailedContinueLayoutTest {
         val cwHeading = compose.onNode(hasText("Continue watching")).fetchSemanticsNode().positionInRoot.y
         val message = compose.onNode(hasText("Couldn’t load Continue watching.")).fetchSemanticsNode().positionInRoot.y
         val tryAgain = compose.onNode(hasContentDescription("Try again")).fetchSemanticsNode().positionInRoot.y
-        val recentHeading = compose.onNode(hasText("Recently added")).fetchSemanticsNode().positionInRoot.y
+        val recentHeading = compose.onNode(hasText("Recently added"), useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y
 
         assertEquals(CW_HEADING_TOP.toFloat(), cwHeading, 2f)
         assertTrue("error message should start from y $CW_CARDS_TOP (was $message)", message >= CW_CARDS_TOP - 2f)
@@ -199,7 +280,7 @@ class HomeMultiPosterRowTest {
         compose.press(KEYCODE_DPAD_DOWN)
         compose.waitForFocus("The Long Quiet")
 
-        val nextHeadingTop = compose.onNode(hasText("Films")).fetchSemanticsNode().positionInRoot.y
+        val nextHeadingTop = compose.onNode(hasText("Films") and isHeading(), useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y
         assertEquals(POSTER_NEXT_HEADING_TOP.toFloat(), nextHeadingTop, 2f)
     }
 }

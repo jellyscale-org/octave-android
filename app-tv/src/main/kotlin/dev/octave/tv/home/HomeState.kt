@@ -79,16 +79,30 @@ internal fun SampleCard.cardKey(): CardKey {
 internal fun hasStartOver(card: SampleCard?): Boolean = card?.progress?.started == true
 
 // One row's horizontal scroll and focused card, kept across row switches and recompositions.
-internal class RowState(val row: SampleRow, place: Int = 0, scrolled: Int = 0, scrolledBy: Int = 0) {
+// FocusRequesters are keyed by CardKey so a refresh that reorders or removes cards keeps focus attached to the right
+// card instead of shifting it to a different title by list index.
+internal class RowState(
+    val row: SampleRow,
+    place: Int = 0,
+    scrolled: Int = 0,
+    scrolledBy: Int = 0,
+    existingScroll: LazyListState? = null,
+    existingRequesters: Map<CardKey, FocusRequester> = emptyMap(),
+) {
     var place by mutableIntStateOf(if (row.cards.isEmpty()) 0 else place.coerceIn(0, row.cards.lastIndex))
-    val scroll = LazyListState(scrolled, scrolledBy)
-    val cards = List(row.cards.size) { FocusRequester() }
+    val scroll = existingScroll ?: LazyListState(scrolled, scrolledBy)
+    val requesters: MutableMap<CardKey, FocusRequester> = row.cards.associateTo(mutableMapOf()) { card ->
+        val key = card.cardKey()
+        key to (existingRequesters[key] ?: FocusRequester())
+    }
 
     val focusedCard: SampleCard? get() = row.cards.getOrNull(place)
 
+    fun requesterFor(key: CardKey): FocusRequester = requesters.getOrPut(key) { FocusRequester() }
+
     fun focusPlace(): Boolean {
-        val requester = cards.getOrNull(place) ?: return false
-        return requester.requestFocus(FocusDirection.Enter)
+        val card = focusedCard ?: return false
+        return requesterFor(card.cardKey()).requestFocus(FocusDirection.Enter)
     }
 
     fun indexOfKey(key: CardKey): Int = row.cards.indexOfFirst { it.cardKey() == key }
@@ -199,8 +213,24 @@ internal class HomeState(
     // Set by the screen as composed.
     var reducedMotion = false
 
+    // Whether Home currently draws a wide picture behind the closed side menu.
+    var showsPicture by mutableStateOf(false)
+
+    // Whether Home currently owns focus, so background refreshes never pull focus off the side menu or Settings.
+    var hasFocus = false
+
+    // True right after returning from playback, allowing a post-play Continue watching refresh arriving on the lead
+    // to swap Resume to the newly newest title. Cleared as soon as the viewer moves on Home so Resume never swaps
+    // under the viewer's press.
+    private var refreshMayReplaceHead = false
+
+    fun noteReturnedFromPlay() {
+        refreshMayReplaceHead = true
+    }
+
     // Updates which button has focus on the lead/CW bar.
     fun focusLeadButton(button: LeadButton) {
+        if (button != leadButton) refreshMayReplaceHead = false
         leadButton = button
         showRow(ON_LEAD)
     }
@@ -221,6 +251,7 @@ internal class HomeState(
     fun cardFocused(rowIndex: Int, cardIndex: Int) {
         val row = rowStates.getOrNull(rowIndex) ?: return
         val clamped = cardIndex.coerceIn(0, row.row.cards.lastIndex.coerceAtLeast(0))
+        if (clamped != row.place || rowIndex != topRow) refreshMayReplaceHead = false
         row.place = clamped
         if (row.row.wide) {
             row.row.cards.getOrNull(clamped)?.let { headCard = it }
@@ -230,6 +261,7 @@ internal class HomeState(
 
     // Moves focus down from the buttons above slot 0: to Try again if CW failed, else the first row's saved card.
     fun focusDownFromLead(): Boolean {
+        refreshMayReplaceHead = false
         if (continueFailed) {
             topRow = ON_TRY_AGAIN
             if (!tryAgain.requestFocus()) pendingFocus++
@@ -247,6 +279,7 @@ internal class HomeState(
 
     // Moves focus down from Try again to the first poster row (Recently added).
     fun focusDownFromTryAgain(): Boolean {
+        refreshMayReplaceHead = false
         val first = rowStates.firstOrNull() ?: return false
         topRow = 0
         rowMoves++
@@ -256,6 +289,7 @@ internal class HomeState(
 
     // Moves focus down from a row to the next row, if one exists.
     fun focusDownFromRow(rowIndex: Int): Boolean {
+        refreshMayReplaceHead = false
         val nextIndex = rowIndex + 1
         val next = rowStates.getOrNull(nextIndex) ?: return false
         topRow = nextIndex
@@ -267,6 +301,7 @@ internal class HomeState(
     // Moves focus up from a row: from row 0 (or CW) to Play/Resume (or Try again if CW failed); from later rows to
     // the row above.
     fun focusUpFromRow(rowIndex: Int): Boolean {
+        refreshMayReplaceHead = false
         if (rowIndex > 0) {
             val prevIndex = rowIndex - 1
             val prev = rowStates.getOrNull(prevIndex) ?: return false
@@ -293,6 +328,7 @@ internal class HomeState(
 
     // Moves focus up from Try again to Play.
     fun focusUpFromTryAgain(): Boolean {
+        refreshMayReplaceHead = false
         if (headCard == null) return false
         leadButton = LeadButton.Play
         topRow = ON_LEAD
@@ -349,8 +385,12 @@ internal class HomeState(
         }
 
         // Remember current card keys so refreshes preserve the viewer's place even when earlier cards disappear.
-        val focusedRowKey = rowStates.getOrNull(topRow)?.let { it.row.heading to it.focusedCard?.cardKey() }
-        val headKey = headCard?.cardKey()
+        val oldTopRow = topRow
+        val oldHeadKey = headCard?.cardKey()
+        val oldFocusedRow = rowStates.getOrNull(topRow)
+        val focusedRowKey = oldFocusedRow?.let { it.row.heading to it.focusedCard?.cardKey() }
+        val oldFocusedPlace = oldFocusedRow?.place ?: -1
+        val oldFocusedCards = oldFocusedRow?.row?.cards?.map { it.cardKey() }
         val rebuilt = newRows.map { nextRow ->
             val old = rowStates.firstOrNull { it.row.heading == nextRow.heading && it.row.wide == nextRow.wide }
             if (old == null) {
@@ -361,7 +401,14 @@ internal class HomeState(
                 val place = if (matched >= 0) matched else old.place.coerceIn(0, nextRow.cards.lastIndex.coerceAtLeast(0))
                 val scrolled = if (matched == old.place) old.scroll.firstVisibleItemIndex else place
                 val scrolledBy = if (matched == old.place) old.scroll.firstVisibleItemScrollOffset else 0
-                RowState(nextRow, place, scrolled, scrolledBy)
+                RowState(
+                    nextRow,
+                    place = place,
+                    scrolled = scrolled,
+                    scrolledBy = scrolledBy,
+                    existingScroll = if (matched == old.place) old.scroll else null,
+                    existingRequesters = old.requesters,
+                )
             }
         }
         rowStates.clear()
@@ -370,6 +417,7 @@ internal class HomeState(
         // Retry resolved from failed state. A post-play refresh that superseded an in-flight Try again uses the
         // normal refresh path below so the newly played title updates the lead as expected.
         if (wasFailed && !newContinueFailed && answeredByRetry) {
+            refreshMayReplaceHead = false
             if (newHasCw) {
                 if (tryAgainHadFocus) {
                     topRow = 0
@@ -397,12 +445,15 @@ internal class HomeState(
 
         // Normal refresh (e.g. after returning from playing a film).
         if (!newHasCw && oldHadCw) {
+            refreshMayReplaceHead = false
             headCard = newLead
-            if (topRow == 0) {
+            if (oldTopRow == 0 || oldTopRow == ON_LEAD) {
                 topRow = ON_LEAD
                 leadButton = LeadButton.Play
-            } else if (topRow > 0) {
-                topRow = (topRow - 1).coerceAtLeast(0)
+                if (hasFocus) pendingFocus++
+            } else if (oldTopRow > 0) {
+                topRow = (oldTopRow - 1).coerceAtLeast(0)
+                if (hasFocus) pendingFocus++
             }
             return
         }
@@ -411,16 +462,20 @@ internal class HomeState(
         }
         if (newHasCw) {
             val cw = rowStates[0]
-            val matchedHead = headKey?.let { cw.indexOfKey(it) } ?: -1
-            if (topRow == ON_LEAD && !wasFailed) {
-                // On a refresh after a play while focus is on the lead/rail, follow the new newest Continue watching title.
+            val matchedHead = oldHeadKey?.let { cw.indexOfKey(it) } ?: -1
+            if (topRow == ON_LEAD && !wasFailed && (refreshMayReplaceHead || matchedHead < 0)) {
+                // Only replace the head with the newest Continue watching title when returning from playback without
+                // moving first, or when the previous head card disappeared. Once the viewer has moved, keep the card
+                // they selected so Resume never changes under their press.
                 cw.place = 0
                 headCard = cw.row.cards.firstOrNull()
             } else {
                 headCard = if (matchedHead >= 0) cw.row.cards[matchedHead] else cw.focusedCard
             }
+            refreshMayReplaceHead = false
         } else if (newLead != null) {
             headCard = newLead
+            refreshMayReplaceHead = false
         }
         if (focusedRowKey != null) {
             val (heading, key) = focusedRowKey
@@ -434,6 +489,24 @@ internal class HomeState(
             }
         }
         topRow = clampTopRow(topRow, rowStates, continueFailed, headCard)
+        // Ensure focus never drops when a refresh removes Start over, removes the focused card, or reorders its row.
+        if (topRow == ON_LEAD && leadButton == LeadButton.StartOver && !hasStartOver(headCard)) {
+            leadButton = LeadButton.Play
+            if (hasFocus) pendingFocus++
+        } else if (topRow == ON_LEAD && oldTopRow != ON_LEAD) {
+            if (hasFocus) pendingFocus++
+        } else if (topRow >= 0 && hasFocus) {
+            val activeRow = rowStates.getOrNull(topRow)
+            val newCards = activeRow?.row?.cards?.map { it.cardKey() }
+            if (activeRow != null && (
+                    activeRow.place != oldFocusedPlace ||
+                        newCards != oldFocusedCards ||
+                        topRow != oldTopRow
+                    )
+            ) {
+                pendingFocus++
+            }
+        }
         // If settled card disappeared, fall back to active card.
         settledCard = settledCard ?: activeCard
     }

@@ -18,12 +18,14 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LocalPinnableContainer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import dev.octave.tv.CONTENT_START
@@ -41,6 +43,13 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import dev.octave.design.OctaveTokensTvDark as Tokens
 
+// Row-change timing from the approved choreography: the leaving row and heading disappear within 80 ms; on Up, the
+// arriving row (and Continue watching's heading and buttons) appear in the second half (100..200 ms) so nothing
+// overlaps while the whole move stays 200 ms.
+private const val LEAVE_FADE_MS = 80
+private const val ENTER_DELAY_MS = 100
+private const val ENTER_FADE_MS = 100
+
 // Describes one Home row slot on screen (or kept offscreen above for synchronous Up focus).
 private data class RowSlot(
     val rowIndex: Int,
@@ -51,11 +60,17 @@ private data class RowSlot(
     val offscreen: Boolean = false,
 )
 
+// Tracks the last rendered zone/slot synchronously during composition so Down and Up transitions pick the right
+// choreography even if Compose recomposes more than once before effects run.
+private class SlotTransition(var zone: HomeZone, var slot: Int, var movingUp: Boolean = false)
+
 // Keeps per-row layout/draw animations alive across slot changes so arriving rows glide from where they actually
-// stood and leaving rows fade out where they stood without per-frame recomposition.
-private class RowMotion(initialTopPx: Float, initialAlpha: Float) {
+// stood, poster offset glides with the row (no 22 px jump), and leaving rows fade out where they stood without
+// per-frame recomposition.
+private class RowMotion(initialTopPx: Float, initialAlpha: Float, initialCardsOffsetPx: Float) {
     val top = Animatable(initialTopPx)
     val alpha = Animatable(initialAlpha)
+    val cardsOffset = Animatable(initialCardsOffsetPx)
 }
 
 // Keeps a lazy row's item composed while off screen so focus can still be asked for in it.
@@ -83,8 +98,14 @@ internal fun HomeScreen(
     val reducedMotion by rememberUpdatedState(isReducedMotion())
     home.reducedMotion = reducedMotion
 
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val buttonsRight = remember(density, measurer) {
+        if (large) HOME_BUTTONS_RIGHT_FALLBACK else computeButtonsShadeRight(measurer, density)
+    }
+
     val heldKeys = LocalHeldDirectionKeys.current
-    val backdrop = rememberHomeBackdrop(home, heldKeys, large, reducedMotion)
+    val backdrop = rememberHomeBackdrop(home, heldKeys, large, reducedMotion, buttonsRight)
 
     // Opening focus / return from page, player, rail, or recreation. If the target card isn't composed yet (for
     // example after font-scale recreation into large text), scroll to it, wait one frame, and focus it.
@@ -104,29 +125,71 @@ internal fun HomeScreen(
     val easing = remember(tokens.sysMotionEasingEnter) {
         tokens.sysMotionEasingEnter.let { CubicBezierEasing(it[0], it[1], it[2], it[3]) }
     }
-    val density = LocalDensity.current
     val glideDuration = if (reducedMotion) 0 else tokens.sysMotionDurationEnter
+    val leaveDuration = if (reducedMotion) 0 else LEAVE_FADE_MS
+    val enterDelay = if (reducedMotion) 0 else ENTER_DELAY_MS
+    val enterDuration = if (reducedMotion) 0 else ENTER_FADE_MS
+
+    val activeZone = home.activeZone
+    val slot = home.activeSlot
+    val failedCw = activeZone == HomeZone.Continue && home.continueFailed && onRetryContinue != null
+    val isEmptyCw = !home.hasContinueRow && !home.continueFailed
+    val showLeadWords = activeZone == HomeZone.Continue
+
+    // Smoothly interpolate shade region geometry between Continue (0f) and Poster (1f) in the draw phase so regions
+    // never jump in a single frame on Down/Up.
+    val targetPosterProgress = if (activeZone == HomeZone.Poster) 1f else 0f
+    val posterProgress = remember { Animatable(targetPosterProgress) }
+    LaunchedEffect(targetPosterProgress, glideDuration) {
+        if (glideDuration <= 0) {
+            posterProgress.snapTo(targetPosterProgress)
+        } else {
+            posterProgress.animateTo(targetPosterProgress, tween(glideDuration, easing = easing))
+        }
+    }
+
+    // Track last active slot synchronously so Down moves (arriving row glides up from its peeking place) are
+    // distinguished from Up moves (leaving row fades out in 80 ms; arriving slot fades in during 100..200 ms).
+    val transition = remember(home) { SlotTransition(activeZone, slot) }
+    if (activeZone != transition.zone || slot != transition.slot) {
+        transition.movingUp = (activeZone == HomeZone.Continue && transition.zone == HomeZone.Poster) ||
+            (activeZone == HomeZone.Poster && transition.zone == HomeZone.Poster && slot < transition.slot)
+        transition.zone = activeZone
+        transition.slot = slot
+    }
+    val movingUp = transition.movingUp
+
+    // Lead buttons fade out in 80 ms on Down to a poster row and fade in during the second half (100..200 ms) on Up
+    // back to Continue watching. On Empty CW (where Recently added glides below Play), keep Play visible throughout.
+    val targetLeadAlpha = if (showLeadWords) 1f else 0f
+    val leadAlpha = remember(home) { Animatable(targetLeadAlpha) }
+    LaunchedEffect(showLeadWords, isEmptyCw, glideDuration) {
+        if (glideDuration <= 0 || isEmptyCw) {
+            leadAlpha.snapTo(targetLeadAlpha)
+        } else if (showLeadWords) {
+            leadAlpha.snapTo(0f)
+            leadAlpha.animateTo(1f, tween(enterDuration, delayMillis = enterDelay, easing = easing))
+        } else {
+            leadAlpha.animateTo(0f, tween(leaveDuration, easing = easing))
+        }
+    }
 
     // Wrap the page in TitleColoredFor driven by the settled backdrop color so picture, ground, and shade crossfade
     // together after the 300 ms rest (including from 130% text where the picture gives way to the ground).
     TitleColoredFor(backdrop.shown.color) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.fillMaxSize().onFocusChanged { home.hasFocus = it.hasFocus }) {
             val listHeight = maxHeight - Tokens.sysSpaceInsetY.tvDp
             HomeBackdrop(
                 controller = backdrop,
-                displayZone = { home.activeZone },
+                posterProgress = { posterProgress.value },
+                buttonsRight = buttonsRight,
                 largeText = large,
             )
 
             if (large) {
                 LargeHomeContent(home, listHeight, glideDuration, easing, onOpen, onPlay, onRetryContinue)
             } else {
-                val slot = home.activeSlot
-                val activeZone = home.activeZone
-                val failedCw = activeZone == HomeZone.Continue && home.continueFailed && onRetryContinue != null
-
                 // Words above the poster row (immediate update on focus change).
-                val showLeadWords = activeZone == HomeZone.Continue
                 if (!showLeadWords) {
                     home.rows.getOrNull(slot)?.focusedCard?.let { card ->
                         Box(
@@ -195,28 +258,56 @@ internal fun HomeScreen(
                 visibleSlots.forEach { entry ->
                     key(entry.state.row.heading) {
                         val headingKey = entry.state.row.heading
+                        val reservedRelativeCardsTop = if (entry.state.row.wide) {
+                            CW_CARDS_TOP - CW_HEADING_TOP
+                        } else {
+                            POSTER_CARDS_TOP - POSTER_HEADING_TOP
+                        }
+                        val targetRelativeCardsTop = entry.cardsTop?.let { it - entry.headingTop } ?: reservedRelativeCardsTop
+                        val targetCardsOffsetPx = with(density) { (targetRelativeCardsTop - reservedRelativeCardsTop).tvDp.toPx() }
                         val targetTopPx = with(density) { entry.headingTop.tvDp.toPx() }
                         val targetAlpha = if (entry.offscreen) 0f else 1f
                         val motion = motions.getOrPut(headingKey) {
-                            RowMotion(initialTopPx = targetTopPx, initialAlpha = targetAlpha)
+                            RowMotion(initialTopPx = targetTopPx, initialAlpha = targetAlpha, initialCardsOffsetPx = targetCardsOffsetPx)
                         }
-                        LaunchedEffect(motion, targetTopPx, targetAlpha, glideDuration) {
+                        val isSecondHalfEnter = !entry.offscreen && movingUp && !isEmptyCw && entry.interactive
+                        val isLeavingToPeek = !entry.offscreen && movingUp && !isEmptyCw && !entry.interactive
+                        LaunchedEffect(motion, targetTopPx, targetAlpha, targetCardsOffsetPx, glideDuration, isSecondHalfEnter, isLeavingToPeek) {
                             if (glideDuration <= 0) {
                                 motion.top.snapTo(targetTopPx)
                                 motion.alpha.snapTo(targetAlpha)
+                                motion.cardsOffset.snapTo(targetCardsOffsetPx)
                                 return@LaunchedEffect
                             }
-                            val spec = tween<Float>(glideDuration, easing = easing)
                             if (entry.offscreen) {
-                                // Fade the leaving row out where it stands instead of snapping it off screen.
-                                motion.alpha.animateTo(0f, spec)
+                                // Fade the leaving row and its heading out in 80 ms where it stands, then park offscreen.
+                                motion.alpha.animateTo(0f, tween(leaveDuration, easing = easing))
                                 motion.top.snapTo(targetTopPx)
+                                motion.cardsOffset.snapTo(targetCardsOffsetPx)
+                            } else if (isLeavingToPeek) {
+                                // On Up, fade the leaving poster row out where it stood (80 ms), then place it at its
+                                // peeking slot and fade it back in during the second half with the arriving slot.
+                                if (motion.top.value != targetTopPx && motion.alpha.value > 0f) {
+                                    motion.alpha.animateTo(0f, tween(leaveDuration, easing = easing))
+                                } else {
+                                    motion.alpha.snapTo(0f)
+                                }
+                                motion.top.snapTo(targetTopPx)
+                                motion.cardsOffset.snapTo(targetCardsOffsetPx)
+                                motion.alpha.animateTo(1f, tween(enterDuration, delayMillis = enterDelay, easing = easing))
+                            } else if (isSecondHalfEnter) {
+                                // Going Up, reveal the arriving row only after the leaving posters have cleared.
+                                motion.top.snapTo(targetTopPx)
+                                motion.cardsOffset.snapTo(targetCardsOffsetPx)
+                                motion.alpha.snapTo(0f)
+                                motion.alpha.animateTo(1f, tween(enterDuration, delayMillis = enterDelay, easing = easing))
                             } else {
+                                val spec = tween<Float>(glideDuration, easing = easing)
                                 launch { motion.top.animateTo(targetTopPx, spec) }
+                                launch { motion.cardsOffset.animateTo(targetCardsOffsetPx, spec) }
                                 launch { motion.alpha.animateTo(1f, spec) }
                             }
                         }
-                        val relativeCardsTop = entry.cardsTop?.let { it - entry.headingTop }
                         val rowModifier = if (entry.offscreen) {
                             Modifier
                                 .offset {
@@ -235,7 +326,7 @@ internal fun HomeScreen(
                             rowIndex = entry.rowIndex,
                             home = home,
                             headingTop = 0,
-                            cardsTop = relativeCardsTop,
+                            cardsTop = entry.cardsTop?.let { reservedRelativeCardsTop },
                             large = false,
                             interactive = entry.interactive,
                             showPosition = false,
@@ -243,6 +334,7 @@ internal fun HomeScreen(
                             onOpen = onOpen,
                             onPlay = onPlay,
                             modifier = rowModifier,
+                            cardsTopDeltaPx = { motion.cardsOffset.value },
                         )
                     }
                 }
@@ -251,9 +343,20 @@ internal fun HomeScreen(
                 // Keep it composed offscreen on poster rows so Up focuses Play synchronously on the same frame.
                 home.headCard?.let { card ->
                     val leadModifier = if (showLeadWords) {
-                        Modifier.fillMaxSize().alignBottomAt(CW_BUTTONS_FOOT)
+                        Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { alpha = leadAlpha.value }
+                            .alignBottomAt(CW_BUTTONS_FOOT)
                     } else {
-                        Modifier.fillMaxSize().offset { IntOffset(0, -10_000) }.clearAndSetSemantics {}
+                        Modifier
+                            .fillMaxSize()
+                            .offset {
+                                val y = if (leadAlpha.value > 0f) 0 else -10_000
+                                IntOffset(0, y)
+                            }
+                            .graphicsLayer { alpha = leadAlpha.value }
+                            .alignBottomAt(CW_BUTTONS_FOOT)
+                            .clearAndSetSemantics {}
                     }
                     Box(leadModifier) {
                         HomeLeadBlock(home, card, onOpen, onPlay)

@@ -8,15 +8,29 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.octave.tv.CONTENT_START
 import dev.octave.tv.sample.SampleCard
@@ -96,7 +110,84 @@ internal fun captionGap(pictureHeight: Dp): Int = liftedRingReach(pictureHeight,
 
 internal val ringReach = FOCUS_RING_REACH.tvDp
 
-// A card's picture with its focus ring and lift.
+// Horizontal fade zone that keeps scrolled row pictures clear of the closed side menu icons (x 20..92).
+private const val MENU_FADE_GONE_X = 100
+private const val MENU_FADE_WHOLE_X = 120
+
+// Fades an unfocused card's picture out between x 120 (whole) and x 100 (gone), mirrored for RTL, without touching
+// the focused card's focus ring (which lives outside this modifier). Uses a plain float holder updated in `onPlaced`
+// so scrolling never recomposes, and allocates no layer for cards wholly inside the content area.
+private fun Modifier.fadePastSideMenu(
+    enabled: Boolean,
+    rtl: Boolean,
+    gonePx: Float,
+    wholePx: Float,
+    bounds: FloatArray,
+): Modifier {
+    if (!enabled) return this
+    return this
+        .onPlaced { coords ->
+            bounds[0] = coords.positionInRoot().x
+            bounds[1] = coords.findRootCoordinates().size.width.toFloat()
+        }
+        .drawWithContent {
+            val left = bounds[0]
+            val rootWidth = bounds[1]
+            if (rootWidth <= 0f) {
+                drawContent()
+                return@drawWithContent
+            }
+            val right = left + size.width
+            if (!rtl) {
+                if (left >= wholePx) {
+                    drawContent()
+                    return@drawWithContent
+                }
+                if (right <= gonePx) return@drawWithContent
+                val startLocal = gonePx - left
+                val endLocal = wholePx - left
+                drawIntoCanvas { canvas ->
+                    canvas.saveLayer(Rect(0f, 0f, size.width, size.height), Paint())
+                    drawContent()
+                    drawRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(Color.Transparent, Color.Black),
+                            start = Offset(startLocal, 0f),
+                            end = Offset(endLocal, 0f),
+                        ),
+                        blendMode = BlendMode.DstIn,
+                    )
+                    canvas.restore()
+                }
+            } else {
+                val rtlWhole = rootWidth - wholePx
+                val rtlGone = rootWidth - gonePx
+                if (right <= rtlWhole) {
+                    drawContent()
+                    return@drawWithContent
+                }
+                if (left >= rtlGone) return@drawWithContent
+                val startLocal = rtlWhole - left
+                val endLocal = rtlGone - left
+                drawIntoCanvas { canvas ->
+                    canvas.saveLayer(Rect(0f, 0f, size.width, size.height), Paint())
+                    drawContent()
+                    drawRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(Color.Black, Color.Transparent),
+                            start = Offset(startLocal, 0f),
+                            end = Offset(endLocal, 0f),
+                        ),
+                        blendMode = BlendMode.DstIn,
+                    )
+                    canvas.restore()
+                }
+            }
+        }
+}
+
+// A card's picture with its focus ring and lift. The horizontal side-menu fade sits inside the ring so an unfocused
+// card picture fades clear of the menu icons while the focused card's ring is never faded.
 @Composable
 private fun CardPicture(
     card: SampleCard,
@@ -105,12 +196,24 @@ private fun CardPicture(
     height: Dp,
     focused: Boolean,
     modifier: Modifier = Modifier,
+    fadeAtSideMenu: Boolean = false,
     showTitle: () -> Boolean,
 ) {
+    val density = LocalDensity.current
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val (gonePx, wholePx) = with(density) { MENU_FADE_GONE_X.tvDp.toPx() to MENU_FADE_WHOLE_X.tvDp.toPx() }
+    val bounds = remember { FloatArray(2) }
+    val ring = Modifier.focusLift(focused, PICTURE_LIFT).focusRing(focused, OctaveColors.focusRing, corner = OctaveCorners.poster)
+    val pictureModifier = ring.fadePastSideMenu(
+        enabled = fadeAtSideMenu && !focused,
+        rtl = rtl,
+        gonePx = gonePx,
+        wholePx = wholePx,
+        bounds = bounds,
+    )
     Box(modifier) {
-        val ring = Modifier.focusLift(focused, PICTURE_LIFT).focusRing(focused, OctaveColors.focusRing, corner = OctaveCorners.poster)
         val place = card.progress?.watched
-        Artwork(card.title, card.art, wide, width, height, ring, showTitle = showTitle, place = place)
+        Artwork(card.title, card.art, wide, width, height, pictureModifier, showTitle = showTitle, place = place)
     }
 }
 
@@ -129,6 +232,7 @@ internal fun HomeCard(
         height = homeCardHeight(wide),
         focused = focused,
         modifier = pictureModifier,
+        fadeAtSideMenu = true,
         showTitle = { true },
     )
 }
