@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import android.os.Build
 import android.util.LruCache
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import dev.octave.tv.CONTENT_START
@@ -23,12 +22,10 @@ import dev.octave.tv.title.stage.ToneBounds
 import dev.octave.tv.title.stage.WORDS_RATIO
 import dev.octave.tv.title.stage.brighter
 import dev.octave.tv.title.stage.leastStrength
-import dev.octave.tv.ui.theme.OctaveColors
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.roundToInt
 
 // Canvas height of the TV stage.
 internal const val HOME_STAGE_HEIGHT = 1080
@@ -37,6 +34,10 @@ internal const val HOME_STAGE_HEIGHT = 1080
 // readable during the 300 ms rest before the picture follows.
 internal const val HOME_WORDS_LEFT = CONTENT_START
 internal const val HOME_WORDS_RIGHT = CONTENT_START + HOME_TITLE_WIDTH // 980
+
+// Continue watching's buttons (Resume + Start over + Details, plus captions and ring reach) extend past 980 at 115%
+// and 129% text with the longest Resume line. Keep a fixed right edge wide enough to protect all three buttons.
+internal const val HOME_BUTTONS_RIGHT = 1360
 
 // Continue watching / empty lead / failed Continue watching words box (buttons end at 622; captions reach ~656).
 internal const val CW_SHADE_TITLE_TOP = 330
@@ -54,40 +55,33 @@ internal const val POSTER_SHADE_ROW_TOP = 490
 internal const val RAIL_SHADE_RIGHT = 100
 internal const val RAIL_SHADE_FADE_ACROSS = 200
 internal const val WORDS_SHADE_FADE_ABOVE = 240
-internal const val WORDS_SHADE_FADE_ACROSS = 420
+internal const val WORDS_SHADE_FADE_ACROSS = 320
 internal const val ROW_SHADE_FADE_ABOVE = 140
 
-// A dark picture can let almost all of its light through; 0.0 keeps no unnecessary shadow.
+// A dark picture can let all of its light through; 0.0 adds no unnecessary shadow.
 private const val HOME_LEAST_STRENGTH = 0.0f
 
 // Maximum entries in the float-only strength cache (never stores bitmaps).
 private const val STRENGTH_CACHE_MAX_ENTRIES = 128
 
 // Shade strengths for one Home backdrop picture, measured over the whole fixed places regardless of current words.
+// Using one `words` strength and one `row` strength (each the stronger of Continue watching and poster zones) keeps
+// shade strength steady during a row glide so nothing steps.
 internal data class HomeShadeStrengths(
     val rail: Float,
-    val cwWords: Float,
-    val cwRow: Float,
-    val posterWords: Float,
-    val posterRow: Float,
+    val words: Float,
+    val row: Float,
 ) {
-    fun wordsFor(zone: HomeZone): Float = if (zone == HomeZone.Continue) cwWords else posterWords
-
-    fun rowFor(zone: HomeZone): Float = if (zone == HomeZone.Continue) cwRow else posterRow
-
     companion object {
         val Safe = HomeShadeStrengths(
             rail = SAFE_STRENGTH,
-            cwWords = SAFE_STRENGTH,
-            cwRow = SAFE_STRENGTH,
-            posterWords = SAFE_STRENGTH,
-            posterRow = SAFE_STRENGTH,
+            words = SAFE_STRENGTH,
+            row = SAFE_STRENGTH,
         )
     }
 }
 
-// Small float-only LRU cache of computed shade strengths, cleared automatically with [Pictures.forgetAll].
-// Stores only HomeShadeStrengths (five floats each), never bitmaps.
+// Float-only LRU cache of computed shade strengths, cleared automatically with [Pictures.forgetAll].
 internal object HomeStrengthCache {
     private val cache = LruCache<String, HomeShadeStrengths>(STRENGTH_CACHE_MAX_ENTRIES)
 
@@ -122,10 +116,10 @@ internal object HomeShadeBoxes {
         FixedShadeBox(Rect(16f, 940f, 100f, 1028f), WORDS_RATIO),
     )
 
-    // Continue watching / empty lead / failed CW words: full 860 width, tallest title (3:1) + buttons/captions (4.5:1).
+    // Continue watching / empty lead / failed CW words: 860-wide title box (3:1) plus wider buttons/captions band (4.5:1).
     val cwWords = listOf(
         FixedShadeBox(Rect(HOME_WORDS_LEFT.toFloat(), CW_SHADE_TITLE_TOP.toFloat(), HOME_WORDS_RIGHT.toFloat(), CW_SHADE_WORDS_MID.toFloat()), EDGE_RATIO),
-        FixedShadeBox(Rect((HOME_WORDS_LEFT - 8).toFloat(), CW_SHADE_WORDS_MID.toFloat(), (HOME_WORDS_RIGHT + 8).toFloat(), CW_SHADE_WORDS_BOTTOM.toFloat()), WORDS_RATIO),
+        FixedShadeBox(Rect((HOME_WORDS_LEFT - 8).toFloat(), CW_SHADE_WORDS_MID.toFloat(), HOME_BUTTONS_RIGHT.toFloat(), CW_SHADE_WORDS_BOTTOM.toFloat()), WORDS_RATIO),
     )
 
     // Continue watching / empty lead / failed CW row (heading y 660, cards/error from y 732, next heading y 968).
@@ -147,8 +141,8 @@ internal object HomeShadeBoxes {
     val all: List<FixedShadeBox> = rail + cwWords + cwRow + posterWords + posterRow
 }
 
-// Reads brightest pixels under every fixed Home shade box from the already-decoded bitmap, in strips of rows so no
-// full copy of the bitmap is allocated.
+// Reads brightest pixels under every fixed Home shade box from the already-decoded bitmap, in row strips so no full
+// copy of the bitmap is allocated.
 internal fun computeHomeStrengths(
     bitmap: Bitmap,
     tones: ToneBounds,
@@ -185,12 +179,15 @@ internal fun computeHomeStrengths(
             offset += group.size
             return leastStrength(needs, tones.scrim, HOME_LEAST_STRENGTH, SAFE_STRENGTH)
         }
+        val rail = strengthFor(HomeShadeBoxes.rail, includeRing = true)
+        val cwWords = strengthFor(HomeShadeBoxes.cwWords, includeRing = true)
+        val cwRow = strengthFor(HomeShadeBoxes.cwRow, includeRing = true)
+        val posterWords = strengthFor(HomeShadeBoxes.posterWords, includeRing = false)
+        val posterRow = strengthFor(HomeShadeBoxes.posterRow, includeRing = true)
         return HomeShadeStrengths(
-            rail = strengthFor(HomeShadeBoxes.rail, includeRing = true),
-            cwWords = strengthFor(HomeShadeBoxes.cwWords, includeRing = true),
-            cwRow = strengthFor(HomeShadeBoxes.cwRow, includeRing = true),
-            posterWords = strengthFor(HomeShadeBoxes.posterWords, includeRing = false),
-            posterRow = strengthFor(HomeShadeBoxes.posterRow, includeRing = true),
+            rail = rail,
+            words = max(cwWords, posterWords),
+            row = max(cwRow, posterRow),
         )
     } finally {
         if (readable !== bitmap) readable.recycle()
@@ -224,21 +221,14 @@ internal fun readBrightestFromBitmap(bitmap: Bitmap, boxes: List<SourceBox>): Br
     return brightest
 }
 
-// Strength while transitioning between two pictures (or two zones): takes the stronger of both when one demands
-// more shade, ensuring every frame during a crossfade or glide remains readable.
-internal fun transitionStrength(from: Float, to: Float, progress: Float): Float =
-    if (progress <= 0f) from else if (progress >= 1f) to else max(from, to)
-
-// Builds the fixed-place ShadePatches for a Home zone (with optional interpolation between zones during a row glide).
+// Builds the fixed-place ShadePatches for one backdrop layer.
 internal fun homeShadePatches(
     strengths: HomeShadeStrengths,
-    fromZone: HomeZone,
-    toZone: HomeZone,
-    glideProgress: Float,
+    zone: HomeZone,
     unit: Float,
     railDrawn: Boolean = true,
 ): List<ShadePatch> {
-    val patches = ArrayList<ShadePatch>(5)
+    val patches = ArrayList<ShadePatch>(3)
     if (railDrawn) {
         patches.add(
             ShadePatch(
@@ -250,93 +240,36 @@ internal fun homeShadePatches(
             ),
         )
     }
-    if (fromZone == toZone || glideProgress >= 1f) {
-        patches.addAll(zonePatches(strengths, toZone, unit))
-    } else if (glideProgress <= 0f) {
-        patches.addAll(zonePatches(strengths, fromZone, unit))
-    } else {
-        // Interpolate patch geometry smoothly with the glide while holding the stronger strength on the way.
-        val fromWordsTop = wordsTopFor(fromZone)
-        val toWordsTop = wordsTopFor(toZone)
-        val fromRowTop = rowTopFor(fromZone)
-        val toRowTop = rowTopFor(toZone)
-        val wordsTop = (fromWordsTop + (toWordsTop - fromWordsTop) * glideProgress) * unit
-        val rowTop = (fromRowTop + (toRowTop - fromRowTop) * glideProgress) * unit
-        val wordsStrength = transitionStrength(strengths.wordsFor(fromZone), strengths.wordsFor(toZone), glideProgress)
-        val rowStrength = transitionStrength(strengths.rowFor(fromZone), strengths.rowFor(toZone), glideProgress)
-        patches.add(
-            ShadePatch(
-                top = wordsTop,
-                right = HOME_WORDS_RIGHT * unit,
-                strength = wordsStrength,
-                fadeAbove = WORDS_SHADE_FADE_ABOVE * unit,
-                fadeAcross = WORDS_SHADE_FADE_ACROSS * unit,
-            ),
-        )
-        patches.add(
-            ShadePatch(
-                top = rowTop,
-                right = STAGE_WIDTH * unit,
-                strength = rowStrength,
-                fadeAbove = ROW_SHADE_FADE_ABOVE * unit,
-                fadeAcross = 0f,
-            ),
-        )
-    }
-    return patches
-}
-
-private fun zonePatches(strengths: HomeShadeStrengths, zone: HomeZone, unit: Float): List<ShadePatch> {
-    val wordsTop = wordsTopFor(zone) * unit
-    val rowTop = rowTopFor(zone) * unit
-    return listOf(
+    val wordsTop = (if (zone == HomeZone.Continue) CW_SHADE_TITLE_TOP else POSTER_SHADE_TITLE_TOP) * unit
+    val wordsRight = (if (zone == HomeZone.Continue) HOME_BUTTONS_RIGHT else HOME_WORDS_RIGHT) * unit
+    val rowTop = (if (zone == HomeZone.Continue) CW_SHADE_ROW_TOP else POSTER_SHADE_ROW_TOP) * unit
+    patches.add(
         ShadePatch(
             top = wordsTop,
-            right = HOME_WORDS_RIGHT * unit,
-            strength = strengths.wordsFor(zone),
+            right = wordsRight,
+            strength = strengths.words,
             fadeAbove = WORDS_SHADE_FADE_ABOVE * unit,
             fadeAcross = WORDS_SHADE_FADE_ACROSS * unit,
         ),
+    )
+    patches.add(
         ShadePatch(
             top = rowTop,
             right = STAGE_WIDTH * unit,
-            strength = strengths.rowFor(zone),
+            strength = strengths.row,
             fadeAbove = ROW_SHADE_FADE_ABOVE * unit,
             fadeAcross = 0f,
         ),
     )
+    return patches
 }
 
-private fun wordsTopFor(zone: HomeZone): Float =
-    if (zone == HomeZone.Continue) CW_SHADE_TITLE_TOP.toFloat() else POSTER_SHADE_TITLE_TOP.toFloat()
-
-private fun rowTopFor(zone: HomeZone): Float =
-    if (zone == HomeZone.Continue) CW_SHADE_ROW_TOP.toFloat() else POSTER_SHADE_ROW_TOP.toFloat()
-
-// Draws Home's fixed-place soft shade patches over its full-screen backdrop.
+// Draws Home's fixed-place soft shade patches inside one backdrop layer.
 @Composable
 internal fun HomeShade(
-    strengths: () -> HomeShadeStrengths,
-    fromZone: () -> HomeZone,
-    toZone: () -> HomeZone,
-    glideProgress: () -> Float,
+    strengths: HomeShadeStrengths,
+    zone: HomeZone,
     unit: Float,
 ) {
-    val current = strengths()
-    val from = fromZone()
-    val to = toZone()
-    val progress = glideProgress()
-    ShadePatches { homeShadePatches(current, from, to, progress, unit) }
-}
-
-// Helper for contrast calculations in tests and debug checks.
-internal fun homePixelContrast(fg: Color, under: Color, ground: Color, strength: Float): Double {
-    val bgR = ground.red * 255f * strength + under.red * 255f * (1f - strength)
-    val bgG = ground.green * 255f * strength + under.green * 255f * (1f - strength)
-    val bgB = ground.blue * 255f * strength + under.blue * 255f * (1f - strength)
-    val bgLum = dev.octave.tv.title.stage.luminance(Rgb(bgR, bgG, bgB))
-    val fgLum = dev.octave.tv.title.stage.luminance(Rgb.of(fg))
-    val hi = max(fgLum, bgLum)
-    val lo = min(fgLum, bgLum)
-    return (hi + 0.05) / (lo + 0.05)
+    ShadePatches { homeShadePatches(strengths, zone, unit) }
 }

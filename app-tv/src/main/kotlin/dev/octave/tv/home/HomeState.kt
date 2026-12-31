@@ -134,19 +134,6 @@ internal class HomeState(
     // Which button above Continue watching / the lead last had focus.
     var leadButton by mutableStateOf(leadButton)
 
-    // Backwards-compatible flag checked by existing shell/focus code.
-    var onDetails: Boolean
-        get() = leadButton == LeadButton.Details
-        set(value) {
-            if (value) leadButton = LeadButton.Details else if (leadButton == LeadButton.Details) leadButton = LeadButton.Play
-        }
-
-    var onTryAgain: Boolean
-        get() = topRow == ON_TRY_AGAIN
-        set(value) {
-            if (value) topRow = ON_TRY_AGAIN
-        }
-
     // The card shown above the first slot (Continue watching's focused card, or the fallback lead). Kept steady on
     // retry arrival while focus is elsewhere so Play never swaps into Resume under the viewer's press.
     var headCard by mutableStateOf(headCard)
@@ -313,11 +300,6 @@ internal class HomeState(
         return true
     }
 
-    // Focuses the first row's current card (compatibility helper for shell/tests).
-    fun focusFirstRow() {
-        focusDownFromLead()
-    }
-
     // Opening, or coming back from a title page, player, rail or rebuilt screen: restores the exact row, card and
     // button left by the viewer. Returns false if a row's card is not yet composed and needs a scroll first.
     fun focusTopRow(): Boolean {
@@ -357,9 +339,8 @@ internal class HomeState(
         lead = newLead
         continueFailed = newContinueFailed
 
-        if (wasFailed && newContinueFailed) {
-            if (retryAttempted) continueFailureCount++
-            return
+        if (wasFailed && newContinueFailed && retryAttempted) {
+            continueFailureCount++
         }
         if (!wasFailed && !newContinueFailed && !retryAttempted &&
             rowStates.map { it.row } == newRows && lead == newLead
@@ -455,23 +436,6 @@ internal class HomeState(
         topRow = clampTopRow(topRow, rowStates, continueFailed, headCard)
         // If settled card disappeared, fall back to active card.
         settledCard = settledCard ?: activeCard
-    }
-
-    // Finds a card across all rows or the lead by its CardKey.
-    fun findCard(key: CardKey): SampleCard? {
-        lead?.takeIf { it.cardKey() == key }?.let { return it }
-        rowStates.forEach { row ->
-            row.row.cards.firstOrNull { it.cardKey() == key }?.let { return it }
-        }
-        return null
-    }
-
-    // Keeps compatibility for tests checking whether a row/lead control draws focus.
-    fun drawsRing(row: Int, isPlace: Boolean, focused: Boolean): Boolean = focused
-
-    // Called from RetryContinue to notify HomeState of a retry attempt that failed again.
-    fun noteContinueRetryFailed() {
-        continueFailureCount++
     }
 
     companion object {
@@ -584,5 +548,4 @@ private fun clampTopRow(topRow: Int, rows: List<RowState>, continueFailed: Boole
     else -> ON_LEAD
 }
 
-// Unused helper constant kept only for callers checking Home's heading style.
 internal val HOME_CONTINUE_HEADING = SharedR.string.heading_continue_watching

@@ -33,6 +33,7 @@ import dev.octave.tv.leaveForRail
 import dev.octave.tv.player.PlayAsk
 import dev.octave.tv.sample.SampleCard
 import dev.octave.tv.sample.SampleKind
+import dev.octave.tv.title.LARGE_WORDS_WIDTH
 import dev.octave.tv.title.PlayButton
 import dev.octave.tv.title.PlayWords
 import dev.octave.tv.title.RoundButton
@@ -79,7 +80,6 @@ internal fun homeTitleSet(
     widthPx: Int,
     oneLineSteps: List<TextUnit>,
     wrapSize: TextUnit,
-    roomPx: Int = Int.MAX_VALUE,
 ): StageTitleSet {
     for (size in oneLineSteps) {
         val style = display.atTitleSize(size, display.lineHeight.value)
@@ -89,10 +89,6 @@ internal fun homeTitleSet(
         }
     }
     val wrapped = display.atTitleSize(wrapSize, WRAPPED_LINE_HEIGHT)
-    val wrappedHeight = measurer.measure(title, wrapped, maxLines = HOME_WRAP_LINES, constraints = Constraints(maxWidth = widthPx)).size.height
-    if (wrappedHeight <= roomPx) {
-        return StageTitleSet(wrapped, maxLines = HOME_WRAP_LINES)
-    }
     return StageTitleSet(wrapped, maxLines = HOME_WRAP_LINES)
 }
 
@@ -102,7 +98,6 @@ internal fun rememberHomeTitle(
     oneLineSteps: List<Int>,
     wrapStep: Int,
     widthCanvasPx: Int = HOME_TITLE_WIDTH,
-    roomPx: Int = Int.MAX_VALUE,
 ): StageTitleSet {
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
@@ -117,8 +112,8 @@ internal fun rememberHomeTitle(
     } else {
         (wrapStep / 2f).sp
     }
-    return remember(title, widthPx, measurer, display, stepSizes, wrapSize, roomPx) {
-        homeTitleSet(title, display, measurer, widthPx, stepSizes, wrapSize, roomPx)
+    return remember(title, widthPx, measurer, display, stepSizes, wrapSize) {
+        homeTitleSet(title, display, measurer, widthPx, stepSizes, wrapSize)
     }
 }
 
@@ -133,7 +128,7 @@ internal fun HomeLeadBlock(
     modifier: Modifier = Modifier,
 ) {
     val large = isLargeText()
-    val widthCanvas = if (large) dev.octave.tv.title.LARGE_WORDS_WIDTH else HOME_TITLE_WIDTH
+    val widthCanvas = if (large) LARGE_WORDS_WIDTH else HOME_TITLE_WIDTH
     val set = rememberHomeTitle(
         title = card.title,
         oneLineSteps = HOME_LEAD_ONE_LINE_STEPS,
