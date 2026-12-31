@@ -2,6 +2,7 @@ package dev.octave.tv
 
 import androidx.compose.ui.input.key.Key
 import dev.octave.player.Media
+import dev.octave.tv.player.BandControl
 import dev.octave.tv.player.PlayerControls
 import java.util.Locale
 import org.junit.Assert.assertEquals
@@ -37,6 +38,7 @@ class SeekLateFrameTest {
             player.setListener { controls.state = it }
             controls.player = player
             controls.state = player.state
+            controls.showBand(BandControl.Timeline)
         }
         val bubbleShows get() = controls.bubbleShows
         val marker get() = controls.seekingTo

@@ -111,7 +111,6 @@ class FilmBroughtBackTest : ServerFilmOpening() {
         Players.make = { _, _ -> FakePlayer(settlesLater = true, firstFrameLater = true, audio = SOUNDS).also { players += it } }
         playAFilmBroughtBack()
         press(KEYCODE_DPAD_RIGHT)
-        press(KEYCODE_DPAD_RIGHT)
         press(KEYCODE_DPAD_CENTER)
         press(KEYCODE_DPAD_RIGHT)
         press(KEYCODE_DPAD_DOWN)

@@ -25,8 +25,9 @@ private const val FORCED_ENGLISH = 2
 private val AUDIO = listOf("English", "French")
 private const val ENGLISH_AUDIO = 0
 
-private const val TRACKS_BUTTON = 3
-private const val INFO_BUTTON = 4
+private const val PLAY_BUTTON = 0
+private const val TRACKS_BUTTON = 1
+private const val INFO_BUTTON = 2
 
 private enum class PlayerShown { Nothing, Band, Tracks, Info, Limit, Technical }
 
@@ -52,7 +53,7 @@ internal class PlayerOracle(private val title: String) {
 
     private fun automaticSubtitles() = if (audioInUse == ENGLISH_AUDIO) FORCED_ENGLISH else SUBTITLES_OFF
 
-    private val buttons get() = listOf("Back 10 seconds", if (paused) "Play" else "Pause", "Forward 10 seconds")
+    private val playButton get() = if (paused) "Play" else "Pause"
 
     val expected: Expected
         get() = when (shown) {
@@ -74,7 +75,7 @@ internal class PlayerOracle(private val title: String) {
         val name = when (spot) {
             TRACKS_BUTTON -> "Subtitles and audio"
             INFO_BUTTON -> "How it plays"
-            else -> buttons[spot]
+            else -> playButton
         }
         return Expected.Control(
             name,
@@ -128,7 +129,7 @@ internal class PlayerOracle(private val title: String) {
             return
         }
         if (spot == TIMELINE) {
-            if (key == KeyEvent.KEYCODE_DPAD_DOWN) spot = 1
+            if (key == KeyEvent.KEYCODE_DPAD_DOWN) spot = PLAY_BUTTON
             if (key == KeyEvent.KEYCODE_DPAD_CENTER) paused = !paused
             return
         }
@@ -141,7 +142,7 @@ internal class PlayerOracle(private val title: String) {
     }
 
     private fun selectInBand() {
-        if (spot == 1) paused = !paused
+        if (spot == PLAY_BUTTON) paused = !paused
         if (spot == INFO_BUTTON) {
             shown = PlayerShown.Info
             onLimit = true

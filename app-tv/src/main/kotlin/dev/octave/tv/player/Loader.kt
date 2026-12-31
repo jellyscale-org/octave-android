@@ -151,13 +151,19 @@ private fun tvSwitches(controls: PlayerControls): Boolean {
 // The O over the picture while the film waits for more; its lights fade out when it no longer does.
 @Composable
 private fun BoxScope.MidFilm(controls: PlayerControls, waiting: Boolean, lights: Lights) {
+    val arrowLoads = controls.pictureSkip.loadsOnPicture && controls.shown == Shown.Nothing
+    val showO = (waiting || controls.pictureSkip.handedOverToO) && !arrowLoads
     var shown by remember { mutableStateOf(false) }
-    if (waiting) SideEffect { shown = true }
-    if (!waiting && !shown) return
+    if (arrowLoads) {
+        shown = false
+        return
+    }
+    if (showO) SideEffect { shown = true }
+    if (!showO && !shown) return
     // The box is the clear picture above an open panel, or the whole screen, and the O stands in its middle.
     val clear = 1f - clearedForTheO(controls)
     Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().fillMaxHeight(clear)) {
-        if (waiting) {
+        if (showO) {
             WaitingO(Behind.Hairline, lights)
         } else {
             Opens(FilmStart.LightsOut, lights) { shown = false }

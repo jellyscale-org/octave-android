@@ -2,8 +2,12 @@ package dev.octave.tv
 
 import android.provider.Settings
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
+import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
+import dev.octave.tv.player.SkipArrow
+import androidx.compose.ui.test.SemanticsMatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -58,6 +62,22 @@ class ResumedOpeningTest : ServerFilmOpening() {
         showFirstFrame()
 
         assertPlaysFromItsStart()
+    }
+
+    @Test
+    fun skippingWhileResumedAtShowsPutsTheBarAwayAndShowsTheArrow() {
+        askForTheFilm()
+        showFirstFrame()
+        compose.runOnUiThread { player.publish(player.state.copy(durationMs = 7_200_000L)) }
+        move(OPENED_MS + 100)
+        compose.onNode(hasText("Resumed at 45:12")).assertIsDisplayed()
+
+        press(KEYCODE_DPAD_RIGHT)
+
+        compose.onNode(hasText("Resumed at", substring = true)).assertDoesNotExist()
+        val arrow = compose.onNode(SemanticsMatcher.keyIsDefined(SkipArrow)).fetchSemanticsNode().config[SkipArrow]
+        assertEquals(10_000L, arrow.distanceMs)
+        assertTrue(arrow.forward)
     }
 
     private fun assertPlaysFromItsStart() {

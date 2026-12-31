@@ -52,6 +52,7 @@ import dev.octave.tv.title.TitleSubject
 import dev.octave.tv.title.pageColor
 import dev.octave.tv.title.screenRow
 import dev.octave.tv.ui.theme.isReducedMotion
+import dev.octave.tv.ui.theme.isScreenReaderOn
 import dev.octave.tv.ui.theme.TitleRowTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -153,8 +154,11 @@ internal fun PlayerScreen(
     }
     val link = feed.link
     val start = filmStart(isReducedMotion())
+    val screenReader = isScreenReaderOn()
     val opening = remember(request) { Opening() }
     val lift = rememberSubtitleLift(controls)
+
+    LaunchedEffect(controls, screenReader) { controls.onScreenReaderChanged(screenReader) }
 
     PlayerLifecycle(request, controls, surface, subtitles, lift, link) { returning, startMs ->
         val holds = opening.playerOpened(returning, start)
@@ -190,7 +194,9 @@ internal fun PlayerScreen(
             ) {
                 Picture(request.title, controls, surface)
                 val onBlack = startsOnBlack(request, feed, controls, opening)
-                Loader(controls, opening, waiting = waiting(link, controls), onBlack, feed.attempt)
+                val loading = isLoading(link, controls)
+                PictureSkipOverlay(controls, loading, opening.done)
+                Loader(controls, opening, waiting = waiting(loading), onBlack, feed.attempt)
                 Band(request.title, controls, lift)
                 SubtitleLines(controls, subtitles, lift, opening = !opening.done)
                 TracksOverlay(controls)
@@ -388,11 +394,14 @@ private fun OpeningFocus(controls: PlayerControls) {
     }
 }
 
+private fun isLoading(link: FilmLink?, controls: PlayerControls): Boolean {
+    val phase = controls.state.phase
+    return link == null || phase == PlayerPhase.BUFFERING || phase == PlayerPhase.IDLE || controls.judging
+}
+
 // Mid-film the O shows only once a wait has lasted `duration.patience`, the server's judging of a player's error too.
 @Composable
-private fun waiting(link: FilmLink?, controls: PlayerControls): Boolean {
-    val phase = controls.state.phase
-    val loading = link == null || phase == PlayerPhase.BUFFERING || phase == PlayerPhase.IDLE || controls.judging
+private fun waiting(loading: Boolean): Boolean {
     val waited by produceState(false, loading) {
         value = false
         if (!loading) return@produceState

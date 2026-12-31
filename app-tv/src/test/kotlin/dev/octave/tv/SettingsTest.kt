@@ -251,9 +251,15 @@ class SettingsTest {
         val start = players.last().position
         compose.press(KEYCODE_DPAD_RIGHT)
         assertEquals(start + 5_000, players.last().position)
-        compose.press(KEYCODE_DPAD_CENTER)
-        compose.onNode(hasContentDescription("Forward 5 seconds")).assertIsDisplayed()
-        compose.onNode(hasContentDescription("Back 5 seconds")).assertIsDisplayed()
+        val manager = compose.activity.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
+        org.robolectric.Shadows.shadowOf(manager).setTouchExplorationEnabled(true)
+        try {
+            compose.press(KEYCODE_DPAD_CENTER)
+            compose.onNode(hasContentDescription("Forward 5 seconds")).assertIsDisplayed()
+            compose.onNode(hasContentDescription("Back 5 seconds")).assertIsDisplayed()
+        } finally {
+            org.robolectric.Shadows.shadowOf(manager).setTouchExplorationEnabled(false)
+        }
     }
 
     // Back from the choices returns to the sections, from the sections to the menu's Settings row, and from there to

@@ -44,6 +44,9 @@ internal class SeekHold {
     var underWay by mutableStateOf(false)
         private set
 
+    // True when the key stopped because no repeat arrived within UNHEARD_AFTER_MS.
+    val unheard: Boolean get() = unheardMs >= UNHEARD_AFTER_MS
+
     fun begin(pressed: Key, atMs: Long) {
         if (pressed != key || atMs - releasedAtMs > PRESSES_WITHIN_MS) presses = 0
         key = pressed
@@ -78,6 +81,8 @@ internal class SeekHold {
         val by = distance(lengthMs) - before
         return if (forward) by else -by
     }
+
+    internal fun rawDistance(lengthMs: Long): Long = distance(lengthMs)
 
     private fun distance(lengthMs: Long): Long =
         seekDistance((downMs - HELD_AFTER_MS).coerceAtLeast(0), firstSpeed, lengthMs)
