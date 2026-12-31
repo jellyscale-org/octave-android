@@ -35,8 +35,22 @@ class ProfileCallsTest {
         server.enqueue(json(200, ContractExamples.answer("listProfiles", 200)))
 
         val expected = listOf(
-            Profile(current = true, id = "1f8f7c2a-4a63-4b8e-9fd4-6b7f9b4e2a10", name = "Ada"),
-            Profile(current = false, id = GUEST, name = "Guest"),
+            Profile(
+                current = true,
+                id = "1f8f7c2a-4a63-4b8e-9fd4-6b7f9b4e2a10",
+                name = "Ada",
+                limited = false,
+                pinRequired = false,
+                protected = false,
+            ),
+            Profile(
+                current = false,
+                id = GUEST,
+                name = "Guest",
+                limited = true,
+                pinRequired = false,
+                protected = false,
+            ),
         )
         assertEquals(Answered.Ok(expected), signedIn().listProfiles())
         assertAsked("GET", "/api/v1/profiles")

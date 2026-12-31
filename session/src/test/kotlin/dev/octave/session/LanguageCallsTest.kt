@@ -45,7 +45,17 @@ class LanguageCallsTest {
         server.enqueue(json(200, ContractExamples.answer("listProfiles", 200)))
 
         val answered = signedIn().listProfiles() as Answered.Ok
-        assertEquals(Profile(current = true, id = "1f8f7c2a-4a63-4b8e-9fd4-6b7f9b4e2a10", name = "Ada"), answered.value.first())
+        assertEquals(
+            Profile(
+                current = true,
+                id = "1f8f7c2a-4a63-4b8e-9fd4-6b7f9b4e2a10",
+                name = "Ada",
+                limited = false,
+                pinRequired = false,
+                protected = false,
+            ),
+            answered.value.first(),
+        )
         assertAsked("GET", "/api/v1/profiles")
     }
 
