@@ -44,13 +44,15 @@ class DeviceStatementTest {
         assertEquals(listOf("mkv", "mp4", "ts"), statement.file?.containers)
     }
 
-    // Without this the server never moves a playing film to another stream. Naming nothing else there leaves the
-    // picture and sound lists above in force for converted streams.
+    // Without these the server neither moves a playing film to another stream nor sends separate video and audio
+    // streams. Leaving `audio` and `video` unset keeps the top-level lists (including surround sound) in force for HLS.
     @Test
-    fun itSaysItCarriesOnWhenTheServerMovesAStream() {
-        val statement = statementOf(capabilities(), limits)
+    fun itDeclaresStreamMoveAndSeparateAudioWithoutReplacingTopLevelCapabilities() {
+        val statement = statementOf(capabilities(passthrough = listOf("audio/eac3")), limits)
 
-        assertEquals(DeviceStatementHl(streamMove = true), statement.hls)
+        assertEquals(DeviceStatementHl(separateAudio = true, streamMove = true), statement.hls)
+        val audio = statement.audio.orEmpty().associate { it.codec to it.maxChannels }
+        assertEquals(8, audio["eac3"])
     }
 
     // Each container names only what the player shows from it. A format it leaves out comes beside the film instead, so
