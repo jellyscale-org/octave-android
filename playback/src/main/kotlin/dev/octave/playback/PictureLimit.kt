@@ -1,5 +1,6 @@
 package dev.octave.playback
 
+import dev.octave.contract.Action
 import dev.octave.contract.PlayableVersion
 import dev.octave.contract.Rendition
 import dev.octave.contract.DeliveredPicture
@@ -21,6 +22,20 @@ enum class PictureLimit(val width: Int, val height: Int, val maxBitrate: Long) {
     fun holds(width: Int, height: Int): Boolean = width <= this.width && height <= this.height
 }
 
+internal const val machinesTooSlow = "machines-too-slow"
+internal const val machinesBusy = "machines-busy"
+internal const val renditionUnavailable = "rendition-unavailable"
+
+private val tryNextLimitRefusals = setOf(
+    machinesTooSlow,
+    machinesBusy,
+    dataCapNotMet,
+    renditionUnavailable,
+)
+
+internal fun triesNextUnderLimit(answer: StartAnswer): Boolean =
+    answer is StartAnswer.Refused && answer.reason in tryNextLimitRefusals
+
 // What a Play under a limit names; neither leaves the choice to the server.
 internal data class Named(val versionId: String? = null, val renditionId: String? = null)
 
@@ -30,32 +45,67 @@ internal class Limited(val limit: PictureLimit, val versions: List<PlayableVersi
     var fellBackTo: String? = null
 }
 
-// What to name so that nothing larger than the limit plays; null where the limit can't be met.
-internal fun Limited.named(): Named? {
-    if (held != null) return namedHeld(held)
+// The versions in scope for this Play: a pinned or hand-picked version alone, or every version playable here.
+internal fun Limited.pool(signsVersion: String?): List<PlayableVersion> {
+    val pinned = signsVersion ?: held
+    if (pinned != null) return versions.filter { it.id == pinned }
+    return versions.filter { it.playableHere.playable }
+}
+
+// What to ask, in order, so that nothing larger than the limit plays; empty where no rendition fits.
+internal fun Limited.candidates(signsVersion: String?): List<Named> {
+    val pinned = signsVersion ?: held
+    if (pinned != null) return candidatesHeld(pinned)
     val here = versions.filter { it.playableHere.playable }
     val within = here.filter { version -> version.filmSize()?.let { limit.holds(it.width, it.height) } == true }
-    if (within.isNotEmpty()) return Named(versionId = within.maxWith(bestFirst).id)
     // A picture of no known size is left to the server, and what it answers is checked.
-    if (here.isEmpty() || here.any { it.filmSize() == null }) return Named()
-    return limit.renditionIn(here)?.let { Named(renditionId = it) }
+    if (here.isEmpty() || (within.isEmpty() && here.any { it.filmSize() == null })) return listOf(Named())
+    val renditions = limit.renditionsIn(here).map { Named(renditionId = it) }
+    if (within.isNotEmpty()) return listOf(Named(versionId = within.maxWith(bestFirst).id)) + renditions
+    return renditions
 }
 
 // A version the film is held to is converted where it is too large, never swapped.
-internal fun Limited.namedHeld(versionId: String): Named? {
-    val version = versions.find { it.id == versionId } ?: return Named(versionId)
-    val size = version.filmSize() ?: return Named(versionId)
-    if (limit.holds(size.width, size.height)) return Named(versionId)
-    return limit.renditionIn(listOf(version))?.let { Named(versionId, it) }
+private fun Limited.candidatesHeld(versionId: String): List<Named> {
+    val version = versions.find { it.id == versionId } ?: return listOf(Named(versionId))
+    val size = version.filmSize() ?: return listOf(Named(versionId))
+    val renditions = limit.renditionsIn(listOf(version)).map { Named(versionId, it) }
+    if (limit.holds(size.width, size.height)) return listOf(Named(versionId)) + renditions
+    return renditions
 }
 
-// The re-encoded picture of this limit's size, an HDR one where listed: the server lists HDR only where the device
-// shows it.
-internal fun PictureLimit.renditionIn(versions: List<PlayableVersion>): String? {
-    val ofSize = versions.flatMap { it.playableHere.renditions.orEmpty() }.filter { isOfThisSize(it) }
-    val chosen = ofSize.firstOrNull { it.picture.shown != "sdr" } ?: ofSize.firstOrNull()
-    return chosen?.id
+// Re-encoded pictures within this limit, in the order to try: this limit's size HDR first (where listed) then SDR,
+// then each smaller size in SDR, largest first. Each rendition id appears at most once.
+internal fun PictureLimit.renditionsIn(versions: List<PlayableVersion>): List<String> {
+    val reEncoded = versions
+        .flatMap { it.playableHere.renditions.orEmpty() }
+        .filter { it.picture.sent == "re-encoded" && it.delivery in listOf("file", "hls") }
+    val atSize = reEncoded.filter { isOfThisSize(it) }
+    val chosen = buildList {
+        atSize.firstOrNull { it.picture.shown != "sdr" }?.let { add(it.id) }
+        atSize.firstOrNull { it.picture.shown == "sdr" }?.let { add(it.id) }
+        for (smaller in PictureLimit.entries.drop(ordinal + 1)) {
+            reEncoded.firstOrNull { smaller.isOfThisSize(it) && it.picture.shown == "sdr" }?.let { add(it.id) }
+        }
+    }
+    return chosen.distinct()
 }
+
+// When no picture within the limit can be made: offer the limit's own screen if the film would play without the
+// limit and without converting; otherwise busy if any answer was busy, else too slow.
+internal fun Limited.finalRefusal(pool: List<PlayableVersion>, anyBusy: Boolean): StartAnswer.Refused {
+    if (wouldPlayWithoutConverting(pool)) return StartAnswer.Refused(dataCapNotMet, Action.CHOOSE_ANOTHER)
+    if (anyBusy) return StartAnswer.Refused(machinesBusy, Action.RETRY)
+    return StartAnswer.Refused(machinesTooSlow, Action.CHOOSE_ANOTHER)
+}
+
+private fun wouldPlayWithoutConverting(pool: List<PlayableVersion>): Boolean =
+    pool.any { version ->
+        version.playableHere.playable &&
+            version.playableHere.renditions.orEmpty().any { rendition ->
+                rendition.picture.sent == "as-it-is" && rendition.delivery in listOf("file", "hls")
+            }
+    }
 
 // In this limit's box and not in the next smaller one, so a film of any shape counts at one size.
 private fun PictureLimit.isOfThisSize(rendition: Rendition): Boolean {

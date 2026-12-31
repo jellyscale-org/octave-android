@@ -4,6 +4,7 @@ import dev.octave.contract.Action
 import dev.octave.contract.DeviceStatement
 import dev.octave.contract.How
 import dev.octave.contract.PlayRequest
+import dev.octave.contract.PlayableVersion
 import dev.octave.contract.PlayabilityRequest
 import dev.octave.contract.Playback
 import dev.octave.contract.encodePlayabilityRequest
@@ -96,6 +97,8 @@ internal class PlayRequester(
     }
 
     // Under a limit the Play names a version or a rendition, and a picture larger than the limit is never opened.
+    // When a candidate is refused with a limit or conversion-capacity refusal, the next picture within the limit is
+    // asked for silently, each at most once, before refusing.
     private fun askWithin(
         within: PictureLimit,
         request: PlayRequest,
@@ -111,17 +114,45 @@ internal class PlayRequester(
         limits.limited = under
         val cannot = StartAnswer.Refused(dataCapNotMet, Action.CHOOSE_ANOTHER)
         // Named signs are one version's own. The limit may have chosen it, so it isn't held as the viewer's.
-        val named = (if (signsVersion == null) under.named() else under.namedHeld(signsVersion)) ?: return cannot
+        val pool = under.pool(signsVersion)
+        val candidates = under.candidates(signsVersion)
+        if (candidates.isEmpty()) return cannot
         val capped = request.copy(maxBitrate = maxOf(within.maxBitrate, limits.smallestCap(calls)))
-        val first = post(capped.copy(versionId = named.versionId, renditionId = named.renditionId))
-        val playback = (first as? StartAnswer.Started)?.playback ?: return first
-        val picture = playback.how.picture
-        if (lifecycle.isStopping || within.holds(picture.width, picture.height)) return first
-        // The version asked for couldn't start and a larger one plays: it is asked at the limit's size.
-        calls.delete(endPath(playback.id))
-        under.fellBackTo = playback.versionId
-        val rendition = within.renditionIn(versions.filter { it.id == playback.versionId }) ?: return cannot
-        return post(capped.copy(versionId = playback.versionId, renditionId = rendition))
+        return tryCandidates(candidates, capped, under, pool, versions, mutableSetOf(), anyBusy = false, allowFallback = true)
+    }
+
+    private fun tryCandidates(
+        candidates: List<Named>,
+        capped: PlayRequest,
+        under: Limited,
+        pool: List<PlayableVersion>,
+        versions: List<PlayableVersion>,
+        tried: MutableSet<Named>,
+        anyBusy: Boolean,
+        allowFallback: Boolean,
+    ): StartAnswer {
+        var sawBusy = anyBusy
+        for (candidate in candidates) {
+            if (!tried.add(candidate)) continue
+            if (lifecycle.isStopping) return StartAnswer.Failed
+            val response = post(capped.copy(versionId = candidate.versionId, renditionId = candidate.renditionId))
+            if (lifecycle.isStopping) return response
+            if (response is StartAnswer.Started) {
+                val picture = response.playback.how.picture
+                if (under.limit.holds(picture.width, picture.height)) return response
+                // The version asked for couldn't start and a larger one plays: ask it at the limit's size.
+                calls.delete(endPath(response.playback.id))
+                under.fellBackTo = response.playback.versionId
+                if (!allowFallback) return StartAnswer.Refused(dataCapNotMet, Action.CHOOSE_ANOTHER)
+                val fellPool = versions.filter { it.id == response.playback.versionId }
+                val fallback = under.limit.renditionsIn(fellPool).map { Named(response.playback.versionId, it) }
+                if (fallback.isEmpty()) return StartAnswer.Refused(dataCapNotMet, Action.CHOOSE_ANOTHER)
+                return tryCandidates(fallback, capped, under, fellPool, versions, tried, sawBusy, allowFallback = false)
+            }
+            if (!triesNextUnderLimit(response)) return response
+            if ((response as StartAnswer.Refused).reason == machinesBusy) sawBusy = true
+        }
+        return under.finalRefusal(pool, sawBusy)
     }
 
     private fun post(request: PlayRequest): StartAnswer {
