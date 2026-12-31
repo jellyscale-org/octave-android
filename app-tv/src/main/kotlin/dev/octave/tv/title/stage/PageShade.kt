@@ -25,7 +25,6 @@ import dev.octave.tv.ui.theme.OctaveTokens
 import dev.octave.tv.ui.theme.isHigherContrast
 import dev.octave.tv.ui.theme.tvDp
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withContext
@@ -97,8 +96,9 @@ internal class PageStand(
     val description: PageDescription? = null,
 )
 
-// Reads the picture once under the words of the page at rest, when they have held still for `duration.dwell`, and in the
-// same reading where they go once the description opens. A page whose words rise is read everywhere they pass and come to
+// Reads the picture once under the words of the page at rest, and in the same reading where they go once the
+// description opens. Reads immediately without waiting on the dwell timer so the picture and its final shade appear
+// together from the first frame the picture is shown. A page whose words rise is read everywhere they pass and come to
 // rest, so no focus stop needs more. Every word, tab, episode name and ring on the screen is measured.
 @Composable
 internal fun ReadPageShade(source: StageSource?, words: () -> Rect, marks: StageMarks, fades: StageFades, page: PageStand) {
@@ -120,7 +120,6 @@ internal fun ReadPageShade(source: StageSource?, words: () -> Rect, marks: Stage
             .distinctUntilChanged()
             .collectLatest { resting ->
                 if (resting.isEmpty() || shade.strengths != null) return@collectLatest
-                delay(tokens.sysMotionDurationDwell.toLong())
                 val right = words().right
                 val byWords = resting.filterNot { it.episode }.mapNotNull { it.byTheWords(fades.unit) }
                 val episodes = resting.filter { it.episode }

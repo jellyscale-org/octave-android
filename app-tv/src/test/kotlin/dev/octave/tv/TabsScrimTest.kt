@@ -155,24 +155,23 @@ class TabsScrimTest {
         assertTrue("$shades", shades.tabs!! > OVER_WHITE)
     }
 
-    // Until the picture has been read the tabs' shade is at its strongest, then it eases once to what they need.
+    // Once the wide picture arrives, the tabs' shade is already final from its first frame rather than easing down
+    // from the strongest fallback.
     @Test
-    fun theTabsShadeEasesOnceFromItsStrongestAsThePictureIsRead() {
+    fun theTabsShadeIsAlreadyFinalFromTheFirstFrameThePictureShows() {
         app.backdrop = "b-snow-day.webp"
         app.wideGate = CompletableDeferred()
         compose.openSaltmarshRadio()
-        val before = compose.shadesAfter(KEYCODE_DPAD_DOWN).map { it.tabs!! }
-        assertTrue("$before", before.all { it > SAFE_STRENGTH - ROUNDING })
 
         app.wideGate.complete(Unit)
         compose.waitUntil(TIMEOUT) {
             compose.mainClock.advanceTimeByFrame()
-            compose.shades().tabs!! < SAFE_STRENGTH - ROUNDING
+            compose.shades().tabs != null
         }
-        val eased = compose.shadesAfter(KEYCODE_DPAD_RIGHT).map { it.tabs!! }
-
-        val steps = (listOf(SAFE_STRENGTH) + eased).zipWithNext { from, to -> from - to }
-        assertTrue("it turned back or jumped: $eased", steps.all { it in -ROUNDING..(SAFE_STRENGTH - eased.last()) / 2 })
+        val firstShown = compose.shades().tabs!!
+        val settled = compose.settledShades().tabs!!
+        assertTrue("expected final tabs shade below SAFE_STRENGTH: $firstShown", firstShown < SAFE_STRENGTH - ROUNDING)
+        assertEquals(settled, firstShown, ROUNDING)
     }
 
     // Read from the secure setting, which stands behind the device's switch before API 36.

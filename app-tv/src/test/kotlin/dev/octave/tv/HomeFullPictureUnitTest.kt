@@ -30,6 +30,7 @@ import dev.octave.tv.home.PreparedBackdrop
 import dev.octave.tv.home.cardKey
 import dev.octave.tv.home.computeHomeStrengths
 import dev.octave.tv.home.hasStartOver
+import dev.octave.tv.home.uniqueCardKeys
 import dev.octave.tv.player.ROSE
 import dev.octave.tv.home.homeShadePatches
 import dev.octave.tv.home.startOverPlayAsk
@@ -151,6 +152,13 @@ class HomeFullPictureUnitTest {
         assertEquals("ep-4", ask.titleId)
         assertEquals(2, ask.seasonNumber)
         assertEquals(4, ask.episodeNumber)
+    }
+
+    @Test
+    fun duplicateTitleCardsGetUniqueLazyRowKeys() {
+        val dup = cwFilm("dup")
+        val keys = uniqueCardKeys(listOf(dup, dup, cwFilm("other"), dup))
+        assertEquals("all row item keys must be unique", 4, keys.toSet().size)
     }
 
     @Test
