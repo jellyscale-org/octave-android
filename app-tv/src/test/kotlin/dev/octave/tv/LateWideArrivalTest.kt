@@ -134,14 +134,20 @@ class LateWideArrivalTest {
     }
 
     @Test
-    fun theShadeStaysAtItsStrongestUntilThePictureIsIn() {
+    fun theShadeIsAlreadyFinalFromTheFirstFrameThePictureShows() {
         app.color = Color.Black
         openAPageLeftWaiting()
+        val before = compose.lightPastThePoster()
 
         compose.sendTheWidePicture(app)
-        val shaded = compose.eachFrame { compose.lightByTheWords().let { compose.shades().words } }.filterNotNull()
+        val seen = compose.eachFrame { compose.lightPastThePoster() to compose.shades().words }
 
-        assertEquals(List(FADE_AND_DWELL_FRAMES) { SAFE_STRENGTH }, shaded.take(FADE_AND_DWELL_FRAMES))
+        val firstPictureFrame = seen.firstOrNull { it.first != before }
+        assertTrue("expected the wide picture to arrive: $seen", firstPictureFrame != null)
+        assertTrue(
+            "shade must already be computed on the first frame the picture shows: $firstPictureFrame",
+            (firstPictureFrame!!.second ?: SAFE_STRENGTH) < SAFE_STRENGTH,
+        )
         compose.mainClock.autoAdvance = true
         assertTrue(compose.settledShades().words!! < SAFE_STRENGTH)
     }

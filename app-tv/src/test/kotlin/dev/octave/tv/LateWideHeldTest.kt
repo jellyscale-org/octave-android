@@ -105,9 +105,10 @@ class LateWideHeldTest {
 
         compose.mainClock.autoAdvance = true
         compose.press(KEYCODE_DPAD_DOWN)
-        compose.mainClock.advanceTimeBy(1_000)
+        compose.mainClock.autoAdvance = false
+        val seen = compose.eachFrame { compose.lightPastThePoster() }
 
-        assertTrue("never came", compose.lightPastThePoster() != standing)
+        assertTrue("never came: $seen", seen.last() != standing)
         assertEquals(asked, app.asks.get())
     }
 

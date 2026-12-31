@@ -78,6 +78,17 @@ private const val PREFETCH_AHEAD = 6
 
 internal val ROW_HEADING = OctaveType.body.copy(fontWeight = FontWeight.SemiBold)
 
+// Keeps LazyRow item keys unique even if a server list repeats the exact same title card twice in one row.
+internal fun uniqueCardKeys(cards: List<SampleCard>): List<String> {
+    val seen = mutableMapOf<String, Int>()
+    return cards.map { card ->
+        val base = card.cardKey().encode()
+        val count = seen.getOrDefault(base, 0)
+        seen[base] = count + 1
+        if (count == 0) base else "$base\u001f#$count"
+    }
+}
+
 private fun KeyEvent.isSidewaysPress(): Boolean =
     type == KeyEventType.KeyDown && (key == Key.DirectionLeft || key == Key.DirectionRight)
 
@@ -132,6 +143,7 @@ internal fun HomeRow(
     }
     RestAtPlaceWhenRelaidOut(state, layout)
     val wordsHeight = largeWordsHeight(heading, listHeight, place.above)
+    val itemKeys = remember(cards) { uniqueCardKeys(cards) }
     // On Empty CW, row 0 sits directly below Play/Details and must stay focusable synchronously for rapid Down/Up
     // combos; peeking rows under another row (e.g. row 1 under CW or next poster row at y 990) cannot be focused
     // and are hidden from screen readers.
@@ -205,7 +217,7 @@ internal fun HomeRow(
                 ) {
                     itemsIndexed(
                         items = cards,
-                        key = { _, card -> card.cardKey().encode() },
+                        key = { index, _ -> itemKeys[index] },
                     ) { index, card ->
                         val cardKey = card.cardKey()
                         if (index == state.place && allowFocus) KeepComposed()
