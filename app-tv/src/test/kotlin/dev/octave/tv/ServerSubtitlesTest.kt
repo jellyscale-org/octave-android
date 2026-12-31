@@ -146,6 +146,7 @@ class ServerSubtitlesTest {
         val pick = jellyscale.plays.last()
         assertEquals(ENGLISH, pick.subtitleTrackId)
         assertEquals(600_000L, pick.json.getLong("startMs"))
+        compose.waitUntil(TIMEOUT) { jellyscale.subtitleTexts.isNotEmpty() }
         val text = jellyscale.subtitleTexts.single()
         assertEquals(jellyscale.folderPath(2) + "subtitles/selected.vtt", text.path)
         assertNull(text.authorization)
