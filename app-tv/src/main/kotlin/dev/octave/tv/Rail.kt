@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusEnterExitScope
 import androidx.compose.ui.focus.FocusRequester
@@ -36,6 +37,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -218,12 +220,23 @@ internal fun Rail(
     onSelect: (MenuRow) -> Unit,
     onRight: () -> Unit,
     modifier: Modifier = Modifier,
+    drawnWhenClosed: Boolean = true,
 ) {
     state.current = current
     Box(
         modifier
             .fillMaxHeight()
             .graphicsLayer { translationX = -opening() * PUSH.tvDp.toPx() }
+            .drawWithContent {
+                if (drawnWhenClosed) {
+                    drawContent()
+                    return@drawWithContent
+                }
+                val right = opening() * OPEN_WIDTH.tvDp.toPx()
+                if (right > 0f) clipRect(left = 0f, top = 0f, right = right, bottom = size.height) {
+                    this@drawWithContent.drawContent()
+                }
+            }
             .onFocusChanged { state.hasFocus = it.hasFocus }
             .focusProperties {
                 onEnter = {

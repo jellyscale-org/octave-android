@@ -50,19 +50,20 @@ private const val FADE_WHOLE_ABOVE_FOOT = 163f
 private const val FADE_LIGHT_ABOVE_FOOT = 64f
 private const val FADE_LIGHT_ALPHA = 0.4f
 
-// How tall a stage is, how far its picture fades in from its top, and where a lone poster sits in it: a 2:3 place
-// against the trailing safe edge, its foot on the stage's. In canvas pixels.
+// How tall a stage is, how far its picture fades in from its top, whether it fades out at its foot, and where a lone
+// poster sits in it: a 2:3 place against the trailing safe edge, its foot on the stage's. In canvas pixels.
 internal data class StageShape(
     val height: Int,
     val fadeIn: Int,
     val posterWidth: Int,
     val posterHeight: Int,
     val posterTop: Int,
+    val fadeOut: Boolean = true,
 )
 
 // A stage's height and the fade in at its top, in pixels, and the pixels in a canvas pixel: what the picture's share
 // under a mark is read from.
-internal data class StageFades(val height: Float, val unit: Float, val fadeIn: Float)
+internal data class StageFades(val height: Float, val unit: Float, val fadeIn: Float, val fadeOut: Boolean = true)
 
 // A title's page: from the screen's top, a lone poster from the top safe edge to the stage's foot.
 internal val PAGE_STAGE = StageShape(STAGE_HEIGHT, fadeIn = 0, posterWidth = 569, posterHeight = 854, Tokens.sysSpaceInsetY)
@@ -118,11 +119,14 @@ internal fun Stage(
     val overPoster = arrival.step == ArrivalStep.Fading && art.poster != null
     val overCard = arrival.step == ArrivalStep.Fading && art.poster == null
     val unit = with(LocalDensity.current) { 1.tvDp.toPx() }
-    val fades = StageFades(shape.height * unit, unit, shape.fadeIn * unit)
+    val fades = StageFades(shape.height * unit, unit, shape.fadeIn * unit, shape.fadeOut)
     if (page != null && form == StageForm.Wide) ReadPageShade(readable, words, marks, fades, page)
-    // A lone poster has no scrim, so one that follows it starts afresh, not from what was drawn before the poster.
-    val drawn = remember(form == StageForm.Poster) { DrawnScrim() }
-    val behindWords = page?.takeIf { form != StageForm.Poster }?.let { rememberWordsScrim(words, marks, it, drawn) }
+    // On a title page with no picture, the ground alone shows with no type card and no shade.
+    val plainGround = page != null && form == StageForm.TypeCard
+    val shaded = form != StageForm.Poster && !plainGround
+    // A lone poster or plain ground has no scrim, so a picture that follows starts afresh.
+    val drawn = remember(shaded) { DrawnScrim() }
+    val behindWords = page?.takeIf { shaded }?.let { rememberWordsScrim(words, marks, it, drawn) }
     val corner = when {
         page != null || form == StageForm.Poster -> null
         form == StageForm.Wide -> scrimStrength(readable, marks, fades)
@@ -137,22 +141,26 @@ internal fun Stage(
                 (stacked?.restStrength ?: corner)?.let { scrimStrength = it }
                 stacked?.let { titleScrimStrength = it.titleStrength }
                 stacked?.tabs?.let { tabsScrimStrength = it.strength }
+                stacked?.episodes?.let { episodesScrimStrength = it.strength }
             },
     ) {
-        if (form == StageForm.TypeCard || overCard) {
+        if (page == null && (form == StageForm.TypeCard || overCard)) {
             Box(Modifier.graphicsLayer { alpha = if (overCard) 1f - arrival.share.value else 1f }.fades(shape)) {
                 TypeCard(title, STAGE_WIDTH.tvDp, shape.height.tvDp, corner = 0.dp, wordless = true)
             }
         }
-        // A lone poster has no shade, so over one the picture and its shade come in together; a type card is shaded
-        // already, so over one the picture comes in alone.
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (overPoster) arrival.share.value else 1f }) {
+        // A lone poster or plain ground has no shade, so over either the picture and its shade come in together; on a
+        // Home type card the shade is already there, so the picture comes in alone.
+        val pictureBringsShade = overPoster || (overCard && page != null)
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (pictureBringsShade) arrival.share.value else 1f }) {
             if (form == StageForm.Wide) {
-                picture?.let { WidePicture(it, shape, Modifier.graphicsLayer { alpha = if (overCard) arrival.share.value else 1f }) }
+                picture?.let {
+                    WidePicture(it, shape, Modifier.graphicsLayer { alpha = if (overCard && page == null) arrival.share.value else 1f })
+                }
             }
             behindWords?.let { StackScrims(it, drawn) }
             corner?.let { Scrim(words(), it, shape.height) }
-            if (form != StageForm.Poster) overPicture()
+            if (shaded) overPicture()
         }
         if (form == StageForm.Poster || overPoster) {
             val fade = Modifier.graphicsLayer { alpha = if (overPoster) 1f - arrival.share.value else 1f }
@@ -161,14 +169,16 @@ internal fun Stage(
     }
 }
 
-// The scrim's strength on a stage, and on a title's page its strength behind the title and behind tabs past the words, for
-// a test to read; the stage itself is silent to a screen reader.
+// The scrim's strength on a stage, and on a title's page its strength behind the title, tabs past the words, and the
+// episode row, for a test to read; the stage itself is silent to a screen reader.
 internal val ScrimStrength = SemanticsPropertyKey<Float>("ScrimStrength")
 private var SemanticsPropertyReceiver.scrimStrength by ScrimStrength
 internal val TitleScrimStrength = SemanticsPropertyKey<Float>("TitleScrimStrength")
 private var SemanticsPropertyReceiver.titleScrimStrength by TitleScrimStrength
 internal val TabsScrimStrength = SemanticsPropertyKey<Float>("TabsScrimStrength")
 private var SemanticsPropertyReceiver.tabsScrimStrength by TabsScrimStrength
+internal val EpisodesScrimStrength = SemanticsPropertyKey<Float>("EpisodesScrimStrength")
+private var SemanticsPropertyReceiver.episodesScrimStrength by EpisodesScrimStrength
 
 @Composable
 private fun rememberWidePicture(name: String, height: Int): StageLoad {
@@ -192,9 +202,15 @@ private fun WidePicture(picture: StagePicture, shape: StageShape, modifier: Modi
 
 // How much of the picture shows at `top` pixels from the stage's top, through its fades, as `fades` draws them.
 // `unit` is the pixels in a canvas pixel; `fadeIn` is in pixels.
-internal fun pictureShare(top: Float, height: Float, unit: Float = height / STAGE_HEIGHT, fadeIn: Float = 0f): Float {
+internal fun pictureShare(
+    top: Float,
+    height: Float,
+    unit: Float = height / STAGE_HEIGHT,
+    fadeIn: Float = 0f,
+    fadeOut: Boolean = true,
+): Float {
     val inShare = if (top < fadeIn) top / fadeIn else 1f
-    return inShare * footShare(top, height, unit)
+    return if (fadeOut) inShare * footShare(top, height, unit) else inShare
 }
 
 private fun footShare(top: Float, height: Float, unit: Float): Float {
@@ -207,20 +223,27 @@ private fun footShare(top: Float, height: Float, unit: Float): Float {
 }
 
 // The stage's picture fades in from its top and out at its foot onto the page's ground.
-private fun Modifier.fades(shape: StageShape): Modifier = this
-    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-    .drawWithContent {
-        drawContent()
-        drawRect(fadeBrush(shape), blendMode = BlendMode.DstIn)
-    }
+private fun Modifier.fades(shape: StageShape): Modifier {
+    if (shape.fadeIn <= 0 && !shape.fadeOut) return this
+    return this
+        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            drawRect(fadeBrush(shape), blendMode = BlendMode.DstIn)
+        }
+}
 
 private fun fadeBrush(shape: StageShape): Brush {
     val height = shape.height.toFloat()
-    val foot = listOf(
-        (height - FADE_WHOLE_ABOVE_FOOT) / height to Color.Black,
-        (height - FADE_LIGHT_ABOVE_FOOT) / height to Color.Black.copy(alpha = FADE_LIGHT_ALPHA),
-        1f to Color.Transparent,
-    )
+    val foot = if (shape.fadeOut) {
+        listOf(
+            (height - FADE_WHOLE_ABOVE_FOOT) / height to Color.Black,
+            (height - FADE_LIGHT_ABOVE_FOOT) / height to Color.Black.copy(alpha = FADE_LIGHT_ALPHA),
+            1f to Color.Transparent,
+        )
+    } else {
+        listOf(1f to Color.Black)
+    }
     val top = if (shape.fadeIn > 0) listOf(0f to Color.Transparent, shape.fadeIn / height to Color.Black) else listOf(0f to Color.Black)
     return Brush.verticalGradient(*(top + foot).toTypedArray())
 }

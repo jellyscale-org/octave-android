@@ -1,19 +1,24 @@
 package dev.octave.tv
 
 import android.graphics.Color
+import android.graphics.Rect as Pixels
 import androidx.compose.foundation.ScrollState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
+import dev.octave.tv.pictures.Fetched
+import dev.octave.tv.pictures.LocalPictureSource
+import dev.octave.tv.pictures.PictureSource
 import dev.octave.tv.sample.SampleArt
 import dev.octave.tv.title.stage.PageShade
 import dev.octave.tv.title.stage.PageStand
@@ -46,11 +51,18 @@ class ScrimSilentTest {
     @Test
     fun readingTheStageAsThePageTurnsLeavesTheScrimWhereItWasDrawn() {
         val stand = PageStand(shade, ScrollState(0))
+        val source = object : PictureSource {
+            override val server = "white-stage"
+            override suspend fun fetch(name: String) = Fetched.Bytes(blackBut(Pixels(0, 0, 1920, 1080)))
+        }
         compose.setContent {
-            OctaveTheme(higherContrast = false, reducedMotion = false) {
-                Stage("Glasshouse", SampleArt(), { Rect(120f, wordsTop, 980f, 960f) }, StageMarks(), page = stand)
+            CompositionLocalProvider(LocalPictureSource provides source) {
+                OctaveTheme(higherContrast = false, reducedMotion = false) {
+                    Stage("Glasshouse", SampleArt(wide = "b-white.png"), { Rect(120f, wordsTop, 980f, 984f) }, StageMarks(), page = stand)
+                }
             }
         }
+        compose.waitUntil(timeoutMillis = 10_000) { overTheWords() > 200 }
         val drawn = overTheWords()
         val stage = compose.onRoot().fetchSemanticsNode().root as RootForTest
         compose.mainClock.autoAdvance = false

@@ -49,8 +49,11 @@ import dev.octave.tv.sample.SampleEpisodeFacts
 import dev.octave.tv.sharedWords
 import dev.octave.tv.title.stage.EDGE_RATIO
 import dev.octave.tv.title.stage.OnFill
-import dev.octave.tv.title.stage.stageMark
+import dev.octave.tv.title.stage.WORDS_RATIO
+import dev.octave.tv.title.stage.WithoutMarks
+import dev.octave.tv.title.stage.episodeMark
 import dev.octave.tv.ui.theme.BUTTON_LIFT
+import dev.octave.tv.ui.theme.FOCUS_RING_EDGE
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
@@ -71,7 +74,11 @@ private const val TILE_PADDING = 24
 private const val TITLE_LINES = 2
 private const val EDGE = 2
 private const val NOT_READY_EDGE = 0.28f
-private const val RING_REACH = 8
+private const val RING_REACH = 8 + FOCUS_RING_EDGE
+
+// The worst-case lines under a still card: title (2), length (1), and note (2).
+private const val STILL_TITLE_LINES = 2
+private const val STILL_NOTE_LINES = 2
 
 // An episode as a still card, in canvas pixels, in a season where any episode has a still: the 16:9 still, lifting as
 // a picture does, then its words `l` under it.
@@ -96,22 +103,56 @@ internal fun EpisodeTiles(state: ShowPageState, modifier: Modifier) {
     val room = (Tokens.sysSpaceInsetX + reach).tvDp
     val ringRoom = rememberRingInView(room)
     val stillRing = liftedRingReach(STILL_HEIGHT, PICTURE_LIFT).tvDp
+    val tileRing = liftedRingReach(TILE_HEIGHT, BUTTON_LIFT).tvDp
+    val tileHeight = scaled(TILE_HEIGHT)
+    val density = LocalDensity.current
+    val stillWordsHeight = remember(density) {
+        with(density) {
+            val bodyLine = OctaveType.body.fontSize.toPx() * OctaveType.body.lineHeight.value
+            val metaLine = OctaveType.meta.fontSize.toPx() * OctaveType.meta.lineHeight.value
+            (STILL_TITLE_LINES * bodyLine + (1 + STILL_NOTE_LINES) * metaLine).toDp()
+        }
+    }
+    val ringMark = if (state.hasStills) {
+        Modifier.episodeMark(OctaveColors.focusRing, EDGE_RATIO, -stillRing, STILL_HEIGHT.tvDp + stillRing)
+    } else {
+        Modifier.episodeMark(OctaveColors.focusRing, EDGE_RATIO, -tileRing, tileHeight + tileRing)
+    }
+    val wordsMark = when {
+        state.hasStills -> Modifier.episodeMark(
+            OctaveColors.textPrimary,
+            WORDS_RATIO,
+            if (state.hasNotReadyEpisodes) 0.tvDp else STILL_HEIGHT.tvDp + Tokens.sysSpaceL.tvDp,
+            STILL_HEIGHT.tvDp + Tokens.sysSpaceL.tvDp + stillWordsHeight,
+        )
+        state.hasNotReadyEpisodes -> Modifier.episodeMark(
+            OctaveColors.textPrimary,
+            WORDS_RATIO,
+            0.tvDp,
+            tileHeight,
+        )
+        else -> Modifier
+    }
     key(season) {
         CompositionLocalProvider(LocalBringIntoViewSpec provides ringRoom) {
             Row(
                 modifier
                     .fillMaxWidth()
-                    // A still card's ring lands anywhere along the row, in any season, so the shade is held to all of it.
-                    .then(if (state.hasStills) Modifier.stageMark(OctaveColors.focusRing, EDGE_RATIO, stillRing) else Modifier)
+                    // The outer row reports the full episode band (rings and any words over the picture), so scrolling
+                    // sideways or switching seasons never changes the shade.
+                    .then(ringMark)
+                    .then(wordsMark)
                     .horizontalScroll(state.row(season))
                     // The first episode stands as far in as its lifted ring needs to stay inside the safe area, and
                     // the last scrolls in as far as the first stands.
                     .padding(start = (CONTENT_START + startRoom(reach)).tvDp, end = room + RING_REACH.tvDp),
                 horizontalArrangement = Arrangement.spacedBy(Tokens.sysSpaceGutter.tvDp),
             ) {
-                episodes.forEachIndexed { index, facts ->
-                    val at = EpisodeAt(season, index)
-                    if (stills) StillCard(state, at, facts) else EpisodeTile(state, at, facts)
+                WithoutMarks {
+                    episodes.forEachIndexed { index, facts ->
+                        val at = EpisodeAt(season, index)
+                        if (stills) StillCard(state, at, facts) else EpisodeTile(state, at, facts)
+                    }
                 }
             }
         }
@@ -147,20 +188,20 @@ private fun EpisodeTile(state: ShowPageState, at: EpisodeAt, facts: SampleEpisod
             .padding(TILE_PADDING.tvDp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        // A ready tile's words lie on its own fill; a see-through tile's are held to the picture's scrim.
+        // A ready tile's words lie on its own fill; a see-through tile's sit straight over the picture in primary text.
         if (facts.ready) {
-            OnFill(look.fill) { TileWords(title, length, OctaveColors.textPrimary) }
+            OnFill(look.fill) { TileWords(title, length, OctaveColors.textPrimary, OctaveColors.textSecondary) }
         } else {
-            TileWords(title, length, OctaveColors.textSecondary)
+            TileWords(title, length, OctaveColors.textPrimary, OctaveColors.textPrimary)
         }
     }
 }
 
 // The title, two lines at most, over the running time or "Not ready yet".
 @Composable
-private fun TileWords(title: String, foot: String?, titleColor: Color) {
+private fun TileWords(title: String, foot: String?, titleColor: Color, footColor: Color) {
     OctaveText(title, OctaveType.body.copy(fontWeight = FontWeight.SemiBold), color = titleColor, maxLines = TITLE_LINES)
-    foot?.let { OctaveText(it, OctaveType.meta, color = OctaveColors.textSecondary) }
+    foot?.let { OctaveText(it, OctaveType.meta, color = footColor) }
 }
 
 // A ready tile on the control tone; one not ready yet see-through, with an edge in the text tone at 28%.
@@ -216,12 +257,11 @@ private fun StillCard(state: ShowPageState, at: EpisodeAt, facts: SampleEpisodeF
                 .focusLift(focused, PICTURE_LIFT)
                 .focusRing(focused, OctaveColors.focusRing, corner = STILL_CORNER.tvDp, gap = OctaveColors.ground),
         )
-        val wordsColor = if (facts.ready) OctaveColors.textPrimary else OctaveColors.textSecondary
         Column(Modifier.padding(top = Tokens.sysSpaceL.tvDp)) {
-            OctaveText(title, OctaveType.body.copy(fontWeight = FontWeight.SemiBold), color = wordsColor, maxLines = TITLE_LINES)
-            length?.let { OctaveText(it, OctaveType.meta, color = OctaveColors.textSecondary) }
+            OctaveText(title, OctaveType.body.copy(fontWeight = FontWeight.SemiBold), color = OctaveColors.textPrimary, maxLines = TITLE_LINES)
+            length?.let { OctaveText(it, OctaveType.meta, color = OctaveColors.textPrimary) }
             facts.note?.let {
-                OctaveText(it, OctaveType.meta.unhyphenated(), color = OctaveColors.textSecondary, maxLines = NOTE_LINES)
+                OctaveText(it, OctaveType.meta.unhyphenated(), color = OctaveColors.textPrimary, maxLines = NOTE_LINES)
             }
         }
     }

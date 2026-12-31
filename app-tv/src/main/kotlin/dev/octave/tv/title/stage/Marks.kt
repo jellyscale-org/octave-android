@@ -31,9 +31,16 @@ import kotlin.math.roundToInt
 private const val WORD_ROOM = 2
 
 // One word, icon, edge or focus ring that must stay legible over the stage's picture: its box in pixels from the
-// stage's top left, its color, the ratio it needs, any see-through fill of its own between it and the scrim, and whether
-// it is a tab's, which has a scrim of its own past the words.
-internal data class Mark(val box: Rect, val color: Rgb, val ratio: Float, val fill: Fill?, val tab: Boolean = false)
+// stage's top left, its color, the ratio it needs, any see-through fill of its own between it and the scrim, whether
+// it is a tab's, which has a scrim of its own past the words, and whether it is an episode row's.
+internal data class Mark(
+    val box: Rect,
+    val color: Rgb,
+    val ratio: Float,
+    val fill: Fill?,
+    val tab: Boolean = false,
+    val episode: Boolean = false,
+)
 
 // Every mark laid over a stage, where each rests. A page holds one for its stage; the words on the stage report
 // themselves to it as they are placed.
@@ -111,16 +118,34 @@ internal fun Modifier.wordsMark(color: Color, ratio: Float = WORDS_RATIO): Modif
 
 // A mark of `color` needing `ratio`, its box grown by `outset` (a ring lies outside its control).
 internal fun Modifier.stageMark(color: Color, ratio: Float, outset: Dp = 0.dp): Modifier =
-    this then StageMarkElement(color, ratio, outset)
+    this then StageMarkElement(color, ratio, outset, topOffset = 0.dp, bottomOffset = 0.dp, episode = false)
 
-private data class StageMarkElement(val color: Color, val ratio: Float, val outset: Dp) :
-    ModifierNodeElement<StageMarkNode>() {
-    override fun create() = StageMarkNode(color, ratio, outset)
+// An episode row's mark of `color` needing `ratio`, spanning the node's width from `topOffset` below its top to
+// `bottomOffset` below its top (negative offsets reach above the row, e.g. for a lifted ring).
+internal fun Modifier.episodeMark(
+    color: Color,
+    ratio: Float,
+    topOffset: Dp,
+    bottomOffset: Dp,
+): Modifier = this then StageMarkElement(color, ratio, outset = 0.dp, topOffset, bottomOffset, episode = true)
+
+private data class StageMarkElement(
+    val color: Color,
+    val ratio: Float,
+    val outset: Dp,
+    val topOffset: Dp,
+    val bottomOffset: Dp,
+    val episode: Boolean,
+) : ModifierNodeElement<StageMarkNode>() {
+    override fun create() = StageMarkNode(color, ratio, outset, topOffset, bottomOffset, episode)
 
     override fun update(node: StageMarkNode) {
         node.color = color
         node.ratio = ratio
         node.outset = outset
+        node.topOffset = topOffset
+        node.bottomOffset = bottomOffset
+        node.episode = episode
     }
 
     override fun InspectorInfo.inspectableProperties() {
@@ -128,7 +153,14 @@ private data class StageMarkElement(val color: Color, val ratio: Float, val outs
     }
 }
 
-private class StageMarkNode(var color: Color, var ratio: Float, var outset: Dp) :
+private class StageMarkNode(
+    var color: Color,
+    var ratio: Float,
+    var outset: Dp,
+    var topOffset: Dp,
+    var bottomOffset: Dp,
+    var episode: Boolean,
+) :
     Modifier.Node(),
     CompositionLocalConsumerModifierNode,
     GlobalPositionAwareModifierNode {
@@ -136,17 +168,27 @@ private class StageMarkNode(var color: Color, var ratio: Float, var outset: Dp) 
 
     override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
         val scope = currentValueOf(LocalStageMarks) ?: return
-        val grow = outset.value * currentValueOf(LocalDensity).density
+        val density = currentValueOf(LocalDensity).density
+        val grow = outset.value * density
         val at = coordinates.positionInRoot()
-        val box = Rect(
-            at.x - grow,
-            at.y - grow,
-            at.x + coordinates.size.width + grow,
-            at.y + coordinates.size.height + grow,
-        )
+        val box = if (episode) {
+            Rect(
+                at.x,
+                at.y + topOffset.value * density,
+                at.x + coordinates.size.width,
+                at.y + bottomOffset.value * density,
+            )
+        } else {
+            Rect(
+                at.x - grow,
+                at.y - grow,
+                at.x + coordinates.size.width + grow,
+                at.y + coordinates.size.height + grow,
+            )
+        }
         reportedTo = scope.marks
         val places = scope.tabs?.let(box::whereverSlid) ?: box
-        scope.marks.place(this, Mark(places, Rgb.of(color), ratio, scope.fill, tab = scope.tabs != null))
+        scope.marks.place(this, Mark(places, Rgb.of(color), ratio, scope.fill, tab = scope.tabs != null, episode = episode))
     }
 
     override fun onDetach() {

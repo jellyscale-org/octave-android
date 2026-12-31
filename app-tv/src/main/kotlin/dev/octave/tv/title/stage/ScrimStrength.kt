@@ -68,7 +68,7 @@ internal suspend fun strengthsFor(
     val boxes = marks.map { source.under(it.box) }
     val brightest = source.bytes()?.let { readBrightest(it, boxes, deadline) } ?: return groups.map { SAFE_STRENGTH }
     val needs = marks.mapIndexed { index, mark ->
-        val share = pictureShare(mark.box.top, fades.height, fades.unit, fades.fadeIn)
+        val share = pictureShare(mark.box.top, fades.height, fades.unit, fades.fadeIn, fades.fadeOut)
         // The picture fades onto the page's tone at the stage's foot; with none of it under the mark, the tone alone.
         val under = brightest.brightest(index)?.let { brighter(over(it, tones.backdrop, share), tones.backdrop) }
         // A see-through fill takes the title's control tone once its color arrives: taken at its brightest.

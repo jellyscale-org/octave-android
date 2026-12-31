@@ -125,6 +125,15 @@ class ScrimContrastTest {
         assertEquals(1f, shares[2], 0.01f)
     }
 
+    // Without a foot fade, the full picture shows all the way down to the screen's foot.
+    @Test
+    fun withNoFootFadeTheWholePictureShowsToTheFoot() {
+        val height = 1080f
+        val shares = listOf(0f, 840f, 984f, 1080f).map { pictureShare(it, height, fadeOut = false) }
+
+        assertEquals(listOf(1f, 1f, 1f, 1f), shares)
+    }
+
     private fun contrast(first: Rgb, second: Rgb): Double {
         val (light, dark) = listOf(luminance(first), luminance(second)).sortedDescending()
         return (light + 0.05) / (dark + 0.05)

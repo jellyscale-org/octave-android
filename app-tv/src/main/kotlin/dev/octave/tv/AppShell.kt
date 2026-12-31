@@ -211,7 +211,7 @@ internal fun AppShell(
                 return@Box
             }
             // The side menu on every screen but the player's, the current screen marked.
-            val shownRail: @Composable () -> Unit = {
+            val shownRail: @Composable (drawnWhenClosed: Boolean) -> Unit = { drawnWhenClosed ->
                 Rail(
                     rail,
                     current = currentRow,
@@ -220,6 +220,7 @@ internal fun AppShell(
                     opening = { opening.value },
                     onSelect = navigation::select,
                     onRight = navigation::goRight,
+                    drawnWhenClosed = drawnWhenClosed,
                 )
             }
             // The whole screen moves aside while the menu is open. Who's watching? covers it, unread.
@@ -227,7 +228,11 @@ internal fun AppShell(
             Box(Modifier.fillMaxSize().then(under).pushedBy { opening.value }) {
                 // A title's page, unless Settings is open over it, which it gives way to.
                 if (shownPage != null && settings == null) {
-                    val pageRail = PageRail(hasFocus = { rail.hasFocus }, enter = rail::focusCurrent, draw = shownRail)
+                    val pageRail = PageRail(
+                        hasFocus = { rail.hasFocus },
+                        enter = rail::focusCurrent,
+                        draw = { shownRail(false) },
+                    )
                     val limit = remember { { latestChoices().pictureLimit } }
                     CompositionLocalProvider(LocalPictureLimit provides limit) {
                         key(shownPage) {
@@ -301,7 +306,7 @@ internal fun AppShell(
                             }
                         }
                         settings?.let { SettingsPage(it, latestChoices, account) }
-                        shownRail()
+                        shownRail(true)
                     }
                     if (shownGrid != null && shownPage == null && settings == null) key(shownGrid) { SortMenu(shownGrid) }
                 }
