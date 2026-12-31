@@ -19,15 +19,11 @@ internal data class HeldLetter(val letter: Char, val count: Int)
 internal data class LetterAnnouncement(val seq: Int, val letter: Char, val count: Int)
 
 // Explicit state machine for holding Up/Down through letters and pressing Rewind/Fast-forward on Films and Shows.
+// Holds only viewer-visible state so frame-clock ticks never trigger recomposition between steps.
 internal sealed interface LetterHoldPhase {
     data object Idle : LetterHoldPhase
 
-    data class Pending(
-        val key: Key,
-        val direction: Int,
-        val downMs: Long = 0L,
-        val frameAtMs: Long? = null,
-    ) : LetterHoldPhase
+    data class Pending(val key: Key, val direction: Int) : LetterHoldPhase
 
     data class Holding(
         val key: Key,
@@ -35,21 +31,12 @@ internal sealed interface LetterHoldPhase {
         val letter: Char,
         val count: Int,
         val targetIndex: Int,
-        val downMs: Long,
-        val nextStepAtMs: Long,
-        val frameAtMs: Long,
     ) : LetterHoldPhase
 
     // Key is still held after reaching either end without having stepped yet; keeps repeats quiet with no letter shown.
     data class AtEnd(val key: Key) : LetterHoldPhase
 
-    data class Resting(
-        val letter: Char,
-        val count: Int,
-        val targetIndex: Int,
-        val restMs: Long = 0L,
-        val frameAtMs: Long? = null,
-    ) : LetterHoldPhase
+    data class Resting(val letter: Char, val count: Int, val targetIndex: Int) : LetterHoldPhase
 }
 
 // Next title index for a hold step: every step moves at least one row. Going Up moves to the start of the current
@@ -113,6 +100,12 @@ internal class LetterHoldController {
 
     private var announcementSeq = 0
 
+    // Frame-clock bookkeeping stays outside Compose snapshot state so frame ticks never recompose the grid.
+    private var downMs = 0L
+    private var nextStepAtMs = 0L
+    private var restMs = 0L
+    private var frameAtMs: Long? = null
+
     val needsClock: Boolean
         get() = when (phase) {
             is LetterHoldPhase.Pending, is LetterHoldPhase.Holding, is LetterHoldPhase.Resting -> true
@@ -142,6 +135,7 @@ internal class LetterHoldController {
     fun startPending(key: Key, direction: Int) {
         announcement = null
         pendingFocusIndex = null
+        resetClock()
         phase = LetterHoldPhase.Pending(key = key, direction = direction)
     }
 
@@ -158,64 +152,51 @@ internal class LetterHoldController {
         when (val current = phase) {
             LetterHoldPhase.Idle, is LetterHoldPhase.AtEnd -> return
             is LetterHoldPhase.Pending -> {
-                val passed = if (current.frameAtMs == null) 0L else (frameMs - current.frameAtMs).coerceAtLeast(0L)
-                val downMs = current.downMs + passed
-                if (downMs < LETTER_HOLD_DELAY_MS) {
-                    phase = current.copy(downMs = downMs, frameAtMs = frameMs)
-                    return
-                }
+                val passed = frameAtMs?.let { (frameMs - it).coerceAtLeast(0L) } ?: 0L
+                frameAtMs = frameMs
+                downMs += passed
+                if (downMs < LETTER_HOLD_DELAY_MS) return
                 val landed = onStep(current.direction)
                 if (landed == null) {
+                    resetClock()
                     phase = LetterHoldPhase.AtEnd(current.key)
                     return
                 }
                 val (held, targetIndex) = landed
+                nextStepAtMs = LETTER_HOLD_DELAY_MS + LETTER_HOLD_STEP_MS
                 phase = LetterHoldPhase.Holding(
                     key = current.key,
                     direction = current.direction,
                     letter = held.letter,
                     count = held.count,
                     targetIndex = targetIndex,
-                    downMs = downMs,
-                    nextStepAtMs = LETTER_HOLD_DELAY_MS + LETTER_HOLD_STEP_MS,
-                    frameAtMs = frameMs,
                 )
             }
             is LetterHoldPhase.Holding -> {
-                val passed = (frameMs - current.frameAtMs).coerceAtLeast(0L)
-                val downMs = current.downMs + passed
-                if (downMs < current.nextStepAtMs) {
-                    phase = current.copy(downMs = downMs, frameAtMs = frameMs)
-                    return
-                }
-                val nextStepAtMs = if (downMs - current.nextStepAtMs >= LETTER_HOLD_STEP_MS) {
+                val passed = frameAtMs?.let { (frameMs - it).coerceAtLeast(0L) } ?: 0L
+                frameAtMs = frameMs
+                downMs += passed
+                if (downMs < nextStepAtMs) return
+                nextStepAtMs = if (downMs - nextStepAtMs >= LETTER_HOLD_STEP_MS) {
                     downMs + LETTER_HOLD_STEP_MS
                 } else {
-                    current.nextStepAtMs + LETTER_HOLD_STEP_MS
+                    nextStepAtMs + LETTER_HOLD_STEP_MS
                 }
-                val landed = onStep(current.direction)
-                if (landed == null) {
-                    phase = current.copy(downMs = downMs, nextStepAtMs = nextStepAtMs, frameAtMs = frameMs)
-                    return
-                }
+                val landed = onStep(current.direction) ?: return
                 val (held, targetIndex) = landed
                 phase = current.copy(
                     letter = held.letter,
                     count = held.count,
                     targetIndex = targetIndex,
-                    downMs = downMs,
-                    nextStepAtMs = nextStepAtMs,
-                    frameAtMs = frameMs,
                 )
             }
             is LetterHoldPhase.Resting -> {
-                val passed = if (current.frameAtMs == null) 0L else (frameMs - current.frameAtMs).coerceAtLeast(0L)
-                val restMs = current.restMs + passed
-                if (restMs >= HOME_BACKDROP_REST_MS) {
-                    phase = LetterHoldPhase.Idle
-                    return
-                }
-                phase = current.copy(restMs = restMs, frameAtMs = frameMs)
+                val passed = frameAtMs?.let { (frameMs - it).coerceAtLeast(0L) } ?: 0L
+                frameAtMs = frameMs
+                restMs += passed
+                if (restMs < HOME_BACKDROP_REST_MS) return
+                resetClock()
+                phase = LetterHoldPhase.Idle
             }
         }
     }
@@ -224,8 +205,12 @@ internal class LetterHoldController {
     fun release(key: Key? = null, cancelled: Boolean = false, screenReader: Boolean = false) {
         if (key != null && !isHoldingKey(key)) return
         when (val current = phase) {
-            is LetterHoldPhase.Pending, is LetterHoldPhase.AtEnd -> phase = LetterHoldPhase.Idle
+            is LetterHoldPhase.Pending, is LetterHoldPhase.AtEnd -> {
+                resetClock()
+                phase = LetterHoldPhase.Idle
+            }
             is LetterHoldPhase.Holding -> {
+                resetClock()
                 if (cancelled) {
                     phase = LetterHoldPhase.Idle
                     if (screenReader) pendingFocusIndex = current.targetIndex
@@ -245,6 +230,7 @@ internal class LetterHoldController {
 
     // Records a Rewind or Fast-forward jump: shows the letter and count immediately, announces once, and rests.
     fun showMediaStep(held: HeldLetter, targetIndex: Int, deferFocus: Boolean = false) {
+        resetClock()
         pendingFocusIndex = if (deferFocus) targetIndex else null
         emitAnnouncement(held.letter, held.count)
         phase = LetterHoldPhase.Resting(
@@ -262,15 +248,24 @@ internal class LetterHoldController {
     fun onCardFocused(index: Int) {
         val current = phase
         if (current is LetterHoldPhase.Resting && index != current.targetIndex) {
+            resetClock()
             phase = LetterHoldPhase.Idle
             announcement = null
         }
     }
 
     fun cancel() {
+        resetClock()
         phase = LetterHoldPhase.Idle
         pendingFocusIndex = null
         announcement = null
+    }
+
+    private fun resetClock() {
+        downMs = 0L
+        nextStepAtMs = 0L
+        restMs = 0L
+        frameAtMs = null
     }
 
     private fun emitAnnouncement(letter: Char, count: Int) {

@@ -1,5 +1,6 @@
 package dev.octave.tv
 
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.input.key.Key
 import dev.octave.tv.grid.HeldLetter
 import dev.octave.tv.grid.LETTER_HOLD_DELAY_MS
@@ -203,5 +204,67 @@ class LetterHoldTest {
 
         controller.showMediaStep(HeldLetter('M', 2), targetIndex = 14)
         assertNotEquals(firstSeq, controller.announcement?.seq)
+    }
+
+    @Test
+    fun frameTicksDoNotNotifySnapshotStateBetweenVisibleChanges() {
+        val controller = LetterHoldController()
+        var notifications = 0
+        val handle = Snapshot.registerApplyObserver { _, _ -> notifications++ }
+        try {
+            var stepped = false
+            val onStep: (Int) -> Pair<HeldLetter, Int>? = {
+                if (stepped) {
+                    null
+                } else {
+                    stepped = true
+                    HeldLetter('M', 2) to 14
+                }
+            }
+
+            controller.startPending(Key.DirectionDown, direction = 1)
+            Snapshot.sendApplyNotifications()
+            notifications = 0
+
+            // Every frame during the 500 ms wait produces zero snapshot notifications.
+            for (frameMs in 0L..496L step 16L) {
+                controller.onFrame(frameMs, onStep)
+            }
+            Snapshot.sendApplyNotifications()
+            assertEquals("Pending ticks must not write snapshot state", 0, notifications)
+
+            // Crossing 500 ms transitions to Holding (1 notification).
+            controller.onFrame(512L, onStep)
+            Snapshot.sendApplyNotifications()
+            assertEquals(1, notifications)
+            notifications = 0
+
+            // Frames between steps, and even a step that hits the end of the list, produce zero notifications.
+            for (frameMs in 528L..912L step 16L) {
+                controller.onFrame(frameMs, onStep)
+            }
+            Snapshot.sendApplyNotifications()
+            assertEquals("Holding ticks and end-of-list must not write snapshot state", 0, notifications)
+
+            // Release transitions to Resting (1 notification).
+            controller.release(Key.DirectionDown)
+            Snapshot.sendApplyNotifications()
+            assertEquals(1, notifications)
+            notifications = 0
+
+            // Frames during the 300 ms rest produce zero notifications.
+            for (frameMs in 1_000L..1_288L step 16L) {
+                controller.onFrame(frameMs, onStep)
+            }
+            Snapshot.sendApplyNotifications()
+            assertEquals("Resting ticks must not write snapshot state", 0, notifications)
+
+            // Finishing the rest transitions to Idle (1 notification).
+            controller.onFrame(1_300L, onStep)
+            Snapshot.sendApplyNotifications()
+            assertEquals(1, notifications)
+        } finally {
+            handle.dispose()
+        }
     }
 }
