@@ -66,17 +66,21 @@ internal fun FullPictureTitleBlock(
     countWordsRes: Int = 0,
 ) {
     val heading = heldLetter?.letter?.toString() ?: title.title
-    val countText = heldLetter?.let { sharedWords(countWordsRes, "count" to it.count) }
+    val countText = heldLetter?.takeIf { countWordsRes != 0 }?.let { sharedWords(countWordsRes, "count" to it.count) }
     val set = rememberHomeTitle(
         title = heading,
         oneLineSteps = HOME_POSTER_ONE_LINE_STEPS,
         wrapStep = HOME_POSTER_WRAP_STEP,
         widthCanvasPx = HOME_TITLE_WIDTH,
     )
-    val meta = countText ?: when (title) {
-        is SampleTitle.Film -> title.year
-        is SampleTitle.Show -> title.year
-    }?.toString()
+    val meta = if (heldLetter != null) {
+        countText
+    } else {
+        when (title) {
+            is SampleTitle.Film -> title.year
+            is SampleTitle.Show -> title.year
+        }?.toString()
+    }
     Column(
         modifier
             .padding(start = CONTENT_START.tvDp)
@@ -98,19 +102,19 @@ internal fun FullPictureTitleBlock(
             maxLines = set.maxLines,
             ratio = TITLE_RATIO,
         )
-        if (meta != null) {
-            OctaveText(
-                meta,
-                OctaveType.meta,
-                Modifier
-                    .padding(top = POSTER_TITLE_TO_FACTS.tvDp)
-                    .clearAndSetSemantics {
-                        testTag = PLATE_FACTS_TAG
-                        if (countText != null) this[ShownLetterCount] = countText
-                    },
-                OctaveColors.textPrimary,
-            )
-        }
+        // Always reserve the year/count line so titles without a year (or a letter without a count) never shift down.
+        OctaveText(
+            meta ?: "\u00A0",
+            OctaveType.meta,
+            Modifier
+                .padding(top = POSTER_TITLE_TO_FACTS.tvDp)
+                .clearAndSetSemantics {
+                    testTag = PLATE_FACTS_TAG
+                    if (countText != null) this[ShownLetterCount] = countText
+                },
+            OctaveColors.textPrimary,
+            maxLines = 1,
+        )
     }
 }
 
