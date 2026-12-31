@@ -117,6 +117,22 @@ class FilmPageTest {
         assertEquals(underOneLine.bottom, underTwoLines.bottom, 0.5f)
     }
 
+    // At 200% text, Play's lifted focus ring and its outer dark edge stay clear of More beside it.
+    @Test
+    @Config(fontScale = 2f)
+    fun at200TextPlaysRingClearsMore() {
+        compose.openNineWintersNorth()
+        val play = compose.focusedBounds()
+        val more = compose.onNode(hasContentDescription("More")).fetchSemanticsNode().boundsInRoot
+        val lift = (play.width / 2f) * (BUTTON_LIFT - 1f)
+        val ringReach = dev.octave.tv.ui.theme.FOCUS_RING_REACH * BUTTON_LIFT
+
+        assertTrue(
+            "Play's ring reaches ${play.right + lift + ringReach}, More starts at ${more.left}",
+            play.right + lift + ringReach < more.left,
+        )
+    }
+
     private fun titleLines(title: String): Int {
         val node = compose.onNode(hasText(title) and isHeading()).fetchSemanticsNode()
         val layouts = mutableListOf<TextLayoutResult>()
