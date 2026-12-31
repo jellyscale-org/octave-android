@@ -213,7 +213,17 @@ private fun CardPicture(
     )
     Box(modifier) {
         val place = card.progress?.watched
-        Artwork(card.title, card.art, wide, width, height, pictureModifier, showTitle = showTitle, place = place)
+        Artwork(
+            card.title,
+            card.art,
+            wide,
+            width,
+            height,
+            pictureModifier,
+            showTitle = showTitle,
+            place = place,
+            focused = focused,
+        )
     }
 }
 

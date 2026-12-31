@@ -33,8 +33,13 @@ internal class LibraryLists(
     var continuingFailures by mutableStateOf(0)
         private set
 
-    // Genre rows load once after the rows above settle, and stay unchanged while Home remains open.
+    // Genre rows load once after the rows above settle and Home's initial visible pictures finish their first attempt.
     private var genreRowsStarted = false
+    // Whether background work (films, shows, genre rows) has been released after Home's initial visible pictures
+    // finished their first attempt.
+    private var backgroundReleased = false
+    private var filmsStarted = false
+    private var showsStarted = false
 
     // Whether Continue watching's Try again is asking, which meanwhile does nothing more.
     private var retrying = false
@@ -53,19 +58,25 @@ internal class LibraryLists(
     private var answeredByRetry = false
 
     init {
-        if (!library.atHand) {
+        if (library.atHand) {
+            backgroundReleased = true
+            filmsStarted = true
+            showsStarted = true
+        } else {
             loadHome()
-            loadFilms()
-            loadShows()
         }
     }
 
     private fun <T> firstAnswer(ask: () -> Loaded<T>): Loaded<T> = if (library.atHand) ask() else Loaded.Loading
 
-    // Home shows Continue watching, so its Try again asks for both.
+    // Home shows Continue watching, so its Try again asks for both. If Home has no rows or failed, background lists
+    // start right away because HomeScreen will not mount to release them.
     fun loadHome() {
         load(library::home) {
             home = it
+            if (it is Loaded.Problem || (it is Loaded.Ready && it.value.isEmpty())) {
+                releaseBackground()
+            }
             maybeLoadGenreRows()
         }
         continuing = Loaded.Loading
@@ -75,9 +86,32 @@ internal class LibraryLists(
         }
     }
 
-    fun loadFilms() = load(library::films) { films = it }
+    // Starts background work once Home's initial visible pictures finish their first attempt.
+    fun releaseBackground() {
+        if (backgroundReleased) return
+        backgroundReleased = true
+        if (!filmsStarted) loadFilms()
+        if (!showsStarted) loadShows()
+        maybeLoadGenreRows()
+    }
 
-    fun loadShows() = load(library::shows) { shows = it }
+    fun ensureFilms() {
+        if (!filmsStarted && films == Loaded.Loading) loadFilms()
+    }
+
+    fun ensureShows() {
+        if (!showsStarted && shows == Loaded.Loading) loadShows()
+    }
+
+    fun loadFilms() {
+        filmsStarted = true
+        load(library::films) { films = it }
+    }
+
+    fun loadShows() {
+        showsStarted = true
+        load(library::shows) { shows = it }
+    }
 
     // Continue watching asked again after a play, with Home still showing what it had, which the answer replaces.
     // `after` runs first, off the main thread, for what must reach the server before it is asked.
@@ -143,9 +177,11 @@ internal class LibraryLists(
         }
     }
 
-    // Loads up to four unwatched genre rows below Recently added once Home and Continue watching have answered.
-    // Tries at most eight genres and appends each found row beneath without disturbing focus above.
+    // Loads up to four unwatched genre rows below Recently added once background work is released and Home and
+    // Continue watching have answered. Tries at most eight genres and appends each found row beneath without
+    // disturbing focus above.
     private fun maybeLoadGenreRows() {
+        if (!backgroundReleased) return
         if (genreRowsStarted) return
         if (home.readyValue().isNullOrEmpty()) return
         if (continuing == Loaded.Loading) return

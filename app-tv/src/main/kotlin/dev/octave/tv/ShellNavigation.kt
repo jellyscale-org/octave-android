@@ -59,6 +59,12 @@ internal class TabStates(
         Tab.Shows -> lists.shows
     }
 
+    fun ensure(shown: Tab) = when (shown) {
+        Tab.Home -> Unit
+        Tab.Films -> lists.ensureFilms()
+        Tab.Shows -> lists.ensureShows()
+    }
+
     fun retry(shown: Tab) = when (shown) {
         Tab.Home -> lists.loadHome()
         Tab.Films -> lists.loadFilms()
@@ -163,6 +169,7 @@ internal class ShellNavigation(
         focus.rowChosen()
         if (layers.page != null) layers.closePage()
         menu.tab = selected
+        tabs.ensure(selected)
         focus.enterWhenUncovered = drawnAlready || stillDrawn
     }
 

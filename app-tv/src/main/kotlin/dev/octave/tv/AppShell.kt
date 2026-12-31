@@ -84,6 +84,13 @@ internal fun AppShell(
     val menu = rememberSaveable(saver = MenuScreens.saver) { MenuScreens() }
     val scope = rememberCoroutineScope()
     val lists = remember(library, profileKey) { LibraryLists(library, scope, profileKey) }
+    LaunchedEffect(lists, menu.tab) {
+        when (menu.tab) {
+            Tab.Films -> lists.ensureFilms()
+            Tab.Shows -> lists.ensureShows()
+            Tab.Home -> Unit
+        }
+    }
     // Home and each grid exist once their titles have come, and there are some; Home once its lead is chosen too, from
     // Continue watching or its newest titles' pages, so that its Play or Resume says and does what it will.
     val homeRows = lists.homeRows()
@@ -305,7 +312,15 @@ internal fun AppShell(
                                                 onRemove = { titleId -> lists.removeFromContinueWatching(titleId) },
                                             )
                                         }
-                                        HomeScreen(shownHome, layers::openPage, layers::play, takesFocus, lists.continueRetry(), continueActions)
+                                        HomeScreen(
+                                            shownHome,
+                                            layers::openPage,
+                                            layers::play,
+                                            takesFocus,
+                                            lists.continueRetry(),
+                                            continueActions,
+                                            onVisiblePicturesReady = lists::releaseBackground,
+                                        )
                                         return@CompositionLocalProvider
                                     }
                                     if (tab == Tab.Home && loading) {

@@ -107,6 +107,7 @@ class HomeGenreRowsTest {
         val scope = CoroutineScope(dispatcher + SupervisorJob())
         try {
             val lists = LibraryLists(library, scope, profileKey = "p1", io = dispatcher)
+            lists.releaseBackground()
 
             assertEquals(listOf("G1", "G2", "G3", "G4", "G5"), tried)
             assertEquals(listOf("G2", "G3", "G4", "G5"), lists.genreRows.map { it.genre })
@@ -155,6 +156,7 @@ class HomeGenreRowsTest {
         val scope = CoroutineScope(dispatcher + SupervisorJob())
         try {
             LibraryLists(library, scope, profileKey = "p1", io = dispatcher).also { lists ->
+                lists.releaseBackground()
                 assertEquals((1..8).map { "G$it" }, tried)
                 assertEquals(listOf("G3", "G8"), lists.genreRows.map { it.genre })
             }

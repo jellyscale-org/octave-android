@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.IntOffset
 import dev.octave.tv.CONTENT_START
 import dev.octave.tv.R
 import dev.octave.tv.library.Loaded
+import dev.octave.tv.pictures.Pictures
 import dev.octave.tv.player.PlayAsk
 import dev.octave.tv.sample.SampleCard
 import dev.octave.tv.title.LARGEST_TEXT
@@ -101,6 +102,7 @@ internal fun HomeScreen(
     takesFocus: () -> Boolean = { true },
     onRetryContinue: RetryContinue? = null,
     continueActions: ContinueCardActions? = null,
+    onVisiblePicturesReady: (() -> Unit)? = null,
 ) {
     val large = isLargeText()
     val reducedMotion by rememberUpdatedState(isReducedMotion())
@@ -170,6 +172,16 @@ internal fun HomeScreen(
     }
     LaunchedEffect(home.pendingFocus) {
         if (home.pendingFocus > 0) home.focusTopRow()
+    }
+    if (onVisiblePicturesReady != null) {
+        LaunchedEffect(home, onVisiblePicturesReady) {
+            // Wait two frames so child artwork effects (including Recently added peeking posters) have registered
+            // with PictureSlots before waiting for initial visible pictures to finish their first attempt.
+            withFrameNanos {}
+            withFrameNanos {}
+            Pictures.awaitVisibleIdle()
+            onVisiblePicturesReady()
+        }
     }
 
     val tokens = OctaveTokens

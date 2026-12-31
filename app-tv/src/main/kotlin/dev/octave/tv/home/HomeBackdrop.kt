@@ -34,6 +34,7 @@ import dev.octave.tv.pictures.KeptColours
 import dev.octave.tv.pictures.LONGEST_RETRY_WAIT_MS
 import dev.octave.tv.pictures.LocalPictureSource
 import dev.octave.tv.pictures.PICTURE_TIER_SMALL
+import dev.octave.tv.pictures.PicturePriority
 import dev.octave.tv.pictures.PictureSource
 import dev.octave.tv.pictures.Pictures
 import dev.octave.tv.pictures.pictureWidthTier
@@ -366,7 +367,9 @@ internal suspend fun prepareBackdropFrame(
         nameColour(card.title)
     } else {
         KeptColours.kept(source.server, colorPic)
-            ?: KeptColours.load(source.server, colorPic) { Pictures.fetchBytes(source, it, widthTier = PICTURE_TIER_SMALL) }
+            ?: KeptColours.load(source.server, colorPic) {
+                Pictures.fetchBytes(source, it, widthTier = PICTURE_TIER_SMALL, priority = PicturePriority.Focused)
+            }
             ?: nameColour(card.title)
     }
     if (largeText) {
@@ -447,10 +450,12 @@ private suspend fun loadHomeStagePictureOnce(
 ): StageLoad {
     StagePictures.cached(source.server, name, width, height, rtl)?.let { return StageLoad.Ready(it) }
     val tier = pictureWidthTier(width)
-    val refetch = suspend { (Pictures.fetchBytes(source, name, widthTier = tier) as? Fetched.Bytes)?.bytes }
+    val refetch = suspend {
+        (Pictures.fetchBytes(source, name, widthTier = tier, priority = PicturePriority.Focused) as? Fetched.Bytes)?.bytes
+    }
     val startedGeneration = Pictures.generation()
     var later = false
-    val picture = Pictures.withFetchedBytes(source, name, widthTier = tier) { fetched ->
+    val picture = Pictures.withFetchedBytes(source, name, widthTier = tier, priority = PicturePriority.Focused) { fetched ->
         when (fetched) {
             is Fetched.Bytes -> Pictures.withDecodePlace {
                 decodeStagePicture(fetched.bytes, width, height, rtl, refetch)
@@ -575,6 +580,7 @@ private fun BackdropLayer(
                     CW_LONE_POSTER_WIDTH.tvDp,
                     CW_LONE_POSTER_HEIGHT.tvDp,
                     corner = OctaveCorners.small,
+                    focused = true,
                 )
             }
         }
