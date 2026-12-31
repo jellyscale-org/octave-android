@@ -17,4 +17,5 @@ opt-level = "s"
 lto = true
 codegen-units = 1
 strip = true
-panic = "abort"
+# Keep unwind enabled so catch_unwind can turn internal converter panics into ERR_CONVERT_FAILED instead of aborting.
+panic = "unwind"
