@@ -92,19 +92,22 @@ private val PICTURE_NOT_PLAYED_WAYS = setOf(
 // The Dolby and DTS formats that this TV can pass through as a bitstream or decode with Octave's bundled decoder.
 private val DECODABLE_PASSTHROUGH_CODECS = setOf("ac3", "eac3", "truehd", "dts")
 
-private const val DYNAMIC_METADATA_PRESERVATION = "dynamic-metadata-preservation"
-
-// True while a client-side Profile 7 -> 8.1 conversion is active (never after falling back to HDR10).
+// True only when the answer chose 7.6->8.1 and the player is actively converting frames (never after fallback).
 internal fun isConvertingDolbyVision(
     how: How,
     playerPicture: PictureFacts?,
     dolbyVisionFallback: Boolean,
 ): Boolean {
-    if (dolbyVisionFallback || playerPicture?.dolbyVisionConversion?.fellBackToHdr10 == true) return false
-    if (!asItIs(how.picture.sent) || how.picture.rangePreservation != DYNAMIC_METADATA_PRESERVATION) return false
-    val playerRange = playerPicture?.range ?: return true
-    return playerRange == DynamicRange.DOLBY_VISION
+    if (dolbyVisionFallback || how.picture.transform != TRANSFORM_76_TO_81) return false
+    return isActivelyConvertingTo81(playerPicture, dolbyVisionFallback)
 }
+
+// Holds How it plays on its pending skeleton until a 7.6->8.1 play either converts frames or falls back to HDR10,
+// so the words never flicker through "nothing converted, nothing lost".
+internal fun waitingForDolbyVisionConversion(input: HowItPlaysInput): Boolean =
+    input.how?.picture?.transform == TRANSFORM_76_TO_81 &&
+        !input.dolbyVisionFallback &&
+        !isActivelyConvertingTo81(input.playerPicture, input.dolbyVisionFallback)
 
 // Combines the server's reported shown range with the player's own display-verified range. ColorInfo does not separate
 // HDR10+ from HDR10, so an HDR10+ shown range stays HDR10+ when the player reports HDR10.
@@ -113,7 +116,7 @@ internal fun effectiveShownRange(
     playerPicture: PictureFacts?,
     dolbyVisionFallback: Boolean = false,
 ): String {
-    if (dolbyVisionFallback || playerPicture?.dolbyVisionConversion?.fellBackToHdr10 == true) return "hdr10"
+    if (dolbyVisionFallback) return "hdr10"
     val serverShown = how.picture.shown
     val playerRange = playerPicture?.range ?: return serverShown
     if (playerRange == DynamicRange.SDR) return "sdr"
@@ -147,7 +150,7 @@ private fun turnedOffInSettings(
 }
 
 internal fun howItPlays(input: HowItPlaysInput, words: HowItPlaysWords): HowItPlaysView {
-    if (input.tracksPending) return HowItPlaysView(pending = true)
+    if (input.tracksPending || waitingForDolbyVisionConversion(input)) return HowItPlaysView(pending = true)
     val subtitleRow = howRow(
         part = words.subtitles,
         film = input.subtitleLabel,

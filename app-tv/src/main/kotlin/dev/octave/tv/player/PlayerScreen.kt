@@ -302,6 +302,11 @@ private fun PlayerLifecycle(
         player.showSubtitles(subtitles)
         player.setSubtitlesCovered(lift.share)
         val startMs = if (first) link.startMs else request.positionMs ?: link.startMs
+        val mode = if (controls.hasDolbyVisionFallbackFor(link.url)) {
+            DolbyVisionProfile7Mode.OFF
+        } else {
+            link.dolbyVisionProfile7Mode
+        }
         val media = Media(
             link.url,
             startPositionMs = startMs,
@@ -309,7 +314,7 @@ private fun PlayerLifecycle(
             matchFrameRate = controls.matchFrameRate(),
             notSentAsIs = controls.soundNotSent(),
             onlyReported = controls.soundChosen(),
-            dolbyVisionProfile7Mode = link.dolbyVisionProfile7Mode,
+            dolbyVisionProfile7Mode = mode,
         )
         player.load(media)
         controls.opened(player, link.url, returning, holds(returning, startMs), putAway = request.returning)

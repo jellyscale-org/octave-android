@@ -158,16 +158,18 @@ internal fun advertiseAsProfile8(format: Format): Format {
 
 /**
  * Whether a playback failure should trigger transformation-scoped fallback from Profile 7 -> 8.1
- * conversion back to Media3's HEVC HDR10 base-layer path. Only picture-decoder failures on an
- * actively rewritten, decoder-attached session qualify; unrelated network, source, audio, or
- * subtitle failures never trigger conversion fallback.
+ * conversion back to Media3's HEVC HDR10 base-layer path. Only picture-decoder failures (including
+ * a decoder that fails to start) or an unavailable video track decoder on a rewritten session
+ * qualify; unrelated network, source, audio, or subtitle failures never trigger conversion fallback.
  */
 internal fun shouldTriggerConversionFallback(
     session: DolbyVisionConversionSession?,
     failure: PlayerFailure,
+    videoTrackUnavailable: Boolean = false,
 ): Boolean {
-    if (session == null || !session.wasRewritten || !session.wasDecoderAttached) return false
-    return failure == PlayerFailure.PICTURE_DECODER_FAILED || failure == PlayerFailure.DECODER_UNAVAILABLE
+    if (session == null || !session.wasRewritten) return false
+    return failure == PlayerFailure.PICTURE_DECODER_FAILED ||
+        (failure == PlayerFailure.DECODER_UNAVAILABLE && videoTrackUnavailable)
 }
 
 /** Snapshot of playback state preserved across a transformation-scoped HDR10 fallback reload. */

@@ -1,7 +1,11 @@
 package dev.octave.tv
 
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
+import android.view.KeyEvent.KEYCODE_INFO
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import dev.octave.contract.DeviceStatement
 import dev.octave.contract.DolbyVisionTransformation
@@ -123,14 +127,24 @@ class Profile7To81FailureFlowTest {
             fellBackToHdr10 = true,
             fallbackReason = "FEL detected in MEL-only mode",
         )
-        // Player falls back to HDR10 and then renders HDR10's first frame: must record 7.6->8.1 and NOT erase it.
+        // 1. Player falls back to HDR10 first.
+        compose.runOnUiThread {
+            player.publish(player.state.copy(dolbyVisionFallback = fallbackFacts))
+        }
+        compose.waitForIdle()
+        reportsSent()
+
+        // 2. HDR10's first frame arrives afterwards (even carrying non-zero convertedAccessUnits from before
+        //    fallback): must NOT erase the 7.6->8.1 record.
         compose.runOnUiThread {
             player.publish(
                 player.state.copy(
                     phase = PlayerPhase.READY,
                     firstFrameShown = true,
-                    picture = testPictureFacts(DynamicRange.HDR10).copy(dolbyVisionConversion = fallbackFacts),
-                    dolbyVisionFallback = fallbackFacts,
+                    picture = testPictureFacts(DynamicRange.HDR10).copy(
+                        dolbyVisionConversion = fallbackFacts.copy(convertedAccessUnits = 1L, fellBackToHdr10 = false),
+                    ),
+                    dolbyVisionFallback = null,
                 ),
             )
         }
@@ -147,6 +161,83 @@ class Profile7To81FailureFlowTest {
         assertEquals("7.6", entry.getString("from"))
         assertEquals("8.1", entry.getString("to"))
         assertEquals("fel-detected", entry.getString("reason"))
+    }
+
+    @Test
+    fun putAwayAndReturnAfterFallbackStaysInHdr10ShowsHdr10WordsAndBlamesHdr10() {
+        var count = 0
+        jellyscale.play = { asked ->
+            count++
+            answer(201, transformPlaybackJson(count, asked, transform = "7.6->8.1"))
+        }
+
+        playTheFilm()
+        val fallbackFacts = DolbyVisionConversionFacts(
+            sourceCodecs = "dvhe.07.06",
+            targetCodecs = "dvhe.08.06",
+            enhancementLayer = DolbyVisionEnhancementLayer.FEL,
+            fellBackToHdr10 = true,
+            fallbackReason = "FEL detected in MEL-only mode",
+        )
+        compose.runOnUiThread { player.publish(player.state.copy(dolbyVisionFallback = fallbackFacts)) }
+        compose.waitForIdle()
+        reportsSent()
+
+        val playersBefore = players.size
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        compose.waitUntil(TIMEOUT) { players.size == playersBefore + 1 && player.media != null }
+
+        // Returning on the same link must reopen in OFF (HDR10), not MEL_TO_8_1.
+        assertEquals(DolbyVisionProfile7Mode.OFF, player.media?.dolbyVisionProfile7Mode)
+
+        // Fresh player reports no fallback of its own and renders HDR10 first frame.
+        compose.runOnUiThread {
+            player.publish(
+                player.state.copy(
+                    phase = PlayerPhase.READY,
+                    tracksKnown = true,
+                    firstFrameShown = true,
+                    picture = testPictureFacts(DynamicRange.HDR10),
+                    dolbyVisionFallback = null,
+                ),
+            )
+        }
+        compose.waitForIdle()
+        compose.press(KEYCODE_INFO)
+        compose.onNodeWithText("Sent as it is. This TV changes the range.").assertIsDisplayed()
+
+        // A later HDR10 picture failure must blame 7.6->hdr10 while preserving the 7.6->8.1 record.
+        compose.runOnUiThread { player.fail(PlayerFailure.PICTURE_DECODER_FAILED) }
+        compose.waitForFocus("Try again")
+        tryAgain()
+        val entries = failedTransformationsOf(1)
+        assertEquals(2, entries.size)
+        assertEquals("fel-detected", entries.first { it.getString("to") == "8.1" }.getString("reason"))
+        assertEquals("7.6", entries.first { it.getString("to") == "hdr10" }.getString("from"))
+    }
+
+    @Test
+    fun capabilityChangeFallbackDoesNotRecordLastingFailure() {
+        var count = 0
+        jellyscale.play = { asked ->
+            count++
+            answer(201, transformPlaybackJson(count, asked, transform = "7.6->8.1"))
+        }
+
+        playTheFilm()
+        val capabilityFallback = DolbyVisionConversionFacts(
+            sourceCodecs = "",
+            targetCodecs = "",
+            fellBackToHdr10 = true,
+            fallbackReason = "Device cannot convert Profile 7 to 8.1",
+        )
+        compose.runOnUiThread { player.publish(player.state.copy(dolbyVisionFallback = capabilityFallback)) }
+        compose.waitForIdle()
+        reportsSent()
+
+        endPlaybackAndRestart(expectedPlays = 2)
+        assertTrue(failedTransformationsOf(1).isEmpty())
     }
 
     @Test

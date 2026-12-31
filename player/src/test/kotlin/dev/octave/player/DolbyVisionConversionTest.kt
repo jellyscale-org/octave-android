@@ -226,22 +226,64 @@ class DolbyVisionConversionTest {
     }
 
     @Test
-    fun conversionFallbackTriggersOnlyForPictureDecoderFailuresOnAttachedRewrittenSession() {
+    fun codecAdapterFactoryMarksDecoderAttachedEvenWhenDelegateFailsToCreateAdapter() {
+        val fake = FakeConverter()
+        val session = DolbyVisionConversionSession(DolbyVisionProfile7Mode.MEL_TO_8_1, fake) {}
+        session.recordTrackRewrite("dvhe.07.06", "dvhe.08.06")
+        val factory = DolbyVisionCodecAdapterFactory(
+            delegate = MediaCodecAdapter.Factory { throw IllegalStateException("init failed") },
+            currentSession = { session },
+        )
+        val dvCodec = MediaCodecInfo.newInstance(
+            "OMX.Nvidia.DOVI.decode",
+            MimeTypes.VIDEO_DOLBY_VISION,
+            MimeTypes.VIDEO_DOLBY_VISION,
+            null,
+            true,
+            false,
+            true,
+            false,
+            false,
+        )
+        val configuration = MediaCodecAdapter.Configuration.createForVideoDecoding(
+            dvCodec,
+            MediaFormat(),
+            Format.Builder().setSampleMimeType(MimeTypes.VIDEO_DOLBY_VISION).setCodecs("dvhe.08.06").build(),
+            null,
+            null,
+        )
+
+        var threw = false
+        try {
+            factory.createAdapter(configuration)
+        } catch (_: IllegalStateException) {
+            threw = true
+        }
+        assertTrue(threw)
+        assertTrue(session.wasDecoderAttached)
+    }
+
+    @Test
+    fun conversionFallbackTriggersOnlyForPictureDecoderFailuresOnRewrittenSession() {
         val fake = FakeConverter()
         val session = DolbyVisionConversionSession(DolbyVisionProfile7Mode.MEL_TO_8_1, fake) {}
 
-        // Not rewritten, not attached.
+        // Not rewritten yet.
         assertFalse(shouldTriggerConversionFallback(null, PlayerFailure.PICTURE_DECODER_FAILED))
         assertFalse(shouldTriggerConversionFallback(session, PlayerFailure.PICTURE_DECODER_FAILED))
 
-        // Rewritten, but decoder never attached.
+        // Rewritten, even before a decoder finished starting: picture decoder failure triggers fallback,
+        // while an audio/unspecified unavailable decoder does not.
         session.recordTrackRewrite("dvhe.07.06", "dvhe.08.06")
-        assertFalse(shouldTriggerConversionFallback(session, PlayerFailure.PICTURE_DECODER_FAILED))
+        assertTrue(shouldTriggerConversionFallback(session, PlayerFailure.PICTURE_DECODER_FAILED))
+        assertTrue(shouldTriggerConversionFallback(session, PlayerFailure.DECODER_UNAVAILABLE, videoTrackUnavailable = true))
+        assertFalse(shouldTriggerConversionFallback(session, PlayerFailure.DECODER_UNAVAILABLE, videoTrackUnavailable = false))
 
-        // Rewritten and decoder attached: only picture-decoder / unavailable-decoder errors trigger fallback.
+        // After decoder starts: only picture-decoder / unavailable-video errors trigger fallback.
         session.markDecoderAttached()
         assertTrue(shouldTriggerConversionFallback(session, PlayerFailure.PICTURE_DECODER_FAILED))
-        assertTrue(shouldTriggerConversionFallback(session, PlayerFailure.DECODER_UNAVAILABLE))
+        assertTrue(shouldTriggerConversionFallback(session, PlayerFailure.DECODER_UNAVAILABLE, videoTrackUnavailable = true))
+        assertFalse(shouldTriggerConversionFallback(session, PlayerFailure.DECODER_UNAVAILABLE, videoTrackUnavailable = false))
         assertFalse(shouldTriggerConversionFallback(session, PlayerFailure.NETWORK))
         assertFalse(shouldTriggerConversionFallback(session, PlayerFailure.SOURCE))
         assertFalse(shouldTriggerConversionFallback(session, PlayerFailure.MALFORMED_MEDIA))

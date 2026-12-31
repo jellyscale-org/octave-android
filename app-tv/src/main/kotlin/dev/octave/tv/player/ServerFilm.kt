@@ -170,12 +170,12 @@ internal class ServerFeed(
         if (controls.playerLink != started.link.url) return
         val transform = started.how.picture.transform
         if (transform == TRANSFORM_76_TO_81) {
-            if (hasFellBackToHdr10(controls.state)) {
+            if (controls.hasDolbyVisionFallbackFor(started.link.url)) {
                 failedTransformationEntry(started.versionId, TRANSFORM_76_TO_HDR10)
                     ?.let { failed.transformationPlayed(url, it) }
                 return
             }
-            if (isActivelyConvertingTo81(controls.state)) {
+            if (isActivelyConvertingTo81(controls.state.picture, fellBack = false)) {
                 failedTransformationEntry(started.versionId, TRANSFORM_76_TO_81)
                     ?.let { failed.transformationPlayed(url, it) }
             }
@@ -194,9 +194,8 @@ internal class ServerFeed(
         val url = serverUrl ?: return
         if (controls.playerLink != started.link.url) return
         if (started.how.picture.transform != TRANSFORM_76_TO_81) return
-        val fallback = controls.state.dolbyVisionFallback
-            ?: controls.state.picture?.dolbyVisionConversion?.takeIf { it.fellBackToHdr10 }
-            ?: return
+        val fallback = controls.dolbyVisionFallbackForLink ?: return
+        if (!shouldRecordFailedTransformation(fallback.fallbackReason)) return
         val reason = failedTransformationReason(fallback.fallbackReason)
         withContext(Dispatchers.IO) {
             val entry = failedTransformationEntry(started.versionId, TRANSFORM_76_TO_81, reason) ?: return@withContext
@@ -298,7 +297,7 @@ internal class ServerFeed(
     // the main thread.
     private suspend fun holdAgainstDevice(failure: PlaybackState.PictureFailed) {
         val url = serverUrl ?: return
-        val fellBack = hasFellBackToHdr10(controls.state)
+        val fellBack = playing?.link?.url?.let(controls::hasDolbyVisionFallbackFor) == true
         val effectiveTransform = effectiveFailureTransform(failure.transform, fellBack)
         withContext(Dispatchers.IO) {
             if (effectiveTransform != null) {
@@ -338,7 +337,7 @@ internal class ServerFeed(
         // until the screen replaces it.
         if (controls.player == null) {
             request.positionMs = started.playerStartMs
-            controls.playerLink = started.link.url
+            controls.resetLink(started.link.url)
         }
         link = FilmLink(
             started.link.url,
@@ -377,6 +376,7 @@ internal class ServerFeed(
         playing = null
         controls.pictures = null
         controls.endsSoon = false
+        controls.clearDolbyVisionFallback()
         tracks.showAudio()
         tracks.showSubtitles()
         controls.state = PlayerState()
@@ -441,12 +441,12 @@ internal fun serverFeed(
     LaunchedEffect(feed, controls.state.phase) {
         if (controls.state.phase == PlayerPhase.FAILED) feed.playerFailed()
     }
-    val activeConversion = isActivelyConvertingTo81(controls.state)
+    val activeConversion = isActivelyConvertingTo81(controls.state.picture, controls.dolbyVisionFallbackForLink != null)
     LaunchedEffect(feed, controls.state.firstFrameShown, activeConversion) {
         if (controls.state.firstFrameShown) feed.picturePlays()
     }
-    LaunchedEffect(feed, controls.state.dolbyVisionFallback) {
-        if (controls.state.dolbyVisionFallback != null) feed.dolbyVisionFallback()
+    LaunchedEffect(feed, controls.dolbyVisionFallbackForLink) {
+        if (controls.dolbyVisionFallbackForLink != null) feed.dolbyVisionFallback()
     }
     LaunchedEffect(feed.signInEnded) {
         if (feed.signInEnded) signInEnded()
