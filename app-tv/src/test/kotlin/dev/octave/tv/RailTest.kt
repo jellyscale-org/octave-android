@@ -159,8 +159,20 @@ class RailTest {
         compose.openNineWintersNorth()
         compose.settledShades()
         val closedPixels = compose.screen()
-        val menuArea = Rect(20f, 400f, 92f, 660f)
+        val menuArea = Rect(20f, 324f, 92f, 660f)
         val closedBefore = copyPixels(closedPixels, menuArea)
+        // Where the closed Search/Home/Films/Shows icons would sit, no icon pixels are drawn: each row matches the
+        // column just right of the closed rail (x = 96..108) rather than showing bright icon strokes or circle fills.
+        listOf(360, 448, 536, 624).forEach { row ->
+            val iconRow = (20 until 92).map { closedPixels.getPixel(it, row) }
+            val beside = closedPixels.getPixel(100, row)
+            val lit = iconRow.count { pixel ->
+                kotlin.math.abs(android.graphics.Color.red(pixel) - android.graphics.Color.red(beside)) > 16 ||
+                    kotlin.math.abs(android.graphics.Color.green(pixel) - android.graphics.Color.green(beside)) > 16 ||
+                    kotlin.math.abs(android.graphics.Color.blue(pixel) - android.graphics.Color.blue(beside)) > 16
+            }
+            assertTrue("expected no closed menu icon pixels at y=$row, found $lit", lit == 0)
+        }
 
         compose.press(KEYCODE_DPAD_LEFT)
         compose.assertFocused("Films")
