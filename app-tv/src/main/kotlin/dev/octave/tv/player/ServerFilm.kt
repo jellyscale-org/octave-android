@@ -12,6 +12,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleStartEffect
+import dev.octave.catalog.Catalog
+import dev.octave.catalog.CatalogResult
+import dev.octave.catalog.TitleDetails
 import dev.octave.contract.Action
 import dev.octave.contract.DeviceStatement
 import dev.octave.playback.PictureLimit
@@ -25,6 +28,7 @@ import dev.octave.player.PlayerState
 import dev.octave.session.serverClient
 import dev.octave.tv.library.GENERAL_REASON
 import dev.octave.tv.library.Loaded
+import dev.octave.tv.library.SignedInCall
 import dev.octave.tv.settings.KeptSettings
 import dev.octave.tv.signin.shownAddress
 import kotlinx.coroutines.Dispatchers
@@ -60,7 +64,8 @@ internal class ServerFeed(
         private set
 
     // What failed on this TV is kept for the server the viewing is with, and every Play of the viewing states it.
-    private val serverUrl = source.signIns.active.value?.server?.url
+    private val signedIn = source.signIns.active.value
+    private val serverUrl = signedIn?.server?.url
 
     private val viewing = ServerViewing(
         source,
@@ -113,6 +118,30 @@ internal class ServerFeed(
     suspend fun lookUpSound() = tracks.lookUpSound()
 
     suspend fun lookUpTracks(again: Boolean = false) = tracks.lookUpTracks(again)
+
+    suspend fun lookUpNextEpisode() {
+        if (request.kind != KIND_EPISODE) return
+        val signIn = signedIn ?: return
+        val catalog = Catalog(SignedInCall { signIn })
+        val showId = request.showId
+            ?: (viewing.title(again = false) as? TitleDetails.Episode)?.details?.showId
+            ?: return
+        val show = withContext(Dispatchers.IO) {
+            (catalog.getTitle(showId) as? CatalogResult.Ok)?.value as? TitleDetails.Show
+        } ?: return
+        val next = nextEpisodeAfter(show.details, source.titleId) ?: return
+        controls.setNextEpisode(next)
+        val details = withContext(Dispatchers.IO) {
+            (catalog.getTitle(next.id) as? CatalogResult.Ok)?.value as? TitleDetails.Episode
+        }?.details ?: return
+        if (!details.ready) {
+            controls.setNextEpisode(null)
+            return
+        }
+        if (!details.still.isNullOrBlank()) {
+            controls.setNextEpisode(next.copy(still = details.still))
+        }
+    }
 
     suspend fun followSoundOutput() = tracks.followSoundOutput()
 
@@ -419,6 +448,7 @@ internal fun serverFeed(
     }
     LaunchedEffect(feed) { feed.follow() }
     LaunchedEffect(feed) { feed.lookUpSound() }
+    LaunchedEffect(feed) { feed.lookUpNextEpisode() }
     LaunchedEffect(feed, controls.tracksTries) {
         if (controls.tracksTries > 0) feed.lookUpTracks(again = true)
     }

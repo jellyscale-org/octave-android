@@ -39,6 +39,8 @@ internal data class PlayAsk(
     val versionChoiceOffered: Boolean = true,
     // Whether whichever version plays is listed in SDR; false too where nothing lists its range.
     val listedSdr: Boolean = false,
+    // How many episodes in a row have auto-played without a press on the remote before this one.
+    val episodesWithoutPress: Int = 0,
 )
 
 internal const val KIND_FILM = "film"
@@ -80,6 +82,7 @@ internal class PlayRequest(
     val versionChoiceOffered: Boolean = true,
     limitOff: Boolean = false,
     val listedSdr: Boolean = false,
+    val episodesWithoutPress: Int = 0,
 ) {
     // The viewer asked to play without the picture limit, which lasts as long as this request.
     var limitOff: Boolean = limitOff
@@ -116,6 +119,7 @@ internal fun PlayAsk.request(plays: Plays): PlayRequest? = when (plays) {
             showName = showName,
             seasonNumber = seasonNumber,
             episodeNumber = episodeNumber,
+            episodesWithoutPress = episodesWithoutPress,
         )
     }
     // The server keeps the viewer's place, which the page doesn't know: only Start over says where.
@@ -136,6 +140,7 @@ internal fun PlayAsk.request(plays: Plays): PlayRequest? = when (plays) {
             readyVersionIds = readyVersionIds,
             versionChoiceOffered = versionChoiceOffered,
             listedSdr = listedSdr,
+            episodesWithoutPress = episodesWithoutPress,
         )
     }
 }

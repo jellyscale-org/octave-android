@@ -25,6 +25,7 @@ internal val PLAYER_KEYS = setOf(
     Key.DirectionCenter, Key.Enter, Key.NumPadEnter,
     Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight,
     Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause, Key.MediaRewind, Key.MediaFastForward, Key.MediaPrevious,
+    Key.MediaNext,
     Key.Info,
 )
 
@@ -48,7 +49,7 @@ internal enum class Shown {
 
 internal enum class InfoLevel { Summary, Technical, Limit }
 
-internal enum class BandControl { Timeline, SkipBack, PlayPause, SkipForward, Tracks, Info }
+internal enum class BandControl { Timeline, SkipBack, PlayPause, SkipForward, Tracks, NextEpisode, Info }
 
 // The band's buttons, left to right, under the timeline. Skip buttons show only while a screen reader owns the remote.
 private val BUTTONS = listOf(BandControl.PlayPause, BandControl.Tracks, BandControl.Info)
@@ -82,13 +83,20 @@ internal class PlayerControls(
     val soundNotSent: () -> Set<SoundFormat> = { DECODED_UNLESS_CHOSEN },
     val soundChosen: () -> Boolean = { false },
     val pictureLimit: () -> PictureLimit? = { null },
+    episodesWithoutPress: Int = 0,
+    nextClockMs: () -> Long = { android.os.SystemClock.elapsedRealtime() },
     val skipMs: () -> Long,
 ) {
     private val overlay = PlayerOverlayState()
     private val seek = SeekHoldState()
     val pictureSkip = PictureSkipState()
+    val next = NextEpisodeState(episodesWithoutPress, nextClockMs)
     private val tracks = PlayerTrackSelections(viewer, unknownLanguage)
     private val sheets = PlayerSheetsState(pictureLimit)
+
+    // Kept separate from `callbacks` so a feed replacing track callbacks does not wipe navigation hooks.
+    var onPlayNext: (manual: Boolean) -> Unit = {}
+    var onBackToShow: () -> Unit = {}
 
     private var screenReader by mutableStateOf(false)
 
@@ -100,7 +108,18 @@ internal class PlayerControls(
         }
     }
 
-    private fun bandButtons(): List<BandControl> = if (screenReader) READER_BUTTONS else BUTTONS
+    fun setNextEpisode(episode: NextEpisode?) {
+        next.nextEpisode = episode
+        if (episode == null && shown == Shown.Band && spot == BandControl.NextEpisode) {
+            focus(BandControl.Tracks)
+        }
+    }
+
+    private fun bandButtons(): List<BandControl> {
+        val base = if (screenReader) READER_BUTTONS else BUTTONS
+        if (!next.hasNext) return base
+        return base.flatMap { if (it == BandControl.Tracks) listOf(it, BandControl.NextEpisode) else listOf(it) }
+    }
 
     private val loadingNow: Boolean
         get() = state.phase == PlayerPhase.BUFFERING || state.phase == PlayerPhase.IDLE || judging
@@ -277,6 +296,8 @@ internal class PlayerControls(
         seek.clearSuppressed(key)
         overlay.presses++
         otherKey()
+        next.onKeyPressed()
+        if (next.isShowing) return pressInOffer(key)
         if (pressMedia(key)) return true
         if (key == Key.Info) return pressInfoKey()
         return when (shown) {
@@ -293,6 +314,7 @@ internal class PlayerControls(
             return false
         }
         if (repeats > 0) {
+            if (next.isShowing) return true
             if (seek.isSuppressed(key)) return true
             if (seek.ownsActivePress(key)) {
                 overlay.presses++
@@ -302,8 +324,49 @@ internal class PlayerControls(
             return if (isSeekStartKey(key)) true else press(key)
         }
         seek.clearSuppressed(key)
+        if (next.isShowing) return pressInOffer(key)
         if (!isSeekStartKey(key)) return press(key)
         return startSeek(key, atMs)
+    }
+
+    private fun pressInOffer(key: Key): Boolean {
+        next.onKeyPressed()
+        if (next.isCounting) {
+            when (key) {
+                Key.MediaPlayPause -> {
+                    togglePlay()
+                    return true
+                }
+                Key.MediaPlay -> {
+                    play()
+                    return true
+                }
+                Key.MediaPause -> {
+                    pause()
+                    return true
+                }
+                else -> Unit
+            }
+        }
+        when (key) {
+            Key.DirectionLeft -> next.moveFocus(OfferButton.Primary)
+            Key.DirectionRight -> next.moveFocus(OfferButton.Secondary)
+            Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> runOfferAction(next.chooseFocused())
+            Key.MediaNext -> if (next.hasNext) {
+                next.onKeyPressed()
+                onPlayNext(true)
+            }
+            else -> Unit
+        }
+        return true
+    }
+
+    private fun runOfferAction(action: NextAction?) {
+        when (action) {
+            NextAction.PlayNextNow -> onPlayNext(true)
+            NextAction.BackToShow -> onBackToShow()
+            null -> if (!next.isShowing) picture.requestFocus()
+        }
     }
 
     fun direction(key: Key, repeats: Int, atMs: Long): Boolean = keyDown(key, repeats, atMs)
@@ -312,6 +375,16 @@ internal class PlayerControls(
 
     fun back(): Boolean {
         if (failed || state.phase == PlayerPhase.FAILED) return false
+        if (next.isCounting) {
+            next.dismiss()
+            picture.requestFocus()
+            return true
+        }
+        if (next.isStillWatching) {
+            next.onKeyPressed()
+            onBackToShow()
+            return true
+        }
         if (seekingTo != null) {
             dropSeek()
             return true
@@ -433,6 +506,10 @@ internal class PlayerControls(
             BandControl.PlayPause -> togglePlay()
             BandControl.SkipForward -> skip(skipMs())
             BandControl.Tracks -> openTracks()
+            BandControl.NextEpisode -> if (next.hasNext) {
+                next.onKeyPressed()
+                onPlayNext(true)
+            }
             BandControl.Info -> openInfo()
         }
     }
@@ -486,6 +563,7 @@ internal class PlayerControls(
             Key.MediaRewind -> mediaSkip(-skipMs())
             Key.MediaFastForward -> mediaSkip(skipMs())
             Key.MediaPrevious -> seekTo(0)
+            Key.MediaNext -> if (next.hasNext) onPlayNext(true)
             else -> return false
         }
         return true
@@ -578,6 +656,7 @@ internal class PlayerControls(
     }
 
     private fun showPaused() {
+        if (next.isCounting) return
         if (shown == Shown.Nothing || shown == Shown.Timeline) showBand(BandControl.Timeline)
     }
 

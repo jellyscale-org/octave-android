@@ -32,8 +32,9 @@ import kotlinx.coroutines.flow.filterNotNull
 // told frame by frame without the screen being composed again. What the O stands clear of is `subtitlesCovered`, which
 // the bar is no part of, so the O never moves for it.
 internal class SubtitleLift(private val controls: PlayerControls) {
-    // Where the bar's solid ground and the bubble begin, down the screen; null while there is none laid out.
+    // Where the bar's solid ground, the next-episode offer and the bubble begin, down the screen; null while none is laid out.
     var barTop by mutableStateOf<Float?>(null)
+    var offerTop by mutableStateOf<Float?>(null)
     var bubbleTop by mutableStateOf<Float?>(null)
     var picture by mutableStateOf<Rect?>(null)
 
@@ -65,6 +66,10 @@ internal class SubtitleLift(private val controls: PlayerControls) {
     private fun covered(): Covered? {
         val picture = picture?.takeIf { it.height > 0 } ?: return null
         if (controls.tracksOpen || controls.infoOpen) return Covered(controls.subtitlesCovered(), byPanel = true, picture)
+        if (controls.next.isCounting) {
+            val top = offerTop ?: return null
+            return Covered(((picture.bottom - top) / picture.height).coerceIn(0f, 1f), byPanel = false, picture)
+        }
         if (!controls.barShows) return Covered(0f, byPanel = false, picture)
         val bar = barTop ?: return null
         val top = if (controls.bubbleShows) minOf(bar, bubbleTop ?: bar) else bar
@@ -99,7 +104,7 @@ private fun moving(durationMs: Int, easing: FloatArray): AnimationSpec<Float> =
 internal fun BoxScope.SubtitleLines(controls: PlayerControls, view: FrameLayout, lift: SubtitleLift, opening: Boolean) {
     val track = controls.state.subtitleTracks.firstOrNull { it.selected }
     val plain = controls.pictures?.isText == true || track != null && !track.isPictures && !track.hasOwnStyle
-    val overTheBar = plain && controls.barShows && !opening
+    val overTheBar = plain && (controls.barShows || controls.next.isCounting) && !opening
     Box(Modifier.matchParentSize().zIndex(if (overTheBar) 0f else UNDER_THE_BAR).clearAndSetSemantics {}) {
         AndroidView(
             factory = { view },
