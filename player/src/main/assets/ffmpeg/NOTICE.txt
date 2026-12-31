@@ -1,11 +1,12 @@
-This app contains FFmpeg 7.1.6 (https://ffmpeg.org), used to decode Dolby Digital, Dolby Digital Plus,
+This app contains FFmpeg 9.1 (https://ffmpeg.org), used to decode Dolby Digital, Dolby Digital Plus,
 DTS and TrueHD sound. FFmpeg is free software licensed under the GNU Lesser General Public License,
 version 2.1 or later; its text is in COPYING.LGPLv2.1 beside this file. FFmpeg is a trademark of
 Fabrice Bellard, originator of the FFmpeg project.
 
 Only FFmpeg's avcodec, swresample and avutil libraries are included, built without --enable-gpl, from
-the unmodified source https://ffmpeg.org/releases/ffmpeg-7.1.6.tar.xz
-(SHA-256 d1406dea139dba8b99409d78222272fe25fe30cc5dad7e11c70874f45e4ed17f).
+the unmodified source https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz
+(SHA-256 1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433); CMakeLists.txt also lists a
+Debian snapshot mirror verified against the same hash.
 
 They are linked statically into libffmpegJNI.so with Media3's FFmpeg wrapper (Apache License 2.0).
 The exact configure options and build script are in Octave's source code, under

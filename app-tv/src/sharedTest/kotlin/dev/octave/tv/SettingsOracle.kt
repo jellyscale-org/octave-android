@@ -45,11 +45,15 @@ private val ABOUT_ROWS = listOf("Licenses", "Credits")
 private const val CREDITS = "This product uses the TMDB API"
 private val LICENCES = listOf(
     "Octave, GNU General Public License 3.0 or later",
-    "FFmpeg 7.1.6, GNU Lesser General Public License 2.1 or later",
+    "FFmpeg 9.1, GNU Lesser General Public License 2.1 or later",
+    "dolby_vision 3.5.0, MIT License",
+    "Rust Standard Library 1.95.0, MIT License, Unicode License v3 and zlib License",
     "Android Jetpack, with Compose, Media3 and DataStore, Apache License 2.0",
     "Kotlin and its kotlinx libraries, Apache License 2.0",
     "Guava, Apache License 2.0",
     "OkHttp, Apache License 2.0",
+    "Okio, Apache License 2.0",
+    "ZXing, Apache License 2.0",
     "Protocol Buffers, inside DataStore, BSD 3-Clause License",
     "Public Suffix List, inside OkHttp, Mozilla Public License 2.0",
     "Phosphor Icons 2.1.1, MIT License",
@@ -359,10 +363,10 @@ internal fun settingsWalk(): List<Step> = buildList {
     addAll(taps(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER))
     add(Step.Burst(listOf(KEYCODE_DPAD_DOWN, KEYCODE_BACK)))
     addAll(taps(KEYCODE_DPAD_UP, KEYCODE_DPAD_CENTER))
-    add(Step.Hold(KEYCODE_DPAD_DOWN, 11))
+    add(Step.Hold(KEYCODE_DPAD_DOWN, 15))
     addAll(taps(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_UP, KEYCODE_DPAD_RIGHT))
     addAll(taps(KEYCODE_BACK))
-    addAll(List(10) { Step.Tap(KEYCODE_DPAD_UP) })
+    addAll(List(14) { Step.Tap(KEYCODE_DPAD_UP) })
     addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_LEFT))
     addAll(taps(KEYCODE_DPAD_LEFT, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_RIGHT, KEYCODE_BACK, KEYCODE_BACK))
 }

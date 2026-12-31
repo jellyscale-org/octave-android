@@ -1,0 +1,39 @@
+Dolby Vision Profile 7 conversion in liboctave_dovi.so uses dolby_vision 3.5.0 and the Rust crates linked with it
+for Android (aarch64-linux-android and armv7-linux-androideabi). Build-time procedural macro crates (jni-sys-macros,
+proc-macro2, quote, syn and unicode-ident) run on the build host and are not linked into the app.
+
+All fifteen linked crates permit use under the MIT License, which Octave elects. Their license declarations and
+copyright notices from each crate's own license file follow:
+
+dolby_vision 3.5.0 (MIT): Copyright (c) 2026 quietvoid
+
+anyhow 1.0.105 (MIT OR Apache-2.0): No copyright line is stated in its LICENSE-MIT file.
+
+bitvec 1.1.1 (MIT): Copyright (c) 2018 myrrlyn (Alexander Payne)
+
+bitvec_helpers 4.0.2 (MIT): Copyright (c) 2026 quietvoid
+
+bitstream-io 4.11.0 (MIT/Apache-2.0): Copyright (c) 2017 Brian Langenberger
+
+crc 3.4.0 (MIT OR Apache-2.0): Copyright (c) 2017 crc-rs Developers
+
+crc-catalog 2.5.0 (MIT OR Apache-2.0): Copyright (c) 2019 Akhil Velagapudi
+
+funty 2.0.0 (MIT): Copyright (c) 2020 myrrlyn (Alexander Payne)
+
+jni-sys 0.4.1 (MIT OR Apache-2.0): Copyright (c) 2015 The rust-jni-sys Developers
+
+memchr 2.8.4 (Unlicense OR MIT): Copyright (c) 2015 Andrew Gallant
+
+no_std_io2 0.9.4 (Apache-2.0 OR MIT): Copyright (c) 2020-2021 Brendan Molloy <brendan@bbqsrc.net>
+
+radium 0.7.0 (MIT): Copyright (c) 2019 kneecaw (Nika Layzell)
+
+tap 1.0.1 (MIT): Copyright (c) 2017 Elliot Linder <darfink@gmail.com>
+
+tinyvec 1.13.3 (Zlib OR Apache-2.0 OR MIT): No copyright line is stated in its LICENSE-MIT.md file; its Zlib notice
+credits Copyright (c) 2019 Daniel "Lokathor" Gee.
+
+wyz 0.5.1 (MIT): Copyright (c) 2018 myrrlyn (Alexander Payne)
+
+The MIT License text follows.
