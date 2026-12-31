@@ -85,6 +85,8 @@ class HomeContinueCardsTest {
 
         compose.waitForFocus(RESUME_EPISODE)
         compose.press(KEYCODE_DPAD_RIGHT)
+        compose.waitForFocus("Start over")
+        compose.press(KEYCODE_DPAD_RIGHT)
         compose.waitForFocus("Mark as watched")
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.waitForFocus("Mark as watched")

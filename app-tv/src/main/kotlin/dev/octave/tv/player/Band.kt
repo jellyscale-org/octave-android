@@ -187,6 +187,7 @@ private fun BandButtons(controls: PlayerControls, endRoom: Dp, modifier: Modifie
     // Quality joins the row once the server offers qualities; speed and the sleep timer are left out by design, so the
     // player's normal-speed guard for passed-through DTS and TrueHD is never asked to act.
     val buttons = buildList {
+        add(BarButton(BandControl.StartOver, SharedR.drawable.ic_start_over, sharedWords(SharedR.string.action_start_over)))
         if (reader) {
             add(BarButton(BandControl.SkipBack, SharedR.drawable.ic_skip_back, sharedWords(SharedR.string.action_skip_back, "count" to step)))
         }
@@ -247,9 +248,10 @@ private fun BandButtons(controls: PlayerControls, endRoom: Dp, modifier: Modifie
 
 private class BarButton(val control: BandControl, val icon: Int, val name: String)
 
-// Transport buttons before the secondary group set apart by `l`: 3 with a screen reader, 1 (Pause/Play) without.
-private const val READER_TRANSPORT_COUNT = 3
-private const val COMPACT_TRANSPORT_COUNT = 1
+// Transport buttons before the secondary group set apart by `l`: Start over + skips + Pause/Play with a screen reader,
+// Start over + Pause/Play without.
+private const val READER_TRANSPORT_COUNT = 4
+private const val COMPACT_TRANSPORT_COUNT = 2
 
 // Each button's left edge: the first its lifted ring's reach inside the left safe edge, so its lifted shape and
 // whole ring stay inside it; then `xs` apart, with the secondary buttons `l` from the transport.

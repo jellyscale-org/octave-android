@@ -152,6 +152,7 @@ class WatchedControlsTest {
         }
         rule.waitForIdle()
         rule.onNode(hasContentDescription("Resume", substring = true)).assertExists()
+        rule.onNodeWithContentDescription("Start over").assertExists()
 
         rule.onNodeWithContentDescription("Mark as watched").performClick()
         rule.waitForIdle()
@@ -159,6 +160,7 @@ class WatchedControlsTest {
         assertTrue(state.watched)
         val checkBounds = rule.onNodeWithContentDescription("Watched").assertExists().fetchSemanticsNode().boundsInRoot
         val moreBefore = rule.onNodeWithContentDescription("More").fetchSemanticsNode().boundsInRoot
+        rule.onNodeWithContentDescription("Start over").assertDoesNotExist()
         rule.onNode(hasContentDescription("Play", substring = true)).assertExists()
 
         // Failure keeps watched state unchanged, leaves More unmoved, and starts the inline error at the check button.
