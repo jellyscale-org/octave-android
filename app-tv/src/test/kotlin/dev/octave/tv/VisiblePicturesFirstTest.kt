@@ -177,14 +177,15 @@ class VisiblePicturesFirstTest {
                     priority = PicturePriority.Visible,
                     fetch = {
                         trackStart("block-$index")
-                        blockersStarted.countDown()
-                        releaseBlockers[index].await()
-                        Fetched.Missing
+                        try {
+                            blockersStarted.countDown()
+                            releaseBlockers[index].await()
+                            Fetched.Missing
+                        } finally {
+                            activeNow.decrementAndGet()
+                        }
                     },
-                    use = {
-                        activeNow.decrementAndGet()
-                        it
-                    },
+                    use = { it },
                 )
             }
         }
@@ -199,12 +200,13 @@ class VisiblePicturesFirstTest {
                 priority = PicturePriority.Visible,
                 fetch = {
                     trackStart("unpromoted")
-                    Fetched.Missing
+                    try {
+                        Fetched.Missing
+                    } finally {
+                        activeNow.decrementAndGet()
+                    }
                 },
-                use = {
-                    activeNow.decrementAndGet()
-                    it
-                },
+                use = { it },
             )
         }
         delay(50)
@@ -217,13 +219,14 @@ class VisiblePicturesFirstTest {
                 priority = PicturePriority.Visible,
                 fetch = {
                     trackStart("promoted-card")
-                    promotedStarted.complete(Unit)
-                    Fetched.Missing
+                    try {
+                        promotedStarted.complete(Unit)
+                        Fetched.Missing
+                    } finally {
+                        activeNow.decrementAndGet()
+                    }
                 },
-                use = {
-                    activeNow.decrementAndGet()
-                    it
-                },
+                use = { it },
             )
         }
         delay(100)
@@ -240,6 +243,48 @@ class VisiblePicturesFirstTest {
         val afterBlockers = order.drop(FETCH_AT_ONCE)
         assertEquals(listOf("promoted-card", "unpromoted"), afterBlockers)
         assertTrue("concurrency must stay capped at $FETCH_AT_ONCE, was ${peakActive.get()}", peakActive.get() <= FETCH_AT_ONCE)
+    }
+
+    @Test
+    fun promoteBeforeAcquireUsesPromotedPriority() = runBlocking {
+        val slots = PictureSlots(FETCH_AT_ONCE, PREFETCH_AT_ONCE)
+        val blockers = List(FETCH_AT_ONCE) { slots.open(PicturePriority.Visible) }
+        blockers.forEach { slots.acquire(it) }
+
+        val ticket = slots.open(PicturePriority.Prefetch)
+        // Promote before `acquire` has placed the ticket in a queue.
+        slots.promote(ticket, PicturePriority.Visible)
+        val otherPrefetch = slots.open(PicturePriority.Prefetch)
+        val started = CopyOnWriteArrayList<String>()
+        val promotedStarted = CompletableDeferred<Unit>()
+        val releaseQueued = CompletableDeferred<Unit>()
+
+        val otherJob = async(Dispatchers.IO) {
+            slots.acquire(otherPrefetch)
+            started.add("other-prefetch")
+            releaseQueued.await()
+            slots.release()
+        }
+        delay(50)
+        val promotedJob = async(Dispatchers.IO) {
+            slots.acquire(ticket)
+            started.add("promoted-visible")
+            promotedStarted.complete(Unit)
+            releaseQueued.await()
+            slots.release()
+        }
+        delay(50)
+
+        // With active == 5, releasing one slot drops active to 4 (>= prefetchLimit 2): only a Visible ticket wakes.
+        slots.release()
+        assertNotNull(withTimeoutOrNull(2_000) { promotedStarted.await() })
+        assertEquals(listOf("promoted-visible"), started.toList())
+
+        repeat(FETCH_AT_ONCE - 1) { slots.release() }
+        releaseQueued.complete(Unit)
+        otherJob.await()
+        promotedJob.await()
+        assertEquals(listOf("promoted-visible", "other-prefetch"), started.toList())
     }
 
     @Test

@@ -48,13 +48,14 @@ internal class PictureSlots(
         visibleInFlight.first { it == 0 }
     }
 
-    // Promotes a queued ticket to a higher priority so focused or visible cards never wait behind lower work.
+    // Promotes a ticket to a higher priority so focused or visible cards never wait behind lower work.
+    // Updates `ticket.priority` before checking the queue so a promotion racing ahead of `acquire` still takes effect.
     fun promote(ticket: Ticket, priority: PicturePriority) {
         val wake = synchronized(lock) {
             if (priority <= ticket.priority || ticket.granted || ticket.cancelled) return
             val oldQueue = queueFor(ticket.priority)
-            if (!oldQueue.remove(ticket)) return
             ticket.priority = priority
+            if (!oldQueue.remove(ticket)) return
             if (active < total) {
                 active++
                 ticket.granted = true
