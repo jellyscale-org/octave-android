@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,6 +35,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -131,6 +133,9 @@ internal class ShowWatchedMenu {
     val confirmButton = FocusRequester()
 
     private var returnRow: FocusRequester? = null
+    private var menuRows: List<FocusRequester> = emptyList()
+    private var focusedRow: FocusRequester? = null
+    private var focusedConfirm = 0
 
     fun openMenu() {
         open = true
@@ -138,6 +143,8 @@ internal class ShowWatchedMenu {
         errorRes = null
         busy = false
         returnRow = null
+        focusedRow = null
+        focusedConfirm = 0
     }
 
     fun askConfirm(target: WatchedTarget, from: FocusRequester) {
@@ -145,6 +152,7 @@ internal class ShowWatchedMenu {
         returnRow = from
         errorRes = null
         busy = false
+        focusedConfirm = 0
     }
 
     fun backFromConfirm(): Boolean {
@@ -152,6 +160,7 @@ internal class ShowWatchedMenu {
         confirming = null
         errorRes = null
         busy = false
+        focusedConfirm = 0
         return true
     }
 
@@ -161,6 +170,38 @@ internal class ShowWatchedMenu {
         errorRes = null
         busy = false
         returnRow = null
+        focusedRow = null
+        focusedConfirm = 0
+    }
+
+    fun setMenuRows(rows: List<FocusRequester>) {
+        menuRows = rows
+    }
+
+    fun focusedMenuRow(row: FocusRequester) {
+        focusedRow = row
+    }
+
+    fun focusedConfirmButton(index: Int) {
+        focusedConfirm = index
+    }
+
+    fun press(key: Key) {
+        val step = when (key) {
+            Key.DirectionUp -> -1
+            Key.DirectionDown -> 1
+            else -> return
+        }
+        if (confirming != null) {
+            val next = (focusedConfirm + step).coerceIn(0, 1)
+            if (next != focusedConfirm) {
+                (if (next == 0) cancelButton else confirmButton).requestFocus()
+            }
+            return
+        }
+        val active = focusedRow ?: returnRow ?: menuRows.firstOrNull() ?: return
+        val index = menuRows.indexOf(active).takeIf { it >= 0 } ?: 0
+        menuRows.getOrNull(index + step)?.requestFocus()
     }
 
     fun startBusy() {
@@ -397,6 +438,15 @@ internal fun ShowWatchedOverlay(
     val showingIndex = state.season
     val showingSeason = state.page.seasons.getOrNull(showingIndex)
     val hasSeasonRow = showingSeason != null && showingSeason.number > 0
+    SideEffect {
+        menu.setMenuRows(
+            listOfNotNull(
+                menu.episodeRow.takeIf { currentEpisode != null },
+                menu.seasonRow.takeIf { hasSeasonRow },
+                menu.showRow,
+            ),
+        )
+    }
     val allRegularWatched = state.allRegularWatched()
     val menuWidthPx = with(density) { WATCHED_MENU_WIDTH.tvDp.roundToPx() }
     val gapPx = with(density) { 16.tvDp.roundToPx() }
@@ -469,6 +519,7 @@ internal fun ShowWatchedOverlay(
                         label = tileTitle(currentEpisode),
                         chosen = epWatched,
                         requester = menu.episodeRow,
+                        onFocused = { menu.focusedMenuRow(menu.episodeRow) },
                         onClick = {
                             if (menu.busy) return@WatchedMenuRow
                             val id = currentEpisode.id ?: return@WatchedMenuRow
@@ -493,6 +544,7 @@ internal fun ShowWatchedOverlay(
                         label = seasonLabel,
                         chosen = seasonWatched,
                         requester = menu.seasonRow,
+                        onFocused = { menu.focusedMenuRow(menu.seasonRow) },
                         onClick = {
                             menu.askConfirm(
                                 WatchedTarget.Season(showingIndex, showingSeason, markWatched = !seasonWatched),
@@ -505,6 +557,7 @@ internal fun ShowWatchedOverlay(
                     label = stringResource(R.string.action_whole_show),
                     chosen = allRegularWatched,
                     requester = menu.showRow,
+                    onFocused = { menu.focusedMenuRow(menu.showRow) },
                     onClick = {
                         menu.askConfirm(
                             WatchedTarget.Show(markWatched = !allRegularWatched),
@@ -575,7 +628,7 @@ private fun ShowWatchedConfirmation(
         label = stringResource(SharedR.string.action_cancel),
         requester = menu.cancelButton,
         modifier = Modifier.fillMaxWidth(),
-        onFocused = {},
+        onFocused = { menu.focusedConfirmButton(0) },
         onClick = {
             menu.backFromConfirm()
         },
@@ -585,7 +638,7 @@ private fun ShowWatchedConfirmation(
         requester = menu.confirmButton,
         modifier = Modifier.fillMaxWidth(),
         primary = true,
-        onFocused = {},
+        onFocused = { menu.focusedConfirmButton(1) },
         onClick = {
             if (menu.busy) return@PageButton
             val targetId = when (target) {
@@ -614,12 +667,13 @@ private fun WatchedMenuRow(
     label: String,
     chosen: Boolean,
     requester: FocusRequester,
+    onFocused: () -> Unit = {},
     onClick: () -> Unit,
 ) {
     MenuRow(
         requester = requester,
         spoken = label,
-        onFocused = {},
+        onFocused = onFocused,
         onClick = onClick,
         selected = if (chosen) true else null,
     ) {

@@ -324,7 +324,11 @@ internal class ShowPageState(
 
     // Every direction stays on the page, but Left from its leftmost item, which answers false.
     override fun press(key: Key): Boolean {
-        if (watchedMenu.open || episodeMenu.isOpen) return true
+        if (episodeMenu.isOpen) return true
+        if (watchedMenu.open) {
+            watchedMenu.press(key)
+            return true
+        }
         if (more.open) {
             more.press(key)
             return true

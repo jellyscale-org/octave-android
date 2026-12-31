@@ -414,6 +414,35 @@ class ShowPageTest {
         }
     }
 
+    @Test
+    fun dPadNavigatesShowWatchedMenuAndConfirmation() {
+        compose.openSaltmarshRadio()
+        compose.press(KEYCODE_DPAD_RIGHT)
+        assertEquals("Mark as watched", compose.focusedName())
+
+        compose.press(KEYCODE_DPAD_CENTER)
+        assertEquals("1 · Dead Air", compose.focusedName())
+
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertEquals("Season 1", compose.focusedName())
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertEquals("Whole show", compose.focusedName())
+        compose.press(KEYCODE_DPAD_UP)
+        assertEquals("Season 1", compose.focusedName())
+
+        compose.press(KEYCODE_DPAD_CENTER)
+        assertEquals("Cancel", compose.focusedName())
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertEquals("Mark as not watched", compose.focusedName())
+        compose.press(KEYCODE_DPAD_UP)
+        assertEquals("Cancel", compose.focusedName())
+
+        compose.press(KEYCODE_BACK)
+        assertEquals("Season 1", compose.focusedName())
+        compose.press(KEYCODE_BACK)
+        assertEquals("Mark as watched", compose.focusedName())
+    }
+
     private companion object {
         const val PLAY = "Play episode 1, Season 1, episode 1 · 52 min"
         const val FIRST_EPISODE = "1, Dead Air, Watched"
