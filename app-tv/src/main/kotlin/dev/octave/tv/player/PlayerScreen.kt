@@ -42,6 +42,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.session.MediaSession
 import dev.octave.playback.PictureLimit
+import dev.octave.player.DolbyVisionProfile7Mode
 import dev.octave.player.Media
 import dev.octave.player.PlayerPhase
 import dev.octave.player.VideoPlayer
@@ -85,6 +86,7 @@ internal class FilmLink(
     val client: OkHttpClient,
     val startMs: Long,
     val startPaused: Boolean = false,
+    val dolbyVisionProfile7Mode: DolbyVisionProfile7Mode = DolbyVisionProfile7Mode.OFF,
 ) {
     // A link from the server is secret.
     override fun toString(): String = "FilmLink([redacted])"
@@ -303,6 +305,7 @@ private fun PlayerLifecycle(
             matchFrameRate = controls.matchFrameRate(),
             notSentAsIs = controls.soundNotSent(),
             onlyReported = controls.soundChosen(),
+            dolbyVisionProfile7Mode = link.dolbyVisionProfile7Mode,
         )
         player.load(media)
         controls.opened(player, link.url, returning, holds(returning, startMs), putAway = request.returning)

@@ -11,6 +11,7 @@ import dev.octave.player.DECODED_UNLESS_CHOSEN
 import dev.octave.player.DeviceCapabilities
 import dev.octave.player.SoundFormat
 import dev.octave.player.deviceCapabilities
+import dev.octave.player.profile7To81ConverterAvailable
 import dev.octave.player.reportedSoundFormats
 
 // What this TV plays, as jellyscale's device statement says it: what its decoders, display and sound output report
@@ -82,6 +83,7 @@ internal fun statementOf(
     device: DeviceCapabilities,
     limits: CodecLimits,
     onReject: ((String) -> Unit)? = null,
+    converterAvailable: Boolean = profile7To81ConverterAvailable(),
 ): DeviceStatement = DeviceStatement(
     audio = audioOf(device, limits),
     cannotPlay = emptyList(),
@@ -97,7 +99,7 @@ internal fun statementOf(
     // What the app draws from a link of its own, beside the film. Naming either kind leaves out the other unless it is
     // named too.
     subtitles = DeviceStatementSubtitles(externalBitmap = listOf("bitmap-cues-png"), externalText = listOf("webvtt")),
-    video = videoOf(device, limits, onReject),
+    video = videoOf(device, limits, onReject, converterAvailable),
 )
 
 // Media3 reads all three as files (https://developer.android.com/media/media3/exoplayer/supported-formats).

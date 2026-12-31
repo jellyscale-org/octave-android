@@ -63,6 +63,8 @@ internal data class HowItPlaysInput(
     val tracksPending: Boolean = false,
     // The picture limit Play was asked under; null for none.
     val limit: PictureLimit? = null,
+    // True after the player fell back from Profile 7 -> 8.1 conversion to HDR10 in the same file.
+    val dolbyVisionFallback: Boolean = false,
     val locale: Locale = Locale.US,
 )
 
@@ -90,9 +92,28 @@ private val PICTURE_NOT_PLAYED_WAYS = setOf(
 // The Dolby and DTS formats that this TV can pass through as a bitstream or decode with Octave's bundled decoder.
 private val DECODABLE_PASSTHROUGH_CODECS = setOf("ac3", "eac3", "truehd", "dts")
 
+private const val DYNAMIC_METADATA_PRESERVATION = "dynamic-metadata-preservation"
+
+// True while a client-side Profile 7 -> 8.1 conversion is active (never after falling back to HDR10).
+internal fun isConvertingDolbyVision(
+    how: How,
+    playerPicture: PictureFacts?,
+    dolbyVisionFallback: Boolean,
+): Boolean {
+    if (dolbyVisionFallback || playerPicture?.dolbyVisionConversion?.fellBackToHdr10 == true) return false
+    if (!asItIs(how.picture.sent) || how.picture.rangePreservation != DYNAMIC_METADATA_PRESERVATION) return false
+    val playerRange = playerPicture?.range ?: return true
+    return playerRange == DynamicRange.DOLBY_VISION
+}
+
 // Combines the server's reported shown range with the player's own display-verified range. ColorInfo does not separate
 // HDR10+ from HDR10, so an HDR10+ shown range stays HDR10+ when the player reports HDR10.
-internal fun effectiveShownRange(how: How, playerPicture: PictureFacts?): String {
+internal fun effectiveShownRange(
+    how: How,
+    playerPicture: PictureFacts?,
+    dolbyVisionFallback: Boolean = false,
+): String {
+    if (dolbyVisionFallback || playerPicture?.dolbyVisionConversion?.fellBackToHdr10 == true) return "hdr10"
     val serverShown = how.picture.shown
     val playerRange = playerPicture?.range ?: return serverShown
     if (playerRange == DynamicRange.SDR) return "sdr"
@@ -138,11 +159,12 @@ internal fun howItPlays(input: HowItPlaysInput, words: HowItPlaysWords): HowItPl
         rows = listOf(subtitleRow).filter(::hasContent),
     )
 
-    val shownRangeCode = effectiveShownRange(how, input.playerPicture)
+    val shownRangeCode = effectiveShownRange(how, input.playerPicture, input.dolbyVisionFallback)
+    val convertingDolbyVision = isConvertingDolbyVision(how, input.playerPicture, input.dolbyVisionFallback)
     val decodedOnTv = soundDecodedOnTv(how, input.soundTrack, input.playerSound)
     // The limit is named only where it changed what is delivered, which the server says with data-cap.
     val limitSize = input.limit?.takeIf { "data-cap" in how.why }?.let { words.lines(it.height) }
-    val placed = collectReasons(how, input, shownRangeCode, decodedOnTv, limitSize, words)
+    val placed = collectReasons(how, input, shownRangeCode, convertingDolbyVision, decodedOnTv, limitSize, words)
 
     val loweredSize = limitSize?.takeUnless { asItIs(how.picture.sent) }?.let { limitedSizeName(how.picture, words) }
     val hereSize = loweredSize ?: sizeName(how.picture.width, words)
@@ -163,7 +185,7 @@ internal fun howItPlays(input: HowItPlaysInput, words: HowItPlaysWords): HowItPl
     val soundShown = rows.any { it.part == words.sound }
     return HowItPlaysView(
         summary = limitSize?.let { limitSummary(how, soundShown, it, words) }
-            ?: summaryLine(how, rangeChangedOnTv, decodedOnTv, soundShown, words),
+            ?: summaryLine(how, rangeChangedOnTv, convertingDolbyVision, decodedOnTv, soundShown, words),
         notes = placed.getValue(ReasonPlace.File) + listOfNotNull(input.versionNote),
         rows = rows,
     )
@@ -187,10 +209,18 @@ private fun soundNotPlayedHere(how: How): Boolean = how.why.any { it == "sound-n
 private fun summaryLine(
     how: How,
     rangeChangedOnTv: Boolean,
+    convertingDolbyVision: Boolean,
     soundDecodedOnTv: Boolean,
     soundShown: Boolean,
     words: HowItPlaysWords,
 ): String {
+    if (convertingDolbyVision && asItIs(how.picture.sent) && asItIs(how.sound.sent) && asItIs(how.`as`)) {
+        return if (soundShown && soundDecodedOnTv) {
+            words.summaryTvConvertsDolbyVisionAndSound
+        } else {
+            words.summaryTvConvertsDolbyVision
+        }
+    }
     // A summary never vouches for a row the panel doesn't show: without Sound it speaks only of the picture.
     if (!soundShown) {
         return when {
@@ -218,6 +248,7 @@ private fun collectReasons(
     how: How,
     input: HowItPlaysInput,
     shownRangeCode: String,
+    convertingDolbyVision: Boolean,
     decodedOnTv: Boolean,
     limitSize: String?,
     words: HowItPlaysWords,
@@ -229,6 +260,9 @@ private fun collectReasons(
         val reason = reasonFor(code, how, input.soundTrack, limitSize, words) ?: continue
         val bucket = placed.getValue(reason.place)
         if (reason.text !in bucket) bucket += reason.text
+    }
+    if (convertingDolbyVision && placed.getValue(ReasonPlace.Range).isEmpty()) {
+        placed.getValue(ReasonPlace.Range) += words.whyDolbyVisionConverted
     }
     val convertedForLimit = limitSize != null && !asItIs(how.sound.sent) && !soundNotPlayedHere(how)
     if (convertedForLimit && placed.getValue(ReasonPlace.Sound).isEmpty()) {

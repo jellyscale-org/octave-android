@@ -53,7 +53,7 @@ internal class FailedPaths {
     // A confirmed picture decoder failure on a client-side Dolby Vision transformation route.
     @Synchronized
     fun failedTransformation(server: HttpUrl, entry: FailedTransformation, statement: DeviceStatement) {
-        if (keptTransforms.any { it.server == server && it.entry == entry }) return
+        if (keptTransforms.any { it.server == server && sameTransformation(it.entry, entry) }) return
         keptTransforms += FailedTransform(server, entry, statement.video)
     }
 
@@ -71,8 +71,11 @@ internal class FailedPaths {
     // A playback using [entry]'s client-side Dolby Vision transformation showed its first frame: that route works now.
     @Synchronized
     fun transformationPlayed(server: HttpUrl, entry: FailedTransformation) {
-        keptTransforms.removeAll { it.server == server && it.entry == entry }
+        keptTransforms.removeAll { it.server == server && sameTransformation(it.entry, entry) }
     }
+
+    private fun sameTransformation(first: FailedTransformation, second: FailedTransformation): Boolean =
+        first.versionId == second.versionId && first.from == second.from && first.to == second.to
 }
 
 // Shared playback executor and confirmed-failure ledger used by library, accounts, and player packages alike.
