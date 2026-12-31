@@ -17,6 +17,15 @@ import dev.octave.player.PlayerState
 import dev.octave.player.SoundFormat
 import dev.octave.player.VideoPlayer
 import java.util.Locale
+import kotlin.math.abs
+
+// The keys the player acts on. Their release is taken too, so that nothing else acts on half a press.
+internal val PLAYER_KEYS = setOf(
+    Key.DirectionCenter, Key.Enter, Key.NumPadEnter,
+    Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight,
+    Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause, Key.MediaRewind, Key.MediaFastForward, Key.MediaPrevious,
+    Key.Info,
+)
 
 // What shows over the picture.
 internal enum class Shown {
@@ -42,13 +51,7 @@ internal enum class BandControl { Timeline, SkipBack, PlayPause, SkipForward, Tr
 
 // The band's buttons, left to right, under the timeline. Skip buttons show only while a screen reader owns the remote.
 private val BUTTONS = listOf(BandControl.PlayPause, BandControl.Tracks, BandControl.Info)
-private val READER_BUTTONS = listOf(
-    BandControl.SkipBack,
-    BandControl.PlayPause,
-    BandControl.SkipForward,
-    BandControl.Tracks,
-    BandControl.Info,
-)
+private val READER_BUTTONS = listOf(BandControl.SkipBack, BandControl.PlayPause, BandControl.SkipForward, BandControl.Tracks, BandControl.Info)
 
 // Server playback metadata held on the player controls for How it plays.
 internal data class ServerPlaybackInfo(
@@ -142,27 +145,19 @@ internal class PlayerControls(
 
     var unmetLanguages: UnmetLanguages
         get() = tracks.unmetLanguages
-        set(value) {
-            tracks.unmetLanguages = value
-        }
+        set(value) { tracks.unmetLanguages = value }
 
     var pickedAudio: String?
         get() = tracks.pickedAudio
-        set(value) {
-            tracks.pickedAudio = value
-        }
+        set(value) { tracks.pickedAudio = value }
 
     var pickedSubtitles: String?
         get() = tracks.pickedSubtitles
-        set(value) {
-            tracks.pickedSubtitles = value
-        }
+        set(value) { tracks.pickedSubtitles = value }
 
     var pictures: ShownPictures?
         get() = tracks.pictures
-        set(value) {
-            tracks.pictures = value
-        }
+        set(value) { tracks.pictures = value }
 
     val tracksUnloaded: Boolean get() = tracks.tracksUnloaded
     val tracksTries: Int get() = tracks.tracksTries
@@ -190,15 +185,18 @@ internal class PlayerControls(
     val switchesTv: VideoPlayer? get() = overlay.switchesTv
     var resumedAt: Long?
         get() = overlay.resumedAt
-        set(value) {
-            overlay.resumedAt = value
-        }
+        set(value) { overlay.resumedAt = value }
 
     val seekingTo: Long? get() = seek.seekingTo
-    val bubbleShows: Boolean get() = seek.bubbleShows
+    val bubbleShows: Boolean get() = seek.bubbleShows && shown == Shown.Band
     val seekSpeed: Int get() = seek.seekSpeed(state.durationMs)
     val seeksForward: Boolean get() = seek.seeksForward
     val seekUnderWay: Boolean get() = seek.underWay(failed)
+    val arrowLoads: Boolean get() = pictureSkip.loadsOnPicture && shown == Shown.Nothing
+
+    fun showsO(waiting: Boolean): Boolean = !failed && (waiting || pictureSkip.handedOverToO) && !arrowLoads
+
+    fun onOShown() = pictureSkip.onOShown(loadingNow)
 
     // Counts the film's jumps to another place, so the system's controls hear of each.
     var jumps by mutableIntStateOf(0)
@@ -209,19 +207,13 @@ internal class PlayerControls(
     val infoTechnicalScroll: InfoScroll get() = sheets.infoTechnicalScroll
     var infoScrollStep: Float
         get() = sheets.infoScrollStep
-        set(value) {
-            sheets.infoScrollStep = value
-        }
+        set(value) { sheets.infoScrollStep = value }
     var infoCovers: Float
         get() = sheets.infoCovers
-        set(value) {
-            sheets.infoCovers = value
-        }
+        set(value) { sheets.infoCovers = value }
     var infoCoversTechnical: Boolean
         get() = sheets.infoCoversTechnical
-        set(value) {
-            sheets.infoCoversTechnical = value
-        }
+        set(value) { sheets.infoCoversTechnical = value }
 
     val picture = FocusRequester()
     val requesters = BandControl.entries.associateWith { FocusRequester() }
@@ -263,6 +255,7 @@ internal class PlayerControls(
     fun focusReplacedRow() = tracks.focusReplacedRow(shown, state, playerLink)
 
     fun press(key: Key): Boolean {
+        seek.clearSuppressed(key)
         overlay.presses++
         otherKey()
         if (pressMedia(key)) return true
@@ -274,6 +267,27 @@ internal class PlayerControls(
             Shown.Info -> sheets.pressInInfo(key, serverPlayback?.playback?.limit)
         }
     }
+
+    fun keyDown(key: Key, repeats: Int, atMs: Long): Boolean {
+        if (key !in PLAYER_KEYS) {
+            otherKey()
+            return false
+        }
+        if (repeats > 0) {
+            if (seek.isSuppressed(key)) return true
+            if (seek.ownsActivePress(key)) {
+                overlay.presses++
+                seek.repeated(key)
+                return true
+            }
+            return if (isSeekStartKey(key)) true else press(key)
+        }
+        seek.clearSuppressed(key)
+        if (!isSeekStartKey(key)) return press(key)
+        return startSeek(key, atMs)
+    }
+
+    fun direction(key: Key, repeats: Int, atMs: Long): Boolean = keyDown(key, repeats, atMs)
 
     fun otherKey() = seek.otherKey()
 
@@ -292,69 +306,49 @@ internal class PlayerControls(
         return true
     }
 
-    fun direction(key: Key, repeats: Int, atMs: Long): Boolean {
-        val onTimeline = shown == Shown.Band && spot == BandControl.Timeline
-        if (!onTimeline && shown != Shown.Nothing && shown != Shown.Timeline) return press(key)
+    private fun isSeekStartKey(key: Key): Boolean = when {
+        shown == Shown.Nothing || shown == Shown.Timeline ->
+            key == Key.DirectionLeft || key == Key.DirectionRight ||
+                key == Key.MediaRewind || key == Key.MediaFastForward
+        shown == Shown.Band && spot == BandControl.Timeline ->
+            key == Key.DirectionLeft || key == Key.DirectionRight
+        else -> false
+    }
+
+    private fun startSeek(key: Key, atMs: Long): Boolean {
         overlay.presses++
         val durationMs = state.durationMs
         val fallback = player?.positionMs() ?: positionMs
-        var pictureAnchor: Long? = null
-        var pictureTarget: Long? = null
-        if (!onTimeline && repeats == 0 && (durationMs ?: 0L) > 0L) {
-            if (shown == Shown.Timeline) overlay.shown = Shown.Nothing
-            pictureTarget = pictureSkip.beginPress(
-                forward = key == Key.DirectionRight || key == Key.MediaFastForward,
-                skipMs = skipMs(),
-                fallbackPositionMs = fallback,
-                durationMs = durationMs!!,
-            )
-            pictureAnchor = pictureSkip.holdAnchorMs
+        if (shown == Shown.Band && spot == BandControl.Timeline) {
+            seek.beginTimeline(key, atMs, durationMs, fallback, skipMs())
+            return true
         }
-        seek.begin(
-            key = key,
-            repeats = repeats,
-            atMs = atMs,
-            durationMs = durationMs,
-            fallbackPositionMs = fallback,
-            skipMs = skipMs(),
-            onShowTimeline = {},
-            pictureAnchorMs = pictureAnchor,
-            pictureTargetMs = pictureTarget,
-        )
+        if ((durationMs ?: 0L) <= 0L) return true
+        if (shown == Shown.Timeline) overlay.shown = Shown.Nothing
+        val started = seek.beginPicture(key, atMs, durationMs, fallback, skipMs(), pictureSkip.readout) ?: return true
+        pictureSkip.onPressStarted(started.readout, started.directionChanged, loadingNow)
         return true
     }
 
     fun seekFrame(atMs: Long) {
         seek.frame(
-            atMs = atMs,
-            durationMs = state.durationMs,
-            paused = paused,
-            player = player,
-            fallbackPositionMs = player?.positionMs() ?: positionMs,
+            atMs, state.durationMs, paused, player, player?.positionMs() ?: positionMs,
             onHoldOnTimeline = { if (shown != Shown.Band || spot != BandControl.Timeline) showBand(BandControl.Timeline) },
-            onPictureHold = pictureSkip::updateHold,
-            onPictureUnheard = ::cancelPictureHold,
+            onPictureHold = { readout, speed -> if (shown == Shown.Nothing) pictureSkip.onHoldFrame(readout, speed) },
+            onPictureUnheard = { pictureSkip.cancel(loadingNow); letFrameGo() },
         )
     }
 
     fun released(key: Key, cancelled: Boolean, atMs: Long) {
         seek.release(
-            key = key,
-            cancelled = cancelled,
-            atMs = atMs,
-            onDrop = ::dropSeek,
-            onSeek = { place ->
-                val fromPictureSkip = shown == Shown.Nothing
-                seekTo(place, fromPictureSkip)
-                positionMs = place
-                if (fromPictureSkip) {
-                    pictureSkip.onSeeked(
-                        soughtMs = place,
-                        fallbackForward = key == Key.DirectionRight || key == Key.MediaFastForward,
-                        fallbackAnchorMs = fallbackBeforeSeek(place, key),
-                    )
-                }
+            key, cancelled, atMs, ::dropSeek,
+            onSeekPicture = { readout ->
+                val onPicture = shown == Shown.Nothing
+                seekTo(readout.targetMs, fromSeek = true, fromPictureSkip = onPicture)
+                positionMs = readout.targetMs
+                if (onPicture) pictureSkip.onSeeked(readout, loadingNow)
             },
+            onSeekTimeline = { place -> seekTo(place, fromSeek = true, fromPictureSkip = false); positionMs = place },
             onLetFrameGo = ::letFrameGo,
         )
     }
@@ -364,13 +358,7 @@ internal class PlayerControls(
         hide()
     }
 
-    fun opened(
-        opened: VideoPlayer,
-        link: String,
-        returning: Boolean,
-        holds: Holds = Holds.Never,
-        putAway: Boolean = returning,
-    ) {
+    fun opened(opened: VideoPlayer, link: String, returning: Boolean, holds: Holds = Holds.Never, putAway: Boolean = returning) {
         player = opened
         playerLink = link
         positionMs = opened.positionMs()
@@ -413,9 +401,9 @@ internal class PlayerControls(
         lengthMs = null
     }
 
-    fun seekTo(place: Long, fromPictureSkip: Boolean = false) {
+    fun seekTo(place: Long, fromSeek: Boolean = false, fromPictureSkip: Boolean = false) {
         val open = player ?: return
-        jump(open, place, fromPictureSkip)
+        jump(open, place, fromSeek, fromPictureSkip)
         callbacks.onMoved(paused)
     }
 
@@ -438,7 +426,7 @@ internal class PlayerControls(
 
     fun openInfo() = sheets.openInfo(onBeforeShow = {
         pictureSkip.dismissForBar(loadingNow)
-        dropSeek()
+        seek.drop(::letFrameGo)
     }) { overlay.shown = Shown.Info }
 
     fun openTechnicalDetails() = sheets.openTechnicalDetails()
@@ -454,22 +442,13 @@ internal class PlayerControls(
     fun focusedRow(of: TrackColumn, index: Int) = tracks.focusedRow(of, index)
 
     fun dropSeek() {
-        pictureSkip.cancel()
+        pictureSkip.cancel(loadingNow)
         seek.drop(::letFrameGo)
-    }
-
-    private fun fallbackBeforeSeek(place: Long, key: Key): Long {
-        val forward = key == Key.DirectionRight || key == Key.MediaFastForward
-        return if (forward) (place - skipMs()).coerceAtLeast(0L) else place + skipMs()
-    }
-
-    private fun cancelPictureHold() {
-        pictureSkip.cancel()
-        seek.stopPictureHold(::letFrameGo)
     }
 
     fun showBand(control: BandControl) {
         pictureSkip.dismissForBar(loadingNow)
+        seek.clearUnheard()
         overlay.shown = Shown.Band
         focus(control)
     }
@@ -499,8 +478,12 @@ internal class PlayerControls(
         callbacks.onMoved(paused)
     }
 
-    private fun jump(open: VideoPlayer, place: Long, fromPictureSkip: Boolean = false) {
-        if (!fromPictureSkip) pictureSkip.cancel()
+    private fun jump(open: VideoPlayer, place: Long, fromSeek: Boolean = false, fromPictureSkip: Boolean = false) {
+        if (!fromSeek) {
+            dropSeek()
+        } else if (!fromPictureSkip) {
+            pictureSkip.cancel(loadingNow)
+        }
         open.seekTo(place)
         jumps++
         overlay.onJump(place)
@@ -549,6 +532,7 @@ internal class PlayerControls(
 
     private fun openTracks() {
         pictureSkip.dismissForBar(loadingNow)
+        seek.clearUnheard()
         overlay.shown = Shown.Tracks
         tracks.openColumn(TrackColumn.Subtitles, state, playerLink)
     }
@@ -581,16 +565,13 @@ internal class PlayerControls(
     private fun mediaSkip(by: Long) {
         if (shown != Shown.Nothing && shown != Shown.Timeline) return skip(by)
         val open = player ?: return
-        val end = state.durationMs ?: return
+        val started = seek.immediatePictureSkip(
+            by > 0, abs(by), state.durationMs, open.positionMs(), pictureSkip.readout, ::letFrameGo,
+        ) ?: return
         if (shown == Shown.Timeline) overlay.shown = Shown.Nothing
-        val target = pictureSkip.mediaPress(
-            forward = by > 0,
-            skipMs = kotlin.math.abs(by),
-            fallbackPositionMs = open.positionMs(),
-            durationMs = end,
-        )
-        jump(open, target, fromPictureSkip = true)
-        positionMs = target
+        pictureSkip.onImmediateSkip(started.readout, started.directionChanged, loadingNow)
+        jump(open, started.readout.targetMs, fromSeek = true, fromPictureSkip = true)
+        positionMs = started.readout.targetMs
         callbacks.onMoved(paused)
     }
 
@@ -612,7 +593,7 @@ internal class PlayerControls(
         if (seekingTo == null && !waitsOnViewer) return pause()
         val open = player ?: return
         seek.consumeForPlay()?.let { place ->
-            jump(open, place)
+            jump(open, place, fromSeek = true, fromPictureSkip = false)
             positionMs = place
         }
         overlay.askToPlay(player)
