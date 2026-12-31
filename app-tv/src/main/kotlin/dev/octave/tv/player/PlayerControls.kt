@@ -329,8 +329,9 @@ internal class PlayerControls(
         shown == Shown.Nothing || shown == Shown.Timeline ->
             key == Key.DirectionLeft || key == Key.DirectionRight ||
                 key == Key.MediaRewind || key == Key.MediaFastForward
-        shown == Shown.Band && spot == BandControl.Timeline ->
-            key == Key.DirectionLeft || key == Key.DirectionRight
+        shown == Shown.Band ->
+            key == Key.MediaRewind || key == Key.MediaFastForward ||
+                (spot == BandControl.Timeline && (key == Key.DirectionLeft || key == Key.DirectionRight))
         else -> false
     }
 
@@ -338,7 +339,8 @@ internal class PlayerControls(
         overlay.presses++
         val durationMs = state.durationMs
         val fallback = player?.positionMs() ?: positionMs
-        if (shown == Shown.Band && spot == BandControl.Timeline) {
+        val isMediaSeek = key == Key.MediaRewind || key == Key.MediaFastForward
+        if (shown == Shown.Band && (spot == BandControl.Timeline || isMediaSeek)) {
             seek.beginTimeline(key, atMs, durationMs, fallback, skipMs())
             return true
         }
@@ -352,7 +354,7 @@ internal class PlayerControls(
     fun seekFrame(atMs: Long) {
         seek.frame(
             atMs, state.durationMs, paused, player, player?.positionMs() ?: positionMs,
-            onHoldOnTimeline = { if (shown != Shown.Band || spot != BandControl.Timeline) showBand(BandControl.Timeline) },
+            onHoldOnTimeline = { if (shown != Shown.Band) showBand(BandControl.Timeline) },
             onPictureHold = { readout, speed -> if (shown == Shown.Nothing) pictureSkip.onHoldFrame(readout, speed) },
             onPictureUnheard = { pictureSkip.cancel(loadingNow); letFrameGo() },
         )
