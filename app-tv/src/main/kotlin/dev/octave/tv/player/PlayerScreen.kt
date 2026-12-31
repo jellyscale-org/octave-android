@@ -25,7 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -120,14 +119,6 @@ internal interface FilmFeed {
 
 private const val BAND_HIDES_MS = 5_000L
 private const val POSITION_EVERY_MS = 250L
-
-// The keys the player acts on. Their release is taken too, so that nothing else acts on half a press.
-private val PLAYER_KEYS = setOf(
-    Key.DirectionCenter, Key.Enter, Key.NumPadEnter,
-    Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight,
-    Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause, Key.MediaRewind, Key.MediaFastForward, Key.MediaPrevious,
-    Key.Info,
-)
 
 // A film playing over the whole screen. The player is made when Octave
 // is in front and released when it is put away, the screen goes off or the viewer leaves; Back reaches the player
@@ -273,11 +264,7 @@ private fun PlayerControls.handle(event: KeyEvent): Boolean {
         return true
     }
     if (event.type != KeyEventType.KeyDown) return false
-    val mediaSkipOnPicture =
-        (event.key == Key.MediaRewind || event.key == Key.MediaFastForward) &&
-            (shown == Shown.Nothing || shown == Shown.Timeline)
-    if (event.key != Key.DirectionLeft && event.key != Key.DirectionRight && !mediaSkipOnPicture) return press(event.key)
-    return direction(event.key, event.nativeKeyEvent.repeatCount, event.nativeKeyEvent.eventTime)
+    return keyDown(event.key, event.nativeKeyEvent.repeatCount, event.nativeKeyEvent.eventTime)
 }
 
 // The player, made each time Octave comes to the front and released each time it goes, keeping the place between.

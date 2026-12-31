@@ -38,6 +38,7 @@ internal class SeekHold {
     var speed by mutableIntStateOf(0)
         private set
     val held: Boolean get() = speed > 0
+    val pressCount: Int get() = presses
     val forward: Boolean get() = key == Key.DirectionRight || key == Key.MediaFastForward
 
     // The key is known to be down, so each frame may move the marker.
@@ -113,6 +114,14 @@ internal class SeekHold {
     fun otherKey() {
         presses = 0
         stop()
+    }
+
+    // Restores a short press whose release arrived after the hold stopped as unheard, so consecutive presses still
+    // build up hold speed.
+    fun recordShortPress(pressed: Key, atMs: Long, count: Int) {
+        key = pressed
+        presses = count
+        releasedAtMs = atMs
     }
 
     fun end() {
