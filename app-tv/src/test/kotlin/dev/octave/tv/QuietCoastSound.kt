@@ -41,7 +41,7 @@ internal object QuietCoastSound {
     private fun inFile(id: String, order: Int) = """{"delivery":"in-file","fileOrder":$order,"reason":null,"trackId":"$id"}"""
 
     private fun title(englishAtmos: Boolean = false): String {
-        val english = sound(ENGLISH, "eng", 8, "truehd", default = true)
+        val english = sound(ENGLISH, "eng", 8, "truehd", default = true, original = true)
             .let { if (englishAtmos) it.replace("{", """{"atmos":true,""") else it }
         val tracks = listOf(english, sound(FRENCH, "fra", 6, "dts"), described()).joinToString(",")
         return """{"id":"$FILM_ID","kind":"film","label":null,"name":"The Quiet Coast","poster":null,"ready":true,""" +
@@ -50,10 +50,10 @@ internal object QuietCoastSound {
             tracks + """]}],"widePicture":null,"year":1961}"""
     }
 
-    private fun sound(id: String, language: String, channels: Int, codec: String, default: Boolean = false) =
+    private fun sound(id: String, language: String, channels: Int, codec: String, default: Boolean = false, original: Boolean? = null) =
         """{"audioDescription":false,"beside":false,"channels":$channels,"codec":"$codec","commentary":false,""" +
             """"default":$default,"forced":false,"hearingImpaired":false,"id":"$id","image":false,"kind":"audio",""" +
-            """"language":"$language","text":false,"title":null}"""
+            """"language":"$language",${original?.let { "\"original\":$it," }.orEmpty()}"text":false,"title":null}"""
 
     private fun described() =
         sound(DESCRIBED, "eng", 2, "aac").replace(""""audioDescription":false""", """"audioDescription":true""")

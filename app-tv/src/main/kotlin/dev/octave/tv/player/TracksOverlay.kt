@@ -231,7 +231,7 @@ private fun TrackRowItem(
     var focused by remember { mutableStateOf(false) }
     val colors = OctaveColors
     val commentary = (row as? TrackRow.ServerAudio)?.track?.id?.let(commentaries::get)
-    val rowLabel = commentary ?: AudioRowLabel(trackName(row))
+    val rowLabel = commentary ?: AudioRowLabel(trackName(row, controls.serverAudio?.tracks.orEmpty()))
     val note = noteWords(row)
     val asPictures = (row as? TrackRow.ServerSubtitles)?.asPictures == true
     val pictures = if (asPictures) sharedWords(SharedR.string.tracks_shown_as_pictures) else null

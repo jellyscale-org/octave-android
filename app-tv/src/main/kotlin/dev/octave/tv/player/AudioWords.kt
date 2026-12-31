@@ -5,6 +5,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import dev.octave.contract.Track
+import dev.octave.contract.baseLanguage
 import dev.octave.tv.R
 import dev.octave.tv.sharedWords
 import dev.octave.design.R as SharedR
@@ -42,9 +43,9 @@ private const val STEREO = 2
 internal fun serverAudioName(track: Track, allTracks: List<Track> = emptyList()): String {
     if (track.commentary) {
         val labels = rememberCommentaryLabels(allTracks.ifEmpty { listOf(track) })
-        return labels[track.id]?.inline ?: ordinaryAudioName(track)
+        return labels[track.id]?.inline ?: ordinaryAudioName(track, allTracks)
     }
-    return ordinaryAudioName(track)
+    return ordinaryAudioName(track, allTracks)
 }
 
 @Composable
@@ -95,8 +96,29 @@ internal fun rememberCommentaryLabels(allTracks: List<Track>): Map<String, Audio
     return remember(allTracks, viewer, strings) { commentaryLabels(allTracks, viewer, strings) }
 }
 
+// Whether ", original" shows on an audio track: only when the server marks `original` true, the track has no other
+// purpose, and the list also has an ordinary audio track in another language (region ignored). The default flag never
+// stands in for it.
+internal fun showsOriginal(track: Track, allTracks: List<Track>): Boolean {
+    if (track.original != true) return false
+    if (track.commentary || track.audioDescription || track.hearingImpaired) return false
+    val own = track.language?.let(::comparableLanguage) ?: return false
+    return allTracks.any { other ->
+        other.kind == "audio" &&
+            !other.commentary &&
+            !other.audioDescription &&
+            !other.hearingImpaired &&
+            other.language?.let(::comparableLanguage)?.let { it != own } == true
+    }
+}
+
+private fun comparableLanguage(tag: String): String? {
+    val base = baseLanguage(tag).trim()
+    return base.takeUnless { it.isEmpty() || it == "und" }
+}
+
 @Composable
-private fun ordinaryAudioName(track: Track): String {
+private fun ordinaryAudioName(track: Track, allTracks: List<Track>): String {
     val language = languageName(track.language, track.title)
     val layout = channelLayout(track.channels)
     val name = when {
@@ -106,7 +128,7 @@ private fun ordinaryAudioName(track: Track): String {
     }
     val named = spokenFormat(track)?.let { sharedWords(SharedR.string.tracks_with_format, "name" to name, "format" to it) }
         ?: name
-    if (!track.default) return named
+    if (!showsOriginal(track, allTracks)) return named
     return sharedWords(SharedR.string.tracks_original, "name" to named)
 }
 

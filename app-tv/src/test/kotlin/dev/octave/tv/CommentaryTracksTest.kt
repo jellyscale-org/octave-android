@@ -128,7 +128,7 @@ class CommentaryTracksTest {
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitUntil(TIMEOUT) {
-            compose.onAllNodes(hasContentDescription("English 7.1, Dolby TrueHD Atmos, original")).fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodes(hasContentDescription("English 7.1, Dolby TrueHD Atmos")).fetchSemanticsNodes().isNotEmpty()
         }
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_DOWN)

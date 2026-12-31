@@ -60,7 +60,7 @@ private val PASSED_THROUGH = TvSound(
 // profile the design doesn't name; Korean AAC in stereo, whose title says Atmos although its track does not.
 private val LABELS_TITLE = title(
     listOf(
-        sound(ENGLISH, "eng", 8, "truehd", profile = "Dolby TrueHD + Dolby Atmos", atmos = true, default = true, name = "English Atmos"),
+        sound(ENGLISH, "eng", 8, "truehd", profile = "Dolby TrueHD + Dolby Atmos", atmos = true, default = true, original = true, name = "English Atmos"),
         sound(FRENCH, "fra", 6, "dts", profile = "DTS"),
         sound(GERMAN, "deu", 6, "ac3", profile = "Dolby Digital"),
         sound(SPANISH, "spa", 6, "eac3", profile = "Dolby Digital Plus + Dolby Atmos", atmos = true),
@@ -73,7 +73,7 @@ private val LABELS_TITLE = title(
 // ffprobe profiles as DTS-HD MA, a Dutch 7.1 profiled as DTS-HD MA with DTS:X, Spanish AAC, and a Japanese 5.1 FLAC.
 private val NOTES_TITLE = title(
     listOf(
-        sound(ENGLISH, "eng", 8, "truehd", profile = "Dolby TrueHD + Dolby Atmos", atmos = true, default = true),
+        sound(ENGLISH, "eng", 8, "truehd", profile = "Dolby TrueHD + Dolby Atmos", atmos = true, default = true, original = true),
         sound(FRENCH, "fra", 6, "dts", profile = "DTS"),
         sound(GERMAN, "deu", 8, "dts", profile = "DTS-HD MA"),
         sound(DUTCH, "nld", 8, "dts", profile = "DTS-HD MA + DTS:X"),
@@ -94,6 +94,7 @@ private fun sound(
     profile: String? = null,
     atmos: Boolean = false,
     default: Boolean = false,
+    original: Boolean? = null,
     name: String? = null,
 ): String = buildString {
     append("""{"audioDescription":false,""")
@@ -101,6 +102,7 @@ private fun sound(
     append(""""beside":false,"channels":$channels,"codec":"$codec","commentary":false,"default":$default,""")
     append(""""forced":false,"hearingImpaired":false,"id":"$id","image":false,"kind":"audio",""")
     append(""""language":"$language",""")
+    if (original != null) append(""""original":$original,""")
     if (profile != null) append(""""profile":"$profile",""")
     append(""""text":false,"title":${if (name == null) "null" else "\"$name\""}}""")
 }
@@ -306,19 +308,19 @@ class AudioNotesTest {
     // Dolby or DTS track the TV hands to its output as a bitstream does.
     @Test
     fun passthroughCarriesNoHintForStereoMonoAudioDescriptionOrDecodedFormats() {
-        playOneTrack(sound(ENGLISH, "eng", 2, "ac3", default = true), "English, Dolby Digital, original")
+        playOneTrack(sound(ENGLISH, "eng", 2, "ac3", default = true), "English, Dolby Digital")
         player.publish(player.state.copy(sound = playedThrough()))
         compose.waitForIdle()
-        assertEquals("English, Dolby Digital, original", compose.focusedName())
+        assertEquals("English, Dolby Digital", compose.focusedName())
         assertFalse(said("No sound? Try another track."))
     }
 
     @Test
     fun passthroughCarriesNoHintForMono() {
-        playOneTrack(sound(ENGLISH, "eng", 1, "ac3", default = true), "English, Dolby Digital, original")
+        playOneTrack(sound(ENGLISH, "eng", 1, "ac3", default = true), "English, Dolby Digital")
         player.publish(player.state.copy(sound = playedThrough()))
         compose.waitForIdle()
-        assertEquals("English, Dolby Digital, original", compose.focusedName())
+        assertEquals("English, Dolby Digital", compose.focusedName())
         assertFalse(said("No sound? Try another track."))
     }
 
@@ -326,19 +328,19 @@ class AudioNotesTest {
     fun passthroughCarriesNoHintForAudioDescription() {
         val described = sound(ENGLISH, "eng", 6, "ac3", default = true)
             .replace(""""audioDescription":false""", """"audioDescription":true""")
-        playOneTrack(described, "English, audio description, Dolby Digital, original")
+        playOneTrack(described, "English, audio description, Dolby Digital")
         player.publish(player.state.copy(sound = playedThrough()))
         compose.waitForIdle()
-        assertEquals("English, audio description, Dolby Digital, original", compose.focusedName())
+        assertEquals("English, audio description, Dolby Digital", compose.focusedName())
         assertFalse(said("No sound? Try another track."))
     }
 
     @Test
     fun passthroughCarriesNoHintForDecodedFormats() {
-        playOneTrack(sound(ENGLISH, "eng", 6, "flac", default = true), "English 5.1, original")
+        playOneTrack(sound(ENGLISH, "eng", 6, "flac", default = true), "English 5.1")
         player.publish(player.state.copy(sound = playedThrough()))
         compose.waitForIdle()
-        assertEquals("English 5.1, original", compose.focusedName())
+        assertEquals("English 5.1", compose.focusedName())
         assertFalse(said("No sound? Try another track."))
     }
 
@@ -359,7 +361,7 @@ class AudioNotesTest {
     fun theConvertedNoteClaimsNoAtmosWhereTheServerSaysNone() {
         playConverted(channels = 6, atmos = false)
 
-        val expected = "English 7.1, Dolby TrueHD, original Plays in 5.1"
+        val expected = "English 7.1, Dolby TrueHD Plays in 5.1"
         compose.waitUntil(TIMEOUT) { compose.focusedName() == expected }
     }
 
@@ -368,7 +370,7 @@ class AudioNotesTest {
     fun theConvertedNotePlaysInStereo() {
         playConverted(channels = 2, atmos = true)
 
-        val expected = "English 7.1, Dolby TrueHD Atmos, original Plays in stereo"
+        val expected = "English 7.1, Dolby TrueHD Atmos Plays in stereo"
         compose.waitUntil(TIMEOUT) { compose.focusedName() == expected }
     }
 
@@ -377,7 +379,7 @@ class AudioNotesTest {
     fun theConvertedNotePlaysWithoutAtmosWhenOnlyAtmosIsLost() {
         playConverted(channels = 8, atmos = true)
 
-        val expected = "English 7.1, Dolby TrueHD Atmos, original Plays without Atmos"
+        val expected = "English 7.1, Dolby TrueHD Atmos Plays without Atmos"
         compose.waitUntil(TIMEOUT) { compose.focusedName() == expected }
     }
 
@@ -388,7 +390,7 @@ class AudioNotesTest {
     fun theLanguageIsReadFromTheContractsThreeLetterCode() {
         jellyscale.title = title(
             listOf(
-                sound(ENGLISH, "deu", 6, "ac3", default = true),
+                sound(ENGLISH, "deu", 6, "ac3", default = true, original = true),
                 sound(FRENCH, "fra", 6, "ac3"),
                 sound(GERMAN, "nld", 6, "ac3"),
                 sound(SPANISH, "ger", 6, "ac3"),
@@ -498,7 +500,9 @@ class AudioNotesTest {
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitUntil(TIMEOUT) {
-            compose.onAllNodes(hasContentDescription(ORIGINAL, substring = true)).fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodes(
+                hasContentDescription("Dolby", substring = true) or hasContentDescription("5.1", substring = true),
+            ).fetchSemanticsNodes().isNotEmpty()
         }
         compose.press(KEYCODE_DPAD_RIGHT)
     }
