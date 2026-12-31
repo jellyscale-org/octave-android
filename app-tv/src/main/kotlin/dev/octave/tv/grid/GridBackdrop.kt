@@ -2,6 +2,7 @@ package dev.octave.tv.grid
 
 import android.graphics.Bitmap
 import android.os.Build
+import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -47,6 +48,7 @@ import dev.octave.tv.home.prepareBackdropFrame
 import dev.octave.tv.home.readBrightestFromBitmap
 import dev.octave.tv.pictures.KeptColours
 import dev.octave.tv.pictures.LocalPictureSource
+import dev.octave.tv.pictures.Pictures
 import dev.octave.tv.sample.SampleArt
 import dev.octave.tv.sample.SampleCard
 import dev.octave.tv.sample.SampleKind
@@ -71,7 +73,9 @@ import dev.octave.tv.ui.theme.TitleColour
 import dev.octave.tv.ui.theme.isHigherContrast
 import dev.octave.tv.ui.theme.nameColour
 import dev.octave.tv.ui.theme.tvDp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.withContext
 import kotlin.math.ceil
 import kotlin.math.floor
 
@@ -91,6 +95,83 @@ private const val GRID_LETTERS_SHADE_WIDTH = 340
 private const val GRID_FILTERS_SHADE_BOTTOM = 132f
 private const val GRID_FILTERS_SHADE_RIGHT = 620f
 private const val GRID_LEAST_STRENGTH = 0.0f
+private const val GRID_CACHE_MAX_ENTRIES = 128
+
+// Float-only strengths for Films and Shows' right-edge letters and top-left filter pill shades.
+internal data class GridStripStrengths(val letters: Float, val filters: Float) {
+    companion object {
+        val Safe = GridStripStrengths(SAFE_STRENGTH, SAFE_STRENGTH)
+    }
+}
+
+// Float-only LRU cleared automatically with Pictures.forgetAll(), never holding bitmaps.
+internal object GridStripStrengthCache {
+    private val cache = LruCache<String, GridStripStrengths>(GRID_CACHE_MAX_ENTRIES)
+
+    init {
+        Pictures.onForget(::forgetAll)
+    }
+
+    fun get(server: String, name: String, width: Int, height: Int, rtl: Boolean): GridStripStrengths? =
+        cache.get(key(server, name, width, height, rtl))
+
+    fun put(server: String, name: String, width: Int, height: Int, rtl: Boolean, strengths: GridStripStrengths) {
+        cache.put(key(server, name, width, height, rtl), strengths)
+    }
+
+    fun forgetAll() {
+        cache.evictAll()
+    }
+
+    private fun key(server: String, name: String, width: Int, height: Int, rtl: Boolean): String =
+        "$server|$name|$width|$height|$rtl"
+}
+
+// Measures letters and filter pill strengths off the UI thread and caches them before the picture shows.
+internal suspend fun cacheGridStripStrengths(
+    server: String,
+    frame: HomeBackdropFrame,
+    width: Int,
+    height: Int,
+    rtl: Boolean,
+    higherContrast: Boolean,
+    tones: ToneBounds,
+    textPrimary: Color,
+    focusRing: Color,
+) {
+    val name = frame.card?.art?.wide ?: return
+    val picture = frame.picture ?: return
+    if (higherContrast) {
+        GridStripStrengthCache.put(server, name, width, height, rtl, GridStripStrengths.Safe)
+        return
+    }
+    if (GridStripStrengthCache.get(server, name, width, height, rtl) != null) return
+    val strengths = withContext(Dispatchers.Default) {
+        val letters = computeGridStripStrength(
+            picture.bitmap,
+            Rect(GRID_LETTERS_SHADE_LEFT, 54f, 1836f, 1026f),
+            tones,
+            textPrimary,
+            focusRing,
+            rtl,
+        )
+        val filters = computeGridStripStrength(
+            picture.bitmap,
+            Rect(CONTENT_START.toFloat(), 40f, GRID_FILTERS_SHADE_RIGHT, GRID_FILTERS_SHADE_BOTTOM),
+            tones,
+            textPrimary,
+            focusRing,
+            rtl,
+        )
+        GridStripStrengths(letters = letters, filters = filters)
+    }
+    GridStripStrengthCache.put(server, name, width, height, rtl, strengths)
+}
+
+// Returns outgoing layer alpha during crossfade: stays full under an incoming picture so every mix stays readable,
+// and fades smoothly to zero over the title's ground when moving to a title without a wide picture.
+internal fun gridOutgoingAlpha(hasIncomingPicture: Boolean, progress: Float): Float =
+    if (hasIncomingPicture) 1f else (1f - progress).coerceIn(0f, 1f)
 
 internal fun gridTitleToCard(title: SampleTitle): SampleCard {
     val kind = when (title) {
@@ -141,8 +222,11 @@ internal fun rememberGridBackdrop(
             wideName?.let { HomeStrengthCache.get(source.server, it, size.first, size.second, rtl, buttonsRight) }
                 ?: HomeShadeStrengths.Safe
         }
-        val hasCachedStrengths = higherContrast ||
-            (wideName != null && HomeStrengthCache.get(source.server, wideName, size.first, size.second, rtl, buttonsRight) != null)
+        val hasCachedStrengths = higherContrast || (
+            wideName != null &&
+                HomeStrengthCache.get(source.server, wideName, size.first, size.second, rtl, buttonsRight) != null &&
+                GridStripStrengthCache.get(source.server, wideName, size.first, size.second, rtl) != null
+            )
         val initialComplete = initialCard == null || largeText || wideName == null || (cachedPicture != null && hasCachedStrengths)
         HomeBackdropController(
             fadeScope,
@@ -162,7 +246,10 @@ internal fun rememberGridBackdrop(
             initialCard != null &&
                 !largeText &&
                 wideName != null &&
-                (controller.shown.picture == null || (!higherContrast && HomeStrengthCache.get(source.server, wideName, size.first, size.second, rtl, buttonsRight) == null)),
+                (controller.shown.picture == null || (!higherContrast && (
+                    HomeStrengthCache.get(source.server, wideName, size.first, size.second, rtl, buttonsRight) == null ||
+                        GridStripStrengthCache.get(source.server, wideName, size.first, size.second, rtl) == null
+                    ))),
         )
     }
 
@@ -184,7 +271,7 @@ internal fun rememberGridBackdrop(
                     restMs = if (isOpening) 0L else HOME_BACKDROP_REST_MS,
                     forceReload = isOpening,
                     prepare = { nextCard, _ ->
-                        prepareBackdropFrame(
+                        val prepared = prepareBackdropFrame(
                             nextCard,
                             HomeZone.Poster,
                             source,
@@ -199,6 +286,39 @@ internal fun rememberGridBackdrop(
                             focusRingColor,
                             buttonsRight,
                         )
+                        cacheGridStripStrengths(
+                            source.server,
+                            prepared.frame,
+                            size.first,
+                            size.second,
+                            rtl,
+                            currentContrast,
+                            tones,
+                            textPrimary,
+                            focusRingColor,
+                        )
+                        val pendingRetry = prepared.retryLater
+                        if (pendingRetry == null) {
+                            prepared
+                        } else {
+                            prepared.copy(
+                                retryLater = {
+                                    pendingRetry()?.also { arrived ->
+                                        cacheGridStripStrengths(
+                                            source.server,
+                                            arrived,
+                                            size.first,
+                                            size.second,
+                                            rtl,
+                                            currentContrast,
+                                            tones,
+                                            textPrimary,
+                                            focusRingColor,
+                                        )
+                                    }
+                                },
+                            )
+                        }
                     },
                     onSettled = {},
                 )
@@ -223,27 +343,28 @@ internal fun GridBackdrop(controller: HomeBackdropController, largeText: Boolean
     val density = LocalDensity.current
     val unit = with(density) { 1.tvDp.toPx() }
     val ground = OctaveColors.ground
-    val tokens = OctaveTokens
-    val tones = remember(tokens) { toneBounds(tokens) }
     val higherContrast = isHigherContrast()
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val textPrimary = OctaveColors.textPrimary
-    val focusRing = OctaveColors.focusRing
     val prev = controller.previous
     val shown = controller.shown
     val fading = prev != null && controller.crossfade.value < 1f
+    val server = LocalPictureSource.current.server
+    val size = remember(density) {
+        with(density) { STAGE_WIDTH.tvDp.roundToPx() to HOME_STAGE_HEIGHT.tvDp.roundToPx() }
+    }
+    val hasIncomingPicture = shown.picture != null
 
     Box(Modifier.fillMaxSize()) {
         if (fading) {
             GridBackdropLayer(
                 frame = prev,
-                alpha = { 1f },
-                useOffscreen = false,
+                alpha = { gridOutgoingAlpha(hasIncomingPicture, controller.crossfade.value) },
+                useOffscreen = !hasIncomingPicture,
                 unit = unit,
                 ground = ground,
-                tones = tones,
-                textPrimary = textPrimary,
-                focusRing = focusRing,
+                server = server,
+                width = size.first,
+                height = size.second,
                 rtl = rtl,
                 higherContrast = higherContrast,
             )
@@ -254,9 +375,9 @@ internal fun GridBackdrop(controller: HomeBackdropController, largeText: Boolean
             useOffscreen = fading,
             unit = unit,
             ground = ground,
-            tones = tones,
-            textPrimary = textPrimary,
-            focusRing = focusRing,
+            server = server,
+            width = size.first,
+            height = size.second,
             rtl = rtl,
             higherContrast = higherContrast,
         )
@@ -270,42 +391,22 @@ private fun GridBackdropLayer(
     useOffscreen: Boolean,
     unit: Float,
     ground: Color,
-    tones: ToneBounds,
-    textPrimary: Color,
-    focusRing: Color,
+    server: String,
+    width: Int,
+    height: Int,
     rtl: Boolean,
     higherContrast: Boolean,
 ) {
     val picture = frame.picture ?: return
     val bitmap = remember(picture) { picture.bitmap.asImageBitmap() }
-    val lettersStrength = remember(picture, higherContrast, rtl) {
-        if (higherContrast) {
-            SAFE_STRENGTH
-        } else {
-            computeGridStripStrength(
-                picture.bitmap,
-                Rect(GRID_LETTERS_SHADE_LEFT, 54f, 1836f, 1026f),
-                tones,
-                textPrimary,
-                focusRing,
-                rtl,
-            )
-        }
+    val wideName = frame.card?.art?.wide
+    val stripStrengths = if (higherContrast || wideName == null) {
+        GridStripStrengths.Safe
+    } else {
+        GridStripStrengthCache.get(server, wideName, width, height, rtl) ?: GridStripStrengths.Safe
     }
-    val filtersStrength = remember(picture, higherContrast, rtl) {
-        if (higherContrast) {
-            SAFE_STRENGTH
-        } else {
-            computeGridStripStrength(
-                picture.bitmap,
-                Rect(CONTENT_START.toFloat(), 40f, GRID_FILTERS_SHADE_RIGHT, GRID_FILTERS_SHADE_BOTTOM),
-                tones,
-                textPrimary,
-                focusRing,
-                rtl,
-            )
-        }
-    }
+    val lettersStrength = stripStrengths.letters
+    val filtersStrength = stripStrengths.filters
     Box(
         Modifier
             .fillMaxSize()
