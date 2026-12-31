@@ -94,7 +94,10 @@ internal fun LazyListScope.gridRows(
 // A row's placeholders stand where its posters will (`GridLoading`).
 internal class GridRowPlace(val start: Dp, val gutter: Dp)
 
-internal fun gridRowPlace(posterWidth: Int, columns: Int): GridRowPlace {
+internal fun gridRowPlace(posterWidth: Int, columns: Int, fullPicture: Boolean = false): GridRowPlace {
+    if (fullPicture) {
+        return GridRowPlace(start = CONTENT_START.tvDp, gutter = GRID_FULL_POSTER_GAP.tvDp)
+    }
     val reach = liftedRingReach(posterWidth, PICTURE_LIFT)
     val gutter = if (columns < 2) Tokens.sysSpaceGutter else Tokens.sysSpaceGutter - (reach + columns - 2) / (columns - 1)
     return GridRowPlace(start = (CONTENT_START + reach).tvDp, gutter = gutter.tvDp)
@@ -114,7 +117,7 @@ private fun GridRow(
 ) {
     // The first poster's lifted ring reach: the row starts that far past the content's start, so a lifted first
     // poster and its whole ring stay clear of the rail.
-    val place = gridRowPlace(posterWidth, columns)
+    val place = gridRowPlace(posterWidth, columns, fullPicture = layout == GridLayout.FullPicture)
     val start = place.start
     if (layout == GridLayout.Lines) {
         Row(
@@ -192,7 +195,7 @@ private fun RowScope.GridCard(
     if (layout == GridLayout.Lines) {
         LineCard(title, posterWidth, showWords, onSelect, modifier.weight(1f), takesOver)
     } else {
-        PosterCard(title, posterWidth, showWords, onSelect, modifier, takesOver = takesOver)
+        PosterCard(title, posterWidth, showWords, onSelect, modifier, takesOver = takesOver, showCaption = layout != GridLayout.FullPicture)
     }
 }
 

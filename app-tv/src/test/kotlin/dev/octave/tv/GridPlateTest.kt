@@ -53,8 +53,7 @@ class GridPlateTest {
         compose.openWithRemote(compose.activityRule.scenario)
     }
 
-    // The title starts on the safe edge with its cap line `xl` under the sort line's foot, and the facts sit beside it
-    // on its baseline.
+    // The title starts on the safe edge above the poster row, with the year alone beneath it ending at y 596.
     @Test
     fun theTitleSitsAboveTheGridWithItsFactsOnItsBaseline() {
         compose.openFilms()
@@ -67,28 +66,24 @@ class GridPlateTest {
             .fetchSemanticsNode().boundsInRoot
         assertTrue("the words start at ${words.left}", abs(words.left - 120f) <= 1f)
         assertTrue("the title starts at ${title.top}, the sort line ends at ${sortLine.bottom}", title.top > sortLine.bottom)
-        assertTrue("the title ends at ${title.bottom}, the grid starts at 455", title.bottom < 455f)
-        // The facts sit beside the title, on its baseline: their box ends inside the title's, near its foot.
-        assertTrue("the facts start at ${facts.left}", facts.left >= title.right + 40f)
-        assertTrue("the facts are at ${facts.top}..${facts.bottom} and the title at ${title.top}..${title.bottom}", facts.top > title.bottom - 100f && facts.bottom <= title.bottom)
-        // Both boxes hold words, and the facts' box ends inside the title's, on its baseline.
+        assertTrue("the facts end at ${facts.bottom}, the grid starts at 640", facts.bottom < 640f)
+        assertEquals("the words foot stays at 596", 596f, facts.bottom, 1f)
         assertTrue("the title's box is $title", title.width > 0f && title.height > 0f)
         assertTrue("the facts' box is $facts", facts.width > 0f && facts.height > 0f)
     }
 
-    // The plate stays out of the screen's reading order, and the focused card's name carries the title and the facts
-    // the plate adds.
+    // The plate stays out of the screen's reading order, and the focused card's name carries the title and the facts.
     @Test
     fun thePlateIsNotReadAndTheFocusedCardCarriesItsFacts() {
         compose.openFilms()
         compose.mainClock.advanceTimeBy(SETTLED)
 
         compose.onNode(hasText("Bumper Cars")).assertDoesNotExist()
-        compose.onNode(hasText("2024 · 1 h 21 min")).assertDoesNotExist()
+        compose.onNode(hasText("2024")).assertDoesNotExist()
         compose.assertFocused("Bumper Cars, 2024 · 1 h 21 min")
     }
 
-    // The plate follows focus once it rests: a pending change is cancelled while focus moves on.
+    // In the full-picture layout the title and year change immediately with focus, without waiting for the picture rest.
     @Test
     fun thePlateFollowsTheFocusedCardOnceFocusRests() {
         compose.openFilms()
@@ -98,11 +93,7 @@ class GridPlateTest {
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.assertFocused("Copper Sky")
-        assertEquals("the plate caught up before focus rested", first, area(PLATE_TITLE_TAG))
-
-        compose.mainClock.advanceTimeBy(SETTLED)
-        // Another title's name is narrower or wider than the one before.
-        assertNotEquals(first, area(PLATE_TITLE_TAG))
+        assertNotEquals("the title changed at once with focus", first, area(PLATE_TITLE_TAG))
     }
 
     // The screen under the plate takes the colour the same title's page takes.
@@ -112,6 +103,9 @@ class GridPlateTest {
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.mainClock.advanceTimeBy(SETTLED)
+        compose.waitUntil(5_000) {
+            shownColor()?.color != dev.octave.tv.ui.theme.TitleColour.Neutral
+        }
         val onTheGrid = checkNotNull(shownColor()).color
 
         compose.press(KEYCODE_DPAD_CENTER)
@@ -119,24 +113,23 @@ class GridPlateTest {
         assertEquals(onTheGrid, checkNotNull(shownColor()).color)
     }
 
-    // Five posters of 280 by 420 across, from the content's start to the grid's edge, one row showing with its captions
-    // inside the safe area.
+    // Six posters of 240 by 360 across, 24 apart, from x 120 and y 640, with no captions drawn.
     @Test
     fun theGridShowsFivePostersWithTheirCaptionsInsideTheSafeArea() {
         compose.openFilms()
 
-        assertBounds(compose.focusedArea("card-picture"), left = 140, top = 461, right = 140 + 280, bottom = 461 + 420)
-        val caption = compose.focusedArea("card-caption")
-        assertTrue("the caption ends at ${caption.bottom}", caption.bottom <= SAFE_FOOT)
+        assertBounds(compose.focusedArea("card-picture"), left = 120, top = 640, right = 120 + 240, bottom = 640 + 360)
+        compose.onAllNodes(hasTestTag("card-caption"), useUnmergedTree = true).fetchSemanticsNodes().let {
+            assertTrue("expected no captions drawn", it.isEmpty())
+        }
         repeat(3) { compose.press(KEYCODE_DPAD_RIGHT) }
         compose.assertFocused("East of the Orchard")
-        // The gaps give back the first poster's ring reach spread over them, so the row ends at the grid's edge.
         assertBounds(
             compose.focusedArea("card-picture"),
-            left = 140 + 3 * (280 + 27),
-            top = 461,
-            right = 140 + 3 * 307 + 280,
-            bottom = 881,
+            left = 120 + 3 * (240 + 24),
+            top = 640,
+            right = 120 + 3 * 264 + 240,
+            bottom = 1000,
         )
     }
 
@@ -222,7 +215,7 @@ class GridPlateTest {
         compose.mainClock.advanceTimeBy(SETTLED)
 
         assertRoomAboveTheFirstRow("at 115% text")
-        assertEquals(280, posterWidth())
+        assertEquals(240, posterWidth())
     }
 
     @Test
@@ -232,7 +225,7 @@ class GridPlateTest {
         compose.mainClock.advanceTimeBy(SETTLED)
 
         assertRoomAboveTheFirstRow("at 129% text")
-        assertEquals(280, posterWidth())
+        assertEquals(240, posterWidth())
     }
 
     // At large text the sort line heads the grid, and the first row follows it by decision 85's room.
@@ -390,12 +383,12 @@ class GridPlateTest {
         assertTrue("$where the ring's top is $gap px above the plate's words", gap >= 16f)
     }
 
-    // The plate and the row stay where they are as focus moves along the row.
+    // The words' foot and the row stay where they are as focus moves along the row (width follows the title's length).
     private fun assertNothingAboveMoves() {
         val plate = area(PLATE_WORDS_TAG)
         val row = compose.focusedArea("card-picture").top
         repeat(3) { compose.press(KEYCODE_DPAD_RIGHT) }
-        assertEquals("the plate moved", plate, area(PLATE_WORDS_TAG))
+        assertEquals("the plate foot moved", plate.bottom, area(PLATE_WORDS_TAG).bottom, 1f)
         assertEquals("the row moved", row, compose.focusedArea("card-picture").top, 1f)
     }
 
@@ -403,10 +396,11 @@ class GridPlateTest {
         compose.onNode(hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
 
     private fun shownColor(): ShownColor? = compose
-        .onNode(SemanticsMatcher.keyIsDefined(PageColor), useUnmergedTree = true)
-        .fetchSemanticsNode()
-        .config
-        .getOrNull(PageColor)
+        .onAllNodes(SemanticsMatcher.keyIsDefined(PageColor), useUnmergedTree = true)
+        .fetchSemanticsNodes()
+        .lastOrNull()
+        ?.config
+        ?.getOrNull(PageColor)
 
     private fun assertBounds(bounds: Rect, left: Int, top: Int, right: Int, bottom: Int) {
         val wanted = Rect(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat())

@@ -102,6 +102,9 @@ internal class GridState(
     var resting by mutableStateOf<SampleTitle?>(null)
         private set
 
+    // Whether a wide picture is drawn behind the closed side menu on this grid.
+    var showsPicture by mutableStateOf(false)
+
     fun restOn(title: SampleTitle) {
         resting = title
     }

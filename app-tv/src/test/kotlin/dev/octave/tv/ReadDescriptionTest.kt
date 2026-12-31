@@ -7,6 +7,8 @@ import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
@@ -180,7 +182,8 @@ class ReadDescriptionTest {
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_BACK)
         compose.assertFocused("Nine Winters North")
-        compose.assertFocusedCaption()
+        compose.onNode(hasTestTag("plate-title"), useUnmergedTree = true).assertIsDisplayed()
+        compose.assertRingAroundFocus()
     }
 
     @Test
@@ -191,7 +194,8 @@ class ReadDescriptionTest {
         compose.press(KEYCODE_BACK)
 
         compose.assertFocused("Nine Winters North")
-        compose.assertFocusedCaption()
+        compose.onNode(hasTestTag("plate-title"), useUnmergedTree = true).assertIsDisplayed()
+        compose.assertRingAroundFocus()
     }
 
     @Test

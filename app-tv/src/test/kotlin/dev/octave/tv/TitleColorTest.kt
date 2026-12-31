@@ -239,9 +239,7 @@ class TitleColorTest {
 
     private fun AndroidComposeTestRule<*, MainActivity>.onNineWintersNorthsCard() {
         openFilms()
-        repeat(3) { press(KEYCODE_DPAD_DOWN) }
-        repeat(2) { press(KEYCODE_DPAD_RIGHT) }
-        assertFocused("Nine Winters North")
+        focusInGrid("Films", FILMS_BY_TITLE, "Nine Winters North")
     }
 
     private fun setAnimatorDurationScale(scale: Float) {

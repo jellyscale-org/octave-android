@@ -65,7 +65,7 @@ internal fun AndroidComposeTestRule<*, MainActivity>.goToSaltmarshRadio() =
     focusInGrid("Shows", SHOWS_BY_TITLE, "Saltmarsh Radio")
 
 // Focus the title's card in the grid drawn on this screen: down to its row, then along to its column.
-private fun AndroidComposeTestRule<*, MainActivity>.focusInGrid(label: String, titles: List<String>, title: String) {
+internal fun AndroidComposeTestRule<*, MainActivity>.focusInGrid(label: String, titles: List<String>, title: String) {
     val columns = gridColumns(label)
     val index = titles.indexOf(title)
     require(index >= 0) { "$title is not in $label" }

@@ -230,8 +230,11 @@ internal fun AppShell(
                 return@Box
             }
             // The side menu on every screen but the player's, the current screen marked.
-            val overPicture = shownPage == null && settings == null && !menu.searchOpen &&
-                menu.tab == Tab.Home && tabs.home?.showsPicture == true
+            val overPicture = shownPage == null && settings == null && !menu.searchOpen && when (menu.tab) {
+                Tab.Home -> tabs.home?.showsPicture == true
+                Tab.Films -> films?.showsPicture == true
+                Tab.Shows -> shows?.showsPicture == true
+            }
             val shownRail: @Composable (drawnWhenClosed: Boolean) -> Unit = { drawnWhenClosed ->
                 Rail(
                     rail,
@@ -262,11 +265,9 @@ internal fun AppShell(
                         }
                     }
                 } else {
-                    // A grid's screen takes the color of the title its plate shows; the rail lies on it too. Settings is a
-                    // page on the neutral ground, over the tab's screen, which keeps its place underneath, unread.
-                    val subject = shownGrid?.resting?.takeIf { settings == null }?.let {
-                        TitleSubject(it.title, SampleArt(poster = it.poster, wide = it.wide))
-                    }
+                    // Home and the grids each wrap themselves in TitleColoredFor synchronized with their own backdrop
+                    // rest clock, so AppShell stays neutral here. Settings keeps the neutral ground too.
+                    val subject: TitleSubject? = null
                     val shownHome = tabs.home?.takeIf { menu.tab == Tab.Home }
                     val covered = if (settings != null) Modifier.clearAndSetSemantics {} else Modifier
                     // While Settings or Who's watching? is open or closing, focus falling from it as it changes or
@@ -311,10 +312,11 @@ internal fun AppShell(
                                         HomeLoading(standIn, takesFocus)
                                         return@CompositionLocalProvider
                                     }
+                                    val gridEdgeToEdge = (tab == Tab.Films || tab == Tab.Shows) && (loading || shownGrid != null)
                                     Box(
                                         Modifier
                                             .fillMaxSize()
-                                            .padding(top = Tokens.sysSpaceInsetY.tvDp)
+                                            .then(if (gridEdgeToEdge) Modifier else Modifier.padding(top = Tokens.sysSpaceInsetY.tvDp))
                                             .then(keptFromAway)
                                             .focusGroup(),
                                     ) {
