@@ -286,7 +286,81 @@ class ShowScrimTest {
 
         val shades = compose.settledShades()
 
-        assertTrue("$shades", shades.words!! > LIGHTEST)
+        assertTrue("$shades", shades.episodes!! > LIGHTEST)
+    }
+
+    // Over a plain white picture, there is no foot band darkening the lower right of a film page, the closed side menu
+    // draws no icons, and Play's focus ring has a dark ground gap inside and a 3 px dark ground edge outside.
+    @Test
+    fun aFilmOverWhiteLeavesTheBottomRightUnshadedAndHasNoMenuIconsAndDarkEdgedRing() {
+        app.bright = Rect(0, 0, 1920, 1080)
+        compose.openNineWintersNorth()
+        compose.settledShades()
+
+        val screen = compose.screen()
+        val pixel = screen.getPixel(1800, 1000)
+        assertEquals(255, Color.red(pixel))
+        assertEquals(255, Color.green(pixel))
+        assertEquals(255, Color.blue(pixel))
+
+        // Where the closed Search icon would sit (x 20..92, y 324..396): uniform shaded picture (within 1-level
+        // gradient dithering), no icon pixels.
+        val menuRow = (20 until 92).map { Color.red(screen.getPixel(it, 360)) }
+        assertTrue(
+            "expected no menu icon pixels, found ${menuRow.distinct()}",
+            menuRow.max() - menuRow.min() <= 2,
+        )
+
+        // Check Play's lifted ring along its top center: gap inside, rose ring, dark edge outside.
+        val play = compose.focusedBounds()
+        val centerX = play.center.x.toInt()
+        val above = (play.top.toInt() - 20..play.top.toInt()).map { screen.getPixel(centerX, it) }
+        val roseIndices = above.indices.filter { isRing(above[it]) }
+        assertTrue("no rose ring found above Play: ${above.map(Integer::toHexString)}", roseIndices.isNotEmpty())
+        val firstRose = roseIndices.first()
+        val lastRose = roseIndices.last()
+        assertTrue("no dark edge outside Play's ring: ${above.map(Integer::toHexString)}", firstRose >= 3)
+        val outerEdge = above[firstRose - 2]
+        val innerGap = above[lastRose + 2]
+        assertTrue(
+            "expected dark edge outside Play's ring, got #${Integer.toHexString(outerEdge)}",
+            Color.red(outerEdge) < 40 && Color.green(outerEdge) < 40 && Color.blue(outerEdge) < 40,
+        )
+        assertTrue(
+            "expected dark gap inside Play's ring, got #${Integer.toHexString(innerGap)}",
+            Color.red(innerGap) < 40 && Color.green(innerGap) < 40 && Color.blue(innerGap) < 40,
+        )
+    }
+
+    // Over a plain white picture, a show scrolled up to its still cards shades every episode word and ring on the row
+    // past the words' column, keeping at least 4.5:1 for primary words.
+    @Test
+    fun aScrolledShowOverWhiteShadesItsEpisodeWordsPastTheWordsColumn() {
+        app.bright = Rect(0, 0, 1920, 1080)
+        compose.openSaltmarshRadio()
+        val shades = compose.settledShades()
+        listOf(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_DOWN).forEach(compose::press)
+
+        assertTrue("$shades", shades.episodes!! > OVER_WHITE)
+        val screen = compose.screen()
+        val pixel = screen.getPixel(1600, compose.focusedBounds().bottom.toInt() + 40)
+        val bgLuminance = dev.octave.tv.title.stage.luminance(dev.octave.tv.title.stage.Rgb.ofPixel(pixel))
+        val textLuminance = dev.octave.tv.title.stage.luminance(dev.octave.tv.title.stage.Rgb.of(StandardColors.textPrimary))
+        val ratio = (textLuminance + 0.05) / (bgLuminance + 0.05)
+        assertTrue("episode word contrast on right was $ratio (pixel #${Integer.toHexString(pixel)})", ratio >= 4.5)
+    }
+
+    // Over an all-black picture, a show's shade rests at the minimum floor everywhere.
+    @Test
+    fun aDarkShowRestsAtTheLightestShade() {
+        app.bright = Rect()
+        compose.openSaltmarshRadio()
+
+        val shades = compose.settledShades()
+
+        assertEquals(LIGHTEST, shades.title)
+        assertEquals(LIGHTEST, shades.words)
+        assertEquals(LIGHTEST, shades.episodes)
     }
 
     // Down to an episode and on to the cast and details before the picture has come: the shade stays at its strongest, and

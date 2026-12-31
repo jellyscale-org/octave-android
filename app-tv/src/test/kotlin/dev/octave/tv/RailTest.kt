@@ -152,6 +152,37 @@ class RailTest {
         assertTrue(compose.activity.isFinishing)
     }
 
+    // On a title page, the closed side menu draws nothing on screen, Left still opens it without icons flashing ahead
+    // of the drawer, Right returns focus to where it was, and Back leaves the page.
+    @Test
+    fun onATitlesPageTheClosedMenuDrawsNothingAndStillOpensAndCloses() {
+        compose.openNineWintersNorth()
+        compose.settledShades()
+        val closedPixels = compose.screen()
+        val menuArea = Rect(20f, 400f, 92f, 660f)
+        val closedBefore = copyPixels(closedPixels, menuArea)
+
+        compose.press(KEYCODE_DPAD_LEFT)
+        compose.assertFocused("Films")
+        compose.mainClock.advanceTimeBy(SETTLE)
+        val openPixels = compose.screen()
+        val openAfter = copyPixels(openPixels, menuArea)
+        assertTrue("the menu did not draw when opened", closedBefore != openAfter)
+
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.mainClock.advanceTimeBy(SETTLE)
+        assertTrue(compose.focusedName(), compose.focusedName().startsWith("Play, "))
+        assertEquals(closedBefore, copyPixels(compose.screen(), menuArea))
+
+        compose.press(KEYCODE_BACK)
+        compose.assertFocused("Nine Winters North")
+    }
+
+    private fun copyPixels(bitmap: android.graphics.Bitmap, area: Rect): List<Int> =
+        (area.top.toInt() until area.bottom.toInt()).flatMap { y ->
+            (area.left.toInt() until area.right.toInt()).map { x -> bitmap.getPixel(x, y) }
+        }
+
     // A title's page shows the menu with the screen it was opened from current. Back from the menu closes the page,
     // back to the card that opened it, and stays in Octave.
     @Test

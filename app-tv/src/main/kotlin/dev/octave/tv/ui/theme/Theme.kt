@@ -291,24 +291,59 @@ fun TightText(
     )
 }
 
-// The ring sits outside what has focus, past a gap of ground, its corners those of what it surrounds widened by the
-// gap and the ring, so the two stay concentric. `corner` is the radius of what it surrounds. On a stage, the ring's
-// place is held to 3:1 over the picture whether or not it is drawn, so focus moving changes nothing under it. `gap`
-// fills the ring from the middle of its line in, behind what it surrounds, so no edge of either lets the picture through.
+// The dark edge of the title's ground drawn outside the focus ring, in canvas pixels.
+internal const val FOCUS_RING_EDGE = 3
+
+// The ring sits outside what has focus, past a gap of the ground, with a dark edge of the ground outside it too, so it
+// reads over any picture; its corners are those of what it surrounds widened by the gap and the ring, so they stay
+// concentric. `corner` is the radius of what it surrounds. On a stage, the ring's place is held to 3:1 over the picture
+// whether or not it is drawn, so focus moving changes nothing under it. `gap` fills from the outer edge all the way
+// behind what it surrounds, for opaque pictures so no hairline lets the picture through at fractional densities.
+@Composable
 fun Modifier.focusRing(
     focused: Boolean,
     color: Color,
     corner: Dp = OctaveCorners.small,
     gap: Color? = null,
-): Modifier = this
-    .stageMark(color, EDGE_RATIO, (Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth).tvDp)
-    .drawBehind {
-        if (!focused) return@drawBehind
-        val width = Tokens.sysFocusRingWidth.tvDp.toPx()
-        val outset = Tokens.sysFocusRingOffset.tvDp.toPx() + width / 2
-        val radius = CornerRadius(corner.toPx().coerceAtMost(size.minDimension / 2) + outset)
-        val topLeft = Offset(-outset, -outset)
-        val around = Size(size.width + 2 * outset, size.height + 2 * outset)
-        gap?.let { drawRoundRect(it, topLeft, around, radius) }
-        drawRoundRect(color, topLeft, around, radius, style = Stroke(width))
-    }
+): Modifier {
+    val ground = OctaveColors.ground
+    return this
+        .stageMark(color, EDGE_RATIO, (Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth).tvDp)
+        .drawBehind {
+            if (!focused) return@drawBehind
+            val width = Tokens.sysFocusRingWidth.tvDp.toPx()
+            val offset = Tokens.sysFocusRingOffset.tvDp.toPx()
+            val edge = FOCUS_RING_EDGE.tvDp.toPx()
+            val baseCorner = corner.toPx().coerceAtMost(size.minDimension / 2f)
+            val bandWidth = offset + width + edge
+            if (gap != null) {
+                val outerOutset = bandWidth
+                val outerRadius = CornerRadius(baseCorner + outerOutset)
+                drawRoundRect(
+                    gap,
+                    Offset(-outerOutset, -outerOutset),
+                    Size(size.width + 2 * outerOutset, size.height + 2 * outerOutset),
+                    outerRadius,
+                )
+            } else {
+                val bandOutset = bandWidth / 2f
+                val bandRadius = CornerRadius(baseCorner + bandOutset)
+                drawRoundRect(
+                    ground,
+                    Offset(-bandOutset, -bandOutset),
+                    Size(size.width + 2 * bandOutset, size.height + 2 * bandOutset),
+                    bandRadius,
+                    style = Stroke(bandWidth),
+                )
+            }
+            val outset = offset + width / 2f
+            val radius = CornerRadius(baseCorner + outset)
+            drawRoundRect(
+                color,
+                Offset(-outset, -outset),
+                Size(size.width + 2 * outset, size.height + 2 * outset),
+                radius,
+                style = Stroke(width),
+            )
+        }
+}

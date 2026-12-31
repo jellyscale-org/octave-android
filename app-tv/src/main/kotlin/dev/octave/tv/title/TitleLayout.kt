@@ -38,11 +38,11 @@ import dev.octave.tv.ui.theme.tvDp
 import dev.octave.design.OctaveTokensTvDark as Tokens
 
 // A title's page on the 1920 by 1080 canvas: the picture first, its words one column from x 120 at the foot, growing
-// upward from 120 above the screen's foot: the title at 112 in two lines at most, the meta line, the description in two
+// upward from 96 above the screen's foot: the title at 112 in two lines at most, the meta line, the description in two
 // lines at most, then the buttons. On a show the words end 64 above the seasons and episodes, which keep their place.
 // The cast and details take the page's place on their own screen. From 130% the picture gives way to the title's ground
 // and the words start higher and run wider.
-internal const val REST_FOOT = 960
+internal const val REST_FOOT = 984
 private const val LARGE_TOP = 150
 internal const val LARGE_WORDS_WIDTH = 1704
 
@@ -50,9 +50,9 @@ internal const val LARGE_WORDS_WIDTH = 1704
 private const val WORDS_TO_BUTTONS = 40
 private const val WORDS_TO_BELOW = 48
 
-// The whole picture behind the page, its scrim reaching past the words; a lone poster stands at the trailing safe edge.
+// The whole picture behind the page, with no fade at the foot; a lone poster stands at the trailing safe edge.
 private const val POSTER_WIDTH = 569
-private val PAGE_PICTURE = StageShape(1080, fadeIn = 0, POSTER_WIDTH, posterHeight = 854, Tokens.sysSpaceInsetY)
+private val PAGE_PICTURE = StageShape(1080, fadeIn = 0, POSTER_WIDTH, posterHeight = 854, Tokens.sysSpaceInsetY, fadeOut = false)
 
 // The words' column ends `gutter`-and-more short of a lone poster's place, so nothing reaches it.
 private const val POSTER_GAP = 48

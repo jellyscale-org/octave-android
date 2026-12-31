@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -18,25 +17,34 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.util.lerp
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.tvDp
 
-// A title page's scrims, in canvas pixels. At the foot, 600 tall: 94% of the title's ground at the foot, 86% 240 above
-// it, clear at its top. Behind the words, shaped to them: clear 240 above them, at the title's strength from their top,
-// easing over 240 to the strength the rest need, down to the screen's foot; clear 480 past the words' right edge.
-private const val FOOT_HEIGHT = 600
-private const val FOOT_STRENGTH = 0.94f
-private const val FOOT_MIDDLE_STRENGTH = 0.86f
-private const val FOOT_MIDDLE_AT = 0.6f
-private const val FADE_ABOVE = 240
-private const val EASE_UNDER_TITLE = 240
+// How far each soft patch eases out beyond the area it shades, in canvas pixels.
+internal const val FADE_ABOVE = 240
+internal const val EASE_UNDER_TITLE = 240
 internal const val FADE_ACROSS = 480
+internal const val FADE_ABOVE_TABS = 160
+internal const val FADE_ABOVE_EPISODES = 160
 
-// The scrim behind season tabs past the words: clear this far above them, and as far past the last as the words' is.
-private const val FADE_ABOVE_TABS = 160
+// One soft patch of the title's ground behind a region of the stage, in pixels from the stage's top left: at
+// `strength` from `top` (easing from clear over `fadeAbove` above it) down to the stage's foot, and from the leading
+// edge to `right` (easing to clear over `fadeAcross` past it). When words near the top need a different strength from
+// those under them, `topStrength` holds down to `easeFrom` and eases linearly to `strength` at `easeTo`.
+internal data class ShadePatch(
+    val top: Float,
+    val right: Float,
+    val strength: Float,
+    val fadeAbove: Float,
+    val fadeAcross: Float,
+    val topStrength: Float = strength,
+    val easeFrom: Float = top,
+    val easeTo: Float = top,
+)
 
 // The marks over the title: those wholly above the first words that need 4.5:1, the line under it.
 internal fun ofTitle(marks: List<Mark>): List<Mark> {
@@ -52,26 +60,20 @@ internal fun underTitle(marks: List<Mark>): List<Mark> {
 
 internal fun firstWordsTop(marks: List<Mark>): Float? = marks.filter { it.ratio >= WORDS_RATIO }.minOfOrNull { it.box.top }
 
-// The foot scrim, and the scrims behind the words and behind season tabs past them.
+// Soft patches of the title's ground behind a title page's words, tabs and episodes.
 @Composable
 internal fun StackScrims(scrim: () -> WordsScrim, drawn: DrawnScrim) {
+    val unit = with(LocalDensity.current) { 1.tvDp.toPx() }
+    ShadePatches { scrim().also { drawn.last = it }.patches(unit) }
+}
+
+// Draws any list of soft shade patches so overlapping patches show the stronger, never the sum, with no visible edge.
+@Composable
+internal fun ShadePatches(patches: () -> List<ShadePatch>) {
     val ground = OctaveColors.ground
     val groundWhereLight = remember(ground) { groundWhereLight(ground) }
     val whereLighter = remember { Paint().apply { blendMode = BlendMode.Lighten } }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    Canvas(Modifier.fillMaxSize()) {
-        val foot = size.height - FOOT_HEIGHT * 1.tvDp.toPx()
-        drawRect(
-            Brush.verticalGradient(
-                0f to Color.Transparent,
-                FOOT_MIDDLE_AT to ground.copy(alpha = FOOT_MIDDLE_STRENGTH),
-                1f to ground.copy(alpha = FOOT_STRENGTH),
-                startY = foot,
-                endY = size.height,
-            ),
-            topLeft = Offset(0f, foot),
-        )
-    }
     Canvas(
         Modifier
             .fillMaxSize()
@@ -80,10 +82,10 @@ internal fun StackScrims(scrim: () -> WordsScrim, drawn: DrawnScrim) {
                 colorFilter = groundWhereLight
             },
     ) {
-        val words = scrim().also { drawn.last = it }
         scale(scaleX = if (rtl) -1f else 1f, scaleY = 1f) {
-            drawWords(words)
-            words.tabs?.let { drawTabsWhereStronger(it, whereLighter) }
+            patches().forEachIndexed { index, patch ->
+                drawPatch(patch, whereLighter, blend = index > 0)
+            }
         }
     }
 }
@@ -92,7 +94,21 @@ internal fun StackScrims(scrim: () -> WordsScrim, drawn: DrawnScrim) {
 // lighter of two grays: each scrim is drawn as light as it is strong, and the light then becomes the ground's alpha.
 private fun light(strength: Float) = Color(strength, strength, strength)
 
-private val THINNING = listOf(light(1f), light(0f))
+private val FADE_OUT_RAMP = listOf(
+    0f to 1f,
+    0.15f to 0.93f,
+    0.35f to 0.72f,
+    0.55f to 0.45f,
+    0.75f to 0.20f,
+    0.9f to 0.06f,
+    1f to 0f,
+)
+private val THINNING = FADE_OUT_RAMP.map { (at, value) -> at to light(value) }.toTypedArray()
+
+private fun fadeInStops(from: Float, to: Float, strength: Float, at: (Float) -> Float): Array<Pair<Float, Color>> =
+    FADE_OUT_RAMP.reversed().map { (step, value) ->
+        at(from + (1f - step) * (to - from)) to light(value * strength)
+    }.toTypedArray()
 
 private fun groundWhereLight(ground: Color) = ColorFilter.colorMatrix(
     ColorMatrix(
@@ -105,42 +121,50 @@ private fun groundWhereLight(ground: Color) = ColorFilter.colorMatrix(
     ),
 )
 
-// The stronger of the title's strength and the rest's holds wherever its own words lie, and the ease to the other lies
-// beside them: above the rest when they need more, under the title when it does.
-private fun DrawScope.drawWords(words: WordsScrim) {
-    val unit = 1.tvDp.toPx()
-    val fadeFrom = words.top - FADE_ABOVE * unit
-    val reach = size.height - fadeFrom
-    fun at(y: Float) = ((y - fadeFrom) / reach).coerceIn(0f, 1f)
-    val ease = EASE_UNDER_TITLE * unit
-    val easeTo = if (words.titleStrength > words.restStrength) words.titleTo + ease else words.restFrom
-    val easeFrom = easeTo - ease
-    val easesFrom = maxOf(easeFrom, words.top)
-    val firstStrength = lerp(words.titleStrength, words.restStrength, ((easesFrom - easeFrom) / ease).coerceIn(0f, 1f))
-    drawRect(
-        Brush.verticalGradient(
-            0f to light(0f),
-            at(words.top) to light(firstStrength),
-            at(easesFrom) to light(firstStrength),
-            at(easeTo) to light(words.restStrength),
-            1f to light(words.restStrength),
-            startY = fadeFrom,
-            endY = size.height,
-        ),
-    )
-    thinOut(words.right)
+private fun DrawScope.drawPatch(patch: ShadePatch, whereLighter: Paint, blend: Boolean) {
+    val fadeFrom = patch.top - patch.fadeAbove
+    val body: DrawScope.() -> Unit = {
+        if (patch.fadeAbove <= 0f && patch.top <= 0f && patch.topStrength == patch.strength) {
+            drawRect(light(patch.strength))
+        } else {
+            val reach = (size.height - fadeFrom).coerceAtLeast(1f)
+            fun at(y: Float) = ((y - fadeFrom) / reach).coerceIn(0f, 1f)
+            val hasEase = patch.topStrength != patch.strength && patch.easeTo > patch.easeFrom
+            val brush = if (hasEase) {
+                val ease = patch.easeTo - patch.easeFrom
+                val easesFrom = maxOf(patch.easeFrom, patch.top)
+                val firstStrength = lerp(
+                    patch.topStrength,
+                    patch.strength,
+                    ((easesFrom - patch.easeFrom) / ease).coerceIn(0f, 1f),
+                )
+                val topStops = fadeInStops(fadeFrom, patch.top, firstStrength, ::at)
+                val easeStops = arrayOf(
+                    at(easesFrom) to light(firstStrength),
+                    at(patch.easeTo) to light(patch.strength),
+                    1f to light(patch.strength),
+                )
+                Brush.verticalGradient(*(topStops + easeStops), startY = fadeFrom, endY = size.height)
+            } else {
+                val topStops = fadeInStops(fadeFrom, patch.top, patch.strength, ::at)
+                Brush.verticalGradient(*(topStops + arrayOf(1f to light(patch.strength))), startY = fadeFrom, endY = size.height)
+            }
+            drawRect(brush)
+        }
+        if (patch.fadeAcross > 0f) thinOut(patch.right, patch.fadeAcross)
+    }
+    if (!blend) {
+        body()
+        return
+    }
+    drawIntoCanvas { canvas ->
+        canvas.saveLayer(size.toRect().copy(top = fadeFrom.coerceAtLeast(0f)), whereLighter)
+        body()
+        canvas.restore()
+    }
 }
 
-private fun DrawScope.drawTabsWhereStronger(tabs: TabsScrim, whereLighter: Paint) = drawIntoCanvas { canvas ->
-    val fadeFrom = tabs.top - FADE_ABOVE_TABS * 1.tvDp.toPx()
-    val fade = Brush.verticalGradient(listOf(light(0f), light(tabs.strength)), startY = fadeFrom, endY = tabs.top)
-    canvas.saveLayer(size.toRect().copy(top = fadeFrom), whereLighter)
-    drawRect(fade)
-    thinOut(tabs.right)
-    canvas.restore()
-}
-
-private fun DrawScope.thinOut(right: Float) = drawRect(
-    Brush.horizontalGradient(THINNING, startX = right, endX = right + FADE_ACROSS * 1.tvDp.toPx()),
+private fun DrawScope.thinOut(right: Float, fadeAcross: Float) = drawRect(
+    Brush.horizontalGradient(*THINNING, startX = right, endX = right + fadeAcross),
     blendMode = BlendMode.Modulate,
 )

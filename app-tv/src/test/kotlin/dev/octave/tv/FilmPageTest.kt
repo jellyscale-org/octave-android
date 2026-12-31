@@ -75,6 +75,7 @@ class FilmPageTest {
         compose.openNineWintersNorth()
 
         assertEquals(PLAY, compose.focusedName())
+        assertEquals(984f, compose.focusedBounds().bottom, 0.5f)
         compose.onNode(hasText("2 h 28 min, ends at 00:08")).assertIsDisplayed()
         compose.onNode(hasText("Drama, Adventure · 2021")).assertIsDisplayed()
         listOf("TMDB", "Cast & Crew", "Directed by", SOURCES)

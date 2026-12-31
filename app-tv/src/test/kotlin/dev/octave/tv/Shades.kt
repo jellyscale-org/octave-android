@@ -7,6 +7,7 @@ import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
+import dev.octave.tv.title.stage.EpisodesScrimStrength
 import dev.octave.tv.title.stage.SAFE_STRENGTH
 import dev.octave.tv.title.stage.ScrimStrength
 import dev.octave.tv.title.stage.TabsScrimStrength
@@ -16,9 +17,9 @@ import dev.octave.tv.title.stage.TitleScrimStrength
 // again would be seen to.
 internal const val SHADE_FRAMES = 40
 
-// How strong the shade over a title page's picture is: behind the title, behind the words under it, and behind
-// a show's season tabs where they reach past the words.
-internal data class Shades(val title: Float?, val words: Float?, val tabs: Float? = null)
+// How strong the shade over a title page's picture is: behind the title, behind the words under it, behind
+// a show's season tabs where they reach past the words, and behind a show's episode row.
+internal data class Shades(val title: Float?, val words: Float?, val tabs: Float? = null, val episodes: Float? = null)
 
 internal val STRONGEST = Shades(SAFE_STRENGTH, SAFE_STRENGTH)
 
@@ -26,7 +27,7 @@ internal val STRONGEST = Shades(SAFE_STRENGTH, SAFE_STRENGTH)
 internal const val ROUNDING = 0.0001f
 
 internal fun AndroidComposeTestRule<*, MainActivity>.shades(): Shades =
-    Shades(read(TitleScrimStrength), read(ScrimStrength), read(TabsScrimStrength))
+    Shades(read(TitleScrimStrength), read(ScrimStrength), read(TabsScrimStrength), read(EpisodesScrimStrength))
 
 private fun AndroidComposeTestRule<*, MainActivity>.read(strength: SemanticsPropertyKey<Float>): Float? =
     onAllNodes(SemanticsMatcher.keyIsDefined(strength), useUnmergedTree = true)

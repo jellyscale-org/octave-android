@@ -107,6 +107,9 @@ internal class ShowPageState(
     // Whether any season's episodes show stills: its cards scroll the page, and the words over the picture with it.
     val hasStills: Boolean = page.seasons.any { it.hasStills }
 
+    // Whether any episode in any season isn't ready yet, so its words sit straight over the picture.
+    val hasNotReadyEpisodes: Boolean = page.seasons.any { season -> season.episodes.any { !it.ready } }
+
     val rows = PageRows(
         gate,
         page.note,

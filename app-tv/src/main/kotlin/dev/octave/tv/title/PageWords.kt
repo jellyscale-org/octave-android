@@ -183,7 +183,7 @@ private fun PageHeading(title: String, meta: String?, set: StageTitleSet, modifi
         Modifier
             .padding(top = TITLE_TO_FACTS.tvDp)
             .drawnOnlyWhole(),
-        OctaveColors.textSecondaryNeutral,
+        OctaveColors.textPrimary,
     )
 }
 

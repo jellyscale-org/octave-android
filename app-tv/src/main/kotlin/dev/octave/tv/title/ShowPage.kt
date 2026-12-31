@@ -148,7 +148,7 @@ private fun NoEpisodes(state: ShowPageState, modifier: Modifier) {
             body,
             OctaveType.body,
             Modifier.padding(top = Tokens.sysSpaceS.tvDp),
-            OctaveColors.textSecondary,
+            OctaveColors.textPrimary,
         )
     }
 }
