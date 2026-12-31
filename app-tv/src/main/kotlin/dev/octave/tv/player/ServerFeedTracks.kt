@@ -9,9 +9,11 @@ import dev.octave.playback.PickedSubtitle
 import dev.octave.playback.PlaybackState
 import dev.octave.playback.PlayerPoint
 import dev.octave.playback.StartedPlayback
+import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.player.SubtitleChoice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -32,9 +34,13 @@ internal class ServerFeedTracks(
     private val point: (paused: Boolean) -> PlayerPoint,
     private val onChanged: (paused: Boolean) -> Unit,
 ) {
-    // For the Audio column: the title's audio tracks and the track last picked that the server couldn't send.
-    // The title's subtitle tracks are kept with them.
+    // For the Audio column: the title's audio tracks, the pick a new Play is on its way with, whether it has waited
+    // long enough to say "Loading", and the track last picked that the server couldn't send. The title's subtitle
+    // tracks are kept with them.
     private var titleTracks by mutableStateOf<TitleTracks?>(null)
+    private var pendingAudio by mutableStateOf<String?>(null)
+    private var pendingAudioLate = false
+    private var audioPicksInFlight = 0
     private var refusedAudio: String? = null
 
     // The tracks switched to in the file that couldn't play on this TV. A new Play doesn't change that: each stays until
@@ -99,8 +105,30 @@ internal class ServerFeedTracks(
         }
     }
 
+    // Shows "Loading" on a picked audio track only after the patience wait, so quick answers never flash.
+    suspend fun timePendingAudio() {
+        snapshotFlow { pendingAudio }.collectLatest { id ->
+            pendingAudioLate = false
+            if (id == null) return@collectLatest
+            delay(Tokens.sysMotionDurationPatience.toLong())
+            pendingAudioLate = true
+            showAudio()
+        }
+    }
+
+    fun clearPendingAudio() {
+        pendingAudio = null
+        pendingAudioLate = false
+        audioPicksInFlight = 0
+    }
+
     // The viewer picked a track the player can't switch to itself: it plays in a new playback, from where they are.
     fun pickAudio(trackId: String) {
+        if (pendingAudio != trackId) {
+            pendingAudio = trackId
+            pendingAudioLate = false
+        }
+        audioPicksInFlight++
         refusedAudio = null
         failedAudio -= trackId
         showAudio()
@@ -109,6 +137,7 @@ internal class ServerFeedTracks(
 
     // The viewer switched to a track inside the file playing.
     fun keepAudio(trackId: String) {
+        clearPendingAudio()
         refusedAudio = null
         // Choosing it again tries it again.
         failedAudio -= trackId
@@ -120,7 +149,10 @@ internal class ServerFeedTracks(
     // The player went back from a track switched to in the file to `playing`, which later Plays of this viewing ask
     // for: none where which track plays isn't known for sure. `failedId`: the track left, where it couldn't play here.
     fun audioLeft(failedId: String?, playing: String?) {
-        if (failedId != null) failedAudio += failedId
+        if (failedId != null) {
+            failedAudio += failedId
+            if (pendingAudio == failedId) clearPendingAudio()
+        }
         // The Play answer no longer says what plays.
         switchedAudio = true
         showAudio()
@@ -171,6 +203,8 @@ internal class ServerFeedTracks(
     ) { shown, end -> picturesEnded(shown.trackId, end) }
 
     fun audioRefused(trackId: String) {
+        if (audioPicksInFlight > 0) audioPicksInFlight--
+        if (pendingAudio == trackId || audioPicksInFlight == 0) clearPendingAudio()
         refusedAudio = trackId
         showAudio()
     }
@@ -239,6 +273,8 @@ internal class ServerFeedTracks(
 
     fun onPlay(started: StartedPlayback) {
         switchedAudio = false
+        if (audioPicksInFlight > 0) audioPicksInFlight--
+        if (pendingAudio == started.selectedAudioTrackId || audioPicksInFlight == 0) clearPendingAudio()
         askedAudioLanguage = started.askedAudioLanguage ?: askedAudioLanguage
         // None asked for, with no choice of the viewer's in its place: the audio playing needs no subtitles.
         askedSubtitleLanguage = started.askedSubtitleLanguage ?: askedSubtitleLanguage.takeIf { subtitlesChosen }
@@ -267,6 +303,7 @@ internal class ServerFeedTracks(
             tvSound = tvSound,
             switchedAudio = switchedAudio,
             failedAudio = failedAudio,
+            loadingAudio = if (pendingAudioLate) pendingAudio else null,
         )
         showPlaybackInfo()
     }

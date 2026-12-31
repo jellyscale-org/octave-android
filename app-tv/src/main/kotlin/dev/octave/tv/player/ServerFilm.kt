@@ -120,6 +120,8 @@ internal class ServerFeed(
 
     suspend fun tellOfPictures() = tracks.tellOfPictures()
 
+    suspend fun timePendingAudio() = tracks.timePendingAudio()
+
     suspend fun readPictures() = tracks.readPictures()
 
     // Follows what the server says plays, on the screen's own thread, each state heard to its end, in order.
@@ -377,6 +379,7 @@ internal class ServerFeed(
         controls.pictures = null
         controls.endsSoon = false
         controls.clearDolbyVisionFallback()
+        tracks.clearPendingAudio()
         tracks.showAudio()
         tracks.showSubtitles()
         controls.state = PlayerState()
@@ -423,6 +426,7 @@ internal fun serverFeed(
         if (controls.tracksTries > 0) feed.lookUpTracks(again = true)
     }
     LaunchedEffect(feed) { feed.followSoundOutput() }
+    LaunchedEffect(feed) { feed.timePendingAudio() }
     LaunchedEffect(feed) { feed.drawPictures() }
     LaunchedEffect(feed) { feed.readPictures() }
     LaunchedEffect(feed) { feed.tellOfPictures() }

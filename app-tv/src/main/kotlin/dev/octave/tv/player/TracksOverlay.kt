@@ -235,7 +235,8 @@ private fun TrackRowItem(
     val note = noteWords(row)
     val asPictures = (row as? TrackRow.ServerSubtitles)?.asPictures == true
     val pictures = if (asPictures) sharedWords(SharedR.string.tracks_shown_as_pictures) else null
-    val loading = (row as? TrackRow.ServerSubtitles)?.note == SubtitleNote.Loading
+    val loading = (row as? TrackRow.ServerSubtitles)?.note == SubtitleNote.Loading ||
+        (row as? TrackRow.ServerAudio)?.note == AudioNote.Loading
     LaunchedEffect(loading) { if (loading) waited += row.key }
     val choosable = row.choosable
     val label = if (row.inUse) OctaveType.label else OctaveType.label.copy(fontWeight = FontWeight.Normal)
@@ -279,7 +280,12 @@ private fun TrackRowItem(
             )
             rowLabel.beneath?.let { OctaveText(it, OctaveType.meta, color = colors.textSecondary) }
             when {
-                note != null -> OctaveText(note, OctaveType.meta, color = colors.textSecondary)
+                note != null -> OctaveText(
+                    note,
+                    OctaveType.meta,
+                    if (loading) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier,
+                    color = colors.textSecondary,
+                )
                 row.key in waited -> OctaveText("", OctaveType.meta, Modifier.clearAndSetSemantics {})
             }
         }

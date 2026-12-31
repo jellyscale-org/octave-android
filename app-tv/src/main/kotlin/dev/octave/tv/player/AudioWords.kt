@@ -114,6 +114,7 @@ private fun ordinaryAudioName(track: Track): String {
 // where nothing is lost, and nothing where a fact is unknown.
 @Composable
 internal fun audioNoteWords(note: AudioNote): String? = when (note) {
+    AudioNote.Loading -> sharedWords(SharedR.string.tracks_subtitles_loading)
     AudioNote.Unavailable -> sharedWords(SharedR.string.tracks_unavailable)
     AudioNote.CouldNotPlayHere -> sharedWords(SharedR.string.tracks_could_not_play_here)
     is AudioNote.Decoded -> lostAtmosWords(note.track)
