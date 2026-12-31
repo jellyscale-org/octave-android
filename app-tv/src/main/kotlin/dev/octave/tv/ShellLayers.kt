@@ -10,6 +10,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import dev.octave.tv.library.Library
 import dev.octave.tv.library.LibraryLists
+import dev.octave.tv.library.Loaded
+import dev.octave.tv.library.TitleData
 import dev.octave.tv.library.titlePlayableHere
 import dev.octave.tv.library.placeIn
 import dev.octave.tv.player.KIND_EPISODE
@@ -28,7 +30,10 @@ import dev.octave.tv.title.VersionChoice
 import dev.octave.tv.title.loadedPage
 import dev.octave.tv.title.openingPage
 import dev.octave.tv.title.titlePageSaver
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 // What lies over every other screen: a film playing, and a film's or show's page. Each keeps the screen it was opened
@@ -45,6 +50,9 @@ internal class ShellLayers(
     // A film's or show's page, over everything else. The screen it was opened from keeps its place underneath.
     var page by mutableStateOf<TitlePageState?>(null)
         private set
+
+    // Monotonic counter so a stale show-page refresh never overwrites a newer play or watched mark.
+    private var showRefreshAsks = 0
 
     // A page shows Resume where Continue watching has its title, as it stands when the page is drawn.
     private val continuing: (String) -> SampleCard? = { lists.continuing.placeIn(it) }
@@ -87,6 +95,29 @@ internal class ShellLayers(
         }
         page = openingPage(titleId, titleName, titleKind, library, gate, ::play, choice, continuing)
         gate.close()
+    }
+
+    // Reloads an open show page from the server so `continueEpisode` and watched states reflect the latest answer
+    // after playing or marking watched, without resetting focus or the viewer's open season.
+    fun refreshShowPage(
+        id: String,
+        scope: CoroutineScope,
+        context: android.content.Context,
+        after: CoroutineDispatcher = Dispatchers.IO,
+    ) {
+        val target = page as? ShowPageState ?: return
+        if (target.id != id) return
+        val appContext = context.applicationContext
+        val ask = ++showRefreshAsks
+        scope.launch {
+            withContext(after) {}
+            val loaded = withContext(Dispatchers.IO) {
+                library.titlePlayableHere(id, TitleKind.Show) { ServerPlaying.device(appContext) }
+            }
+            if (ask != showRefreshAsks || page !== target) return@launch
+            val fresh = (loaded as? Loaded.Ready)?.value as? TitleData.Show ?: return@launch
+            target.updateServerPage(fresh.page)
+        }
     }
 
     fun leavePlayerToTitle(request: PlayRequest, reload: Boolean = false) {

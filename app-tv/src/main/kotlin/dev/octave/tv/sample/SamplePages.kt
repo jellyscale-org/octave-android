@@ -95,6 +95,12 @@ data class SampleSeason(
     val id: String? = null,
 )
 
+// The server's next episode to play or resume for a show, paired with the viewer's progress in it.
+data class SampleContinue(
+    val episode: SampleFirstEpisode,
+    val progress: SampleProgress,
+)
+
 data class SampleShowPage(
     val show: SampleTitle.Show,
     val note: String?,
@@ -113,6 +119,8 @@ data class SampleShowPage(
     val versions: List<SampleVersion> = emptyList(),
     // Where the episodes' stills and descriptions come from; none where the server gives neither.
     val facts: SampleFacts? = null,
+    // The episode the server says to carry on with, whether or not the show is in Continue watching.
+    val continueEpisode: SampleContinue? = null,
 )
 
 // Where an episode is: its season's place in the show's list and its own in the season's.

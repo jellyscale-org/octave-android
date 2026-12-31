@@ -41,6 +41,7 @@ import dev.octave.tv.library.RefreshAfterPlaying
 import dev.octave.tv.library.continueRetry
 import dev.octave.tv.library.homeRows
 import dev.octave.tv.library.rememberHomeLead
+import dev.octave.tv.library.reportsSent
 import dev.octave.tv.library.Loaded
 import dev.octave.tv.library.readyValue
 import dev.octave.tv.player.PlayerControls
@@ -57,6 +58,7 @@ import dev.octave.tv.settings.soundOutputChanges
 import dev.octave.tv.search.SearchScreen
 import dev.octave.tv.search.SearchState
 import dev.octave.tv.title.PageRail
+import dev.octave.tv.title.LocalRefreshShow
 import dev.octave.tv.title.LocalSetTitleWatched
 import dev.octave.tv.title.LocalSideMenuDim
 import dev.octave.tv.title.SideMenuDim
@@ -141,7 +143,10 @@ internal fun AppShell(
     val gate = LocalKeyGate.current
     val openGate = rememberOpenGate()
     val layers = rememberShellLayers(library, gate, lists)
-    RefreshAfterPlaying(layers.playing, lists, onReturned = { home?.noteReturnedFromPlay() })
+    RefreshAfterPlaying(layers.playing, lists, onReturned = {
+        home?.noteReturnedFromPlay()
+        layers.page?.id?.let { id -> layers.refreshShowPage(id, scope, context, after = reportsSent) }
+    })
     account?.let { RecheckAroundPlaying(layers.playing, it.profiles) }
     // The language the player's track names are shown in, and the word a track with no name shows.
     val viewer = LocalConfiguration.current.locales[0]
@@ -278,7 +283,10 @@ internal fun AppShell(
                         draw = { shownRail(false) },
                     )
                     val limit = remember { { latestChoices().pictureLimit } }
-                    CompositionLocalProvider(LocalPictureLimit provides limit) {
+                    val refreshShow: (String) -> Unit = remember(layers, scope, context) {
+                        { id -> layers.refreshShowPage(id, scope, context) }
+                    }
+                    CompositionLocalProvider(LocalPictureLimit provides limit, LocalRefreshShow provides refreshShow) {
                         key(shownPage) {
                             TitlePage(shownPage, onRetry = layers::retryPage, onBack = layers::closePage, rail = pageRail)
                         }

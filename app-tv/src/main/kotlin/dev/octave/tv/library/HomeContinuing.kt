@@ -54,4 +54,4 @@ internal fun RefreshAfterPlaying(playing: Any?, lists: LibraryLists, onReturned:
     }
 }
 
-private val reportsSent = PlaybackRuntime.reports.asCoroutineDispatcher()
+internal val reportsSent = PlaybackRuntime.reports.asCoroutineDispatcher()

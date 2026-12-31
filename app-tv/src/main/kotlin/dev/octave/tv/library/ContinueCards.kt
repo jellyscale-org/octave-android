@@ -39,10 +39,12 @@ private fun episodeCard(entry: ContinueEntry.OfEpisode): SampleCard {
 }
 
 // A title at its very start has no place: nothing to draw, and Play rather than Resume.
-private fun placeOf(entry: ContinueEntry): SampleProgress {
-    val started = entry.positionMs > 0
-    val length = entry.lengthMs ?: return SampleProgress(watched = null, minutesLeft = null, started)
-    val position = entry.positionMs.coerceIn(0, length)
+private fun placeOf(entry: ContinueEntry): SampleProgress = progressOf(entry.lengthMs, entry.positionMs)
+
+internal fun progressOf(lengthMs: Int?, positionMs: Int): SampleProgress {
+    val started = positionMs > 0
+    val length = lengthMs ?: return SampleProgress(watched = null, minutesLeft = null, started)
+    val position = positionMs.coerceIn(0, length)
     val minutesLeft = (length - position + MINUTE_MS / 2) / MINUTE_MS
     val watched = (position.toFloat() / length).takeIf { started }
     return SampleProgress(watched, minutesLeft, started)
