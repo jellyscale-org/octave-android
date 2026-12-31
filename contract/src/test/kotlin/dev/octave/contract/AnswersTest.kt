@@ -335,6 +335,21 @@ class AnswersTest {
         assertNull(film.studio)
     }
 
+    @Test
+    fun malformedShowFactsAreLeftOutAndTheShowStillDecodes() {
+        val fields = """"id":"show-1","kind":"show","name":"Harbor Light","poster":null,"seasons":[],"widePicture":null,"year":2023"""
+        val show = decodeShowDetails(
+            """{$fields,"description":"A lighthouse mystery.","genres":["Drama",9],"creator":"   ",""" +
+                """"cast":["Performer A",""],"rating":12.0,"studio":"Studio One"}""",
+        )
+        assertEquals("A lighthouse mystery.", show.description)
+        assertEquals(listOf("Drama"), show.genres)
+        assertNull(show.creator)
+        assertEquals(listOf("Performer A"), show.cast)
+        assertNull(show.rating)
+        assertEquals("Studio One", show.studio)
+    }
+
     // A version is playable with no reason, or not playable with exactly the reason and action the contract names.
     @Test
     fun aPlayabilityAnswerMustBeAsTheContractGivesIt() {

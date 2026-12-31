@@ -163,6 +163,8 @@
     <!-- A person's credit in Cast & Crew, and the Details strip's columns over their values. -->
     <string name="fact_director">Director</string>
     <string name="fact_directed_by">Directed by</string>
+    <string name="fact_creator">Creator</string>
+    <string name="fact_created_by">Created by</string>
     <string name="fact_studio">Studio</string>
     <!-- TMDB's rating, a column of the Details strip: "7.6 / 10". -->
     <string name="fact_tmdb_rating">TMDB rating</string>

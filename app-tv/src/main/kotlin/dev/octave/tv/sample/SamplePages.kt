@@ -9,6 +9,7 @@ data class SamplePerson(
     val roles: List<String> = emptyList(),
     val photo: String? = null,
     val directs: Boolean = false,
+    val creates: Boolean = false,
 )
 
 // The facts a server takes from TMDB, each plain text and only where it has one; the description is the page's note.
@@ -19,8 +20,9 @@ data class SampleFacts(
     // From 0 to 10.
     val rating: Double? = null,
     val director: String? = null,
+    val creator: String? = null,
     val studio: String? = null,
-    // The director first, where named, then the cast.
+    // The director or creator first, where named, then the cast.
     val people: List<SamplePerson> = emptyList(),
 )
 

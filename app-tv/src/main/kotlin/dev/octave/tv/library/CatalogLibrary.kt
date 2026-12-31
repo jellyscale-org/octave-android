@@ -89,7 +89,7 @@ internal class CatalogLibrary(
     override fun title(id: String): Loaded<TitleData> = catalog.getTitle(id).loaded { details ->
         when (details) {
             is TitleDetails.Film -> TitleData.Film(filmPage(details.details, address()))
-            is TitleDetails.Show -> TitleData.Show(showPage(details.details))
+            is TitleDetails.Show -> TitleData.Show(showPage(details.details, address()))
             // Lists open films and shows only.
             is TitleDetails.Season, is TitleDetails.Episode -> return Loaded.Problem(GENERAL_REASON, Action.RETRY)
         }
@@ -234,19 +234,20 @@ private fun trackName(track: Track): String? {
 // A show with no episode yet has no season to show.
 // shortcut: an episode's last number (a double episode) isn't shown yet, and an episode with no number takes its place
 // in the season.
-private fun showPage(details: ShowDetails): SampleShowPage {
+private fun showPage(details: ShowDetails, from: String?): SampleShowPage {
     val seasons = details.seasons.filter { it.episodes.isNotEmpty() }.map(::season)
     val show =
         SampleTitle.Show(details.name, seasons.size, episodeMinutes = null, poster = details.poster, id = details.id)
     return SampleShowPage(
         show,
-        note = null,
+        note = showDescription(details, from),
         art = SampleArt(poster = details.poster, wide = wideName(details.widePicture)),
         firstYear = details.year,
         lastYear = null,
         seasons = seasons,
         tracks = null,
         lastYearKnown = false,
+        facts = showFacts(details, from),
     )
 }
 
