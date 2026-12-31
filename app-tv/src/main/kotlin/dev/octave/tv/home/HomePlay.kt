@@ -37,7 +37,9 @@ internal fun startOverPlayAsk(card: SampleCard): PlayAsk =
 // which has no id, is asked for by its show's. None for a show whose page couldn't be had or has no episode ready:
 // its Play opens the show's page, which says why. A lead from Continue watching resumes where its card is.
 internal fun leadPlayAsk(lead: SampleCard): PlayAsk? {
-    if (lead.progress != null) return playAsk(lead)
+    if (lead.progress != null) {
+        return playAsk(lead).copy(listedSdr = (lead.kind as? SampleKind.Film)?.inSdr == true)
+    }
     if (lead.kind is SampleKind.Film) {
         return PlayAsk(lead.title, lead.id, KIND_FILM, fromStart = true, art = lead.art, listedSdr = lead.kind.inSdr)
     }
