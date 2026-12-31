@@ -172,23 +172,47 @@ internal fun EpisodeTiles(state: ShowPageState, modifier: Modifier) {
 // The episode's number and name, two lines at most, over its running time at the tile's foot; the control tone,
 // the ring and a lift of 1.04 with focus. Select plays it; one not ready yet reads so and doesn't play.
 @Composable
+internal fun EpisodeTileFace(facts: SampleEpisodeFacts, watched: Boolean, focused: Boolean, modifier: Modifier = Modifier) {
+    val title = tileTitle(facts)
+    val length = tileFoot(facts, watched)
+    val shape = cornerShape(TILE_CORNER.tvDp)
+    val look = tileLook(facts.ready)
+    Column(
+        modifier
+            .width(scaled(TILE_WIDTH))
+            .heightIn(min = scaled(TILE_HEIGHT))
+            .focusLift(focused, BUTTON_LIFT)
+            .focusRing(focused, OctaveColors.focusRing, corner = TILE_CORNER.tvDp)
+            .background(look.fill, shape)
+            .border(EDGE.tvDp, look.edge, shape)
+            .padding(TILE_PADDING.tvDp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        // A ready tile's words lie on its own fill; a see-through tile's sit straight over the picture in primary text.
+        if (facts.ready) {
+            OnFill(look.fill) { TileWords(title, length, OctaveColors.textPrimary, OctaveColors.textSecondary) }
+        } else {
+            TileWords(title, length, OctaveColors.textPrimary, OctaveColors.textPrimary)
+        }
+    }
+}
+
+@Composable
 private fun EpisodeTile(state: ShowPageState, at: EpisodeAt, facts: SampleEpisodeFacts) {
     var focused by remember { mutableStateOf(false) }
     var bounds by remember { mutableStateOf(Rect.Zero) }
     val watched = state.isEpisodeWatched(at)
-    val title = tileTitle(facts)
     val length = tileFoot(facts, watched)
     val spoken = listOfNotNull(facts.number.toString(), episodeTitle(facts), length).joinToString(", ")
-    val shape = cornerShape(TILE_CORNER.tvDp)
-    val look = tileLook(facts.ready)
     val episodeId = facts.id
     val hasWatchedMenu = state.offersWatched && facts.ready && episodeId != null
     val actionLabel = stringResource(if (watched) SharedR.string.action_mark_not_watched else SharedR.string.action_mark_watched)
-    Column(
-        Modifier
+    EpisodeTileFace(
+        facts = facts,
+        watched = watched,
+        focused = focused,
+        modifier = Modifier
             .drawnOnlyWhole()
-            .width(scaled(TILE_WIDTH))
-            .heightIn(min = scaled(TILE_HEIGHT))
             .onGloballyPositioned { bounds = it.boundsInRoot() }
             .focusRequester(state.episode(at))
             .onFocusChanged {
@@ -214,21 +238,8 @@ private fun EpisodeTile(state: ShowPageState, at: EpisodeAt, facts: SampleEpisod
                     )
                 }
             }
-            .clickable(interactionSource = null, indication = null, role = Role.Button) { state.playEpisode(at) }
-            .focusLift(focused, BUTTON_LIFT)
-            .focusRing(focused, OctaveColors.focusRing, corner = TILE_CORNER.tvDp)
-            .background(look.fill, shape)
-            .border(EDGE.tvDp, look.edge, shape)
-            .padding(TILE_PADDING.tvDp),
-        verticalArrangement = Arrangement.SpaceBetween,
-    ) {
-        // A ready tile's words lie on its own fill; a see-through tile's sit straight over the picture in primary text.
-        if (facts.ready) {
-            OnFill(look.fill) { TileWords(title, length, OctaveColors.textPrimary, OctaveColors.textSecondary) }
-        } else {
-            TileWords(title, length, OctaveColors.textPrimary, OctaveColors.textPrimary)
-        }
-    }
+            .clickable(interactionSource = null, indication = null, role = Role.Button) { state.playEpisode(at) },
+    )
 }
 
 // The title, two lines at most, over the running time or "Not ready yet".
@@ -268,11 +279,32 @@ internal fun tileTitle(facts: SampleEpisodeFacts): String {
 // doesn't play. At rest the row stands cut at the safe area's foot, as the boards draw it;
 // focus moves the page until the card and its words are whole.
 @Composable
+internal fun StillCardFace(facts: SampleEpisodeFacts, watched: Boolean, focused: Boolean, modifier: Modifier = Modifier) {
+    val title = tileTitle(facts)
+    val length = tileFoot(facts, watched)
+    Column(modifier.width(STILL_WIDTH.tvDp)) {
+        Still(
+            facts,
+            watched,
+            Modifier
+                .focusLift(focused, PICTURE_LIFT)
+                .focusRing(focused, OctaveColors.focusRing, corner = STILL_CORNER.tvDp, gap = OctaveColors.ground),
+        )
+        Column(Modifier.padding(top = Tokens.sysSpaceL.tvDp)) {
+            OctaveText(title, OctaveType.body.copy(fontWeight = FontWeight.SemiBold), color = OctaveColors.textPrimary, maxLines = TITLE_LINES)
+            length?.let { OctaveText(it, OctaveType.meta, color = OctaveColors.textPrimary) }
+            facts.note?.let {
+                OctaveText(it, OctaveType.meta.unhyphenated(), color = OctaveColors.textPrimary, maxLines = NOTE_LINES)
+            }
+        }
+    }
+}
+
+@Composable
 private fun StillCard(state: ShowPageState, at: EpisodeAt, facts: SampleEpisodeFacts) {
     var focused by remember { mutableStateOf(false) }
     var bounds by remember { mutableStateOf(Rect.Zero) }
     val watched = state.isEpisodeWatched(at)
-    val title = tileTitle(facts)
     val length = tileFoot(facts, watched)
     val named = sharedWords(SharedR.string.format_episode_untitled, "episode" to facts.number.toString())
     val about = listOfNotNull(facts.title, length).joinToString(", ")
@@ -280,9 +312,11 @@ private fun StillCard(state: ShowPageState, at: EpisodeAt, facts: SampleEpisodeF
     val episodeId = facts.id
     val hasWatchedMenu = state.offersWatched && facts.ready && episodeId != null
     val actionLabel = stringResource(if (watched) SharedR.string.action_mark_not_watched else SharedR.string.action_mark_watched)
-    Column(
-        Modifier
-            .width(STILL_WIDTH.tvDp)
+    StillCardFace(
+        facts = facts,
+        watched = watched,
+        focused = focused,
+        modifier = Modifier
             .onGloballyPositioned { bounds = it.boundsInRoot() }
             .focusRequester(state.episode(at))
             .onFocusChanged {
@@ -309,22 +343,7 @@ private fun StillCard(state: ShowPageState, at: EpisodeAt, facts: SampleEpisodeF
                 }
             }
             .clickable(interactionSource = null, indication = null, role = Role.Button) { state.playEpisode(at) },
-    ) {
-        Still(
-            facts,
-            watched,
-            Modifier
-                .focusLift(focused, PICTURE_LIFT)
-                .focusRing(focused, OctaveColors.focusRing, corner = STILL_CORNER.tvDp, gap = OctaveColors.ground),
-        )
-        Column(Modifier.padding(top = Tokens.sysSpaceL.tvDp)) {
-            OctaveText(title, OctaveType.body.copy(fontWeight = FontWeight.SemiBold), color = OctaveColors.textPrimary, maxLines = TITLE_LINES)
-            length?.let { OctaveText(it, OctaveType.meta, color = OctaveColors.textPrimary) }
-            facts.note?.let {
-                OctaveText(it, OctaveType.meta.unhyphenated(), color = OctaveColors.textPrimary, maxLines = NOTE_LINES)
-            }
-        }
-    }
+    )
 }
 
 // The still, or where the episode has none or it can't be shown, a quiet tile in its place that names the episode:

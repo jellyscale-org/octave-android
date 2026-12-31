@@ -503,6 +503,14 @@ internal fun HomeScreen(
                     onSetWatched = setWatched,
                     onSucceeded = { _, _ -> },
                     onClose = { restoreAfterMenu() },
+                    heldContent = { item ->
+                        val heldCard = home.rows.asSequence()
+                            .filter { !it.row.wide }
+                            .flatMap { it.row.cards }
+                            .firstOrNull { it.id == item.id }
+                            ?: return@SingleWatchedMenuOverlay
+                        HomeCard(heldCard, wide = false, focused = true)
+                    },
                 )
             }
         }

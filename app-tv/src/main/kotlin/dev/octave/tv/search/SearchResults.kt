@@ -39,6 +39,7 @@ import dev.octave.tv.NoChasing
 import dev.octave.tv.PictureBlock
 import dev.octave.tv.Placeholders
 import dev.octave.tv.actionSentence
+import dev.octave.tv.grid.Poster
 import dev.octave.tv.grid.PosterCard
 import dev.octave.tv.grid.RowScroller
 import dev.octave.tv.grid.isVerticalPress
@@ -199,6 +200,10 @@ private fun ResultList(
             onSetWatched = setWatched,
             onSucceeded = { _, _ -> },
             onClose = { filmMenu.close() },
+            heldContent = { item ->
+                val title = titles.firstOrNull { it.id == item.id } ?: return@SingleWatchedMenuOverlay
+                Poster(title, poster.tvDp, focused = true, showTitle = { true })
+            },
         )
     }
     }

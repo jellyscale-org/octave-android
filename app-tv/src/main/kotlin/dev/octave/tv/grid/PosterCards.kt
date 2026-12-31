@@ -44,7 +44,7 @@ import dev.octave.design.R as SharedR
 
 // The poster, with the ring round it while focused; a type card where there is none.
 @Composable
-private fun Poster(title: SampleTitle, width: Dp, focused: Boolean, place: Float? = null, showTitle: () -> Boolean) {
+internal fun Poster(title: SampleTitle, width: Dp, focused: Boolean, place: Float? = null, showTitle: () -> Boolean) {
     Artwork(
         title.title,
         SampleArt(poster = title.poster),

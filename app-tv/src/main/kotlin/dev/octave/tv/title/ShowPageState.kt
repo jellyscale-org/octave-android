@@ -105,17 +105,30 @@ internal class ShowPageState(
         return page.episode(at).place != null || resumeAt == at
     }
 
-    fun seasonForgetFlags(seasonIndex: Int): Pair<Boolean, Boolean> {
-        val episodes = page.seasons.getOrNull(seasonIndex)?.episodes.orEmpty()
-        val hasPlace = episodes.indices.any { hasEpisodePlace(EpisodeAt(seasonIndex, it)) }
-        val hasWatched = episodes.indices.any { isEpisodeWatched(EpisodeAt(seasonIndex, it)) }
-        return hasPlace to hasWatched
+    data class ForgetInfo(val placeName: String?, val hasWatched: Boolean)
+
+    private fun forgetInfo(episodes: List<EpisodeAt>): ForgetInfo {
+        val withPlace = episodes.filter(::hasEpisodePlace)
+        val placeName = when (withPlace.size) {
+            0 -> null
+            1 -> {
+                val ep = page.episode(withPlace.single())
+                ep.title?.takeIf { it.isNotBlank() } ?: name
+            }
+            else -> name
+        }
+        return ForgetInfo(placeName, episodes.any(::isEpisodeWatched))
     }
 
-    fun showForgetFlags(): Pair<Boolean, Boolean> {
+    fun seasonForgetInfo(seasonIndex: Int): ForgetInfo {
+        val episodes = page.seasons.getOrNull(seasonIndex)?.episodes.orEmpty()
+        return forgetInfo(episodes.indices.map { EpisodeAt(seasonIndex, it) })
+    }
+
+    fun showForgetInfo(): ForgetInfo {
         val regular = page.seasons.withIndex().filter { it.value.number > 0 }
         val allEpisodes = regular.flatMap { (sIdx, season) -> season.episodes.indices.map { EpisodeAt(sIdx, it) } }
-        return allEpisodes.any(::hasEpisodePlace) to allEpisodes.any(::isEpisodeWatched)
+        return forgetInfo(allEpisodes)
     }
 
     fun applyEpisodeWatched(at: EpisodeAt, next: Boolean) {

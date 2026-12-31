@@ -9,13 +9,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -54,6 +57,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.octave.tv.R
 import dev.octave.tv.grid.Icon
@@ -65,12 +69,16 @@ import dev.octave.tv.sample.SampleSeason
 import dev.octave.tv.sample.allRegularEpisodesWatched
 import dev.octave.tv.sample.allWatched
 import dev.octave.tv.sample.episode
+import dev.octave.tv.settings.MENU_HEADING
+import dev.octave.tv.signin.ButtonLook
+import dev.octave.tv.signin.SignInButton
 import dev.octave.tv.ui.theme.FOCUS_RING_REACH
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
 import dev.octave.tv.ui.theme.cornerShape
 import dev.octave.tv.ui.theme.focusRing
+import dev.octave.tv.ui.theme.tokenColor
 import dev.octave.tv.ui.theme.tvDp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -88,10 +96,16 @@ internal val LocalSetTitleWatched = staticCompositionLocalOf<(suspend (titleId: 
 private const val WATCHED_MENU_WIDTH = 560
 private const val ONE_ROW_MENU_WIDTH = 480
 private const val MENU_GAP = 24
+private const val BUTTON_MENU_GAP = 16
+private const val CHECK_ICON_SIZE = 36
 private const val ERROR_AUTO_CLEAR_MS = 10_000L
 private const val CONFIRM_FLASH_MS = 500L
 private val ALERT_ICON_SIZE = 28.tvDp
 private val RING_REACH = FOCUS_RING_REACH.tvDp
+private val WATCHED_MENU_HEADING = MENU_HEADING.copy(lineHeight = (HEADING_SIZE * 1.2f / 2f).sp)
+private val CONFIRM_HEADING_GAP = 12.tvDp
+private val CONFIRM_BUTTONS_GAP = 28.tvDp
+private val CONFIRM_BUTTON_GAP = 16.tvDp
 
 // Describes what line a season/show confirmation says will be forgotten, or null when nothing is forgotten.
 internal enum class ForgetDetail {
@@ -449,7 +463,7 @@ internal fun ShowWatchedOverlay(
     }
     val allRegularWatched = state.allRegularWatched()
     val menuWidthPx = with(density) { WATCHED_MENU_WIDTH.tvDp.roundToPx() }
-    val gapPx = with(density) { 16.tvDp.roundToPx() }
+    val gapPx = with(density) { BUTTON_MENU_GAP.tvDp.roundToPx() }
     val safeX = with(density) { Tokens.sysSpaceInsetX.tvDp.roundToPx() }
     val safeY = with(density) { Tokens.sysSpaceInsetY.tvDp.roundToPx() }
     var origin by remember { mutableStateOf(Offset.Zero) }
@@ -482,6 +496,7 @@ internal fun ShowWatchedOverlay(
     ) {
         Box(Modifier.fillMaxSize().background(DIM).clearAndSetSemantics {})
         val button = menu.buttonBounds
+        OpenWatchedFace(allRegularWatched, button, origin, density.density)
         Column(
             Modifier
                 .layout { measurable, constraints ->
@@ -489,10 +504,10 @@ internal fun ShowWatchedOverlay(
                     val x = (button.left - origin.x).roundToInt().coerceIn(safeX, (constraints.maxWidth - safeX - placeable.width).coerceAtLeast(safeX))
                     val belowY = (button.bottom - origin.y + gapPx).roundToInt()
                     val aboveY = (button.top - origin.y - gapPx - placeable.height).roundToInt()
-                    val y = if (belowY + placeable.height <= constraints.maxHeight - safeY) {
-                        belowY
-                    } else {
+                    val y = if (menu.confirming != null || belowY + placeable.height > constraints.maxHeight - safeY) {
                         aboveY.coerceIn(safeY, (constraints.maxHeight - safeY - placeable.height).coerceAtLeast(safeY))
+                    } else {
+                        belowY
                     }
                     layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(x, y) }
                 }
@@ -508,7 +523,7 @@ internal fun ShowWatchedOverlay(
             if (target == null) {
                 OctaveText(
                     stringResource(SharedR.string.action_mark_watched),
-                    OctaveType.body.copy(fontSize = HEADING_SIZE.sp, fontWeight = FontWeight.SemiBold),
+                    WATCHED_MENU_HEADING,
                     Modifier.padding(bottom = Tokens.sysSpaceS.tvDp).semantics { heading() },
                     OctaveColors.textPrimary,
                 )
@@ -600,66 +615,91 @@ private fun ShowWatchedConfirmation(
             if (markWatched) R.string.confirm_mark_show_watched else R.string.confirm_mark_show_not_watched,
         )
     }
-    val (hasPlace, hasWatched) = when (target) {
-        is WatchedTarget.Season -> state.seasonForgetFlags(target.index)
-        is WatchedTarget.Show -> state.showForgetFlags()
+    val info = when (target) {
+        is WatchedTarget.Season -> state.seasonForgetInfo(target.index)
+        is WatchedTarget.Show -> state.showForgetInfo()
     }
-    val detail = forgetDetail(hasPlace, hasWatched)
+    val detail = forgetDetail(info.placeName != null, info.hasWatched)
     val body = when (detail) {
         ForgetDetail.None -> null
-        ForgetDetail.PlaceOnly -> stringResource(R.string.format_forget_place, state.name)
+        ForgetDetail.PlaceOnly -> stringResource(R.string.format_forget_place, checkNotNull(info.placeName))
         ForgetDetail.WatchedOnly -> stringResource(if (markWatched) R.string.forget_already_watched else R.string.forget_watched)
         ForgetDetail.PlaceAndWatched -> stringResource(
             if (markWatched) R.string.format_forget_place_and_watched_mark else R.string.format_forget_place_and_watched_unmark,
-            state.name,
+            checkNotNull(info.placeName),
         )
     }
     OctaveText(
         heading,
-        OctaveType.body.copy(fontSize = HEADING_SIZE.sp, fontWeight = FontWeight.SemiBold),
-        Modifier.padding(bottom = Tokens.sysSpaceXs.tvDp).semantics { heading() },
+        WATCHED_MENU_HEADING,
+        Modifier.semantics { heading() },
         OctaveColors.textPrimary,
     )
     body?.let {
-        OctaveText(it, OctaveType.meta, Modifier.padding(bottom = Tokens.sysSpaceS.tvDp), OctaveColors.textSecondary)
+        Spacer(Modifier.height(CONFIRM_HEADING_GAP))
+        OctaveText(it, OctaveType.meta, color = OctaveColors.textSecondary)
     }
-    menu.errorRes?.let { WatchedMenuError(it) }
-    PageButton(
-        label = stringResource(SharedR.string.action_cancel),
-        requester = menu.cancelButton,
-        modifier = Modifier.fillMaxWidth(),
-        onFocused = { menu.focusedConfirmButton(0) },
-        onClick = {
-            menu.backFromConfirm()
-        },
-    )
-    PageButton(
-        label = stringResource(if (markWatched) SharedR.string.action_mark_watched else SharedR.string.action_mark_not_watched),
-        requester = menu.confirmButton,
-        modifier = Modifier.fillMaxWidth(),
-        primary = true,
-        onFocused = { menu.focusedConfirmButton(1) },
-        onClick = {
-            if (menu.busy) return@PageButton
-            val targetId = when (target) {
-                is WatchedTarget.Season -> target.season.id
-                is WatchedTarget.Show -> state.id
-            } ?: return@PageButton
-            menu.startBusy()
-            scope.launch {
-                val result = onSetWatched(targetId, markWatched)
-                if (result is Loaded.Ready) {
-                    when (target) {
-                        is WatchedTarget.Season -> state.applySeasonWatched(target.index, markWatched)
-                        is WatchedTarget.Show -> state.applyShowWatched(markWatched)
+    menu.errorRes?.let {
+        Spacer(Modifier.height(CONFIRM_HEADING_GAP))
+        WatchedMenuError(it)
+    }
+    Spacer(Modifier.height(CONFIRM_BUTTONS_GAP))
+    Column(verticalArrangement = Arrangement.spacedBy(CONFIRM_BUTTON_GAP)) {
+        SignInButton(
+            label = stringResource(SharedR.string.action_cancel),
+            requester = menu.cancelButton,
+            look = ButtonLook.Secondary,
+            modifier = Modifier.fillMaxWidth(),
+            roomForLift = false,
+            onFocused = { menu.focusedConfirmButton(0) },
+            onClick = { menu.backFromConfirm() },
+        )
+        SignInButton(
+            label = stringResource(if (markWatched) SharedR.string.action_mark_watched else SharedR.string.action_mark_not_watched),
+            requester = menu.confirmButton,
+            look = ButtonLook.Primary,
+            modifier = Modifier.fillMaxWidth(),
+            roomForLift = false,
+            onFocused = { menu.focusedConfirmButton(1) },
+            onClick = {
+                if (menu.busy) return@SignInButton
+                val targetId = when (target) {
+                    is WatchedTarget.Season -> target.season.id
+                    is WatchedTarget.Show -> state.id
+                } ?: return@SignInButton
+                menu.startBusy()
+                scope.launch {
+                    val result = onSetWatched(targetId, markWatched)
+                    if (result is Loaded.Ready) {
+                        when (target) {
+                            is WatchedTarget.Season -> state.applySeasonWatched(target.index, markWatched)
+                            is WatchedTarget.Show -> state.applyShowWatched(markWatched)
+                        }
+                        if (menu.open) onDone()
+                    } else if (menu.open) {
+                        menu.showError(markWatched)
                     }
-                    if (menu.open) onDone()
-                } else if (menu.open) {
-                    menu.showError(markWatched)
                 }
-            }
-        },
-    )
+            },
+        )
+    }
+}
+
+// Draws the check button's open face above the dim, matching More's bright open face while the menu is up.
+@Composable
+private fun OpenWatchedFace(allWatched: Boolean, bounds: Rect, origin: Offset, density: Float) {
+    if (bounds.width <= 0f || bounds.height <= 0f) return
+    val icon = if (allWatched) SharedR.drawable.ic_mark_watched_fill else SharedR.drawable.ic_mark_watched
+    Box(
+        Modifier
+            .offset(x = ((bounds.left - origin.x) / density).dp, y = ((bounds.top - origin.y) / density).dp)
+            .size((bounds.width / density).dp, (bounds.height / density).dp)
+            .clearAndSetSemantics {}
+            .background(OctaveColors.textPrimary, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, scaled(CHECK_ICON_SIZE), tokenColor(Tokens.refColorAmbientNeutralGround))
+    }
 }
 
 @Composable
@@ -716,6 +756,7 @@ internal fun SingleWatchedMenuOverlay(
     onSetWatched: suspend (String, Boolean) -> Loaded<Unit>,
     onSucceeded: (id: String, watched: Boolean) -> Unit,
     onClose: () -> Unit,
+    heldContent: (@Composable (WatchedMenuItem) -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val item = menu.item ?: return
@@ -749,6 +790,22 @@ internal fun SingleWatchedMenuOverlay(
     ) {
         Box(Modifier.fillMaxSize().background(DIM).clearAndSetSemantics {})
         val bounds = item.bounds
+        if (heldContent != null && bounds.width > 0f && bounds.height > 0f) {
+            Box(
+                Modifier
+                    .offset(
+                        x = ((bounds.left - origin.x) / density.density).dp,
+                        y = ((bounds.top - origin.y) / density.density).dp,
+                    )
+                    .size(
+                        width = (bounds.width / density.density).dp,
+                        height = (bounds.height / density.density).dp,
+                    )
+                    .clearAndSetSemantics {},
+            ) {
+                heldContent(item)
+            }
+        }
         Column(
             Modifier
                 .layout { measurable, constraints ->

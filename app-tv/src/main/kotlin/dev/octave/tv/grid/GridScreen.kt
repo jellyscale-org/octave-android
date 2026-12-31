@@ -108,6 +108,7 @@ internal fun GridScreen(
     } else {
         null
     }
+    var heldPosterWidth by remember(grid) { mutableIntStateOf(GRID_FULL_POSTER_WIDTH) }
     Box(Modifier.fillMaxSize()) {
 
     TitleColoredFor(backdrop.shown.color) {
@@ -118,6 +119,7 @@ internal fun GridScreen(
             val fullPicture = fit.layout == GridLayout.FullPicture
             val columns = fit.columns
             val letterHoldEnabled = fit.layout != GridLayout.Lines && grid.sort.byTitle
+            SideEffect { heldPosterWidth = fit.posterWidth }
             // Read inside the list's content, so that a list laid out at once after an order change has its new titles.
             val rows by remember(grid, columns) { derivedStateOf { grid.shown.chunked(columns) } }
             // One title a line: the sort line heads the list and scrolls away above the first title.
@@ -291,6 +293,10 @@ internal fun GridScreen(
             onClose = {
                 filmMenu.close()
                 menuClosedFocus++
+            },
+            heldContent = { item ->
+                val title = grid.shown.firstOrNull { it.id == item.id } ?: return@SingleWatchedMenuOverlay
+                Poster(title, heldPosterWidth.tvDp, focused = true, showTitle = { true })
             },
         )
     }

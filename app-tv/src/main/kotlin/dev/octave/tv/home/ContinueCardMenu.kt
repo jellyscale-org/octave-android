@@ -254,7 +254,7 @@ internal fun ContinueCardMenuOverlay(
                     )
                     .clearAndSetSemantics {},
             ) {
-                HomeCard(card, wide = true, focused = false)
+                HomeCard(card, wide = true, focused = true)
             }
         }
         Column(

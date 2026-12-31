@@ -19,6 +19,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import dev.octave.tv.rememberOpenGate
+import dev.octave.tv.sample.EpisodeAt
 import dev.octave.tv.sample.SampleShowPage
 import dev.octave.tv.sample.episode
 import dev.octave.tv.sharedWords
@@ -88,6 +89,20 @@ internal fun ShowPage(state: ShowPageState, rail: @Composable () -> Unit) {
             onSetWatched = setWatched,
             onSucceeded = { id, watched -> state.applyEpisodeWatchedById(id, watched) },
             onClose = { state.episodeMenu.close() },
+            heldContent = { item ->
+                val season = state.page.seasons.getOrNull(state.season)
+                val episodeIndex = season?.episodes?.indexOfFirst { it.id == item.id } ?: -1
+                if (season != null && episodeIndex >= 0) {
+                    val at = EpisodeAt(state.season, episodeIndex)
+                    val facts = season.episodes[episodeIndex]
+                    val watched = state.isEpisodeWatched(at)
+                    if (season.hasStills) {
+                        StillCardFace(facts, watched, focused = true)
+                    } else {
+                        EpisodeTileFace(facts, watched, focused = true)
+                    }
+                }
+            },
         )
     }
 }

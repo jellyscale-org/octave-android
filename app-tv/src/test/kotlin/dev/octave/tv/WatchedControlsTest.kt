@@ -93,6 +93,28 @@ class WatchedControlsTest {
         assertTrue(s1.allWatched())
         assertFalse(specials.allWatched())
         assertTrue(show.allRegularEpisodesWatched())
+
+        // Single episode with a place names that episode; multiple episodes with places fall back to the show name.
+        val onePlace = SampleSeason(
+            1,
+            listOf(
+                SampleEpisodeFacts(1, "First Light", 45, watched = true, id = "e1"),
+                SampleEpisodeFacts(2, "Storm Signal", 45, place = SampleProgress(0.3f, 30, started = true), id = "e2"),
+            ),
+        )
+        val onePlaceState = ShowPageState(show.copy(seasons = listOf(onePlace)), KeyGate(), play = {})
+        assertEquals("Storm Signal", onePlaceState.seasonForgetInfo(0).placeName)
+        assertTrue(onePlaceState.seasonForgetInfo(0).hasWatched)
+
+        val twoPlaces = SampleSeason(
+            1,
+            listOf(
+                SampleEpisodeFacts(1, "First Light", 45, place = SampleProgress(0.2f, 35, started = true), id = "e1"),
+                SampleEpisodeFacts(2, "Storm Signal", 45, place = SampleProgress(0.3f, 30, started = true), id = "e2"),
+            ),
+        )
+        val twoPlacesState = ShowPageState(show.copy(seasons = listOf(twoPlaces)), KeyGate(), play = {})
+        assertEquals("Signal", twoPlacesState.showForgetInfo().placeName)
     }
 
     @Test
