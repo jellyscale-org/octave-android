@@ -194,13 +194,13 @@ class SizedPicturesTest {
             }
         }
 
-        // Dropped connection returns Missing without sending a second unparameterized request.
-        assertEquals(Fetched.Missing, pictures.fetch(V1_POSTER, widthTier = 300))
+        // Dropped connection returns null without blacklisting the sized tier or sending a second request.
+        assertEquals(null, Pictures.load(pictures, DrawnPicture(V1_POSTER, 240, 360)))
         assertEquals(listOf("$V1_POSTER?w=300&format=webp"), askedTargets)
 
-        // Next ask still uses the sized tier rather than skipping straight to the original.
+        // Next load still asks for the sized tier rather than skipping straight to the original.
         askedTargets.clear()
-        assertTrue(pictures.fetch(V1_POSTER, widthTier = 300) is Fetched.Bytes)
+        assertNotNull(Pictures.load(pictures, DrawnPicture(V1_POSTER, 240, 360)))
         assertEquals(listOf("$V1_POSTER?w=300&format=webp"), askedTargets)
     }
 

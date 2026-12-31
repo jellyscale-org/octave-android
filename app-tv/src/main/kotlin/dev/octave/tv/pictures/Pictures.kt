@@ -90,6 +90,8 @@ private sealed interface Attempt {
     data object Later : Attempt
 
     data object Missing : Attempt
+
+    data object Undecodable : Attempt
 }
 
 // A picture of one server: two servers can give their pictures the same name, and one server's picture is never
@@ -243,7 +245,7 @@ object Pictures {
             when (val attempt = attempt(source, ofServer, prefetch = false)) {
                 is Attempt.Drawn -> return attempt.picture
                 Attempt.Retry -> continue
-                Attempt.Missing -> return null
+                Attempt.Missing, Attempt.Undecodable -> return null
                 Attempt.Later -> delay(wait)
             }
             wait = (wait * 2).coerceAtMost(LONGEST_RETRY_WAIT_MS)
@@ -274,13 +276,13 @@ object Pictures {
                         ?: withDecodePlace { decode(fetched.bytes, ofServer.picture) }
                             ?.also { keep(ofServer, it, fetchedAfter) }
                             ?.let(Attempt::Drawn)
-                        ?: Attempt.Missing
+                        ?: Attempt.Undecodable
                 }
                 Fetched.Later -> Attempt.Later
                 Fetched.Missing -> Attempt.Missing
             }
         }
-        if (result == Attempt.Missing && widthTier != null) {
+        if (result == Attempt.Undecodable && widthTier != null) {
             source.markSizedFailed(ofServer.picture.name, widthTier)
             return attempt(source, ofServer, prefetch, widthTier = null)
         }
