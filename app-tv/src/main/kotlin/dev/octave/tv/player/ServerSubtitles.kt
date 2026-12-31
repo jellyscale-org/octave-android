@@ -129,7 +129,7 @@ private fun drawnBeside(track: Track, subtitles: ServerSubtitles): Boolean =
     !track.text && !track.beside && !subtitles.inFile(track.id) && !cannotShow(track, subtitles.playback)
 
 private fun noteFor(track: Track, subtitles: ServerSubtitles): SubtitleNote? {
-    if (track.beside) return SubtitleNote.NotYet
+    if (track.beside && !track.text) return SubtitleNote.NotYet
     if (cannotShow(track, subtitles.playback)) return SubtitleNote.CannotShow
     if (track.id in subtitles.unavailableIds) return SubtitleNote.NotDelivered
     if (track.id == subtitles.refusedId) return SubtitleNote.Unavailable

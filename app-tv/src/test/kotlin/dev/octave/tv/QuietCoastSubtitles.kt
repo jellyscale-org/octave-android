@@ -32,7 +32,7 @@ internal object QuietCoastSubtitles {
         "English (signs and foreign words only)",
         "French",
         "Japanese $CANNOT_SHOW",
-        "Spanish $NOT_YET",
+        "Spanish",
     )
 
     // The Quiet Coast with two sound tracks, English and French, and six subtitle tracks: English text, for the deaf and
