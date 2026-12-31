@@ -77,9 +77,12 @@ internal fun ColumnScope.SignedInDevicesChoices(state: SettingsState) {
             if (device.current) CurrentDeviceRow(device, nowMillis)
             else DeviceSignOutRow(state, device, nowMillis)
         }
-    }
-    if (state.devicesBound && !state.devicesFailed && state.deviceRows.isNotEmpty()) {
-        Note(stringResource(R.string.settings_devices_note), Modifier.padding(top = NOTE_ABOVE - RING_ROOM))
+        if (state.devicesBound && !state.devicesFailed) {
+            val last = shown.last()
+            val lastFocused = !last.current && state.inChoices && state.pane == Pane.Choices &&
+                state.focusedKey() == Choice.Device(last.id).key
+            NoteAfterLastRow(stringResource(R.string.settings_devices_note), lastFocused)
+        }
     }
 }
 

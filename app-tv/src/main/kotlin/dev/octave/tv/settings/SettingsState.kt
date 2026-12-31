@@ -206,6 +206,8 @@ internal class SettingsState(
         if (!inChoices) return false
         when (pane) {
             Pane.Choices -> toSections()
+            Pane.SkipStep -> backTo(Choice.SkipStep)
+            Pane.PictureLimit -> backTo(Choice.PictureLimit)
             Pane.Licences -> backTo(Choice.Licences)
             Pane.Credits -> backTo(Choice.Credits)
             Pane.Text -> openPane(Pane.Licences)
@@ -250,14 +252,16 @@ internal class SettingsState(
         askingAccount?.let { return it.focusedKey }
         if (!inChoices) return sectionKey(section)
         return when (pane) {
-            Pane.Choices -> {
-                val shown = choicesOf(section)
-                shown.getOrNull(row.coerceIn(0, (shown.size - 1).coerceAtLeast(0)))?.key ?: sectionKey(section)
-            }
+            Pane.Choices -> focusedChoiceKey(choicesOf(section))
+            Pane.SkipStep -> focusedChoiceKey(skipStepChoices)
+            Pane.PictureLimit -> focusedChoiceKey(limitChoices)
             Pane.Licences -> LICENCES[licence].name
             Pane.Text, Pane.Credits -> KEY_TEXT
         }
     }
+
+    private fun focusedChoiceKey(shown: List<Choice>): String =
+        shown.getOrNull(row.coerceIn(0, (shown.size - 1).coerceAtLeast(0)))?.key ?: sectionKey(section)
 
     private val askingAccount: AccountQuestions? get() = accountQuestions?.takeIf { it.asking != null }
 
@@ -276,14 +280,20 @@ internal class SettingsState(
                 if (section == Section.Languages) openLanguagesSection()
                 if (section == Section.SignedInDevices) openDevicesSection()
             }
-            pane == Pane.Choices -> {
-                val shown = choicesOf(section)
+            pane == Pane.Choices || pane == Pane.SkipStep || pane == Pane.PictureLimit -> {
+                val shown = paneChoices()
                 if (shown.isEmpty()) return
                 row = (row + step).coerceIn(0, shown.lastIndex)
             }
             else -> licence = (licence + step).coerceIn(0, LICENCES.lastIndex)
         }
         focusHere()
+    }
+
+    private fun paneChoices(): List<Choice> = when (pane) {
+        Pane.SkipStep -> skipStepChoices
+        Pane.PictureLimit -> limitChoices
+        else -> choicesOf(section)
     }
 
     private fun left() {
@@ -294,7 +304,7 @@ internal class SettingsState(
     private fun select() {
         if (!inChoices) return enterChoices()
         when (pane) {
-            Pane.Choices -> choicesOf(section).getOrNull(row)?.let(::choose)
+            Pane.Choices, Pane.SkipStep, Pane.PictureLimit -> paneChoices().getOrNull(row)?.let(::choose)
             Pane.Licences -> openPane(Pane.Text)
             Pane.Text, Pane.Credits -> Unit
         }
@@ -318,7 +328,7 @@ internal class SettingsState(
 
     private fun choiceInUse(): Choice? = when (section) {
         Section.Languages -> null
-        Section.Playback -> Choice.Step(choices().skipStep)
+        Section.Playback -> Choice.SkipStep
         Section.Sound -> if (choices().soundChosen) Choice.SoundChosen else Choice.SoundAutomatic
         Section.SharedScreen -> sharedScreenInUse()
         Section.SignedInDevices, Section.Account, Section.About -> null
@@ -330,14 +340,28 @@ internal class SettingsState(
         else -> Choice.AskWhosWatching
     }
 
-    // A choice applies at once, and focus stays on it.
+    // A choice applies at once; a Playback setting's own choice returns to the setting's row.
     private fun choose(choice: Choice) {
         when (choice) {
             is Choice.Language -> openLanguageMenu(choice.row)
             Choice.LanguagesRetry -> shownLanguages?.load() ?: Unit
-            is Choice.Step -> save { chooseSkipStep(choice.seconds) }
+            Choice.SkipStep -> {
+                row = skipStepChoices.indexOf(Choice.Step(choices().skipStep)).coerceAtLeast(0)
+                openPane(Pane.SkipStep)
+            }
+            Choice.PictureLimit -> {
+                row = limitChoices.indexOf(Choice.Limit(choices().pictureLimit)).coerceAtLeast(0)
+                openPane(Pane.PictureLimit)
+            }
+            is Choice.Step -> {
+                save { chooseSkipStep(choice.seconds) }
+                backTo(Choice.SkipStep)
+            }
             Choice.MatchFrameRate -> save { toggleMatchFrameRate() }
-            is Choice.Limit -> save { choosePictureLimit(choice.limit) }
+            is Choice.Limit -> {
+                save { choosePictureLimit(choice.limit) }
+                backTo(Choice.PictureLimit)
+            }
             Choice.SoundAutomatic -> save { chooseSound(false) }
             Choice.SoundChosen -> save { chooseSound(true) }
             is Choice.Sound -> chooseFormat(choice.format)

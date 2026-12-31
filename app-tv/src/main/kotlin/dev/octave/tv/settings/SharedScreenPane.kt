@@ -1,10 +1,8 @@
 package dev.octave.tv.settings
 
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import dev.octave.tv.R
 
@@ -21,13 +19,16 @@ internal fun ColumnScope.SharedScreenChoices(state: SettingsState) {
         state.readStraightProfile()
     }
     GroupLabel(stringResource(R.string.settings_when_octave_opens))
+    val note = stringResource(R.string.settings_shared_screen_help)
     Rows(ROW_GAP) {
         val asks = !goesStraight && !toAnother
         ChoiceRow(state, Choice.AskWhosWatching, stringResource(R.string.settings_ask_whos_watching), asks)
         ChoiceRow(state, Choice.GoStraight, stringResource(R.string.settings_go_straight_to, name), goesStraight)
         if (toAnother) StraightToAnotherRow(state)
+        val lastKey = if (toAnother) Choice.StraightToAnother.key else Choice.GoStraight.key
+        val lastFocused = state.inChoices && state.pane == Pane.Choices && state.focusedKey() == lastKey
+        NoteAfterLastRow(note, lastFocused)
     }
-    Note(stringResource(R.string.settings_shared_screen_help), Modifier.padding(top = NOTE_ABOVE - RING_ROOM))
 }
 
 @Composable

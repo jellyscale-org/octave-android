@@ -5,6 +5,8 @@ import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import dev.octave.tv.accounts.MAYA
@@ -57,6 +59,7 @@ class SettingsLanguagesTextSizeTest(private val textScale: Float) {
             assertFocusedWhole(it)
             compose.press(KEYCODE_DPAD_DOWN)
         }
+        compose.onNode(hasText("Maya’s own, on every device where Maya is chosen.")).assertIsDisplayed()
         compose.press(KEYCODE_DPAD_CENTER)
         assertFocusedWhole("English")
         repeat(200) { compose.press(KEYCODE_DPAD_DOWN) }
@@ -77,6 +80,6 @@ class SettingsLanguagesTextSizeTest(private val textScale: Float) {
     companion object {
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "text at {0}")
-        fun textScales() = listOf(1f, 2f)
+        fun textScales() = listOf(1f, 1.3f, 2f)
     }
 }
