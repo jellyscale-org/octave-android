@@ -307,6 +307,7 @@ class VisiblePicturesFirstTest {
     fun libraryListsDefersFilmsAndShowsUntilBackgroundReleased() = runBlocking {
         val filmsCalls = AtomicInteger()
         val showsCalls = AtomicInteger()
+        val genreCalls = AtomicInteger()
         val homeGate = CountDownLatch(1)
         val library = object : Library by SampleLibrary {
             override val atHand = false
@@ -322,6 +323,10 @@ class VisiblePicturesFirstTest {
                 showsCalls.incrementAndGet()
                 return Loaded.Ready(emptyList())
             }
+            override fun genreCandidates(profileKey: String): List<String> {
+                genreCalls.incrementAndGet()
+                return emptyList()
+            }
         }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         try {
@@ -330,16 +335,19 @@ class VisiblePicturesFirstTest {
             delay(100)
             assertEquals("films must wait for Home visible pictures", 0, filmsCalls.get())
             assertEquals("shows must wait for Home visible pictures", 0, showsCalls.get())
+            assertEquals("genre rows must wait for Home visible pictures", 0, genreCalls.get())
 
             lists.ensureFilms()
             delay(100)
             assertEquals(1, filmsCalls.get())
             assertEquals(0, showsCalls.get())
+            assertEquals(0, genreCalls.get())
 
             lists.releaseBackground()
             delay(100)
             assertEquals(1, filmsCalls.get())
             assertEquals(1, showsCalls.get())
+            assertEquals(1, genreCalls.get())
             assertFalse(lists.films == Loaded.Loading)
             assertFalse(lists.shows == Loaded.Loading)
         } finally {
