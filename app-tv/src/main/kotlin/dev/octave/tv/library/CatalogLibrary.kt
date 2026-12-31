@@ -34,6 +34,9 @@ import dev.octave.tv.sample.SampleTitle
 import dev.octave.tv.sample.SampleTracks
 import dev.octave.tv.sample.SampleVersion
 import java.util.Locale
+import java.util.concurrent.CompletableFuture
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asExecutor
 import dev.octave.design.R as SharedR
 
 private val newestFirst = CatalogRequest(sort = CatalogSort.ADDED, order = CatalogOrder.DESC)
@@ -61,13 +64,18 @@ internal class CatalogLibrary(
 
     override fun ofAccount(account: SignedInServer): Library? = accounts(account)
 
-    // Recently added: the newest films, then the newest shows.
+    // Recently added: the newest films, then the newest shows, asked for in parallel so Home waits for the slower
+    // of the two instead of their sum.
     // shortcut: the lists don't say when each title was added, so films and shows can't share one order, and the row
     // says no order; merge them once the server gives one.
     override fun home(): Loaded<List<SampleRow>> {
         val newest = newestFirst.copy(limit = RECENTLY_ADDED_EACH)
-        val films = catalog.filmPage(newest).loaded { page -> page.films.map(::filmCard) }
+        val filmsFuture = CompletableFuture.supplyAsync(
+            { catalog.filmPage(newest).loaded { page -> page.films.map(::filmCard) } },
+            Dispatchers.IO.asExecutor(),
+        )
         val shows = catalog.showPage(newest).loaded { page -> page.shows.map(::showCard) }
+        val films = filmsFuture.join()
         listOf(films, shows).firstNotNullOfOrNull { it as? Loaded.Problem }?.let { return it }
         val recent = films.readyValue().orEmpty() + shows.readyValue().orEmpty()
         if (recent.isEmpty()) return Loaded.Ready(emptyList())
