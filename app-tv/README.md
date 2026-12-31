@@ -43,7 +43,7 @@ Run from the repository root:
 
 - `app-tv/scripts/check-release-apk.sh`: checks the release APK just built; CI runs it
 - `app-tv/scripts/check-release-bundle.sh`: after `mise exec -- ./gradlew :app-tv:bundleRelease :app-tv:packageReleaseUniversalApk`, checks the bundle through the APK bundletool makes from it; CI runs it
-- `app-tv/scripts/test-build-play-bundle.sh`, `app-tv/scripts/test-upload-signing.sh` and `app-tv/scripts/test-publish-play-bundle.sh`: test what the build for Google Play, the upload key and the publish workflow's scripts refuse; CI runs them
+- `app-tv/scripts/test-build-play-bundle.sh`, `app-tv/scripts/test-upload-signing.sh`, `app-tv/scripts/test-publish-play-bundle.sh` and `.github/scripts/test-check-publish-needed.sh`: test what the build for Google Play, the upload key and the publish workflow's scripts refuse; CI runs them
 - `app-tv/scripts/install.sh <serial> <apk>`: the only way to install; a physical device must be a TV and the APK signed, not with a debug key, and not debuggable
 
 Never run Gradle's `installDebug`, `installLab` or `connected*AndroidTest` while any device that is not an emulator is attached: they install on every attached device, past the guard. Every connected Gradle command must start with `ANDROID_SERIAL=emulator-NNNN`, using your own emulator's serial, so it cannot target another device. Never run a connected task without it.
@@ -111,7 +111,7 @@ Once `main` has at least one more commit, pull it, run the same command and uplo
 
 ### Publish from GitHub Actions
 
-`publish-android-tv.yml`, started by hand on `main`, builds and checks the unsigned bundle in a job with no secret, then signs that bundle and puts it on the internal testing track in a second job. That job signs in to Google as the workflow itself (Workload Identity Federation): no Google key is made or stored. It publishes nothing, and passes, when Google Play already holds this version code or a newer one, so runs that overlap end with the newest. Every call is made once; a failed run is red, says why and is run again by hand. When the workflow cannot publish, build and upload by hand, as above.
+`publish-android-tv.yml` runs automatically on `main` after `android.yml` succeeds on a push to `main`, and can still be started by hand on `main`. Its first job (`check`, no secret) confirms the event and commit are on `main`, skips when every file changed since the previous passing `android.yml` push run on `main` is outside the shipped Android TV app (publishing when unsure), and confirms `ci.yml` succeeded for that commit; a run started by hand on `main` skips the diff check and always builds and attempts to publish. The `build` job builds and checks the unsigned bundle with no secret, and the `publish` job signs that bundle and puts it on the internal testing track. That job signs in to Google as the workflow itself (Workload Identity Federation): no Google key is made or stored. It publishes nothing, and passes, when Google Play already holds this version code or a newer one, so runs that overlap end with the newest. Every call is made once; a failed run is red, says why and is run again by hand. When the workflow cannot publish, build and upload by hand, as above.
 
 It needs the app in Play Console with a first bundle uploaded by hand (Upload the first time, above): Google's API can neither make an app nor take its first upload. Then set it up once, in this order. These steps follow Google's and GitHub's documentation and have not been tried.
 

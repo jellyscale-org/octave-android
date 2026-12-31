@@ -55,7 +55,7 @@ jobs:
               *) android=true ;;
             esac
             case "$path" in
-              app-tv/build.gradle.kts | app-tv/scripts/* | .github/workflows/* | gradle/* | build.gradle.kts)
+              app-tv/build.gradle.kts | app-tv/scripts/* | .github/scripts/* | .github/workflows/* | gradle/* | build.gradle.kts)
                 signing=true
                 ;;
             esac
@@ -276,6 +276,8 @@ jobs:
       - run: app-tv/scripts/test-upload-signing.sh
         if: needs.changes.outputs.signing == 'true'
       - run: app-tv/scripts/test-publish-play-bundle.sh
+        if: needs.changes.outputs.signing == 'true'
+      - run: .github/scripts/test-check-publish-needed.sh
         if: needs.changes.outputs.signing == 'true'
       - name: Collect the failure reports
         id: reports
