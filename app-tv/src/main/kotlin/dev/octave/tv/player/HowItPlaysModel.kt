@@ -63,6 +63,8 @@ internal data class HowItPlaysInput(
     val tracksPending: Boolean = false,
     // The picture limit Play was asked under; null for none.
     val limit: PictureLimit? = null,
+    // True once the player has shown the film's first frame.
+    val firstFrameShown: Boolean = false,
     // True after the player fell back from Profile 7 -> 8.1 conversion to HDR10 in the same file.
     val dolbyVisionFallback: Boolean = false,
     val locale: Locale = Locale.US,
@@ -102,10 +104,11 @@ internal fun isConvertingDolbyVision(
     return isActivelyConvertingTo81(playerPicture, dolbyVisionFallback)
 }
 
-// Holds How it plays on its pending skeleton until a 7.6->8.1 play either converts frames or falls back to HDR10,
-// so the words never flicker through "nothing converted, nothing lost".
+// Holds How it plays on its pending skeleton until a 7.6->8.1 play converts frames, falls back to HDR10,
+// or shows its first frame, so the words neither flicker on start nor wait forever on a silent stream.
 internal fun waitingForDolbyVisionConversion(input: HowItPlaysInput): Boolean =
     input.how?.picture?.transform == TRANSFORM_76_TO_81 &&
+        !input.firstFrameShown &&
         !input.dolbyVisionFallback &&
         !isActivelyConvertingTo81(input.playerPicture, input.dolbyVisionFallback)
 

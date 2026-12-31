@@ -110,11 +110,34 @@ class HowItPlaysProfile7To81Test {
             soundTrack = TEST_ATMOS,
             playerPicture = testPictureFacts(range = DynamicRange.DOLBY_VISION),
             playerSound = testPassedThroughSound(),
+            firstFrameShown = false,
             dolbyVisionFallback = false,
         )
 
         assertTrue(howItPlays(input, TEST_WORDS.how).pending)
         assertTrue(technicalDetails(input, TEST_WORDS).rows.isEmpty())
+    }
+
+    @Test
+    fun afterFirstFrameWithNothingConvertedClaimsNoConversionAndSaysWhatPlayerReports() {
+        val input = HowItPlaysInput(
+            how = how,
+            delivery = "file",
+            soundTrack = TEST_ATMOS,
+            playerPicture = testPictureFacts(range = DynamicRange.HDR10),
+            playerSound = testPassedThroughSound(),
+            firstFrameShown = true,
+            dolbyVisionFallback = false,
+        )
+
+        val view = howItPlays(input, TEST_WORDS.how)
+        assertFalse(view.pending)
+        assertEquals("Sent as it is. This TV changes the range.", view.summary)
+        val range = view.rows.first { it.part == "Range" }
+        assertEquals("Dolby Vision", range.film)
+        assertEquals("HDR10", range.here)
+        assertTrue(range.differs)
+        assertNull(range.why)
     }
 
     @Test

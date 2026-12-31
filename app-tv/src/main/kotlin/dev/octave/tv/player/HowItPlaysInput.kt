@@ -72,6 +72,7 @@ internal fun rememberHowItPlaysInput(
         soundChosen = soundChosen,
         soundNotSent = soundNotSent,
         tracksPending = server.tracksPending || !state.tracksKnown,
+        firstFrameShown = state.firstFrameShown,
         dolbyVisionFallback = controls.hasDolbyVisionFallbackFor(playback.link.url),
         locale = locale,
     )
