@@ -14,6 +14,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -80,9 +81,10 @@ internal class RememberedProfiles(private val store: DataStore<Preferences>) : R
         }
     }
 
+    // DataStore makes each change on its caller's thread: one from the main thread would hold up every later one.
     private suspend fun edit(change: (MutablePreferences) -> Unit) {
         try {
-            store.edit(change)
+            withContext(Dispatchers.IO) { store.edit(change) }
         } catch (_: IOException) {
             // Best-effort cache: Who's watching? still refreshes from the server.
         }
