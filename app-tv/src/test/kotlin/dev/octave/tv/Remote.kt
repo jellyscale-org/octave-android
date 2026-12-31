@@ -1,8 +1,12 @@
 package dev.octave.tv
 
+import android.app.Activity
+import android.app.Application
+import android.os.Bundle
 import android.os.SystemClock
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
+import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
@@ -11,8 +15,7 @@ import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.octave.tv.pictures.KeptColours
 import dev.octave.tv.pictures.Pictures
-import dev.octave.tv.title.stage.StagePictures
-import kotlin.coroutines.EmptyCoroutineContext
+import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertTrue
 
 // A 1080p Android TV: 960x540 dp at xhdpi.
@@ -28,7 +31,6 @@ internal fun AndroidComposeTestRule<*, MainActivity>.openWithRemote(scenario: Ac
     // share one Robolectric JVM. `openAgain` leaves them warm to mirror in-process Activity recreation.
     Pictures.forgetAll()
     KeptColours.forgetAll()
-    StagePictures.forgetAll()
     drawPicturesInStep()
     InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
     // Octave reads what the TV keeps off the main thread before its first screen. Rebuilt before that has come, the
@@ -39,6 +41,7 @@ internal fun AndroidComposeTestRule<*, MainActivity>.openWithRemote(scenario: Ac
     if (inTouchMode) {
         scenario.recreate()
     }
+    scenario.onActivity(::restorePicturesWhenClosed)
     waitForIdle()
 }
 
@@ -62,6 +65,7 @@ internal fun AndroidComposeTestRule<*, MainActivity>.openAgain(scenario: Activit
     drawPicturesInStep()
     InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
     scenario.recreate()
+    scenario.onActivity(::restorePicturesWhenClosed)
     waitForIdle()
 }
 
@@ -77,7 +81,35 @@ internal fun opened(scenario: ActivityScenario<MainActivity>): Boolean {
 
 // Pictures are decoded as they are asked for, so each frame a test reads is drawn alike, whatever the machine.
 internal fun drawPicturesInStep() {
-    Pictures.decodeContext = EmptyCoroutineContext
+    Pictures.decodeContext = Dispatchers.Unconfined
+}
+
+// Restores the default off-thread decode dispatcher so tests never depend on run order.
+internal fun restorePictureDispatchers() {
+    Pictures.decodeContext = Dispatchers.Default
+}
+
+internal fun restorePicturesWhenClosed(activity: ComponentActivity) {
+    val application = activity.application
+    application.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+        override fun onActivityCreated(target: Activity, savedInstanceState: Bundle?) = Unit
+
+        override fun onActivityStarted(target: Activity) = Unit
+
+        override fun onActivityResumed(target: Activity) = Unit
+
+        override fun onActivityPaused(target: Activity) = Unit
+
+        override fun onActivityStopped(target: Activity) = Unit
+
+        override fun onActivitySaveInstanceState(target: Activity, outState: Bundle) = Unit
+
+        override fun onActivityDestroyed(target: Activity) {
+            if (target !== activity || target.isChangingConfigurations) return
+            application.unregisterActivityLifecycleCallbacks(this)
+            restorePictureDispatchers()
+        }
+    })
 }
 
 // One press of a remote key, sent to the window as Android sends it.

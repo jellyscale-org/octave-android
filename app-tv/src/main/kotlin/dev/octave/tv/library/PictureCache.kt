@@ -16,7 +16,8 @@ import java.io.FileNotFoundException
 import java.io.IOException
 
 // A picture larger than this is not drawn, and stops downloading as soon as that is known. The server sends a picture
-// as stored, up to 10 MiB; three are fetched at once, so this keeps their bytes to 12 MiB of a low-memory TV's 280 MB.
+// as stored, up to 10 MiB; five are fetched at once (OkHttp's per-host limit), so this keeps their encoded bytes to
+// 20 MiB while decoding waits in a low-memory TV's 280 MB budget.
 // shortcut: a picture between 4 and 10 MiB shows the placeholder; raise this once a TV is measured holding more.
 internal const val LARGEST_PICTURE_BYTES = 4L * 1024 * 1024
 

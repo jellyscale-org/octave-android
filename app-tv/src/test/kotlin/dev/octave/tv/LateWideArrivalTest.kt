@@ -18,7 +18,6 @@ import dev.octave.tv.pictures.Fetched
 import dev.octave.tv.pictures.PictureSource
 import dev.octave.tv.pictures.Pictures
 import dev.octave.tv.title.stage.SAFE_STRENGTH
-import dev.octave.tv.title.stage.StagePictures
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.delay
 import org.junit.Assert.assertEquals
@@ -48,7 +47,6 @@ internal class LateSampleApp : Application(), LibraryOwner {
     override fun onCreate() {
         super.onCreate()
         Pictures.forgetAll()
-        StagePictures.forgetAll()
     }
 
     override val library: Library = object : Library by SampleLibrary {

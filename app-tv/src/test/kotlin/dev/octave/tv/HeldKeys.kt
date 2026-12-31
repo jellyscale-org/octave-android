@@ -58,6 +58,7 @@ internal fun AndroidComposeTestRule<*, ComponentActivity>.showToRemote(
     if (inTouchMode) {
         scenario.recreate()
     }
+    scenario.onActivity(::restorePicturesWhenClosed)
     runOnUiThread {
         activity.setContent {
             OctaveTheme(higherContrast = false, reducedMotion = reducedMotion) {

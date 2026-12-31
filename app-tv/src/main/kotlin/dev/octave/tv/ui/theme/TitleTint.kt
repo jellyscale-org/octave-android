@@ -42,9 +42,7 @@ private fun toGamma(channel: Double): Double {
 
 // Björn Ottosson's OKLab, from sRGB channels from 0 to 1, as lightness and the a and b axes.
 internal fun toOklab(red: Double, green: Double, blue: Double): DoubleArray {
-    val linearRed = toLinear(red)
-    val linearGreen = toLinear(green)
-    val linearBlue = toLinear(blue)
+    val (linearRed, linearGreen, linearBlue) = listOf(red, green, blue).map(::toLinear)
     val long = cbrt(0.4122214708 * linearRed + 0.5363325363 * linearGreen + 0.0514459929 * linearBlue)
     val medium = cbrt(0.2119034982 * linearRed + 0.6806995451 * linearGreen + 0.1073969566 * linearBlue)
     val short = cbrt(0.0883024619 * linearRed + 0.2817188376 * linearGreen + 0.6299787005 * linearBlue)

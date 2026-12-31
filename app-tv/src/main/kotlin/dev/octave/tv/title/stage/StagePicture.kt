@@ -9,19 +9,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import dev.octave.tv.pictures.FIRST_RETRY_WAIT_MS
 import dev.octave.tv.pictures.Fetched
 import dev.octave.tv.pictures.LARGEST_PICTURE_PIXELS
+import dev.octave.tv.pictures.LONGEST_RETRY_WAIT_MS
 import dev.octave.tv.pictures.LocalPictureSource
 import dev.octave.tv.pictures.Pictures
 import dev.octave.tv.pictures.Turn
-import dev.octave.tv.pictures.fetchPatiently
 import java.io.IOException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
 import kotlin.math.max
 import kotlin.math.roundToInt
 
 // Up to two full-size 1080p backdrops (~7 MB each), or three smaller ones.
+// A backdrop decoded at 4K layout size (~26.6 MB) exceeds this cap and is not kept.
 private const val STAGE_CACHE_BYTES = 16 * 1024 * 1024
 private const val STAGE_CACHE_MAX_ENTRIES = 3
 private const val BYTES_PER_PIXEL = 4
@@ -35,27 +36,21 @@ internal class StagePicture(val bitmap: Bitmap, val source: StageSource)
 
 private data class StageKey(val server: String, val name: String, val width: Int, val height: Int, val rtl: Boolean)
 
-private class KeptStage(val picture: StagePicture, val generation: Int)
-
 // Small bounded LRU of decoded stage backdrops so returning to Home or reopening a title page
 // shows the backdrop at once without re-reading and re-decoding a multi-megabyte bitmap.
+// Cleared automatically whenever [Pictures.forgetAll] runs.
 internal object StagePictures {
     private val lock = Any()
-    private val entries = LinkedHashMap<StageKey, KeptStage>(4, 0.75f, true)
+    private val entries = LinkedHashMap<StageKey, StagePicture>(4, 0.75f, true)
     private var bytes = 0
+
+    init {
+        Pictures.onForget(::forgetAll)
+    }
 
     fun cached(server: String, name: String, width: Int, height: Int, rtl: Boolean): StagePicture? {
         val key = StageKey(server, name, width, height, rtl)
-        val generation = Pictures.generation()
-        return synchronized(lock) {
-            val kept = entries[key] ?: return@synchronized null
-            if (kept.generation != generation || kept.picture.bitmap.isRecycled) {
-                entries.remove(key)
-                bytes -= bitmapBytes(kept.picture.bitmap)
-                return@synchronized null
-            }
-            kept.picture
-        }
+        return synchronized(lock) { entries[key] }
     }
 
     fun keep(
@@ -67,14 +62,14 @@ internal object StagePictures {
         picture: StagePicture,
         startedGeneration: Int,
     ) {
-        if (startedGeneration != Pictures.generation() || picture.bitmap.isRecycled) return
+        if (startedGeneration != Pictures.generation()) return
         val size = bitmapBytes(picture.bitmap)
         if (size <= 0 || size > STAGE_CACHE_BYTES) return
         val key = StageKey(server, name, width, height, rtl)
         synchronized(lock) {
             if (startedGeneration != Pictures.generation()) return
-            entries.remove(key)?.let { bytes -= bitmapBytes(it.picture.bitmap) }
-            entries[key] = KeptStage(picture, startedGeneration)
+            entries.remove(key)?.let { bytes -= bitmapBytes(it.bitmap) }
+            entries[key] = picture
             bytes += size
             trim()
         }
@@ -90,7 +85,7 @@ internal object StagePictures {
         val iterator = entries.entries.iterator()
         while (iterator.hasNext() && (entries.size > STAGE_CACHE_MAX_ENTRIES || bytes > STAGE_CACHE_BYTES)) {
             val oldest = iterator.next()
-            bytes -= bitmapBytes(oldest.value.picture.bitmap)
+            bytes -= bitmapBytes(oldest.value.bitmap)
             iterator.remove()
         }
     }
@@ -111,8 +106,16 @@ internal sealed interface StageLoad {
     class Shown(val picture: StagePicture, val late: Boolean) : StageLoad
 }
 
+private sealed interface StageAttempt {
+    class Done(val picture: StagePicture?) : StageAttempt
+
+    data object Later : StageAttempt
+
+    data object Missing : StageAttempt
+}
+
 // The stage's wide picture, cropped to cover `width` by `height` pixels and decoded from that part alone, off the main
-// thread. Recent backdrops stay in [StagePictures]'s bounded LRU, cleared on sign-out or server change.
+// thread. Recent backdrops stay in [StagePictures]'s bounded LRU, cleared with [Pictures.forgetAll].
 @Composable
 internal fun rememberStagePicture(name: String, width: Int, height: Int, rtl: Boolean): StageLoad {
     val source = LocalPictureSource.current
@@ -122,22 +125,41 @@ internal fun rememberStagePicture(name: String, width: Int, height: Int, rtl: Bo
     }
     LaunchedEffect(source.server, name, width, height, rtl) {
         if (loaded.value is StageLoad.Shown) return@LaunchedEffect
-        val startedGeneration = Pictures.generation()
-        var late = false
-        val fetched = fetchPatiently(source, name) {
-            late = true
-            loaded.value = StageLoad.Later
-        }
-        if (fetched !is Fetched.Bytes) {
-            loaded.value = StageLoad.Failed
-            return@LaunchedEffect
-        }
         val refetch = suspend { (Pictures.fetchBytes(source, name) as? Fetched.Bytes)?.bytes }
-        val picture = withContext(Dispatchers.Default) { decodeStagePicture(fetched.bytes, width, height, rtl, refetch) }
-        if (picture != null) {
-            StagePictures.keep(source.server, name, width, height, rtl, picture, startedGeneration)
+        var late = false
+        var wait = FIRST_RETRY_WAIT_MS
+        while (true) {
+            val startedGeneration = Pictures.generation()
+            val attempt = Pictures.withFetchedBytes(source, name) { fetched ->
+                when (fetched) {
+                    is Fetched.Bytes -> StageAttempt.Done(
+                        Pictures.withDecodePlace { decodeStagePicture(fetched.bytes, width, height, rtl, refetch) },
+                    )
+                    Fetched.Later -> StageAttempt.Later
+                    Fetched.Missing -> StageAttempt.Missing
+                }
+            }
+            when (attempt) {
+                is StageAttempt.Done -> {
+                    val picture = attempt.picture
+                    if (picture != null) {
+                        StagePictures.keep(source.server, name, width, height, rtl, picture, startedGeneration)
+                    }
+                    loaded.value = picture?.let { StageLoad.Shown(it, late) } ?: StageLoad.Failed
+                    return@LaunchedEffect
+                }
+                StageAttempt.Missing -> {
+                    loaded.value = StageLoad.Failed
+                    return@LaunchedEffect
+                }
+                StageAttempt.Later -> {
+                    late = true
+                    loaded.value = StageLoad.Later
+                    delay(wait)
+                    wait = (wait * 2).coerceAtMost(LONGEST_RETRY_WAIT_MS)
+                }
+            }
         }
-        loaded.value = picture?.let { StageLoad.Shown(it, late) } ?: StageLoad.Failed
     }
     return loaded.value
 }

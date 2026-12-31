@@ -2,15 +2,11 @@ package dev.octave.tv.pictures
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
-import kotlin.coroutines.CoroutineContext
-import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.coroutines.coroutineContext
 
 // Shares an in-flight byte fetch across concurrent callers for the same server and picture name.
 // Cancels the underlying call only once every caller waiting on it has left, so one slot leaving
@@ -27,21 +23,16 @@ internal object PictureFetches {
     private val lock = Any()
     private val flights = HashMap<Key, Flight>()
 
-    // Runs `fetch` on `context`, optionally holding one of `permits` while it runs, or joins the
-    // call already in flight for `server` and `name`. When `context` is empty, runs inline so
-    // callers asking for in-step execution never jump to a background pool.
+    // Runs `fetch` on the caller's dispatcher under a detached supervisor job, or joins the call
+    // already in flight for `server` and `name`.
     suspend fun fetch(
         server: String,
         name: String,
-        context: CoroutineContext = Dispatchers.IO,
-        permits: Semaphore? = null,
         fetch: suspend () -> Fetched,
     ): Fetched {
-        if (context === EmptyCoroutineContext) {
-            return if (permits == null) fetch() else permits.withPermit { fetch() }
-        }
         val key = Key(server, name)
-        val flight = acquire(key, context, permits, fetch)
+        val callerContext = coroutineContext
+        val flight = acquire(key, callerContext, fetch)
         return try {
             flight.deferred.await()
         } finally {
@@ -49,18 +40,15 @@ internal object PictureFetches {
         }
     }
 
-    // Stops every in-flight fetch, as when the server or account they were asked for is left.
-    fun forgetAll() {
-        val active = synchronized(lock) {
-            flights.values.toList().also { flights.clear() }
-        }
-        active.forEach { it.scope.cancel() }
+    // Drops every registered flight without cancelling loads that callers still want. Generation
+    // checks keep late answers out of the caches, and switching servers cancels the former client.
+    fun forgetAll() = synchronized(lock) {
+        flights.clear()
     }
 
     private fun acquire(
         key: Key,
-        context: CoroutineContext,
-        permits: Semaphore?,
+        callerContext: kotlin.coroutines.CoroutineContext,
         fetch: suspend () -> Fetched,
     ): Flight = synchronized(lock) {
         val existing = flights[key]?.takeIf { !it.deferred.isCompleted && it.scope.isActive }
@@ -68,10 +56,8 @@ internal object PictureFetches {
             existing.waiters++
             return existing
         }
-        val scope = CoroutineScope(SupervisorJob() + context)
-        val deferred = scope.async {
-            if (permits == null) fetch() else permits.withPermit { fetch() }
-        }
+        val scope = CoroutineScope(callerContext + SupervisorJob())
+        val deferred = scope.async { fetch() }
         Flight(scope, deferred, waiters = 1).also { flights[key] = it }
     }
 

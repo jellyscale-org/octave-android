@@ -10,7 +10,6 @@ import dev.octave.tv.pictures.Fetched
 import dev.octave.tv.pictures.KeptColours
 import dev.octave.tv.pictures.PictureSource
 import dev.octave.tv.pictures.Pictures
-import dev.octave.tv.title.stage.StagePictures
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
@@ -82,7 +81,6 @@ internal class ServerPictures(
         former.client.connectionPool.evictAll()
         Pictures.forgetAll()
         KeptColours.forgetAll()
-        StagePictures.forgetAll()
     }
 }
 

@@ -20,7 +20,6 @@ import dev.octave.tv.player.Players
 import dev.octave.tv.player.ServerPlaying
 import dev.octave.tv.player.TvSound
 import dev.octave.tv.settings.KeptSettings
-import dev.octave.tv.title.stage.StagePictures
 import kotlin.coroutines.CoroutineContext
 import okhttp3.OkHttpClient
 import org.junit.rules.TestWatcher
@@ -45,7 +44,6 @@ internal open class TestOctaveApp : Application(), LibraryOwner {
         disableTouchMode()
         Pictures.forgetAll()
         KeptColours.forgetAll()
-        StagePictures.forgetAll()
     }
 
     override val library: Library
@@ -155,6 +153,7 @@ class OctaveTestRule(private val setup: () -> Unit = {}) : TestWatcher() {
     private lateinit var failedBefore: FailedPaths
     private lateinit var tvSoundBefore: (Context) -> TvSound
     private lateinit var storeContextBefore: CoroutineContext
+    private lateinit var decodeContextBefore: CoroutineContext
 
     override fun starting(description: Description) {
         madeBefore = Players.make
@@ -167,6 +166,7 @@ class OctaveTestRule(private val setup: () -> Unit = {}) : TestWatcher() {
         failedBefore = ServerPlaying.failed
         tvSoundBefore = ServerPlaying.tvSound
         storeContextBefore = KeptSettings.storeContext
+        decodeContextBefore = Pictures.decodeContext
         TestOctaveApp.reset()
         setup()
     }
@@ -182,6 +182,7 @@ class OctaveTestRule(private val setup: () -> Unit = {}) : TestWatcher() {
         ServerPlaying.failed = failedBefore
         ServerPlaying.tvSound = tvSoundBefore
         KeptSettings.storeContext = storeContextBefore
+        Pictures.decodeContext = decodeContextBefore
         TestOctaveApp.reset()
     }
 }
