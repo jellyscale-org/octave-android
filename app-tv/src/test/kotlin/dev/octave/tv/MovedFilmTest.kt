@@ -19,6 +19,7 @@ import dev.octave.tv.player.Players
 import dev.octave.tv.player.ServerPlaying
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
@@ -72,6 +73,7 @@ class MovedFilmTest {
     // The second version's sounds, and the one the server sends once it has moved the film there.
     private var secondSounds = listOf(SECOND_SOUND)
     private var sentSound = SECOND_SOUND
+    private val deliveryRequests = AtomicInteger(0)
 
     @Before
     fun open() {
@@ -81,7 +83,10 @@ class MovedFilmTest {
         app.server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse =
                 when {
-                    request.url.encodedPath.endsWith("/delivery") -> answer(200, movedTo(sentSound))
+                    request.url.encodedPath.endsWith("/delivery") -> {
+                        deliveryRequests.incrementAndGet()
+                        answer(200, movedTo(sentSound))
+                    }
                     else -> jellyscale.dispatch(request)
                 }
         }
@@ -124,6 +129,11 @@ class MovedFilmTest {
         assertTrue(jellyscale.reports.last().path.contains(jellyscale.playbackId(1)))
 
         compose.press(KEYCODE_INFO)
+        compose.waitUntil(TIMEOUT) {
+            compose.onAllNodes(hasText("English stereo, Dolby Digital", substring = true))
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
         compose.onNode(hasText("English stereo, Dolby Digital", substring = true)).assertExists()
         compose.press(KEYCODE_BACK)
 
@@ -212,8 +222,15 @@ class MovedFilmTest {
     }
 
     private fun theServerMovesTheFilm() {
+        val reportsBefore = jellyscale.reports.size
+        val deliveriesBefore = deliveryRequests.get()
         jellyscale.report = { MockResponse.Builder().code(204).addHeader("Jellyscale-Delivery-Revision", "1").build() }
         reportIsDue()
+        compose.waitUntil(TIMEOUT) {
+            jellyscale.reports.size > reportsBefore && deliveryRequests.get() > deliveriesBefore
+        }
+        reportsSent()
+        compose.waitForIdle()
     }
 
     private fun playTheFilm() {
