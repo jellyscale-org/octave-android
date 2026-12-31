@@ -103,10 +103,11 @@ internal fun BoxScope.AudioFallbackNotice(controls: PlayerControls) {
         controls.endFellBack(fell)
     }
     if (fell == null || givesWay) return
+    val allTracks = controls.serverAudio?.tracks.orEmpty()
     PlainNotice(
         SharedR.drawable.ic_info,
-        sharedWords(SharedR.string.player_audio_could_not_play, "picked" to serverAudioName(fell.picked)),
-        sharedWords(SharedR.string.player_audio_playing_instead, "previous" to serverAudioName(fell.previous)),
+        sharedWords(SharedR.string.player_audio_could_not_play, "picked" to serverAudioName(fell.picked, allTracks)),
+        sharedWords(SharedR.string.player_audio_playing_instead, "previous" to serverAudioName(fell.previous, allTracks)),
     )
 }
 
