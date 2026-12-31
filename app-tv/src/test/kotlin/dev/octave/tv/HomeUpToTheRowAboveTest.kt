@@ -31,14 +31,14 @@ class HomeUpToTheRowAboveTest(private val framesBetweenDowns: Int) {
     fun upFromTheSecondRowReachesTheFirstHoweverFarThePageHadGlided() {
         compose.waitForFocus("Resume")
         compose.press(KEYCODE_DPAD_DOWN)
-        compose.waitForFocus("Nine Winters North")
+        compose.waitForFocus("Saltmarsh Radio")
 
         compose.mainClock.autoAdvance = false
         pressThenDraw(KEYCODE_DPAD_RIGHT, frames = 0)
         pressThenDraw(KEYCODE_DPAD_DOWN, framesBetweenDowns)
         pressThenDraw(KEYCODE_DPAD_DOWN, GLIDE_FRAMES)
         pressThenDraw(KEYCODE_DPAD_UP, frames = 1)
-        assertFocusStartsWith("Glasshouse")
+        assertFocusStartsWith("Nine Winters North")
         pressThenDraw(KEYCODE_DPAD_DOWN, frames = 0)
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()

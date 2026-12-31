@@ -53,7 +53,7 @@ class HomeRowMoveTest(private val textScale: Float) : HomeQuickPresses(textScale
     // Keys pressed, and held, three frames apart while the page is still gliding: some ring in every frame.
     @Test
     fun keysWhileThePageGlidesKeepARingInSight() {
-        val names = listOf("Play", "East of the Orchard")
+        val names = listOf("Play", "The Long Quiet")
         val down = KEYCODE_DPAD_DOWN
         val up = KEYCODE_DPAD_UP
         val presses = listOf(up to 0, up to 1, down to 0, down to 1, up to 0)

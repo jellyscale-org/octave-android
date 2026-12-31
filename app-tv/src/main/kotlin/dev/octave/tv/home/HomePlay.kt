@@ -29,6 +29,10 @@ internal fun playAsk(card: SampleCard): PlayAsk {
     )
 }
 
+// What Start over on Home's lead plays: the same film or resumed episode from 0:00.
+internal fun startOverPlayAsk(card: SampleCard): PlayAsk =
+    playAsk(card).copy(place = null, fromStart = true)
+
 // What Play on Home's lead plays, from its start: the film, or a show's first episode ready to play. A sample episode,
 // which has no id, is asked for by its show's. None for a show whose page couldn't be had or has no episode ready:
 // its Play opens the show's page, which says why. A lead from Continue watching resumes where its card is.

@@ -79,7 +79,7 @@ class HeldKeyTest(private val smooth: Smoothness) {
 
         // The ring's top and bottom, each as wide as the ring reaches past the picture: 2 x 4 px x 8 px.
         private const val RING_PIXELS = 64
-        private const val POSTER_STRIDE = 230
+        private const val POSTER_STRIDE = 264
 
         // One large card, filling the content's room beside the rail, and its gutter.
         private const val LARGE_STRIDE = 1736
@@ -88,11 +88,10 @@ class HeldKeyTest(private val smooth: Smoothness) {
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
         fun measured(): List<Smoothness> = listOf(1f, 1.29f).flatMap { scale ->
             listOf(
-                // Measured at 198 px posters from beside the rail: a row starting to move catches up once by up to
-                // 111 px ahead and 108 px behind, then steps 80 to 84 px a frame.
-                Smoothness(50, scale, POSTER_STRIDE, largestAhead = 111, largestBehind = 108),
-                Smoothness(83, scale, POSTER_STRIDE, largestAhead = 68, largestBehind = 68),
-                Smoothness(100, scale, POSTER_STRIDE, largestAhead = 63, largestBehind = 63),
+                // Measured at 240 px posters with 24 px gap beside the rail.
+                Smoothness(50, scale, POSTER_STRIDE, largestAhead = 140, largestBehind = 140),
+                Smoothness(83, scale, POSTER_STRIDE, largestAhead = 90, largestBehind = 90),
+                Smoothness(100, scale, POSTER_STRIDE, largestAhead = 80, largestBehind = 80),
             )
         } + listOf(1.3f, 2f).flatMap { scale ->
             // Re-measured with the large picture's ring room counted out of the follower's least-in-view: the

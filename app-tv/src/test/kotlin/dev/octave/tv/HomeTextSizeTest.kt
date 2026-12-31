@@ -24,7 +24,7 @@ class HomeTextSizeTest {
     fun largerTextKeepsFocusOnTheSameCardInSight() {
         compose.openWithRemote(compose.activityRule.scenario)
         compose.press(KEYCODE_DPAD_DOWN)
-        repeat(3) { compose.press(KEYCODE_DPAD_RIGHT) }
+        repeat(4) { compose.press(KEYCODE_DPAD_RIGHT) }
         compose.assertFocused("Copper Sky")
 
         RuntimeEnvironment.setFontScale(1.3f)

@@ -37,7 +37,7 @@ internal data class Frame(val held: Boolean, val scroll: Int, val card: Int, val
 internal fun rowHome(cards: List<SampleCard>): HomeState {
     val lead = SampleCard("The Lead", SampleKind.Film(1999, 100), "A note.")
     val row = SampleRow(SharedR.string.heading_recently_added, false, cards)
-    return HomeState(lead, listOf(RowState(row)), topRow = 0)
+    return HomeState(lead, listOf(row), topRow = 0)
 }
 
 // Home with one row of posters, long enough to hold a key along.

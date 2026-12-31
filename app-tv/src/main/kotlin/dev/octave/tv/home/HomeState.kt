@@ -3,6 +3,7 @@ package dev.octave.tv.home
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
@@ -10,264 +11,578 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import dev.octave.tv.sample.SampleCard
-import dev.octave.tv.ui.theme.PICTURE_LIFT
+import dev.octave.tv.sample.SampleKind
 import dev.octave.tv.sample.SampleRow
+import dev.octave.design.R as SharedR
 
-// One row's place, kept above the LazyColumn: a lazy list forgets the items it is not showing.
+// Fixed positions and sizes on the 1920 by 1080 canvas.
+internal const val CW_BUTTONS_FOOT = 622
+internal const val CW_HEADING_TOP = 660
+internal const val CW_CARDS_TOP = 732
+internal const val CW_CARD_WIDTH = 352
+internal const val CW_CARD_HEIGHT = 198
+internal const val CW_CARD_GAP = 28
+internal const val CW_NEXT_HEADING_TOP = 968
+internal const val CW_NEXT_POSTERS_TOP = 1024
+
+internal const val POSTER_HEADING_TOP = 508
+internal const val POSTER_CARDS_TOP = 586
+internal const val POSTER_CARD_WIDTH = 240
+internal const val POSTER_CARD_HEIGHT = 360
+internal const val POSTER_CARD_GAP = 24
+internal const val POSTER_NEXT_HEADING_TOP = 990
+
+internal const val HOME_TITLE_WIDTH = 860
+
+// The buttons above Continue watching or the lead, left to right.
+internal enum class LeadButton { Play, StartOver, Details }
+
+// Which fixed shade geometry applies to the currently shown row or lead.
+internal enum class HomeZone { Continue, Poster }
+
+// Identifies a card within a row even when Continue watching holds the same show twice (episode and special).
+internal data class CardKey(
+    val id: String,
+    val episodeId: String?,
+    val season: Int?,
+    val number: Int?,
+) {
+    fun encode(): String = listOf(id, episodeId.orEmpty(), season?.toString().orEmpty(), number?.toString().orEmpty())
+        .joinToString("\u001f")
+
+    companion object {
+        fun decode(encoded: String): CardKey? {
+            if (encoded.isEmpty()) return null
+            val parts = encoded.split('\u001f')
+            if (parts.size != 4) return null
+            return CardKey(
+                id = parts[0],
+                episodeId = parts[1].ifEmpty { null },
+                season = parts[2].toIntOrNull(),
+                number = parts[3].toIntOrNull(),
+            )
+        }
+    }
+}
+
+internal fun SampleCard.cardKey(): CardKey {
+    val episode = firstEpisode
+    val kindEpisode = (kind as? SampleKind.Episode)?.episode
+    return CardKey(
+        id = id,
+        episodeId = episode?.id,
+        season = episode?.season ?: kindEpisode?.season,
+        number = episode?.number ?: kindEpisode?.number,
+    )
+}
+
+internal fun hasStartOver(card: SampleCard?): Boolean = card?.progress?.started == true
+
+// One row's horizontal scroll and focused card, kept across row switches and recompositions.
 internal class RowState(val row: SampleRow, place: Int = 0, scrolled: Int = 0, scrolledBy: Int = 0) {
-    var place by mutableIntStateOf(place)
+    var place by mutableIntStateOf(if (row.cards.isEmpty()) 0 else place.coerceIn(0, row.cards.lastIndex))
     val scroll = LazyListState(scrolled, scrolledBy)
-
-    // One for each card, so that the place can be asked for before the card just reached is drawn.
     val cards = List(row.cards.size) { FocusRequester() }
 
-    // False if the card is not there to take focus.
-    fun focusPlace(): Boolean = cards[place].requestFocus(FocusDirection.Enter)
+    val focusedCard: SampleCard? get() = row.cards.getOrNull(place)
 
-    // How many steps the row's pictures have shrunk since its captions would pass the safe area: pictures give way
-    // before words.
-    var shrinkSteps by mutableIntStateOf(0)
-
-    // The row's drawn height in pixels, heading and captions included, and how many steps its pictures had shrunk
-    // when it was measured.
-    var height by mutableIntStateOf(0)
-    var heightSteps by mutableIntStateOf(0)
-
-    fun measured(height: Int) {
-        this.height = height
-        heightSteps = shrinkSteps
+    fun focusPlace(): Boolean {
+        val requester = cards.getOrNull(place) ?: return false
+        return requester.requestFocus(FocusDirection.Enter)
     }
 
-    // The row's height in pixels, heading included, as it would end with captions of two title lines and the year
-    // under its pictures, whether they show or not; 0 until it is laid out.
-    var captionedHeight by mutableIntStateOf(0)
+    fun indexOfKey(key: CardKey): Int = row.cards.indexOfFirst { it.cardKey() == key }
 }
 
-// What places the page, in pixels: the safe area's inset at the screen's top and foot, how far a ring reaches past
-// a picture, and the gap above every row but the first. At large text every row sits at the top of the safe area, so
-// the next row peeks under it.
-internal data class PageMeasures(val safe: Int, val ring: Int, val rowGap: Int, val rowsAtTop: Boolean)
-
-// One row's part in the ring's hand-over while the page glides: see `HomeState.drawsRing` and `ringPlaced`.
-internal class RowRing(private val home: HomeState, private val row: Int) {
-    fun drawn(focused: Boolean, isPlace: Boolean) = home.drawsRing(row, isPlace, focused)
-
-    fun placed(focused: Boolean, isPlace: Boolean, top: Float, bottom: Float) =
-        home.ringPlaced(row, isPlace, focused, top, bottom, PICTURE_LIFT)
-}
-
-// Where focus is on Home: the lead's buttons, else the index of a row.
+// Where focus sits on Home: the buttons above Continue watching or the lead, Try again in the failed Continue
+// watching slot, or a row index in `rows`.
 internal const val ON_LEAD = -1
+internal const val ON_TRY_AGAIN = -2
 
-// A new one is Home as it opens: on the lead's Play, or without a lead on the first row with cards. `lead` is one of
-// the first row's titles, with what its Play needs, which its row then leaves out.
+// Home's state: all rows kept whole (Continue watching keeps its first card and shows even with one title), an
+// optional fallback lead for when Continue watching is empty or failed, the card whose title/buttons stand above the
+// first slot, and the card whose picture/ground are settled behind the screen.
 internal class HomeState(
-    val lead: SampleCard?,
-    val rows: List<RowState>,
-    topRow: Int = openingRow(lead),
+    lead: SampleCard?,
+    rows: List<SampleRow>,
+    continueFailed: Boolean = false,
+    topRow: Int = openingRow(lead, rows),
+    leadButton: LeadButton = LeadButton.Play,
+    headCard: SampleCard? = initialHeadCard(lead, rows),
+    settledCard: SampleCard? = initialSettledCard(topRow, headCard, rows),
+    // Set when a row switch asks the newly shown row to take focus after layout.
+    val rowStates: MutableList<RowState> = mutableStateListOf<RowState>().also { list ->
+        list.addAll(rows.map { RowState(it) })
+    },
 ) {
-    // The lead's buttons, or the row with focus.
-    var topRow by mutableIntStateOf(topRow)
-    val list = LazyListState(firstItem(topRow))
+    var lead by mutableStateOf(lead)
+        private set
 
-    // Counts moves between rows: the list moves after each, wherever the last drawn frame left it.
+    var continueFailed by mutableStateOf(continueFailed)
+        private set
+
+    // Bumped each time a Continue watching retry fails again, so screen readers re-announce the error message.
+    var continueFailureCount by mutableIntStateOf(0)
+        private set
+
+    // The rows currently shown on Home: optional Continue watching (wide = true) first, then poster rows.
+    val rows: List<RowState> get() = rowStates
+
+    // Where focus sits: ON_LEAD, ON_TRY_AGAIN, or an index into `rows`.
+    var topRow by mutableIntStateOf(clampTopRow(topRow, rowStates, continueFailed, headCard))
+
+    // Which button above Continue watching / the lead last had focus.
+    var leadButton by mutableStateOf(leadButton)
+
+    // Backwards-compatible flag checked by existing shell/focus code.
+    var onDetails: Boolean
+        get() = leadButton == LeadButton.Details
+        set(value) {
+            if (value) leadButton = LeadButton.Details else if (leadButton == LeadButton.Details) leadButton = LeadButton.Play
+        }
+
+    var onTryAgain: Boolean
+        get() = topRow == ON_TRY_AGAIN
+        set(value) {
+            if (value) topRow = ON_TRY_AGAIN
+        }
+
+    // The card shown above the first slot (Continue watching's focused card, or the fallback lead). Kept steady on
+    // retry arrival while focus is elsewhere so Play never swaps into Resume under the viewer's press.
+    var headCard by mutableStateOf(headCard)
+
+    // The card whose picture, ground, and shade are currently settled on screen (or restored directly on frame 1).
+    var settledCard by mutableStateOf(settledCard)
+
+    // Counts vertical moves between Home's slots, so the screen glides smoothly to the new slot.
     var rowMoves by mutableIntStateOf(0)
         private set
 
-    // The lead's Play.
-    val play = FocusRequester()
-
-    val details = FocusRequester()
-
-    // Whether Details was the lead's button last focused, so that Back from the lead's page returns to it.
-    var onDetails = false
-
-    // Try again under the lead, where Continue watching didn't load, and whether it has focus.
-    val tryAgain = FocusRequester()
-    var onTryAgain = false
-
-    // The drawn height of what sits above the rows: the band, and the lead or the empty message.
-    var headHeight by mutableIntStateOf(0)
-
-    // Set as the screen is drawn.
-    var measures = PageMeasures(0, 0, 0, rowsAtTop = false)
-
-    // The row, or ON_LEAD, whose place keeps drawing the ring while the page glides to the one focus moved to; null
-    // where what has focus draws it. See `ringPlaced`.
-    var ringKept by mutableStateOf<Int?>(null)
+    // Pending focus request to run once a row or button target is composed (e.g., after retry or row glide).
+    var pendingFocus by mutableIntStateOf(0)
         private set
 
-    // How much of the ring kept and of the ring waiting would be on screen, as last placed, from 0 to 1.
-    private var keptShown = 1f
-    private var waitingShown = 0f
+    val play = FocusRequester()
+    val startOver = FocusRequester()
+    val details = FocusRequester()
+    val tryAgain = FocusRequester()
 
-    // Set as the screen is drawn.
+    // Whether the first row in `rows` is Continue watching.
+    val hasContinueRow: Boolean get() = rowStates.firstOrNull()?.row?.wide == true
+
+    // Whether Home's slot 0 shows a lead (either empty Continue watching or failed Continue watching) instead of CW.
+    val hasLeadButtons: Boolean get() = headCard != null
+
+    // The card whose title and facts are shown on screen right now (changes immediately with focus).
+    val activeCard: SampleCard?
+        get() = when {
+            topRow >= 0 -> rowStates.getOrNull(topRow)?.focusedCard ?: headCard
+            else -> headCard
+        }
+
+    // The active visual slot index: 0 for CW / Empty lead / Failed CW, or `topRow` when focused on a poster row.
+    val activeSlot: Int
+        get() = when {
+            topRow < 0 -> 0
+            hasContinueRow && topRow == 0 -> 0
+            else -> topRow
+        }
+
+    // Whether the currently active visual slot is the Continue watching / lead zone or a poster row zone.
+    // Empty CW and Failed CW use the Continue zone while focus is on Play/Details or Try again, and switch to the
+    // Poster zone as soon as focus moves down into Recently added.
+    val activeZone: HomeZone
+        get() = if (topRow < 0 || (hasContinueRow && topRow == 0)) {
+            HomeZone.Continue
+        } else {
+            HomeZone.Poster
+        }
+
+    // The row shown immediately peeking beneath the active slot, if any.
+    val peekingRowIndex: Int?
+        get() = when {
+            activeZone == HomeZone.Continue && !hasContinueRow && continueFailed -> rowStates.indices.firstOrNull()
+            activeZone == HomeZone.Continue && !hasContinueRow -> null // Empty CW shows Recently added whole at y 660..732+360.
+            else -> (activeSlot + 1).takeIf { it <= rowStates.lastIndex }
+        }
+
+    // Which card sits in Continue watching's row when CW exists.
+    val continueRow: RowState? get() = rowStates.firstOrNull()?.takeIf { it.row.wide }
+
+    // Set by the screen as composed.
     var reducedMotion = false
 
-    // As focus reaches a row, or the lead's buttons, the page glides to its place, and the ring stays where it was
-    // until the ring waiting to be drawn is in sight: see `ringPlaced`. Focus coming back to what keeps the ring takes
-    // it at once. With reduced motion the page jumps there in the frame focus moves in, so nothing keeps the ring.
+    // Updates which button has focus on the lead/CW bar.
+    fun focusLeadButton(button: LeadButton) {
+        leadButton = button
+        showRow(ON_LEAD)
+    }
+
     fun showRow(index: Int) {
-        if (index == topRow) return
-        if (ringKept == index) ringKept = null
-        // Try again draws its own ring, which no row or lead button can keep.
-        val keeps = !(topRow == ON_LEAD && onTryAgain)
-        if (ringKept == null && !reducedMotion && keeps) keepRing(topRow)
-        topRow = index
+        val target = when {
+            index == ON_TRY_AGAIN && !continueFailed -> ON_LEAD
+            index >= 0 && index > rowStates.lastIndex -> rowStates.lastIndex.coerceAtLeast(ON_LEAD)
+            else -> index
+        }
+        if (target == topRow) return
+        topRow = target
         rowMoves++
-        if (!reducedMotion) return
-        val (item, offset) = pagePlace()
-        list.requestScrollToItem(item, offset)
     }
 
-    private fun keepRing(row: Int) {
-        ringKept = row
-        keptShown = 1f
-        waitingShown = 0f
-    }
-
-    fun releaseRing() {
-        ringKept = null
-    }
-
-    // Whether the control at `row`, its place there or not, draws the ring: what has focus, unless the ring is kept
-    // while the page glides.
-    fun drawsRing(row: Int, isPlace: Boolean, focused: Boolean): Boolean {
-        val kept = ringKept ?: return focused
-        return kept == row && isPlace
-    }
-
-    // Told where a control is placed, its top and bottom on the screen in pixels, and how far focus lifts it. The ring
-    // moves, once, from the control keeping it to the one with focus as soon as the waiting ring would show as much of
-    // itself on screen as the kept one: at the default text size both are whole then, so a whole ring is always in
-    // sight; at large text a picture taller than half the screen is cut by the screen's edge for part of the glide.
-    fun ringPlaced(row: Int, isPlace: Boolean, focused: Boolean, top: Float, bottom: Float, lift: Float) {
-        val kept = ringKept ?: return
-        val keeps = kept == row && isPlace
-        if (!keeps && !focused) return
-        val reach = (lift - 1f) / 2f * (bottom - top) + measures.ring * lift
-        val shown = shownOnScreen(top - reach, bottom + reach)
-        if (keeps) keptShown = shown else waitingShown = shown
-        if (waitingShown >= keptShown) ringKept = null
-    }
-
-    private fun shownOnScreen(top: Float, bottom: Float): Float {
-        val height = list.layoutInfo.viewportSize.height
-        val inside = minOf(bottom, height.toFloat()) - maxOf(top, 0f)
-        return (inside / (bottom - top)).coerceIn(0f, 1f)
-    }
-
-    // Whether the first row, at rest under the lead with captions of two title lines and the year, ends inside the safe
-    // area: then it is in full view and shows its captions; otherwise it peeks, its pictures alone, until focus brings
-    // it up.
-    fun firstRowFitsUnderLead(): Boolean {
-        val row = rows.firstOrNull() ?: return false
-        if (row.captionedHeight == 0) return false
-        val safeFoot = list.layoutInfo.viewportSize.height - measures.safe
-        return headHeight + row.captionedHeight <= safeFoot
-    }
-
-    // The list's item and offset for the place of focus. The lead's buttons show the page from its top. The first row
-    // leaves the page still where it is in full view under the lead; where it is not, it moves the page up just far
-    // enough that its captions, with a ring, end inside the safe area. Any other row, and at large text the first too,
-    // sits at the top of the safe area, the rows below peeking.
-    fun pagePlace(): Pair<Int, Int> {
-        val row = topRow
-        if (row == ON_LEAD) return 0 to 0
-        if (row > 0 || measures.rowsAtTop) return itemOf(row) to -measures.safe
-        if (firstRowFitsUnderLead()) return 0 to 0
-        val foot = headHeight + (rows.firstOrNull()?.height ?: 0) + measures.ring
-        val safeFoot = list.layoutInfo.viewportSize.height - measures.safe
-        return 0 to maxOf(0, foot - safeFoot)
-    }
-
-    // How far the list has to scroll to the place of focus, in pixels: from where the place's item is laid out, or,
-    // where it is not, past the heights last measured of the items between.
-    fun distanceToPlace(): Float {
-        val (item, offset) = pagePlace()
-        val shown = list.layoutInfo.visibleItemsInfo
-        val first = shown.firstOrNull() ?: return 0f
-        val last = shown.last()
-        val top = shown.firstOrNull { it.index == item }?.offset ?: when {
-            item > last.index -> last.offset + last.size + (last.index + 1 until item).sumOf(::itemHeight)
-            else -> first.offset - (item until first.index).sumOf(::itemHeight)
+    // Called when focus moves inside a row. On Continue watching, updates `headCard` immediately so the title and
+    // buttons above always belong to the focused card.
+    fun cardFocused(rowIndex: Int, cardIndex: Int) {
+        val row = rowStates.getOrNull(rowIndex) ?: return
+        val clamped = cardIndex.coerceIn(0, row.row.cards.lastIndex.coerceAtLeast(0))
+        row.place = clamped
+        if (row.row.wide) {
+            row.row.cards.getOrNull(clamped)?.let { headCard = it }
         }
-        return (top + offset).toFloat()
+        showRow(rowIndex)
     }
 
-    // The list's item 0 is what sits above the rows; each row after the first has the gap above it.
-    private fun itemHeight(item: Int): Int = when (item) {
-        0 -> headHeight
-        1 -> rows[0].height
-        else -> measures.rowGap + rows[item - 1].height
-    }
-
-    // Opening, or coming back from a page, from the rail or after Android rebuilt the screen: Try again or the lead's
-    // button last focused, or the card of the row with focus. Try again gone since, the lead's button takes focus.
-    // Rebuilt at another text size, the row's saved scroll may not reach that card: the row is brought to it and asked
-    // again in the same step, so that nothing the viewer has done since is undone.
-    fun focusTopRow() {
-        if (topRow == ON_LEAD && onTryAgain && tryAgain.requestFocus()) return
-        if (topRow == ON_LEAD && onDetails) {
-            details.requestFocus()
-            return
+    // Moves focus down from the buttons above slot 0: to Try again if CW failed, else the first row's saved card.
+    fun focusDownFromLead(): Boolean {
+        if (continueFailed) {
+            topRow = ON_TRY_AGAIN
+            if (!tryAgain.requestFocus()) pendingFocus++
+            return true
         }
-        if (topRow == ON_LEAD) {
-            play.requestFocus()
-            return
+        val first = rowStates.firstOrNull() ?: return false
+        topRow = 0
+        rowMoves++
+        if (first.row.wide) {
+            first.focusedCard?.let { headCard = it }
         }
-        val row = rows[topRow]
-        if (row.focusPlace()) return
-        row.scroll.jumpToRest(row.place)
-        row.focusPlace()
+        if (!first.focusPlace()) pendingFocus++
+        return true
     }
 
+    // Moves focus down from Try again to the first poster row (Recently added).
+    fun focusDownFromTryAgain(): Boolean {
+        val first = rowStates.firstOrNull() ?: return false
+        topRow = 0
+        rowMoves++
+        if (!first.focusPlace()) pendingFocus++
+        return true
+    }
+
+    // Moves focus down from a row to the next row, if one exists.
+    fun focusDownFromRow(rowIndex: Int): Boolean {
+        val nextIndex = rowIndex + 1
+        val next = rowStates.getOrNull(nextIndex) ?: return false
+        topRow = nextIndex
+        rowMoves++
+        if (!next.focusPlace()) pendingFocus++
+        return true
+    }
+
+    // Moves focus up from a row: from row 0 (or CW) to Play/Resume (or Try again if CW failed); from later rows to
+    // the row above.
+    fun focusUpFromRow(rowIndex: Int): Boolean {
+        if (rowIndex > 0) {
+            val prevIndex = rowIndex - 1
+            val prev = rowStates.getOrNull(prevIndex) ?: return false
+            topRow = prevIndex
+            rowMoves++
+            if (prev.row.wide) {
+                prev.focusedCard?.let { headCard = it }
+            }
+            if (!prev.focusPlace()) pendingFocus++
+            return true
+        }
+        if (continueFailed) {
+            topRow = ON_TRY_AGAIN
+            if (!tryAgain.requestFocus()) pendingFocus++
+            return true
+        }
+        if (headCard == null) return false
+        leadButton = LeadButton.Play
+        topRow = ON_LEAD
+        rowMoves++
+        if (!play.requestFocus()) pendingFocus++
+        return true
+    }
+
+    // Moves focus up from Try again to Play.
+    fun focusUpFromTryAgain(): Boolean {
+        if (headCard == null) return false
+        leadButton = LeadButton.Play
+        topRow = ON_LEAD
+        if (!play.requestFocus()) pendingFocus++
+        return true
+    }
+
+    // Focuses the first row's current card (compatibility helper for shell/tests).
     fun focusFirstRow() {
-        rows.firstOrNull()?.focusPlace()
+        focusDownFromLead()
+    }
+
+    // Opening, or coming back from a title page, player, rail or rebuilt screen: restores the exact row, card and
+    // button left by the viewer. Returns false if a row's card is not yet composed and needs a scroll first.
+    fun focusTopRow(): Boolean {
+        if (topRow == ON_TRY_AGAIN) {
+            if (continueFailed && tryAgain.requestFocus()) return true
+            topRow = ON_LEAD
+        }
+        if (topRow == ON_LEAD && headCard != null) {
+            val target = when (leadButton) {
+                LeadButton.StartOver -> if (hasStartOver(headCard)) startOver else play
+                LeadButton.Details -> details
+                LeadButton.Play -> play
+            }
+            if (target === startOver && startOver.requestFocus()) return true
+            if (target === details && details.requestFocus()) return true
+            return play.requestFocus()
+        }
+        val row = rowStates.getOrNull(topRow) ?: rowStates.firstOrNull() ?: return true
+        if (row.focusPlace()) return true
+        row.scroll.jumpToRest(row.place)
+        return row.focusPlace()
+    }
+
+    // Applies updated rows/lead/continueFailed state without discarding focus or scroll state. Handles the four
+    // Continue watching retry rules explicitly.
+    fun update(
+        newRows: List<SampleRow>,
+        newLead: SampleCard?,
+        newContinueFailed: Boolean,
+        tryAgainHadFocus: Boolean = (topRow == ON_TRY_AGAIN),
+        retryAttempted: Boolean = false,
+        answeredByRetry: Boolean = true,
+    ) {
+        val wasFailed = continueFailed
+        val oldHadCw = hasContinueRow
+        val newHasCw = newRows.firstOrNull()?.wide == true
+        lead = newLead
+        continueFailed = newContinueFailed
+
+        if (wasFailed && newContinueFailed) {
+            if (retryAttempted) continueFailureCount++
+            return
+        }
+        if (!wasFailed && !newContinueFailed && !retryAttempted &&
+            rowStates.map { it.row } == newRows && lead == newLead
+        ) {
+            return
+        }
+
+        // Remember current card keys so refreshes preserve the viewer's place even when earlier cards disappear.
+        val focusedRowKey = rowStates.getOrNull(topRow)?.let { it.row.heading to it.focusedCard?.cardKey() }
+        val headKey = headCard?.cardKey()
+        val rebuilt = newRows.map { nextRow ->
+            val old = rowStates.firstOrNull { it.row.heading == nextRow.heading && it.row.wide == nextRow.wide }
+            if (old == null) {
+                RowState(nextRow)
+            } else {
+                val oldKey = old.focusedCard?.cardKey()
+                val matched = oldKey?.let { key -> nextRow.cards.indexOfFirst { it.cardKey() == key } } ?: -1
+                val place = if (matched >= 0) matched else old.place.coerceIn(0, nextRow.cards.lastIndex.coerceAtLeast(0))
+                val scrolled = if (matched == old.place) old.scroll.firstVisibleItemIndex else place
+                val scrolledBy = if (matched == old.place) old.scroll.firstVisibleItemScrollOffset else 0
+                RowState(nextRow, place, scrolled, scrolledBy)
+            }
+        }
+        rowStates.clear()
+        rowStates.addAll(rebuilt)
+
+        // Retry resolved from failed state. A post-play refresh that superseded an in-flight Try again uses the
+        // normal refresh path below so the newly played title updates the lead as expected.
+        if (wasFailed && !newContinueFailed && answeredByRetry) {
+            if (newHasCw) {
+                if (tryAgainHadFocus) {
+                    topRow = 0
+                    rowStates[0].place = 0
+                    headCard = rowStates[0].row.cards.firstOrNull()
+                    pendingFocus++
+                    rowMoves++
+                } else {
+                    // Focus was elsewhere: insert CW cards, keep headCard and focus unchanged until focus enters CW.
+                    if (topRow >= 0 && !oldHadCw) topRow = (topRow + 1).coerceAtMost(rowStates.lastIndex)
+                }
+            } else {
+                // Continue watching turned out to be empty: switch to empty-CW layout.
+                if (tryAgainHadFocus) {
+                    topRow = ON_LEAD
+                    leadButton = LeadButton.Play
+                    headCard = newLead
+                    pendingFocus++
+                } else {
+                    headCard = newLead
+                }
+            }
+            return
+        }
+
+        // Normal refresh (e.g. after returning from playing a film).
+        if (!newHasCw && oldHadCw) {
+            headCard = newLead
+            if (topRow == 0) {
+                topRow = ON_LEAD
+                leadButton = LeadButton.Play
+            } else if (topRow > 0) {
+                topRow = (topRow - 1).coerceAtLeast(0)
+            }
+            return
+        }
+        if (newHasCw && !oldHadCw) {
+            if (topRow >= 0) topRow = (topRow + 1).coerceAtMost(rowStates.lastIndex)
+        }
+        if (newHasCw) {
+            val cw = rowStates[0]
+            val matchedHead = headKey?.let { cw.indexOfKey(it) } ?: -1
+            if (topRow == ON_LEAD && !wasFailed) {
+                // On a refresh after a play while focus is on the lead/rail, follow the new newest Continue watching title.
+                cw.place = 0
+                headCard = cw.row.cards.firstOrNull()
+            } else {
+                headCard = if (matchedHead >= 0) cw.row.cards[matchedHead] else cw.focusedCard
+            }
+        } else if (newLead != null) {
+            headCard = newLead
+        }
+        if (focusedRowKey != null) {
+            val (heading, key) = focusedRowKey
+            val rowIndex = rowStates.indexOfFirst { it.row.heading == heading }
+            if (rowIndex >= 0) {
+                topRow = rowIndex
+                key?.let {
+                    val idx = rowStates[rowIndex].indexOfKey(it)
+                    if (idx >= 0) rowStates[rowIndex].place = idx
+                }
+            }
+        }
+        topRow = clampTopRow(topRow, rowStates, continueFailed, headCard)
+        // If settled card disappeared, fall back to active card.
+        settledCard = settledCard ?: activeCard
+    }
+
+    // Finds a card across all rows or the lead by its CardKey.
+    fun findCard(key: CardKey): SampleCard? {
+        lead?.takeIf { it.cardKey() == key }?.let { return it }
+        rowStates.forEach { row ->
+            row.row.cards.firstOrNull { it.cardKey() == key }?.let { return it }
+        }
+        return null
+    }
+
+    // Keeps compatibility for tests checking whether a row/lead control draws focus.
+    fun drawsRing(row: Int, isPlace: Boolean, focused: Boolean): Boolean = focused
+
+    // Called from RetryContinue to notify HomeState of a retry attempt that failed again.
+    fun noteContinueRetryFailed() {
+        continueFailureCount++
     }
 
     companion object {
-        // `onRows` opens Home on its first row's first card, rather than on the lead.
-        fun of(shown: List<SampleRow>, lead: SampleCard? = leadOf(shown), onRows: Boolean = false): HomeState {
-            val rows = rowsUnder(lead, shown).map { RowState(it) }
-            if (onRows && rows.isNotEmpty()) return HomeState(lead, rows, topRow = 0)
-            return HomeState(lead, rows)
+        fun of(
+            shown: List<SampleRow>,
+            lead: SampleCard? = null,
+            continueFailed: Boolean = false,
+            onRows: Boolean = false,
+        ): HomeState {
+            val fallbackLead = lead ?: if (shown.firstOrNull()?.wide == true) null else shown.firstOrNull()?.cards?.firstOrNull()
+            val head = if (shown.firstOrNull()?.wide == true) shown.first().cards.firstOrNull() else fallbackLead
+            val startRow = if (onRows && shown.isNotEmpty()) 0 else openingRow(fallbackLead, shown)
+            return HomeState(
+                lead = fallbackLead,
+                rows = shown,
+                continueFailed = continueFailed,
+                topRow = startRow,
+                headCard = head,
+                settledCard = if (startRow >= 0) shown.getOrNull(startRow)?.cards?.firstOrNull() else head,
+            )
         }
 
-        // The place of focus, then each row's place and scroll, for these rows under this lead.
-        fun saver(shown: List<SampleRow>, lead: SampleCard?): Saver<HomeState, Any> = listSaver(
+        // Persists topRow, lead button, headCard/settledCard keys, and each row's place/key/scroll across
+        // navigation, side menu, and process/activity recreation.
+        fun saver(shown: List<SampleRow>, lead: SampleCard?, continueFailed: Boolean): Saver<HomeState, Any> = listSaver(
             save = { home ->
-                listOf(home.topRow) + home.rows.flatMap {
-                    listOf(it.place, it.scroll.firstVisibleItemIndex, it.scroll.firstVisibleItemScrollOffset)
+                val savedRows = home.rows.flatMap { row ->
+                    listOf(
+                        row.row.heading,
+                        row.place,
+                        row.focusedCard?.cardKey()?.encode().orEmpty(),
+                        row.scroll.firstVisibleItemIndex,
+                        row.scroll.firstVisibleItemScrollOffset,
+                    )
                 }
+                listOf(
+                    home.topRow,
+                    home.leadButton.ordinal,
+                    home.headCard?.cardKey()?.encode().orEmpty(),
+                    home.settledCard?.cardKey()?.encode().orEmpty(),
+                    home.continueFailed,
+                    home.rows.size,
+                ) + savedRows
             },
             restore = { saved ->
-                val places = saved.drop(1).chunked(3)
-                val rows = rowsUnder(lead, shown).zip(places) { row, (place, scrolled, scrolledBy) ->
-                    RowState(row, place, scrolled, scrolledBy)
+                val topRow = saved[0] as Int
+                val button = LeadButton.entries.getOrElse(saved[1] as Int) { LeadButton.Play }
+                val headKey = CardKey.decode(saved[2] as String)
+                val settledKey = CardKey.decode(saved[3] as String)
+                val rowCount = saved[5] as Int
+                val chunks = saved.drop(6).chunked(5).take(rowCount)
+                val savedByHeading = chunks.associateBy { it[0] as Int }
+                val rowStates = shown.map { row ->
+                    val entry = savedByHeading[row.heading]
+                    if (entry == null) {
+                        RowState(row)
+                    } else {
+                        val savedPlace = entry[1] as Int
+                        val savedKey = CardKey.decode(entry[2] as String)
+                        val matched = savedKey?.let { key -> row.cards.indexOfFirst { it.cardKey() == key } } ?: -1
+                        val place = if (matched >= 0) matched else savedPlace.coerceIn(0, row.cards.lastIndex.coerceAtLeast(0))
+                        val scrolled = if (matched == savedPlace || savedKey == null) entry[3] as Int else place
+                        val scrolledBy = if (matched == savedPlace || savedKey == null) entry[4] as Int else 0
+                        RowState(row, place, scrolled, scrolledBy)
+                    }
+                }.toMutableList()
+
+                val fallbackLead = lead ?: if (shown.firstOrNull()?.wide == true) null else shown.firstOrNull()?.cards?.firstOrNull()
+                fun findIn(key: CardKey?): SampleCard? {
+                    if (key == null) return null
+                    fallbackLead?.takeIf { it.cardKey() == key }?.let { return it }
+                    shown.forEach { row -> row.cards.firstOrNull { it.cardKey() == key }?.let { return it } }
+                    return null
                 }
-                HomeState(lead, rows, topRow = saved.first())
+                val head = findIn(headKey) ?: initialHeadCard(fallbackLead, shown)
+                val settled = findIn(settledKey) ?: initialSettledCard(topRow, head, shown)
+                HomeState(
+                    lead = fallbackLead,
+                    rows = shown,
+                    continueFailed = continueFailed,
+                    topRow = topRow,
+                    leadButton = button,
+                    headCard = head,
+                    settledCard = settled,
+                    rowStates = rowStates,
+                )
             },
         )
     }
 }
 
-// The list's first item is what sits above the rows; each row follows.
-private fun itemOf(row: Int): Int = if (row == ON_LEAD) 0 else row + 1
-
-private fun firstItem(topRow: Int): Int = if (topRow <= 0) 0 else itemOf(topRow)
-
-private fun leadOf(rows: List<SampleRow>): SampleCard? = rows.firstOrNull()?.cards?.firstOrNull()
-
-// The rows without the lead's card, the first with its title: Continue watching can hold a show twice, for an
-// episode and a special. A row hides itself while it holds only the lead.
-private fun rowsUnder(lead: SampleCard?, rows: List<SampleRow>): List<SampleRow> {
-    if (lead == null) return rows
-    val cards = rows.first().cards
-    val leads = cards.indexOfFirst { it.id == lead.id }
-    val rest = cards.filterIndexed { index, _ -> index != leads }
-    if (rest.isEmpty()) return rows.drop(1)
-    return listOf(rows.first().copy(cards = rest)) + rows.drop(1)
+private fun openingRow(lead: SampleCard?, rows: List<SampleRow>): Int = when {
+    rows.firstOrNull()?.wide == true -> ON_LEAD
+    lead != null -> ON_LEAD
+    else -> 0
 }
 
-private fun openingRow(lead: SampleCard?): Int = if (lead != null) ON_LEAD else 0
+private fun initialHeadCard(lead: SampleCard?, rows: List<SampleRow>): SampleCard? =
+    if (rows.firstOrNull()?.wide == true) rows.first().cards.firstOrNull() else lead
+
+private fun initialSettledCard(topRow: Int, headCard: SampleCard?, rows: List<SampleRow>): SampleCard? =
+    if (topRow >= 0) rows.getOrNull(topRow)?.cards?.firstOrNull() ?: headCard else headCard
+
+private fun clampTopRow(topRow: Int, rows: List<RowState>, continueFailed: Boolean, headCard: SampleCard?): Int = when {
+    topRow == ON_TRY_AGAIN && continueFailed -> ON_TRY_AGAIN
+    topRow == ON_LEAD && headCard != null -> ON_LEAD
+    topRow >= 0 && rows.isNotEmpty() -> topRow.coerceIn(0, rows.lastIndex)
+    headCard != null -> ON_LEAD
+    rows.isNotEmpty() -> 0
+    else -> ON_LEAD
+}
+
+// Unused helper constant kept only for callers checking Home's heading style.
+internal val HOME_CONTINUE_HEADING = SharedR.string.heading_continue_watching

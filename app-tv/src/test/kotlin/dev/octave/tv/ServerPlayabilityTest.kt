@@ -286,10 +286,12 @@ class ServerPlayabilityTest {
         assertTrue(jellyscale.playabilityAsks.isEmpty())
     }
 
-    // Home, then the page of its lead, The Quiet Coast.
+    // Home, then the page of its lead, The Quiet Coast. Moves past Start over when Resume shows it.
     private fun openTheLead() {
         compose.openAsTheAccount()
-        compose.openTheLead()
+        compose.press(KEYCODE_DPAD_RIGHT)
+        if (compose.focusedNameOrNull() == "Start over") compose.press(KEYCODE_DPAD_RIGHT)
+        compose.press(KEYCODE_DPAD_CENTER)
     }
 
     private fun openTheFilm() {

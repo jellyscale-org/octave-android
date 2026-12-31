@@ -96,6 +96,44 @@ internal fun TitleColored(subject: TitleSubject?, content: @Composable () -> Uni
     }
 }
 
+// Same ambient wash/theme driven directly by a known TitleColour (e.g., Home's settled backdrop controller, which
+// resolves the color alongside the picture before crossfading so both change in lockstep).
+@Composable
+internal fun TitleColoredFor(color: TitleColour, content: @Composable () -> Unit) {
+    val tokens = OctaveTokens
+    val neutral = remember(tokens) { ambientRow(tokens, TitleColour.Neutral) }
+    val contrast = isHigherContrast()
+    val target = if (contrast) neutral else ambientRow(tokens, color)
+    val shown = remember { mutableStateOf(target) }
+    val share = remember { Animatable(1f) }
+    val reduced = isReducedMotion()
+    LaunchedEffect(target) {
+        val from = shown.value
+        if (from == target) return@LaunchedEffect
+        if (reduced) {
+            shown.value = target
+            share.snapTo(1f)
+            return@LaunchedEffect
+        }
+        val curve = tokens.sysMotionEasingStandard
+        val easing = CubicBezierEasing(curve[0], curve[1], curve[2], curve[3])
+        share.snapTo(0f)
+        share.animateTo(1f, tween(tokens.sysMotionDurationCrossfade, easing = easing)) {
+            shown.value = rowBetween(from, target, value)
+        }
+    }
+    val reported = if (contrast) ShownColor(TitleColour.Neutral, 1f) else ShownColor(color, share.value)
+    TitleRowTheme(shown.value) {
+        val colors = OctaveColors
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Brush.verticalGradient(listOf(colors.wash, colors.ground)))
+                .semantics { pageColor = reported },
+        ) { content() }
+    }
+}
+
 // Whether the color is known as the screen opens, and the color itself: the name's at once where there is no picture,
 // else the picture's if it is kept; otherwise none yet, and the picture is read for it.
 private class SubjectColor(val value: TitleColour, val knownAtOpen: Boolean)

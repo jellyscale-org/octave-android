@@ -85,7 +85,10 @@ class SwitchProfileTest {
     @Test
     fun backReturnsToWhereTheViewerWas() {
         val places = listOf<Pair<String, () -> Unit>>(
-            "Home" to { compose.press(KEYCODE_DPAD_RIGHT) },
+            "Home" to {
+                compose.press(KEYCODE_DPAD_RIGHT)
+                if (compose.focusedNameOrNull() == "Start over") compose.press(KEYCODE_DPAD_RIGHT)
+            },
             "a title's page" to {
                 compose.press(KEYCODE_DPAD_CENTER)
                 compose.waitUntil(TIMEOUT) { pageIsReady() }

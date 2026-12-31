@@ -12,9 +12,10 @@ import org.junit.Before
 import org.junit.Rule
 import org.robolectric.RuntimeEnvironment
 
-// Recently added without the lead's title, The Long Quiet.
+// Recently added, keeping the lead's title (The Long Quiet) as the first card.
 private val ROWS = listOf(
     listOf(
+        "The Long Quiet",
         "East of the Orchard",
         "Paper Lanterns",
         "Hum",

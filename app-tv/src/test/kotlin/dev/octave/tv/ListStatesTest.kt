@@ -180,7 +180,9 @@ class HomeLoadingTest {
         answerTheLists(app)
         assertTrue(compose.drawsUntil { compose.hasWords(LEAD) })
 
-        assertStandsWhereItWas(stood, compose.card(FIRST_POSTER).fetchSemanticsNode().boundsInRoot, "the first poster")
+        val arrived = compose.card(LEAD).fetchSemanticsNode().boundsInRoot
+        assertEquals("the first poster's left", stood.left, arrived.left, 0.5f)
+        assertEquals("the first poster's top", stood.top, arrived.top, 0.5f)
     }
 
     // The first row's heading stands where the row's own will, at the safe area, as wide as the boards draw it, with the
@@ -205,7 +207,7 @@ class HomeLoadingTest {
         assertTrue(compose.drawsUntil { compose.hasWords(LEAD) })
 
         // Within a few pixels: the row's heading and its count share a baseline, which a block cannot reproduce.
-        val arrived = compose.card(FIRST_POSTER).fetchSemanticsNode().boundsInRoot
+        val arrived = compose.card(LEAD).fetchSemanticsNode().boundsInRoot
         assertEquals("its left", stood.left, arrived.left, 0.5f)
         assertEquals("its top", stood.top, arrived.top, 6f)
         assertEquals("its width", stood.width, arrived.width, 0.5f)

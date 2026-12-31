@@ -78,7 +78,7 @@ class HomeContinueWatchingTest {
         app.server.close()
     }
 
-    // Home leads with the newest title in Continue watching, its row first under the lead with the rest of it.
+    // Home leads with the newest title in Continue watching, and keeps it as the first card in its row.
     @Test
     fun homeLeadsWithResumeOnTheNewestTitleAndShowsTheRestInItsRow() {
         openHome()
@@ -86,9 +86,14 @@ class HomeContinueWatchingTest {
 
         compose.onNodeWithText("Continue watching").assertIsDisplayed()
         compose.press(KEYCODE_DPAD_DOWN)
-        compose.waitForFocus("The Harbour, no picture, 2012")
+        compose.waitForFocus("The Quiet Coast, no picture, 1961")
         compose.press(KEYCODE_DPAD_UP)
         compose.waitForFocus(RESUME_FILM)
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.waitForFocus("The Harbour, no picture, 2012")
+        compose.press(KEYCODE_DPAD_UP)
+        compose.waitForLead("The Harbour")
     }
 
     // Resume plays the film from the place the server keeps.
@@ -182,12 +187,12 @@ class HomeContinueWatchingTest {
         compose.waitForFocus("Try again")
         compose.press(KEYCODE_DPAD_CENTER)
 
-        compose.waitForFocus("The Harbour, ")
+        compose.waitForFocus("The Quiet Coast, ")
         compose.onNodeWithText("Couldn’t load Continue watching.").assertDoesNotExist()
         compose.onNodeWithText("Continue watching").assertIsDisplayed()
     }
 
-    // Try again that brings a single title makes it the lead, with no row of its own under it: focus moves to its Play.
+    // Try again that brings a single title shows the Continue watching row too and focuses its first card.
     @Test
     fun tryAgainThatBringsOneTitleFocusesTheLead() {
         jellyscale.continueWatching = { answer(503, UNAVAILABLE) }
@@ -199,7 +204,7 @@ class HomeContinueWatchingTest {
         compose.waitForFocus("Try again")
         compose.press(KEYCODE_DPAD_CENTER)
 
-        compose.waitForFocus("Play episode 4, Season 2, episode 4")
+        compose.waitForFocus("The Harbour, ")
     }
 
     // Try again keeps focus while it asks, and a press meanwhile asks nothing more; failing again, the message stays
@@ -242,7 +247,7 @@ class HomeContinueWatchingTest {
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.waitForFocus("Try again")
         compose.press(KEYCODE_DPAD_DOWN)
-        compose.waitForFocus("The Harbour, ")
+        compose.waitForFocus("The Quiet Coast, ")
         compose.press(KEYCODE_DPAD_UP)
         compose.waitForFocus("Try again")
         compose.press(KEYCODE_DPAD_LEFT)
@@ -258,6 +263,8 @@ class HomeContinueWatchingTest {
     fun aTitleInContinueWatchingShowsResumeOnItsPage() {
         openHome()
         compose.waitForFocus(RESUME_FILM)
+        // Right once lands on Start over; Right again reaches Details.
+        compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitForFocus(RESUME_FILM)

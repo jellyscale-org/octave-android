@@ -6,6 +6,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import dev.octave.tv.home.HomeCard
@@ -34,15 +35,13 @@ class HomeTypeCardTest {
     @Before
     fun open() = compose.openWithRemote(compose.activityRule.scenario)
 
-    // A focused card keeps its ring and its words; no mark over its picture shows its focus, only the ring and the
-    // lift.
+    // A focused card keeps its ring with no caption below; the big title above names it.
     @Test
     fun aFocusedCardKeepsItsRingAndItsWords() {
         compose.waitForFocus("Play")
         compose.press(KEYCODE_DPAD_DOWN)
-        compose.waitForFocus("The Quiet Coast, 1961")
-
-        compose.assertFocusedCaption()
+        compose.waitForFocus("The Lantern Keeper")
+        compose.onNode(hasText("The Lantern Keeper") and isHeading()).assertExists()
     }
 
     // Home's Recently added row holds a show with no picture, which draws a type card.
@@ -50,6 +49,8 @@ class HomeTypeCardTest {
     fun aFocusedCardWithNoPictureShowsItsName() {
         compose.waitForFocus("Play")
         compose.press(KEYCODE_DPAD_DOWN)
+        compose.waitForFocus("The Lantern Keeper")
+        compose.press(KEYCODE_DPAD_RIGHT)
         compose.waitForFocus("The Quiet Coast, 1961")
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.waitForFocus("The Harbour, no picture")
@@ -80,7 +81,7 @@ class LargeTextGridTypeCardTest {
     }
 }
 
-// A card too narrow for its words, as a row shrinks its pictures to make room, still shows the name it has room for.
+// A focused card with no picture shows its name in its slot.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P)
@@ -92,7 +93,7 @@ class ShrunkHomeCardTest {
     fun aShrunkCardShowsTheNameItHasRoomFor() {
         compose.setContent {
             OctaveTheme(higherContrast = false, reducedMotion = false) {
-                HomeCard(SampleCard("It", SampleKind.Film(2019), note = null), wide = false, shrinkSteps = 2, focused = true, captioned = { true })
+                HomeCard(SampleCard("It", SampleKind.Film(2019), note = null), wide = false, focused = true)
             }
         }
 

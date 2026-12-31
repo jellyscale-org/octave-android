@@ -64,6 +64,9 @@ class HomeContinueCardsTest {
             .assert(hasClickLabel("Resume"))
         compose.onNode(hasContentDescription("Velvet Static", substring = true))
             .assert(SemanticsMatcher.keyNotDefined(place))
+        // Scroll to the end of Continue watching so Signal Fires is composed and checked.
+        compose.press(KEYCODE_DPAD_DOWN)
+        repeat(5) { compose.press(KEYCODE_DPAD_RIGHT) }
         compose.onNode(hasContentDescription("Signal Fires", substring = true))
             .assert(SemanticsMatcher.keyNotDefined(place))
             .assert(hasClickLabel("Play"))
@@ -75,6 +78,8 @@ class HomeContinueCardsTest {
     @Test
     fun theShowsPageResumesTheSameEpisode() {
         compose.waitForFocus("Resume")
+        // Right once lands on Start over; Right again reaches Details.
+        compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_CENTER)
 
