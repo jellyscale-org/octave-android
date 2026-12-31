@@ -73,7 +73,7 @@ class GridTextSizeTest(private val textScale: Float) {
         val columns = when {
             textScale >= 2f -> 1
             textScale >= 1.3f -> 4
-            else -> 5
+            else -> 6
         }
         repeat(columns) { compose.press(KEYCODE_DPAD_RIGHT) }
         repeat(LETTERS_WITH_FILMS.size) { compose.press(KEYCODE_DPAD_UP) }

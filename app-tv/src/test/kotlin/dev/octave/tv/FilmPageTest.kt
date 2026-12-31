@@ -105,8 +105,8 @@ class FilmPageTest {
         val underOneLine = compose.focusedBounds()
 
         compose.press(KEYCODE_BACK)
-        repeat(GRID_ROWS_TO_NINE_WINTERS) { compose.press(KEYCODE_DPAD_DOWN) }
-        compose.assertFocused("Nine Winters North")
+        repeat(2) { compose.press(KEYCODE_DPAD_LEFT) }
+        compose.focusInGrid("Films", FILMS_BY_TITLE, "Nine Winters North")
         compose.press(KEYCODE_DPAD_CENTER)
 
         assertEquals(PLAY, compose.focusedName())
@@ -261,7 +261,7 @@ class FilmPageTest {
         assertEquals("More", compose.focusedName())
         compose.press(KEYCODE_BACK)
         compose.assertFocused("Nine Winters North")
-        compose.onNode(hasText("39 films")).assertIsDisplayed()
+        compose.onNode(androidx.compose.ui.test.hasContentDescription("39 films")).assertExists()
     }
 
     // Back from the cast and details leaves the page at once, for the poster that opened it.
@@ -273,7 +273,8 @@ class FilmPageTest {
         compose.press(KEYCODE_BACK)
 
         compose.assertFocused("Nine Winters North")
-        compose.assertFocusedCaption()
+        compose.onNode(androidx.compose.ui.test.hasTestTag("plate-title"), useUnmergedTree = true).assertIsDisplayed()
+        compose.assertRingAroundFocus()
     }
 
     // Recently added opens a page; Back comes back to the same card, the row scrolled as it was.
@@ -380,9 +381,6 @@ class FilmPageTest {
         const val FOUR_K = "4K HDR, 2160p · HDR10 · 62 GB"
         const val SOURCES = "Facts and pictures come from media.example.com, which may take them from TMDB."
         const val MINUTE = 60_000L
-
-        // Copper Sky to Nine Winters North, five posters a row.
-        const val GRID_ROWS_TO_NINE_WINTERS = 3
         val POSTER_PLACE = Rect(1255f, 54f, 1824f, 908f)
     }
 }

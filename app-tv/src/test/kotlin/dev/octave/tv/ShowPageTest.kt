@@ -187,16 +187,15 @@ class ShowPageTest {
     @Test
     fun quickPressesActInTheOrderTheyArrive() {
         compose.openShows()
-        repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
-        compose.press(KEYCODE_DPAD_RIGHT)
-        compose.assertFocused("Saltmarsh Radio")
+        compose.goToSaltmarshRadio()
 
         compose.pressTogether(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_RIGHT)
         compose.assertFocused("Season 2")
 
         compose.pressTogether(KEYCODE_BACK, KEYCODE_DPAD_RIGHT)
         compose.assertFocused("Signal Fires")
-        compose.assertFocusedCaption()
+        compose.onNode(androidx.compose.ui.test.hasTestTag("plate-title"), useUnmergedTree = true).assertIsDisplayed()
+        compose.assertRingAroundFocus()
 
         compose.pressTogether(KEYCODE_DPAD_CENTER, KEYCODE_BACK, KEYCODE_DPAD_LEFT)
         compose.assertFocused("Saltmarsh Radio")
@@ -344,7 +343,8 @@ class ShowPageTest {
         compose.press(KEYCODE_BACK)
 
         compose.assertFocused("Saltmarsh Radio")
-        compose.assertFocusedCaption()
+        compose.onNode(androidx.compose.ui.test.hasTestTag("plate-title"), useUnmergedTree = true).assertIsDisplayed()
+        compose.assertRingAroundFocus()
     }
 
     // Left from the first tab or the first episode reaches the rail's Shows; Right returns there.

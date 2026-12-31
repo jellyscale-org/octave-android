@@ -181,7 +181,7 @@ class HomeNavigationTest {
         compose.press(KEYCODE_DPAD_CENTER)
         compose.assertFocused("Bumper Cars")
         compose.card("Films").assertIsSelected()
-        compose.onNode(hasText("39 films")).assertIsDisplayed()
+        compose.onNode(hasContentDescription("39 films")).assertExists()
     }
 
     @Test

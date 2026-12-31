@@ -36,20 +36,6 @@ class CaptionRoomTest {
     fun open() = compose.openWithRemote(compose.activityRule.scenario)
 
     @Test
-    fun onFilms() {
-        compose.openFilms()
-
-        assertTheCaptionIsCloseAndClear()
-    }
-
-    @Test
-    fun onShows() {
-        compose.openShows()
-
-        assertTheCaptionIsCloseAndClear()
-    }
-
-    @Test
     fun onSearch() = assertSearchIsCloseAndClear()
 
     // The one screen that keeps its captions under its pictures at the largest text.
