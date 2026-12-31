@@ -67,6 +67,7 @@ internal class ServerViewing(
     subtitlesOff: Boolean = false,
     limitOff: Boolean = false,
     limit: () -> PictureLimit? = { null },
+    onRangeKnown: (inSdr: Boolean) -> Unit = {},
     device: () -> DeviceStatement,
 ) {
     private val signedIn = source.signIns.active.value
@@ -103,7 +104,11 @@ internal class ServerViewing(
             languages = languages,
             limit = limit,
             callWait = ServerPlaying.callWait,
-            onAnswered = { sentHdr = it.picture.shown != "sdr" },
+            onAnswered = {
+                val inSdr = it.picture.shown == "sdr"
+                sentHdr = !inSdr
+                onRangeKnown(inSdr)
+            },
         )
     }
 

@@ -30,9 +30,14 @@ internal fun startsOnBlack(request: PlayRequest, feed: FilmFeed, controls: Playe
     val context = LocalContext.current
     val tvShowsHdr = remember(request) { Players.showsHdr(context) }
     val switchesRate = remember(request) { displaySwitchesFrameRateWithBlank(context, controls.matchFrameRate()) }
+    val rememberedSdr = remember(request) {
+        val server = request.source as? PlaySource.Server ?: return@remember false
+        val url = server.signIns.active.value?.server?.url ?: return@remember false
+        RememberedRanges.of(context).isSdr(url, server.titleId)
+    }
     // The player open says nothing of the playback that replaces its own.
     val playsSdr = !controls.beingReplaced && controls.state.picture?.range == DynamicRange.SDR
-    val inSdr = request.listedSdr || feed.sentHdr == false || playsSdr
+    val inSdr = request.listedSdr || rememberedSdr || feed.sentHdr == false || playsSdr
     return shouldStartOnBlack(tvShowsHdr, inSdr, switchesRate, opening.isStart, request.returning)
 }
 

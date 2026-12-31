@@ -48,6 +48,7 @@ internal class ServerFeed(
     readTvSound: () -> TvSound,
     private val failed: FailedPaths,
     pictureLimit: () -> PictureLimit? = { null },
+    onRangeKnown: (inSdr: Boolean) -> Unit = {},
 ) : FilmFeed {
     override var link by mutableStateOf<FilmLink?>(null)
         private set
@@ -69,6 +70,7 @@ internal class ServerFeed(
         request.subtitlesOff,
         request.limitOff,
         pictureLimit,
+        onRangeKnown,
     ) { failed.stated(serverUrl, device()) }
 
     override val address: String? = viewing.server?.let(::shownAddress)
@@ -400,6 +402,10 @@ internal fun serverFeed(
             { ServerPlaying.tvSound(context).decodingFor(controls.soundNotSent(), controls.soundChosen()) },
             ServerPlaying.failed,
             { KeptSettings.of(context).pictureLimitNow() },
+            onRangeKnown = { inSdr ->
+                val url = source.signIns.active.value?.server?.url
+                RememberedRanges.of(context).remember(url, source.titleId, inSdr)
+            },
         )
     }
     val signInEnded by rememberUpdatedState(onSignInEnded)

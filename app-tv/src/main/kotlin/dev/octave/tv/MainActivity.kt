@@ -19,6 +19,7 @@ import dev.octave.tv.accounts.TvProfiles
 import dev.octave.tv.home.HeldDirectionKeys
 import dev.octave.tv.home.LocalHeldDirectionKeys
 import dev.octave.tv.library.Library
+import dev.octave.tv.player.RememberedRanges
 import dev.octave.tv.settings.openingWithKeptChoices
 import dev.octave.tv.ui.theme.DeviceOctaveTheme
 
@@ -74,6 +75,7 @@ class MainActivity : ComponentActivity() {
         val library = (application as? LibraryOwner)?.library ?: built.library
         val owner = application as? SignInOwner ?: return built.copy(library = library)
         val profiles = owner.signIns?.let {
+            RememberedRanges.of(applicationContext)
             TvProfiles(it, owner.profileCalls, RememberedProfiles.of(applicationContext)).also { loaded ->
                 loaded.loadRemembered()
             }

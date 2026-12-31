@@ -13,6 +13,7 @@ import dev.octave.player.PlayerPhase
 import dev.octave.tv.player.FilmOpens
 import dev.octave.tv.player.FilmStart
 import dev.octave.tv.player.Players
+import dev.octave.tv.player.RememberedRanges
 import dev.octave.tv.player.ServerPlaying
 import dev.octave.tv.player.TheOTurns
 import java.util.concurrent.CountDownLatch
@@ -50,6 +51,7 @@ class HdrBlackStartTest : ServerFilmOpening() {
 
     @Before
     fun anHdrTv() {
+        RememberedRanges.of(app).clear()
         Players.showsHdr = { true }
         sends(DynamicRange.HDR10, "hdr10")
     }
@@ -367,6 +369,61 @@ class HdrBlackStartTest : ServerFilmOpening() {
         playerOpens()
         assertTrue(theOTurns())
         assertOpensThroughTheOAndPlays()
+    }
+
+    // Once an SDR film has played, resuming it from Home shows the O at once without waiting for Play.
+    @Test
+    fun homesResumeOfARememberedSdrFilmShowsTheOAtOnce() {
+        sends(DynamicRange.SDR, "sdr")
+        jellyscale.continueWatching = { answer(200, COAST_PART_WATCHED) }
+        openHomeAfresh()
+        compose.waitForFocus("Resume")
+        pressPlay()
+        playerOpens()
+        assertTrue(theOTurns())
+        assertOpensThroughTheOAndPlays()
+
+        repeat(2) { if (!player.released) compose.press(KEYCODE_BACK) }
+        compose.mainClock.autoAdvance = true
+        compose.waitForFocus("Resume")
+        val answerPlay = holdPlay()
+        pressPlay()
+
+        assertTrue(theOTurns())
+        answerPlay.countDown()
+        moveUntil(betweenFrames = { Thread.sleep(20) }) { players.size == 2 && player.media != null }
+        assertTrue(theOTurns())
+        assertOpensThroughTheOAndPlays()
+    }
+
+    // If a remembered SDR film later answers with HDR, the memory updates so the next resume starts on black.
+    @Test
+    fun aRememberedSdrFilmThatPlaysHdrStartsOnBlackNextTime() {
+        sends(DynamicRange.SDR, "sdr")
+        jellyscale.continueWatching = { answer(200, COAST_PART_WATCHED) }
+        openHomeAfresh()
+        compose.waitForFocus("Resume")
+        pressPlay()
+        playerOpens()
+        assertOpensThroughTheOAndPlays()
+        repeat(2) { if (!player.released) compose.press(KEYCODE_BACK) }
+        compose.mainClock.autoAdvance = true
+        compose.waitForFocus("Resume")
+
+        sends(DynamicRange.HDR10, "hdr10")
+        pressPlay()
+        moveUntil(betweenFrames = { Thread.sleep(20) }) { players.size == 2 && player.media != null }
+        showFirstFrame()
+        move(STILL_SWITCHING_MS)
+        assertOpensAndPlays()
+        repeat(2) { if (!player.released) compose.press(KEYCODE_BACK) }
+        compose.mainClock.autoAdvance = true
+        compose.waitForFocus("Resume")
+
+        val answerPlay = holdPlay()
+        pressPlay()
+        assertBlack()
+        answerPlay.countDown()
     }
 
     // The lists don't say an episode's range, so only the answer to its Play does.
