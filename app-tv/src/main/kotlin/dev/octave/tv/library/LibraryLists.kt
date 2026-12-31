@@ -69,6 +69,20 @@ internal class LibraryLists(private val library: Library, private val scope: Cor
         continuing = it
     }
 
+    // Removes an entry from the active profile's Continue watching and refreshes the row on success.
+    suspend fun removeFromContinueWatching(titleId: String): Loaded<Unit> {
+        val result = withContext(Dispatchers.IO) { library.removeFromContinueWatching(titleId) }
+        if (result is Loaded.Ready) refreshContinuing()
+        return result
+    }
+
+    // Marks a film or episode as watched/not watched for the active profile and refreshes Continue watching on success.
+    suspend fun setTitleWatched(titleId: String, watched: Boolean): Loaded<Unit> {
+        val result = withContext(Dispatchers.IO) { library.setTitleWatched(titleId, watched) }
+        if (result is Loaded.Ready) refreshContinuing()
+        return result
+    }
+
     // Continue watching's Try again: Home keeps what it has until the answer. Once it comes, `focusWaits` says whether
     // Try again still has focus, which moves to the first card of Continue watching (or Play if empty).
     fun retryContinuing(focusWaits: () -> Boolean) {
