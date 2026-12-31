@@ -49,8 +49,9 @@ internal fun mergeAndShuffleGenres(
     return merged.shuffled(Random(dailySeed("genres|$profileKey", dayKey)))
 }
 
-// Builds one genre row after removing excluded IDs (Continue watching and earlier genre rows). Returns null when fewer
-// than six titles remain so Home skips the genre without reserving those titles.
+// Builds one genre row after removing excluded IDs (Continue watching and earlier genre rows). Ranks each title by a
+// daily per-profile hash so watching or starting one title leaves the rest of the row in the same order, with only
+// the next ranked title filling the gap. Returns null when fewer than six titles remain without reserving them.
 internal fun buildGenreRow(
     genre: String,
     cards: List<SampleCard>,
@@ -58,11 +59,13 @@ internal fun buildGenreRow(
     profileKey: String,
     dayKey: Long,
 ): SampleRow? {
+    val normalizedGenre = genre.lowercase(Locale.ROOT)
     val remaining = cards
         .distinctBy { it.id }
         .filter { it.id !in excludedIds }
     if (remaining.size < GENRE_ROW_MIN_TITLES) return null
-    val seed = dailySeed("row|$profileKey|${genre.lowercase(Locale.ROOT)}", dayKey)
-    val picked = remaining.shuffled(Random(seed)).take(GENRE_ROW_MAX_TITLES)
+    val picked = remaining
+        .sortedBy { card -> dailySeed("item|$profileKey|$normalizedGenre|${card.id}", dayKey) }
+        .take(GENRE_ROW_MAX_TITLES)
     return SampleRow(R.string.heading_genre_unwatched, wide = false, cards = picked, genre = genre)
 }

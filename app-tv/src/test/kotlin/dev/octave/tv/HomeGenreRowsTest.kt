@@ -62,6 +62,15 @@ class HomeGenreRowsTest {
         assertEquals(20, row.cards.size)
         assertTrue(row.cards.none { it.id == "t1" || it.id == "t2" })
         assertEquals("genre:Drama", row.key)
+
+        // Watching a title removes it from the server response later the same day: the remaining 19 titles keep
+        // their exact order, and only one new title fills the gap at the end.
+        val watchedId = row.cards[5].id
+        val withoutWatched = cards.filter { it.id != watchedId }
+        val reloaded = buildGenreRow("Drama", withoutWatched, excludedIds = setOf("t1", "t2"), profileKey = "p1", dayKey = 1L)!!
+        assertEquals(20, reloaded.cards.size)
+        assertEquals(row.cards.filter { it.id != watchedId }, reloaded.cards.take(19))
+        assertTrue(reloaded.cards.last().id !in row.cards.map { it.id })
     }
 
     @Test
