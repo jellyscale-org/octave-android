@@ -7,6 +7,7 @@ import androidx.compose.ui.input.key.KeyEvent as ComposeKeyEvent
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -25,6 +26,7 @@ import dev.octave.tv.library.Library
 import dev.octave.tv.library.LibraryLists
 import dev.octave.tv.library.Loaded
 import dev.octave.tv.library.SampleLibrary
+import dev.octave.tv.library.SearchPage
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -44,6 +46,8 @@ import dev.octave.tv.sample.SampleShowPage
 import dev.octave.tv.sample.SampleTitle
 import dev.octave.tv.sample.allRegularEpisodesWatched
 import dev.octave.tv.sample.allWatched
+import dev.octave.tv.search.SearchResults
+import dev.octave.tv.search.SearchState
 import dev.octave.tv.title.FilmPage
 import dev.octave.tv.title.FilmPageState
 import dev.octave.tv.title.ForgetDetail
@@ -184,12 +188,12 @@ class WatchedControlsTest {
         rule.waitForIdle()
         rule.onNode(hasText("Mark all of The Last Winter as watched?")).assertIsDisplayed()
         rule.onNode(hasText("Octave will forget which episodes you had already watched.")).assertIsDisplayed()
-        assertTrue(rule.onNode(hasContentDescription("Cancel")).fetchSemanticsNode().config.contains(SemanticsProperties.Focused))
+        rule.onNode(hasContentDescription("Cancel")).assertIsFocused()
 
         // Cancel returns focus to the season row that opened the confirmation.
         rule.onNodeWithContentDescription("Cancel").performClick()
         rule.waitForIdle()
-        assertTrue(rule.onNodeWithContentDescription("The Last Winter").fetchSemanticsNode().config.contains(SemanticsProperties.Focused))
+        rule.onNodeWithContentDescription("The Last Winter").assertIsFocused()
 
         // Back from the whole-show confirmation returns focus to Whole show.
         rule.onNodeWithContentDescription("Whole show").performClick()
@@ -198,7 +202,7 @@ class WatchedControlsTest {
             ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK)),
         )
         rule.waitForIdle()
-        assertTrue(rule.onNodeWithContentDescription("Whole show").fetchSemanticsNode().config.contains(SemanticsProperties.Focused))
+        rule.onNodeWithContentDescription("Whole show").assertIsFocused()
     }
 
     @Test
@@ -295,6 +299,149 @@ class WatchedControlsTest {
             assertTrue(continuingCalls >= 2)
         } finally {
             appScope.cancel()
+        }
+    }
+
+    @Test
+    fun showEpisodeHoldMenuReturnsFocusAfterBackAndAfterMark() {
+        val calls = mutableListOf<Pair<String, Boolean>>()
+        val s1 = SampleSeason(
+            number = 1,
+            id = "s-1",
+            episodes = listOf(SampleEpisodeFacts(1, "Opening", 45, watched = false, id = "e-1", ready = true)),
+        )
+        val showPage = SampleShowPage(
+            show = SampleTitle.Show("Storm Signal", 1, 45, id = "sh-1"),
+            note = null,
+            art = SampleArt(),
+            firstYear = 2024,
+            lastYear = null,
+            seasons = listOf(s1),
+        )
+        val state = ShowPageState(showPage, KeyGate(), play = {})
+        rule.mainClock.autoAdvance = false
+
+        rule.setContent {
+            OctaveTheme(higherContrast = false, reducedMotion = true) {
+                CompositionLocalProvider(LocalSetTitleWatched provides { id, w -> calls += id to w; Loaded.Ready(Unit) }) {
+                    ShowPage(state, rail = {})
+                }
+            }
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.waitForIdle()
+
+        val ep = rule.onNode(hasContentDescription("1, Opening, 45 min"))
+        ep.performSemanticsAction(SemanticsActions.RequestFocus)
+        rule.mainClock.advanceTimeByFrame()
+        rule.waitForIdle()
+
+        val downAt = SystemClock.uptimeMillis()
+        ep.performKeyPress(ComposeKeyEvent(KeyEvent(downAt, downAt, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 0)))
+        rule.mainClock.advanceTimeBy(HOLD_SELECT_MS + 100L)
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeByFrame()
+        rule.waitForIdle()
+        val menuRow = rule.onNode(hasContentDescription("Mark as watched") and hasText("Mark as watched"))
+        menuRow.assertIsDisplayed()
+        assertTrue(menuRow.performKeyPress(ComposeKeyEvent(KeyEvent(downAt, downAt + 600, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 1, KeyEvent.FLAG_LONG_PRESS))))
+        assertTrue(menuRow.performKeyPress(ComposeKeyEvent(KeyEvent(downAt, downAt + 620, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER, 0))))
+        assertTrue(menuRow.performKeyPress(ComposeKeyEvent(KeyEvent(downAt, downAt + 640, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, 0))))
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        ep.assertIsFocused()
+
+        // Hold again and select Mark as watched: episode updates and focus returns to the episode after the flash.
+        rule.mainClock.autoAdvance = false
+        ep.performKeyPress(ComposeKeyEvent(KeyEvent(downAt, downAt + 700, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 0)))
+        rule.mainClock.advanceTimeBy(HOLD_SELECT_MS + 100L)
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeByFrame()
+        rule.waitForIdle()
+        val markRow = rule.onNode(hasContentDescription("Mark as watched") and hasText("Mark as watched"))
+        markRow.assertIsDisplayed()
+        markRow.performClick()
+        rule.mainClock.advanceTimeBy(700L)
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+
+        assertEquals(listOf("e-1" to true), calls)
+        rule.onNode(hasContentDescription("1, Opening, Watched")).assertIsFocused()
+    }
+
+    @Test
+    fun searchFilmPosterHoldMenuReturnsFocusAfterBackAndAfterMark() {
+        val calls = mutableListOf<Pair<String, Boolean>>()
+        val firstFilm = SampleTitle.Film("Copper Sky", 2023, 95, id = "f-1", watched = false)
+        val secondFilm = SampleTitle.Film("Paper Lanterns", 2022, 88, id = "f-2", watched = false)
+        val fakeLibrary = object : Library by SampleLibrary {
+            override val atHand: Boolean = true
+            override fun search(query: String, from: String?): Loaded<SearchPage> =
+                Loaded.Ready(SearchPage(listOf(firstFilm, secondFilm), next = null))
+        }
+        val searchScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val search = SearchState(fakeLibrary, searchScope)
+        search.replace("copper")
+
+        try {
+            rule.setContent {
+                OctaveTheme(higherContrast = false, reducedMotion = true) {
+                    CompositionLocalProvider(LocalSetTitleWatched provides { id, w -> calls += id to w; Loaded.Ready(Unit) }) {
+                        SearchResults(
+                            search = search,
+                            server = null,
+                            tryAgain = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() },
+                            onOpen = {},
+                        )
+                    }
+                }
+            }
+            rule.waitUntil(5_000) {
+                rule.onAllNodes(hasContentDescription("Paper Lanterns", substring = true)).fetchSemanticsNodes().isNotEmpty()
+            }
+            rule.mainClock.autoAdvance = false
+            rule.mainClock.advanceTimeByFrame()
+            rule.waitForIdle()
+
+            val poster = rule.onNode(hasContentDescription("Paper Lanterns", substring = true))
+            poster.performSemanticsAction(SemanticsActions.RequestFocus)
+            rule.mainClock.advanceTimeByFrame()
+            rule.waitForIdle()
+            poster.assertIsFocused()
+
+            val downAt = SystemClock.uptimeMillis()
+            poster.performKeyPress(ComposeKeyEvent(KeyEvent(downAt, downAt, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 0)))
+            rule.mainClock.advanceTimeBy(HOLD_SELECT_MS + 100L)
+            rule.mainClock.advanceTimeByFrame()
+            rule.mainClock.advanceTimeByFrame()
+            rule.waitForIdle()
+            val menuRow = rule.onNodeWithContentDescription("Mark as watched")
+            menuRow.assertIsDisplayed()
+            assertTrue(menuRow.performKeyPress(ComposeKeyEvent(KeyEvent(downAt, downAt + 600, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 1, KeyEvent.FLAG_LONG_PRESS))))
+            assertTrue(menuRow.performKeyPress(ComposeKeyEvent(KeyEvent(downAt, downAt + 620, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER, 0))))
+            assertTrue(menuRow.performKeyPress(ComposeKeyEvent(KeyEvent(downAt, downAt + 640, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, 0))))
+            rule.mainClock.autoAdvance = true
+            rule.waitForIdle()
+            poster.assertIsFocused()
+
+            // Hold again and select Mark as watched: focus returns to the second poster after the flash.
+            rule.mainClock.autoAdvance = false
+            poster.performKeyPress(ComposeKeyEvent(KeyEvent(downAt, downAt + 700, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 0)))
+            rule.mainClock.advanceTimeBy(HOLD_SELECT_MS + 100L)
+            rule.mainClock.advanceTimeByFrame()
+            rule.mainClock.advanceTimeByFrame()
+            rule.waitForIdle()
+            val markRow = rule.onNodeWithContentDescription("Mark as watched")
+            markRow.assertIsDisplayed()
+            markRow.performClick()
+            rule.mainClock.advanceTimeBy(700L)
+            rule.mainClock.autoAdvance = true
+            rule.waitForIdle()
+
+            assertEquals(listOf("f-2" to true), calls)
+            poster.assertIsFocused()
+        } finally {
+            searchScope.cancel()
         }
     }
 

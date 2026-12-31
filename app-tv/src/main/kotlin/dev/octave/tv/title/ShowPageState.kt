@@ -208,6 +208,8 @@ internal class ShowPageState(
     // The open season's episode last focused, else its first.
     private fun lastEpisode() = EpisodeAt(season, lastInSeason[season] ?: 0)
 
+    fun lastEpisodeRequester(): FocusRequester = episode(lastEpisode())
+
     fun row(season: Int): ScrollState = episodeRows.getOrPut(season) { ScrollState(0) }
 
     fun episode(at: EpisodeAt): FocusRequester = episodes.getOrPut(at) { FocusRequester() }

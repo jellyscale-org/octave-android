@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -71,14 +72,22 @@ internal fun ShowPage(state: ShowPageState, rail: @Composable () -> Unit) {
     MoreMenuLayer(state.more, state.moreButton)
     if (setWatched != null) {
         ShowWatchedOverlay(state, state.watchedMenu, setWatched)
+        var episodeReturn by remember(state) { mutableStateOf<FocusRequester?>(null) }
+        LaunchedEffect(state.episodeMenu.isOpen) {
+            if (state.episodeMenu.isOpen) {
+                episodeReturn = state.lastEpisodeRequester()
+            } else {
+                val target = episodeReturn ?: return@LaunchedEffect
+                episodeReturn = null
+                withFrameNanos {}
+                target.requestFocus()
+            }
+        }
         SingleWatchedMenuOverlay(
             menu = state.episodeMenu,
             onSetWatched = setWatched,
             onSucceeded = { id, watched -> state.applyEpisodeWatchedById(id, watched) },
-            onClose = {
-                state.episodeMenu.close()
-                state.focusLast()
-            },
+            onClose = { state.episodeMenu.close() },
         )
     }
 }

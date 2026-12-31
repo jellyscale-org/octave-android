@@ -17,8 +17,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -141,6 +143,17 @@ private fun ResultList(
     val reducedMotion = isReducedMotion()
     val setWatched = LocalSetTitleWatched.current
     val filmMenu = remember(search) { SingleWatchedMenuState() }
+    var filmMenuReturn by remember(search) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(filmMenu.isOpen) {
+        if (filmMenu.isOpen) {
+            filmMenuReturn = search.lastResult
+        } else {
+            val target = filmMenuReturn ?: return@LaunchedEffect
+            filmMenuReturn = null
+            withFrameNanos {}
+            search.result(target).requestFocus()
+        }
+    }
     val onHoldFilm: ((WatchedMenuItem, Boolean) -> Unit)? = if (setWatched != null) {
         { item, byHold -> filmMenu.open(item, openedByHold = byHold) }
     } else {
@@ -185,10 +198,7 @@ private fun ResultList(
             menu = filmMenu,
             onSetWatched = setWatched,
             onSucceeded = { _, _ -> },
-            onClose = {
-                filmMenu.close()
-                search.lastResult?.let { search.result(it).requestFocus() }
-            },
+            onClose = { filmMenu.close() },
         )
     }
     }

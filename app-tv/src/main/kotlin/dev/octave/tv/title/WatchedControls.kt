@@ -265,9 +265,10 @@ internal fun Modifier.holdSelectWatchedMenu(
         }
         .onPreviewKeyEvent { event ->
         val code = event.nativeKeyEvent.keyCode
+        val action = event.nativeKeyEvent.action
         val isSelect = code == AndroidKeyEvent.KEYCODE_DPAD_CENTER || code == AndroidKeyEvent.KEYCODE_ENTER
         if (!isSelect) return@onPreviewKeyEvent false
-        when (event.nativeKeyEvent.action) {
+        when (action) {
             AndroidKeyEvent.ACTION_DOWN -> {
                 if (event.nativeKeyEvent.repeatCount == 0 && holdJob == null) {
                     holdOpened = false
