@@ -1,6 +1,8 @@
 package dev.octave.tv.player
 
 import dev.octave.contract.decodePlayback
+import dev.octave.player.DolbyVisionConversionFacts
+import dev.octave.player.DolbyVisionEnhancementLayer
 import dev.octave.player.DynamicRange
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -43,6 +45,15 @@ private val PROFILE_7_TO_8_1_ANSWER = """{
     "versionId": "7d2a4f10-5c3e-4b9a-8f61-0e2d3c4b5a69"
 }"""
 
+private val ACTIVE_CONVERSION_PICTURE = testPictureFacts(range = DynamicRange.DOLBY_VISION).copy(
+    dolbyVisionConversion = DolbyVisionConversionFacts(
+        sourceCodecs = "dvhe.07.06",
+        targetCodecs = "dvhe.08.06",
+        enhancementLayer = DolbyVisionEnhancementLayer.MEL,
+        convertedAccessUnits = 1L,
+    ),
+)
+
 class HowItPlaysProfile7To81Test {
     private val how = decodePlayback(PROFILE_7_TO_8_1_ANSWER).how
 
@@ -53,7 +64,7 @@ class HowItPlaysProfile7To81Test {
                 how = how,
                 delivery = "file",
                 soundTrack = TEST_ATMOS,
-                playerPicture = testPictureFacts(range = DynamicRange.DOLBY_VISION),
+                playerPicture = ACTIVE_CONVERSION_PICTURE,
                 playerSound = testPassedThroughSound(),
                 dolbyVisionFallback = false,
             ),
@@ -78,7 +89,7 @@ class HowItPlaysProfile7To81Test {
                 how = how,
                 delivery = "file",
                 soundTrack = TEST_ATMOS,
-                playerPicture = testPictureFacts(range = DynamicRange.DOLBY_VISION),
+                playerPicture = ACTIVE_CONVERSION_PICTURE,
                 playerSound = testDecodedSound(),
                 dolbyVisionFallback = false,
             ),
@@ -92,13 +103,46 @@ class HowItPlaysProfile7To81Test {
     }
 
     @Test
+    fun waitsOnPendingUntilConversionStartsOrFallsBackToAvoidFlicker() {
+        val input = HowItPlaysInput(
+            how = how,
+            delivery = "file",
+            soundTrack = TEST_ATMOS,
+            playerPicture = testPictureFacts(range = DynamicRange.DOLBY_VISION),
+            playerSound = testPassedThroughSound(),
+            dolbyVisionFallback = false,
+        )
+
+        assertTrue(howItPlays(input, TEST_WORDS.how).pending)
+        assertTrue(technicalDetails(input, TEST_WORDS).rows.isEmpty())
+    }
+
+    @Test
+    fun doesNotClaimConversionFromRangePreservationWithoutTransform76To81() {
+        val withoutTransform = how.copy(picture = how.picture.copy(transform = null))
+        val view = howItPlays(
+            HowItPlaysInput(
+                how = withoutTransform,
+                delivery = "file",
+                soundTrack = TEST_ATMOS,
+                playerPicture = ACTIVE_CONVERSION_PICTURE,
+                playerSound = testPassedThroughSound(),
+                dolbyVisionFallback = false,
+            ),
+            TEST_WORDS.how,
+        )
+
+        assertEquals("Playing as it is: nothing converted, nothing lost.", view.summary)
+    }
+
+    @Test
     fun technicalDetailsWhileConvertingShowsProfilesAndMarksVideoRowDifferent() {
         val tech = technicalDetails(
             HowItPlaysInput(
                 how = how,
                 delivery = "file",
                 soundTrack = TEST_ATMOS,
-                playerPicture = testPictureFacts(range = DynamicRange.DOLBY_VISION),
+                playerPicture = ACTIVE_CONVERSION_PICTURE,
                 playerSound = testPassedThroughSound(),
                 dolbyVisionFallback = false,
             ),
@@ -130,7 +174,7 @@ class HowItPlaysProfile7To81Test {
                 how = withoutSource,
                 delivery = "file",
                 soundTrack = TEST_ATMOS,
-                playerPicture = testPictureFacts(range = DynamicRange.DOLBY_VISION),
+                playerPicture = ACTIVE_CONVERSION_PICTURE,
                 playerSound = testPassedThroughSound(),
                 dolbyVisionFallback = false,
             ),

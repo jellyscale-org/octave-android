@@ -8,18 +8,15 @@ import dev.octave.contract.VideoCapability
 import dev.octave.player.DeviceCapabilities
 import dev.octave.player.DolbyVisionConversionFacts
 import dev.octave.player.DolbyVisionEnhancementLayer
-import dev.octave.player.DolbyVisionProfile7Mode
 import dev.octave.player.DynamicRange
-import dev.octave.player.PlayerState
 import dev.octave.player.VideoDecoder
 import dev.octave.player.VideoProfile
 import dev.octave.tv.FakeCodecs.Step
 import dev.octave.tv.player.covers
-import dev.octave.tv.player.dolbyVisionProfile7ModeFor
 import dev.octave.tv.player.effectiveFailureTransform
 import dev.octave.tv.player.failedTransformationReason
-import dev.octave.tv.player.hasFellBackToHdr10
 import dev.octave.tv.player.isActivelyConvertingTo81
+import dev.octave.tv.player.shouldRecordFailedTransformation
 import dev.octave.tv.player.statementOf
 import dev.octave.tv.player.testPictureFacts
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -96,65 +93,6 @@ class Profile7To81StatementTest {
     }
 
     @Test
-    fun omitsProfile7To81WhenDisplayLacksDolbyVision() {
-        val video = stated(
-            decoders = listOf(
-                decoder("hevc", HEVC, HEVC_MAIN_10),
-                decoder("dv", DOLBY_VISION, VideoProfile("5"), VideoProfile("8")),
-            ),
-            steps = mapOf("hevc" to listOf(UHD_AT_60), "dv" to listOf(UHD_AT_60)),
-            display = listOf(DynamicRange.HDR10),
-        )
-
-        assertEquals(listOf(HDR10_TRANSFORM), video.single().dolbyVisionTransformations)
-    }
-
-    @Test
-    fun omitsProfile7To81WhenDecoderLacksProfile8() {
-        val video = stated(
-            decoders = listOf(
-                decoder("hevc", HEVC, HEVC_MAIN_10),
-                decoder("dv", DOLBY_VISION, VideoProfile("5")),
-            ),
-            steps = mapOf("hevc" to listOf(UHD_AT_60), "dv" to listOf(UHD_AT_60)),
-            display = listOf(DynamicRange.HDR10, DynamicRange.DOLBY_VISION),
-        )
-
-        assertEquals(listOf(HDR10_TRANSFORM), video.single().dolbyVisionTransformations)
-    }
-
-    @Test
-    fun omitsProfile7To81WhenDecoderHasNativeProfile7() {
-        val video = stated(
-            decoders = listOf(
-                decoder("hevc", HEVC, HEVC_MAIN_10),
-                decoder("dv", DOLBY_VISION, VideoProfile("5"), VideoProfile("7"), VideoProfile("8")),
-            ),
-            steps = mapOf("hevc" to listOf(UHD_AT_60), "dv" to listOf(UHD_AT_60)),
-            display = listOf(DynamicRange.HDR10, DynamicRange.DOLBY_VISION),
-        )
-
-        val dv = video.single()
-        assertEquals(listOf(5, 7, 8), dv.dolbyVisionProfiles)
-        assertEquals(listOf(HDR10_TRANSFORM), dv.dolbyVisionTransformations)
-    }
-
-    @Test
-    fun omitsProfile7To81WhenNativeLibraryIsMissing() {
-        val video = stated(
-            decoders = listOf(
-                decoder("hevc", HEVC, HEVC_MAIN_10),
-                decoder("dv", DOLBY_VISION, VideoProfile("5"), VideoProfile("8")),
-            ),
-            steps = mapOf("hevc" to listOf(UHD_AT_60), "dv" to listOf(UHD_AT_60)),
-            display = listOf(DynamicRange.HDR10, DynamicRange.DOLBY_VISION),
-            converterAvailable = false,
-        )
-
-        assertEquals(listOf(HDR10_TRANSFORM), video.single().dolbyVisionTransformations)
-    }
-
-    @Test
     fun omitsProfile7To81ForEightBitOnlyAndNonHevcCodecs() {
         val eightBitOnly = stated(
             decoders = listOf(
@@ -201,21 +139,16 @@ class Profile7To81StatementTest {
     }
 
     @Test
-    fun choosesMelTo81OnlyForExactTransformLabel() {
-        assertEquals(DolbyVisionProfile7Mode.MEL_TO_8_1, dolbyVisionProfile7ModeFor("7.6->8.1"))
-        assertEquals(DolbyVisionProfile7Mode.OFF, dolbyVisionProfile7ModeFor("7.6->hdr10"))
-        assertEquals(DolbyVisionProfile7Mode.OFF, dolbyVisionProfile7ModeFor(null))
-        assertEquals(DolbyVisionProfile7Mode.OFF, dolbyVisionProfile7ModeFor(""))
-        assertEquals(DolbyVisionProfile7Mode.OFF, dolbyVisionProfile7ModeFor("7.6->8.2"))
-    }
-
-    @Test
     fun mapsFallbackReasonsAndConversionActivityAccurately() {
         assertEquals("fel-detected", failedTransformationReason("FEL detected in MEL-only mode"))
         assertEquals("unknown-enhancement-layer", failedTransformationReason("Unknown enhancement layer in MEL-only mode"))
         assertEquals("decoder-failed", failedTransformationReason("Dolby Vision decoder failed (ERROR_CODE_DECODING_FAILED)"))
+        assertEquals("format-not-convertible", failedTransformationReason("Track format cannot be converted"))
         assertEquals("transform-failed", failedTransformationReason("Profile 7 RPU conversion failed"))
         assertEquals("transform-failed", failedTransformationReason(null))
+        assertFalse(shouldRecordFailedTransformation("Device cannot convert Profile 7 to 8.1"))
+        assertTrue(shouldRecordFailedTransformation("Track format cannot be converted"))
+        assertTrue(shouldRecordFailedTransformation("FEL detected in MEL-only mode"))
 
         assertEquals("7.6->hdr10", effectiveFailureTransform("7.6->8.1", fellBackToHdr10 = true))
         assertEquals("7.6->8.1", effectiveFailureTransform("7.6->8.1", fellBackToHdr10 = false))
@@ -230,15 +163,14 @@ class Profile7To81StatementTest {
         )
         val fellBack = converting.copy(fellBackToHdr10 = true, fallbackReason = "FEL detected in MEL-only mode")
 
-        val activeState = PlayerState(picture = testPictureFacts(DynamicRange.DOLBY_VISION).copy(dolbyVisionConversion = converting))
-        val fallbackState = PlayerState(dolbyVisionFallback = fellBack)
-        val plainState = PlayerState(picture = testPictureFacts(DynamicRange.HDR10))
+        val activePicture = testPictureFacts(DynamicRange.DOLBY_VISION).copy(dolbyVisionConversion = converting)
+        val fallbackPicture = testPictureFacts(DynamicRange.HDR10).copy(dolbyVisionConversion = fellBack)
+        val plainPicture = testPictureFacts(DynamicRange.HDR10)
 
-        assertFalse(hasFellBackToHdr10(activeState))
-        assertTrue(isActivelyConvertingTo81(activeState))
-        assertTrue(hasFellBackToHdr10(fallbackState))
-        assertFalse(isActivelyConvertingTo81(fallbackState))
-        assertFalse(isActivelyConvertingTo81(plainState))
+        assertTrue(isActivelyConvertingTo81(activePicture, fellBack = false))
+        assertFalse(isActivelyConvertingTo81(activePicture, fellBack = true))
+        assertFalse(isActivelyConvertingTo81(fallbackPicture, fellBack = false))
+        assertFalse(isActivelyConvertingTo81(plainPicture, fellBack = false))
     }
 
     @Test

@@ -3,7 +3,7 @@ package dev.octave.tv.player
 import dev.octave.contract.CannotPlay
 import dev.octave.contract.FailedTransformation
 import dev.octave.player.DolbyVisionProfile7Mode
-import dev.octave.player.PlayerState
+import dev.octave.player.PictureFacts
 
 internal const val TRANSFORM_76_TO_81 = "7.6->8.1"
 internal const val TRANSFORM_76_TO_HDR10 = "7.6->hdr10"
@@ -31,13 +31,11 @@ internal fun failedTransformationEntry(
 internal fun dolbyVisionProfile7ModeFor(transform: String?): DolbyVisionProfile7Mode =
     if (transform == TRANSFORM_76_TO_81) DolbyVisionProfile7Mode.MEL_TO_8_1 else DolbyVisionProfile7Mode.OFF
 
-internal fun hasFellBackToHdr10(state: PlayerState): Boolean =
-    state.dolbyVisionFallback != null || state.picture?.dolbyVisionConversion?.fellBackToHdr10 == true
-
 // Only a picture actively converting frames (and not after an HDR10 fallback) counts as 7.6->8.1 playing.
-internal fun isActivelyConvertingTo81(state: PlayerState): Boolean {
-    val conversion = state.picture?.dolbyVisionConversion ?: return false
-    return !hasFellBackToHdr10(state) && conversion.convertedAccessUnits > 0
+internal fun isActivelyConvertingTo81(picture: PictureFacts?, fellBack: Boolean = false): Boolean {
+    if (fellBack) return false
+    val conversion = picture?.dolbyVisionConversion ?: return false
+    return !conversion.fellBackToHdr10 && conversion.convertedAccessUnits > 0
 }
 
 // If a 7.6->8.1 play already fell back to HDR10, a subsequent HDR10 picture failure blames 7.6->hdr10.
@@ -46,11 +44,16 @@ internal fun effectiveFailureTransform(serverTransform: String?, fellBackToHdr10
     return serverTransform
 }
 
+// Display or decoder capability changes must not leave a lasting failure record against a TV that can convert.
+internal fun shouldRecordFailedTransformation(fallbackReason: String?): Boolean =
+    fallbackReason?.startsWith("Device cannot convert") != true
+
 // Maps the player's internal fallback reason string to a concise contract reason code.
 internal fun failedTransformationReason(fallbackReason: String?): String = when {
     fallbackReason == null -> "transform-failed"
     fallbackReason.startsWith("FEL detected") -> "fel-detected"
     fallbackReason.startsWith("Unknown enhancement layer") -> "unknown-enhancement-layer"
     fallbackReason.startsWith("Dolby Vision decoder failed") -> "decoder-failed"
+    fallbackReason.startsWith("Track format cannot be converted") -> "format-not-convertible"
     else -> "transform-failed"
 }

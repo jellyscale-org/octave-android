@@ -12,6 +12,7 @@ import dev.octave.contract.Track
 import dev.octave.playback.PictureLimit
 import dev.octave.playback.StartedPlayback
 import dev.octave.player.DECODED_UNLESS_CHOSEN
+import dev.octave.player.DolbyVisionConversionFacts
 import dev.octave.player.PlayerPhase
 import dev.octave.player.PlayerState
 import dev.octave.player.SoundFormat
@@ -114,6 +115,7 @@ internal class PlayerControls(
             val pausedItself = value.pausedForSound && !heard.pausedForSound
             val firstFrame = value.firstFrameShown && !heard.firstFrameShown
             heard = value
+            value.dolbyVisionFallback?.let { if (dolbyVisionFallbackForLink == null) dolbyVisionFallbackForLink = it }
             value.durationMs?.let { lengthMs = it }
             overlay.onPlayWhenReady(value.playWhenReady)
             if (pausedItself) pausedForSound()
@@ -134,6 +136,23 @@ internal class PlayerControls(
 
     // The link loaded by the player open now, or by the one let go last, whose place the request keeps.
     var playerLink by mutableStateOf<String?>(null)
+
+    // The single per-link fact that conversion was asked for and stopped (or never started).
+    // Kept across put-away/return until a different link plays or playback is dropped.
+    var dolbyVisionFallbackForLink by mutableStateOf<DolbyVisionConversionFacts?>(null)
+        private set
+
+    fun hasDolbyVisionFallbackFor(url: String): Boolean =
+        dolbyVisionFallbackForLink != null && playerLink == url
+
+    fun resetLink(link: String) {
+        if (playerLink != link) dolbyVisionFallbackForLink = null
+        playerLink = link
+    }
+
+    fun clearDolbyVisionFallback() {
+        dolbyVisionFallbackForLink = null
+    }
 
     var serverAudio: ServerAudio?
         get() = tracks.serverAudio
@@ -360,7 +379,7 @@ internal class PlayerControls(
 
     fun opened(opened: VideoPlayer, link: String, returning: Boolean, holds: Holds = Holds.Never, putAway: Boolean = returning) {
         player = opened
-        playerLink = link
+        resetLink(link)
         positionMs = opened.positionMs()
         overlay.asked = null
         seek.resetForNewPlayer()

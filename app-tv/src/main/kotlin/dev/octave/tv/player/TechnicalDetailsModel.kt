@@ -105,7 +105,7 @@ private val SUBTITLE_CODEC_NAMES = mapOf(
 )
 
 internal fun technicalDetails(input: HowItPlaysInput, words: TechnicalDetailsWords): TechnicalDetailsView {
-    if (input.tracksPending) return TechnicalDetailsView(emptyList())
+    if (input.tracksPending || waitingForDolbyVisionConversion(input)) return TechnicalDetailsView(emptyList())
     val rows = listOfNotNull(
         deliveryRow(input, words),
         videoRow(input, words),

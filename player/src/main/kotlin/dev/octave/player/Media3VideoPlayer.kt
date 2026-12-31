@@ -18,6 +18,7 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.Log
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.hls.HlsMediaSource
@@ -259,12 +260,21 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
             return
         }
         var createdSession: DolbyVisionConversionSession? = null
-        val session = if (allowConversion && media.dolbyVisionProfile7Mode != DolbyVisionProfile7Mode.OFF && decoders.canConvertProfile7To81()) {
-            DolbyVisionConversionSession(
-                mode = media.dolbyVisionProfile7Mode,
-                onStatsChanged = { main.post { if (!released && conversionSession === createdSession) publish() } },
-                onAbort = { reason -> main.post { createdSession?.let { fallBackFromConversion(it, reason) } } },
-            ).takeIf { it.active }?.also { createdSession = it }
+        val session = if (allowConversion && media.dolbyVisionProfile7Mode != DolbyVisionProfile7Mode.OFF) {
+            if (!decoders.canConvertProfile7To81()) {
+                markNeverConverted("Device cannot convert Profile 7 to 8.1")
+                null
+            } else {
+                DolbyVisionConversionSession(
+                    mode = media.dolbyVisionProfile7Mode,
+                    onStatsChanged = { main.post { if (!released && conversionSession === createdSession) publish() } },
+                    onAbort = { reason -> main.post { createdSession?.let { fallBackFromConversion(it, reason) } } },
+                ).takeIf { it.active }?.also { createdSession = it }
+                    ?: run {
+                        markNeverConverted("Device cannot convert Profile 7 to 8.1")
+                        null
+                    }
+            }
         } else {
             null
         }
@@ -294,6 +304,17 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
 
     private fun currentConversionFacts(): DolbyVisionConversionFacts? =
         conversionSession?.snapshot() ?: conversionFallbackFacts
+
+    private fun markNeverConverted(reason: String, sourceCodecs: String? = null) {
+        if (conversionFallbackFacts != null) return
+        conversionSession = null
+        conversionFallbackFacts = DolbyVisionConversionFacts(
+            sourceCodecs = sourceCodecs.orEmpty(),
+            targetCodecs = "",
+            fellBackToHdr10 = true,
+            fallbackReason = reason,
+        )
+    }
 
     private fun fallBackFromConversion(failedSession: DolbyVisionConversionSession, reason: String) {
         // Ignore stale callbacks from an earlier load or sessions that never rewrote a Profile 7 track.
@@ -369,9 +390,20 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
     override fun onTracksChanged(tracks: Tracks) {
         // A sound nothing here reads doesn't count: the picture plays on without it.
         val read = Tracks(tracks.groups.filterNot { it.getTrackFormat(0).sampleMimeType == UNREAD_SOUND })
-        val undecodable = listOf(C.TRACK_TYPE_VIDEO, C.TRACK_TYPE_AUDIO)
-            .any { type -> read.containsType(type) && !read.isTypeSupported(type, true) }
-        if (undecodable) return fail(PlayerFailure.DECODER_UNAVAILABLE)
+        val activeSession = conversionSession
+        if (activeSession != null && !activeSession.wasRewritten && read.containsType(C.TRACK_TYPE_VIDEO)) {
+            markNeverConverted("Track format cannot be converted", read.selectedFormat(C.TRACK_TYPE_VIDEO)?.codecs)
+        }
+        val videoUnsupported = read.containsType(C.TRACK_TYPE_VIDEO) && !read.isTypeSupported(C.TRACK_TYPE_VIDEO, true)
+        if (videoUnsupported) {
+            if (activeSession != null && shouldTriggerConversionFallback(activeSession, PlayerFailure.DECODER_UNAVAILABLE, videoTrackUnavailable = true)) {
+                fallBackFromConversion(activeSession, "Dolby Vision decoder failed (video track unsupported)")
+                return
+            }
+            return fail(PlayerFailure.DECODER_UNAVAILABLE)
+        }
+        val audioUnsupported = read.containsType(C.TRACK_TYPE_AUDIO) && !read.isTypeSupported(C.TRACK_TYPE_AUDIO, true)
+        if (audioUnsupported) return fail(PlayerFailure.DECODER_UNAVAILABLE)
         switches.tracksChanged(tracks.isTypeSelected(C.TRACK_TYPE_AUDIO))
         // The file's tracks are known only now.
         applyChoices()
@@ -407,11 +439,12 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         android.util.Log.w(LOG_TAG, describe(error, sound?.sampleMimeType, passesThrough(sound)))
         // Before any switch is judged: a moved stream says nothing of the sound or the picture.
         if (streamMoves.take(error, player.currentPosition)) return prepareAgain()
-        // Transformation-scoped recovery: only picture-decoder failures on an actively rewritten,
-        // decoder-attached Profile 7 -> 8.1 session drop back to Media3's HDR10 base-layer path.
+        // Transformation-scoped recovery: only picture-decoder failures (including decoder init failures)
+        // on a rewritten Profile 7 -> 8.1 session drop back to Media3's HDR10 base-layer path.
         val activeSession = conversionSession
         val playerFailure = failureOf(error, passesThrough(sound))
-        if (activeSession != null && shouldTriggerConversionFallback(activeSession, playerFailure)) {
+        val videoTrackUnavailable = (error as? ExoPlaybackException)?.rendererFormat?.sampleMimeType?.let(MimeTypes::isVideo) == true
+        if (activeSession != null && shouldTriggerConversionFallback(activeSession, playerFailure, videoTrackUnavailable)) {
             fallBackFromConversion(activeSession, "Dolby Vision decoder failed (${error.errorCodeName})")
             return
         }

@@ -18,12 +18,15 @@ internal class DolbyVisionCodecAdapterFactory(
     private val currentSession: () -> DolbyVisionConversionSession?,
 ) : MediaCodecAdapter.Factory {
     override fun createAdapter(configuration: MediaCodecAdapter.Configuration): MediaCodecAdapter {
-        val adapter = delegate.createAdapter(configuration)
         val session = currentSession()
-        if (session == null || !session.active) return adapter
-        if (configuration.codecInfo.mimeType != MimeTypes.VIDEO_DOLBY_VISION) return adapter
-        if (!session.matchesRewrittenFormat(configuration.format.codecs)) return adapter
-        session.markDecoderAttached()
+        val isRewrittenDv = session != null &&
+            session.active &&
+            configuration.codecInfo.mimeType == MimeTypes.VIDEO_DOLBY_VISION &&
+            session.matchesRewrittenFormat(configuration.format.codecs)
+        // Count the attempt to start the picture decoder before createAdapter runs so init failures still fall back.
+        if (isRewrittenDv) session.markDecoderAttached()
+        val adapter = delegate.createAdapter(configuration)
+        if (!isRewrittenDv) return adapter
         return DolbyVisionConversionAdapter(adapter, session)
     }
 }
