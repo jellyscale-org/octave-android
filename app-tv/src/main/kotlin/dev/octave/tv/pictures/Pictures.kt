@@ -143,16 +143,28 @@ object Pictures {
         onForget.add(clear)
     }
 
-    internal suspend fun fetchBytes(source: PictureSource, name: String, widthTier: Int? = null): Fetched =
-        withFetchedBytes(source, name, widthTier = widthTier) { it ?: Fetched.Missing }
+    internal suspend fun awaitVisibleIdle() = places.awaitVisibleIdle()
+
+    // Promotes an already-queued picture load to focused priority when focus lands on its card.
+    internal fun promote(server: String, picture: DrawnPicture) {
+        PictureFetches.promote(server, picture.name, pictureWidthTier(picture.width), places, PicturePriority.Focused)
+    }
+
+    internal suspend fun fetchBytes(
+        source: PictureSource,
+        name: String,
+        widthTier: Int? = null,
+        priority: PicturePriority = PicturePriority.Visible,
+    ): Fetched = withFetchedBytes(source, name, widthTier = widthTier, priority = priority) { it ?: Fetched.Missing }
 
     // Joins or starts the flight before taking a place, so queued visible loads keep in-flight prefetches alive and
-    // run off the main thread through [decodeContext]. Holds the flight's place until `use` returns.
+    // run off the main thread through [decodeContext]. Waits for any ahead-of-selection download before acquiring a
+    // slot, and holds the flight's place until `use` returns.
     internal suspend fun <T> withFetchedBytes(
         source: PictureSource,
         name: String,
         widthTier: Int? = null,
-        prefetch: Boolean = false,
+        priority: PicturePriority = PicturePriority.Visible,
         alreadyCached: () -> Boolean = { false },
         use: suspend (Fetched?) -> T,
     ): T = PictureFetches.withFetched(
@@ -161,9 +173,10 @@ object Pictures {
         context = decodeContext,
         places = places,
         widthTier = widthTier,
-        prefetch = prefetch,
+        priority = priority,
         alreadyCached = alreadyCached,
-        fetch = { source.fetch(name, widthTier) },
+        awaitReady = { source.awaitReady(name) },
+        fetch = { source.fetchReady(name, widthTier) },
         use = use,
     )
 
@@ -215,10 +228,15 @@ object Pictures {
 
     // Asked again for as long as the picture is wanted while the source says to try later, never shown as no
     // picture. Cancelling the caller stops the fetch once no other waiter remains.
-    suspend fun load(source: PictureSource, picture: DrawnPicture): ImageBitmap? {
+    suspend fun load(
+        source: PictureSource,
+        picture: DrawnPicture,
+        focused: Boolean = false,
+    ): ImageBitmap? {
         val ofServer = OfServer(source.server, picture)
         cached(source.server, picture)?.let { return it }
-        return fetchAndDecode(source, ofServer)
+        val priority = if (focused) PicturePriority.Focused else PicturePriority.Visible
+        return fetchAndDecode(source, ofServer, priority)
     }
 
     // Warms a picture in memory ahead of scrolling without retrying on server backoff.
@@ -226,7 +244,7 @@ object Pictures {
         if (picture.width <= 0 || picture.height <= 0) return
         val ofServer = OfServer(source.server, picture)
         if (cached(source.server, picture) != null) return
-        attempt(source, ofServer, prefetch = true)
+        attempt(source, ofServer, priority = PicturePriority.Prefetch)
     }
 
     private suspend fun <T> oneAtATime(ofServer: OfServer, load: suspend () -> T): T {
@@ -238,11 +256,15 @@ object Pictures {
         }
     }
 
-    private suspend fun fetchAndDecode(source: PictureSource, ofServer: OfServer): ImageBitmap? {
+    private suspend fun fetchAndDecode(
+        source: PictureSource,
+        ofServer: OfServer,
+        priority: PicturePriority,
+    ): ImageBitmap? {
         var wait = FIRST_RETRY_WAIT_MS
         while (true) {
             cached(source.server, ofServer.picture)?.let { return it }
-            when (val attempt = attempt(source, ofServer, prefetch = false)) {
+            when (val attempt = attempt(source, ofServer, priority = priority)) {
                 is Attempt.Drawn -> return attempt.picture
                 Attempt.Retry -> continue
                 Attempt.Missing, Attempt.Undecodable -> return null
@@ -258,7 +280,7 @@ object Pictures {
     private suspend fun attempt(
         source: PictureSource,
         ofServer: OfServer,
-        prefetch: Boolean,
+        priority: PicturePriority,
         widthTier: Int? = pictureWidthTier(ofServer.picture.width),
     ): Attempt {
         val fetchedAfter = forgotten
@@ -266,7 +288,7 @@ object Pictures {
             source = source,
             name = ofServer.picture.name,
             widthTier = widthTier,
-            prefetch = prefetch,
+            priority = priority,
             alreadyCached = { cached(source.server, ofServer.picture) != null },
         ) { fetched ->
             when (fetched) {
@@ -284,7 +306,7 @@ object Pictures {
         }
         if (result == Attempt.Undecodable && widthTier != null) {
             source.markSizedFailed(ofServer.picture.name, widthTier)
-            return attempt(source, ofServer, prefetch, widthTier = null)
+            return attempt(source, ofServer, priority, widthTier = null)
         }
         return result
     }
@@ -333,7 +355,10 @@ object Pictures {
 
 // The picture once decoded; null until then, or for no picture.
 @Composable
-fun rememberPicture(picture: DrawnPicture?): ImageBitmap? = (rememberPictureState(picture) as? PictureState.Shown)?.picture
+fun rememberPicture(
+    picture: DrawnPicture?,
+    focused: Boolean = false,
+): ImageBitmap? = (rememberPictureState(picture, focused) as? PictureState.Shown)?.picture
 
 // Where a picture's slot stands: waiting for it, showing it, or without it, for none named or none to be had, so the
 // slot can show what stands in for it.
@@ -346,14 +371,19 @@ sealed interface PictureState {
 }
 
 @Composable
-fun rememberPictureState(picture: DrawnPicture?): PictureState {
+fun rememberPictureState(picture: DrawnPicture?, focused: Boolean = false): PictureState {
     val source = LocalPictureSource.current
     // Keyed by the server and the picture, so a slot never shows the picture it showed before for a frame, nor one
     // server's picture for another's title.
     val state = remember(source.server, picture) { mutableStateOf(startingState(source.server, picture)) }
     LaunchedEffect(source.server, picture) {
         if (picture == null || state.value != PictureState.Loading) return@LaunchedEffect
-        state.value = Pictures.load(source, picture)?.let { PictureState.Shown(it) } ?: PictureState.Missing
+        state.value = Pictures.load(source, picture, focused)?.let { PictureState.Shown(it) } ?: PictureState.Missing
+    }
+    LaunchedEffect(source.server, picture, focused) {
+        if (focused && picture != null && state.value == PictureState.Loading) {
+            Pictures.promote(source.server, picture)
+        }
     }
     return state.value
 }

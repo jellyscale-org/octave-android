@@ -40,6 +40,12 @@ fun interface PictureSource {
     // Requests a sized thumbnail tier (300, 600, or 1920), falling back to the original when null or unsupported.
     suspend fun fetch(name: String, widthTier: Int?): Fetched = fetch(name)
 
+    // Waits for any ahead-of-selection download of `name` to finish before taking a fetch slot.
+    suspend fun awaitReady(name: String) {}
+
+    // Fetches `name` at `widthTier` assuming `awaitReady(name)` has already returned.
+    suspend fun fetchReady(name: String, widthTier: Int?): Fetched = fetch(name, widthTier)
+
     // Records that bytes from a sized request failed to decode so later loads go straight to the original.
     fun markSizedFailed(name: String, widthTier: Int) {}
 

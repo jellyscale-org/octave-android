@@ -57,8 +57,16 @@ internal class ServerPictures(
     // then found in the folder.
     override suspend fun fetch(name: String): Fetched = fetch(name, widthTier = null)
 
-    override suspend fun fetch(name: String, widthTier: Int?): Fetched {
+    override suspend fun awaitReady(name: String) {
         signedIn()?.let { kept.downloadedAhead(it, name) }
+    }
+
+    override suspend fun fetch(name: String, widthTier: Int?): Fetched {
+        awaitReady(name)
+        return fetchReady(name, widthTier)
+    }
+
+    override suspend fun fetchReady(name: String, widthTier: Int?): Fetched {
         val sizedTier = widthTier?.takeUnless { isSizedFailed(name, it) }
         if (aheadOf == null) return fetchWithFallback(name, sizedTier)
         return kept.downloadingAhead(aheadOf, name) { fetchWithFallback(name, sizedTier) }

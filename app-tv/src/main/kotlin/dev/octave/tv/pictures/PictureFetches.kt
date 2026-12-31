@@ -6,39 +6,61 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.coroutineContext
 
+// Relative priority for picture fetches, ordered lowest to highest so promotions compare naturally.
+internal enum class PicturePriority {
+    Prefetch,
+    Visible,
+    Focused,
+}
+
 // Bounds fetches and decodes together so encoded bytes stay capped however many slots wait.
-// Visible loads always go ahead of prefetches, and prefetches leave places open for visible loads.
+// Focused loads always go ahead of other visible loads, visible loads always go ahead of prefetches, and prefetches
+// leave places open for visible loads.
 internal class PictureSlots(
     private val total: Int,
     private val prefetchLimit: Int,
 ) {
-    class Ticket(var prefetch: Boolean, var granted: Boolean = false, var cancelled: Boolean = false) {
+    class Ticket(var priority: PicturePriority, var granted: Boolean = false, var cancelled: Boolean = false) {
         val ready = CompletableDeferred<Unit>()
     }
 
     private val lock = Any()
     private var active = 0
+    private val focusedWaiting = ArrayDeque<Ticket>()
     private val visibleWaiting = ArrayDeque<Ticket>()
     private val prefetchWaiting = ArrayDeque<Ticket>()
+    private val visibleInFlight = MutableStateFlow(0)
 
-    fun open(prefetch: Boolean): Ticket = Ticket(prefetch)
+    fun open(priority: PicturePriority): Ticket = Ticket(priority)
 
-    // Promotes a queued prefetch ticket to visible priority so a visible card never waits behind prefetches.
-    fun promote(ticket: Ticket) {
+    fun beginVisible() = visibleInFlight.update { it + 1 }
+
+    fun endVisible() = visibleInFlight.update { (it - 1).coerceAtLeast(0) }
+
+    suspend fun awaitVisibleIdle() {
+        visibleInFlight.first { it == 0 }
+    }
+
+    // Promotes a queued ticket to a higher priority so focused or visible cards never wait behind lower work.
+    fun promote(ticket: Ticket, priority: PicturePriority) {
         val wake = synchronized(lock) {
-            if (!ticket.prefetch || ticket.granted || ticket.cancelled) return
-            ticket.prefetch = false
-            if (!prefetchWaiting.remove(ticket)) return
+            if (priority <= ticket.priority || ticket.granted || ticket.cancelled) return
+            val oldQueue = queueFor(ticket.priority)
+            if (!oldQueue.remove(ticket)) return
+            ticket.priority = priority
             if (active < total) {
                 active++
                 ticket.granted = true
                 ticket
             } else {
-                visibleWaiting.addLast(ticket)
+                queueFor(priority).addLast(ticket)
                 null
             }
         }
@@ -47,17 +69,18 @@ internal class PictureSlots(
 
     suspend fun acquire(ticket: Ticket) {
         val mustWait = synchronized(lock) {
-            val canStart = if (ticket.prefetch) {
-                visibleWaiting.isEmpty() && active < prefetchLimit
-            } else {
-                active < total
+            val canStart = when (ticket.priority) {
+                PicturePriority.Prefetch ->
+                    focusedWaiting.isEmpty() && visibleWaiting.isEmpty() && active < prefetchLimit
+                PicturePriority.Visible, PicturePriority.Focused ->
+                    active < total
             }
             if (canStart) {
                 active++
                 ticket.granted = true
                 false
             } else {
-                if (ticket.prefetch) prefetchWaiting.addLast(ticket) else visibleWaiting.addLast(ticket)
+                queueFor(ticket.priority).addLast(ticket)
                 true
             }
         }
@@ -67,8 +90,7 @@ internal class PictureSlots(
         } catch (stop: CancellationException) {
             val mustRelease = synchronized(lock) {
                 ticket.cancelled = true
-                val queue = if (ticket.prefetch) prefetchWaiting else visibleWaiting
-                queue.remove(ticket)
+                queueFor(ticket.priority).remove(ticket)
                 ticket.granted
             }
             if (mustRelease) release()
@@ -79,6 +101,7 @@ internal class PictureSlots(
     fun release() {
         val next = synchronized(lock) {
             val candidate = when {
+                focusedWaiting.isNotEmpty() && active - 1 < total -> focusedWaiting.removeFirst()
                 visibleWaiting.isNotEmpty() && active - 1 < total -> visibleWaiting.removeFirst()
                 prefetchWaiting.isNotEmpty() && active - 1 < prefetchLimit -> prefetchWaiting.removeFirst()
                 else -> null
@@ -92,6 +115,12 @@ internal class PictureSlots(
             }
         }
         next?.ready?.complete(Unit)
+    }
+
+    private fun queueFor(priority: PicturePriority): ArrayDeque<Ticket> = when (priority) {
+        PicturePriority.Focused -> focusedWaiting
+        PicturePriority.Visible -> visibleWaiting
+        PicturePriority.Prefetch -> prefetchWaiting
     }
 }
 
@@ -116,28 +145,51 @@ internal object PictureFetches {
     private val lock = Any()
     private val flights = HashMap<Key, Flight>()
 
-    // Joins or starts the flight for `server` and `name`, runs `fetch` on `context` (keeping the
-    // caller's context elements when `context` is empty), and invokes `use` while the flight holds
-    // its place. Returns `null` when every waiter already had its picture cached before starting.
+    // Waits for `awaitReady` BEFORE taking a place in `places`, so waiting on an ahead-of-selection download never
+    // holds a slot idle. Then joins or starts the flight for `server` and `name`, runs `fetch` on `context`, and
+    // invokes `use` while the flight holds its place. Returns `null` when every waiter already had its picture cached.
     suspend fun <T> withFetched(
         server: String,
         name: String,
         context: CoroutineContext,
         places: PictureSlots,
         widthTier: Int? = null,
-        prefetch: Boolean = false,
+        priority: PicturePriority = PicturePriority.Visible,
         alreadyCached: () -> Boolean = { false },
+        awaitReady: suspend () -> Unit = {},
         fetch: suspend () -> Fetched,
         use: suspend (Fetched?) -> T,
     ): T {
-        val key = Key(server, name, widthTier)
-        val callerContext = coroutineContext
-        val flight = acquire(key, callerContext + context, places, prefetch, alreadyCached, fetch)
-        return try {
-            use(flight.answer.await())
+        val trackVisible = priority != PicturePriority.Prefetch
+        if (trackVisible) places.beginVisible()
+        try {
+            awaitReady()
+            if (alreadyCached()) return use(null)
+            val key = Key(server, name, widthTier)
+            val callerContext = coroutineContext
+            val flight = acquire(key, callerContext + context, places, priority, alreadyCached, fetch)
+            return try {
+                use(flight.answer.await())
+            } finally {
+                release(key, flight)
+            }
         } finally {
-            release(key, flight)
+            if (trackVisible) places.endVisible()
         }
+    }
+
+    // Promotes an existing flight for `server`, `name`, and `widthTier` if it is still waiting in `places`.
+    fun promote(
+        server: String,
+        name: String,
+        widthTier: Int?,
+        places: PictureSlots,
+        priority: PicturePriority,
+    ) {
+        val ticket = synchronized(lock) {
+            flights[Key(server, name, widthTier)]?.takeIf { it.reusable && it.scope.isActive }?.ticket
+        } ?: return
+        places.promote(ticket, priority)
     }
 
     // Drops every registered flight without cancelling loads that callers still want. Generation
@@ -150,7 +202,7 @@ internal object PictureFetches {
         key: Key,
         context: CoroutineContext,
         places: PictureSlots,
-        prefetch: Boolean,
+        priority: PicturePriority,
         alreadyCached: () -> Boolean,
         fetch: suspend () -> Fetched,
     ): Flight {
@@ -160,18 +212,18 @@ internal object PictureFetches {
             if (existing != null) {
                 existing.waiters++
                 existing.skipChecks.add(alreadyCached)
-                toPromote = if (!prefetch) existing.ticket else null
+                toPromote = if (priority != PicturePriority.Prefetch) existing.ticket else null
                 return@synchronized existing
             }
             toPromote = null
-            val ticket = places.open(prefetch)
+            val ticket = places.open(priority)
             val scope = CoroutineScope(context + SupervisorJob())
             val created = Flight(scope, ticket, mutableListOf(alreadyCached), waiters = 1)
             flights[key] = created
             scope.async { runFlight(key, created, places, fetch) }
             created
         }
-        toPromote?.let(places::promote)
+        toPromote?.let { places.promote(it, priority) }
         return flight
     }
 

@@ -127,13 +127,14 @@ internal fun Artwork(
     corner: Dp = OctaveCorners.poster,
     showTitle: () -> Boolean = { false },
     place: Float? = null,
+    focused: Boolean = false,
 ) {
     val drawn = drawnPicture(art, wide, width, height)
     if (drawn == null) {
         TypeCard(title, width, height, modifier, corner, showTitle, place = place)
         return
     }
-    val picture = rememberPicture(drawn)
+    val picture = rememberPicture(drawn, focused = focused)
     if (picture != null && drawn.name == art.poster) KeepColor(drawn.name, picture)
     Box(
         modifier
