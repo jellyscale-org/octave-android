@@ -116,7 +116,11 @@ internal fun ReadPageShade(source: StageSource?, words: () -> Rect, marks: Stage
     val atRest = !page.cast && page.description?.open != true
     LaunchedEffect(source, higherContrast, tokens, fades, atRest, shade) {
         if (source == null || higherContrast || !atRest) return@LaunchedEffect
-        snapshotFlow { marks.onStage().map { it.movedDown(page.scroll.value) } }
+        // Wait until the description finishes closing (`opened() == 0f`) before reading so closing frames never
+        // launch redundant bitmap reads on Dispatchers.Default or measure marks mid-transition.
+        snapshotFlow {
+            if (page.opened() > 0f) emptyList() else marks.onStage().map { it.movedDown(page.scroll.value) }
+        }
             .distinctUntilChanged()
             .collectLatest { resting ->
                 if (resting.isEmpty() || shade.strengths != null) return@collectLatest
