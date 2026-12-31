@@ -77,7 +77,7 @@ private const val STRIP_LABEL_GAP = 8
 // no person page.
 @Composable
 internal fun CastAndCrew(people: List<SamplePerson>, modifier: Modifier = Modifier) {
-    val crew = people.any { it.directs }
+    val crew = people.any { it.directs || it.creates }
     val heading = if (crew) stringResource(SharedR.string.heading_cast_and_crew) else stringResource(R.string.heading_cast)
     Column(modifier) {
         OctaveText(
@@ -121,8 +121,9 @@ private fun PersonPill(person: SamplePerson) {
             Modifier.size(PERSON_DISC.tvDp).background(OctaveColors.textPrimary.copy(alpha = MONOGRAM_FILL), CircleShape),
         )
         OctaveText(person.name, OctaveType.meta.copy(fontWeight = FontWeight.SemiBold).unhyphenated())
-        if (person.directs) {
-            OctaveText(stringResource(R.string.fact_director), OctaveType.meta, color = OctaveColors.textSecondary)
+        when {
+            person.directs -> OctaveText(stringResource(R.string.fact_director), OctaveType.meta, color = OctaveColors.textSecondary)
+            person.creates -> OctaveText(stringResource(R.string.fact_creator), OctaveType.meta, color = OctaveColors.textSecondary)
         }
     }
 }
@@ -182,6 +183,7 @@ private fun PortraitPicture(person: SamplePerson) {
 @Composable
 private fun credit(person: SamplePerson): String? {
     if (person.directs) return stringResource(R.string.fact_director)
+    if (person.creates) return stringResource(R.string.fact_creator)
     return person.roles.joinToString(", ").takeIf { it.isNotEmpty() }
 }
 
@@ -228,15 +230,17 @@ internal fun DetailsStrip(facts: SampleFacts, modifier: Modifier = Modifier) {
 }
 
 // Whether the Details strip has a column to show.
-internal fun hasDetails(facts: SampleFacts): Boolean = facts.director != null || facts.studio != null
+internal fun hasDetails(facts: SampleFacts): Boolean =
+    facts.director != null || facts.creator != null || facts.studio != null
 
 // One column of the strip: its label over its value.
 private class StripColumn(val label: String, val value: String)
 
-// Who directed it, then the studio, each only where the server gives it.
+// Who directed or created it, then the studio, each only where the server gives it.
 @Composable
 private fun stripColumns(facts: SampleFacts): List<StripColumn> = listOfNotNull(
     facts.director?.let { StripColumn(stringResource(R.string.fact_directed_by), it) },
+    facts.creator?.let { StripColumn(stringResource(R.string.fact_created_by), it) },
     facts.studio?.let { StripColumn(stringResource(R.string.fact_studio), it) },
 )
 

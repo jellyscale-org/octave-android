@@ -660,12 +660,19 @@ data class ShowContinueEpisode(
 
 @Serializable
 data class ShowDetails(
+    // TMDB's facts, each omitted when the server has none. A fact of the wrong type or out of range decodes as none.
+    val cast: List<String>? = null,
     val continueEpisode: ShowContinueEpisode? = null,
+    val creator: String? = null,
+    val description: String? = null,
+    val genres: List<String>? = null,
     val id: String,
     val kind: String,
     val name: String,
     val poster: String?,
+    val rating: Double? = null,
     val seasons: List<Season>,
+    val studio: String? = null,
     val widePicture: WidePicture?,
     val year: Int?,
 )

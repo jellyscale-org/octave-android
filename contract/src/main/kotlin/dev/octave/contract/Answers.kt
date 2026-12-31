@@ -70,7 +70,8 @@ fun decodeContinueWatching(body: String): ContinueWatching = decode(body, Contin
 fun decodeFilmDetails(body: String): FilmDetails =
     decode(body, FilmDetails.serializer(), JsonElement::withoutMalformedFacts)
 
-fun decodeShowDetails(body: String): ShowDetails = decode(body, ShowDetails.serializer())
+fun decodeShowDetails(body: String): ShowDetails =
+    decode(body, ShowDetails.serializer(), JsonElement::withoutMalformedFacts)
 
 fun decodeSeasonDetails(body: String): SeasonDetails = decode(body, SeasonDetails.serializer())
 
@@ -80,7 +81,7 @@ fun decodeEpisodeDetails(body: String): EpisodeDetails =
 // TMDB's facts are extras on a title the server reads from its own files: one of the wrong type, one that holds no
 // words, or a rating outside 0 to 10, is left out rather than refusing the whole title, and a list keeps only its
 // words.
-private val wordFacts = setOf("description", "director", "studio", "still")
+private val wordFacts = setOf("description", "director", "creator", "studio", "still")
 private val listFacts = setOf("cast", "genres")
 private const val HIGHEST_RATING = 10.0
 
