@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::slice;
 
 use dolby_vision::rpu::ConversionMode;
@@ -98,7 +99,34 @@ fn convert_access_unit(
     convert_access_unit_with_limit(buf, size, buf.len(), allow_fel, mel_confirmed)
 }
 
+// Catches internal panics (such as malformed metadata triggering a panic in the Dolby Vision crate)
+// and reports them through the same ERR_CONVERT_FAILED path as any other conversion failure.
+fn catch_convert<F>(work: F) -> Result<(usize, ConvertStats), (i32, ConvertStats)>
+where
+    F: FnOnce() -> Result<(usize, ConvertStats), (i32, ConvertStats)>,
+{
+    catch_unwind(AssertUnwindSafe(work)).unwrap_or_else(|_| {
+        Err((
+            ERR_CONVERT_FAILED,
+            ConvertStats {
+                rpu_refused: 1,
+                ..ConvertStats::default()
+            },
+        ))
+    })
+}
+
 fn convert_access_unit_with_limit(
+    buf: &mut [u8],
+    size: usize,
+    capacity_limit: usize,
+    allow_fel: bool,
+    mel_confirmed: bool,
+) -> Result<(usize, ConvertStats), (i32, ConvertStats)> {
+    catch_convert(|| convert_access_unit_inner(buf, size, capacity_limit, allow_fel, mel_confirmed))
+}
+
+fn convert_access_unit_inner(
     buf: &mut [u8],
     size: usize,
     capacity_limit: usize,
@@ -253,36 +281,39 @@ pub unsafe extern "C" fn Java_dev_octave_player_DolbyVisionRpuNative_nativeConve
     mel_confirmed: jboolean,
     stats_out: jintArray,
 ) -> jint {
-    if env.is_null() || buffer.is_null() || offset < 0 || size <= 0 || capacity < offset + size {
-        return ERR_INVALID_ARGS;
-    }
-
-    let funcs = unsafe { *env };
-    if funcs.is_null() {
-        return ERR_INVALID_ARGS;
-    }
-    let base_ptr = unsafe { ((*funcs).v1_4.GetDirectBufferAddress)(env, buffer) } as *mut u8;
-    let direct_cap = unsafe { ((*funcs).v1_4.GetDirectBufferCapacity)(env, buffer) };
-    if base_ptr.is_null() || direct_cap < (offset as i64 + size as i64) {
-        return ERR_INVALID_ARGS;
-    }
-
-    let effective_cap = (capacity as i64).min(direct_cap) as usize;
-    let offset_usize = offset as usize;
-    let size_usize = size as usize;
-    let writable_len = effective_cap - offset_usize;
-
-    let slice = unsafe { slice::from_raw_parts_mut(base_ptr.add(offset_usize), writable_len) };
-    match convert_access_unit(slice, size_usize, allow_fel, mel_confirmed) {
-        Ok((new_size, stats)) => {
-            unsafe { write_stats(env, stats_out, stats) };
-            new_size as jint
+    catch_unwind(AssertUnwindSafe(|| {
+        if env.is_null() || buffer.is_null() || offset < 0 || size <= 0 || capacity < offset + size {
+            return ERR_INVALID_ARGS;
         }
-        Err((code, stats)) => {
-            unsafe { write_stats(env, stats_out, stats) };
-            code
+
+        let funcs = unsafe { *env };
+        if funcs.is_null() {
+            return ERR_INVALID_ARGS;
         }
-    }
+        let base_ptr = unsafe { ((*funcs).v1_4.GetDirectBufferAddress)(env, buffer) } as *mut u8;
+        let direct_cap = unsafe { ((*funcs).v1_4.GetDirectBufferCapacity)(env, buffer) };
+        if base_ptr.is_null() || direct_cap < (offset as i64 + size as i64) {
+            return ERR_INVALID_ARGS;
+        }
+
+        let effective_cap = (capacity as i64).min(direct_cap) as usize;
+        let offset_usize = offset as usize;
+        let size_usize = size as usize;
+        let writable_len = effective_cap - offset_usize;
+
+        let slice = unsafe { slice::from_raw_parts_mut(base_ptr.add(offset_usize), writable_len) };
+        match convert_access_unit(slice, size_usize, allow_fel, mel_confirmed) {
+            Ok((new_size, stats)) => {
+                unsafe { write_stats(env, stats_out, stats) };
+                new_size as jint
+            }
+            Err((code, stats)) => {
+                unsafe { write_stats(env, stats_out, stats) };
+                code
+            }
+        }
+    }))
+    .unwrap_or(ERR_CONVERT_FAILED)
 }
 
 #[cfg(test)]
@@ -564,5 +595,29 @@ mod tests {
         let (invalid_code, _) = convert_access_unit(&mut buf, len + 1, false, false).unwrap_err();
         assert_eq!(invalid_code, ERR_INVALID_ARGS);
         assert_eq!(buf, original);
+    }
+
+    #[test]
+    fn internal_panic_is_caught_as_convert_failed_and_subsequent_calls_succeed() {
+        let (code, stats) = catch_convert(|| -> Result<(usize, ConvertStats), (i32, ConvertStats)> {
+            SCRATCH.with(|cell| {
+                let mut out = cell.borrow_mut();
+                out.extend_from_slice(&[1, 2, 3, 4]);
+                panic!("simulated internal converter error");
+            })
+        })
+        .unwrap_err();
+        assert_eq!(code, ERR_CONVERT_FAILED);
+        assert_eq!(stats.rpu_refused, 1);
+
+        // Scratch buffer is released and reusable for the next access unit.
+        let vps: &[u8] = &[0x40, 0x01, 0x0C, 0x01, 0xFF, 0xFF];
+        let idr: &[u8] = &[0x26, 0x01, 0xAF, 0x11];
+        let mel_rpu = make_profile7_mel_nalu();
+        let mut buf = build_access_unit(&[vps, idr, &mel_rpu]);
+        let input_len = buf.len();
+        buf.resize(input_len + 64, 0);
+        let (_, next_stats) = convert_access_unit(&mut buf, input_len, false, false).unwrap();
+        assert_eq!(next_stats.rpu_converted, 1);
     }
 }
