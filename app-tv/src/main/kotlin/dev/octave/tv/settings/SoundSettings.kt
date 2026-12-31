@@ -93,11 +93,10 @@ internal fun ColumnScope.SoundChoices(state: SettingsState, choices: KeptChoices
             }
             SoundFormatRow(state, choices, SoundFormat.entries.first())
         }
-        val rest = SoundFormat.entries.drop(1)
-        rest.dropLast(1).forEach { SoundFormatRow(state, choices, it) }
-        LastRowWithNote(stringResource(R.string.settings_sound_help)) {
-            SoundFormatRow(state, choices, rest.last())
-        }
+        SoundFormat.entries.drop(1).forEach { SoundFormatRow(state, choices, it) }
+        val lastKey = Choice.Sound(SoundFormat.entries.last()).key
+        val lastFocused = state.inChoices && state.pane == Pane.Choices && state.focusedKey() == lastKey
+        NoteAfterLastRow(stringResource(R.string.settings_sound_help), lastFocused)
     }
 }
 

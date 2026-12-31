@@ -17,7 +17,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -30,7 +29,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -51,7 +49,6 @@ import dev.octave.tv.accounts.ProfileDisc
 import dev.octave.tv.grid.Icon
 import dev.octave.tv.rememberPatienceElapsed
 import dev.octave.tv.sharedWords
-import dev.octave.tv.title.LocalShownArea
 import dev.octave.tv.title.drawnOnlyWhole
 import dev.octave.tv.title.scaled
 import dev.octave.tv.ui.theme.OctaveColors
@@ -349,35 +346,17 @@ internal fun Note(words: String, modifier: Modifier = Modifier) {
     )
 }
 
-// The list's last focusable row and the note beneath it: scrolling draws the note whole or not at all, and brings the
-// note fully into view when that row takes focus.
+// A note beneath a scrolling list: drawn whole or not at all, and scrolled fully into view when the last row has
+// focus. Kept separate from the row itself so rows never move composition slots when siblings come and go.
 @Composable
-internal fun LastRowWithNote(note: String, topGap: Dp = NOTE_ABOVE, row: @Composable () -> Unit) {
-    val whole = remember { BringIntoViewRequester() }
-    val shown = LocalShownArea.current
-    var focused by remember { mutableStateOf(false) }
-    var rowTop by remember { mutableFloatStateOf(0f) }
-    var noteBottom by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(focused) {
-        if (!focused) return@LaunchedEffect
+internal fun NoteAfterLastRow(note: String, lastFocused: Boolean, topGap: Dp = NOTE_ABOVE) {
+    val requester = remember { BringIntoViewRequester() }
+    LaunchedEffect(lastFocused) {
+        if (!lastFocused) return@LaunchedEffect
         withFrameNanos {}
-        val area = shown?.bounds ?: return@LaunchedEffect
-        if (noteBottom == 0f) return@LaunchedEffect
-        if (noteBottom > area.bottom + 1f || rowTop < area.top - 1f) whole.bringIntoView()
+        requester.bringIntoView()
     }
-    Column(
-        Modifier
-            .bringIntoViewRequester(whole)
-            .onFocusChanged { focused = it.hasFocus },
-    ) {
-        Box(Modifier.onGloballyPositioned { rowTop = it.positionInRoot().y }) { row() }
-        Note(
-            note,
-            Modifier
-                .padding(top = topGap)
-                .onGloballyPositioned { noteBottom = it.positionInRoot().y + it.size.height },
-        )
-    }
+    Note(note, Modifier.padding(top = topGap - ROW_GAP).bringIntoViewRequester(requester))
 }
 
 // A fact as text, taking no focus: its label, then its value, on one baseline, set as close as a section's words.

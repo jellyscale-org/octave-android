@@ -264,13 +264,11 @@ private fun ColumnScope.SkipStepChoices(state: SettingsState, choices: KeptChoic
 private fun ColumnScope.PictureLimitChoices(state: SettingsState, choices: KeptChoices) {
     Rows(ROW_GAP) {
         GroupLabel(stringResource(SharedR.string.settings_picture_limit))
-        val last = limitChoices.last()
-        limitChoices.dropLast(1).forEach { choice ->
+        limitChoices.forEach { choice ->
             ChoiceRow(state, choice, limitName(choice.limit), choice.limit == choices.pictureLimit, under = limitNeeds(choice.limit))
         }
-        LastRowWithNote(stringResource(SharedR.string.picture_limit_help)) {
-            ChoiceRow(state, last, limitName(last.limit), last.limit == choices.pictureLimit, under = limitNeeds(last.limit))
-        }
+        val lastFocused = state.inChoices && state.pane == Pane.PictureLimit && state.focusedKey() == limitChoices.last().key
+        NoteAfterLastRow(stringResource(SharedR.string.picture_limit_help), lastFocused)
     }
 }
 
@@ -290,9 +288,9 @@ private fun ColumnScope.AboutChoices(state: SettingsState, release: ServerReleas
         }
         Spacer(Modifier.height(SWITCH_ABOVE - ROW_GAP * 2))
         OpensRow(state, Choice.Licences.key, stringResource(SharedR.string.settings_licences))
-        LastRowWithNote(stringResource(R.string.about_help)) {
-            OpensRow(state, Choice.Credits.key, stringResource(SharedR.string.settings_credits))
-        }
+        OpensRow(state, Choice.Credits.key, stringResource(SharedR.string.settings_credits))
+        val lastFocused = state.inChoices && state.pane == Pane.Choices && state.focusedKey() == Choice.Credits.key
+        NoteAfterLastRow(stringResource(R.string.about_help), lastFocused)
     }
 }
 

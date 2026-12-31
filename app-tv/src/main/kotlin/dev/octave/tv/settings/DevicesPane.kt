@@ -73,21 +73,15 @@ internal fun ColumnScope.SignedInDevicesChoices(state: SettingsState) {
         }
         val shown = state.deviceRows
         if (shown.isEmpty()) return@Rows
-        val withNote = state.devicesBound && !state.devicesFailed
-        val note = stringResource(R.string.settings_devices_note)
-        val last = shown.last()
-        shown.dropLast(1).forEach { device ->
+        shown.forEach { device ->
             if (device.current) CurrentDeviceRow(device, nowMillis)
             else DeviceSignOutRow(state, device, nowMillis)
         }
-        when {
-            !withNote && last.current -> CurrentDeviceRow(last, nowMillis)
-            !withNote -> DeviceSignOutRow(state, last, nowMillis)
-            last.current -> {
-                CurrentDeviceRow(last, nowMillis)
-                Note(note, Modifier.padding(top = NOTE_ABOVE - ROW_GAP))
-            }
-            else -> LastRowWithNote(note) { DeviceSignOutRow(state, last, nowMillis) }
+        if (state.devicesBound && !state.devicesFailed) {
+            val last = shown.last()
+            val lastFocused = !last.current && state.inChoices && state.pane == Pane.Choices &&
+                state.focusedKey() == Choice.Device(last.id).key
+            NoteAfterLastRow(stringResource(R.string.settings_devices_note), lastFocused)
         }
     }
 }

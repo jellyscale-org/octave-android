@@ -23,13 +23,11 @@ internal fun ColumnScope.SharedScreenChoices(state: SettingsState) {
     Rows(ROW_GAP) {
         val asks = !goesStraight && !toAnother
         ChoiceRow(state, Choice.AskWhosWatching, stringResource(R.string.settings_ask_whos_watching), asks)
-        val goStraight = stringResource(R.string.settings_go_straight_to, name)
-        if (!toAnother) {
-            LastRowWithNote(note) { ChoiceRow(state, Choice.GoStraight, goStraight, goesStraight) }
-            return@Rows
-        }
-        ChoiceRow(state, Choice.GoStraight, goStraight, goesStraight)
-        LastRowWithNote(note) { StraightToAnotherRow(state) }
+        ChoiceRow(state, Choice.GoStraight, stringResource(R.string.settings_go_straight_to, name), goesStraight)
+        if (toAnother) StraightToAnotherRow(state)
+        val lastKey = if (toAnother) Choice.StraightToAnother.key else Choice.GoStraight.key
+        val lastFocused = state.inChoices && state.pane == Pane.Choices && state.focusedKey() == lastKey
+        NoteAfterLastRow(note, lastFocused)
     }
 }
 

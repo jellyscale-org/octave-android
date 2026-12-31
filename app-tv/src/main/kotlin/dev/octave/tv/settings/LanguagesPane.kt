@@ -62,12 +62,10 @@ internal fun ColumnScope.LanguagesChoices(state: SettingsState) {
     val languages = profile?.shown ?: return LanguagesBlocks()
     val note = sharedWords(R.string.settings_languages_note, "name" to state.nameOf(profile))
     Rows(ROW_GAP) {
-        val rows = languages.rows
-        rows.dropLast(1).forEach { row -> LanguageRow(state, languages, row, failed = row in profile.unsaved) }
-        val last = rows.last()
-        LastRowWithNote(note, topGap = NOTE_BELOW_ROWS) {
-            LanguageRow(state, languages, last, failed = last in profile.unsaved)
-        }
+        languages.rows.forEach { row -> LanguageRow(state, languages, row, failed = row in profile.unsaved) }
+        val lastKey = Choice.Language(languages.rows.last()).key
+        val lastFocused = state.inChoices && state.pane == Pane.Choices && state.focusedKey() == lastKey
+        NoteAfterLastRow(note, lastFocused, topGap = NOTE_BELOW_ROWS)
     }
 }
 
