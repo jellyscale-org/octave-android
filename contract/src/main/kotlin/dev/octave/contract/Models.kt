@@ -736,6 +736,8 @@ data class Track(
     val image: Boolean,
     val kind: String,
     val language: String?,
+    // Whether the server says this audio track is in the title's original language; null when unknown.
+    val original: Boolean? = null,
     // ffprobe's own name for an audio track's profile, such as "DTS-HD MA"; null when it reported none.
     val profile: String? = null,
     val signsAndSongs: Boolean? = null,

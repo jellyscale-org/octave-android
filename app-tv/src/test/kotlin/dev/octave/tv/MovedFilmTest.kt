@@ -42,7 +42,7 @@ import org.robolectric.annotation.GraphicsMode
 private const val FIRST_SOUND = "b6c1d9a2-4e8f-4a37-9b25-7c0d1e2f3a45.0"
 private const val SECOND_SOUND = "second-sound"
 private const val SURROUND_SOUND = "surround-sound"
-private const val STEREO_ROW = "English, Dolby Digital, original"
+private const val STEREO_ROW = "English, Dolby Digital"
 private const val SUBTITLE = "e2f4a6c8-1b3d-4f59-8a7c-9d0e1f2a3b4c.0"
 
 // What the server says it delivers once it has moved the film to the second version's stream, sending `soundId`.

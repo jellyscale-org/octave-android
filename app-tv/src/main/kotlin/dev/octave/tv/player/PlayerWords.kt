@@ -47,11 +47,11 @@ internal fun spokenTimeOf(at: Long, duration: Long?): String {
 
 // A row's name in Subtitles and audio: the language with the track's marks, as the shared words give them.
 @Composable
-internal fun trackName(row: TrackRow): String = when (row) {
+internal fun trackName(row: TrackRow, allAudioTracks: List<Track> = emptyList()): String = when (row) {
     is TrackRow.SubtitlesOff -> sharedWords(SharedR.string.tracks_off)
     is TrackRow.Subtitles -> subtitleName(row.track)
     is TrackRow.Audio -> audioName(row.track)
-    is TrackRow.ServerAudio -> serverAudioName(row.track)
+    is TrackRow.ServerAudio -> serverAudioName(row.track, allAudioTracks)
     is TrackRow.ServerSubtitles -> serverSubtitleName(row.track)
     TrackRow.TryAgain -> sharedWords(SharedR.string.action_try_again)
 }
