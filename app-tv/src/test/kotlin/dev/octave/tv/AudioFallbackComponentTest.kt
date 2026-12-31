@@ -180,4 +180,14 @@ class AudioFallbackComponentTest {
 
         holds(!shows("French"))
     }
+
+    @Test
+    fun whenPreviousIsUnknownTheSecondLineIsLeftOut() {
+        show()
+        compose.runOnUiThread { controls.fellBack = FellBack(french, previous = null) }
+        compose.waitForIdle()
+
+        holds(shows("Couldn’t play French 5.1, DTS on this TV."))
+        holds(!shows("Playing "))
+    }
 }
