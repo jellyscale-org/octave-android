@@ -7,6 +7,7 @@ import android.graphics.Rect
 import android.net.Uri
 import android.os.Looper
 import android.widget.FrameLayout
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.SimpleBasePlayer
 import org.json.JSONArray
@@ -32,9 +33,6 @@ private val PUBLISHED = File("../spec/contract/fixtures/subtitles/bitmap")
 
 private const val WIDTH = 960
 private const val HEIGHT = 540
-
-// How far past a cue's end its picture may still stand, on the film's clock: a frame or two.
-private const val LATE_MS = 40L
 
 // Subtitles that are pictures, handed to the player beside the film and drawn in time with it.
 @RunWith(RobolectricTestRunner::class)
@@ -81,31 +79,68 @@ class SubtitlePicturesTest {
 
     @Test
     fun aPictureComesAndGoesWithTheFilm() {
-        open(pictures(cue(500, 1_500, picture(Color.RED))))
+        val film = PlayingFilm()
+        val looper = shadowOf(Looper.getMainLooper())
+        looper.idleFor(Duration.ofSeconds(5))
+        val timeline = PictureTimeline(film) {}
+        timeline.chosen = true
+        timeline.pictures = pictures(cue(500, 1_500, picture(Color.RED)))
 
-        waitUntil(player) { !drawn().isBlank() }
-        assertTrue("shown at ${player.positionMs()}", player.positionMs() in 500 until 1_500)
+        film.positionMs = 499
+        looper.idleFor(Duration.ofMillis(499))
+        assertTrue(timeline.cues.isEmpty())
 
-        waitUntil(player) { drawn().isBlank() }
-        assertTrue("gone at ${player.positionMs()}", player.positionMs() in 1_500..1_500 + LATE_MS)
+        film.positionMs = 500
+        looper.idleFor(Duration.ofMillis(1))
+        waitUntil(player) { timeline.cues.isNotEmpty() }
+        assertEquals(1, timeline.cues.size)
+
+        film.positionMs = 1_499
+        looper.idleFor(Duration.ofMillis(999))
+        assertEquals(1, timeline.cues.size)
+
+        film.positionMs = 1_500
+        looper.idleFor(Duration.ofMillis(1))
+        assertTrue(timeline.cues.isEmpty())
+        assertEquals(Duration.ZERO, looper.nextScheduledTaskTime)
+        timeline.release()
     }
 
     @Test
     fun picturesKeepTimeAtAnotherSpeed() {
-        open(pictures(cue(1_000, 3_000, picture(Color.RED))))
-        player.setSpeed(2f)
+        val film = PlayingFilm(speed = 2f)
+        val looper = shadowOf(Looper.getMainLooper())
+        looper.idleFor(Duration.ofSeconds(5))
+        val timeline = PictureTimeline(film) {}
+        timeline.chosen = true
+        timeline.pictures = pictures(cue(1_000, 3_000, picture(Color.RED)))
 
-        waitUntil(player) { !drawn().isBlank() }
-        assertTrue("shown at ${player.positionMs()}", player.positionMs() in 1_000 until 3_000)
+        film.positionMs = 998
+        looper.idleFor(Duration.ofMillis(499))
+        assertTrue(timeline.cues.isEmpty())
 
-        waitUntil(player) { drawn().isBlank() }
-        assertTrue("gone at ${player.positionMs()}", player.positionMs() in 3_000..3_000 + 2 * LATE_MS)
+        film.positionMs = 1_000
+        looper.idleFor(Duration.ofMillis(1))
+        waitUntil(player) { timeline.cues.isNotEmpty() }
+        assertEquals(1, timeline.cues.size)
+
+        film.positionMs = 2_998
+        looper.idleFor(Duration.ofMillis(999))
+        assertEquals(1, timeline.cues.size)
+
+        film.positionMs = 3_000
+        looper.idleFor(Duration.ofMillis(1))
+        assertTrue(timeline.cues.isEmpty())
+        assertEquals(Duration.ZERO, looper.nextScheduledTaskTime)
+        timeline.release()
     }
 
     @Test
     fun aPictureGivesWayToTheNextWithNoGap() {
-        open(pictures(cue(0, 1_000, picture(Color.RED)), cue(1_000, 2_000, picture(Color.GREEN))))
+        openPaused(pictures(cue(0, 1_000, picture(Color.RED)), cue(1_000, 2_000, picture(Color.GREEN))))
         waitUntil(player) { drawn().shows(Color.RED) }
+
+        player.seekTo(1_000)
 
         waitUntil(player) {
             val now = drawn()
@@ -227,12 +262,13 @@ class SubtitlePicturesTest {
             red.copy(pack = solid(Color.RED, red.width, red.height, Bitmap.CompressFormat.JPEG)).let { it.copy(length = it.pack.size) },
         )
         // The good one lies under the others, so any of them that was drawn would cover it.
-        open(pictures(PictureCue(0, 5_000, listOf(good) + broken)))
+        openPaused(pictures(PictureCue(0, 5_000, listOf(good) + broken)))
 
         waitUntil(player) { !drawn().isBlank() }
 
         assertEquals(setOf(Color.GREEN), drawn().colors())
         val before = player.positionMs()
+        player.play()
         waitUntil(player) { player.positionMs() > before + 500 }
         assertEquals(null, player.state.failure)
     }
@@ -267,12 +303,15 @@ class SubtitlePicturesTest {
 
     @Test
     fun aCueThatEndsBeforeItStartsTakesNothingFromTheOthers() {
-        open(pictures(cue(900, 100, picture(Color.RED)), cue(500, 1_500, picture(Color.GREEN))))
+        openPaused(pictures(cue(900, 100, picture(Color.RED)), cue(500, 1_500, picture(Color.GREEN))))
+        player.seekTo(700)
 
         waitUntil(player) { !drawn().isBlank() }
 
         assertEquals(setOf(Color.GREEN), drawn().colors())
-        assertTrue("shown at ${player.positionMs()}", player.positionMs() in 500 until 1_500)
+        player.seekTo(900)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(setOf(Color.GREEN), drawn().colors())
     }
 
     // The list is read again as more of it is ready: new pictures, over the parts already held.
@@ -296,14 +335,12 @@ class SubtitlePicturesTest {
     @Test
     fun aBrokenPictureDoesNotLeaveTheOneBeforeItShowing() {
         val broken = picture(Color.GREEN).let { it.copy(pack = ByteArray(it.length)) }
-        open(pictures(cue(0, 1_000, picture(Color.RED)), cue(1_000, 5_000, broken)))
+        openPaused(pictures(cue(0, 1_000, picture(Color.RED)), cue(1_000, 5_000, broken)))
         waitUntil(player) { drawn().shows(Color.RED) }
 
-        waitUntil(player) { drawn().isBlank() }
+        player.seekTo(1_000)
 
-        // The broken cue decodes off the main thread, so its wakeup can take more than LATE_MS under CI load;
-        // clearing before the broken cue ends at 5_000 ms proves the previous picture was not left showing.
-        assertTrue("gone at ${player.positionMs()}", player.positionMs() in 1_000 until 5_000)
+        waitUntil(player) { drawn().isBlank() }
     }
 
     @Test
@@ -443,12 +480,14 @@ class SubtitlePicturesTest {
     }
 }
 
-// A film ten minutes long, playing and never moving on by itself.
-private class PlayingFilm : SimpleBasePlayer(Looper.getMainLooper()) {
+// A film ten minutes long, playing at the position and speed the test sets.
+private class PlayingFilm(var positionMs: Long = 0L, var speed: Float = 1f) : SimpleBasePlayer(Looper.getMainLooper()) {
     override fun getState(): State = State.Builder()
         .setAvailableCommands(Player.Commands.Builder().addAllCommands().build())
         .setPlaylist(listOf(MediaItemData.Builder("film").setDurationUs(600_000_000).build()))
         .setPlaybackState(Player.STATE_READY)
+        .setContentPositionMs { positionMs }
+        .setPlaybackParameters(PlaybackParameters(speed))
         .setPlayWhenReady(true, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
         .build()
 }
