@@ -1,5 +1,6 @@
 package dev.octave.tv.grid
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -8,8 +9,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,7 +64,7 @@ private const val READ_BEFORE_GRID = 1f
 // in turn. Up and Down move between the letters with titles, in reading order, and stop at the ends. Left leaves; at
 // large text Left and Right move between the columns, and Left leaves from the first.
 @Composable
-internal fun LetterIndex(grid: GridState, modifier: Modifier = Modifier) {
+internal fun LetterIndex(grid: GridState, modifier: Modifier = Modifier, overPicture: Boolean = false) {
     val large = isLargeText()
     val name = stringResource(R.string.a11y_letters)
     val group = modifier
@@ -76,7 +79,7 @@ internal fun LetterIndex(grid: GridState, modifier: Modifier = Modifier) {
                 Key.DirectionUp -> grid.moveInIndex(-1)
                 Key.DirectionDown -> grid.moveInIndex(1)
                 Key.DirectionLeft -> if (large) grid.moveAcrossIndex(FOLDED, -1) else grid.leaveIndex()
-                Key.DirectionRight -> if (large) grid.moveAcrossIndex(FOLDED, 1)
+                Key.DirectionRight -> if (large) grid.moveAcrossIndex(FOLDED, 1) else return@onPreviewKeyEvent false
                 else -> return@onPreviewKeyEvent false
             }
             true
@@ -84,7 +87,7 @@ internal fun LetterIndex(grid: GridState, modifier: Modifier = Modifier) {
         .focusGroup()
     if (!large) {
         Column(group.fillMaxHeight().width(LETTER_WIDTH)) {
-            LETTERS.forEach { Letter(grid, it, Modifier.weight(1f).fillMaxWidth()) }
+            LETTERS.forEach { Letter(grid, it, Modifier.weight(1f).fillMaxWidth(), overPicture = overPicture) }
         }
         return
     }
@@ -92,21 +95,22 @@ internal fun LetterIndex(grid: GridState, modifier: Modifier = Modifier) {
         FOLDED.forEach { letters ->
             // A screen reader reads the whole column before the next, as Up and Down move.
             Column(Modifier.semantics { isTraversalGroup = true }) {
-                letters.forEach { Letter(grid, it, Modifier.widthIn(min = LETTER_WIDTH * 2)) }
+                letters.forEach { Letter(grid, it, Modifier.widthIn(min = LETTER_WIDTH * 2), overPicture = overPicture) }
             }
         }
     }
 }
 
-// A letter with titles, the current one rose with a bar beside it, or a dimmed one that focus skips.
+// A letter with titles, the current one rose (on a ground disc over a picture), or a dimmed one that focus skips.
 @Composable
-private fun Letter(grid: GridState, letter: Char, modifier: Modifier) {
+private fun Letter(grid: GridState, letter: Char, modifier: Modifier, overPicture: Boolean = false) {
     var focused by remember { mutableStateOf(false) }
     val hasTitles = letter in grid.letterStarts
     val current = letter == grid.currentLetter
     val colors = OctaveColors
     val color = when {
         current -> colors.textAccent
+        hasTitles && overPicture -> colors.textPrimary
         hasTitles -> colors.textSecondary
         else -> colors.textDisabled
     }
@@ -129,6 +133,15 @@ private fun Letter(grid: GridState, letter: Char, modifier: Modifier) {
             .focusRing(focused, colors.focusRing),
         contentAlignment = Alignment.Center,
     ) {
-        OctaveText(letter.toString(), letterStyle, Modifier.clearAndSetSemantics {}, color)
+        if (current && overPicture) {
+            Box(
+                Modifier.size(34.tvDp).background(colors.ground, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                OctaveText(letter.toString(), letterStyle, Modifier.clearAndSetSemantics {}, color)
+            }
+        } else {
+            OctaveText(letter.toString(), letterStyle, Modifier.clearAndSetSemantics {}, color)
+        }
     }
 }

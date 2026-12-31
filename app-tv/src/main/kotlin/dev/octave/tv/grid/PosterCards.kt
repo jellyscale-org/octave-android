@@ -61,6 +61,7 @@ internal fun PosterCard(
     spoken: String = spokenName(title),
     // Whether the card is taking focus over from its placeholder.
     takesOver: Boolean = false,
+    showCaption: Boolean = true,
 ) {
     var focused by remember { mutableStateOf(false) }
     val width = posterWidth.tvDp
@@ -73,8 +74,8 @@ internal fun PosterCard(
             .clickable(interactionSource = null, indication = null, onClick = onSelect),
     ) {
         val place = title.place?.takeIf { WATCH_CONTROLS_OFFERED }?.watched
-        Poster(title, width, focused || takesOver, place, showWords)
-        CardCaption(title.title, meta, pictureHeight(width, wide = false), showWords)
+        Poster(title, width, focused || takesOver, place, showTitle = if (showCaption) showWords else { { true } })
+        if (showCaption) CardCaption(title.title, meta, pictureHeight(width, wide = false), showWords)
     }
 }
 

@@ -12,9 +12,11 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -72,7 +74,7 @@ class SortTest {
         compose.press(KEYCODE_DPAD_CENTER)
 
         compose.assertFocused("Sort: Newest added")
-        compose.onNode(hasText("39 films")).assertIsDisplayed()
+        compose.onNode(hasContentDescription("39 films")).assertExists()
     }
 
     // Choosing applies, closes the menu on the pill, and the grid lists the newest first.
@@ -83,19 +85,17 @@ class SortTest {
 
         compose.press(KEYCODE_DPAD_CENTER)
 
-        compose.onNode(hasText("39 films")).assertIsDisplayed()
+        compose.onNode(hasContentDescription("39 films")).assertExists()
         compose.onNode(control("Sort: Newest added")).assertExists()
-        // Down from the pill reaches the first card of the new order, then along its row.
+        // Down from the pill reaches the first card of the new order, then along its row of six.
         compose.press(KEYCODE_DPAD_DOWN)
-        FILMS_NEWEST.take(5).forEachIndexed { index, title ->
+        FILMS_NEWEST.take(6).forEachIndexed { index, title ->
             if (index > 0) compose.press(KEYCODE_DPAD_RIGHT)
             compose.assertFocused(title)
-            compose.assertFocusedCaption()
         }
-        repeat(4) { compose.press(KEYCODE_DPAD_LEFT) }
+        repeat(5) { compose.press(KEYCODE_DPAD_LEFT) }
         compose.press(KEYCODE_DPAD_DOWN)
-        compose.assertFocused(FILMS_NEWEST[5])
-        compose.assertFocusedCaption()
+        assertTrue(compose.focusedName().substringBefore(',') !in FILMS_NEWEST)
     }
 
     @Test
@@ -146,7 +146,7 @@ class SortTest {
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
 
-        compose.onNode(hasText("27 shows")).assertIsDisplayed()
+        compose.onNode(hasContentDescription("27 shows")).assertExists()
         compose.onNode(control("Sort: Title, A to Z")).assertExists()
         compose.assertFocused("Atlas of Small Things")
     }

@@ -118,7 +118,6 @@ class GridQuickPressTest {
             val bounds = compose.focusedBounds()
             assertEquals("burst $burst ${pressed.toList()}", top, bounds.top, 1f)
             assertTrue("burst $burst ends at ${bounds.bottom}", bounds.bottom <= 1080 - 54)
-            compose.assertFocusedCaption()
             repeat(4) { if (isOnFirstRows()) compose.press(KEYCODE_DPAD_DOWN) }
         }
     }
@@ -138,7 +137,6 @@ class GridQuickPressTest {
 
         compose.assertFocused(ROW_FIVE_FIRST)
         assertEquals(top, compose.focusedBounds().top, 1f)
-        compose.assertFocusedCaption()
     }
 
     private companion object {

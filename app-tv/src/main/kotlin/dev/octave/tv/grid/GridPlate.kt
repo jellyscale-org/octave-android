@@ -1,24 +1,35 @@
 package dev.octave.tv.grid
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
+import dev.octave.tv.home.HOME_POSTER_ONE_LINE_STEPS
+import dev.octave.tv.home.HOME_POSTER_WRAP_STEP
+import dev.octave.tv.home.HOME_TITLE_WIDTH
+import dev.octave.tv.home.POSTER_TITLE_TO_FACTS
+import dev.octave.tv.title.TITLE_RATIO
+import dev.octave.tv.home.rememberHomeTitle
 import dev.octave.tv.sample.SampleTitle
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
+import dev.octave.tv.ui.theme.TightText
 import dev.octave.tv.ui.theme.atTitleSize
 import dev.octave.tv.ui.theme.capHeightCanvas
 import dev.octave.tv.ui.theme.capLineBelow
@@ -39,6 +50,53 @@ internal val PLATE_WORDS_GAP = Tokens.sysSpaceXl
 
 // The 1920 by 1080 canvas the design measures on.
 internal const val CANVAS_WIDTH = 1920
+
+// Title and year above Films and Shows in the full-picture layout: 88, 72, 56 on one line, then two lines at 48,
+// then ellipsis. Always printed, max 860 wide from x 120; year alone in primary text.
+@Composable
+internal fun FullPictureTitleBlock(title: SampleTitle, modifier: Modifier = Modifier) {
+    val set = rememberHomeTitle(
+        title = title.title,
+        oneLineSteps = HOME_POSTER_ONE_LINE_STEPS,
+        wrapStep = HOME_POSTER_WRAP_STEP,
+        widthCanvasPx = HOME_TITLE_WIDTH,
+    )
+    val year = when (title) {
+        is SampleTitle.Film -> title.year
+        is SampleTitle.Show -> title.year
+    }?.toString()
+    Column(
+        modifier
+            .padding(start = CONTENT_START.tvDp)
+            .widthIn(max = HOME_TITLE_WIDTH.tvDp)
+            .semantics { testTag = PLATE_WORDS_TAG },
+        verticalArrangement = Arrangement.Bottom,
+    ) {
+        TightText(
+            title.title,
+            set.style,
+            Modifier
+                .widthIn(max = HOME_TITLE_WIDTH.tvDp)
+                .clearAndSetSemantics {
+                    testTag = PLATE_TITLE_TAG
+                    heading()
+                },
+            OctaveColors.textDisplay,
+            maxLines = set.maxLines,
+            ratio = TITLE_RATIO,
+        )
+        if (year != null) {
+            OctaveText(
+                year,
+                OctaveType.meta,
+                Modifier
+                    .padding(top = POSTER_TITLE_TO_FACTS.tvDp)
+                    .clearAndSetSemantics { testTag = PLATE_FACTS_TAG },
+                OctaveColors.textPrimary,
+            )
+        }
+    }
+}
 
 // The focused title above the grid: its name in Geist Serif with its facts beside it on the same baseline, on the
 // screen ground the title's colour fills. It is not in the screen's reading order: the focused card's name carries

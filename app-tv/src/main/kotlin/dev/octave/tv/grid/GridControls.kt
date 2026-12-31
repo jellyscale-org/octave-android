@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import dev.octave.tv.LocalRailEntry
 import androidx.compose.ui.focus.FocusRequester
 import dev.octave.tv.sharedWords
@@ -63,9 +64,11 @@ internal const val SORT_CARET_TAG = "sort-caret"
 private const val PILL_PADDING = 26
 private const val CHEVRON_SIZE = 24
 
-// The line above the grid: Sort, showing the order in use, and how many titles the grid lists.
+// The line above the grid: Sort, showing the order in use, and how many titles the grid lists. In the full-picture
+// layout the count is not drawn (screen readers still announce it).
 @Composable
-internal fun FilterLine(grid: GridState, modifier: Modifier = Modifier) {
+internal fun FilterLine(grid: GridState, modifier: Modifier = Modifier, fullPicture: Boolean = false) {
+    val count = countWords(grid)
     Row(
         modifier
             .fillMaxWidth()
@@ -73,13 +76,24 @@ internal fun FilterLine(grid: GridState, modifier: Modifier = Modifier) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         SortPill(grid)
-        Spacer(Modifier.width(Tokens.sysSpaceS.tvDp))
-        OctaveText(
-            countWords(grid),
-            OctaveType.meta,
-            Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            OctaveColors.textSecondary,
-        )
+        if (fullPicture) {
+            Spacer(
+                Modifier
+                    .size(0.dp)
+                    .semantics {
+                        contentDescription = count
+                        liveRegion = LiveRegionMode.Polite
+                    },
+            )
+        } else {
+            Spacer(Modifier.width(Tokens.sysSpaceS.tvDp))
+            OctaveText(
+                count,
+                OctaveType.meta,
+                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                OctaveColors.textSecondary,
+            )
+        }
     }
 }
 

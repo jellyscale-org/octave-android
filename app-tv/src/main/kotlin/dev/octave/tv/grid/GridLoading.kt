@@ -41,6 +41,7 @@ import dev.octave.tv.sharedWords
 import dev.octave.tv.ui.theme.OctaveCorners
 import dev.octave.tv.ui.theme.OctaveType
 import dev.octave.tv.ui.theme.PICTURE_LIFT
+import dev.octave.tv.ui.theme.isLargeText
 import dev.octave.tv.ui.theme.tvDp
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
@@ -60,16 +61,19 @@ private const val COUNT_SAMPLE = "10"
 // poster's place, `first`, takes focus at once where `takesFocus` says so.
 @Composable
 internal fun GridLoading(first: FocusRequester, takesFocus: () -> Boolean) {
+    val large = isLargeText()
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val fit = gridFit(maxHeight)
-        val place = gridRowPlace(fit.posterWidth, fit.columns)
+        val fit = gridFit(if (large) maxHeight - Tokens.sysSpaceInsetY.tvDp else maxHeight)
+        val fullPicture = fit.layout == GridLayout.FullPicture
+        val place = gridRowPlace(fit.posterWidth, fit.columns, fullPicture = fullPicture)
         val poster = fit.posterWidth.tvDp
+        val topPad = if (fullPicture) Modifier else Modifier.padding(top = Tokens.sysSpaceInsetY.tvDp)
         PlaceholdersAroundFocus {
-            val plated = fit.layout == GridLayout.Plated
-            if (plated) SortPillRoom(fit.plateRoom)
+            val plated = fit.layout == GridLayout.Plated || fullPicture
+            if (plated) SortPillRoom(fit.plateRoom, topPad, pillTopInset = fullPicture)
             Spacer(Modifier.height(fit.roomAbove))
             // One title a line: the sort line heads the list.
-            if (!plated) SortPillRoom(sortLineHeight(), Modifier.padding(bottom = fit.roomAbove))
+            if (!plated) SortPillRoom(sortLineHeight(), topPad.padding(bottom = fit.roomAbove))
             Column(Modifier.fillMaxWidth().padding(start = place.start)) {
                 repeat(POSTER_ROWS) { row ->
                     if (row > 0) Box(Modifier.height(fit.roomAbove))
@@ -79,7 +83,11 @@ internal fun GridLoading(first: FocusRequester, takesFocus: () -> Boolean) {
                     ) {
                         repeat(fit.columns) { column ->
                             val focus = first.takeIf { row == 0 && column == 0 }
-                            if (fit.layout == GridLayout.Lines) LineBlocks(poster, focus) else PosterBlocks(poster, focus)
+                            if (fit.layout == GridLayout.Lines) {
+                                LineBlocks(poster, focus)
+                            } else {
+                                PosterBlocks(poster, focus, withCaption = !fullPicture)
+                            }
                         }
                     }
                 }
@@ -110,10 +118,10 @@ private fun PosterPlace(width: Dp, focus: FocusRequester?) {
 
 // A poster's place with its caption under it, as a card draws one.
 @Composable
-private fun PosterBlocks(poster: Dp, focus: FocusRequester?) {
+private fun PosterBlocks(poster: Dp, focus: FocusRequester?, withCaption: Boolean = true) {
     Column {
         PosterPlace(poster, focus)
-        CaptionBlocks(pictureHeight(poster, wide = false))
+        if (withCaption) CaptionBlocks(pictureHeight(poster, wide = false))
     }
 }
 
@@ -142,11 +150,12 @@ private fun sortLineHeight(): Dp {
 // The sort line above the grid, in the `room` it takes, with the plate's where there is one: the order the grid opens
 // in, before there is anything to sort, as the pill that will open its list.
 @Composable
-private fun SortPillRoom(room: Dp, modifier: Modifier = Modifier) {
+private fun SortPillRoom(room: Dp, modifier: Modifier = Modifier, pillTopInset: Boolean = false) {
     Box(modifier.height(room)) {
         if (!LocalBlocksDrawn.current) return@Box
         Row(
             Modifier
+                .then(if (pillTopInset) Modifier.padding(top = Tokens.sysSpaceInsetY.tvDp) else Modifier)
                 .height(sortLineHeight())
                 .padding(start = CONTENT_START.tvDp),
             verticalAlignment = Alignment.CenterVertically,

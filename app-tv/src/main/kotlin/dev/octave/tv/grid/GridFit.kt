@@ -25,9 +25,8 @@ import dev.octave.design.OctaveTokensTvDark as Tokens
 // this ground, in the canvas's own pixels.
 internal const val LIFT_GROUND = 16
 
-// The two grids the design draws: the plate above a grid of posters, and from the largest text one title a line with
-// its words beside its poster (the boards tv-Films-130 and tv-Films-200).
-internal enum class GridLayout { Plated, Lines }
+// The grid layouts: full-picture one-row posters (default text), plated grid (130%+), and one title a line (200%+).
+internal enum class GridLayout { FullPicture, Plated, Lines }
 
 // Everything the grid's layout takes, measured from the design's worst case alone so that focus never changes it.
 internal data class GridFit(
@@ -60,6 +59,17 @@ internal fun gridFit(height: Dp): GridFit {
     val scale = density.fontScale
     val full = Tokens.sysSizePosterWidth
     return remember(scale, height, density.density) {
+        if (scale < FOUR_ACROSS_FROM_SCALE) {
+            val roomAbove = liftedRingReach(GRID_FULL_POSTER_HEIGHT.tvDp, PICTURE_LIFT) + LIFT_GROUND
+            return@remember GridFit(
+                layout = GridLayout.FullPicture,
+                columns = GRID_FULL_COLUMNS,
+                posterWidth = GRID_FULL_POSTER_WIDTH,
+                rowHeight = GRID_FULL_POSTER_HEIGHT.tvDp,
+                roomAbove = roomAbove.tvDp,
+                plateRoom = (GRID_FULL_POSTERS_TOP - roomAbove).tvDp,
+            )
+        }
         val available = (height.value * 2).roundToInt() - Tokens.sysSpaceInsetY
         // The budget takes the widest poster's ring and caption, so that whatever the posters give way to, their room
         // is kept.
