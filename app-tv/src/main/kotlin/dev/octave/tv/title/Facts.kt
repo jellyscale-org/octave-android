@@ -206,8 +206,7 @@ internal fun initials(name: String, locale: Locale): String = name.split(' ')
 // reported; nothing where neither is.
 @Composable
 internal fun DetailsStrip(facts: SampleFacts, modifier: Modifier = Modifier) {
-    val locale = LocalConfiguration.current.locales[0]
-    val columns = stripColumns(facts, locale)
+    val columns = stripColumns(facts)
     if (columns.isEmpty()) return
     Row(modifier.height(IntrinsicSize.Min)) {
         columns.forEachIndexed { index, column ->
@@ -229,21 +228,17 @@ internal fun DetailsStrip(facts: SampleFacts, modifier: Modifier = Modifier) {
 }
 
 // Whether the Details strip has a column to show.
-internal fun hasDetails(facts: SampleFacts): Boolean = facts.director != null || facts.studio != null || facts.rating != null
+internal fun hasDetails(facts: SampleFacts): Boolean = facts.director != null || facts.studio != null
 
 // One column of the strip: its label over its value.
 private class StripColumn(val label: String, val value: String)
 
-// Who directed it, the studio, then TMDB's rating, "7.6 / 10", each only where the server gives it.
+// Who directed it, then the studio, each only where the server gives it.
 @Composable
-private fun stripColumns(facts: SampleFacts, locale: Locale): List<StripColumn> {
-    val score = facts.rating?.let { String.format(locale, "%.1f", it) }
-    return listOfNotNull(
-        facts.director?.let { StripColumn(stringResource(R.string.fact_directed_by), it) },
-        facts.studio?.let { StripColumn(stringResource(R.string.fact_studio), it) },
-        score?.let { StripColumn(stringResource(R.string.fact_tmdb_rating), stringResource(R.string.format_rating, it)) },
-    )
-}
+private fun stripColumns(facts: SampleFacts): List<StripColumn> = listOfNotNull(
+    facts.director?.let { StripColumn(stringResource(R.string.fact_directed_by), it) },
+    facts.studio?.let { StripColumn(stringResource(R.string.fact_studio), it) },
+)
 
 @Composable
 private fun StripLine() {

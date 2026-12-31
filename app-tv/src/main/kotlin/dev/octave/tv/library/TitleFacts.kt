@@ -26,7 +26,6 @@ internal fun filmFacts(details: FilmDetails, from: String?): SampleFacts? {
     val facts = SampleFacts(
         from,
         genres = details.genres.orEmpty().mapNotNull(::plainFact).distinct(),
-        rating = details.rating,
         director = director,
         studio = plainFact(details.studio),
         people = listOfNotNull(director?.let { SamplePerson(it, directs = true) }) + cast.map { SamplePerson(it) },
@@ -38,4 +37,4 @@ internal fun filmFacts(details: FilmDetails, from: String?): SampleFacts? {
 internal fun filmDescription(details: FilmDetails, from: String?): String? = from?.let { plainFact(details.description) }
 
 private fun SampleFacts.saysAnything(): Boolean =
-    genres.isNotEmpty() || rating != null || director != null || studio != null || people.isNotEmpty()
+    genres.isNotEmpty() || director != null || studio != null || people.isNotEmpty()
