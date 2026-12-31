@@ -1,7 +1,6 @@
 package dev.octave.tv.player
 
 import dev.octave.contract.How
-import dev.octave.contract.HowContainer
 import dev.octave.contract.HowPicture
 import dev.octave.contract.HowSound
 import dev.octave.contract.Track
@@ -26,7 +25,6 @@ internal val TEST_FOUR_K = HowPicture(
 
 internal val TEST_AS_IT_IS = How(
     `as` = "as-it-is",
-    container = HowContainer(sent = "as-it-is"),
     picture = TEST_FOUR_K,
     sound = HowSound(sent = "as-it-is"),
     why = emptyList(),
@@ -86,7 +84,6 @@ internal fun testSubtitleTrack(
     codec = codec,
     commentary = false,
     default = false,
-    derived = derivedFrom != null,
     derivedFrom = derivedFrom,
     forced = forced,
     hearingImpaired = hearingImpaired,
@@ -102,9 +99,8 @@ internal fun testSubtitleTrack(
 internal fun testConverted(
     picture: HowPicture = TEST_FOUR_K,
     sound: HowSound = HowSound(sent = "as-it-is"),
-    container: HowContainer = HowContainer(sent = "converted"),
     why: List<String> = emptyList(),
-) = How(`as` = "converted", container = container, picture = picture, sound = sound, why = why)
+) = How(`as` = "converted", picture = picture, sound = sound, why = why)
 
 internal fun testPassedThroughSound(format: String = "audio/true-hd", channels: Int = 8) = SoundFacts(
     format = format,

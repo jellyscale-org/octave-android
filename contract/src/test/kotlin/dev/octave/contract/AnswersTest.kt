@@ -189,13 +189,19 @@ class AnswersTest {
                     val playback = decodePlayback(example.toString())
                     assertEquals(example, Json.encodeToJsonElement(Playback.serializer(), playback))
                 }
-                "#/components/schemas/PlaybackDelivery" -> assertEquals(
-                    example,
-                    Json.encodeToJsonElement(
-                        PlaybackDelivery.serializer(),
-                        Json.decodeFromJsonElement(PlaybackDelivery.serializer(), example),
-                    ),
-                )
+                "#/components/schemas/PlaybackDelivery" -> {
+                    val delivery = Json.decodeFromJsonElement(PlaybackDelivery.serializer(), example)
+                    val expected = if (delivery.selectedSubtitleTrackId == null) {
+                        JsonObject(example.filterKeys { it != "selectedSubtitleTrackId" })
+                    } else {
+                        example
+                    }
+                    assertEquals(
+                        example["selectedSubtitleTrackId"]?.jsonPrimitive?.contentOrNull,
+                        delivery.selectedSubtitleTrackId,
+                    )
+                    assertEquals(expected, Json.encodeToJsonElement(PlaybackDelivery.serializer(), delivery))
+                }
                 "#/components/schemas/BitmapCueManifest" -> {
                     val manifest = decodeBitmapCueManifest(example.toString())
                     assertEquals(example, Json.encodeToJsonElement(BitmapCueManifest.serializer(), manifest))
@@ -216,6 +222,48 @@ class AnswersTest {
                     val approval = decodeTvApproval(example.toString())
                     assertEquals(example, Json.encodeToJsonElement(TvApproval.serializer(), approval))
                 }
+                "#/components/schemas/SignedInDevice" -> assertEquals(
+                    example,
+                    Json.encodeToJsonElement(
+                        SignedInDevice.serializer(),
+                        Json.decodeFromJsonElement(SignedInDevice.serializer(), example),
+                    ),
+                )
+                "#/components/schemas/LibraryFilters" -> assertEquals(
+                    example,
+                    Json.encodeToJsonElement(
+                        LibraryFilters.serializer(),
+                        Json.decodeFromJsonElement(LibraryFilters.serializer(), example),
+                    ),
+                )
+                "#/components/schemas/ProtectionStatus" -> assertEquals(
+                    example,
+                    Json.encodeToJsonElement(
+                        ProtectionStatus.serializer(),
+                        Json.decodeFromJsonElement(ProtectionStatus.serializer(), example),
+                    ),
+                )
+                "#/components/schemas/ManagementSession" -> assertEquals(
+                    example,
+                    Json.encodeToJsonElement(
+                        ManagementSession.serializer(),
+                        Json.decodeFromJsonElement(ManagementSession.serializer(), example),
+                    ),
+                )
+                "#/components/schemas/TitleMatch" -> assertEquals(
+                    example,
+                    Json.encodeToJsonElement(
+                        TitleMatch.serializer(),
+                        Json.decodeFromJsonElement(TitleMatch.serializer(), example),
+                    ),
+                )
+                "#/components/schemas/TitleMatchSuggestions" -> assertEquals(
+                    example,
+                    Json.encodeToJsonElement(
+                        TitleMatchSuggestions.serializer(),
+                        Json.decodeFromJsonElement(TitleMatchSuggestions.serializer(), example),
+                    ),
+                )
                 else -> assertEquals("3.1.0", example.getValue("openapi").jsonPrimitive.content)
             }
         }
@@ -233,7 +281,6 @@ class AnswersTest {
                 """"titleId":"5eb97db7-0e14-4f7e-a883-38f7173f875f","versionId":"7d2a4f10-5c3e-4b9a-8f61-0e2d3c4b5a69"}""",
         )
         assertEquals("converted", playback.how.`as`)
-        assertNull(playback.how.container)
         assertEquals("720p", playback.renditionId)
     }
 

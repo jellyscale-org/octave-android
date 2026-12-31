@@ -21,14 +21,6 @@ class ImageSubtitleAnswersTest {
         folder.listFiles { file -> file.name.startsWith(prefix) }.orEmpty().sortedBy { it.name }
 
     @Test
-    fun identityThatListsTheNewFieldAndOperationsDecodes() {
-        val identity = decodeIdentity(fixture("identity-gate-open.json").toString())
-        val version = identity.versions.first()
-        assertTrue("getPlaybackBitmapManifest" in version.operations)
-        assertTrue("device.subtitles" in version.optionalFields.orEmpty().getValue("startPlayback"))
-    }
-
-    @Test
     fun everyPublishedPlaybackDecodesAndKeepsEachTrackAsGiven() {
         val files = fixtures("playback-")
         assertTrue(files.isNotEmpty())

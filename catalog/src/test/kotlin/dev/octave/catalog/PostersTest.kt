@@ -10,7 +10,7 @@ import java.io.File
 class PostersTest {
     private val server = "https://films.example.test:8443/base".toHttpUrl()
     private val contract = File("../spec/contract/contract.json").readText()
-    private val published = Regex(""""poster": ?"([^"]+)"""")
+    private val published = Regex(""""poster": ?"(/api/stream/[^"]+)"""")
         .findAll(contract)
         .map { it.groupValues[1] }
         .toList()

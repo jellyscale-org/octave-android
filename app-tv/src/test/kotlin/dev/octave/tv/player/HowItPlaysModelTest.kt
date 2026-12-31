@@ -2,7 +2,6 @@ package dev.octave.tv.player
 
 import dev.octave.contract.Chosen
 import dev.octave.contract.How
-import dev.octave.contract.HowContainer
 import dev.octave.contract.HowPicture
 import dev.octave.contract.HowSound
 import dev.octave.contract.Picture
@@ -50,9 +49,8 @@ private fun subtitleTrack(
 private fun converted(
     picture: HowPicture = FOUR_K,
     sound: HowSound = HowSound(sent = "as-it-is"),
-    container: HowContainer = HowContainer(sent = "converted"),
     why: List<String> = emptyList(),
-) = testConverted(picture, sound, container, why)
+) = testConverted(picture, sound, why)
 
 private fun rowOf(view: HowItPlaysView, part: String): HowRow? = view.rows.firstOrNull { it.part == part }
 
@@ -375,7 +373,6 @@ class HowItPlaysModelTest {
             HowItPlaysInput(
                 how = How(
                     `as` = "made-up",
-                    container = HowContainer(sent = "made-up"),
                     picture = FOUR_K.copy(sent = "made-up", hdr = "made-up-range", shown = "sdr", filmWidth = null),
                     sound = HowSound(sent = "made-up"),
                     why = listOf("made-up-reason", "another-made-up"),

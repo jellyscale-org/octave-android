@@ -3,6 +3,13 @@ package dev.octave.contract
 import kotlinx.serialization.Serializable
 
 @Serializable
+data class ApplyTitleMatchRequest(
+    val matchVersion: String,
+    val provider: String? = null,
+    val providerId: String,
+)
+
+@Serializable
 data class AudioCapability(
     val codec: String,
     val maxChannels: Int,
@@ -100,6 +107,23 @@ data class ContinueWatchingEntry(
 )
 
 @Serializable
+data class CurrentMatch(
+    val cast: List<String>? = null,
+    val creator: String? = null,
+    val description: String? = null,
+    val director: String? = null,
+    val genres: List<String>? = null,
+    val originalTitle: String? = null,
+    val poster: String? = null,
+    val providerId: String,
+    val rating: Double? = null,
+    val runtimeMs: Int? = null,
+    val studio: String? = null,
+    val title: String? = null,
+    val year: Int? = null,
+)
+
+@Serializable
 data class DeliveredPicture(
     val codec: String,
     val filmCodec: String? = null,
@@ -111,6 +135,10 @@ data class DeliveredPicture(
     val sent: String,
     val shown: String,
     val width: Int,
+    val deliveredProfile: String? = null,
+    val enhancementLayer: String? = null,
+    val sourceProfile: String? = null,
+    val transform: String? = null,
 )
 
 @Serializable
@@ -155,6 +183,11 @@ data class DeviceStatementSubtitles(
 )
 
 @Serializable
+data class DeviceSharedRequest(
+    val shared: Boolean,
+)
+
+@Serializable
 data class DeviceStatement(
     val audio: List<AudioCapability>? = null,
     val cannotPlay: List<CannotPlay>? = null,
@@ -163,6 +196,15 @@ data class DeviceStatement(
     val hls: DeviceStatementHl? = null,
     val subtitles: DeviceStatementSubtitles? = null,
     val video: List<VideoCapability>? = null,
+    val failedTransformations: List<FailedTransformation>? = null,
+)
+
+@Serializable
+data class DolbyVisionTransformation(
+    val containers: List<String>,
+    val enhancementLayers: List<String>? = null,
+    val from: String,
+    val to: String,
 )
 
 @Serializable
@@ -176,6 +218,7 @@ data class Episode(
     val seasonNumber: Int,
     val seasonSpecials: Boolean,
     val showName: String,
+    val watched: Boolean? = null,
 )
 
 @Serializable
@@ -190,8 +233,10 @@ data class EpisodeDetails(
     val id: String,
     val kind: String,
     val lastNumber: Int?,
+    val lengthMs: Int? = null,
     val name: String?,
     val number: Int?,
+    val positionMs: Int? = null,
     val ready: Boolean,
     val seasonId: String,
     val seasonName: String?,
@@ -202,6 +247,25 @@ data class EpisodeDetails(
     // The episode's still picture path, omitted by the server when it has none cached.
     val still: String? = null,
     val versions: List<Version>,
+    val watched: Boolean? = null,
+)
+
+@Serializable
+data class FailedTransformation(
+    val from: String,
+    val reason: String? = null,
+    val to: String,
+    val versionId: String,
+)
+
+@Serializable
+data class FileId(
+    val clashes: Boolean,
+    val imdbId: String? = null,
+    val providerId: String? = null,
+    val title: String? = null,
+    val tmdbId: String? = null,
+    val year: Int? = null,
 )
 
 @Serializable
@@ -210,6 +274,7 @@ data class Film(
     val label: String?,
     val name: String,
     val poster: String?,
+    val watched: Boolean? = null,
     val widePicture: WidePicture?,
     val year: Int?,
 )
@@ -226,10 +291,13 @@ data class FilmDetails(
     val id: String,
     val kind: String,
     val label: String?,
+    val lengthMs: Int? = null,
     val name: String,
+    val positionMs: Int? = null,
     val poster: String?,
     val ready: Boolean,
     val versions: List<Version>,
+    val watched: Boolean? = null,
     val widePicture: WidePicture?,
     val year: Int?,
 )
@@ -238,11 +306,6 @@ data class FilmDetails(
 data class FilmList(
     val films: List<Film>,
     val next: String?,
-)
-
-@Serializable
-data class HowContainer(
-    val sent: String,
 )
 
 @Serializable
@@ -257,6 +320,10 @@ data class HowPicture(
     val sent: String,
     val shown: String,
     val width: Int,
+    val deliveredProfile: String? = null,
+    val enhancementLayer: String? = null,
+    val sourceProfile: String? = null,
+    val transform: String? = null,
 )
 
 @Serializable
@@ -271,7 +338,6 @@ data class HowSound(
 @Serializable
 data class How(
     val `as`: String,
-    val container: HowContainer? = null,
     val picture: HowPicture,
     val sound: HowSound,
     val why: List<String>,
@@ -320,6 +386,40 @@ data class LanguagePreferences(
 )
 
 @Serializable
+data class LibraryFilters(
+    val audioLanguages: List<String>,
+    val genres: List<String>,
+    val subtitleLanguages: List<String>,
+)
+
+@Serializable
+data class ManagementSession(
+    val managementUntil: String? = null,
+    val pinLockoutReset: Boolean,
+)
+
+@Serializable
+data class ManagementSessionRequest(
+    val proof: String,
+)
+
+@Serializable
+data class MatchSuggestion(
+    val cast: List<String>? = null,
+    val creator: String? = null,
+    val description: String? = null,
+    val director: String? = null,
+    val episodeCount: Int? = null,
+    val id: String,
+    val originalTitle: String? = null,
+    val poster: String? = null,
+    val runtimeMs: Int?,
+    val seasonCount: Int? = null,
+    val title: String,
+    val year: Int?,
+)
+
+@Serializable
 data class Me(
     val accountName: String? = null,
     val isOperator: Boolean,
@@ -354,6 +454,11 @@ data class Picture(
     val hdr: String,
     val height: Int,
     val width: Int,
+)
+
+@Serializable
+data class PinRequest(
+    val pin: String,
 )
 
 @Serializable
@@ -424,6 +529,7 @@ data class PlaybackDelivery(
     val revision: Int,
     val selectedAudioTrackId: String?,
     val versionId: String,
+    val selectedSubtitleTrackId: String? = null,
 )
 
 @Serializable
@@ -438,6 +544,14 @@ data class Profile(
     val current: Boolean,
     val id: String,
     val name: String,
+    val limited: Boolean? = null,
+    val pinRequired: Boolean? = null,
+    val protected: Boolean? = null,
+)
+
+@Serializable
+data class ProfileLimitsRequest(
+    val limited: Boolean,
 )
 
 @Serializable
@@ -453,6 +567,21 @@ data class ProfileName(
 @Serializable
 data class ProfileSelection(
     val profileId: String,
+    val pin: String? = null,
+)
+
+@Serializable
+data class ProtectionStatus(
+    val householdGuard: String,
+    val limited: Boolean,
+    val lockedUntil: String? = null,
+    val managementPeriodSeconds: Int,
+    val managementUntil: String? = null,
+    val maxPinDelaySeconds: Int,
+    val pinEnabled: Boolean,
+    val pinRequired: Boolean,
+    val shared: Boolean,
+    val sharedIdleSeconds: Int,
 )
 
 @Serializable
@@ -460,6 +589,11 @@ data class Refusal(
     val action: String,
     val reason: String,
     val service: String,
+)
+
+@Serializable
+data class RemovePinRequest(
+    val proof: String? = null,
 )
 
 @Serializable
@@ -518,7 +652,15 @@ data class Show(
 )
 
 @Serializable
+data class ShowContinueEpisode(
+    val episode: Episode,
+    val lengthMs: Int?,
+    val positionMs: Int,
+)
+
+@Serializable
 data class ShowDetails(
+    val continueEpisode: ShowContinueEpisode? = null,
     val id: String,
     val kind: String,
     val name: String,
@@ -542,6 +684,40 @@ data class SignedInDevice(
     val lastUsedAt: String,
     val name: String?,
     val signedInAt: String,
+    val pinRequired: Boolean? = null,
+    val shared: Boolean? = null,
+)
+
+@Serializable
+data class TitleMatch(
+    val chosenByHand: Boolean,
+    val currentMatch: CurrentMatch?,
+    val fileCount: Int?,
+    val fileId: FileId?,
+    val fileName: String?,
+    val folderName: String?,
+    val kind: String,
+    val matchVersion: String,
+    val name: String,
+    val providerName: String,
+    val runtimeMs: Int?,
+    val titleId: String,
+    val year: Int?,
+)
+
+@Serializable
+data class TitleMatchSuggestions(
+    val kind: String,
+    val providerName: String,
+    val query: String,
+    val suggestions: List<MatchSuggestion>,
+    val titleId: String,
+    val year: Int?,
+)
+
+@Serializable
+data class TitleWatchedRequest(
+    val watched: Boolean,
 )
 
 @Serializable
@@ -553,7 +729,6 @@ data class Track(
     val codec: String,
     val commentary: Boolean,
     val default: Boolean,
-    val derived: Boolean? = null,
     val derivedFrom: String? = null,
     val forced: Boolean,
     val hearingImpaired: Boolean,
@@ -601,6 +776,8 @@ data class TvApproval(
 @Serializable
 data class TvApprovalRequest(
     val proof: String? = null,
+    val pin: String? = null,
+    val profileId: String? = null,
 )
 
 @Serializable
@@ -652,6 +829,7 @@ data class VideoCapability(
     val maxWidth: Int,
     val profiles: List<String>,
     val ranges: List<String>,
+    val dolbyVisionTransformations: List<DolbyVisionTransformation>? = null,
 )
 
 @Serializable
@@ -679,10 +857,13 @@ enum class Action(val wire: String) {
     ASK_OPERATOR("ask-operator"),
     CHECK_ADDRESS("check-address"),
     CHOOSE_ANOTHER("choose-another"),
+    ENTER_PIN("enter-pin"),
     PLAY_AGAIN("play-again"),
     RELOAD("reload"),
     RELOAD_PLAYLIST("reload-playlist"),
     RETRY("retry"),
     SIGN_IN("sign-in"),
+    SIGN_IN_AGAIN("sign-in-again"),
+    SWITCH_PROFILE("switch-profile"),
     UPDATE_APP("update-app"),
 }

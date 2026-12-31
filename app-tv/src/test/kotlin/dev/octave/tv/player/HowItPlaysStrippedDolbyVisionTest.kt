@@ -1,7 +1,6 @@
 package dev.octave.tv.player
 
 import dev.octave.contract.How
-import dev.octave.contract.HowContainer
 import dev.octave.contract.HowPicture
 import dev.octave.contract.HowSound
 import dev.octave.player.DynamicRange
@@ -13,7 +12,6 @@ import org.junit.Test
 // layers removed, so the picture is sent as it is, and still lists range-not-played in why. Only the sound is converted.
 private val STRIPPED_DOLBY_VISION = How(
     `as` = "converted",
-    container = HowContainer(sent = "converted"),
     picture = HowPicture(
         codec = "hevc",
         hdr = "hdr10",
