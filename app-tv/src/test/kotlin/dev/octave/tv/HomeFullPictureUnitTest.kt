@@ -14,7 +14,7 @@ import dev.octave.tv.home.CW_SHADE_WORDS_BOTTOM
 import dev.octave.tv.home.CW_SHADE_WORDS_MID
 import dev.octave.tv.home.CardKey
 import dev.octave.tv.home.HOME_BACKDROP_REST_MS
-import dev.octave.tv.home.HOME_BUTTONS_RIGHT
+import dev.octave.tv.home.HOME_BUTTONS_RIGHT_FALLBACK
 import dev.octave.tv.home.HOME_WORDS_RIGHT
 import dev.octave.tv.home.HeldDirectionKeys
 import dev.octave.tv.home.HomeBackdropController
@@ -30,6 +30,7 @@ import dev.octave.tv.home.PreparedBackdrop
 import dev.octave.tv.home.cardKey
 import dev.octave.tv.home.computeHomeStrengths
 import dev.octave.tv.home.hasStartOver
+import dev.octave.tv.player.ROSE
 import dev.octave.tv.home.homeShadePatches
 import dev.octave.tv.home.startOverPlayAsk
 import dev.octave.tv.pictures.Pictures
@@ -51,7 +52,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -307,7 +310,7 @@ class HomeFullPictureUnitTest {
             val tones = toneBounds(Tokens)
             val neutral = ambientRow(Tokens, TitleColour.Neutral)
             val textPrimary = Color(0xFFECE8E1)
-            val strengths = computeHomeStrengths(white, tones, textPrimary, textPrimary, rtl = false)
+            val strengths = computeHomeStrengths(white, tones, textPrimary, textPrimary, rtl = false, focusRing = ROSE)
 
             assertTrue("rail >= 4.5:1", homePixelContrast(textPrimary, Color.White, neutral.ground, strengths.rail) >= 4.5)
             assertTrue("words >= 4.5:1", homePixelContrast(textPrimary, Color.White, neutral.ground, strengths.words) >= 4.5)
@@ -344,9 +347,9 @@ class HomeFullPictureUnitTest {
         try {
             val tones = toneBounds(Tokens)
             val textPrimary = Color(0xFFECE8E1)
-            val allDark = computeHomeStrengths(dark, tones, textPrimary, textPrimary, rtl = false)
-            val titleSpot = computeHomeStrengths(darkWithTitleSpot, tones, textPrimary, textPrimary, rtl = false)
-            val buttonSpot = computeHomeStrengths(darkWithButtonSpot, tones, textPrimary, textPrimary, rtl = false)
+            val allDark = computeHomeStrengths(dark, tones, textPrimary, textPrimary, rtl = false, focusRing = ROSE)
+            val titleSpot = computeHomeStrengths(darkWithTitleSpot, tones, textPrimary, textPrimary, rtl = false, focusRing = ROSE)
+            val buttonSpot = computeHomeStrengths(darkWithButtonSpot, tones, textPrimary, textPrimary, rtl = false, focusRing = ROSE)
 
             assertTrue("title spot raises words strength", titleSpot.words > allDark.words)
             assertTrue("button spot past x 980 raises words strength", buttonSpot.words > allDark.words)
@@ -359,25 +362,39 @@ class HomeFullPictureUnitTest {
     }
 
     @Test
-    fun shadePatchPlaceIsFixedPerZoneAndUsesUnifiedStrength() {
+    fun shadePatchPlaceInterpolatesSmoothlyBetweenContinueAndPoster() {
         val strengths = HomeShadeStrengths(rail = 0.5f, words = 0.8f, row = 0.6f)
-        val cwPatches = homeShadePatches(strengths, HomeZone.Continue, unit = 1f)
-        val posterPatches = homeShadePatches(strengths, HomeZone.Poster, unit = 1f)
+        val cwPatches = homeShadePatches(strengths, posterProgress = 0f, buttonsRight = HOME_BUTTONS_RIGHT_FALLBACK, unit = 1f)
+        val midPatches = homeShadePatches(strengths, posterProgress = 0.5f, buttonsRight = HOME_BUTTONS_RIGHT_FALLBACK, unit = 1f)
+        val posterPatches = homeShadePatches(strengths, posterProgress = 1f, buttonsRight = HOME_BUTTONS_RIGHT_FALLBACK, unit = 1f)
 
-        assertEquals(HOME_BUTTONS_RIGHT.toFloat(), cwPatches[1].right, 0f)
+        assertEquals(HOME_BUTTONS_RIGHT_FALLBACK.toFloat(), cwPatches[1].right, 0f)
         assertEquals(HOME_WORDS_RIGHT.toFloat(), posterPatches[1].right, 0f)
+        assertTrue("midpoint right should sit between CW and Poster", midPatches[1].right in (HOME_WORDS_RIGHT.toFloat() + 1f)..(HOME_BUTTONS_RIGHT_FALLBACK.toFloat() - 1f))
         assertEquals(cwPatches[1].strength, posterPatches[1].strength, 0f)
         assertEquals(cwPatches[2].strength, posterPatches[2].strength, 0f)
     }
 
     @Test
-    fun strengthCacheClearsWithPicturesForgetAll() {
-        val strengths = HomeShadeStrengths(0.1f, 0.2f, 0.3f)
-        HomeStrengthCache.put("srv", "a.png", 1920, 1080, false, strengths)
-        assertEquals(strengths, HomeStrengthCache.get("srv", "a.png", 1920, 1080, false))
+    fun strengthCacheClearsWithPicturesForgetAllAndSeparatesButtonWidths() {
+        val narrow = HomeShadeStrengths(0.1f, 0.2f, 0.3f)
+        val wide = HomeShadeStrengths(0.4f, 0.5f, 0.6f)
+        HomeStrengthCache.put("srv", "a.png", 1920, 1080, false, buttonsRight = 1080, strengths = narrow)
+        HomeStrengthCache.put("srv", "a.png", 1920, 1080, false, buttonsRight = 1360, strengths = wide)
+        assertEquals(narrow, HomeStrengthCache.get("srv", "a.png", 1920, 1080, false, buttonsRight = 1080))
+        assertEquals(wide, HomeStrengthCache.get("srv", "a.png", 1920, 1080, false, buttonsRight = 1360))
 
         Pictures.forgetAll()
-        assertNull(HomeStrengthCache.get("srv", "a.png", 1920, 1080, false))
+        assertNull(HomeStrengthCache.get("srv", "a.png", 1920, 1080, false, buttonsRight = 1080))
+    }
+
+    @Test
+    fun heldDirectionKeysClearReleasesHeldKey() {
+        val held = HeldDirectionKeys()
+        held.onAndroidKey(AndroidKeyEvent(0, 0, AndroidKeyEvent.ACTION_DOWN, AndroidKeyEvent.KEYCODE_DPAD_RIGHT, 0))
+        assertTrue(held.isHeld)
+        held.clear()
+        assertFalse(held.isHeld)
     }
 
     @Test
@@ -388,7 +405,7 @@ class HomeFullPictureUnitTest {
         val controller = HomeBackdropController(backgroundScope, a, HomeZone.Poster)
         var prepared = 0
 
-        held.onKey(KeyEvent(AndroidKeyEvent(0, 0, AndroidKeyEvent.ACTION_DOWN, AndroidKeyEvent.KEYCODE_DPAD_RIGHT, 0)))
+        held.onAndroidKey(AndroidKeyEvent(0, 0, AndroidKeyEvent.ACTION_DOWN, AndroidKeyEvent.KEYCODE_DPAD_RIGHT, 0))
         assertTrue(held.isHeld)
 
         val heldJob = launch {
@@ -406,7 +423,7 @@ class HomeFullPictureUnitTest {
         heldJob.cancel()
         assertEquals("must not prepare while held", 0, prepared)
 
-        held.onKey(KeyEvent(AndroidKeyEvent(0, 500, AndroidKeyEvent.ACTION_UP, AndroidKeyEvent.KEYCODE_DPAD_RIGHT, 0)))
+        held.onAndroidKey(AndroidKeyEvent(0, 500, AndroidKeyEvent.ACTION_UP, AndroidKeyEvent.KEYCODE_DPAD_RIGHT, 0))
         assertFalse(held.isHeld)
         launch {
             controller.requestTransition(
@@ -444,7 +461,7 @@ class HomeFullPictureUnitTest {
         val jobB = launch {
             controller.requestTransition(
                 b, HomeZone.Poster, isKeyHeld = false, reducedMotion = true, crossfadeMs = 320,
-                prepare = { _, _ -> gateB.await() },
+                prepare = { _, _ -> withContext(NonCancellable) { gateB.await() } },
                 onSettled = {},
             )
         }
@@ -630,6 +647,7 @@ class HomeFullPictureUnitTest {
             a,
             HomeZone.Continue,
             initialLonePoster = true,
+            initialComplete = true,
         )
         var loads = 0
 
@@ -642,6 +660,165 @@ class HomeFullPictureUnitTest {
             onSettled = {},
         )
         assertEquals("same (card, zone) must not reload even when lone poster fell back", 0, loads)
+    }
+
+    @Test
+    fun keyPressWhileLaterRetryingNeverLosesPicture() = runTest {
+        val a = posterFilm("a")
+        val retryGate = CompletableDeferred<HomeBackdropFrame?>()
+        val arrivedStrengths = HomeShadeStrengths(0.4f, 0.5f, 0.6f)
+        val controller = HomeBackdropController(
+            backgroundScope,
+            a,
+            HomeZone.Poster,
+            initialColor = TitleColour.Hue(1),
+            initialComplete = false,
+        )
+        var prepares = 0
+
+        controller.scheduleTransition(
+            a, HomeZone.Poster, isKeyHeld = false, reducedMotion = true, crossfadeMs = 0,
+            restMs = 0L, forceReload = true,
+            prepare = { card, zone ->
+                prepares++
+                PreparedBackdrop(
+                    frame = HomeBackdropFrame(card, zone, null, TitleColour.Hue(2), HomeShadeStrengths.Safe, false),
+                    retryLater = { retryGate.await() },
+                )
+            },
+            onSettled = {},
+        )
+        runCurrent()
+        assertEquals(1, prepares)
+
+        // Pressing and releasing a key while focus stays on A must not cancel the retry or skip completing A.
+        controller.scheduleTransition(
+            a, HomeZone.Poster, isKeyHeld = true, reducedMotion = true, crossfadeMs = 0,
+            prepare = { _, _ -> error("must not restart prepare while retrying") },
+            onSettled = {},
+        )
+        controller.scheduleTransition(
+            a, HomeZone.Poster, isKeyHeld = false, reducedMotion = true, crossfadeMs = 0,
+            prepare = { _, _ -> error("must not restart prepare on release") },
+            onSettled = {},
+        )
+        runCurrent()
+
+        retryGate.complete(HomeBackdropFrame(a, HomeZone.Poster, null, TitleColour.Hue(2), arrivedStrengths, false))
+        runCurrent()
+        assertEquals(0.5f, controller.shown.strengths.words, 0f)
+    }
+
+    @Test
+    fun keyPressWhileSlowLoadRunningNeverLosesPicture() = runTest {
+        val a = posterFilm("a")
+        val loadGate = CompletableDeferred<PreparedBackdrop>()
+        val arrivedStrengths = HomeShadeStrengths(0.3f, 0.7f, 0.4f)
+        val controller = HomeBackdropController(
+            backgroundScope,
+            a,
+            HomeZone.Poster,
+            initialComplete = false,
+        )
+        var prepares = 0
+
+        controller.scheduleTransition(
+            a, HomeZone.Poster, isKeyHeld = false, reducedMotion = true, crossfadeMs = 0,
+            restMs = 0L, forceReload = true,
+            prepare = { _, _ ->
+                prepares++
+                loadGate.await()
+            },
+            onSettled = {},
+        )
+        runCurrent()
+        assertEquals(1, prepares)
+
+        controller.scheduleTransition(
+            a, HomeZone.Poster, isKeyHeld = true, reducedMotion = true, crossfadeMs = 0,
+            prepare = { _, _ -> error("must keep slow load running") },
+            onSettled = {},
+        )
+        controller.scheduleTransition(
+            a, HomeZone.Poster, isKeyHeld = false, reducedMotion = true, crossfadeMs = 0,
+            prepare = { _, _ -> error("must keep slow load running") },
+            onSettled = {},
+        )
+        loadGate.complete(ready(HomeBackdropFrame(a, HomeZone.Poster, null, TitleColour.Hue(4), arrivedStrengths, false)))
+        runCurrent()
+        assertEquals(0.7f, controller.shown.strengths.words, 0f)
+    }
+
+    @Test
+    fun normalRefreshAfterViewerMovesKeepsSelectedResumeCard() {
+        val first = cwFilm("first", started = true, watched = 0.2f)
+        val second = cwFilm("second", started = true, watched = 0.5f)
+        val cw = SampleRow(SharedR.string.heading_continue_watching, wide = true, cards = listOf(first, second))
+        val home = HomeState.of(listOf(cw))
+
+        // Return from playback, then viewer moves Down -> Right (second) -> Up (Resume is now `second`).
+        home.noteReturnedFromPlay()
+        home.focusDownFromLead()
+        home.cardFocused(0, 1)
+        home.focusUpFromRow(0)
+        assertEquals("second", home.headCard?.id)
+
+        // Slow refresh updates progress on `first` only; Resume must NOT switch back to `first`.
+        val refreshedFirst = cwFilm("first", started = true, watched = 0.25f)
+        val refreshedCw = SampleRow(SharedR.string.heading_continue_watching, wide = true, cards = listOf(refreshedFirst, second))
+        home.update(listOf(refreshedCw), newLead = refreshedFirst, newContinueFailed = false)
+        assertEquals("second", home.headCard?.id)
+    }
+
+    @Test
+    fun normalRefreshWithoutMovingAfterPlayReplacesWithNewestTitle() {
+        val first = cwFilm("first", started = true, watched = 0.2f)
+        val second = cwFilm("second", started = true, watched = 0.5f)
+        val cw = SampleRow(SharedR.string.heading_continue_watching, wide = true, cards = listOf(first, second))
+        val home = HomeState.of(listOf(cw))
+
+        home.noteReturnedFromPlay()
+        val refreshedCw = SampleRow(SharedR.string.heading_continue_watching, wide = true, cards = listOf(second, first))
+        home.update(listOf(refreshedCw), newLead = second, newContinueFailed = false)
+        assertEquals("second", home.headCard?.id)
+    }
+
+    @Test
+    fun normalRefreshRemovingStartOverMovesLeadButtonToPlayAndRequestsFocus() {
+        val started = cwFilm("a", started = true)
+        val unstarted = cwFilm("b", started = false, watched = null)
+        val home = HomeState.of(listOf(SampleRow(SharedR.string.heading_continue_watching, wide = true, cards = listOf(started))))
+        home.hasFocus = true
+        home.focusLeadButton(LeadButton.StartOver)
+        val beforePending = home.pendingFocus
+
+        home.update(
+            listOf(SampleRow(SharedR.string.heading_continue_watching, wide = true, cards = listOf(unstarted))),
+            newLead = unstarted,
+            newContinueFailed = false,
+        )
+        assertEquals(LeadButton.Play, home.leadButton)
+        assertTrue("pendingFocus must bump so Play regains focus", home.pendingFocus > beforePending)
+    }
+
+    @Test
+    fun rowStateReusesFocusRequestersByCardKeyAcrossReorder() {
+        val a = cwFilm("a")
+        val b = cwFilm("b")
+        val home = HomeState.of(listOf(SampleRow(SharedR.string.heading_continue_watching, wide = true, cards = listOf(a, b))))
+        val bRequesterBefore = home.rows[0].requesterFor(b.cardKey())
+        home.hasFocus = true
+        home.focusDownFromLead()
+        home.cardFocused(0, 1)
+
+        // Refresh reverses order so `b` moves to index 0; its FocusRequester must stay attached to `b`.
+        home.update(
+            listOf(SampleRow(SharedR.string.heading_continue_watching, wide = true, cards = listOf(b, a))),
+            newLead = b,
+            newContinueFailed = false,
+        )
+        assertEquals(0, home.rows[0].place)
+        assertTrue(bRequesterBefore === home.rows[0].requesterFor(b.cardKey()))
     }
 
     @Test

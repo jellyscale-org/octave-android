@@ -35,6 +35,9 @@ internal class LibraryLists(private val library: Library, private val scope: Cor
     // had focus.
     private var opensOnRows = false
 
+    // Whether Try again still had focus when its latest Ready answer arrived (including an empty list).
+    private var retryFocusWaited = false
+
     // Whether the most recent Continue watching answer came from pressing Try again (rather than a post-play refresh).
     private var answeredByRetry = false
 
@@ -72,8 +75,12 @@ internal class LibraryLists(private val library: Library, private val scope: Cor
         if (retrying) return
         askContinuing { answer ->
             answeredByRetry = true
-            if (answer is Loaded.Problem) continuingFailures++
-            opensOnRows = answer is Loaded.Ready && answer.value.isNotEmpty() && focusWaits()
+            if (answer is Loaded.Problem) {
+                continuingFailures++
+            }
+            val waited = answer is Loaded.Ready && focusWaits()
+            retryFocusWaited = waited
+            opensOnRows = answer is Loaded.Ready && answer.value.isNotEmpty() && waited
             continuing = answer
         }
         retrying = true
@@ -81,6 +88,9 @@ internal class LibraryLists(private val library: Library, private val scope: Cor
 
     // Whether Home opens on its first row, asked once as it is built.
     fun takeOpensOnRows(): Boolean = opensOnRows.also { opensOnRows = false }
+
+    // Whether Try again had focus when its latest Ready answer arrived (empty or non-empty), consumed once on update.
+    fun takeTryAgainHadFocus(): Boolean = retryFocusWaited.also { retryFocusWaited = false }
 
     // Whether the latest Continue watching answer came from Try again, consumed once when HomeState updates.
     fun takeAnsweredByRetry(): Boolean = answeredByRetry.also { answeredByRetry = false }

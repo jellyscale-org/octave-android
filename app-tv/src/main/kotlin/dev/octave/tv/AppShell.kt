@@ -95,13 +95,16 @@ internal fun AppShell(
             ) {
                 HomeState.of(rows, chosen.value, continueFailed = continueFailed, onRows = lists.takeOpensOnRows())
             }
+            var seenFailures by remember(library) { mutableStateOf(lists.continuingFailures) }
             LaunchedEffect(rows, chosen.value, continueFailed, lists.continuingFailures) {
+                val retryFailed = lists.continuingFailures > seenFailures
+                seenFailures = lists.continuingFailures
                 created.update(
                     newRows = rows,
                     newLead = chosen.value,
                     newContinueFailed = continueFailed,
-                    tryAgainHadFocus = lists.takeOpensOnRows(),
-                    retryAttempted = lists.continuingFailures > 0,
+                    tryAgainHadFocus = lists.takeTryAgainHadFocus(),
+                    retryAttempted = retryFailed,
                     answeredByRetry = lists.takeAnsweredByRetry(),
                 )
             }
@@ -126,7 +129,7 @@ internal fun AppShell(
     val gate = LocalKeyGate.current
     val openGate = rememberOpenGate()
     val layers = rememberShellLayers(library, gate, lists)
-    RefreshAfterPlaying(layers.playing, lists)
+    RefreshAfterPlaying(layers.playing, lists, onReturned = { home?.noteReturnedFromPlay() })
     account?.let { RecheckAroundPlaying(layers.playing, it.profiles) }
     // The language the player's track names are shown in, and the word a track with no name shows.
     val viewer = LocalConfiguration.current.locales[0]
@@ -223,6 +226,8 @@ internal fun AppShell(
                 return@Box
             }
             // The side menu on every screen but the player's, the current screen marked.
+            val overPicture = shownPage == null && settings == null && !menu.searchOpen &&
+                menu.tab == Tab.Home && tabs.home?.showsPicture == true
             val shownRail: @Composable (drawnWhenClosed: Boolean) -> Unit = { drawnWhenClosed ->
                 Rail(
                     rail,
@@ -233,6 +238,7 @@ internal fun AppShell(
                     onSelect = navigation::select,
                     onRight = navigation::goRight,
                     drawnWhenClosed = drawnWhenClosed,
+                    overPicture = overPicture,
                 )
             }
             // The whole screen moves aside while the menu is open. Who's watching? covers it, unread.

@@ -7,7 +7,6 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -49,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import dev.octave.tv.CONTENT_START
 import dev.octave.tv.LocalRailEntry
@@ -70,6 +70,7 @@ import dev.octave.tv.ui.theme.PICTURE_LIFT
 import dev.octave.tv.ui.theme.isReducedMotion
 import dev.octave.tv.ui.theme.liftedRingReach
 import dev.octave.tv.ui.theme.tvDp
+import kotlin.math.roundToInt
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 
@@ -81,7 +82,9 @@ private fun KeyEvent.isSidewaysPress(): Boolean =
     type == KeyEventType.KeyDown && (key == Key.DirectionLeft || key == Key.DirectionRight)
 
 // One horizontal row on Home, positioned at exact canvas coordinates (`headingTop` and `cardsTop` in canvas px).
-// When `interactive` is false (peeking at the foot), nothing in the row can receive focus.
+// `LazyRow` uses `padding` + vertical ring room so the row's layout box contains the heading, cards, and full lifted
+// focus ring — preventing alpha layers from clipping cards or rings while fading. When `interactive` is false
+// (peeking at the foot), nothing in the row can receive focus or be read by screen readers.
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun HomeRow(
@@ -97,6 +100,7 @@ internal fun HomeRow(
     onOpen: (id: String, name: String, kind: TitleKind?) -> Unit,
     onPlay: (PlayAsk) -> Unit,
     modifier: Modifier = Modifier,
+    cardsTopDeltaPx: () -> Float = { 0f },
 ) {
     val heading = stringResource(state.row.heading)
     val cards = state.row.cards
@@ -110,6 +114,8 @@ internal fun HomeRow(
     }
     val place = rowPlace(wide, layout)
     val pictureReachCanvas = liftedRingReach(place.pictureWidth, PICTURE_LIFT)
+    val verticalRingCanvas = if (layout == CardLayout.Peeking) 0 else liftedRingReach(place.pictureHeight, PICTURE_LIFT)
+    val verticalRingDp = verticalRingCanvas.tvDp
     val leastCanvas = when (layout) {
         CardLayout.Card, CardLayout.Large -> pictureReachCanvas
         CardLayout.Peeking -> Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth
@@ -127,26 +133,33 @@ internal fun HomeRow(
     RestAtPlaceWhenRelaidOut(state, layout)
     val wordsHeight = largeWordsHeight(heading, listHeight, place.above)
     // On Empty CW, row 0 sits directly below Play/Details and must stay focusable synchronously for rapid Down/Up
-    // combos; peeking rows under another row (e.g. row 1 under CW or next poster row at y 990) cannot be focused.
+    // combos; peeking rows under another row (e.g. row 1 under CW or next poster row at y 990) cannot be focused
+    // and are hidden from screen readers.
     val allowFocus = interactive || (rowIndex == 0 && !home.hasContinueRow && !home.continueFailed)
-    val peekingFocus = if (!allowFocus) Modifier.focusProperties { canFocus = false } else Modifier
+    val peekingModifier = if (!allowFocus) {
+        Modifier.focusProperties { canFocus = false }.clearAndSetSemantics {}
+    } else {
+        Modifier
+    }
 
-    Box(modifier.fillMaxWidth().then(peekingFocus)) {
+    Box(modifier.fillMaxWidth().then(peekingModifier)) {
         // Heading placed at exact canvas y (`headingTop`).
         RowHeading(
             state = state,
             heading = heading,
             showPosition = showPosition && large && interactive,
-            modifier = Modifier.offset { IntOffset(0, headingTop.tvDp.roundToPx()) },
+            modifier = Modifier.padding(top = headingTop.tvDp),
         )
-        // Cards row placed at exact canvas y (`cardsTop`); omitted when only the heading peeks at the foot.
+        // Cards row padded inside the Box (plus ring room above and below) so alpha fading never clips any card or ring.
         if (cardsTop != null) {
+            val topPadding = (cardsTop.tvDp - verticalRingDp).coerceAtLeast(0.dp)
             CompositionLocalProvider(LocalBringIntoViewSpec provides NoChasing) {
                 LazyRow(
                     state = state.scroll,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .offset { IntOffset(0, cardsTop.tvDp.roundToPx()) }
+                        .padding(top = topPadding)
+                        .offset { IntOffset(0, cardsTopDeltaPx().roundToInt()) }
                         .focusProperties {
                             onEnter = {
                                 if (!allowFocus) {
@@ -182,10 +195,19 @@ internal fun HomeRow(
                             contentDescription = heading
                             scrollBy { x, _ -> if (interactive) follower.scrollFromOutside(state.place, x) else false }
                         },
-                    contentPadding = PaddingValues(start = place.start, end = place.end),
+                    contentPadding = PaddingValues(
+                        start = place.start,
+                        end = place.end,
+                        top = verticalRingDp,
+                        bottom = verticalRingDp,
+                    ),
                     horizontalArrangement = Arrangement.spacedBy(place.gutter),
                 ) {
-                    itemsIndexed(cards) { index, card ->
+                    itemsIndexed(
+                        items = cards,
+                        key = { _, card -> card.cardKey().encode() },
+                    ) { index, card ->
+                        val cardKey = card.cardKey()
                         if (index == state.place && allowFocus) KeepComposed()
                         var focused by remember { mutableStateOf(false) }
                         val whole by remember(state) { derivedStateOf { state.scroll.showsWhole(index) } }
@@ -194,7 +216,7 @@ internal fun HomeRow(
                         val size = if (layout == CardLayout.Large) Modifier.fillParentMaxWidth() else Modifier
                         Box(
                             size
-                                .focusRequester(state.cards[index])
+                                .focusRequester(state.requesterFor(cardKey))
                                 .focusProperties { canFocus = allowFocus }
                                 .onFocusChanged {
                                     focused = it.isFocused

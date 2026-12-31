@@ -24,13 +24,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.semantics.SemanticsPropertyKey
-import androidx.compose.ui.semantics.SemanticsPropertyReceiver
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.LayoutDirection
 import dev.octave.tv.pictures.FIRST_RETRY_WAIT_MS
 import dev.octave.tv.pictures.Fetched
@@ -58,7 +54,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -72,14 +67,6 @@ internal const val HOME_BACKDROP_REST_MS = 300L
 private const val CW_LONE_POSTER_WIDTH = 290
 private const val CW_LONE_POSTER_HEIGHT = 435
 
-// Semantics properties so tests can inspect the settled card, shade strengths, and crossfade progress without flags.
-internal val HomeBackdropCardKey = SemanticsPropertyKey<CardKey?>("HomeBackdropCardKey")
-internal var SemanticsPropertyReceiver.homeBackdropCardKey by HomeBackdropCardKey
-internal val HomeShadeStrengthsKey = SemanticsPropertyKey<HomeShadeStrengths>("HomeShadeStrengths")
-internal var SemanticsPropertyReceiver.homeShadeStrengths by HomeShadeStrengthsKey
-internal val HomeCrossfadeKey = SemanticsPropertyKey<Float>("HomeCrossfade")
-internal var SemanticsPropertyReceiver.homeCrossfade by HomeCrossfadeKey
-
 internal val LocalHeldDirectionKeys = staticCompositionLocalOf { HeldDirectionKeys() }
 
 // Tracks D-pad direction keys currently held down. Because Android's first key repeat can arrive later than 300 ms,
@@ -90,8 +77,6 @@ internal class HeldDirectionKeys {
     private val held = mutableSetOf<Int>()
     var isHeld by mutableStateOf(false)
         private set
-
-    fun onKey(event: KeyEvent) = onAndroidKey(event.nativeKeyEvent)
 
     fun onAndroidKey(event: AndroidKeyEvent) {
         val code = event.keyCode
@@ -137,8 +122,8 @@ internal data class PreparedBackdrop(
 // Coordinates Home's three-clock backdrop rule:
 //   - Words and facts change immediately with focus (outside this controller).
 //   - After focus rests `restMs` (paused while any direction key is held), prepare the next frame off the main thread.
-//   - Crossfade runs inside `fadeScope` so canceling a transition never leaves a fade half-done; newer commits wait
-//     for any active fade to finish.
+//   - Both active loads and crossfades run in `fadeScope` so a key press that leaves focus on the same card never
+//     aborts a slow load or `Later` retry, and canceling a pending transition never leaves a fade half-done.
 internal class HomeBackdropController(
     private val fadeScope: CoroutineScope,
     initialCard: SampleCard?,
@@ -147,6 +132,7 @@ internal class HomeBackdropController(
     initialPicture: StagePicture? = null,
     initialStrengths: HomeShadeStrengths = HomeShadeStrengths.Safe,
     initialLonePoster: Boolean = false,
+    initialComplete: Boolean = initialCard == null || initialPicture != null,
 ) {
     var shown by mutableStateOf(
         HomeBackdropFrame(
@@ -163,8 +149,20 @@ internal class HomeBackdropController(
     var previous by mutableStateOf<HomeBackdropFrame?>(null)
         private set
 
+    // True only when a crossfade is actively animating (`previous != null`).
+    var fading by mutableStateOf(false)
+        private set
+
     // 1f when settled; animates 0f -> 1f during a crossfade.
     val crossfade = Animatable(1f)
+
+    // The `(cardKey, zone)` whose picture load (including any `Later` retries) has fully finished.
+    private var completeKey: Pair<CardKey?, HomeZone>? =
+        if (initialComplete) (initialCard?.cardKey() to initialZone) else null
+
+    // Tracks an in-flight load for `(cardKey, zone)` so a key press leaving focus on the same card never kills it.
+    private var activeLoadKey: Pair<CardKey?, HomeZone>? = null
+    private var activeLoadJob: Job? = null
 
     // Monotonic version counter so a late answer from an older card never overwrites a newer target.
     private var requestId = 0
@@ -172,6 +170,68 @@ internal class HomeBackdropController(
     // Runs in `fadeScope` so key changes or cancellations never freeze a fade halfway through.
     private var fadeJob: Job? = null
 
+    // Schedules a transition for `(target, zone)`. Returns immediately after launching any needed work in `fadeScope`
+    // so callers observing `isKeyHeld` can safely re-emit without aborting a same-target load or running crossfade.
+    fun scheduleTransition(
+        target: SampleCard?,
+        zone: HomeZone,
+        isKeyHeld: Boolean,
+        reducedMotion: Boolean,
+        crossfadeMs: Int,
+        prepare: suspend (SampleCard, HomeZone) -> PreparedBackdrop,
+        onSettled: (SampleCard?) -> Unit,
+        restMs: Long = HOME_BACKDROP_REST_MS,
+        forceReload: Boolean = false,
+    ) {
+        val targetKey = target?.cardKey() to zone
+        // If this exact card and zone are already loading (for example during a slow first load or `Later` retry),
+        // keep the load alive even when a direction key is held or released without changing the target.
+        if (!forceReload && targetKey == activeLoadKey && activeLoadJob?.isActive == true) {
+            return
+        }
+        if (isKeyHeld) {
+            // Only cancel an in-flight load when focus actually moved to a different card or zone.
+            if (targetKey != activeLoadKey) {
+                activeLoadJob?.cancel()
+                activeLoadJob = null
+                activeLoadKey = null
+                requestId++
+            }
+            return
+        }
+        if (!forceReload && targetKey == completeKey) {
+            activeLoadJob?.cancel()
+            activeLoadJob = null
+            activeLoadKey = null
+            requestId++
+            return
+        }
+        activeLoadJob?.cancel()
+        val thisRequest = ++requestId
+        activeLoadKey = targetKey
+        activeLoadJob = fadeScope.launch {
+            try {
+                runTransition(
+                    thisRequest = thisRequest,
+                    target = target,
+                    targetKey = targetKey,
+                    zone = zone,
+                    reducedMotion = reducedMotion,
+                    crossfadeMs = crossfadeMs,
+                    prepare = prepare,
+                    onSettled = onSettled,
+                    restMs = restMs,
+                )
+            } finally {
+                if (thisRequest == requestId) {
+                    activeLoadJob = null
+                    activeLoadKey = null
+                }
+            }
+        }
+    }
+
+    // Suspend entry point for deterministic unit tests running under a controlled clock.
     suspend fun requestTransition(
         target: SampleCard?,
         zone: HomeZone,
@@ -183,15 +243,21 @@ internal class HomeBackdropController(
         restMs: Long = HOME_BACKDROP_REST_MS,
         forceReload: Boolean = false,
     ) {
-        if (isKeyHeld) return
-        val sameTarget = target?.cardKey() == shown.card?.cardKey() && zone == shown.zone
-        if (!forceReload && sameTarget) {
-            // Returning to the card already shown cancels any pending request and starts no fade; any running fade
-            // continues untouched inside `fadeScope`.
-            requestId++
-            return
-        }
-        val thisRequest = ++requestId
+        scheduleTransition(target, zone, isKeyHeld, reducedMotion, crossfadeMs, prepare, onSettled, restMs, forceReload)
+        activeLoadJob?.join()
+    }
+
+    private suspend fun runTransition(
+        thisRequest: Int,
+        target: SampleCard?,
+        targetKey: Pair<CardKey?, HomeZone>,
+        zone: HomeZone,
+        reducedMotion: Boolean,
+        crossfadeMs: Int,
+        prepare: suspend (SampleCard, HomeZone) -> PreparedBackdrop,
+        onSettled: (SampleCard?) -> Unit,
+        restMs: Long,
+    ) {
         if (restMs > 0L) {
             delay(restMs)
             if (thisRequest != requestId) return
@@ -199,33 +265,64 @@ internal class HomeBackdropController(
         if (target == null) {
             commit(
                 thisRequest,
+                targetKey,
                 HomeBackdropFrame(null, zone, null, TitleColour.Neutral, HomeShadeStrengths.Safe, false),
-                reducedMotion,
-                crossfadeMs,
-                onSettled,
+                isComplete = true,
+                reducedMotion = reducedMotion,
+                crossfadeMs = crossfadeMs,
+                onSettled = onSettled,
             )
             return
         }
         val prepared = prepare(target, zone)
         if (thisRequest != requestId) return
-        commit(thisRequest, prepared.frame, reducedMotion, crossfadeMs, onSettled)
-        val retry = prepared.retryLater ?: return
-        val arrived = retry() ?: return
+        val retry = prepared.retryLater
+        commit(
+            thisRequest,
+            targetKey,
+            prepared.frame,
+            isComplete = retry == null,
+            reducedMotion = reducedMotion,
+            crossfadeMs = crossfadeMs,
+            onSettled = onSettled,
+        )
+        if (retry == null) return
+        val arrived = retry()
         if (thisRequest != requestId) return
-        commit(thisRequest, arrived, reducedMotion, crossfadeMs, onSettled)
+        if (arrived == null) {
+            completeKey = targetKey
+            return
+        }
+        commit(
+            thisRequest,
+            targetKey,
+            arrived,
+            isComplete = true,
+            reducedMotion = reducedMotion,
+            crossfadeMs = crossfadeMs,
+            onSettled = onSettled,
+        )
     }
 
     private suspend fun commit(
         thisRequest: Int,
+        targetKey: Pair<CardKey?, HomeZone>,
         next: HomeBackdropFrame,
+        isComplete: Boolean,
         reducedMotion: Boolean,
         crossfadeMs: Int,
         onSettled: (SampleCard?) -> Unit,
     ) {
         fadeJob?.join()
         if (thisRequest != requestId) return
+        if (isComplete) {
+            completeKey = targetKey
+        } else if (completeKey == targetKey) {
+            completeKey = null
+        }
         if (reducedMotion || crossfadeMs <= 0) {
             previous = null
+            fading = false
             shown = next
             crossfade.snapTo(1f)
             onSettled(next.card)
@@ -234,10 +331,12 @@ internal class HomeBackdropController(
         fadeJob = fadeScope.launch {
             previous = shown
             shown = next
+            fading = true
             onSettled(next.card)
             crossfade.snapTo(0f)
             crossfade.animateTo(1f, tween(crossfadeMs, easing = standardEasing(Tokens)))
             previous = null
+            fading = false
         }
     }
 }
@@ -257,7 +356,8 @@ internal suspend fun prepareBackdropFrame(
     tones: ToneBounds,
     textPrimary: Color,
     textDisplay: Color,
-    focusRing: Color = Color(0xFFF29AC0),
+    focusRing: Color,
+    buttonsRight: Int = HOME_BUTTONS_RIGHT_FALLBACK,
 ): PreparedBackdrop {
     val colorPic = card.art.poster ?: card.art.wide
     val color = if (colorPic == null) {
@@ -281,7 +381,9 @@ internal suspend fun prepareBackdropFrame(
     }
     return when (val result = loadHomeStagePictureOnce(source, wideName, width, height, rtl)) {
         is StageLoad.Ready -> {
-            val strengths = resolveStrengths(source.server, wideName, width, height, rtl, result.picture, higherContrast, tones, textPrimary, textDisplay, focusRing)
+            val strengths = resolveStrengths(
+                source.server, wideName, width, height, rtl, result.picture, higherContrast, tones, textPrimary, textDisplay, focusRing, buttonsRight,
+            )
             PreparedBackdrop(
                 HomeBackdropFrame(card, zone, picture = result.picture, color = color, strengths = strengths, showLonePoster = false),
             )
@@ -297,7 +399,9 @@ internal suspend fun prepareBackdropFrame(
                 frame = fallback,
                 retryLater = {
                     val picture = retryHomeStagePicture(source, wideName, width, height, rtl) ?: return@PreparedBackdrop null
-                    val strengths = resolveStrengths(source.server, wideName, width, height, rtl, picture, higherContrast, tones, textPrimary, textDisplay, focusRing)
+                    val strengths = resolveStrengths(
+                        source.server, wideName, width, height, rtl, picture, higherContrast, tones, textPrimary, textDisplay, focusRing, buttonsRight,
+                    )
                     HomeBackdropFrame(card, zone, picture = picture, color = color, strengths = strengths, showLonePoster = false)
                 },
             )
@@ -317,12 +421,13 @@ private suspend fun resolveStrengths(
     textPrimary: Color,
     textDisplay: Color,
     focusRing: Color,
+    buttonsRight: Int,
 ): HomeShadeStrengths {
     if (higherContrast) return HomeShadeStrengths.Safe
-    return HomeStrengthCache.get(server, name, width, height, rtl)
+    return HomeStrengthCache.get(server, name, width, height, rtl, buttonsRight)
         ?: withContext(Dispatchers.Default) {
-            computeHomeStrengths(picture.bitmap, tones, textPrimary, textDisplay, rtl, focusRing)
-        }.also { HomeStrengthCache.put(server, name, width, height, rtl, it) }
+            computeHomeStrengths(picture.bitmap, tones, textPrimary, textDisplay, rtl, focusRing, buttonsRight)
+        }.also { HomeStrengthCache.put(server, name, width, height, rtl, buttonsRight, it) }
 }
 
 private sealed interface StageLoad {
@@ -380,47 +485,62 @@ private suspend fun retryHomeStagePicture(
 }
 
 // Draws each backdrop frame (picture + shade + lone poster) as a single layer so crossfades never dip through the
-// ground, shade strength never steps, and a leaving lone poster fades cleanly.
+// ground, shade strength never steps, and a leaving lone poster fades cleanly. Crossfade alpha is read in
+// `graphicsLayer` so the backdrop does not recompose on every fade frame, and offscreen buffers are only allocated
+// while a fade is running.
 @Composable
 internal fun HomeBackdrop(
     controller: HomeBackdropController,
-    displayZone: () -> HomeZone,
+    posterProgress: () -> Float,
+    buttonsRight: Int,
     largeText: Boolean,
 ) {
     if (largeText) return
     val shown = controller.shown
     val prev = controller.previous
-    val fade = controller.crossfade.value
+    val fading = controller.fading
     val unit = with(LocalDensity.current) { 1.tvDp.toPx() }
-    val zone = displayZone()
-    Box(
-        Modifier
-            .fillMaxSize()
-            .clearAndSetSemantics {
-                homeBackdropCardKey = shown.card?.cardKey()
-                homeShadeStrengths = shown.strengths
-                homeCrossfade = fade
-            },
-    ) {
-        if (prev != null && fade < 1f) {
+    Box(Modifier.fillMaxSize()) {
+        if (prev != null && fading) {
+            val shownHasPicture = shown.picture != null
             // Keep the outgoing layer opaque under an incoming wide picture so the mix never dips toward the ground;
             // when the incoming frame has no wide picture, fade the outgoing layer out over the ground instead.
-            val prevAlpha = if (shown.picture != null) 1f else 1f - fade
-            BackdropLayer(prev, zone, alpha = prevAlpha, unit = unit)
+            BackdropLayer(
+                frame = prev,
+                posterProgress = posterProgress,
+                buttonsRight = buttonsRight,
+                alpha = { if (shownHasPicture) 1f else 1f - controller.crossfade.value },
+                useOffscreen = true,
+                unit = unit,
+            )
         }
-        BackdropLayer(shown, zone, alpha = if (prev != null) fade else 1f, unit = unit)
+        BackdropLayer(
+            frame = shown,
+            posterProgress = posterProgress,
+            buttonsRight = buttonsRight,
+            alpha = { if (prev != null && fading) controller.crossfade.value else 1f },
+            useOffscreen = prev != null && fading,
+            unit = unit,
+        )
     }
 }
 
 @Composable
-private fun BackdropLayer(frame: HomeBackdropFrame, zone: HomeZone, alpha: Float, unit: Float) {
+private fun BackdropLayer(
+    frame: HomeBackdropFrame,
+    posterProgress: () -> Float,
+    buttonsRight: Int,
+    alpha: () -> Float,
+    useOffscreen: Boolean,
+    unit: Float,
+) {
     if (frame.picture == null && !frame.showLonePoster) return
     Box(
         Modifier
             .fillMaxSize()
             .graphicsLayer {
-                this.alpha = alpha
-                compositingStrategy = CompositingStrategy.Offscreen
+                this.alpha = alpha()
+                compositingStrategy = if (useOffscreen) CompositingStrategy.Offscreen else CompositingStrategy.Auto
             },
     ) {
         frame.picture?.let { picture ->
@@ -431,7 +551,12 @@ private fun BackdropLayer(frame: HomeBackdropFrame, zone: HomeZone, alpha: Float
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.FillBounds,
             )
-            HomeShade(strengths = frame.strengths, zone = zone, unit = unit)
+            HomeShade(
+                strengths = frame.strengths,
+                posterProgress = posterProgress,
+                buttonsRight = buttonsRight,
+                unit = unit,
+            )
         }
         if (frame.showLonePoster && frame.card != null) {
             Box(
@@ -461,6 +586,7 @@ internal fun rememberHomeBackdrop(
     heldKeys: HeldDirectionKeys,
     largeText: Boolean,
     reducedMotion: Boolean,
+    buttonsRight: Int,
 ): HomeBackdropController {
     val source = LocalPictureSource.current
     val tokens = OctaveTokens
@@ -487,12 +613,24 @@ internal fun rememberHomeBackdrop(
         val cachedStrengths = if (higherContrast) {
             HomeShadeStrengths.Safe
         } else {
-            wideName?.let { HomeStrengthCache.get(source.server, it, size.first, size.second, rtl) }
+            wideName?.let { HomeStrengthCache.get(source.server, it, size.first, size.second, rtl, buttonsRight) }
                 ?: HomeShadeStrengths.Safe
         }
+        val hasCachedStrengths = higherContrast ||
+            (wideName != null && HomeStrengthCache.get(source.server, wideName, size.first, size.second, rtl, buttonsRight) != null)
+        val initialComplete = initialCard == null || largeText || wideName == null || (cachedPicture != null && hasCachedStrengths)
         val initialLone = !largeText && initialZone == HomeZone.Continue &&
             initialCard?.art?.wide == null && initialCard?.art?.poster != null
-        HomeBackdropController(fadeScope, initialCard, initialZone, knownColor, cachedPicture, cachedStrengths, initialLone)
+        HomeBackdropController(
+            fadeScope,
+            initialCard,
+            initialZone,
+            knownColor,
+            cachedPicture,
+            cachedStrengths,
+            initialLone,
+            initialComplete = initialComplete,
+        )
     }
 
     val openingNeedsLoad = remember(source.server) {
@@ -501,20 +639,21 @@ internal fun rememberHomeBackdrop(
             initialCard != null &&
                 !largeText &&
                 wideName != null &&
-                (controller.shown.picture == null || (!higherContrast && HomeStrengthCache.get(source.server, wideName, size.first, size.second, rtl) == null)),
+                (controller.shown.picture == null || (!higherContrast && HomeStrengthCache.get(source.server, wideName, size.first, size.second, rtl, buttonsRight) == null)),
         )
     }
 
     val currentReduced by rememberUpdatedState(reducedMotion)
     val currentLarge by rememberUpdatedState(largeText)
     val currentContrast by rememberUpdatedState(higherContrast)
-    LaunchedEffect(home, source.server, size, rtl) {
+    val currentButtonsRight by rememberUpdatedState(buttonsRight)
+    LaunchedEffect(home, source.server, size, rtl, buttonsRight) {
         snapshotFlow { Triple(home.activeCard, home.activeZone, heldKeys.isHeld) }
             .distinctUntilChanged()
-            .collectLatest { (card, zone, held) ->
+            .collect { (card, zone, held) ->
                 val isOpening = openingNeedsLoad[0]
                 if (isOpening) openingNeedsLoad[0] = false
-                controller.requestTransition(
+                controller.scheduleTransition(
                     target = card,
                     zone = zone,
                     isKeyHeld = held,
@@ -536,11 +675,19 @@ internal fun rememberHomeBackdrop(
                             textPrimary,
                             textDisplay,
                             focusRingColor,
+                            currentButtonsRight,
                         )
                     },
                     onSettled = { home.settledCard = it },
                 )
             }
+    }
+
+    // Keep HomeState aware of whether a wide picture is actually drawn behind the closed side menu.
+    LaunchedEffect(controller, largeText) {
+        snapshotFlow { !largeText && controller.shown.picture != null }
+            .distinctUntilChanged()
+            .collect { home.showsPicture = it }
     }
 
     DisposableEffect(heldKeys) {

@@ -37,7 +37,7 @@ internal fun LibraryLists.continueRetry(): RetryContinue? {
 // Once a play ends, Continue watching is asked again, after the player's last report has gone, so it has the place
 // the viewer just left.
 @Composable
-internal fun RefreshAfterPlaying(playing: Any?, lists: LibraryLists) {
+internal fun RefreshAfterPlaying(playing: Any?, lists: LibraryLists, onReturned: () -> Unit = {}) {
     val played = remember { booleanArrayOf(false) }
     LaunchedEffect(playing == null) {
         if (playing != null) {
@@ -46,6 +46,7 @@ internal fun RefreshAfterPlaying(playing: Any?, lists: LibraryLists) {
         }
         if (!played[0]) return@LaunchedEffect
         played[0] = false
+        onReturned()
         lists.refreshContinuing(after = reportsSent)
     }
 }
