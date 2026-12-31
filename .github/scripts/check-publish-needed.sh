@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Decides whether publish-android-tv.yml should build and publish the given commit, and writes publish=true|false and
 # ref=<sha> to GITHUB_OUTPUT. Never publishes anything that is not on origin's main. On workflow_run, skips only when
-# every file changed since the previous passing android.yml push run on main is outside the shipped TV app; when unsure,
-# publishes, and always confirms ci.yml succeeded for the commit before publishing.
+# every file changed since the newest ancestor run of publish-android-tv.yml on main that actually published (or
+# genuinely skipped with no shipped changes) is outside the shipped TV app; when unsure, publishes, and always confirms
+# ci.yml succeeded for the commit before publishing.
 # Needs GITHUB_OUTPUT, EVENT_NAME, GITHUB_REF, HEAD_SHA, GITHUB_REPOSITORY and (for workflow_run) GITHUB_TOKEN.
 set -euo pipefail
 
@@ -13,6 +14,7 @@ head_sha="${HEAD_SHA:?HEAD_SHA is not set}"
 repository="${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is not set}"
 ci_wait_seconds=360
 ci_poll_seconds=15
+max_job_checks=10
 
 stop() {
   echo "::error::Not published: $1" >&2
@@ -27,7 +29,8 @@ write_output() {
 [[ $repository =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || stop "GITHUB_REPOSITORY is not valid"
 [[ $github_ref == "refs/heads/main" ]] || stop "only main can be published, not $github_ref"
 
-git fetch --quiet origin main || stop "origin's main cannot be fetched"
+# Fetch only the branch ref so a tag named main cannot satisfy the ancestry check.
+git fetch --quiet --no-tags origin refs/heads/main || stop "origin's main cannot be fetched"
 git cat-file -e "$head_sha^{commit}" 2>/dev/null || stop "commit $head_sha is not in this checkout"
 git merge-base --is-ancestor "$head_sha" FETCH_HEAD || stop "commit $head_sha is not on origin's main"
 
@@ -88,37 +91,93 @@ is_non_shipped() {
   esac
 }
 
-find_previous_android_sha() {
-  local runs candidate
-  runs="$(call_github "GitHub lists no android runs" \
-    "https://api.github.com/repos/$repository/actions/workflows/android.yml/runs?event=push&branch=main&status=completed&per_page=100")" ||
+# GitHub marks a workflow run whose jobs were all skipped as conclusion "success", so inspect the run's jobs.
+# A run counts as covered only when publish succeeded, or when check succeeded and every other job was skipped.
+run_is_good() {
+  local run_id="$1" jobs
+  jobs="$(call_github "GitHub lists no jobs for run $run_id" \
+    "https://api.github.com/repos/$repository/actions/runs/$run_id/jobs?per_page=100" 2>/dev/null)" || return 1
+  jq -e '
+    (.jobs | type == "array") and
+    ((.total_count // (.jobs | length)) <= (.jobs | length)) and
+    (
+      any(.jobs[]; .name == "publish" and .conclusion == "success") or
+      (
+        any(.jobs[]; .name == "check" and .conclusion == "success") and
+        any(.jobs[]; .name == "build" and .conclusion == "skipped") and
+        any(.jobs[]; .name == "publish" and .conclusion == "skipped") and
+        all(.jobs[] | select(.name != "check"); .conclusion == "skipped")
+      )
+    )
+  ' <<<"$jobs" >/dev/null 2>&1
+}
+
+find_baseline_sha() {
+  local runs run_id candidate count checked=0
+  local -a entries=()
+  runs="$(call_github "GitHub lists no publish runs" \
+    "https://api.github.com/repos/$repository/actions/workflows/publish-android-tv.yml/runs?branch=main&status=completed&per_page=100")" ||
     return 1
   if ! jq -e '.workflow_runs | type == "array"' <<<"$runs" >/dev/null 2>&1; then
-    echo "GitHub returned an unreadable android run list" >&2
+    echo "GitHub returned an unreadable publish run list" >&2
     return 1
   fi
-  while IFS= read -r candidate; do
+
+  # For workflow_run, never trust run.head_sha (GitHub sets it to main's tip when queued); use run-name's SHA only.
+  while IFS=$'\t' read -r run_id candidate; do
+    [[ $run_id =~ ^[0-9]+$ ]] || continue
     [[ $candidate =~ ^[0-9a-f]{40}$ ]] || continue
     [[ $candidate != "$head_sha" ]] || continue
     git cat-file -e "$candidate^{commit}" 2>/dev/null || continue
-    if git merge-base --is-ancestor "$candidate" "$head_sha" 2>/dev/null; then
+    git merge-base --is-ancestor "$candidate" "$head_sha" 2>/dev/null || continue
+    count="$(git rev-list --count "$candidate" 2>/dev/null)" || continue
+    entries+=("$count"$'\t'"$run_id"$'\t'"$candidate")
+  done < <(jq -r '
+    .workflow_runs[]
+    | select(.conclusion == "success" and .head_branch == "main")
+    | .id as $id
+    | (
+        if .event == "workflow_run" then
+          ((.display_title // "") | capture("^publish-android-tv (?<sha>[0-9a-f]{40})$")? | .sha) // empty
+        elif .event == "workflow_dispatch" then
+          ((.display_title // "") | capture("^publish-android-tv (?<sha>[0-9a-f]{40})$")? | .sha) // .head_sha
+        else
+          empty
+        end
+      ) as $sha
+    | "\($id)\t\($sha)"
+  ' <<<"$runs")
+
+  if ((${#entries[@]} == 0)); then
+    echo "no earlier successful publish run is an ancestor of $head_sha" >&2
+    return 1
+  fi
+
+  while IFS=$'\t' read -r count run_id candidate; do
+    if ((checked >= max_job_checks)); then
+      echo "checked $max_job_checks publish runs without finding one that published or genuinely skipped" >&2
+      return 1
+    fi
+    checked=$((checked + 1))
+    if run_is_good "$run_id"; then
       printf '%s' "$candidate"
       return 0
     fi
-  done < <(jq -r '.workflow_runs[] | select(.conclusion == "success" and .event == "push" and .head_branch == "main") | .head_sha' <<<"$runs")
-  echo "no earlier passing android run is an ancestor of $head_sha" >&2
+  done < <(printf '%s\n' "${entries[@]}" | sort -t$'\t' -k1,1nr -k2,2nr)
+
+  echo "no earlier publish run ancestor of $head_sha actually published or genuinely skipped" >&2
   return 1
 }
 
 needs_publish() {
-  local prev reason path changed_count=0
-  if ! prev="$(find_previous_android_sha 2>&1)"; then
+  local prev reason path shipped_path="" changed_count=0
+  if ! prev="$(find_baseline_sha 2>&1)"; then
     reason="$prev"
-    echo "::notice::Publishing $head_sha because the previous passing android run could not be determined ($reason)."
+    echo "::notice::Publishing $head_sha because the last published or skipped commit could not be determined ($reason)."
     return 0
   fi
 
-  local diff_file shipped_path=""
+  local diff_file
   diff_file="$(mktemp)"
   if ! git diff --name-only --no-renames -z "$prev" "$head_sha" >"$diff_file"; then
     rm -f "$diff_file"
@@ -149,7 +208,7 @@ needs_publish() {
 }
 
 require_ci_passed() {
-  local elapsed=0 answer run status conclusion reason
+  local elapsed=0 answer run status conclusion
   while true; do
     if ! answer="$(call_github "GitHub lists no ci runs" \
       "https://api.github.com/repos/$repository/actions/workflows/ci.yml/runs?head_sha=$head_sha&event=push&branch=main&per_page=20" 2>&1)"; then
