@@ -20,7 +20,7 @@
 
 ## Screenshots
 
-<!-- Required for visible UI changes; otherwise "none". For a change to what a TV viewer watches change over time, add the journey table and a recording of each changed journey. -->
+<!-- One still of each changed screen (pushed to pr-assets/<PR number>, never the PR branch); otherwise "none". -->
 
 ## Testing
 
