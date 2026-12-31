@@ -73,7 +73,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
           install_args: java
           version: 2026.12.18
@@ -89,7 +89,7 @@ jobs:
       - name: Locate the Android SDK
         id: android-sdk
         run: echo "home=$ANDROID_HOME" >>"$GITHUB_OUTPUT"
-      - uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: android-sdk-cache
         with:
           path: |
@@ -99,7 +99,7 @@ jobs:
       - name: Install the compile SDK and build tools
         if: steps.android-sdk-cache.outputs.cache-hit != 'true'
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0"'
-      - uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: player/.cxx
           key: ${{ runner.os }}-player-cxx-android-build-${{ hashFiles('player/src/main/cpp/CMakeLists.txt', 'gradle/libs.versions.toml') }}
@@ -107,7 +107,7 @@ jobs:
         run: |
           rustup toolchain install 1.95.0 --profile minimal --target aarch64-linux-android --target armv7-linux-androideabi --target x86_64-linux-android
           rustup default 1.95.0
-      - uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry/index
@@ -150,7 +150,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
           install_args: java
           version: 2026.12.18
@@ -166,7 +166,7 @@ jobs:
       - name: Locate the Android SDK
         id: android-sdk
         run: echo "home=$ANDROID_HOME" >>"$GITHUB_OUTPUT"
-      - uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: android-sdk-cache
         with:
           path: |
@@ -176,7 +176,7 @@ jobs:
       - name: Install the compile SDK and build tools
         if: steps.android-sdk-cache.outputs.cache-hit != 'true'
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0"'
-      - uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: player/.cxx
           key: ${{ runner.os }}-player-cxx-android-unit-tests-${{ hashFiles('player/src/main/cpp/CMakeLists.txt', 'gradle/libs.versions.toml') }}
@@ -184,7 +184,7 @@ jobs:
         run: |
           rustup toolchain install 1.95.0 --profile minimal --target aarch64-linux-android --target armv7-linux-androideabi --target x86_64-linux-android
           rustup default 1.95.0
-      - uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry/index
@@ -220,7 +220,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
           install_args: java
           version: 2026.12.18
@@ -236,7 +236,7 @@ jobs:
       - name: Locate the Android SDK
         id: android-sdk
         run: echo "home=$ANDROID_HOME" >>"$GITHUB_OUTPUT"
-      - uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: android-sdk-cache
         with:
           path: |
@@ -246,7 +246,7 @@ jobs:
       - name: Install the compile SDK and build tools
         if: steps.android-sdk-cache.outputs.cache-hit != 'true'
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0"'
-      - uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: player/.cxx
           key: ${{ runner.os }}-player-cxx-android-tv-release-apk-${{ hashFiles('player/src/main/cpp/CMakeLists.txt', 'gradle/libs.versions.toml') }}
@@ -254,7 +254,7 @@ jobs:
         run: |
           rustup toolchain install 1.95.0 --profile minimal --target aarch64-linux-android --target armv7-linux-androideabi
           rustup default 1.95.0
-      - uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry/index
@@ -302,7 +302,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
           install_args: java
           version: 2026.12.18
@@ -318,7 +318,7 @@ jobs:
       - name: Locate the Android SDK
         id: android-sdk
         run: echo "home=$ANDROID_HOME" >>"$GITHUB_OUTPUT"
-      - uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: android-sdk-cache
         with:
           path: |
@@ -328,7 +328,7 @@ jobs:
       - name: Install the compile SDK and build tools
         if: steps.android-sdk-cache.outputs.cache-hit != 'true'
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0"'
-      - uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: player/.cxx
           key: ${{ runner.os }}-player-cxx-android-tv-test-fixtures-${{ hashFiles('player/src/main/cpp/CMakeLists.txt', 'gradle/libs.versions.toml') }}
@@ -336,7 +336,7 @@ jobs:
         run: |
           rustup toolchain install 1.95.0 --profile minimal --target aarch64-linux-android --target armv7-linux-androideabi --target x86_64-linux-android
           rustup default 1.95.0
-      - uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry/index
