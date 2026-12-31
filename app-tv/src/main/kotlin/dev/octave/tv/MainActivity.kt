@@ -15,12 +15,15 @@ import androidx.lifecycle.ViewModel
 import dev.octave.tv.accounts.ProfileCalls
 import dev.octave.tv.accounts.ServerProfileCalls
 import dev.octave.tv.accounts.TvProfiles
+import dev.octave.tv.home.HeldDirectionKeys
+import dev.octave.tv.home.LocalHeldDirectionKeys
 import dev.octave.tv.library.Library
 import dev.octave.tv.settings.openingWithKeptChoices
 import dev.octave.tv.ui.theme.DeviceOctaveTheme
 
 class MainActivity : ComponentActivity() {
     internal val keyGate = KeyGate()
+    internal val heldDirectionKeys = HeldDirectionKeys()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -30,7 +33,10 @@ class MainActivity : ComponentActivity() {
         val kept: KeptOpening by viewModels()
         val content = ComposeView(this).apply {
             setContent {
-                CompositionLocalProvider(LocalKeyGate provides keyGate) {
+                CompositionLocalProvider(
+                    LocalKeyGate provides keyGate,
+                    LocalHeldDirectionKeys provides heldDirectionKeys,
+                ) {
                     DeviceOctaveTheme { Octave(kept.opening) { open().also { kept.opening = it } } }
                 }
             }
@@ -38,11 +44,22 @@ class MainActivity : ComponentActivity() {
         setContentView(content)
     }
 
+    override fun onPause() {
+        heldDirectionKeys.clear()
+        super.onPause()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        if (!hasFocus) heldDirectionKeys.clear()
+        super.onWindowFocusChanged(hasFocus)
+    }
+
     // Presses wait while one screen replaces another (see KeyGate). They are caught here, not in a view: no view
     // gets one while none has focus, as between the focused one's removal and the next focus.
     // Lint reads this as androidx core's library-only override; it is Android's own public Activity method.
     @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        heldDirectionKeys.onAndroidKey(event)
         if (keyGate.holds(event)) return true
         return super.dispatchKeyEvent(event)
     }

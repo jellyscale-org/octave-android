@@ -5,6 +5,7 @@ import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocusable
@@ -95,6 +96,30 @@ class HomeFullPictureScreenTest {
             hasContentDescription("The Long Quiet", substring = true) and isFocusable(),
         ).fetchSemanticsNodes()
         assertTrue("peeking card under Continue watching must not be focusable", focusablePeek.isEmpty())
+    }
+
+    @Test
+    fun leftIntoSideMenuReleasesHeldDirectionKey() {
+        compose.openWithRemote(compose.activityRule.scenario)
+        compose.waitForFocus("Resume")
+
+        // Pressing Left moves focus out of HomeScreen into Rail before KeyUp arrives.
+        compose.press(KEYCODE_DPAD_LEFT)
+        compose.waitForFocus("Home")
+        compose.activityRule.scenario.onActivity { activity ->
+            assertTrue("heldDirectionKeys must clear after Left into side menu", !activity.heldDirectionKeys.isHeld)
+        }
+    }
+
+    @Test
+    @Config(fontScale = 1.15f)
+    fun at115TextDetailsRemainsVisibleBesideStartOver() {
+        compose.openWithRemote(compose.activityRule.scenario)
+        compose.waitForFocus("Resume")
+
+        val details = compose.onNode(hasContentDescription("Details")).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val startOver = compose.onNode(hasContentDescription("Start over")).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue("Details at $details must sit right of Start over at $startOver", details.left >= startOver.right)
     }
 }
 

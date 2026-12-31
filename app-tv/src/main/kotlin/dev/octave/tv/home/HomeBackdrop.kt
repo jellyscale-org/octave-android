@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -77,19 +78,25 @@ internal var SemanticsPropertyReceiver.homeShadeStrengths by HomeShadeStrengthsK
 internal val HomeCrossfadeKey = SemanticsPropertyKey<Float>("HomeCrossfade")
 internal var SemanticsPropertyReceiver.homeCrossfade by HomeCrossfadeKey
 
+internal val LocalHeldDirectionKeys = staticCompositionLocalOf { HeldDirectionKeys() }
+
 // Tracks D-pad direction keys currently held down. Because Android's first key repeat can arrive later than 300 ms,
 // we mark a key held from ACTION_DOWN until ACTION_UP, so the 300 ms rest starts only after release.
+// Fed from MainActivity.dispatchKeyEvent so a key whose KeyDown moves focus out of Home (for example Left into the
+// side menu) still receives its matching KeyUp and never wedges the backdrop.
 internal class HeldDirectionKeys {
     private val held = mutableSetOf<Int>()
     var isHeld by mutableStateOf(false)
         private set
 
-    fun onKey(event: KeyEvent) {
-        val code = event.nativeKeyEvent.keyCode
+    fun onKey(event: KeyEvent) = onAndroidKey(event.nativeKeyEvent)
+
+    fun onAndroidKey(event: AndroidKeyEvent) {
+        val code = event.keyCode
         if (!isDirectionKey(code)) return
-        when (event.type) {
-            KeyEventType.KeyDown -> held.add(code)
-            KeyEventType.KeyUp -> held.remove(code)
+        when (event.action) {
+            AndroidKeyEvent.ACTION_DOWN -> held.add(code)
+            AndroidKeyEvent.ACTION_UP -> held.remove(code)
             else -> return
         }
         isHeld = held.isNotEmpty()
