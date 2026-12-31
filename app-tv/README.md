@@ -150,7 +150,7 @@ gh variable set PLAY_SERVICE_ACCOUNT --env google-play --repo jellyscale-org/oct
 
 **Publish:** under Actions, `publish-android-tv`, Run workflow, on `main`.
 
-If Play Console still shows the app as a draft, Google's API may take only draft releases, and the run fails saying so: upload by hand until it is no longer a draft (what ends that is unverified). A run also fails, saying so, while changes of the app are in review, rather than cancel that review. With a dedicated Android TV release track, the track is `tv:qa`, not `qa`: change `track` in `app-tv/scripts/publish-play-bundle.sh`; a run fails, saying so, until then.
+If Play Console still shows the app as a draft, Google's API may take only draft releases, and the run fails saying so: upload by hand until it is no longer a draft (what ends that is unverified). A run also fails, saying so, while changes of the app are in review, rather than cancel that review. The workflow publishes to `tv:internal`, the dedicated Android TV internal testing track; Google's [APKs and Tracks page](https://developers.google.com/android-publisher/tracks) says internal testing is `qa` and form factor tracks use `<prefix>:<defaultTrackName>` (so `tv:qa` for Android TV), whereas `edits/tracks` for this app returned `production`, `beta`, `alpha`, `internal`, `tv:beta`, `tv:internal` and `tv:production`, and a run fails, saying so, when `tv:internal` is missing.
 
 ## The debug build
 
