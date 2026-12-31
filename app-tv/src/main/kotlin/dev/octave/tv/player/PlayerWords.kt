@@ -56,14 +56,11 @@ internal fun trackName(row: TrackRow, allAudioTracks: List<Track> = emptyList())
     TrackRow.TryAgain -> sharedWords(SharedR.string.action_try_again)
 }
 
-// "English", "English (signs and foreign words only)", "English, for deaf and hard of hearing": language, then purpose.
+// "English", "English · Signs & foreign", "English · Deaf & hard of hearing",
+// "English · Signs & foreign, deaf & hard of hearing": language, then purpose.
 @Composable
-internal fun serverSubtitleName(track: Track): String {
-    val language = languageName(track.language, track.title)
-    if (track.forced) return sharedWords(SharedR.string.tracks_forced, "language" to language)
-    if (track.hearingImpaired) return sharedWords(SharedR.string.tracks_for_deaf, "language" to language)
-    return language
-}
+internal fun serverSubtitleName(track: Track): String =
+    subtitleLabel(languageName(track.language, track.title), track.forced, track.hearingImpaired)
 
 @Composable
 internal fun subtitleNoteWords(note: SubtitleNote): String = when (note) {
@@ -76,11 +73,15 @@ internal fun subtitleNoteWords(note: SubtitleNote): String = when (note) {
 }
 
 @Composable
-private fun subtitleName(track: SubtitleTrack): String {
-    val language = languageName(track.language, track.name)
-    if (track.forced) return sharedWords(SharedR.string.tracks_forced, "language" to language)
-    if (track.forDeaf) return sharedWords(SharedR.string.tracks_for_deaf, "language" to language)
-    return language
+private fun subtitleName(track: SubtitleTrack): String =
+    subtitleLabel(languageName(track.language, track.name), track.forced, track.forDeaf)
+
+@Composable
+private fun subtitleLabel(language: String, forced: Boolean, forDeaf: Boolean): String = when {
+    forced && forDeaf -> sharedWords(R.string.how_subtitles_forced_and_deaf, "language" to language)
+    forced -> sharedWords(R.string.how_subtitles_forced, "language" to language)
+    forDeaf -> sharedWords(R.string.how_subtitles_for_deaf, "language" to language)
+    else -> language
 }
 
 @Composable

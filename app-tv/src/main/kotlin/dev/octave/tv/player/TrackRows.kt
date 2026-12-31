@@ -94,6 +94,7 @@ internal fun <T> sortedSubtitles(
         collator.compare(oneLabel, otherLabel)
     }.thenBy { track ->
         when {
+            forced(track) && forDeaf(track) -> 3
             forced(track) -> 2
             forDeaf(track) -> 1
             else -> 0

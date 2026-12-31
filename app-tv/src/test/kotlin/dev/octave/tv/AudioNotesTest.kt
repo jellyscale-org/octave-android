@@ -4,11 +4,15 @@ import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.sp
 import androidx.test.core.app.ApplicationProvider
 import dev.octave.contract.DeviceStatement
 import dev.octave.player.AudioTrack
@@ -263,10 +267,19 @@ class AudioNotesTest {
         openAudio()
 
         compose.waitUntil(TIMEOUT) { said("Plays without Atmos") }
+        compose.saveDeviceShot("tv-Player-Audio.png")
         val rows = audioRows()
         assertEquals("English 7.1, Dolby TrueHD Atmos, original Plays without Atmos", rows[0])
         assertEquals("French 5.1, DTS", rows[1])
         assertEquals("German 7.1, DTS-HD MA", rows[2])
+        val nameLayouts = mutableListOf<TextLayoutResult>()
+        compose.onNode(hasText("English 7.1, Dolby TrueHD Atmos, original"), useUnmergedTree = true)
+            .fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(nameLayouts)
+        assertEquals(14.sp, nameLayouts.single().layoutInput.style.fontSize)
+        val noteLayouts = mutableListOf<TextLayoutResult>()
+        compose.onAllNodes(hasText("Plays without Atmos"), useUnmergedTree = true).fetchSemanticsNodes().first()
+            .config[SemanticsActions.GetTextLayoutResult].action?.invoke(noteLayouts)
+        assertEquals(12.sp, noteLayouts.single().layoutInput.style.fontSize)
     }
 
     // A surround track the TV passes to its output as it is says, once it plays, what may go wrong. Decoded here, the
@@ -281,6 +294,7 @@ class AudioNotesTest {
         player.publish(player.state.copy(sound = playedThrough()))
         val heard = "English 7.1, Dolby TrueHD Atmos, original No sound? Try another track."
         compose.waitUntil(TIMEOUT) { compose.focusedName() == heard }
+        compose.saveDeviceShot("tv-Player-Audio-Sent.png")
 
         player.publish(player.state.copy(sound = decodedHere()))
         compose.waitUntil(TIMEOUT) { compose.focusedName() == "English 7.1, Dolby TrueHD Atmos, original" }

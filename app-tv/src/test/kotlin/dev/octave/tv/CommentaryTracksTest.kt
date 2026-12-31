@@ -3,10 +3,13 @@ package dev.octave.tv
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.sp
 import androidx.test.core.app.ApplicationProvider
 import dev.octave.contract.DeviceStatement
 import dev.octave.playback.Clock
@@ -14,6 +17,8 @@ import dev.octave.tv.player.Players
 import dev.octave.tv.player.ServerPlaying
 import dev.octave.tv.player.TvSound
 import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -101,7 +106,22 @@ class CommentaryTracksTest {
         compose.onNode(hasText("Commentary by director Ana Whitlock and writer Tomas Reyes")).assertIsDisplayed()
         compose.onNode(hasContentDescription("$LONG_NAMES English stereo, Dolby Digital")).assertExists()
         assertTrue(compose.focusedName().startsWith("Commentary by director Ana Whitlock and writer Tomas Reyes"))
+        val titleLayout = layoutOf("Commentary by director Ana Whitlock and writer Tomas Reyes")
+        val beneathLayout = layoutOf("English stereo, Dolby Digital")
+        assertEquals(14.sp, titleLayout.layoutInput.style.fontSize)
+        assertEquals(12.sp, beneathLayout.layoutInput.style.fontSize)
+        val longLayout = layoutOf(LONG_NAMES)
+        assertTrue("expected long commentary to wrap onto multiple lines", longLayout.lineCount >= 3)
+        assertFalse("long commentary overflowed vertically", longLayout.hasVisualOverflow)
+        assertFalse("long commentary was ellipsized", longLayout.isLineEllipsized(longLayout.lineCount - 1))
         compose.saveDeviceShot("tv-Player-Audio-Commentary.png")
+    }
+
+    private fun layoutOf(words: String): TextLayoutResult {
+        val node = compose.onAllNodes(hasText(words), useUnmergedTree = true).fetchSemanticsNodes().first()
+        val layouts = mutableListOf<TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        return layouts.single()
     }
 
     @Test
@@ -116,6 +136,7 @@ class CommentaryTracksTest {
 
         compose.onNode(hasText("Commentary 2")).assertIsDisplayed()
         compose.onNode(hasText("Commentary 3")).assertIsDisplayed()
+        repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
         compose.onNode(hasText("German stereo, DTS")).assertIsDisplayed()
         compose.saveDeviceShot("tv-Player-Audio-Commentary-Unnamed.png")
     }

@@ -110,6 +110,34 @@ class ServerSubtitlesTest {
         assertEquals(1, jellyscale.plays.size)
     }
 
+    // A track marked both forced and hearing-impaired shows both purposes, ordered after forced alone.
+    @Test
+    fun aForcedAndDeafTrackShowsBothPurposesAfterForced() {
+        val both = QuietCoastSubtitles.track("sub.en-both", "eng", forced = true, hearingImpaired = true)
+        jellyscale.title = TITLE.replace(
+            QuietCoastSubtitles.track(ENGLISH_FORCED, "eng", forced = true),
+            "${QuietCoastSubtitles.track(ENGLISH_FORCED, "eng", forced = true)},$both",
+        )
+        viewer.playTheFilm()
+        viewer.openSubtitles()
+
+        val expected = listOf(
+            "Off",
+            "English",
+            "English · Deaf & hard of hearing",
+            "English · Signs & foreign",
+            "English · Signs & foreign, deaf & hard of hearing",
+            "French",
+            "Japanese ${QuietCoastSubtitles.CANNOT_SHOW}",
+            "Spanish",
+        )
+        expected.forEachIndexed { index, row ->
+            if (index > 0) compose.press(KEYCODE_DPAD_DOWN)
+            assertEquals(row, compose.focusedName())
+            if (index == 4) compose.saveDeviceShot("tv-Player-Subs.png")
+        }
+    }
+
     // A text subtitle file beside the film can be picked in the player, loads as WebVTT, and shows checked.
     @Test
     fun aTextFileBesideTheFilmCanBePickedAndShowsItsText() {
@@ -447,7 +475,7 @@ class ServerSubtitlesTest {
         chooseEnglishForTheDeaf()
         assertEquals(SubtitleChoice.Track("s1"), player.subtitleChoices.last())
         assertEquals(1, jellyscale.plays.size)
-        assertEquals(listOf("English, for deaf and hard of hearing"), viewer.checked())
+        assertEquals(listOf("English · Deaf & hard of hearing"), viewer.checked())
     }
 
     private fun chooseEnglishForTheDeaf() {

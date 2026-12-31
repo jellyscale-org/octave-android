@@ -28,8 +28,8 @@ internal object QuietCoastSubtitles {
     val ROWS = listOf(
         "Off",
         "English",
-        "English, for deaf and hard of hearing",
-        "English (signs and foreign words only)",
+        "English · Deaf & hard of hearing",
+        "English · Signs & foreign",
         "French",
         "Japanese $CANNOT_SHOW",
         "Spanish",
