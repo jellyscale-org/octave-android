@@ -4,17 +4,25 @@ import android.graphics.Bitmap
 import dev.octave.session.SignIns
 import dev.octave.tv.library.KeptPictures
 import dev.octave.tv.library.ServerPictures
+import dev.octave.tv.library.earlyHomePictureRequests
 import dev.octave.tv.pictures.DrawnPicture
 import dev.octave.tv.pictures.Fetched
 import dev.octave.tv.pictures.KeptColours
+import dev.octave.tv.pictures.PICTURE_TIER_LARGE
+import dev.octave.tv.pictures.PICTURE_TIER_MEDIUM
+import dev.octave.tv.pictures.PICTURE_TIER_SMALL
 import dev.octave.tv.pictures.PictureSource
 import dev.octave.tv.pictures.Pictures
 import dev.octave.tv.pictures.pictureWidthTier
+import dev.octave.tv.sample.SampleArt
+import dev.octave.tv.sample.SampleCard
+import dev.octave.tv.sample.SampleKind
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
+import mockwebserver3.SocketEffect
 import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -39,6 +47,8 @@ import java.util.concurrent.TimeUnit
 
 private const val V1_POSTER =
     "/api/stream/v1/pictures/5eb97db7-0e14-4f7e-a883-38f7173f875f/poster/q8bVb0d2mJx4Lk1nT7pZcA3sR9yE6uWf0hG2jK5oN1M"
+private const val V1_WIDE =
+    "/api/stream/v1/pictures/5eb97db7-0e14-4f7e-a883-38f7173f875f/wide/M1No5Kj2Gh0fWu6Ey9Rs3AcZp7Tn1kL4xJm2d0bVb8q"
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -165,6 +175,68 @@ class SizedPicturesTest {
         assertNotNull(drawn)
         assertEquals(listOf<Int?>(300, null), requested)
         assertEquals(listOf(V1_POSTER to 300), failed)
+    }
+
+    @Test
+    fun droppedConnectionDoesNotBlacklistSizedTierOrAskTwice() = runBlocking {
+        signIn()
+        val png = smallPng(20, 30)
+        var calls = 0
+        answer = {
+            if (calls++ == 0) {
+                MockResponse.Builder().onResponseStart(SocketEffect.CloseSocket()).build()
+            } else {
+                MockResponse.Builder()
+                    .code(200)
+                    .addHeader("Content-Type", "image/png")
+                    .body(Buffer().write(png))
+                    .build()
+            }
+        }
+
+        // Dropped connection returns Missing without sending a second unparameterized request.
+        assertEquals(Fetched.Missing, pictures.fetch(V1_POSTER, widthTier = 300))
+        assertEquals(listOf("$V1_POSTER?w=300&format=webp"), askedTargets)
+
+        // Next ask still uses the sized tier rather than skipping straight to the original.
+        askedTargets.clear()
+        assertTrue(pictures.fetch(V1_POSTER, widthTier = 300) is Fetched.Bytes)
+        assertEquals(listOf("$V1_POSTER?w=300&format=webp"), askedTargets)
+    }
+
+    @Test
+    fun earlyHomeFetchPopulatesExactSizedDiskCacheKeysHomeAsksFor() = runBlocking {
+        signIn()
+        val png = smallPng(20, 30)
+        answer = {
+            MockResponse.Builder()
+                .code(200)
+                .addHeader("Content-Type", "image/png")
+                .addHeader("Cache-Control", "public, max-age=31536000, immutable")
+                .body(Buffer().write(png))
+                .build()
+        }
+        val lead = SampleCard("Lead", SampleKind.Film(2022), null, art = SampleArt(poster = V1_POSTER, wide = V1_WIDE))
+        val requests = earlyHomePictureRequests(lead, continuing = listOf(lead), recent = listOf(lead))
+        assertEquals(
+            listOf(
+                V1_WIDE to PICTURE_TIER_LARGE,
+                V1_POSTER to PICTURE_TIER_SMALL,
+                V1_WIDE to PICTURE_TIER_MEDIUM,
+            ),
+            requests,
+        )
+        requests.forEach { (name, tier) ->
+            assertTrue(pictures.fetch(name, tier) is Fetched.Bytes)
+        }
+        val firstAsks = askedTargets.size
+        assertEquals(3, firstAsks)
+
+        // When Home subsequently requests the exact same tiers, OkHttp serves every one from disk with zero server hits.
+        assertTrue(pictures.fetch(V1_WIDE, PICTURE_TIER_LARGE) is Fetched.Bytes)
+        assertTrue(pictures.fetch(V1_POSTER, PICTURE_TIER_SMALL) is Fetched.Bytes)
+        assertTrue(pictures.fetch(V1_WIDE, PICTURE_TIER_MEDIUM) is Fetched.Bytes)
+        assertEquals("second ask must reach no server", firstAsks, askedTargets.size)
     }
 
     private fun signIn() {

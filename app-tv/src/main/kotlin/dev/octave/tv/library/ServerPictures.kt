@@ -74,23 +74,26 @@ internal class ServerPictures(
     private fun tierKey(name: String, widthTier: Int): String = "$widthTier|$name"
 
     private suspend fun fetchWithFallback(name: String, widthTier: Int?): Fetched {
-        if (widthTier == null) return download(name, widthTier = null)
+        if (widthTier == null) return download(name, widthTier = null).toFetched()
         return when (val sized = download(name, widthTier)) {
-            is Fetched.Bytes -> sized
-            Fetched.Later -> Fetched.Later
-            Fetched.Missing -> {
+            is DownloadAnswer.Bytes -> Fetched.Bytes(sized.bytes)
+            DownloadAnswer.Later -> Fetched.Later
+            // Only an actual non-retry server refusal blacklists the sized tier and falls back to the original;
+            // a dropped or cut connection must neither blacklist the tier nor send a second request while down.
+            DownloadAnswer.Refused -> {
                 markSizedFailed(name, widthTier)
-                download(name, widthTier = null)
+                download(name, widthTier = null).toFetched()
             }
+            DownloadAnswer.ConnectionFailed -> Fetched.Missing
         }
     }
 
-    private suspend fun download(name: String, widthTier: Int?): Fetched = suspendCancellableCoroutine { waiting ->
-        if (!started(name, widthTier, waiting)) waiting.resume(Fetched.Missing)
+    private suspend fun download(name: String, widthTier: Int?): DownloadAnswer = suspendCancellableCoroutine { waiting ->
+        if (!started(name, widthTier, waiting)) waiting.resume(DownloadAnswer.ConnectionFailed)
     }
 
     // Started under the lock a former client is released under, so no picture is asked of a server once it is left.
-    private fun started(name: String, widthTier: Int?, waiting: CancellableContinuation<Fetched>): Boolean = synchronized(this) {
+    private fun started(name: String, widthTier: Int?, waiting: CancellableContinuation<DownloadAnswer>): Boolean = synchronized(this) {
         val current = clientFor(signedIn()) ?: return false
         val format = if (widthTier != null) SIZED_FORMAT else null
         val address = pictureAddress(name, current.signedIn.server.url, widthTier, format)?.toHttpUrlOrNull() ?: return false
@@ -118,41 +121,56 @@ internal class ServerPictures(
     }
 }
 
+// Internal download outcome distinguishing a server refusal (safe to remember and fall back to original) from a
+// dropped or cut connection (must not blacklist the sized tier or send a second request while down).
+private sealed interface DownloadAnswer {
+    class Bytes(val bytes: ByteArray) : DownloadAnswer
+    data object Later : DownloadAnswer
+    data object Refused : DownloadAnswer
+    data object ConnectionFailed : DownloadAnswer
+
+    fun toFetched(): Fetched = when (this) {
+        is Bytes -> Fetched.Bytes(bytes)
+        Later -> Fetched.Later
+        Refused, ConnectionFailed -> Fetched.Missing
+    }
+}
+
 // Cancelling the caller cancels the call, which closes its connection mid-answer.
-private fun Call.answerTo(waiting: CancellableContinuation<Fetched>) {
+private fun Call.answerTo(waiting: CancellableContinuation<DownloadAnswer>) {
     waiting.invokeOnCancellation { cancel() }
     enqueue(object : Callback {
-        override fun onFailure(call: Call, e: IOException) = waiting.resume(Fetched.Missing)
+        override fun onFailure(call: Call, e: IOException) = waiting.resume(DownloadAnswer.ConnectionFailed)
 
         override fun onResponse(call: Call, response: Response) {
             val fetched = try {
                 response.use { pictureIn(call, it) }
             } catch (cut: IOException) {
-                Fetched.Missing
+                DownloadAnswer.ConnectionFailed
             } catch (full: OutOfMemoryError) {
-                Fetched.Missing
+                DownloadAnswer.ConnectionFailed
             }
             waiting.resume(fetched)
         }
     })
 }
 
-// The picture, or later where the server says to try again (too busy, unavailable, failed); any other answer is no
-// picture, and a redirect is never followed. A picture too large is cut off: its connection closes rather than read
+// The picture, or later where the server says to try again (too busy, unavailable, failed); any other server error is
+// a refusal, and a redirect is never followed. A picture too large is cut off: its connection closes rather than read
 // the rest.
-private fun pictureIn(call: Call, response: Response): Fetched {
-    if (response.code != OK) return if (asksToRetry(response)) Fetched.Later else Fetched.Missing
+private fun pictureIn(call: Call, response: Response): DownloadAnswer {
+    if (response.code != OK) return if (asksToRetry(response)) DownloadAnswer.Later else DownloadAnswer.Refused
     // Said too large before it is sent: no byte of it is read.
     if (response.body.contentLength() > LARGEST_PICTURE_BYTES) return tooLarge(call)
     val source = response.body.source()
     // Reads no more than one byte past the largest picture; true only when that byte has arrived.
     if (source.request(LARGEST_PICTURE_BYTES + 1)) return tooLarge(call)
-    return Fetched.Bytes(source.buffer.readByteArray())
+    return DownloadAnswer.Bytes(source.buffer.readByteArray())
 }
 
-private fun tooLarge(call: Call): Fetched {
+private fun tooLarge(call: Call): DownloadAnswer {
     call.cancel()
-    return Fetched.Missing
+    return DownloadAnswer.ConnectionFailed
 }
 
 private fun asksToRetry(response: Response): Boolean {
