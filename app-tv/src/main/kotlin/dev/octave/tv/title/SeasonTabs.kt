@@ -168,9 +168,8 @@ private fun SeasonTab(state: ShowPageState, index: Int, name: String, slide: Tab
         OctaveText(
             name,
             OctaveType.label,
-            // Any tab may be at rest, in the dimmer color, once another season opens.
-            Modifier.wordsMark(colors.tabTextRest),
-            color = if (open) colors.tabTextSelected else colors.tabTextRest,
+            Modifier.wordsMark(colors.tabTextSelected),
+            color = colors.tabTextSelected,
         )
     }
 }
