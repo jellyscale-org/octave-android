@@ -66,27 +66,45 @@ internal enum class Naming { Whole, Start }
 
 // A row of cards, each `width` by `pictureHeight` dp; Select on one opens its title's page, or where the row `plays`, plays
 // it from the viewer's place.
-private class Row(val width: Int, val pictureHeight: Int, val titles: List<String>, val plays: Boolean = false)
+private class Row(
+    val width: Int,
+    val pictureHeight: Int,
+    val titles: List<String>,
+    val plays: Boolean = false,
+    val captioned: Boolean = false,
+)
 
-// The lead, Continue watching's newest title, which leaves the row for the lead's place above it and resumes.
-private const val LEAD = "Saltmarsh Radio"
+// The buttons above Continue watching, in order. Start over appears only when the card has been started.
+private enum class LeadButton { Play, StartOver, Details }
 
-// The lead's Resume names the episode it plays, then goes on with the time left and when it ends.
-private const val RESUME = "Resume “The Night Ferry”, "
+// The Continue watching titles not yet started, which show Play and Details with no Start over.
+private val UNSTARTED = setOf("Signal Fires")
+
+// What Play/Resume begins with for each Continue watching title.
+private val PLAY_PREFIX = mapOf(
+    "Saltmarsh Radio" to "Resume “The Night Ferry”, ",
+    "Harbour Lights" to "Resume “Slack Water”, ",
+    "Signal Fires" to "Play “The Last Beacon”, ",
+)
 
 // The player names a show's episode by its own name.
-private val EPISODES = mapOf(LEAD to "The Night Ferry", "Harbour Lights" to "Slack Water", "Signal Fires" to "The Last Beacon")
+private val EPISODES = mapOf(
+    "Saltmarsh Radio" to "The Night Ferry",
+    "Harbour Lights" to "Slack Water",
+    "Signal Fires" to "The Last Beacon",
+)
 
 private val ROWS = listOf(
-    // Continue watching: wide cards, 352 by 198 px, without the lead's title.
+    // Continue watching: wide cards, 352 by 198 px (176 by 99 dp), keeping the first title, with no captions.
     Row(
         176, 99,
-        listOf("Nine Winters North", "Glasshouse", "Velvet Static", "Harbour Lights", "Signal Fires"),
+        listOf("Saltmarsh Radio", "Nine Winters North", "Glasshouse", "Velvet Static", "Harbour Lights", "Signal Fires"),
         plays = true,
+        captioned = false,
     ),
-    // Recently added: row posters.
+    // Recently added: posters, 240 by 360 px (120 by 180 dp), with no captions.
     Row(
-        99, 148,
+        120, 180,
         listOf(
             "The Long Quiet",
             "East of the Orchard",
@@ -106,6 +124,7 @@ private val ROWS = listOf(
             "Snow Day",
             "The Glass Sea",
         ),
+        captioned = false,
     ),
 )
 
@@ -121,11 +140,20 @@ private val SETTINGS = RAIL.size
 
 // Home as `profile`, which the side menu's first row names.
 internal class HomeOracle(private var profile: String) {
-    // The lead's two buttons, above the rows.
+    // The buttons above Continue watching (belonging to Continue watching's last focused card).
     private var onLead = true
-    private var onDetails = false
+    private var leadIndex = 0
     private var row = 0
     private var currentTab = HOME
+
+    private val leadTitle get() = ROWS[0].titles[columns[0]]
+    private val leadButtons
+        get() = if (leadTitle in UNSTARTED) {
+            listOf(LeadButton.Play, LeadButton.Details)
+        } else {
+            listOf(LeadButton.Play, LeadButton.StartOver, LeadButton.Details)
+        }
+    private val currentLeadButton get() = leadButtons[leadIndex.coerceIn(0, leadButtons.lastIndex)]
 
     // The menu's row with focus; none while the screen or a page has it, which keeps its place meanwhile.
     private var railButton: Int? = null
@@ -196,12 +224,12 @@ internal class HomeOracle(private var profile: String) {
             return rowKeys()
         }
 
-    // Right from Resume reaches Details and Left from Details Resume, Left from Resume the menu; Down leaves for the
-    // first row. Up from the lead, Home's first line, does nothing.
+    // Right moves along Play/Resume -> (Start over) -> Details; Left steps back, then enters the menu; Down enters
+    // Continue watching. Up from the buttons does nothing.
     private fun leadKeys() = buildList {
         add(KeyEvent.KEYCODE_DPAD_DOWN)
         add(KeyEvent.KEYCODE_DPAD_LEFT)
-        if (!onDetails) add(KeyEvent.KEYCODE_DPAD_RIGHT)
+        if (leadIndex < leadButtons.lastIndex) add(KeyEvent.KEYCODE_DPAD_RIGHT)
         add(KeyEvent.KEYCODE_BACK)
         if (maySelect) add(KeyEvent.KEYCODE_DPAD_CENTER)
     }
@@ -236,11 +264,19 @@ internal class HomeOracle(private var profile: String) {
             // Home keeps its place while a grid is shown.
             grid?.let { return it.expected }
             if (onLead) {
-                if (onDetails) return Expected.Control("Details", ROUND_BUTTON_SIZE, ROUND_BUTTON_SIZE, lift = LIFT_BUTTON)
-                // Resume's name adds the episode, the time left and when it ends, which hold a clock time.
-                return Expected.Control(RESUME, height = PLAY_BUTTON_HEIGHT, named = Naming.Start, lift = LIFT_BUTTON)
+                return when (currentLeadButton) {
+                    LeadButton.StartOver ->
+                        Expected.Control("Start over", ROUND_BUTTON_SIZE, ROUND_BUTTON_SIZE, lift = LIFT_BUTTON)
+                    LeadButton.Details ->
+                        Expected.Control("Details", ROUND_BUTTON_SIZE, ROUND_BUTTON_SIZE, lift = LIFT_BUTTON)
+                    LeadButton.Play -> {
+                        val prefix = PLAY_PREFIX[leadTitle] ?: "Resume"
+                        Expected.Control(prefix, height = PLAY_BUTTON_HEIGHT, named = Naming.Start, lift = LIFT_BUTTON)
+                    }
+                }
             }
-            return Expected.Card(ROWS[row].titles[columns[row]], ROWS[row].width, ROWS[row].pictureHeight)
+            val shown = ROWS[row]
+            return Expected.Card(shown.titles[columns[row]], shown.width, shown.pictureHeight, captioned = shown.captioned)
         }
 
     private fun railName(button: Int): String = if (button == PROFILE) profile else RAIL[button - 1]
@@ -279,25 +315,28 @@ internal class HomeOracle(private var profile: String) {
         pressInRows(key)
     }
 
-    // Resume plays the lead, Details opens its page: Down to the first row, Left from Resume to the menu.
+    // Resume/Play plays the focused Continue watching card, Start over plays it from 0:00, Details opens its page.
     private fun pressOnLead(key: Int) {
         when (key) {
-            KeyEvent.KEYCODE_DPAD_LEFT -> if (onDetails) onDetails = false else railButton = HOME
-            KeyEvent.KEYCODE_DPAD_RIGHT -> onDetails = true
+            KeyEvent.KEYCODE_DPAD_LEFT -> if (leadIndex > 0) leadIndex-- else railButton = HOME
+            KeyEvent.KEYCODE_DPAD_RIGHT -> leadIndex = (leadIndex + 1).coerceAtMost(leadButtons.lastIndex)
             KeyEvent.KEYCODE_DPAD_DOWN -> enterRows()
             KeyEvent.KEYCODE_BACK -> backToRail()
-            KeyEvent.KEYCODE_DPAD_CENTER -> if (onDetails) openPage(LEAD) else playLead()
+            KeyEvent.KEYCODE_DPAD_CENTER -> when (currentLeadButton) {
+                LeadButton.Details -> openPage(leadTitle)
+                LeadButton.Play, LeadButton.StartOver -> playLead()
+            }
         }
     }
 
-    // The player over Home, showing the lead's episode; Back returns to Resume.
+    // The player over Home, showing the focused Continue watching title's episode; Back returns where it started.
     private fun playLead() {
-        player = PlayerOracle(EPISODES.getValue(LEAD))
+        player = PlayerOracle(EPISODES[leadTitle] ?: leadTitle)
     }
 
     private fun enterRows() {
         onLead = false
-        onDetails = false
+        leadIndex = 0
         row = 0
     }
 
@@ -345,6 +384,7 @@ internal class HomeOracle(private var profile: String) {
     private fun up() {
         if (row == 0) {
             onLead = true
+            leadIndex = 0
             return
         }
         row -= 1
@@ -427,7 +467,7 @@ internal class HomeOracle(private var profile: String) {
         page = null
         currentTab = HOME
         onLead = true
-        onDetails = false
+        leadIndex = 0
         row = 0
         columns.fill(0)
         grids = newGrids()
