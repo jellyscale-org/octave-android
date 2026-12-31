@@ -100,7 +100,7 @@ internal class PictureSlots(
 // alive when the prefetch leaves. The flight itself holds the place from fetch start until the
 // last waiter finishes using the bytes, and cancels only once every waiter has left.
 internal object PictureFetches {
-    private data class Key(val server: String, val name: String)
+    private data class Key(val server: String, val name: String, val widthTier: Int?)
 
     private class Flight(
         val scope: CoroutineScope,
@@ -124,12 +124,13 @@ internal object PictureFetches {
         name: String,
         context: CoroutineContext,
         places: PictureSlots,
+        widthTier: Int? = null,
         prefetch: Boolean = false,
         alreadyCached: () -> Boolean = { false },
         fetch: suspend () -> Fetched,
         use: suspend (Fetched?) -> T,
     ): T {
-        val key = Key(server, name)
+        val key = Key(server, name, widthTier)
         val callerContext = coroutineContext
         val flight = acquire(key, callerContext + context, places, prefetch, alreadyCached, fetch)
         return try {

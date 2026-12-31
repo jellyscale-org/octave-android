@@ -7,6 +7,9 @@ import dev.octave.contract.Action
 import dev.octave.session.SignedInServer
 import dev.octave.tv.accounts.AccountProfile
 import dev.octave.tv.accounts.TvProfiles
+import dev.octave.tv.pictures.PICTURE_TIER_LARGE
+import dev.octave.tv.pictures.PICTURE_TIER_MEDIUM
+import dev.octave.tv.pictures.PICTURE_TIER_SMALL
 import dev.octave.tv.pictures.PictureSource
 import dev.octave.tv.sample.SampleCard
 import dev.octave.tv.sample.SampleRow
@@ -119,7 +122,8 @@ internal class EarlyHome(
             }
         }
 
-    // The pictures Home's first screen draws, into the account's own folder, none held in memory.
+    // The pictures Home's first screen draws, at the exact width tiers Home will ask for, into the account's own
+    // folder so choosing the profile hits the disk cache without downloading them again.
     // The first picture runs alone so opening Home cancels before extra fetches start.
     private suspend fun fetchPictures(
         source: PictureSource,
@@ -127,33 +131,44 @@ internal class EarlyHome(
         continuing: List<SampleCard>,
         recent: List<SampleCard>,
     ) {
-        val stage = lead?.art?.let { it.wide ?: it.poster }
-        // Continue watching and Recently added both keep their first card.
-        val color = lead?.art?.poster
-        val wide = continuing.take(CONTINUING_SHOWN).map { it.art.wide }
-        val posters = recent.take(RECENT_SHOWN).map { it.art.poster }
-        val names = (listOf(stage, color) + wide + posters).filterNotNull().distinct()
-        if (names.isEmpty()) return
-        val first = names.first()
-        val rest = names.drop(1)
+        val requests = earlyHomePictureRequests(lead, continuing, recent)
+        if (requests.isEmpty()) return
+        val first = requests.first()
+        val rest = requests.drop(1)
         withContext(Dispatchers.IO) {
             ensureActive()
-            withContext(NonCancellable) { source.fetch(first) }
+            withContext(NonCancellable) { source.fetch(first.first, first.second) }
             ensureActive()
             if (rest.isEmpty()) return@withContext
             val places = Semaphore(PREFETCH_AT_ONCE)
             coroutineScope {
-                rest.forEach { name ->
+                rest.forEach { (name, tier) ->
                     launch {
                         places.withPermit {
                             ensureActive()
-                            withContext(NonCancellable) { source.fetch(name) }
+                            withContext(NonCancellable) { source.fetch(name, tier) }
                         }
                     }
                 }
             }
         }
     }
+}
+
+// Exact `(name, widthTier)` pairs that Home's first screen asks for, so early downloads populate the same disk-cache
+// keys Home subsequently reads.
+internal fun earlyHomePictureRequests(
+    lead: SampleCard?,
+    continuing: List<SampleCard>,
+    recent: List<SampleCard>,
+): List<Pair<String, Int>> {
+    val stage = lead?.art?.let { art ->
+        art.wide?.let { it to PICTURE_TIER_LARGE } ?: art.poster?.let { it to PICTURE_TIER_SMALL }
+    }
+    val color = lead?.art?.poster?.let { it to PICTURE_TIER_SMALL }
+    val wide = continuing.take(CONTINUING_SHOWN).mapNotNull { it.art.wide?.let { name -> name to PICTURE_TIER_MEDIUM } }
+    val posters = recent.take(RECENT_SHOWN).mapNotNull { it.art.poster?.let { name -> name to PICTURE_TIER_SMALL } }
+    return (listOfNotNull(stage, color) + wide + posters).distinct()
 }
 
 // What was asked for one account before a profile there is chosen. Each ask is made once, by whoever needs it first.

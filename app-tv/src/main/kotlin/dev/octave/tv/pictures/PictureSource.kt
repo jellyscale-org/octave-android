@@ -18,9 +18,30 @@ sealed interface Fetched {
     data object Missing : Fetched
 }
 
+// Discrete thumbnail width presets supported by the v1 picture route.
+internal const val PICTURE_TIER_SMALL = 300
+internal const val PICTURE_TIER_MEDIUM = 600
+internal const val PICTURE_TIER_LARGE = 1920
+
+// Picks the smallest v1 width preset at least as wide as `widthPx`, or null to request the stored original for widths
+// above 1920 px (such as 4K full-screen backdrops) so they never look soft.
+internal fun pictureWidthTier(widthPx: Int): Int? = when {
+    widthPx <= 0 -> null
+    widthPx <= PICTURE_TIER_SMALL -> PICTURE_TIER_SMALL
+    widthPx <= PICTURE_TIER_MEDIUM -> PICTURE_TIER_MEDIUM
+    widthPx <= PICTURE_TIER_LARGE -> PICTURE_TIER_LARGE
+    else -> null
+}
+
 // Where the pictures a library's titles name come from. Cancelling the caller stops the fetch.
 fun interface PictureSource {
     suspend fun fetch(name: String): Fetched
+
+    // Requests a sized thumbnail tier (300, 600, or 1920), falling back to the original when null or unsupported.
+    suspend fun fetch(name: String, widthTier: Int?): Fetched = fetch(name)
+
+    // Records that bytes from a sized request failed to decode so later loads go straight to the original.
+    fun markSizedFailed(name: String, widthTier: Int) {}
 
     // Whose pictures these are, so two servers' pictures of one name are told apart. Empty for the app's own.
     val server: String get() = ""

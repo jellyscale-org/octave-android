@@ -16,6 +16,7 @@ import dev.octave.tv.pictures.LONGEST_RETRY_WAIT_MS
 import dev.octave.tv.pictures.LocalPictureSource
 import dev.octave.tv.pictures.Pictures
 import dev.octave.tv.pictures.Turn
+import dev.octave.tv.pictures.pictureWidthTier
 import java.io.IOException
 import kotlinx.coroutines.delay
 import kotlin.math.max
@@ -125,12 +126,13 @@ internal fun rememberStagePicture(name: String, width: Int, height: Int, rtl: Bo
     }
     LaunchedEffect(source.server, name, width, height, rtl) {
         if (loaded.value is StageLoad.Shown) return@LaunchedEffect
-        val refetch = suspend { (Pictures.fetchBytes(source, name) as? Fetched.Bytes)?.bytes }
+        val tier = pictureWidthTier(width)
+        val refetch = suspend { (Pictures.fetchBytes(source, name, widthTier = tier) as? Fetched.Bytes)?.bytes }
         var late = false
         var wait = FIRST_RETRY_WAIT_MS
         while (true) {
             val startedGeneration = Pictures.generation()
-            val attempt = Pictures.withFetchedBytes(source, name) { fetched ->
+            val attempt = Pictures.withFetchedBytes(source, name, widthTier = tier) { fetched ->
                 when (fetched) {
                     is Fetched.Bytes -> StageAttempt.Done(
                         Pictures.withDecodePlace { decodeStagePicture(fetched.bytes, width, height, rtl, refetch) },
