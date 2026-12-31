@@ -388,11 +388,11 @@ internal class HomeState(
         val oldTopRow = topRow
         val oldHeadKey = headCard?.cardKey()
         val oldFocusedRow = rowStates.getOrNull(topRow)
-        val focusedRowKey = oldFocusedRow?.let { it.row.heading to it.focusedCard?.cardKey() }
+        val focusedRowKey = oldFocusedRow?.let { it.row.key to it.focusedCard?.cardKey() }
         val oldFocusedPlace = oldFocusedRow?.place ?: -1
         val oldFocusedCards = oldFocusedRow?.row?.cards?.map { it.cardKey() }
         val rebuilt = newRows.map { nextRow ->
-            val old = rowStates.firstOrNull { it.row.heading == nextRow.heading && it.row.wide == nextRow.wide }
+            val old = rowStates.firstOrNull { it.row.key == nextRow.key && it.row.wide == nextRow.wide }
             if (old == null) {
                 RowState(nextRow)
             } else {
@@ -478,8 +478,8 @@ internal class HomeState(
             refreshMayReplaceHead = false
         }
         if (focusedRowKey != null) {
-            val (heading, key) = focusedRowKey
-            val rowIndex = rowStates.indexOfFirst { it.row.heading == heading }
+            val (rowKey, key) = focusedRowKey
+            val rowIndex = rowStates.indexOfFirst { it.row.key == rowKey }
             if (rowIndex >= 0) {
                 topRow = rowIndex
                 key?.let {
@@ -537,7 +537,7 @@ internal class HomeState(
             save = { home ->
                 val savedRows = home.rows.flatMap { row ->
                     listOf(
-                        row.row.heading,
+                        row.row.key,
                         row.place,
                         row.focusedCard?.cardKey()?.encode().orEmpty(),
                         row.scroll.firstVisibleItemIndex,
@@ -560,9 +560,9 @@ internal class HomeState(
                 val settledKey = CardKey.decode(saved[3] as String)
                 val rowCount = saved[5] as Int
                 val chunks = saved.drop(6).chunked(5).take(rowCount)
-                val savedByHeading = chunks.associateBy { it[0] as Int }
+                val savedByKey = chunks.associateBy { it[0] as String }
                 val rowStates = shown.map { row ->
-                    val entry = savedByHeading[row.heading]
+                    val entry = savedByKey[row.key]
                     if (entry == null) {
                         RowState(row)
                     } else {

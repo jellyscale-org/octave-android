@@ -262,4 +262,6 @@
     <string name="action_mark_specials_episode_watched">Mark Specials, episode %1$d as watched</string>
     <string name="error_mark_watched">Couldn’t mark it as watched. Try again.</string>
     <string name="error_remove_continue">Couldn’t remove it. Try again.</string>
+    <!-- Home's genre row heading: "Drama you haven’t watched yet". -->
+    <string name="heading_genre_unwatched">%1$s you haven’t watched yet</string>
 </resources>

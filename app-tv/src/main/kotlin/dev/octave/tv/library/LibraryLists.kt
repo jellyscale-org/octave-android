@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.octave.tv.sample.SampleCard
+import dev.octave.tv.sample.SampleRow
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -12,10 +13,17 @@ import kotlinx.coroutines.withContext
 
 // Home's rows, its Continue watching and the two lists, each asked for once as Octave opens and again on Try again. A
 // library at hand answers at once, so its screens open as they always have.
-internal class LibraryLists(private val library: Library, private val scope: CoroutineScope) {
+internal class LibraryLists(
+    private val library: Library,
+    private val scope: CoroutineScope,
+    private val profileKey: String = "",
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+) {
     var home by mutableStateOf(firstAnswer(library::home))
         private set
     var continuing by mutableStateOf(firstAnswer(library::continueWatching))
+        private set
+    var genreRows by mutableStateOf<List<SampleRow>>(emptyList())
         private set
     var films by mutableStateOf(firstAnswer(library::films))
         private set
@@ -24,6 +32,9 @@ internal class LibraryLists(private val library: Library, private val scope: Cor
 
     var continuingFailures by mutableStateOf(0)
         private set
+
+    // Genre rows load once after the rows above settle, and stay unchanged while Home remains open.
+    private var genreRowsStarted = false
 
     // Whether Continue watching's Try again is asking, which meanwhile does nothing more.
     private var retrying = false
@@ -53,9 +64,15 @@ internal class LibraryLists(private val library: Library, private val scope: Cor
 
     // Home shows Continue watching, so its Try again asks for both.
     fun loadHome() {
-        load(library::home) { home = it }
+        load(library::home) {
+            home = it
+            maybeLoadGenreRows()
+        }
         continuing = Loaded.Loading
-        askContinuing { continuing = it }
+        askContinuing {
+            continuing = it
+            maybeLoadGenreRows()
+        }
     }
 
     fun loadFilms() = load(library::films) { films = it }
@@ -64,7 +81,7 @@ internal class LibraryLists(private val library: Library, private val scope: Cor
 
     // Continue watching asked again after a play, with Home still showing what it had, which the answer replaces.
     // `after` runs first, off the main thread, for what must reach the server before it is asked.
-    fun refreshContinuing(after: CoroutineDispatcher = Dispatchers.IO) = askContinuing(after) {
+    fun refreshContinuing(after: CoroutineDispatcher = io) = askContinuing(after) {
         answeredByRetry = false
         continuing = it
     }
@@ -112,23 +129,44 @@ internal class LibraryLists(private val library: Library, private val scope: Cor
     // Asks for Continue watching, `after` first, off the main thread, for what must reach the server before it is
     // asked. A newer ask makes this one's answer stale, and ends a Try again still asking.
     private fun askContinuing(
-        after: CoroutineDispatcher = Dispatchers.IO,
+        after: CoroutineDispatcher = io,
         answered: (Loaded<List<SampleCard>>) -> Unit,
     ) {
         val asked = ++continuingAsks
         retrying = false
         scope.launch {
             withContext(after) {}
-            val answer = withContext(Dispatchers.IO) { library.continueWatching() }
+            val answer = withContext(io) { library.continueWatching() }
             if (asked != continuingAsks) return@launch
             retrying = false
             answered(answer)
         }
     }
 
+    // Loads up to four unwatched genre rows below Recently added once Home and Continue watching have answered.
+    // Tries at most eight genres and appends each found row beneath without disturbing focus above.
+    private fun maybeLoadGenreRows() {
+        if (genreRowsStarted) return
+        if (home.readyValue().isNullOrEmpty()) return
+        if (continuing == Loaded.Loading) return
+        genreRowsStarted = true
+        val excluded = continuing.readyValue().orEmpty().map { it.id }.toMutableSet()
+        scope.launch {
+            val candidates = withContext(io) { library.genreCandidates(profileKey) }
+            val found = mutableListOf<SampleRow>()
+            for (genre in candidates.take(GENRE_TRIES_MAX)) {
+                if (found.size >= GENRE_ROWS_MAX) break
+                val row = withContext(io) { library.genreRow(genre, excluded.toSet(), profileKey) } ?: continue
+                excluded.addAll(row.cards.map { it.id })
+                found.add(row)
+                genreRows = found.toList()
+            }
+        }
+    }
+
     private fun <T> load(ask: () -> Loaded<T>, answered: (Loaded<T>) -> Unit) {
         answered(Loaded.Loading)
-        scope.launch { answered(withContext(Dispatchers.IO) { ask() }) }
+        scope.launch { answered(withContext(io) { ask() }) }
     }
 }
 

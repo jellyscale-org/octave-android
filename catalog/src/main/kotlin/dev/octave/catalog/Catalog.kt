@@ -4,12 +4,14 @@ import dev.octave.contract.Action
 import dev.octave.contract.Film
 import dev.octave.contract.FilmList
 import dev.octave.contract.LetterListLetter
+import dev.octave.contract.LibraryFilters
 import dev.octave.contract.Refusal
 import dev.octave.contract.SearchResults
 import dev.octave.contract.Show
 import dev.octave.contract.ShowList
 import dev.octave.contract.decodeFilmList
 import dev.octave.contract.decodeLetterList
+import dev.octave.contract.decodeLibraryFilters
 import dev.octave.contract.decodeRefusal
 import dev.octave.contract.decodeSearchResults
 import dev.octave.contract.decodeShowList
@@ -19,6 +21,8 @@ import dev.octave.contract.nextAction
 // The server's own paths, as the contract names them.
 private const val filmsPath = "/api/v1/films"
 private const val showsPath = "/api/v1/shows"
+private const val filmFiltersPath = "/api/v1/films/filters"
+private const val showFiltersPath = "/api/v1/shows/filters"
 private const val filmLettersPath = "/api/v1/films/letters"
 private const val showLettersPath = "/api/v1/shows/letters"
 private const val titlesPath = "/api/v1/titles"
@@ -46,6 +50,10 @@ data class CatalogRequest(
     val from: String? = null,
     /** How many entries a page holds at most. */
     val limit: Int? = null,
+    /** Keeps titles matching this genre, matched case-insensitively by the server. */
+    val genre: String? = null,
+    /** True for watched titles, false for unwatched titles (part-way titles stay). */
+    val watched: Boolean? = null,
 )
 
 /** What the server answered. */
@@ -99,6 +107,14 @@ class Catalog(private val server: ServerCall) {
     /** One page of shows. */
     fun showPage(request: CatalogRequest = CatalogRequest()): CatalogResult<ShowList> =
         decoded(server.get(showsPath, listQuery(request)), ::decodeShowList)
+
+    /** Available filter values for the unfiltered films list. */
+    fun filmFilters(): CatalogResult<LibraryFilters> =
+        decoded(server.get(filmFiltersPath, emptyMap()), ::decodeLibraryFilters)
+
+    /** Available filter values for the unfiltered shows list. */
+    fun showFilters(): CatalogResult<LibraryFilters> =
+        decoded(server.get(showFiltersPath, emptyMap()), ::decodeLibraryFilters)
 
     /** One page of what the viewer can carry on with, newest first; [from] is the page before's cursor. */
     fun continueWatchingPage(from: String? = null, limit: Int? = null): CatalogResult<ContinuePage> {
@@ -196,6 +212,8 @@ private fun listQuery(request: CatalogRequest): Map<String, String> {
     // A page holds 1 to 200 entries; any other number is an invalid request, so the server's own default stands.
     val limit = request.limit
     if (limit != null && limit in 1..200) query["limit"] = limit.toString()
+    request.genre?.takeIf { it.isNotBlank() }?.let { query["genre"] = it }
+    request.watched?.let { query["watched"] = it.toString() }
     return query
 }
 

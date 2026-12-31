@@ -11,14 +11,17 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import dev.octave.design.R as SharedR
 
 // Home's rows once its rows and Continue watching have both answered: Continue watching first, where it holds a
-// title, then the rest. Where it holds none, or didn't load, Home is as it is without it. None while either loads, or
-// where Home has no titles.
+// title, then the rest, then any genre rows loaded beneath. None while either loads, or where Home has no titles.
 internal fun LibraryLists.homeRows(): List<SampleRow>? {
     val rows = home.readyValue()?.takeIf { it.isNotEmpty() } ?: return null
     if (continuing == Loaded.Loading) return null
     val titles = continuing.readyValue().orEmpty()
-    if (titles.isEmpty()) return rows
-    return listOf(SampleRow(SharedR.string.heading_continue_watching, wide = true, cards = titles)) + rows
+    val base = if (titles.isEmpty()) {
+        rows
+    } else {
+        listOf(SampleRow(SharedR.string.heading_continue_watching, wide = true, cards = titles)) + rows
+    }
+    return base + genreRows
 }
 
 // Home's lead: the newest title in Continue watching, which resumes, else one chosen from the first row's titles.

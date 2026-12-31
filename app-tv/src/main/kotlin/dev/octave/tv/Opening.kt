@@ -220,6 +220,7 @@ private fun SignedInOctave(opening: Opening, signIn: TvSignIn, signIns: SignIns,
                     opening.account?.let { AccountChoices(it, profiles, ::signOut, ::useAnotherAddress, whosWatching) },
                     shownAddress(inUse.account.server),
                     kept,
+                    profileKey = inUse.fingerprint,
                 )
             }
         }
