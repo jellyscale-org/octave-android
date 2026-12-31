@@ -9,8 +9,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -83,78 +81,11 @@ internal suspend fun prefetchWindow(source: PictureSource, wanted: Flow<Set<Draw
     }
 }
 
-// Bounds fetches and decodes together so encoded bytes stay capped however many slots wait.
-// Visible loads always go ahead of prefetches, and prefetches leave places open for visible loads.
-private class PictureSlots(
-    private val total: Int,
-    private val prefetchLimit: Int,
-) {
-    private class Waiter(var granted: Boolean = false, val ready: CompletableDeferred<Unit> = CompletableDeferred())
-
-    private val lock = Any()
-    private var active = 0
-    private val visibleWaiting = ArrayDeque<Waiter>()
-    private val prefetchWaiting = ArrayDeque<Waiter>()
-
-    suspend fun <T> withPlace(prefetch: Boolean, block: suspend () -> T): T {
-        acquire(prefetch)
-        try {
-            return block()
-        } finally {
-            release()
-        }
-    }
-
-    private suspend fun acquire(prefetch: Boolean) {
-        val waiter = synchronized(lock) {
-            val canStart = if (prefetch) {
-                visibleWaiting.isEmpty() && active < prefetchLimit
-            } else {
-                active < total
-            }
-            if (canStart) {
-                active++
-                return
-            }
-            Waiter().also {
-                if (prefetch) prefetchWaiting.addLast(it) else visibleWaiting.addLast(it)
-            }
-        }
-        try {
-            waiter.ready.await()
-        } catch (stop: CancellationException) {
-            val mustRelease = synchronized(lock) {
-                val queue = if (prefetch) prefetchWaiting else visibleWaiting
-                queue.remove(waiter)
-                waiter.granted
-            }
-            if (mustRelease) release()
-            throw stop
-        }
-    }
-
-    private fun release() {
-        val next = synchronized(lock) {
-            val candidate = when {
-                visibleWaiting.isNotEmpty() && active - 1 < total -> visibleWaiting.removeFirst()
-                prefetchWaiting.isNotEmpty() && active - 1 < prefetchLimit -> prefetchWaiting.removeFirst()
-                else -> null
-            }
-            if (candidate != null) {
-                candidate.granted = true
-                candidate
-            } else {
-                active--
-                null
-            }
-        }
-        next?.ready?.complete(Unit)
-    }
-}
-
 // One try at drawing a picture.
 private sealed interface Attempt {
     class Drawn(val picture: ImageBitmap) : Attempt
+
+    data object Retry : Attempt
 
     data object Later : Attempt
 
@@ -197,8 +128,8 @@ object Pictures {
 
     private val wanted = HashMap<OfServer, Wanted>()
 
-    // Where pictures are decoded: off the main thread. Tests inject a dispatcher.
-    internal var decodeContext: CoroutineContext = Dispatchers.Default
+    // Where pictures are fetched and decoded: off the main thread. Tests inject their own context.
+    internal var decodeContext: CoroutineContext = Dispatchers.IO
 
     // How many times every picture was forgotten: a picture fetched before the latest time is not kept.
     @Volatile
@@ -211,18 +142,26 @@ object Pictures {
     }
 
     internal suspend fun fetchBytes(source: PictureSource, name: String): Fetched =
-        withFetchedBytes(source, name) { it }
+        withFetchedBytes(source, name) { it ?: Fetched.Missing }
 
-    // Holds one picture place from the start of the fetch until `use` returns, so encoded bytes stay bounded while
-    // waiting to decode. Joins any in-flight fetch for the same server and name.
+    // Joins or starts the flight before taking a place, so queued visible loads keep in-flight prefetches alive and
+    // run off the main thread through [decodeContext]. Holds the flight's place until `use` returns.
     internal suspend fun <T> withFetchedBytes(
         source: PictureSource,
         name: String,
         prefetch: Boolean = false,
-        use: suspend (Fetched) -> T,
-    ): T = places.withPlace(prefetch) {
-        use(PictureFetches.fetch(source.server, name) { source.fetch(name) })
-    }
+        alreadyCached: () -> Boolean = { false },
+        use: suspend (Fetched?) -> T,
+    ): T = PictureFetches.withFetched(
+        server = source.server,
+        name = name,
+        context = decodeContext,
+        places = places,
+        prefetch = prefetch,
+        alreadyCached = alreadyCached,
+        fetch = { source.fetch(name) },
+        use = use,
+    )
 
     // Runs a decode inside the shared decode limit on [decodeContext].
     internal suspend fun <T> withDecodePlace(block: () -> T): T = decodePlaces.withPermit {
@@ -301,6 +240,7 @@ object Pictures {
             cached(source.server, ofServer.picture)?.let { return it }
             when (val attempt = attempt(source, ofServer, prefetch = false)) {
                 is Attempt.Drawn -> return attempt.picture
+                Attempt.Retry -> continue
                 Attempt.Missing -> return null
                 Attempt.Later -> delay(wait)
             }
@@ -308,12 +248,18 @@ object Pictures {
         }
     }
 
-    // Fetches and decodes under one place so encoded bytes stay bounded; `oneAtATime` guards only the decode so a
-    // visible load always joins an in-flight prefetch download immediately.
+    // Fetches and decodes under the flight's place so encoded bytes stay bounded; `oneAtATime` guards only the decode
+    // so a visible load always joins an in-flight prefetch download immediately.
     private suspend fun attempt(source: PictureSource, ofServer: OfServer, prefetch: Boolean): Attempt {
         val fetchedAfter = forgotten
-        return withFetchedBytes(source, ofServer.picture.name, prefetch) { fetched ->
+        return withFetchedBytes(
+            source = source,
+            name = ofServer.picture.name,
+            prefetch = prefetch,
+            alreadyCached = { cached(source.server, ofServer.picture) != null },
+        ) { fetched ->
             when (fetched) {
+                null -> cached(source.server, ofServer.picture)?.let(Attempt::Drawn) ?: Attempt.Retry
                 is Fetched.Bytes -> oneAtATime(ofServer) {
                     cached(source.server, ofServer.picture)?.let(Attempt::Drawn)
                         ?: withDecodePlace { decode(fetched.bytes, ofServer.picture) }
