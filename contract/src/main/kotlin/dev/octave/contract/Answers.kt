@@ -73,9 +73,10 @@ fun decodeFilmDetails(body: String): FilmDetails =
     decode(body, FilmDetails.serializer(), JsonElement::withoutMalformedFacts)
 
 fun decodeShowDetails(body: String): ShowDetails =
-    decode(body, ShowDetails.serializer(), JsonElement::withoutMalformedFacts)
+    decode(body, ShowDetails.serializer(), JsonElement::withoutMalformedShowFacts)
 
-fun decodeSeasonDetails(body: String): SeasonDetails = decode(body, SeasonDetails.serializer())
+fun decodeSeasonDetails(body: String): SeasonDetails =
+    decode(body, SeasonDetails.serializer(), JsonElement::withoutMalformedSeasonFacts)
 
 fun decodeEpisodeDetails(body: String): EpisodeDetails =
     decode(body, EpisodeDetails.serializer(), JsonElement::withoutMalformedFacts)
@@ -90,6 +91,19 @@ private const val HIGHEST_RATING = 10.0
 private fun JsonElement.withoutMalformedFacts(): JsonElement {
     if (this !is JsonObject) return this
     return JsonObject(mapValues { (name, value) -> wellFormedFact(name, value) })
+}
+
+private fun JsonElement.withoutMalformedShowFacts(): JsonElement {
+    val cleaned = withoutMalformedFacts()
+    if (cleaned !is JsonObject) return cleaned
+    val seasons = cleaned["seasons"] as? JsonArray ?: return cleaned
+    return JsonObject(cleaned + ("seasons" to JsonArray(seasons.map(JsonElement::withoutMalformedSeasonFacts))))
+}
+
+private fun JsonElement.withoutMalformedSeasonFacts(): JsonElement {
+    if (this !is JsonObject) return this
+    val episodes = this["episodes"] as? JsonArray ?: return this
+    return JsonObject(this + ("episodes" to JsonArray(episodes.map(JsonElement::withoutMalformedFacts))))
 }
 
 private fun wellFormedFact(name: String, value: JsonElement): JsonElement = when (name) {

@@ -264,7 +264,7 @@ private fun trackName(track: Track): String? {
 // shortcut: an episode's last number (a double episode) isn't shown yet, and an episode with no number takes its place
 // in the season.
 private fun showPage(details: ShowDetails, from: String?): SampleShowPage {
-    val seasons = details.seasons.filter { it.episodes.isNotEmpty() }.map(::season)
+    val seasons = details.seasons.filter { it.episodes.isNotEmpty() }.map { season(it, from) }
     val show =
         SampleTitle.Show(details.name, seasons.size, episodeMinutes = null, poster = details.poster, id = details.id)
     return SampleShowPage(
@@ -281,13 +281,15 @@ private fun showPage(details: ShowDetails, from: String?): SampleShowPage {
 }
 
 // Specials are numbered 0, which the page names Specials.
-private fun season(season: Season): SampleSeason {
+private fun season(season: Season, from: String?): SampleSeason {
     val number = if (season.specials) 0 else season.number
     val episodes = season.episodes.mapIndexed { index, episode ->
         SampleEpisodeFacts(
             number = episode.number ?: (index + 1),
             title = episode.name,
-            minutes = null,
+            minutes = episode.lengthMs?.takeIf { it > 0 }?.let(::wholeMinutes)?.takeIf { it > 0 },
+            note = from?.let { plainFact(episode.description) },
+            still = episode.still?.takeIf { it.isNotBlank() },
             id = episode.id,
             ready = episode.ready,
         )
