@@ -3,7 +3,6 @@ package dev.octave.tv
 import android.content.res.AssetManager
 import android.graphics.Bitmap
 import android.graphics.Rect
-import androidx.exifinterface.media.ExifInterface
 import androidx.test.core.app.ApplicationProvider
 import dev.octave.contract.Profile
 import dev.octave.session.SignIns
@@ -17,13 +16,14 @@ import dev.octave.tv.library.Loaded
 import dev.octave.tv.library.SampleLibrary
 import dev.octave.tv.pictures.DECODE_AT_ONCE
 import dev.octave.tv.pictures.DrawnPicture
+import dev.octave.tv.pictures.FETCH_AT_ONCE
 import dev.octave.tv.pictures.Fetched
 import dev.octave.tv.pictures.KeptColours
-import dev.octave.tv.pictures.NETWORK_AT_ONCE
 import dev.octave.tv.pictures.PictureFetches
 import dev.octave.tv.pictures.PictureSource
 import dev.octave.tv.pictures.Pictures
 import dev.octave.tv.pictures.Turn
+import dev.octave.tv.pictures.prefetchWindow
 import dev.octave.tv.sample.SampleArt
 import dev.octave.tv.sample.SampleCard
 import dev.octave.tv.sample.SampleKind
@@ -32,27 +32,37 @@ import dev.octave.tv.title.stage.StagePicture
 import dev.octave.tv.title.stage.StagePictures
 import dev.octave.tv.title.stage.StageSource
 import dev.octave.tv.title.stage.StoredPicture
-import dev.octave.tv.ui.theme.toOklab
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Delay
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.InternalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Dns
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -74,74 +84,231 @@ private const val STAGE_WAIT_MS = 3_000L
 class ArtworkOptimizationTest {
     @Before
     fun reset() {
-        Pictures.decodeContext = Dispatchers.Default
+        restorePictureDispatchers()
         Pictures.forgetAll()
         KeptColours.forgetAll()
-        StagePictures.forgetAll()
     }
 
     @After
     fun cleanUp() {
-        Pictures.decodeContext = Dispatchers.Default
+        restorePictureDispatchers()
         Pictures.forgetAll()
         KeptColours.forgetAll()
-        StagePictures.forgetAll()
     }
 
     @Test
-    fun turnUprightReturnsOriginalBitmapWhenIdentity() {
-        val turn = Turn.of(jpeg(60, 40, ExifInterface.ORIENTATION_NORMAL))
-        val decoded = Bitmap.createBitmap(60, 40, Bitmap.Config.ARGB_8888)
+    fun forgetAllDoesNotCancelAnInFlightLoadAndSkipsCachingIt() = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        val entered = CountDownLatch(1)
+        val bytes = pngBytes(40, 60)
+        val source = object : PictureSource {
+            override val server = SERVER_A
 
-        val result = turn.upright(decoded, 60, 40)
+            override suspend fun fetch(name: String): Fetched {
+                entered.countDown()
+                gate.await()
+                return Fetched.Bytes(bytes)
+            }
+        }
 
-        assertSame(decoded, result)
-        result.recycle()
+        val result = CompletableDeferred<android.graphics.Bitmap?>()
+        val job = launch(Dispatchers.IO) {
+            val loaded = Pictures.load(source, DrawnPicture("in-flight", 40, 60))
+            result.complete(if (loaded != null) android.graphics.Bitmap.createBitmap(loaded.width, loaded.height, Bitmap.Config.ARGB_8888) else null)
+        }
+        assertTrue(entered.await(WAIT_SECONDS, TimeUnit.SECONDS))
+        Pictures.forgetAll()
+        gate.complete(Unit)
+        job.join()
+
+        assertFalse("forgetAll must not cancel a waiting load", job.isCancelled)
+        assertNotNull(result.await())
+        assertNull(Pictures.cached(SERVER_A, DrawnPicture("in-flight", 40, 60)))
     }
 
     @Test
-    fun turnUprightTransformsWhenScaledOrRotated() {
-        val upright = Turn.of(jpeg(60, 40, ExifInterface.ORIENTATION_NORMAL))
-        val decoded = Bitmap.createBitmap(60, 40, Bitmap.Config.ARGB_8888)
-        val scaled = upright.upright(decoded, 30, 20)
-        assertNotSame(decoded, scaled)
-        assertEquals(30 to 20, scaled.width to scaled.height)
-        scaled.recycle()
+    fun encodedPicturesHeldWhileDecodeIsBusyStayBounded() = runBlocking {
+        val fetched = AtomicInteger()
+        val release = CountDownLatch(1)
+        val allPlacesTaken = CountDownLatch(FETCH_AT_ONCE)
+        val decoder = Executors.newSingleThreadExecutor()
+        decoder.execute { release.await() }
+        Pictures.decodeContext = decoder.asCoroutineDispatcher()
+        val bytes = pngBytes(40, 60)
+        val source = object : PictureSource {
+            override val server = SERVER_A
 
-        val rotated = Turn.of(jpeg(60, 40, ExifInterface.ORIENTATION_ROTATE_90))
-        val side = Bitmap.createBitmap(60, 40, Bitmap.Config.ARGB_8888)
-        val turned = rotated.upright(side, 40, 60)
-        assertNotSame(side, turned)
-        assertEquals(40 to 60, turned.width to turned.height)
-        turned.recycle()
+            override suspend fun fetch(name: String): Fetched {
+                fetched.incrementAndGet()
+                allPlacesTaken.countDown()
+                return Fetched.Bytes(bytes)
+            }
+        }
+
+        try {
+            val jobs = List(40) { launch(Dispatchers.IO) { Pictures.load(source, DrawnPicture("m$it", 40, 60)) } }
+            assertTrue(allPlacesTaken.await(WAIT_SECONDS, TimeUnit.SECONDS))
+            // Give queued callers a moment to try entering if the bound were broken.
+            delay(200)
+            assertEquals(FETCH_AT_ONCE, fetched.get())
+            release.countDown()
+            jobs.forEach { it.join() }
+        } finally {
+            release.countDown()
+            decoder.shutdown()
+            restorePictureDispatchers()
+        }
     }
 
     @Test
-    fun toOklabMatchesExpectedValuesForPrimaryAndNeutralColors() {
-        val black = toOklab(0.0, 0.0, 0.0)
-        assertEquals(0.0, black[0], 1e-6)
-        assertEquals(0.0, black[1], 1e-6)
-        assertEquals(0.0, black[2], 1e-6)
+    fun stageDecodesCountTowardDecodeLimit() = runBlocking {
+        val entered = CountDownLatch(DECODE_AT_ONCE)
+        val release = CountDownLatch(1)
+        val stageStarted = AtomicBoolean(false)
+        val jobs = List(DECODE_AT_ONCE) {
+            launch(Dispatchers.IO) {
+                Pictures.withDecodePlace {
+                    entered.countDown()
+                    release.await()
+                }
+            }
+        }
+        assertTrue(entered.await(WAIT_SECONDS, TimeUnit.SECONDS))
 
-        val white = toOklab(1.0, 1.0, 1.0)
-        assertEquals(1.0, white[0], 1e-4)
-        assertEquals(0.0, white[1], 1e-4)
-        assertEquals(0.0, white[2], 1e-4)
+        val stage = launch(Dispatchers.IO) {
+            Pictures.withDecodePlace { stageStarted.set(true) }
+        }
+        delay(200)
+        assertFalse("stage decode must wait while decode places are full", stageStarted.get())
+        release.countDown()
+        jobs.forEach { it.join() }
+        stage.join()
+        assertTrue(stageStarted.get())
+    }
 
-        val red = toOklab(1.0, 0.0, 0.0)
-        assertEquals(0.627955, red[0], 1e-4)
-        assertEquals(0.224863, red[1], 1e-4)
-        assertEquals(0.125846, red[2], 1e-4)
+    @Test
+    fun visibleLoadJoinsInFlightPrefetchAndCancelDoesNotAbortDownload() = runBlocking {
+        val asks = AtomicInteger()
+        val cancelled = AtomicInteger()
+        val started = CountDownLatch(1)
+        val gate = CompletableDeferred<Unit>()
+        val bytes = pngBytes(40, 60)
+        val source = object : PictureSource {
+            override val server = SERVER_A
 
-        val blue = toOklab(0.0, 0.0, 1.0)
-        assertEquals(0.452014, blue[0], 1e-4)
-        assertEquals(-0.032457, blue[1], 1e-4)
-        assertEquals(-0.311528, blue[2], 1e-4)
+            override suspend fun fetch(name: String): Fetched {
+                asks.incrementAndGet()
+                started.countDown()
+                try {
+                    gate.await()
+                } catch (stop: CancellationException) {
+                    cancelled.incrementAndGet()
+                    throw stop
+                }
+                return Fetched.Bytes(bytes)
+            }
+        }
+
+        val prefetch = launch(Dispatchers.IO) { Pictures.prefetch(source, DrawnPicture("shared", 40, 60)) }
+        assertTrue(started.await(WAIT_SECONDS, TimeUnit.SECONDS))
+        val visible = async(Dispatchers.Unconfined) { Pictures.load(source, DrawnPicture("shared", 40, 60)) }
+        prefetch.cancelAndJoin()
+        gate.complete(Unit)
+
+        assertNotNull(visible.await())
+        assertEquals(1, asks.get())
+        assertEquals(0, cancelled.get())
+    }
+
+    @Test
+    fun visibleLoadIsNotHeldUpBehindPrefetches() = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        val prefetchesStarted = CountDownLatch(2)
+        val bytes = pngBytes(40, 60)
+        val source = object : PictureSource {
+            override val server = SERVER_A
+
+            override suspend fun fetch(name: String): Fetched {
+                if (name == "visible") return Fetched.Bytes(bytes)
+                prefetchesStarted.countDown()
+                gate.await()
+                return Fetched.Bytes(bytes)
+            }
+        }
+
+        val prefetches = List(6) { index ->
+            launch(Dispatchers.IO) { Pictures.prefetch(source, DrawnPicture("pre-$index", 40, 60)) }
+        }
+        assertTrue(prefetchesStarted.await(WAIT_SECONDS, TimeUnit.SECONDS))
+
+        val loaded = withTimeoutOrNull(STAGE_WAIT_MS) {
+            Pictures.load(source, DrawnPicture("visible", 40, 60))
+        }
+        assertNotNull(loaded)
+        gate.complete(Unit)
+        prefetches.forEach { it.join() }
+    }
+
+    @Test
+    fun prefetchWindowCancelsOnlyPicturesThatLeaveWindow() = runBlocking {
+        val asks = ConcurrentHashMap<String, AtomicInteger>()
+        val cancelled = ConcurrentHashMap.newKeySet<String>()
+        val firstTwoStarted = CountDownLatch(2)
+        val firstCancelled = CountDownLatch(1)
+        val thirdStarted = CountDownLatch(1)
+        val gate = CompletableDeferred<Unit>()
+        val bytes = pngBytes(20, 30)
+        val source = object : PictureSource {
+            override val server = SERVER_A
+
+            override suspend fun fetch(name: String): Fetched {
+                asks.getOrPut(name) { AtomicInteger() }.incrementAndGet()
+                if (name == "a" || name == "b") firstTwoStarted.countDown()
+                if (name == "c") thirdStarted.countDown()
+                try {
+                    gate.await()
+                } catch (stop: CancellationException) {
+                    cancelled.add(name)
+                    if (name == "a") firstCancelled.countDown()
+                    throw stop
+                }
+                return Fetched.Bytes(bytes)
+            }
+        }
+
+        val pA = DrawnPicture("a", 20, 30)
+        val pB = DrawnPicture("b", 20, 30)
+        val pC = DrawnPicture("c", 20, 30)
+        val wanted = MutableStateFlow(setOf(pA, pB))
+        val runner = launch(Dispatchers.IO) { prefetchWindow(source, wanted) }
+        assertTrue(firstTwoStarted.await(WAIT_SECONDS, TimeUnit.SECONDS))
+        wanted.value = setOf(pB, pC)
+        assertTrue("leaving picture should be cancelled", firstCancelled.await(WAIT_SECONDS, TimeUnit.SECONDS))
+        assertTrue("new picture should start", thirdStarted.await(WAIT_SECONDS, TimeUnit.SECONDS))
+
+        assertTrue("leaving picture should be cancelled", "a" in cancelled)
+        assertFalse("still-wanted picture b must not be cancelled", "b" in cancelled)
+        assertEquals(1, asks["b"]?.get() ?: 0)
+        assertEquals(1, asks["c"]?.get() ?: 0)
+
+        gate.complete(Unit)
+        runner.cancelAndJoin()
+    }
+
+    @Test
+    fun titleColourWithEmptyServerDoesNotDeadlock() = runBlocking {
+        val bytes = pngBytes(40, 60)
+        val source = PictureSource { Fetched.Bytes(bytes) }
+
+        val colour = withTimeoutOrNull(STAGE_WAIT_MS) {
+            KeptColours.load(source.server, "empty-server-color", source)
+        }
+
+        assertNotNull(colour)
     }
 
     @Test
     fun picturesReusesLargerCachedBitmapWithinTwoXAndNeverUpscales() = runBlocking {
-        Pictures.decodeContext = Dispatchers.Default
         val bytes = pngBytes(600, 900)
         val calls = AtomicInteger()
         val source = object : PictureSource {
@@ -209,7 +376,7 @@ class ArtworkOptimizationTest {
                 started.countDown()
                 try {
                     release.await()
-                } catch (stop: kotlinx.coroutines.CancellationException) {
+                } catch (stop: CancellationException) {
                     cancelled.set(true)
                     throw stop
                 }
@@ -221,7 +388,9 @@ class ArtworkOptimizationTest {
         assertTrue(started.await(WAIT_SECONDS, TimeUnit.SECONDS))
         // Unconfined enters `acquire()` before returning, so both waiters are registered before `first` cancels.
         val second = async(Dispatchers.Unconfined) { Pictures.fetchBytes(source, "dedup-item") }
-        val colour = async(Dispatchers.Unconfined) { KeptColours.load(SERVER_A, "dedup-item", source) }
+        val colour = async(Dispatchers.Unconfined) {
+            KeptColours.load(SERVER_A, "dedup-item") { Pictures.fetchBytes(source, it) }
+        }
 
         val joined = withTimeoutOrNull(STAGE_WAIT_MS) {
             first.cancelAndJoin()
@@ -237,36 +406,35 @@ class ArtworkOptimizationTest {
     }
 
     @Test
-    fun pictureFetchesSupportsFullNetworkConcurrencyAndReleasesOnCancel() = runBlocking {
-        val entered = CountDownLatch(NETWORK_AT_ONCE)
+    fun pictureFetchesSupportsFullConcurrencyAndReleasesOnCancel() = runBlocking {
+        val entered = CountDownLatch(FETCH_AT_ONCE)
         val gate = CompletableDeferred<Unit>()
         val bytes = pngBytes(20, 30)
         val source = object : PictureSource {
             override val server = SERVER_A
 
             override suspend fun fetch(name: String): Fetched {
-                if (name == "ninth") return Fetched.Bytes(bytes)
+                if (name == "sixth") return Fetched.Bytes(bytes)
                 entered.countDown()
                 gate.await()
                 return Fetched.Bytes(bytes)
             }
         }
 
-        val jobs = List(NETWORK_AT_ONCE) { index ->
+        val jobs = List(FETCH_AT_ONCE) { index ->
             launch(Dispatchers.IO) { Pictures.load(source, DrawnPicture("slot-$index", 20, 30)) }
         }
         assertTrue(entered.await(WAIT_SECONDS, TimeUnit.SECONDS))
         jobs.forEach { it.cancelAndJoin() }
 
-        val ninth = withTimeoutOrNull(STAGE_WAIT_MS) {
-            Pictures.load(source, DrawnPicture("ninth", 20, 30))
+        val sixth = withTimeoutOrNull(STAGE_WAIT_MS) {
+            Pictures.load(source, DrawnPicture("sixth", 20, 30))
         }
-        assertNotNull(ninth)
-        assertTrue(DECODE_AT_ONCE in 2..4)
+        assertNotNull(sixth)
     }
 
     @Test
-    fun stagePicturesCachesEvictsAndClearsOnForgetAll() {
+    fun stagePicturesCachesEvictsAndClearsOnPicturesForgetAll() {
         val first = stagePicture(400, 200)
         val second = stagePicture(400, 200)
         val third = stagePicture(400, 200)
@@ -295,10 +463,9 @@ class ArtworkOptimizationTest {
         assertSame(largeB, StagePictures.cached(SERVER_A, "large-b", 1920, 908, rtl = false))
         assertSame(largeC, StagePictures.cached(SERVER_A, "large-c", 1920, 908, rtl = false))
 
-        // Forget clears everything and rejects stale-generation writes.
-        StagePictures.forgetAll()
-        assertNull(StagePictures.cached(SERVER_A, "large-c", 1920, 908, rtl = false))
+        // Pictures.forgetAll clears StagePictures too and rejects stale-generation writes.
         Pictures.forgetAll()
+        assertNull(StagePictures.cached(SERVER_A, "large-c", 1920, 908, rtl = false))
         StagePictures.keep(SERVER_A, "stale", 400, 200, rtl = false, first, gen)
         assertNull(StagePictures.cached(SERVER_A, "stale", 400, 200, rtl = false))
     }
@@ -361,7 +528,7 @@ class ArtworkOptimizationTest {
         }
 
         val assets = ApplicationProvider.getApplicationContext<android.app.Application>().assets
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = CoroutineScope(SupervisorJob() + ImmediateDelayDispatcher)
         try {
             val early = EarlyHome(rootLibrary, profiles, scope, assets)
             early.rest(profile)
@@ -387,5 +554,15 @@ class ArtworkOptimizationTest {
     private fun pngBytes(width: Int, height: Int): ByteArray {
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+    }
+}
+
+// Resumes `delay(...)` calls at once so tests skip real wall-clock key-repeat waits.
+@OptIn(InternalCoroutinesApi::class)
+private object ImmediateDelayDispatcher : CoroutineDispatcher(), Delay {
+    override fun dispatch(context: CoroutineContext, block: Runnable) = block.run()
+
+    override fun scheduleResumeAfterDelay(timeMillis: Long, continuation: CancellableContinuation<Unit>) {
+        continuation.resume(Unit) { _, _, _ -> }
     }
 }

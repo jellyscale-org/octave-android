@@ -15,6 +15,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -34,7 +35,7 @@ import androidx.compose.ui.unit.Dp
 import dev.octave.tv.home.pictureHeight
 import dev.octave.tv.pictures.DrawnPicture
 import dev.octave.tv.pictures.LocalPictureSource
-import dev.octave.tv.pictures.Pictures
+import dev.octave.tv.pictures.prefetchWindow
 import dev.octave.tv.sample.SampleTitle
 import dev.octave.tv.showsWhole
 import dev.octave.tv.title.TitleKind
@@ -45,8 +46,6 @@ import dev.octave.tv.ui.theme.tvDp
 import dev.octave.tv.CONTENT_START
 import dev.octave.tv.LocalRailEntry
 import dev.octave.tv.LocalTakesOver
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
 import dev.octave.design.OctaveTokensTvDark as Tokens
 
 private const val GRID_PREFETCH_AHEAD = 6
@@ -72,9 +71,6 @@ internal fun LazyListScope.gridRows(
         // A row that peeks past the safe area shows its pictures only, but the row with focus keeps its words:
         // focus rests only on a card in view, and its words are never hidden while the grid comes to rest.
         val whole by remember(list) { derivedStateOf { list.showsWhole(rowIndex + controlItems) } }
-        if (rowIndex == grid.place / columns) {
-            PrefetchUpcoming(shown, rowIndex, list, controlItems, posterWidth)
-        }
         GridRow(
             grid = grid,
             titles = titles,
@@ -223,9 +219,10 @@ internal class ScreenMover(
 }
 
 @Composable
-private fun PrefetchUpcoming(
+internal fun PrefetchUpcoming(
+    grid: GridState,
     rows: List<List<SampleTitle>>,
-    rowIndex: Int,
+    columns: Int,
     list: LazyListState,
     controlItems: Int,
     posterWidth: Int,
@@ -235,17 +232,20 @@ private fun PrefetchUpcoming(
     val width = posterWidth.tvDp
     val height = pictureHeight(width, wide = false)
     val pixels = with(density) { width.roundToPx() to height.roundToPx() }
-    LaunchedEffect(source.server, rows, rowIndex, pixels) {
-        val lastVisibleRow = ((list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: (rowIndex + controlItems)) - controlItems)
-            .coerceAtLeast(rowIndex)
-        val upcoming = rows.drop(lastVisibleRow + 1).flatten().take(GRID_PREFETCH_AHEAD)
-        if (upcoming.isEmpty()) return@LaunchedEffect
-        coroutineScope {
-            upcoming.forEach { title ->
-                val poster = title.poster ?: return@forEach
-                launch { Pictures.prefetch(source, DrawnPicture(poster, pixels.first, pixels.second)) }
+    LaunchedEffect(source.server, grid, rows, columns, list, controlItems, pixels) {
+        if (rows.isEmpty() || columns <= 0) return@LaunchedEffect
+        val wanted = snapshotFlow {
+            val focusedRow = grid.place / columns
+            val lastVisibleRow = ((list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: (focusedRow + controlItems)) - controlItems)
+                .coerceAtLeast(focusedRow)
+            buildSet {
+                for (title in rows.drop(lastVisibleRow + 1).flatten().take(GRID_PREFETCH_AHEAD)) {
+                    val poster = title.poster ?: continue
+                    add(DrawnPicture(poster, pixels.first, pixels.second))
+                }
             }
         }
+        prefetchWindow(source, wanted)
     }
 }
 

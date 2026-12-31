@@ -11,6 +11,7 @@ import dev.octave.session.SignedInServer
 import dev.octave.tv.library.KeptPictures
 import dev.octave.tv.library.ServerPictures
 import dev.octave.tv.pictures.DrawnPicture
+import dev.octave.tv.pictures.FETCH_AT_ONCE
 import dev.octave.tv.pictures.Fetched
 import dev.octave.tv.pictures.KeptColours
 import dev.octave.tv.ui.theme.TitleColour
@@ -56,6 +57,7 @@ private const val POSTER = "/api/stream/v1/pictures/5eb97db7-0e14-4f7e-a883-38f7
 private const val WIDE = "/api/stream/v1/pictures/5eb97db7-0e14-4f7e-a883-38f7173f875f/wide/M1No5Kj2Gh0fWu6Ey9Rs3AcZp7Tn1kL4xJm2d0bVb8q"
 private const val STILL = "/api/stream/v1/pictures/9a1c2e4f-6b7d-4c88-9d3e-2f4a6b8c0d12/still/AtVrTl4sY_NAkBYy3mjM9dP9bzbVPE5mKYoKaSVyOro"
 private const val POSTER_IN_ITS_FOLDER = "/api/stream/v1/pictures/5eb97db7-0e14-4f7e-a883-38f7173f875f/poster/q8bVb0d2mJx4Lk1nT7pZcA3sR9yE6uWf0hG2jK5oN1M"
+private const val FIFTH_POSTER = "/api/stream/v1/pictures/5eb97db7-0e14-4f7e-a883-38f7173f875f/k9M1No5Kj2Gh0fWu6Ey9Rs3AcZp7Tn1kL4xJm2d0bVb"
 private const val OTHER_POSTER = "/api/stream/v1/pictures/0d8c3a52-7b1e-4a4c-9c2f-6f1b2a9d4e11/Vn3Kp8sQ1xD7cF0bH4mJ2wL9tR6yA5eG1uZ3iO8kN0E"
 private const val WAIT_SECONDS = 10L
 private const val BLUE = 0xff2f6fd0.toInt()
@@ -143,19 +145,26 @@ class ServerPicturesTest {
         assertTrue("$next", next is Fetched.Bytes)
     }
 
-    // Three distinct stalled posters each take a fetch place; once their cards are gone, the next poster loads.
+    // Five distinct stalled posters hold every place; once their cards are gone, the next poster loads.
     @Test
     fun postersNoLongerWantedGiveUpTheirPlaces() {
         signIn()
+        val allStalled = CountDownLatch(FETCH_AT_ONCE)
         val stall = stalled()
-        jellyscale.answer = { if (it == OTHER_POSTER) picture() else stall(it) }
-        val stalledNames = listOf(POSTER, POSTER_IN_ITS_FOLDER, WIDE)
+        jellyscale.answer = {
+            if (it == OTHER_POSTER) picture()
+            else {
+                allStalled.countDown()
+                stall(it)
+            }
+        }
+        val stalledNames = listOf(POSTER, POSTER_IN_ITS_FOLDER, WIDE, STILL, FIFTH_POSTER)
 
         runBlocking {
             val gone = stalledNames.map { name ->
                 launch(Dispatchers.IO) { Pictures.load(pictures, DrawnPicture(name, 200, 300)) }
             }
-            assertTrue(jellyscale.stalledAsked.await(WAIT_SECONDS, TimeUnit.SECONDS))
+            assertTrue(allStalled.await(WAIT_SECONDS, TimeUnit.SECONDS))
             gone.forEach { it.cancelAndJoin() }
 
             val loaded = withTimeoutOrNull(STOPS_WITHIN_MS) { Pictures.load(pictures, DrawnPicture(OTHER_POSTER, 200, 300)) }

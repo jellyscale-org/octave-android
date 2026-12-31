@@ -18,7 +18,6 @@ import dev.octave.tv.pictures.Fetched
 import dev.octave.tv.pictures.KeptColours
 import dev.octave.tv.pictures.PictureSource
 import dev.octave.tv.pictures.Pictures
-import dev.octave.tv.title.stage.StagePictures
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
@@ -103,7 +102,6 @@ internal class LateWidePageApp : Application(), LibraryOwner {
         super.onCreate()
         Pictures.forgetAll()
         KeptColours.forgetAll()
-        StagePictures.forgetAll()
     }
 }
 
@@ -115,7 +113,6 @@ internal class LateWideHomeApp : Application(), LibraryOwner {
         super.onCreate()
         Pictures.forgetAll()
         KeptColours.forgetAll()
-        StagePictures.forgetAll()
     }
 }
 

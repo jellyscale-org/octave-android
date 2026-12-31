@@ -17,6 +17,7 @@ import java.util.zip.CRC32
 import java.util.zip.DeflaterOutputStream
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -35,6 +36,9 @@ import org.robolectric.annotation.GraphicsMode
 class PicturesTest {
     @Before
     fun inStep() = drawPicturesInStep()
+
+    @After
+    fun restore() = restorePictureDispatchers()
 
     @Test
     fun aPictureIsDecodedAtTheSizeItIsDrawn() = runBlocking {

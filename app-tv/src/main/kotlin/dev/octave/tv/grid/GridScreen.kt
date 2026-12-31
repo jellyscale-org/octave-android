@@ -141,6 +141,7 @@ internal fun GridScreen(
                         item { Spacer(Modifier.fillParentMaxHeight()) }
                     }
                 }
+                PrefetchUpcoming(grid, rows, columns, list, controlItems, fit.posterWidth)
             }
             LetterIndex(grid, Modifier.indexPlacement(large))
         }

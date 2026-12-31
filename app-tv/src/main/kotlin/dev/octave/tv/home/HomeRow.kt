@@ -25,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusProperties
@@ -58,7 +59,7 @@ import dev.octave.design.R as SharedR
 import dev.octave.tv.NoChasing
 import dev.octave.tv.pictures.DrawnPicture
 import dev.octave.tv.pictures.LocalPictureSource
-import dev.octave.tv.pictures.Pictures
+import dev.octave.tv.pictures.prefetchWindow
 import dev.octave.tv.player.PlayAsk
 import dev.octave.tv.sample.SampleCard
 import dev.octave.tv.sharedWords
@@ -72,8 +73,6 @@ import dev.octave.tv.ui.theme.PICTURE_LIFT
 import dev.octave.tv.ui.theme.isReducedMotion
 import dev.octave.tv.ui.theme.liftedRingReach
 import dev.octave.tv.ui.theme.tvDp
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 private const val PREFETCH_AHEAD = 6
@@ -137,23 +136,8 @@ internal fun LazyItemScope.HomeRow(
     // From the row's pictures' room down to the end of a full caption, in pixels.
     val tall = pictureHeight(picture, wide)
     val captionedBelowHeading = with(density) { (place.above + tall).roundToPx() } + fullCaptionReach(tall)
-    val pictureSource = LocalPictureSource.current
     val prefetchPixels = with(density) { picture.roundToPx() to tall.roundToPx() }
-    LaunchedEffect(pictureSource.server, cards, state.place, wide, layout, prefetchPixels) {
-        if (state.place <= 0 || layout == CardLayout.Peeking) return@LaunchedEffect
-        val lastVisible = state.scroll.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: state.place
-        val start = (lastVisible + 1).coerceAtLeast(state.place + 1)
-        val end = (start + PREFETCH_AHEAD).coerceAtMost(cards.size)
-        if (start >= end) return@LaunchedEffect
-        coroutineScope {
-            for (index in start until end) {
-                val card = cards[index]
-                val name = if (wide) card.art.wide else card.art.poster
-                if (name == null) continue
-                launch { Pictures.prefetch(pictureSource, DrawnPicture(name, prefetchPixels.first, prefetchPixels.second)) }
-            }
-        }
-    }
+    PrefetchUpcomingCards(state, cards, wide, layout, prefetchPixels.first, prefetchPixels.second)
     RestAtPlaceWhenRelaidOut(state, layout)
     Column(modifier.fillMaxWidth().onFocusChanged { if (it.hasFocus) onFocus() }) {
         RowHeading(state, heading, layout, headingPlace)
@@ -299,4 +283,34 @@ private fun largeWordsHeight(heading: String, listHeight: Dp, topRoom: Dp): Dp {
     }
     val room = listHeight - headingHeight - topRoom - Tokens.sysSpaceInsetY.tvDp
     return max(room, Tokens.sysSpaceS.tvDp)
+}
+
+@Composable
+private fun PrefetchUpcomingCards(
+    state: RowState,
+    cards: List<SampleCard>,
+    wide: Boolean,
+    layout: CardLayout,
+    pictureWidth: Int,
+    pictureHeight: Int,
+) {
+    val source = LocalPictureSource.current
+    LaunchedEffect(source.server, state, cards, wide, layout, pictureWidth, pictureHeight) {
+        if (layout == CardLayout.Peeking) return@LaunchedEffect
+        val wanted = snapshotFlow {
+            val place = state.place
+            if (place <= 0) return@snapshotFlow emptySet()
+            val lastVisible = state.scroll.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: place
+            val start = (lastVisible + 1).coerceAtLeast(place + 1)
+            val end = (start + PREFETCH_AHEAD).coerceAtMost(cards.size)
+            buildSet {
+                for (index in start until end) {
+                    val card = cards[index]
+                    val name = (if (wide) card.art.wide else card.art.poster) ?: continue
+                    add(DrawnPicture(name, pictureWidth, pictureHeight))
+                }
+            }
+        }
+        prefetchWindow(source, wanted)
+    }
 }
