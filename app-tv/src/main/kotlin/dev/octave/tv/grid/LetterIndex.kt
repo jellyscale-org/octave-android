@@ -113,8 +113,8 @@ private fun Letter(grid: GridState, letter: Char, modifier: Modifier) {
     val name = stringResource(R.string.a11y_jump_to_letter, letter.toString())
     Box(
         modifier
-            // The ring is drawn over the letters beside it.
-            .zIndex(if (focused) 1f else 0f)
+            // Draw the ring and its dark outer edge behind neighboring letters so it never paints over their glyphs.
+            .zIndex(if (focused) -1f else 0f)
             .focusRequester(grid.letters.getValue(letter))
             .focusProperties { canFocus = letter in grid.letterStarts }
             .onFocusChanged {

@@ -61,6 +61,7 @@ import dev.octave.tv.title.LocalShownArea
 import dev.octave.tv.title.MoreBelow
 import dev.octave.tv.title.ShownArea
 import dev.octave.tv.title.showsItemsIn
+import dev.octave.tv.ui.theme.FOCUS_RING_REACH
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
@@ -86,7 +87,7 @@ private val FACTS_GAP = 20.tvDp
 internal val ROW_GAP = Tokens.sysSpaceXs.tvDp
 
 // Room inside a list's edges for the ring round its first and last rows.
-internal val RING_ROOM = (Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth).tvDp
+internal val RING_ROOM = FOCUS_RING_REACH.tvDp
 
 private val HEADING = OctaveType.heading.copy(fontWeight = FontWeight.SemiBold)
 

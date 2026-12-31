@@ -51,6 +51,7 @@ import dev.octave.tv.R
 import dev.octave.tv.rememberKeptWhole
 import dev.octave.tv.settings.languageWords
 import dev.octave.tv.sharedWords
+import dev.octave.tv.ui.theme.FOCUS_RING_REACH
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
@@ -84,7 +85,7 @@ private val PANEL_HEADING =
 private const val PANEL_SHARE = 0.5f
 
 // The focused row and its ring stay whole, and above the safe area's foot, which the panel reaches past.
-private val RING_REACH = (Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth).tvDp
+private val RING_REACH = FOCUS_RING_REACH.tvDp
 private val ROOM_BELOW = Tokens.sysSpaceInsetY.tvDp + RING_REACH
 
 // Subtitles and audio is open: shown, and the film can play.

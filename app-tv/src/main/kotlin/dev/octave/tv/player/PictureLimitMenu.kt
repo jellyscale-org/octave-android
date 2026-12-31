@@ -57,6 +57,7 @@ import dev.octave.tv.title.fadesWhereHidden
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveCorners
 import dev.octave.tv.ui.theme.OctaveText
+import dev.octave.tv.ui.theme.FOCUS_RING_REACH
 import dev.octave.tv.ui.theme.OctaveType
 import dev.octave.tv.ui.theme.cornerShape
 import dev.octave.tv.ui.theme.tokenColor
@@ -68,7 +69,7 @@ import dev.octave.design.R as SharedR
 private val MENU_WIDTH = 560.tvDp
 private val ROW_GAP = Tokens.sysSpaceXs.tvDp
 private val HEADING_GAP = Tokens.sysSpaceM.tvDp
-private val RING_REACH = (Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth).tvDp
+private val RING_REACH = FOCUS_RING_REACH.tvDp
 private val CHECK_SIZE = 30.tvDp
 
 // 48 dp: a shorter row is reported as a touch target that reaches over its neighbors.

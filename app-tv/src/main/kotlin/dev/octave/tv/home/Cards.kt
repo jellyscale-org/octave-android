@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import dev.octave.tv.CONTENT_START
 import dev.octave.tv.startRoom
 import dev.octave.tv.sample.SampleCard
+import dev.octave.tv.ui.theme.FOCUS_RING_REACH
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveCorners
 import dev.octave.tv.ui.theme.OctaveText
@@ -135,7 +136,7 @@ internal fun fullCaptionReach(pictureHeight: Dp): Int {
 internal const val CAPTION_TAG = "card-caption"
 
 // How far the ring reaches past a picture.
-internal val ringReach = (Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth).tvDp
+internal val ringReach = FOCUS_RING_REACH.tvDp
 
 // A card's picture with its ring.
 @Composable

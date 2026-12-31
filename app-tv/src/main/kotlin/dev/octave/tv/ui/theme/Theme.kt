@@ -294,6 +294,9 @@ fun TightText(
 // The dark edge of the title's ground drawn outside the focus ring, in canvas pixels.
 internal const val FOCUS_RING_EDGE = 3
 
+// Total reach of the focus ring and its outer dark edge past the focused shape, in canvas pixels.
+internal val FOCUS_RING_REACH = Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth + FOCUS_RING_EDGE
+
 // The ring sits outside what has focus, past a gap of the ground, with a dark edge of the ground outside it too, so it
 // reads over any picture; its corners are those of what it surrounds widened by the gap and the ring, so they stay
 // concentric. `corner` is the radius of what it surrounds. On a stage, the ring's place is held to 3:1 over the picture

@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.toSize
+import dev.octave.tv.ui.theme.FOCUS_RING_REACH
 import dev.octave.tv.ui.theme.tvDp
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -50,7 +51,7 @@ internal fun Modifier.drawnInWholeLines(byLine: Boolean, moving: () -> Boolean, 
     val placed = remember { PlacedBounds() }
     return onGloballyPositioned { placed.bounds = Rect(it.positionInRoot(), it.size.toSize()) }
         .drawWithContent {
-            val ring = (Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth).tvDp.toPx()
+            val ring = FOCUS_RING_REACH.tvDp.toPx()
             val foot = if (moving()) size.height else size.height + ring
             val line = lineHeight()
             val shown = area?.bounds?.translate(0f, -placed.bounds.top)?.takeIf { line > 0 }
@@ -73,7 +74,7 @@ private fun isWhole(item: Rect, area: Rect): Boolean =
 // Nothing drawn above or below the safe area, but for the ring of what lies at its edge. The sides aren't cut, so
 // a ring reaching into the side margin shows whole.
 internal fun Modifier.clippedToTheSafeArea(top: Boolean = true, bottom: Boolean = true): Modifier = drawWithContent {
-    val inset = (Tokens.sysSpaceInsetY - Tokens.sysFocusRingOffset - Tokens.sysFocusRingWidth).tvDp.toPx()
+    val inset = (Tokens.sysSpaceInsetY - FOCUS_RING_REACH).tvDp.toPx()
     val clipTop = if (top) inset else 0f
     val clipBottom = if (bottom) size.height - inset else size.height
     clipRect(left = -size.width, top = clipTop, right = 2 * size.width, bottom = clipBottom) {

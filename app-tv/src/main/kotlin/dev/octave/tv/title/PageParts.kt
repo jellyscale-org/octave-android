@@ -42,6 +42,7 @@ import dev.octave.tv.ui.theme.OctaveType
 import dev.octave.tv.ui.theme.TightText
 import dev.octave.tv.ui.theme.capLineBelow
 import dev.octave.tv.ui.theme.endsOnBaseline
+import dev.octave.tv.ui.theme.FOCUS_RING_REACH
 import dev.octave.tv.ui.theme.isLargeText
 import dev.octave.tv.ui.theme.tvDp
 import dev.octave.design.OctaveTokensTvDark as Tokens
@@ -56,14 +57,14 @@ private val SHEET_START_PADDING = 48.tvDp
 private val EDGE = 2.tvDp
 
 // The room a sheet's content keeps above its first control for that control's ring.
-internal val SHEET_RING_ROOM = (Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth).tvDp
+internal val SHEET_RING_ROOM = FOCUS_RING_REACH.tvDp
 
 // Scrolls what has focus into view with its ring: by as little as it takes, its ring whole. `inset` keeps it that far
 // inside the scrolling part's top and foot, as the safe area is inside a part that fills the screen.
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun rememberRingInView(inset: Dp = 0.tvDp): BringIntoViewSpec {
-    val ring = (Tokens.sysFocusRingOffset + Tokens.sysFocusRingWidth).tvDp
+    val ring = FOCUS_RING_REACH.tvDp
     val reach = with(LocalDensity.current) { (inset + ring).toPx() }
     return remember(reach) {
         object : BringIntoViewSpec {
