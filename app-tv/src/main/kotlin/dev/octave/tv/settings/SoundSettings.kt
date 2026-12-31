@@ -35,7 +35,6 @@ import dev.octave.player.watchSoundOutput
 import dev.octave.tv.R
 import dev.octave.tv.title.LocalShownArea
 import dev.octave.tv.title.MoreAbove
-import dev.octave.tv.title.drawnOnlyWhole
 import dev.octave.tv.ui.theme.tvDp
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -47,8 +46,7 @@ private val GROUP_ABOVE = 40.tvDp
 
 // Sound formats: Automatic follows what this TV's sound settings say; Choose them myself lists each format, to send
 // to the sound system as it is, or to decode on this TV. Nothing shows below the two choices under Automatic. The
-// formats scroll with the two choices, whole or not at all; the line beneath them stays in view, as no key could scroll
-// to a line that takes no focus.
+// formats and the line beneath them scroll with the two choices, whole or not at all.
 @Composable
 internal fun ColumnScope.SoundChoices(state: SettingsState, choices: KeptChoices) {
     val listed = choices.soundChosen && state.reported != null
@@ -89,16 +87,17 @@ internal fun ColumnScope.SoundChoices(state: SettingsState, choices: KeptChoices
             Box(
                 Modifier
                     .padding(top = GROUP_ABOVE - ROW_GAP)
-                    .onGloballyPositioned { choiceAboveEnds = it.positionInRoot().y - groupAbove }
-                    .drawnOnlyWhole(),
+                    .onGloballyPositioned { choiceAboveEnds = it.positionInRoot().y - groupAbove },
             ) {
                 GroupLabel(stringResource(R.string.settings_sound_send_as_is))
             }
             SoundFormatRow(state, choices, SoundFormat.entries.first())
         }
         SoundFormat.entries.drop(1).forEach { SoundFormatRow(state, choices, it) }
+        val lastKey = Choice.Sound(SoundFormat.entries.last()).key
+        val lastFocused = state.inChoices && state.pane == Pane.Choices && state.focusedKey() == lastKey
+        NoteAfterLastRow(stringResource(R.string.settings_sound_help), lastFocused)
     }
-    if (listed) Note(stringResource(R.string.settings_sound_help), Modifier.padding(top = NOTE_ABOVE - RING_ROOM))
 }
 
 // What the TV reports of its sound, read as Settings opens and each time Octave is the one in front: the TV's own sound

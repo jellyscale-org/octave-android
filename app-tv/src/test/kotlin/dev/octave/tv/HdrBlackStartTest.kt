@@ -500,7 +500,7 @@ class HdrBlackStartTest : ServerFilmOpening() {
         compose.openSettings()
         while (!compose.focusedName().startsWith("Playback")) compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_RIGHT)
-        repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
+        compose.press(KEYCODE_DPAD_DOWN)
         assertTrue(compose.focusedName().startsWith("Match frame rate, Off"))
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitUntil(TIMEOUT) { compose.focusedName().startsWith("Match frame rate, On") }

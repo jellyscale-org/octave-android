@@ -76,15 +76,17 @@ class SettingsTest {
         restoreTheClock()
     }
 
-    // The page opens on Playback, its choices already beside it; Up goes nowhere, and Down opens Sound, then About.
+    // The page opens on Playback's short list, with no scrolling; Up goes nowhere, and Down opens Sound, then About.
     @Test
     fun theAccountButtonOpensThePageOnPlaybackWithItsChoicesBeside() {
         compose.openSettings()
 
         assertEquals(PLAYBACK, compose.focusedName())
         compose.onNode(hasText("Settings")).assertIsDisplayed()
-        compose.onNode(hasText(SKIP_STEP)).assertIsDisplayed()
-        compose.onNode(hasContentDescription("10 seconds")).assertIsSelected()
+        compose.onNode(hasContentDescription("$SKIP_STEP, 10 seconds")).assertIsDisplayed()
+        compose.onNode(hasContentDescription("Picture limit, Best for this TV")).assertIsDisplayed()
+        compose.onNode(hasContentDescription("10 seconds")).assertDoesNotExist()
+        compose.onNode(hasText("A film larger than your limit", substring = true)).assertDoesNotExist()
         compose.assertRingAroundControl()
         assertFalse(compose.hasWords("Shared screen"))
         assertFalse(compose.hasWords("Signed-in devices"))
@@ -101,20 +103,26 @@ class SettingsTest {
         assertEquals(ABOUT, compose.focusedName())
     }
 
-    // Right enters the choices on the step in use; choosing applies at once, focus stays, and the choice is kept on
-    // the device through Android rebuilding the screen.
+    // Select on Skip back and forward by opens its choices on the step in use; choosing applies at once, returns to
+    // the row with the new value, and Back without choosing keeps the old value.
     @Test
     fun aSkipStepAppliesAtOnceAndIsKept() {
         compose.openSettings()
 
         compose.press(KEYCODE_DPAD_RIGHT)
+        assertEquals("$SKIP_STEP, 10 seconds", compose.focusedName())
+        compose.press(KEYCODE_DPAD_CENTER)
         assertEquals("10 seconds", compose.focusedName())
         compose.onNode(isFocused()).assertIsSelected()
+        compose.onNode(hasText(SKIP_STEP)).assertIsDisplayed()
+        compose.press(KEYCODE_DPAD_UP)
+        compose.press(KEYCODE_BACK)
+        assertEquals("$SKIP_STEP, 10 seconds", compose.focusedName())
+
+        compose.press(KEYCODE_DPAD_CENTER)
         compose.press(KEYCODE_DPAD_UP)
         compose.press(KEYCODE_DPAD_CENTER)
-        assertEquals("5 seconds", compose.focusedName())
-        compose.onNode(isFocused()).assertIsSelected()
-        compose.onNode(hasContentDescription("10 seconds")).assertIsNotSelected()
+        assertEquals("$SKIP_STEP, 5 seconds", compose.focusedName())
         compose.onNode(hasContentDescription("Playback, Skip by 5 seconds")).assertExists()
         val kept = File(compose.activity.filesDir, "datastore/playback.preferences_pb")
         assertTrue(kept.isFile && kept.length() > 0)
@@ -125,42 +133,64 @@ class SettingsTest {
         assertEquals("Playback, Skip by 5 seconds", compose.focusedName())
     }
 
-    // The picture limit sits below the skip step: chosen, it applies at once and Playback says it while it is set. The
-    // line about it shows with the last choice.
+    // Picture limit opens its choices with the one in use focused and its note visible without scrolling; choosing
+    // applies at once and returns to the row; Back leaves the limit unchanged.
     @Test
     fun aPictureLimitAppliesAtOnceAndPlaybackSaysItWhileSet() {
         compose.openSettings()
         compose.press(KEYCODE_DPAD_RIGHT)
-        compose.onNode(hasContentDescription("Best for this TV, No limit")).assertIsSelected()
-
-        repeat(4) { compose.press(KEYCODE_DPAD_DOWN) }
-        assertEquals("Up to 720p, For 7 Mbps or faster", compose.focusedName())
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertEquals("Picture limit, Best for this TV", compose.focusedName())
         compose.press(KEYCODE_DPAD_CENTER)
+        assertEquals("Best for this TV, No limit", compose.focusedName())
         compose.onNode(isFocused()).assertIsSelected()
-        compose.onNode(hasContentDescription("Playback, Skip by 10 seconds · Up to 720p")).assertExists()
-
-        repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
-        assertEquals("Up to 240p, For 1 Mbps or faster", compose.focusedName())
+        compose.onNode(hasText("Picture limit")).assertIsDisplayed()
         compose.onNode(hasText("A film larger than your limit", substring = true)).assertIsDisplayed()
 
-        repeat(5) { compose.press(KEYCODE_DPAD_UP) }
+        repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
+        assertEquals("Up to 720p, For 7 Mbps or faster", compose.focusedName())
         compose.press(KEYCODE_DPAD_CENTER)
+        assertEquals("Picture limit, Up to 720p", compose.focusedName())
+        compose.onNode(hasContentDescription("Playback, Skip by 10 seconds · Up to 720p")).assertExists()
+
+        compose.press(KEYCODE_DPAD_CENTER)
+        assertEquals("Up to 720p, For 7 Mbps or faster", compose.focusedName())
+        compose.onNode(isFocused()).assertIsSelected()
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_BACK)
+        assertEquals("Picture limit, Up to 720p", compose.focusedName())
+
+        compose.press(KEYCODE_DPAD_CENTER)
+        repeat(2) { compose.press(KEYCODE_DPAD_UP) }
+        compose.press(KEYCODE_DPAD_CENTER)
+        assertEquals("Picture limit, Best for this TV", compose.focusedName())
         compose.onNode(hasContentDescription(PLAYBACK)).assertExists()
     }
 
-    // Picture limit's choices scroll the skip step's away, and their heading goes with them.
+    // Playback's short list and both sets of choices fit at the default text size with no scrolling.
     @Test
-    fun theSkipStepsHeadingScrollsAwayWithItsChoices() {
+    fun playbackListAndBothChoiceScreensFitWithNoScrolling() {
         compose.openSettings()
-        compose.press(KEYCODE_DPAD_CENTER)
-        repeat(8) { compose.press(KEYCODE_DPAD_DOWN) }
-        assertEquals("Up to 240p, For 1 Mbps or faster", compose.focusedName())
-        compose.onNode(hasText(SKIP_STEP)).assertIsNotDisplayed()
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.saveDeviceShot("tv-Settings-Playback.png")
+        compose.assertNothingMovesAsFocusMoves(KEYCODE_DPAD_DOWN, times = 1)
+        compose.press(KEYCODE_DPAD_UP)
 
-        repeat(8) { compose.press(KEYCODE_DPAD_UP) }
-        assertEquals("5 seconds", compose.focusedName())
-        val heading = compose.onNode(hasText(SKIP_STEP)).fetchSemanticsNode()
-        assertEquals("the whole heading shows", heading.size.height.toFloat(), heading.boundsInRoot.height)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.saveDeviceShot("tv-Settings-SkipStep.png")
+        compose.press(KEYCODE_DPAD_UP)
+        compose.assertNothingMovesAsFocusMoves(KEYCODE_DPAD_DOWN, times = 2)
+        compose.onNode(hasText(SKIP_STEP)).assertIsDisplayed()
+        compose.press(KEYCODE_BACK)
+
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.saveDeviceShot("tv-Settings-PictureLimit.png")
+        compose.onNode(hasText("Picture limit")).assertIsDisplayed()
+        compose.onNode(hasText("A film larger than your limit", substring = true)).assertIsDisplayed()
+        compose.assertNothingMovesAsFocusMoves(KEYCODE_DPAD_DOWN, times = 5)
+        compose.onNode(hasText("Picture limit")).assertIsDisplayed()
+        compose.onNode(hasText("A film larger than your limit", substring = true)).assertIsDisplayed()
     }
 
     // Each choice is its whole 48 dp touch target, clear of its neighbours', so the ring is round all that can be
@@ -168,6 +198,8 @@ class SettingsTest {
     @Test
     fun everyChoiceIsItsWholeTouchTarget() {
         compose.openSettings()
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.press(KEYCODE_DPAD_CENTER)
         val rows = listOf(5, 10, 30).map { seconds -> compose.onNode(hasContentDescription("$seconds seconds")) }
         val targets = rows.map { it.fetchSemanticsNode().touchBoundsInRoot }
         val least = with(compose.density) { 48.dp.toPx() }
@@ -181,16 +213,18 @@ class SettingsTest {
     fun nothingOnThePageMovesAsFocusMovesDownTheChoices() {
         compose.openSettings()
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.press(KEYCODE_DPAD_UP)
+        compose.assertNothingMovesAsFocusMoves(KEYCODE_DPAD_DOWN, times = 1)
+        assertEquals("Picture limit, Best for this TV", compose.focusedName())
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertEquals("Picture limit, Best for this TV", compose.focusedName())
+        compose.press(KEYCODE_DPAD_RIGHT)
+        assertEquals("Picture limit, Best for this TV", compose.focusedName())
 
-        compose.assertNothingMovesAsFocusMoves(KEYCODE_DPAD_DOWN, times = 2)
-        assertEquals("30 seconds", compose.focusedName())
-        repeat(6) { compose.press(KEYCODE_DPAD_DOWN) }
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.assertNothingMovesAsFocusMoves(KEYCODE_DPAD_DOWN, times = 5)
         val last = compose.focusedName()
         assertEquals("Up to 240p, For 1 Mbps or faster", last)
         compose.press(KEYCODE_DPAD_DOWN)
-        assertEquals(last, compose.focusedName())
-        compose.press(KEYCODE_DPAD_RIGHT)
         assertEquals(last, compose.focusedName())
     }
 
@@ -226,11 +260,11 @@ class SettingsTest {
         try {
             compose.openSettings()
             compose.press(KEYCODE_DPAD_RIGHT)
+            compose.press(KEYCODE_DPAD_CENTER)
             compose.press(KEYCODE_DPAD_UP)
             compose.press(KEYCODE_DPAD_CENTER)
             compose.onNode(hasText("Something went wrong in Octave. Try again.")).assertIsDisplayed()
-            compose.onNode(hasContentDescription("10 seconds")).assertIsSelected()
-            assertEquals("5 seconds", compose.focusedName())
+            assertEquals("$SKIP_STEP, 10 seconds", compose.focusedName())
         } finally {
             folder.setWritable(true)
         }
@@ -240,6 +274,7 @@ class SettingsTest {
     fun thePlayerSkipsByTheStepChosenAndShowsItsPair() {
         compose.openSettings()
         compose.press(KEYCODE_DPAD_RIGHT)
+        compose.press(KEYCODE_DPAD_CENTER)
         compose.press(KEYCODE_DPAD_UP)
         compose.press(KEYCODE_DPAD_CENTER)
         // Back to the sections, to the menu's Settings row, then Home.
