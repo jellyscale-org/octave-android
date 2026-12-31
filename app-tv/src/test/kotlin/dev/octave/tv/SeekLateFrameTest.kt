@@ -112,4 +112,30 @@ class SeekLateFrameTest {
         assertEquals(1, film.player.seeks)
         assertTrue(film.player.state.playWhenReady)
     }
+
+    @Test
+    fun aShortPressOnThePictureWithALateFrameShowsAndSeeksOneStep() {
+        for (lateBy in listOf(1_400L, 3_000L)) {
+            val player = FakePlayer().apply {
+                load(Media("https://tv.example/film", HALFWAY_MS))
+                publish(state.copy(durationMs = TWO_HOURS_MS, playWhenReady = true))
+            }
+            val controls = PlayerControls(0L, Locale.ENGLISH, "Unknown") { SKIP_MS }.also { controls ->
+                player.setListener { controls.state = it }
+                controls.player = player
+                controls.state = player.state
+            }
+            controls.direction(Key.DirectionRight, repeats = 0, atMs = 0)
+            controls.seekFrame(0)
+            controls.seekFrame(lateBy)
+            controls.released(Key.DirectionRight, cancelled = false, atMs = PRESS_MS)
+
+            val case = "picture late frame $lateBy ms"
+            assertEquals(case, HALFWAY_MS + SKIP_MS, player.position)
+            assertEquals(case, 1, player.seeks)
+            assertEquals(case, SKIP_MS, controls.pictureSkip.currentDistanceMs)
+            assertEquals(case, HALFWAY_MS + SKIP_MS, controls.pictureSkip.snapshot?.targetMs)
+            assertTrue(case, player.state.playWhenReady)
+        }
+    }
 }

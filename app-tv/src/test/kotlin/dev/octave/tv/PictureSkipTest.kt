@@ -9,8 +9,11 @@ import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import android.view.KeyEvent.KEYCODE_MEDIA_FAST_FORWARD
 import android.view.KeyEvent.KEYCODE_MEDIA_PAUSE
+import android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS
 import android.view.KeyEvent.KEYCODE_MEDIA_REWIND
+import android.view.KeyEvent.KEYCODE_VOLUME_DOWN
 import android.view.accessibility.AccessibilityManager
+import androidx.lifecycle.Lifecycle
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
@@ -324,5 +327,185 @@ class PictureSkipTest {
                 .fetchSemanticsNodes()
                 .size == 1,
         )
+    }
+
+    @Test
+    fun leftPressedWhileRightIsHeldAgreesWithWhatIsSought() {
+        val right = down(KEYCODE_DPAD_RIGHT)
+        right.keep(1_700)
+        assertTrue(checkNotNull(arrowOrNull()).distanceMs >= 40_000L)
+
+        val left = down(KEYCODE_DPAD_LEFT, everyMillis = 0)
+        left.release()
+        right.release()
+
+        assertEquals(1, player.seeks)
+        assertEquals(HALFWAY_MS - SKIP_MS, player.position)
+        val snap = checkNotNull(arrowOrNull())
+        assertFalse(snap.forward)
+        assertEquals(SKIP_MS, snap.distanceMs)
+        assertEquals(HALFWAY_MS - SKIP_MS, snap.targetMs)
+    }
+
+    @Test
+    fun mediaPreviousEndsTheArrowSoNextSkipStartsFresh() {
+        repeat(3) { compose.press(KEYCODE_DPAD_RIGHT) }
+        assertEquals(30_000L, checkNotNull(arrowOrNull()).distanceMs)
+
+        compose.press(KEYCODE_MEDIA_PREVIOUS)
+        assertEquals(0L, player.position)
+        assertEquals(null, arrowOrNull())
+
+        compose.press(KEYCODE_DPAD_RIGHT)
+        assertEquals(SKIP_MS, player.position)
+        assertEquals(SKIP_MS, checkNotNull(arrowOrNull()).distanceMs)
+    }
+
+    @Test
+    fun holdingFastForwardAndRewindCountsUpAndSeeksOnceOnRelease() {
+        val ff = down(KEYCODE_MEDIA_FAST_FORWARD)
+        ff.keep(HELD_AFTER_MS + 1_500)
+        assertFalse(barShows())
+        assertEquals(0, player.seeks)
+        val ffShown = checkNotNull(arrowOrNull())
+        assertTrue(ffShown.forward)
+        assertTrue(ffShown.holding)
+        assertTrue(ffShown.distanceMs >= 20_000L)
+        ff.release()
+        assertEquals(1, player.seeks)
+        assertEquals(ffShown.targetMs, player.position)
+
+        playOnTo(HALFWAY_MS)
+        val rw = down(KEYCODE_MEDIA_REWIND)
+        rw.keep(HELD_AFTER_MS + 1_500)
+        assertFalse(barShows())
+        val rwShown = checkNotNull(arrowOrNull())
+        assertFalse(rwShown.forward)
+        assertTrue(rwShown.holding)
+        assertTrue(rwShown.distanceMs >= 20_000L)
+        rw.release()
+        assertEquals(rwShown.targetMs, player.position)
+    }
+
+    @Test
+    fun cancelledReleaseOnPictureCancelsSeekAndHidesArrow() {
+        val held = down(KEYCODE_DPAD_RIGHT)
+        held.keep(1_000)
+        assertTrue(arrowOrNull() != null)
+        held.cancel()
+        compose.mainClock.advanceTimeByFrame()
+
+        assertEquals(0, player.seeks)
+        assertEquals(HALFWAY_MS, player.position)
+        assertTrue(player.state.isPlaying)
+        assertEquals(null, arrowOrNull())
+    }
+
+    @Test
+    fun leavingTheFrontMidPictureHoldCancelsSeekPlayingAndPaused() {
+        val playingHold = down(KEYCODE_DPAD_RIGHT)
+        playingHold.keep(1_000)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+        compose.waitForIdle()
+        assertTrue(player.state.playWhenReady)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        playingHold.keep(200)
+        assertEquals(null, arrowOrNull())
+        playingHold.release()
+        assertEquals(0, player.seeks)
+
+        compose.press(KEYCODE_MEDIA_PAUSE)
+        compose.press(KEYCODE_BACK)
+        val pausedHold = down(KEYCODE_DPAD_LEFT)
+        pausedHold.keep(1_000)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+        compose.waitForIdle()
+        assertFalse(player.state.playWhenReady)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        pausedHold.keep(200)
+        assertEquals(null, arrowOrNull())
+        pausedHold.release()
+        assertEquals(0, player.seeks)
+    }
+
+    @Test
+    fun volumeKeyMidPictureHoldStopsCountAndReleaseSeeksThere() {
+        val held = down(KEYCODE_DPAD_RIGHT, everyMillis = 0)
+        held.keep(1_000)
+        val stopped = checkNotNull(arrowOrNull())
+        compose.press(KEYCODE_VOLUME_DOWN)
+        held.keep(600)
+        assertEquals(stopped.targetMs, checkNotNull(arrowOrNull()).targetMs)
+        held.release()
+
+        assertEquals(1, player.seeks)
+        assertEquals(stopped.targetMs, player.position)
+        assertTrue(player.state.isPlaying)
+    }
+
+    @Test
+    fun selectMidPictureHoldSeeksAtOnceHidesArrowAndPlays() {
+        val held = down(KEYCODE_DPAD_RIGHT)
+        held.keep(1_000)
+        val shown = checkNotNull(arrowOrNull())
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.mainClock.advanceTimeByFrame()
+
+        assertEquals(1, player.seeks)
+        assertEquals(shown.targetMs, player.position)
+        assertTrue(player.state.isPlaying)
+        assertEquals(null, arrowOrNull())
+        held.release()
+        assertEquals(1, player.seeks)
+    }
+
+    @Test
+    fun pauseForSoundMidPictureHoldStaysPausedAfterReleaseAndBack() {
+        val first = down(KEYCODE_DPAD_RIGHT)
+        first.keep(1_000)
+        compose.runOnUiThread { player.pauseForSound() }
+        compose.waitForIdle()
+        first.release()
+        assertEquals(1, player.seeks)
+        assertFalse(player.state.playWhenReady)
+
+        compose.press(KEYCODE_BACK)
+        val second = down(KEYCODE_DPAD_RIGHT)
+        second.keep(1_000)
+        compose.runOnUiThread { player.pauseForSound() }
+        compose.waitForIdle()
+        compose.press(KEYCODE_BACK)
+        second.release()
+        assertEquals(1, player.seeks)
+        assertFalse(player.state.playWhenReady)
+    }
+
+    @Test
+    fun holdingDuringSlowLoadKeepsArrowRoseWithNoO() {
+        compose.mainClock.autoAdvance = false
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.mainClock.advanceTimeByFrame()
+        compose.runOnUiThread { player.buffer(loading = true) }
+        compose.mainClock.advanceTimeBy(400)
+        assertTrue(checkNotNull(arrowOrNull()).rose)
+        assertFalse(oShows())
+
+        val held = down(KEYCODE_DPAD_RIGHT)
+        held.keep(800)
+        assertTrue(checkNotNull(arrowOrNull()).rose)
+        assertFalse(oShows())
+        held.release()
+        compose.mainClock.advanceTimeBy(150)
+        assertTrue(checkNotNull(arrowOrNull()).rose)
+        assertFalse(oShows())
+    }
+
+    @Test
+    @Config(fontScale = 2f)
+    fun numberKeepsFixedSizeAt200PercentText() {
+        repeat(3) { compose.press(KEYCODE_DPAD_RIGHT) }
+        val node = compose.onNode(hasText("30")).fetchSemanticsNode()
+        // At 1080p (density = 2), 46 canvas px text must not scale to 92 px at 200% fontScale.
+        assertTrue("expected fixed height near 46 px, got ${node.size.height}", node.size.height <= 60)
     }
 }

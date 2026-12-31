@@ -38,7 +38,7 @@ internal class SeekHold {
     var speed by mutableIntStateOf(0)
         private set
     val held: Boolean get() = speed > 0
-    val forward: Boolean get() = key == Key.DirectionRight
+    val forward: Boolean get() = key == Key.DirectionRight || key == Key.MediaFastForward
 
     // The key is known to be down, so each frame may move the marker.
     var underWay by mutableStateOf(false)

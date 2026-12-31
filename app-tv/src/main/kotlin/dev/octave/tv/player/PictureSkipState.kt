@@ -2,13 +2,13 @@ package dev.octave.tv.player
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.pow
 
 internal const val SKIP_HIDE_AFTER_MS = 1_500L
@@ -20,6 +20,8 @@ internal const val SKIP_AWAIT_GRACE_MS = 300L
 // For f(t) = 1 - (1 - t)^1.5, f'(0) = 1.5, so 1.5 * 360 / 1.0 s = 540 deg/s peak.
 internal const val SKIP_PRESS_TURN_MS = 1_000L
 private const val SKIP_PRESS_EASE_POWER = 1.5
+private const val MIN_QUEUED_TURN_DEG = 90f
+private const val MIN_PRESS_TURN_MS = 300L
 internal const val SKIP_LOADING_DEG_PER_SEC = 450f
 internal const val SKIP_REDUCED_PULSE_PERIOD_MS = 1_600L
 
@@ -71,17 +73,19 @@ internal fun steppedHoldDistance(
     return maxOf(currentDistanceMs, snapped).coerceAtMost(maxDistanceMs)
 }
 
+internal data class SkipReadout(val forward: Boolean, val distanceMs: Long, val targetMs: Long)
+
 internal sealed class PictureSkipPhase {
     data object Hidden : PictureSkipPhase()
-    data class Showing(val forward: Boolean, val distanceMs: Long, val targetMs: Long) : PictureSkipPhase()
-    data class Holding(val forward: Boolean, val distanceMs: Long, val targetMs: Long, val speed: Int) : PictureSkipPhase()
-    data class Loading(val forward: Boolean, val distanceMs: Long, val targetMs: Long, val rose: Boolean) : PictureSkipPhase()
-    data class Fading(val forward: Boolean, val distanceMs: Long, val targetMs: Long, val rose: Boolean) : PictureSkipPhase()
+    data class Showing(val readout: SkipReadout) : PictureSkipPhase()
+    data class Holding(val readout: SkipReadout, val speed: Int) : PictureSkipPhase()
+    data class Loading(val readout: SkipReadout, val rose: Boolean) : PictureSkipPhase()
+    data class Fading(val readout: SkipReadout, val rose: Boolean) : PictureSkipPhase()
 }
 
 internal sealed class ArrowTurn {
     data object Rest : ArrowTurn()
-    data class Press(val startAngle: Float, val targetAngle: Float, val elapsedMs: Long) : ArrowTurn()
+    data class Press(val startAngle: Float, val targetAngle: Float, val elapsedMs: Long, val durationMs: Long) : ArrowTurn()
     data class Hold(val speed: Int) : ArrowTurn()
     data object Loading : ArrowTurn()
     data class Finishing(val targetAngle: Float) : ArrowTurn()
@@ -117,10 +121,6 @@ internal class PictureSkipState {
     // True once the bar takes over from a rose loading arrow so the O appears immediately without waiting again.
     var handedOverToO by mutableStateOf(false)
 
-    // Incremented on each press turn so quick presses re-arm the ease-out turn without queuing extra full spins.
-    var pressPulse by mutableIntStateOf(0)
-        private set
-
     // Position the current accumulated count is measured from.
     private var anchorMs by mutableLongStateOf(0L)
     private var durationMs by mutableLongStateOf(0L)
@@ -150,115 +150,137 @@ internal class PictureSkipState {
     // True while this arrow owns loading on screen instead of the O.
     val loadsOnPicture: Boolean get() = awaitingPicture && visible
 
+    private val readout: SkipReadout?
+        get() = when (val current = phase) {
+            PictureSkipPhase.Hidden -> null
+            is PictureSkipPhase.Showing -> current.readout
+            is PictureSkipPhase.Holding -> current.readout
+            is PictureSkipPhase.Loading -> current.readout
+            is PictureSkipPhase.Fading -> current.readout
+        }
+
     val snapshot: SkipArrowSnapshot?
         get() = when (val current = phase) {
             PictureSkipPhase.Hidden -> null
             is PictureSkipPhase.Showing ->
-                SkipArrowSnapshot(current.forward, current.distanceMs, current.targetMs, rose = false, holding = false, speed = 0)
+                SkipArrowSnapshot(current.readout.forward, current.readout.distanceMs, current.readout.targetMs, rose = false, holding = false, speed = 0)
             is PictureSkipPhase.Holding ->
-                SkipArrowSnapshot(current.forward, current.distanceMs, current.targetMs, rose = false, holding = true, speed = current.speed)
+                SkipArrowSnapshot(current.readout.forward, current.readout.distanceMs, current.readout.targetMs, rose = false, holding = true, speed = current.speed)
             is PictureSkipPhase.Loading ->
-                SkipArrowSnapshot(current.forward, current.distanceMs, current.targetMs, rose = current.rose, holding = false, speed = 0)
+                SkipArrowSnapshot(current.readout.forward, current.readout.distanceMs, current.readout.targetMs, rose = current.rose, holding = false, speed = 0)
             is PictureSkipPhase.Fading ->
-                SkipArrowSnapshot(current.forward, current.distanceMs, current.targetMs, rose = current.rose, holding = false, speed = 0)
+                SkipArrowSnapshot(current.readout.forward, current.readout.distanceMs, current.readout.targetMs, rose = current.rose, holding = false, speed = 0)
         }
 
-    private fun currentForward(): Boolean? = when (val current = phase) {
-        PictureSkipPhase.Hidden -> null
-        is PictureSkipPhase.Showing -> current.forward
-        is PictureSkipPhase.Holding -> current.forward
-        is PictureSkipPhase.Loading -> current.forward
-        is PictureSkipPhase.Fading -> current.forward
-    }
-
-    private fun currentTargetMs(): Long? = when (val current = phase) {
-        PictureSkipPhase.Hidden -> null
-        is PictureSkipPhase.Showing -> current.targetMs
-        is PictureSkipPhase.Holding -> current.targetMs
-        is PictureSkipPhase.Loading -> current.targetMs
-        is PictureSkipPhase.Fading -> current.targetMs
-    }
-
-    val currentDistanceMs: Long
-        get() = when (val current = phase) {
-            PictureSkipPhase.Hidden -> 0L
-            is PictureSkipPhase.Showing -> current.distanceMs
-            is PictureSkipPhase.Holding -> current.distanceMs
-            is PictureSkipPhase.Loading -> current.distanceMs
-            is PictureSkipPhase.Fading -> current.distanceMs
-        }
-
+    val currentDistanceMs: Long get() = readout?.distanceMs ?: 0L
     val holdAnchorMs: Long get() = anchorMs
-    val holdTargetMs: Long? get() = currentTargetMs()
 
-    // Starts a key press on the picture (or accumulates onto the existing count in the same direction). Returns the
-    // initial stepped target position.
+    // Starts a key press on the picture (or accumulates onto the existing count in the same direction).
+    // If a previous key was still down (an unsought hold preview), starts from the real player position so the count
+    // and landing always agree. Preserves an active loading state so the O never flashes beside the arrow.
     fun beginPress(forward: Boolean, skipMs: Long, fallbackPositionMs: Long, durationMs: Long): Long {
         if (durationMs <= 0L) return fallbackPositionMs
         this.durationMs = durationMs
-        val sameDirection = currentForward() == forward
-        val from = (currentTargetMs() ?: fallbackPositionMs).coerceIn(0L, durationMs)
-        if (!sameDirection) {
+        val current = readout
+        val sameDirection = current?.forward == forward
+        val from = (if (keyDown) fallbackPositionMs else (current?.targetMs ?: fallbackPositionMs)).coerceIn(0L, durationMs)
+        if (!sameDirection || keyDown) {
             anchorMs = from
-            angle = 0f
-            turn = ArrowTurn.Rest
+            if (!sameDirection && !rose) {
+                angle = 0f
+                turn = ArrowTurn.Rest
+            }
         }
         val target = (from + if (forward) skipMs else -skipMs).coerceIn(0L, durationMs)
         val distance = abs(target - anchorMs)
+        val keepLoading = awaitingPicture || sawBuffering || rose
         keyDown = true
-        awaitingPicture = false
-        sawBuffering = false
+        if (!keepLoading) {
+            awaitingPicture = false
+            sawBuffering = false
+            waitMs = 0L
+            pulseMs = 0L
+        }
         handedOverToO = false
         idleMs = 0L
         fadeMs = 0L
-        waitMs = 0L
-        pulseMs = 0L
         lastFrameMs = null
         alpha = 1f
-        phase = PictureSkipPhase.Showing(forward, distance, target)
+        val next = SkipReadout(forward, distance, target)
+        phase = if (keepLoading && rose) {
+            PictureSkipPhase.Loading(next, rose = true)
+        } else {
+            PictureSkipPhase.Showing(next)
+        }
         queuePressTurn()
         return target
     }
 
-    // Handles an immediate press such as Rewind or Fast forward media keys when the bar is hidden.
+    // Handles an immediate press such as system Rewind or Fast forward when the bar is hidden.
     fun mediaPress(forward: Boolean, skipMs: Long, fallbackPositionMs: Long, durationMs: Long): Long {
         val target = beginPress(forward, skipMs, fallbackPositionMs, durationMs)
-        onSeeked()
+        onSeeked(target)
         return target
     }
 
     // Updates the displayed arrow count and line target during a hold from the single stepped distance computed by
-    // SeekHoldState.
+    // SeekHoldState. Keeps rose loading active if an earlier skip is still buffering.
     fun updateHold(forward: Boolean, distanceMs: Long, targetMs: Long, speed: Int) {
         if (durationMs <= 0L) return
         idleMs = 0L
         fadeMs = 0L
+        val next = SkipReadout(forward, distanceMs, targetMs)
+        if (rose) {
+            phase = PictureSkipPhase.Loading(next, rose = true)
+            turn = ArrowTurn.Loading
+            return
+        }
         alpha = 1f
-        phase = PictureSkipPhase.Holding(forward, distanceMs, targetMs, speed)
+        phase = PictureSkipPhase.Holding(next, speed)
         turn = ArrowTurn.Hold(speed)
     }
 
-    // Called once the picture seek is dispatched (on release of a press or hold, or on media key press).
-    fun onSeeked() {
-        val forward = currentForward() ?: return
-        val distance = currentDistanceMs
-        val target = currentTargetMs() ?: return
+    // Called once the picture seek is dispatched with the place actually sought, so arrow and line always match it.
+    // Preserves an ongoing slow load so there is never a gap without a loading mark.
+    fun onSeeked(soughtMs: Long, fallbackForward: Boolean? = null, fallbackAnchorMs: Long? = null) {
+        val current = readout ?: if (fallbackForward != null && fallbackAnchorMs != null) {
+            SkipReadout(fallbackForward, abs(soughtMs - fallbackAnchorMs), soughtMs)
+        } else {
+            return
+        }
+        val anchor = if (readout != null) anchorMs else (fallbackAnchorMs ?: anchorMs)
+        anchorMs = anchor
+        val clamped = if (durationMs > 0L) soughtMs.coerceIn(0L, durationMs) else soughtMs
+        val distance = abs(clamped - anchor)
+        val next = SkipReadout(current.forward, distance, clamped)
+        val keepLoading = awaitingPicture || sawBuffering || rose
         keyDown = false
         awaitingPicture = true
-        sawBuffering = false
         idleMs = 0L
         fadeMs = 0L
-        waitMs = 0L
-        pulseMs = 0L
-        alpha = 1f
+        if (!keepLoading) {
+            sawBuffering = false
+            waitMs = 0L
+            pulseMs = 0L
+            alpha = 1f
+        }
+        if (rose) {
+            phase = PictureSkipPhase.Loading(next, rose = true)
+            turn = ArrowTurn.Loading
+            return
+        }
         if (turn is ArrowTurn.Hold) {
             turn = ArrowTurn.Rest
             finishCurrentTurn()
         }
-        phase = PictureSkipPhase.Showing(forward, distance, target)
+        phase = if (keepLoading && sawBuffering) {
+            PictureSkipPhase.Loading(next, rose = false)
+        } else {
+            PictureSkipPhase.Showing(next)
+        }
     }
 
-    // Cancels the skip immediately with no fade (Back while holding, unheard key, or bar opening).
+    // Cancels the skip immediately with no fade (Back while holding, unheard key, bar opening, or another seek).
     fun cancel() {
         keyDown = false
         awaitingPicture = false
@@ -302,7 +324,7 @@ internal class PictureSkipState {
         }
 
         if (keyDown) {
-            advanceTurn(dtMs, reducedMotion)
+            advanceWhileKeyDown(dtMs, loading, reducedMotion)
             return
         }
 
@@ -314,10 +336,10 @@ internal class PictureSkipState {
         idleMs += dtMs
         advanceTurn(dtMs, reducedMotion)
 
-        if (phase is PictureSkipPhase.Loading) {
-            val current = phase as PictureSkipPhase.Loading
+        val current = phase
+        if (current is PictureSkipPhase.Loading) {
             if (turn !is ArrowTurn.Finishing) {
-                phase = PictureSkipPhase.Showing(current.forward, current.distanceMs, current.targetMs)
+                phase = PictureSkipPhase.Showing(current.readout)
             } else {
                 return
             }
@@ -328,27 +350,22 @@ internal class PictureSkipState {
         }
     }
 
+    private fun advanceWhileKeyDown(dtMs: Long, loading: Boolean, reducedMotion: Boolean) {
+        if (awaitingPicture) {
+            if (loading) {
+                if (advanceBuffering(dtMs, reducedMotion)) return
+            } else if (sawBuffering || rose) {
+                finishBuffering(reducedMotion)
+                readout?.let { phase = PictureSkipPhase.Showing(it) }
+            }
+        }
+        advanceTurn(dtMs, reducedMotion)
+    }
+
     private fun advanceAwaiting(dtMs: Long, loading: Boolean, reducedMotion: Boolean) {
         idleMs += dtMs
         if (loading) {
-            sawBuffering = true
-            waitMs += dtMs
-            val isRose = waitMs >= SKIP_LOADING_AFTER_MS
-            val forward = currentForward() ?: return
-            val target = currentTargetMs() ?: return
-            phase = PictureSkipPhase.Loading(forward, currentDistanceMs, target, rose = isRose)
-            if (isRose) {
-                turn = ArrowTurn.Loading
-                if (reducedMotion) {
-                    angle = 0f
-                    pulseMs += dtMs
-                    val wave = (1.0 + cos(2.0 * PI * pulseMs / SKIP_REDUCED_PULSE_PERIOD_MS)) / 2.0
-                    alpha = MIN_PULSE_ALPHA + (1f - MIN_PULSE_ALPHA) * wave.toFloat()
-                } else {
-                    alpha = 1f
-                    advanceTurn(dtMs, reducedMotion = false)
-                }
-            } else {
+            if (!advanceBuffering(dtMs, reducedMotion)) {
                 alpha = 1f
                 advanceTurn(dtMs, reducedMotion)
             }
@@ -356,23 +373,12 @@ internal class PictureSkipState {
         }
 
         if (sawBuffering) {
-            awaitingPicture = false
-            sawBuffering = false
-            alpha = 1f
-            if (rose) {
-                if (reducedMotion) {
-                    angle = 0f
-                    turn = ArrowTurn.Rest
-                } else {
-                    finishCurrentTurn()
-                }
-            }
-            val forward = currentForward() ?: return
-            val target = currentTargetMs() ?: return
+            finishBuffering(reducedMotion)
+            val current = readout ?: return
             phase = if (turn is ArrowTurn.Finishing) {
-                PictureSkipPhase.Loading(forward, currentDistanceMs, target, rose = false)
+                PictureSkipPhase.Loading(current, rose = false)
             } else {
-                PictureSkipPhase.Showing(forward, currentDistanceMs, target)
+                PictureSkipPhase.Showing(current)
             }
             return
         }
@@ -385,17 +391,57 @@ internal class PictureSkipState {
         }
     }
 
+    private fun advanceBuffering(dtMs: Long, reducedMotion: Boolean): Boolean {
+        sawBuffering = true
+        waitMs += dtMs
+        val isRose = waitMs >= SKIP_LOADING_AFTER_MS
+        val current = readout ?: return false
+        phase = PictureSkipPhase.Loading(current, rose = isRose)
+        if (isRose) {
+            turn = ArrowTurn.Loading
+            advanceRose(dtMs, reducedMotion)
+        }
+        return isRose
+    }
+
+    private fun finishBuffering(reducedMotion: Boolean) {
+        awaitingPicture = false
+        sawBuffering = false
+        waitMs = 0L
+        pulseMs = 0L
+        alpha = 1f
+        if (rose) {
+            if (reducedMotion) {
+                angle = 0f
+                turn = ArrowTurn.Rest
+            } else {
+                finishCurrentTurn()
+            }
+        }
+    }
+
+    private fun advanceRose(dtMs: Long, reducedMotion: Boolean) {
+        if (reducedMotion) {
+            angle = 0f
+            pulseMs += dtMs
+            val wave = (1.0 + cos(2.0 * PI * pulseMs / SKIP_REDUCED_PULSE_PERIOD_MS)) / 2.0
+            alpha = MIN_PULSE_ALPHA + (1f - MIN_PULSE_ALPHA) * wave.toFloat()
+        } else {
+            alpha = 1f
+            advanceTurn(dtMs, reducedMotion = false)
+        }
+    }
+
     private fun startOrAdvanceFade(dtMs: Long, reducedMotion: Boolean) {
         if (reducedMotion) {
             cancel()
             return
         }
-        val forward = currentForward() ?: return
-        val target = currentTargetMs() ?: return
+        val current = readout ?: return
         val wasRose = rose
         if (phase !is PictureSkipPhase.Fading) {
             fadeMs = 0L
-            phase = PictureSkipPhase.Fading(forward, currentDistanceMs, target, rose = wasRose)
+            phase = PictureSkipPhase.Fading(current, rose = wasRose)
         } else {
             fadeMs += dtMs
         }
@@ -406,15 +452,17 @@ internal class PictureSkipState {
         }
     }
 
+    // Aims press turns at an exact multiple of 360 deg so rapid presses never snap at the end and never queue more than
+    // about one extra turn.
     private fun queuePressTurn() {
-        pressPulse++
-        val current = turn
-        turn = if (current is ArrowTurn.Press) {
-            val remaining = (current.targetAngle - angle + 360f).coerceAtMost(360f)
-            ArrowTurn.Press(angle, angle + remaining, elapsedMs = 0L)
-        } else {
-            ArrowTurn.Press(angle, angle + 360f, elapsedMs = 0L)
-        }
+        if (turn is ArrowTurn.Loading) return
+        val normalized = ((angle % 360f) + 360f) % 360f
+        angle = normalized
+        val base = (floor(normalized / 360f) + 1f) * 360f
+        val target = if (base - normalized < MIN_QUEUED_TURN_DEG) base + 360f else base
+        val span = target - normalized
+        val duration = (SKIP_PRESS_TURN_MS * (span / 360f)).toLong().coerceAtLeast(MIN_PRESS_TURN_MS)
+        turn = ArrowTurn.Press(startAngle = normalized, targetAngle = target, elapsedMs = 0L, durationMs = duration)
     }
 
     private fun finishCurrentTurn() {
@@ -436,12 +484,12 @@ internal class PictureSkipState {
         when (val current = turn) {
             ArrowTurn.Rest -> Unit
             is ArrowTurn.Press -> {
-                val nextElapsed = (current.elapsedMs + dtMs).coerceAtMost(SKIP_PRESS_TURN_MS)
-                val fraction = nextElapsed.toDouble() / SKIP_PRESS_TURN_MS
+                val nextElapsed = (current.elapsedMs + dtMs).coerceAtMost(current.durationMs)
+                val fraction = nextElapsed.toDouble() / current.durationMs
                 val eased = (1.0 - (1.0 - fraction).pow(SKIP_PRESS_EASE_POWER)).toFloat()
                 angle = current.startAngle + (current.targetAngle - current.startAngle) * eased
-                if (nextElapsed >= SKIP_PRESS_TURN_MS) {
-                    angle = 0f
+                if (nextElapsed >= current.durationMs) {
+                    angle = current.targetAngle % 360f
                     turn = ArrowTurn.Rest
                 } else {
                     turn = current.copy(elapsedMs = nextElapsed)

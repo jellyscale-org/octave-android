@@ -23,7 +23,7 @@ internal enum class Shown {
     // The picture alone, with nothing focused: every key acts directly.
     Nothing,
 
-    // The band without its buttons, nothing focused: while a skip shows where the film is.
+    // The band without its buttons, nothing focused: while "Resumed at" shows by itself.
     Timeline,
 
     // The whole band, a control focused.
@@ -303,7 +303,7 @@ internal class PlayerControls(
         if (!onTimeline && repeats == 0 && (durationMs ?: 0L) > 0L) {
             if (shown == Shown.Timeline) overlay.shown = Shown.Nothing
             pictureTarget = pictureSkip.beginPress(
-                forward = key == Key.DirectionRight,
+                forward = key == Key.DirectionRight || key == Key.MediaFastForward,
                 skipMs = skipMs(),
                 fallbackPositionMs = fallback,
                 durationMs = durationMs!!,
@@ -333,7 +333,7 @@ internal class PlayerControls(
             fallbackPositionMs = player?.positionMs() ?: positionMs,
             onHoldOnTimeline = { if (shown != Shown.Band || spot != BandControl.Timeline) showBand(BandControl.Timeline) },
             onPictureHold = pictureSkip::updateHold,
-            onPictureUnheard = ::dropSeek,
+            onPictureUnheard = ::cancelPictureHold,
         )
     }
 
@@ -344,9 +344,16 @@ internal class PlayerControls(
             atMs = atMs,
             onDrop = ::dropSeek,
             onSeek = { place ->
-                seekTo(place)
+                val fromPictureSkip = shown == Shown.Nothing
+                seekTo(place, fromPictureSkip)
                 positionMs = place
-                if (shown == Shown.Nothing) pictureSkip.onSeeked()
+                if (fromPictureSkip) {
+                    pictureSkip.onSeeked(
+                        soughtMs = place,
+                        fallbackForward = key == Key.DirectionRight || key == Key.MediaFastForward,
+                        fallbackAnchorMs = fallbackBeforeSeek(place, key),
+                    )
+                }
             },
             onLetFrameGo = ::letFrameGo,
         )
@@ -406,9 +413,9 @@ internal class PlayerControls(
         lengthMs = null
     }
 
-    fun seekTo(place: Long) {
+    fun seekTo(place: Long, fromPictureSkip: Boolean = false) {
         val open = player ?: return
-        jump(open, place)
+        jump(open, place, fromPictureSkip)
         callbacks.onMoved(paused)
     }
 
@@ -451,6 +458,16 @@ internal class PlayerControls(
         seek.drop(::letFrameGo)
     }
 
+    private fun fallbackBeforeSeek(place: Long, key: Key): Long {
+        val forward = key == Key.DirectionRight || key == Key.MediaFastForward
+        return if (forward) (place - skipMs()).coerceAtLeast(0L) else place + skipMs()
+    }
+
+    private fun cancelPictureHold() {
+        pictureSkip.cancel()
+        seek.stopPictureHold(::letFrameGo)
+    }
+
     fun showBand(control: BandControl) {
         pictureSkip.dismissForBar(loadingNow)
         overlay.shown = Shown.Band
@@ -482,7 +499,8 @@ internal class PlayerControls(
         callbacks.onMoved(paused)
     }
 
-    private fun jump(open: VideoPlayer, place: Long) {
+    private fun jump(open: VideoPlayer, place: Long, fromPictureSkip: Boolean = false) {
+        if (!fromPictureSkip) pictureSkip.cancel()
         open.seekTo(place)
         jumps++
         overlay.onJump(place)
@@ -490,7 +508,7 @@ internal class PlayerControls(
 
     private fun pressOnPicture(key: Key): Boolean {
         when (key) {
-            Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> togglePlay()
+            Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> if (seekingTo != null) selectOnTimeline() else togglePlay()
             Key.DirectionDown -> showBand(BandControl.Tracks)
             Key.DirectionUp -> showBand(BandControl.Timeline)
             else -> return false
@@ -571,7 +589,7 @@ internal class PlayerControls(
             fallbackPositionMs = open.positionMs(),
             durationMs = end,
         )
-        jump(open, target)
+        jump(open, target, fromPictureSkip = true)
         positionMs = target
         callbacks.onMoved(paused)
     }
