@@ -82,6 +82,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
     private val frameRate = FrameRate()
     private val soundRestarts = SoundRestarts()
     private val streamMoves = StreamMoves()
+    private val hlsRenditions = HlsRenditionIndex()
 
     // The film's frame rate, kept while Media3 turns the picture off for a moment to recover or prepare again: a TV
     // changing mode can drop its HDMI sound, which would kill the sound output once more.
@@ -244,6 +245,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         soundTrial.end()
         failedAudioId = null
         audioId = media.audioId
+        hlsRenditions.reset()
         pictureSubtitles.pictures = preservedPictures
         textSubtitles.text = preservedText
         subtitleChoice = media.subtitles
@@ -284,6 +286,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         val item = MediaItem.fromUri(link)
         val source = if (link.path?.endsWith(".m3u8") == true) {
             HlsMediaSource.Factory(dataSources)
+                .setPlaylistParserFactory(hlsRenditions.factory)
                 .setLoadErrorHandlingPolicy(FinalRefusals)
                 .setCompositeSequenceableLoaderFactory(playerLoaders())
                 .createMediaSource(item)
@@ -509,7 +512,15 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
 
     private fun applyChoices() {
         val soundOff = switches.reopeningSound || screenSwitch.holdsSound
-        player.trackSelectionParameters = player.trackSelectionParameters.choosing(player.currentTracks, audioId, subtitleChoice, soundOff)
+        val renditionIds = if (audioId == null) currentMedia?.audioRenditionIds.orEmpty() else emptyList()
+        player.trackSelectionParameters = player.trackSelectionParameters.choosing(
+            tracks = player.currentTracks,
+            audioId = audioId,
+            subtitle = subtitleChoice,
+            soundOff = soundOff,
+            audioRenditionIds = renditionIds,
+            renditionIdOf = hlsRenditions::of,
+        )
     }
 
     // The TV has taken the film's rate and settled: its sound opens on the output the TV ends with, and it plays if asked.
@@ -682,7 +693,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
             failure = failure,
             suppressed = player.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE,
             pausedForSound = pausedForSound,
-            audioTracks = player.currentTracks.audioTracks(),
+            audioTracks = player.currentTracks.audioTracks(hlsRenditions::of),
             subtitleTracks = player.currentTracks.subtitleTracks(),
             tracksKnown = !player.currentTracks.isEmpty,
             speed = player.playbackParameters.speed,

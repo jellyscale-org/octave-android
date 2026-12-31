@@ -50,7 +50,7 @@ internal class Signs(
 
     /** The signs over [playback] while [soundId] plays; where that is null, the sound its stream carries, or the default. */
     fun over(playback: Playback, soundId: String?): Track? {
-        val playing = soundId ?: playback.audio.singleOrNull { it.delivery == "in-stream" }?.trackId
+        val playing = soundId ?: playback.audio.singleOrNull { it.delivery == "in-stream" || it.delivery == "separate-stream" }?.trackId
         val track = signsOver(heard[playback.versionId].orEmpty(), playing) {
             !cannotShow(it, playback.delivery, playback.subtitles, drawsPictures())
         }

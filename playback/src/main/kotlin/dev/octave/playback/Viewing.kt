@@ -34,6 +34,8 @@ data class PlayerPoint(
     val paused: Boolean,
     /** The link the sample was taken from, as the player holds it; null while it is not known. It is secret. */
     val link: String? = null,
+    /** Exact HLS `STABLE-RENDITION-ID` of the active audio rendition when playing separate-stream HLS. */
+    val hlsRenditionId: String? = null,
 ) {
     override fun toString(): String = "PlayerPoint(positionMs=$positionMs, paused=$paused, link=[redacted])"
 }
