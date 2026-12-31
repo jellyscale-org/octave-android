@@ -172,7 +172,8 @@ internal fun HomeScreen(
                 var start = UNSET_NANOS
                 while (glideProgress < 1f) {
                     withFrameNanos { now ->
-                        if (start == UNSET_NANOS) start = now - FRAME_NANOS
+                        // The first frame after the key draws at ~1 frame in before this effect's first vsync.
+                        if (start == UNSET_NANOS) start = now - 2 * FRAME_NANOS
                         val t = ((now - start) / NANOS_PER_MILLI / tokens.sysMotionDurationEnter).coerceIn(0f, 1f)
                         glideProgress = easing.transform(t)
                     }
@@ -201,9 +202,7 @@ internal fun HomeScreen(
             val activeZone = home.activeZone
 
             if (large) {
-                Box(Modifier.fillMaxSize().offset { IntOffset(0, slideOffsetPx) }) {
-                    LargeHomeContent(home, listHeight, onOpen, onPlay, wrappedRetry)
-                }
+                LargeHomeContent(home, listHeight, slideOffsetPx, onOpen, onPlay, wrappedRetry)
             } else {
                 Box(Modifier.fillMaxSize().offset { IntOffset(0, slideOffsetPx) }) {
                     // Words above the active row (immediate update on focus change). Keep HomeLeadBlock composed even
@@ -261,6 +260,7 @@ internal fun HomeScreen(
                         val headingTop: Int,
                         val cardsTop: Int?,
                         val interactive: Boolean,
+                        val offscreen: Boolean = false,
                     )
 
                     val visibleSlots = buildList {
@@ -281,6 +281,13 @@ internal fun HomeScreen(
                                 }
                             }
                             else -> {
+                                // Keep the row immediately above composed offscreen so Up focuses its saved card
+                                // synchronously on the same frame without waiting on pendingFocus.
+                                if (slot > 0) {
+                                    home.rows.getOrNull(slot - 1)?.let { prevRow ->
+                                        add(RowSlot(slot - 1, prevRow, CW_HEADING_TOP, CW_CARDS_TOP, interactive = true, offscreen = true))
+                                    }
+                                }
                                 home.rows.getOrNull(slot)?.let { activeRow ->
                                     add(RowSlot(slot, activeRow, POSTER_HEADING_TOP, POSTER_CARDS_TOP, interactive = true))
                                 }
@@ -293,6 +300,11 @@ internal fun HomeScreen(
 
                     visibleSlots.forEach { entry ->
                         key(entry.state.row.heading) {
+                            val rowModifier = if (entry.offscreen) {
+                                Modifier.offset { IntOffset(0, -10_000) }.clearAndSetSemantics {}
+                            } else {
+                                Modifier
+                            }
                             HomeRow(
                                 state = entry.state,
                                 rowIndex = entry.rowIndex,
@@ -305,6 +317,7 @@ internal fun HomeScreen(
                                 listHeight = listHeight,
                                 onOpen = onOpen,
                                 onPlay = onPlay,
+                                modifier = rowModifier,
                             )
                         }
                     }
@@ -320,6 +333,7 @@ internal fun HomeScreen(
 private fun LargeHomeContent(
     home: HomeState,
     listHeight: androidx.compose.ui.unit.Dp,
+    slideOffsetPx: Int,
     onOpen: (id: String, name: String, kind: TitleKind?) -> Unit,
     onPlay: (PlayAsk) -> Unit,
     onRetryContinue: RetryContinue?,
@@ -363,6 +377,7 @@ private fun LargeHomeContent(
                     listHeight = listHeight,
                     onOpen = onOpen,
                     onPlay = onPlay,
+                    modifier = Modifier.offset { IntOffset(0, slideOffsetPx) },
                 )
             }
         }
