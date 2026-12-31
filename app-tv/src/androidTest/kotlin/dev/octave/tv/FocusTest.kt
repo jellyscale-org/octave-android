@@ -546,7 +546,8 @@ class FocusTest {
     // The reported bounds are cut to what is on screen, so anything smaller than its full size is clipped.
     private fun problemWithCard(bounds: Rect, card: Expected.Card, screenshot: Bitmap): String? {
         if (!isAbout(bounds.width(), card.width)) return "CLIPPED focus"
-        if (bounds.height() < px(card.pictureHeight + CAPTION_LEAST)) return "CLIPPED focus"
+        val leastHeight = if (card.captioned) card.pictureHeight + CAPTION_LEAST else card.pictureHeight
+        if (bounds.height() < px(leastHeight)) return "CLIPPED focus"
         val safe = bounds.left >= px(SAFE_SIDE) && bounds.right <= screenshot.width - px(SAFE_SIDE)
         if (!safe || bounds.bottom > px(SAFE_FOOT)) return "OUTSIDE THE SAFE AREA"
         // The lifted picture's whole ring stays inside the safe area on all four sides.

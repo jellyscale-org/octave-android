@@ -36,7 +36,7 @@ class OracleTest {
     @Test
     fun onlyAKeyThatShowsOrLeavesTheCastIsToldAsOne() {
         val oracle = HomeOracle("Maya")
-        taps(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_CENTER).forEach(oracle::tell)
+        taps(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_CENTER).forEach(oracle::tell)
         val keys = taps(
             KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN,
             KEYCODE_DPAD_DOWN, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_UP, KEYCODE_DPAD_UP,
@@ -45,6 +45,26 @@ class OracleTest {
         val toOrFromCast = keys.map(oracle::tell)
 
         assertEquals(listOf(false, false, true, false, false, false, true, false), toOrFromCast)
+    }
+
+    @Test
+    fun startOverAppearsBetweenResumeAndDetailsOnlyForStartedTitles() {
+        val oracle = HomeOracle("Maya")
+        // Saltmarsh Radio (started): Resume -> Start over -> Details.
+        assertEquals("Resume “The Night Ferry”, ", oracle.expected.name)
+        oracle.press(KEYCODE_DPAD_RIGHT)
+        assertEquals("Start over", oracle.expected.name)
+        oracle.press(KEYCODE_DPAD_RIGHT)
+        assertEquals("Details", oracle.expected.name)
+
+        // Signal Fires (unstarted, card 5): Play -> Details with no Start over.
+        oracle.press(KEYCODE_DPAD_DOWN)
+        repeat(5) { oracle.press(KEYCODE_DPAD_RIGHT) }
+        assertEquals("Signal Fires", oracle.expected.name)
+        oracle.press(KEYCODE_DPAD_UP)
+        assertEquals("Play “The Last Beacon”, ", oracle.expected.name)
+        oracle.press(KEYCODE_DPAD_RIGHT)
+        assertEquals("Details", oracle.expected.name)
     }
 
     // The gate's opening walk and then its random steps: each step, and what the gate expects after it.

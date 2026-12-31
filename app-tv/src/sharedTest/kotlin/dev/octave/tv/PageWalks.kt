@@ -32,7 +32,8 @@ internal fun times(count: Int, key: Int): List<Step> = List(count) { Step.Tap(ke
 // Back returns to Details; then Continue watching's first card plays and pauses, and Back twice returns to it; then a
 // film and a show of numbered episodes from Recently added. It ends where it began, on Resume.
 internal fun homePages(): List<Step> = buildList {
-    addAll(taps(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_CENTER))
+    // From Resume, Right twice skips Start over to reach Details.
+    addAll(taps(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_CENTER))
     addAll(resumingShowWalk())
     add(Step.Burst(listOf(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN)))
     add(Step.Burst(listOf(KEYCODE_BACK, KEYCODE_DPAD_LEFT)))
