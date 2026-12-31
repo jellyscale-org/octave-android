@@ -87,6 +87,7 @@ internal class FilmLink(
     val startMs: Long,
     val startPaused: Boolean = false,
     val dolbyVisionProfile7Mode: DolbyVisionProfile7Mode = DolbyVisionProfile7Mode.OFF,
+    val audioRenditionIds: List<String> = emptyList(),
 ) {
     // A link from the server is secret.
     override fun toString(): String = "FilmLink([redacted])"
@@ -311,6 +312,7 @@ private fun PlayerLifecycle(
             notSentAsIs = controls.soundNotSent(),
             onlyReported = controls.soundChosen(),
             dolbyVisionProfile7Mode = mode,
+            audioRenditionIds = link.audioRenditionIds,
         )
         player.load(media)
         controls.opened(player, link.url, returning, holds(returning, startMs), putAway = request.returning)

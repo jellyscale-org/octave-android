@@ -31,6 +31,8 @@ data class AudioTrack(
      * be listed at all, so a place in this list is not the track's place in the file.
      */
     val fileId: String? = null,
+    /** Exact HLS `STABLE-RENDITION-ID` when playing a separate-stream HLS playlist; null otherwise. */
+    val hlsRenditionId: String? = null,
 )
 
 /** One choice of subtitles; [id] and the facts are as for [AudioTrack]. */
@@ -50,6 +52,8 @@ data class SubtitleTrack(
     val supported: Boolean,
     /** As for [AudioTrack.fileId]. */
     val fileId: String? = null,
+    /** Exact HLS `STABLE-RENDITION-ID` when playing a separate-stream HLS playlist; null otherwise. */
+    val hlsRenditionId: String? = null,
 )
 
 sealed interface SubtitleChoice {
@@ -75,7 +79,7 @@ private val OWN_TEXT_OFF = setOf(SubtitleChoice.Off, SubtitleChoice.Text, Subtit
 private fun Tracks.ofType(type: Int) = groups.filter { it.type == type }
 
 @OptIn(UnstableApi::class)
-internal fun Tracks.audioTracks(): List<AudioTrack> = ofType(C.TRACK_TYPE_AUDIO).map { group ->
+internal fun Tracks.audioTracks(renditionIdOf: (Format) -> String? = { null }): List<AudioTrack> = ofType(C.TRACK_TYPE_AUDIO).map { group ->
     val format = group.getTrackFormat(0)
     AudioTrack(
         id = group.mediaTrackGroup.id,
@@ -90,6 +94,7 @@ internal fun Tracks.audioTracks(): List<AudioTrack> = ofType(C.TRACK_TYPE_AUDIO)
         // Media3's extractors set it from the container: MatroskaExtractor from the TrackEntry's number, Mp4's
         // BoxParser from the tkhd track ID, and Extractors writes "place/PID" for MPEG-TS.
         fileId = format.id?.substringBefore('/'),
+        hlsRenditionId = renditionIdOf(format),
     )
 }
 
@@ -134,12 +139,16 @@ internal fun TrackSelectionParameters.choosing(
     audioId: String?,
     subtitle: SubtitleChoice,
     soundOff: Boolean = false,
+    audioRenditionIds: List<String> = emptyList(),
+    renditionIdOf: (Format) -> String? = { null },
 ): TrackSelectionParameters {
     val chosen = buildUpon()
         .clearOverrides()
         .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, soundOff)
         .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, subtitle in OWN_TEXT_OFF)
-    tracks.overrideFor(C.TRACK_TYPE_AUDIO, audioId)?.let(chosen::addOverride)
+    val audioOverride = tracks.overrideFor(C.TRACK_TYPE_AUDIO, audioId)
+        ?: tracks.overrideForRenditions(audioRenditionIds, renditionIdOf)
+    audioOverride?.let(chosen::addOverride)
     tracks.overrideFor(C.TRACK_TYPE_TEXT, tracks.subtitleGroupId(subtitle))?.let(chosen::addOverride)
     return chosen.build()
 }
@@ -162,6 +171,19 @@ internal fun Tracks.wouldSwitchTo(type: Int, id: String?): Boolean {
 private fun Tracks.overrideFor(type: Int, id: String?): TrackSelectionOverride? = ofType(type)
     .firstOrNull { it.mediaTrackGroup.id == id && it.isSupported }
     ?.let { TrackSelectionOverride(it.mediaTrackGroup, 0) }
+
+@OptIn(UnstableApi::class)
+private fun Tracks.overrideForRenditions(
+    renditionIds: List<String>,
+    renditionIdOf: (Format) -> String?,
+): TrackSelectionOverride? {
+    if (renditionIds.isEmpty()) return null
+    val audioGroups = ofType(C.TRACK_TYPE_AUDIO).filter { it.isSupported }
+    return renditionIds.firstNotNullOfOrNull { wanted ->
+        audioGroups.firstOrNull { group -> renditionIdOf(group.getTrackFormat(0)) == wanted }
+            ?.let { TrackSelectionOverride(it.mediaTrackGroup, 0) }
+    }
+}
 
 private fun Format.knownLanguage(): String? = language?.takeIf { it != C.LANGUAGE_UNDETERMINED }
 

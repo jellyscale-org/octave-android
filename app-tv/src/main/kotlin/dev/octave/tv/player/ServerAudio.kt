@@ -14,6 +14,7 @@ import dev.octave.playback.StartedPlayback
 private const val HLS = "hls"
 private const val FILE = "file"
 private const val IN_STREAM = "in-stream"
+private const val SEPARATE_STREAM = "separate-stream"
 private const val IN_FILE = "in-file"
 private const val AS_IT_IS = "as-it-is"
 private const val FEWER_CHANNELS = "fewer-channels"
@@ -87,6 +88,14 @@ internal data class ServerAudio(
     fun trackOf(playerTrackId: String, playerTracks: List<AudioTrack>): Track? =
         tracks.firstOrNull { playerTrack(it.id, playerTracks)?.id == playerTrackId }
 
+    // The server's track whose hlsRenditions[] contains the player's active STABLE-RENDITION-ID.
+    fun hlsTrackId(playerTrack: AudioTrack): String? {
+        val renditionId = playerTrack.hlsRenditionId ?: return null
+        return playback.audio.firstOrNull { sent ->
+            sent.delivery == SEPARATE_STREAM && sent.hlsRenditions.orEmpty().any { it.hlsRenditionId == renditionId }
+        }?.trackId
+    }
+
     // The track the Play answer names. One in the file counts only once the player has listed its tracks and can be
     // switched to it: until then it may be playing another.
     fun named(playerTracks: List<AudioTrack>): String? = playback.selectedAudioTrackId
@@ -151,15 +160,29 @@ internal sealed interface AudioNote {
     data class Converted(val from: Track, val sound: HowSound, val fewerChannels: Boolean) : AudioNote
 }
 
+// The primary-first STABLE-RENDITION-ID values for the server's chosen separate-stream audio track.
+internal fun StartedPlayback.selectedAudioRenditionIds(): List<String> {
+    val selectedId = selectedAudioTrackId ?: return emptyList()
+    return audio.firstOrNull { it.trackId == selectedId && it.delivery == SEPARATE_STREAM }
+        ?.hlsRenditions.orEmpty()
+        .map { it.hlsRenditionId }
+}
+
 // The track that plays, once the player of this playback's link is open: the one the Play answer names, unless the
 // viewer has switched inside the file since. Where the answer names none, or the viewer switched, the player says: with
-// hls the one the stream carries, and with a file the one the player has selected, matched to the file's tracks. None
-// until that is known for sure.
+// hls the matching separate-stream rendition or the stream's sole track, and with a file the one the player has
+// selected, matched to the file's tracks. None until that is known for sure.
 internal fun playingTrackId(audio: ServerAudio, playerLink: String?, playerTracks: List<AudioTrack>): String? {
     if (audio.restarting || playerLink != audio.playback.link.url) return null
+    if (audio.playback.delivery == HLS) {
+        val activeRenditionTrack = playerTracks.firstOrNull { it.selected }?.let(audio::hlsTrackId)
+        if (activeRenditionTrack != null) return activeRenditionTrack
+    }
     val named = audio.named(playerTracks).takeUnless { audio.switchedInFile }
     if (named != null) return named
-    if (audio.playback.delivery == HLS) return audio.playback.audio.singleOrNull { it.delivery == IN_STREAM }?.trackId
+    if (audio.playback.delivery == HLS) {
+        return audio.playback.audio.singleOrNull { it.delivery == IN_STREAM || it.delivery == SEPARATE_STREAM }?.trackId
+    }
     return audio.selectedInFile(playerTracks)
 }
 

@@ -206,7 +206,12 @@ internal class ServerFeed(
     // A sample bound to the link of the player it was read from, so the session drops it once a new playback has
     // replaced that player's. A new link can be heard before the screen replaces the player, so it is never the
     // link heard last.
-    private fun point(paused: Boolean) = PlayerPoint(positionMs(), paused, controls.playerLink)
+    private fun point(paused: Boolean) = PlayerPoint(
+        positionMs(),
+        paused,
+        controls.playerLink,
+        hlsRenditionId = controls.state.audioTracks.firstOrNull { it.selected }?.hlsRenditionId,
+    )
 
     override fun tryAgain() {
         halted = false
@@ -345,6 +350,7 @@ internal class ServerFeed(
             started.playerStartMs,
             state.startPaused,
             dolbyVisionProfile7Mode = dolbyVisionProfile7ModeFor(started.how.picture.transform),
+            audioRenditionIds = started.selectedAudioRenditionIds(),
         )
         tracks.askForTrackLeftInFile(started)
     }

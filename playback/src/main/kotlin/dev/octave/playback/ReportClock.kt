@@ -3,6 +3,7 @@ package dev.octave.playback
 import dev.octave.contract.Action
 import dev.octave.contract.Playback
 import dev.octave.contract.PlaybackReport
+import dev.octave.contract.decodeIdentity
 import dev.octave.session.ServerAddress
 import kotlinx.serialization.json.Json
 import java.util.concurrent.atomic.AtomicReference
@@ -18,6 +19,9 @@ private const val longestEveryMs = 40_000L
 private const val tickMs = 1_000L
 
 private const val invalidRequest = "invalid-request"
+private const val separateStream = "separate-stream"
+private const val reportPlaybackOp = "reportPlayback"
+private const val hlsRenditionIdField = "hlsRenditionId"
 
 // Tracks playback position, reporting cadence, delivery revisions, and samples taken while another call waits.
 internal class ReportClock(
@@ -27,6 +31,8 @@ internal class ReportClock(
 ) {
     private val sampled = AtomicReference<PlayerPoint?>()
     private var viewerPaused = false
+    private var hlsRenditionId: String? = null
+    private var renditionIdAllowed: Boolean? = null
 
     // On the version's own clock.
     var positionMs: Long? = initialStartMs
@@ -56,12 +62,14 @@ internal class ReportClock(
         positionMs = fromMs
         startedAtMs = answeredAtMs
         lastReportAtMs = answeredAtMs
+        hlsRenditionId = null
     }
 
     fun isReportDue(playback: Playback): Boolean = clock.nowMs() - lastReportAtMs >= reportEvery(playback)
 
     fun note(playback: Playback, point: PlayerPoint) {
         viewerPaused = point.paused
+        point.hlsRenditionId?.let { hlsRenditionId = it }
         val playerMs = point.positionMs ?: return
         // The version's clock is the player's zero plus the player's position.
         positionMs = playerZeroMs(playback) + playerMs
@@ -86,13 +94,36 @@ internal class ReportClock(
 
     fun send(calls: PlaybackCalls, playback: Playback, paused: Boolean): ReportAnswer {
         lastReportAtMs = clock.nowMs()
-        val report = PlaybackReport(paused = paused, positionMs = contractMs(positionMs ?: 0L))
+        val activeRendition = if (playback.isSeparateStream() && hlsRenditionId != null && allowsRenditionId(calls)) {
+            hlsRenditionId
+        } else {
+            null
+        }
+        val report = PlaybackReport(
+            hlsRenditionId = activeRendition,
+            paused = paused,
+            positionMs = contractMs(positionMs ?: 0L),
+        )
         val body = Json.encodeToString(PlaybackReport.serializer(), report)
         val answer = reportAnswerOf(calls.report(reportPath(playback.id), body, reportLimit(playback)))
         if (answer is ReportAnswer.Live) answer.deliveryRevision?.let { revisions.told(playback.id, it) }
         return answer
     }
+
+    // Honors optionalFields when GET /api provides it; when absent (older Identity shape), sends on separate-stream.
+    private fun allowsRenditionId(calls: PlaybackCalls): Boolean {
+        renditionIdAllowed?.let { return it }
+        val answer = calls.get(identityPath)
+        if (answer !is ServerAnswer.Answer || answer.status != 200) return false
+        val optionalFields = runCatching { decodeIdentity(answer.body) }.getOrNull()
+            ?.versions?.firstOrNull { it.version == "v1" }?.optionalFields
+        val allowed = optionalFields == null || hlsRenditionIdField in optionalFields[reportPlaybackOp].orEmpty()
+        renditionIdAllowed = allowed
+        return allowed
+    }
 }
+
+private fun Playback.isSeparateStream(): Boolean = audio.any { it.delivery == separateStream }
 
 // The refusal that stops the film, if the answer is one. A report the server couldn't read changes nothing the viewer
 // sees, and one it may take later is sent again when due.

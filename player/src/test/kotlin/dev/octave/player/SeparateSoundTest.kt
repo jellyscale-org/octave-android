@@ -21,6 +21,17 @@ private const val PACKET = 188
 private const val PICTURE_PID = 0x100
 private const val PICTURE_SEGMENT_BYTES = 68 * 1024 * 1024
 private const val FRAMES_PER_SEGMENT = 48
+private const val ENGLISH_RENDITION = "track.0.aac"
+private const val FRENCH_RENDITION = "track.1.aac"
+private val STABLE_PLAYLIST = """
+    #EXTM3U
+    #EXT-X-VERSION:7
+    #EXT-X-INDEPENDENT-SEGMENTS
+    #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aac",NAME="English",LANGUAGE="en",DEFAULT=YES,AUTOSELECT=YES,STABLE-RENDITION-ID="$ENGLISH_RENDITION",URI="en/index.m3u8"
+    #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aac",NAME="French",LANGUAGE="fr",AUTOSELECT=YES,STABLE-RENDITION-ID="$FRENCH_RENDITION",URI="fr/index.m3u8"
+    #EXT-X-STREAM-INF:BANDWIDTH=100000000,CODECS="avc1.42c00a,mp4a.40.2",AUDIO="aac"
+    picture/index.m3u8
+""".trimIndent()
 
 /**
  * Picture and sound in separate HLS streams. `separate/` is six seconds of a red picture with an English and a French
@@ -40,6 +51,9 @@ class SeparateSoundTest {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val name = request.url.encodedPath.removePrefix("/media/")
+                if (name == "main_stable.m3u8") {
+                    return MockResponse.Builder().body(STABLE_PLAYLIST).build()
+                }
                 val file = javaClass.getResourceAsStream("/separate/$name")!!.use { it.readBytes() }
                 val picture = name.startsWith("picture/") && name.endsWith(".ts")
                 val body = if (picture) padded(file) else file
@@ -73,6 +87,32 @@ class SeparateSoundTest {
         waitUntil(player) { !player.state.loading }
 
         changeSound("en")
+    }
+
+    @Test
+    fun selectsTheServersRenditionBeforePlaybackStartsAndExposesStableIds() {
+        player.load(
+            Media(
+                server.url("/media/main_stable.m3u8").toString(),
+                audioRenditionIds = listOf(FRENCH_RENDITION),
+            ),
+        )
+        waitUntil(player) { player.state.phase == PlayerPhase.READY && player.state.audioTracks.isNotEmpty() }
+
+        val selected = player.state.audioTracks.single { it.selected }
+        assertEquals("fr", selected.language)
+        assertEquals(FRENCH_RENDITION, selected.hlsRenditionId)
+        assertEquals(setOf(ENGLISH_RENDITION, FRENCH_RENDITION), player.state.audioTracks.mapNotNull { it.hlsRenditionId }.toSet())
+    }
+
+    @Test
+    fun resumeSeekAndEndOfFilmWorkOnSeparateStreams() {
+        player.load(Media(server.url("/media/main_stable.m3u8").toString(), startPositionMs = 2_000L))
+        waitUntil(player) { player.state.phase == PlayerPhase.READY }
+        assertEquals(true, player.positionMs() >= 1_500L)
+
+        player.seekTo(4_500L)
+        waitUntil(player) { player.state.phase == PlayerPhase.ENDED }
     }
 
     // Loading stops here with more of the film still to read: the buffer is full.
