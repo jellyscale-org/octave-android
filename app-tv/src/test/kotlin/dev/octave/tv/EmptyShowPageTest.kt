@@ -61,14 +61,21 @@ private object EmptyShowWithNote : Library by EmptyShowLibrary("The Harbour")
 
 private object EmptyShowLongTitle : Library by EmptyShowLibrary(LONG_TITLE)
 
-private class EmptyShowLibrary(title: String) : Library {
+internal class EmptySeasonsShowApp : Application(), LibraryOwner {
+    override val library: Library = EmptyShowLibrary(
+        "The Harbour",
+        seasons = listOf(dev.octave.tv.sample.SampleSeason(number = 1, episodes = emptyList())),
+    )
+}
+
+private class EmptyShowLibrary(title: String, seasons: List<dev.octave.tv.sample.SampleSeason> = emptyList()) : Library {
     override val atHand = true
     override val plays = Plays.Nothing
 
-    private val show = SampleTitle.Show(title, seasons = 0, episodeMinutes = null, year = 2012)
+    private val show = SampleTitle.Show(title, seasons = seasons.size, episodeMinutes = null, year = 2012)
     private val card = SampleCard(
         title,
-        SampleKind.Show(seasons = 0, year = 2012),
+        SampleKind.Show(seasons = seasons.size, year = 2012),
         note = NOTE,
         art = SampleArt(),
     )
@@ -78,7 +85,7 @@ private class EmptyShowLibrary(title: String) : Library {
         art = SampleArt(),
         firstYear = 2012,
         lastYear = null,
-        seasons = emptyList(),
+        seasons = seasons,
         lastYearKnown = false,
     )
 
@@ -253,5 +260,30 @@ class EmptyShowLongTitleTest {
 
         compose.assertFocusedInsideTheSafeArea("the message under a long title at 200%")
         compose.assertRingAroundControl()
+    }
+}
+
+// A show whose seasons are listed but all empty shows "No episodes yet" instead of crashing.
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = TV_1080P, application = EmptySeasonsShowApp::class)
+class EmptySeasonsShowTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<MainActivity>()
+
+    @Before
+    fun open() = compose.openWithRemote(compose.activityRule.scenario)
+
+    @Test
+    fun aShowWhoseSeasonsAreAllEmptySaysNoEpisodesYet() {
+        compose.waitForLead("The Harbour")
+        compose.openShows()
+        compose.waitForCard("The Harbour")
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitForFocus("No episodes yet")
+
+        compose.onNode(hasContentDescription(NO_EPISODES)).assertExists()
+        compose.card("Play episode 1").assertDoesNotExist()
+        compose.card("Season 1").assertDoesNotExist()
     }
 }

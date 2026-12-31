@@ -54,7 +54,7 @@ internal class ShowPageState(
     override val kind get() = TitleKind.Show
 
     // A show with nothing to play: no Play, no seasons, only its words and the words that say so.
-    val noEpisodes: Boolean = page.seasons.isEmpty()
+    val noEpisodes: Boolean = page.seasons.none { it.episodes.isNotEmpty() }
 
     // The episode Play plays: the first ready to play, until the release that shows places names the next one.
     val first: EpisodeAt = if (WATCH_CONTROLS_OFFERED && !noEpisodes) page.nextEpisode() else page.firstReady() ?: EpisodeAt(0, 0)
@@ -122,7 +122,7 @@ internal class ShowPageState(
     // With one season there are no tabs; a season with nothing in it yet has no episodes to reach.
     private fun ownRows(): List<PageRow> = listOfNotNull(
         PageRow.Buttons,
-        PageRow.Seasons.takeIf { seasons.size > 1 },
+        PageRow.Seasons.takeIf { !noEpisodes && seasons.size > 1 },
         PageRow.Episodes.takeIf { page.seasons.getOrNull(season)?.episodes?.isNotEmpty() == true },
     )
 
