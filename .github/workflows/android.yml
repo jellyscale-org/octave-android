@@ -41,7 +41,7 @@ jobs:
             echo "signing=true" >>"$GITHUB_OUTPUT"
             exit 0
           fi
-          changed="$(git diff --name-only "$BASE_SHA...$HEAD_SHA")"
+          changed="$(git diff --no-renames --name-only "$BASE_SHA...$HEAD_SHA")"
           if [[ -z "$changed" ]]; then
             echo "android=true" >>"$GITHUB_OUTPUT"
             echo "signing=true" >>"$GITHUB_OUTPUT"
@@ -364,12 +364,12 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-  # The check to require. A job that needs a failed job is skipped, and GitHub counts a skipped required check as
-  # passing, so this runs unless the run was cancelled and passes only when every job it needs succeeded or was skipped.
+  # The check to require. A job that needs a failed or cancelled job is skipped, and GitHub counts a skipped required
+  # check as passing, so this always runs and passes only when every job it needs succeeded or was skipped.
   # Add each new job above to needs.
   ci-gate:
     needs: [changes, android-build, android-unit-tests, android-tv-release-apk, android-tv-test-fixtures]
-    if: ${{ !cancelled() }}
+    if: ${{ always() }}
     runs-on: ubuntu-22.04
     timeout-minutes: 5
     steps:
