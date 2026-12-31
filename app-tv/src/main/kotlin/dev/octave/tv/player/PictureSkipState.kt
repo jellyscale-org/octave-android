@@ -57,8 +57,8 @@ internal sealed class SkipDisplay {
 
 internal sealed class SkipLoading {
     data object None : SkipLoading()
-    data class Grace(val graceMs: Long = 0L) : SkipLoading()
-    data class Buffering(val bufferingMs: Long = 0L, val rose: Boolean = false) : SkipLoading()
+    data object Grace : SkipLoading()
+    data class Buffering(val rose: Boolean = false) : SkipLoading()
     data object FinishingTurn : SkipLoading()
 }
 
@@ -90,6 +90,7 @@ internal class PictureSkipState {
 
     private var keyDown = false
     private var idleMs = 0L
+    private var loadingMs = 0L
     private var lastFrameMs: Long? = null
 
     val visible: Boolean get() = display !is SkipDisplay.Hidden
@@ -132,7 +133,10 @@ internal class PictureSkipState {
         when {
             loadingState is SkipLoading.Buffering -> Unit
             loading -> beginLoadingIfNeeded()
-            loadingState is SkipLoading.FinishingTurn -> loadingState = SkipLoading.None
+            loadingState is SkipLoading.FinishingTurn -> {
+                loadingMs = 0L
+                loadingState = SkipLoading.None
+            }
         }
         handedOverToO = false
         display = SkipDisplay.Showing(readout)
@@ -159,7 +163,8 @@ internal class PictureSkipState {
             loading -> beginLoadingIfNeeded()
             else -> {
                 // Every seek starts its own full grace time so a stall soon after still turns the arrow rose.
-                loadingState = SkipLoading.Grace(0L)
+                loadingMs = 0L
+                loadingState = SkipLoading.Grace
                 clock.show()
             }
         }
@@ -183,6 +188,7 @@ internal class PictureSkipState {
         keyDown = false
         idleMs = 0L
         lastFrameMs = null
+        loadingMs = 0L
         loadingState = SkipLoading.None
         display = SkipDisplay.Hidden
         clock.reset()
@@ -210,25 +216,38 @@ internal class PictureSkipState {
         lastFrameMs = atMs
         if (!keyDown) idleMs += dtMs
         when (val load = loadingState) {
-            is SkipLoading.Grace -> {
-                if (loading) return advanceBuffering(dtMs, 0L, false, reducedMotion)
-                val nextGrace = load.graceMs + dtMs
-                loadingState = if (nextGrace >= SKIP_AWAIT_GRACE_MS) SkipLoading.None else SkipLoading.Grace(nextGrace)
+            SkipLoading.Grace -> {
+                if (loading) {
+                    loadingMs = 0L
+                    return advanceBuffering(dtMs, alreadyRose = false, reducedMotion)
+                }
+                loadingMs += dtMs
+                if (loadingMs >= SKIP_AWAIT_GRACE_MS) {
+                    loadingMs = 0L
+                    loadingState = SkipLoading.None
+                }
                 clock.advanceTurn(dtMs, reducedMotion)
             }
             is SkipLoading.Buffering -> {
-                if (loading) return advanceBuffering(dtMs, load.bufferingMs, load.rose, reducedMotion)
+                if (loading) return advanceBuffering(dtMs, load.rose, reducedMotion)
                 finishBuffering(load.rose, dtMs, reducedMotion)
             }
             SkipLoading.FinishingTurn -> {
-                if (loading) return advanceBuffering(dtMs, 0L, false, reducedMotion)
+                if (loading) {
+                    loadingMs = 0L
+                    return advanceBuffering(dtMs, alreadyRose = false, reducedMotion)
+                }
                 clock.advanceTurn(dtMs, reducedMotion)
                 if (clock.isFinishing) return
+                loadingMs = 0L
                 loadingState = SkipLoading.None
                 if (!keyDown && idleMs >= SKIP_HIDE_AFTER_MS) advanceHideFade(dtMs, reducedMotion)
             }
             SkipLoading.None -> {
-                if (keyDown && loading) return advanceBuffering(dtMs, 0L, false, reducedMotion)
+                if (keyDown && loading) {
+                    loadingMs = 0L
+                    return advanceBuffering(dtMs, alreadyRose = false, reducedMotion)
+                }
                 clock.advanceTurn(dtMs, reducedMotion)
                 if (!keyDown && idleMs >= SKIP_HIDE_AFTER_MS) advanceHideFade(dtMs, reducedMotion)
             }
@@ -237,12 +256,14 @@ internal class PictureSkipState {
 
     private fun beginLoadingIfNeeded() {
         val alreadyRose = handedOverToO
-        loadingState = SkipLoading.Buffering(if (alreadyRose) SKIP_LOADING_AFTER_MS else 0L, rose = alreadyRose)
+        loadingMs = if (alreadyRose) SKIP_LOADING_AFTER_MS else 0L
+        loadingState = SkipLoading.Buffering(rose = alreadyRose)
         if (alreadyRose) clock.startLoading() else clock.show()
     }
 
     private fun finishBuffering(wasRose: Boolean, dtMs: Long, reducedMotion: Boolean) {
         clock.resetPulse()
+        loadingMs = 0L
         if (keyDown) {
             loadingState = SkipLoading.None
             (display as? SkipDisplay.Holding)?.let { clock.setHoldSpeed(it.speed) }
@@ -256,10 +277,11 @@ internal class PictureSkipState {
         }
     }
 
-    private fun advanceBuffering(dtMs: Long, baseMs: Long, alreadyRose: Boolean, reducedMotion: Boolean) {
-        val nextMs = baseMs + dtMs
-        val isRose = alreadyRose || nextMs >= SKIP_LOADING_AFTER_MS
-        loadingState = SkipLoading.Buffering(nextMs, rose = isRose)
+    private fun advanceBuffering(dtMs: Long, alreadyRose: Boolean, reducedMotion: Boolean) {
+        loadingMs += dtMs
+        val isRose = alreadyRose || loadingMs >= SKIP_LOADING_AFTER_MS
+        val next = SkipLoading.Buffering(rose = isRose)
+        if (loadingState != next) loadingState = next
         if (isRose) {
             clock.startLoading()
             clock.advanceRose(dtMs, reducedMotion)

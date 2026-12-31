@@ -357,4 +357,68 @@ class PictureSkipStateTest {
         assertFalse(earlyState.visible)
         assertFalse(earlyState.handedOverToO)
     }
+
+    @Test
+    fun loadingStateChangesOnlyAtRealTransitionsDuringGraceAndSlowLoad() {
+        // Case A: grace period with fast load transitions only once at 300 ms.
+        val fast = PictureSkipState()
+        fast.onPressStarted(SkipReadout(true, 0L, 10_000L), directionChanged = false, loading = false)
+        fast.onSeeked(SkipReadout(true, 0L, 10_000L), loading = false)
+        val fastChanges = mutableListOf<Triple<Long, SkipLoading, SkipLoading>>()
+        for (atMs in 0L..400L step 50L) {
+            val before = fast.loadingState
+            fast.frame(atMs, loading = false, reducedMotion = false)
+            if (fast.loadingState != before) {
+                fastChanges.add(Triple(atMs, before, fast.loadingState))
+            }
+        }
+        assertEquals(1, fastChanges.size)
+        val fastChange = fastChanges.single()
+        assertEquals(300L, fastChange.first)
+        assertTrue(fastChange.second is SkipLoading.Grace)
+        assertEquals(SkipLoading.None, fastChange.third)
+
+        // Case B: slow load transitions only at entering buffering (0 ms) and turning rose (300 ms).
+        val slow = PictureSkipState()
+        slow.onPressStarted(SkipReadout(true, 0L, 10_000L), directionChanged = false, loading = false)
+        slow.onSeeked(SkipReadout(true, 0L, 10_000L), loading = false)
+        val slowChanges = mutableListOf<Triple<Long, SkipLoading, SkipLoading>>()
+        for (atMs in 0L..1_500L step 50L) {
+            val before = slow.loadingState
+            slow.frame(atMs, loading = true, reducedMotion = false)
+            if (slow.loadingState != before) {
+                slowChanges.add(Triple(atMs, before, slow.loadingState))
+            }
+        }
+        assertEquals(2, slowChanges.size)
+        assertEquals(0L, slowChanges[0].first)
+        assertTrue(slowChanges[0].second is SkipLoading.Grace)
+        assertTrue(slowChanges[0].third is SkipLoading.Buffering)
+        assertFalse((slowChanges[0].third as SkipLoading.Buffering).rose)
+        assertEquals(300L, slowChanges[1].first)
+        assertTrue(slowChanges[1].second is SkipLoading.Buffering)
+        assertFalse((slowChanges[1].second as SkipLoading.Buffering).rose)
+        assertTrue(slowChanges[1].third is SkipLoading.Buffering)
+        assertTrue((slowChanges[1].third as SkipLoading.Buffering).rose)
+
+        // After loading completes, only real post-load transitions occur.
+        val postChanges = mutableListOf<Triple<Long, SkipLoading, SkipLoading>>()
+        var atMs = 1_550L
+        while (slow.loadingState != SkipLoading.None && atMs <= 3_000L) {
+            val before = slow.loadingState
+            slow.frame(atMs, loading = false, reducedMotion = false)
+            if (slow.loadingState != before) {
+                postChanges.add(Triple(atMs, before, slow.loadingState))
+            }
+            atMs += 50L
+        }
+        assertEquals(SkipLoading.None, slow.loadingState)
+        assertTrue(postChanges.size in 1..2)
+        assertTrue((postChanges.first().second as SkipLoading.Buffering).rose)
+        assertEquals(SkipLoading.None, postChanges.last().third)
+        if (postChanges.size == 2) {
+            assertEquals(SkipLoading.FinishingTurn, postChanges[0].third)
+            assertEquals(SkipLoading.FinishingTurn, postChanges[1].second)
+        }
+    }
 }
