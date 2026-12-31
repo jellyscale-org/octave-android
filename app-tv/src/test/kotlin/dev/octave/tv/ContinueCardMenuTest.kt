@@ -195,13 +195,27 @@ class ContinueCardMenuTest {
     }
 
     private fun holdSelectAndRelease(holdMs: Long) {
+        var elapsed = 0L
+        var repeat = 0
         compose.runOnUiThread {
-            compose.activity.dispatchKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, KEYCODE_DPAD_CENTER, 0))
+            compose.activity.dispatchKeyEvent(KeyEvent(0, elapsed, KeyEvent.ACTION_DOWN, KEYCODE_DPAD_CENTER, repeat))
         }
-        compose.mainClock.advanceTimeBy(holdMs)
-        compose.waitForIdle()
+        while (elapsed < holdMs) {
+            val step = minOf(50L, holdMs - elapsed)
+            elapsed += step
+            repeat++
+            compose.mainClock.advanceTimeBy(step)
+            compose.waitForIdle()
+            compose.runOnUiThread {
+                val flags = if (elapsed >= HOLD_SELECT_MS) KeyEvent.FLAG_LONG_PRESS else 0
+                compose.activity.dispatchKeyEvent(
+                    KeyEvent(0, elapsed, KeyEvent.ACTION_DOWN, KEYCODE_DPAD_CENTER, repeat, 0, -1, 0, flags),
+                )
+            }
+            compose.waitForIdle()
+        }
         compose.runOnUiThread {
-            compose.activity.dispatchKeyEvent(KeyEvent(holdMs, holdMs, KeyEvent.ACTION_UP, KEYCODE_DPAD_CENTER, 0))
+            compose.activity.dispatchKeyEvent(KeyEvent(0, elapsed, KeyEvent.ACTION_UP, KEYCODE_DPAD_CENTER, 0))
         }
         compose.waitForIdle()
     }

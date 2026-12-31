@@ -90,23 +90,51 @@ internal class ContinueCardMenuState {
     var busy by mutableStateOf(false)
         private set
 
+    // True while the Select key held to open the menu is still sending repeats or waiting for its release.
+    private var swallowHeldSelect = false
+
     val detailsRow = FocusRequester()
     val markRow = FocusRequester()
     val removeRow = FocusRequester()
 
     val isOpen: Boolean get() = openCard != null
 
-    fun open(card: SampleCard, bounds: Rect) {
+    fun open(card: SampleCard, bounds: Rect, openedByHold: Boolean = false) {
         openCard = card
         cardBounds = bounds
         errorMessage = null
         busy = false
+        swallowHeldSelect = openedByHold
     }
 
     fun close() {
         openCard = null
         errorMessage = null
         busy = false
+        swallowHeldSelect = false
+    }
+
+    // Consumes repeats and the matching release of the held Select key that opened the menu; a fresh press
+    // (repeatCount == 0) clears the guard and works normally.
+    fun consumeHeldSelect(nativeKey: AndroidKeyEvent): Boolean {
+        if (!swallowHeldSelect) return false
+        val code = nativeKey.keyCode
+        if (code != AndroidKeyEvent.KEYCODE_DPAD_CENTER && code != AndroidKeyEvent.KEYCODE_ENTER) return false
+        return when (nativeKey.action) {
+            AndroidKeyEvent.ACTION_DOWN -> {
+                if (nativeKey.repeatCount > 0) {
+                    true
+                } else {
+                    swallowHeldSelect = false
+                    false
+                }
+            }
+            AndroidKeyEvent.ACTION_UP -> {
+                swallowHeldSelect = false
+                true
+            }
+            else -> false
+        }
     }
 
     fun showError(messageRes: Int) {
@@ -195,7 +223,9 @@ internal fun ContinueCardMenuOverlay(
             .fillMaxSize()
             .onGloballyPositioned { origin = it.positionInRoot() }
             .onPreviewKeyEvent {
-                if (it.type == KeyEventType.KeyDown && it.nativeKeyEvent.keyCode == AndroidKeyEvent.KEYCODE_BACK) {
+                if (menu.consumeHeldSelect(it.nativeKeyEvent)) {
+                    true
+                } else if (it.type == KeyEventType.KeyDown && it.nativeKeyEvent.keyCode == AndroidKeyEvent.KEYCODE_BACK) {
                     onClose(card)
                     true
                 } else {
