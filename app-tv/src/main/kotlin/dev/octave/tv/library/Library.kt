@@ -66,6 +66,12 @@ internal interface Library {
     // to play. None from a library that keeps no viewer's places.
     fun continueWatching(): Loaded<List<SampleCard>> = Loaded.Ready(emptyList())
 
+    // Removes a film, show, episode (hiding its whole show), or special from the active profile's Continue watching.
+    fun removeFromContinueWatching(titleId: String): Loaded<Unit> = Loaded.Problem(GENERAL_REASON, Action.RETRY)
+
+    // Marks a film, episode, season, or show as watched or not watched for the active profile.
+    fun setTitleWatched(titleId: String, watched: Boolean): Loaded<Unit> = Loaded.Problem(GENERAL_REASON, Action.RETRY)
+
     // Newest added first, as the grids expect.
     fun films(): Loaded<List<SampleTitle>>
 

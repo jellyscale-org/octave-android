@@ -255,4 +255,9 @@
     <string name="tracks_commentary_prefixed">Commentary: {title}</string>
     <string name="tracks_purpose_audio_description">audio description</string>
     <string name="tracks_purpose_hard_of_hearing">for hard of hearing</string>
+    <!-- Continue watching hold menu labels and failure messages. -->
+    <string name="action_mark_episode_watched">Mark episode %1$d as watched</string>
+    <string name="action_mark_specials_episode_watched">Mark Specials, episode %1$d as watched</string>
+    <string name="error_mark_watched">Couldn’t mark it as watched. Try again.</string>
+    <string name="error_remove_continue">Couldn’t remove it. Try again.</string>
 </resources>

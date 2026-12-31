@@ -13,8 +13,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,10 +32,14 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import dev.octave.tv.CONTENT_START
+import dev.octave.tv.R
+import dev.octave.tv.library.Loaded
 import dev.octave.tv.player.PlayAsk
+import dev.octave.tv.sample.SampleCard
 import dev.octave.tv.title.LARGEST_TEXT
 import dev.octave.tv.title.TitleColoredFor
 import dev.octave.tv.title.TitleKind
+import dev.octave.tv.title.titleKind
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveTokens
@@ -93,10 +100,54 @@ internal fun HomeScreen(
     onPlay: (PlayAsk) -> Unit,
     takesFocus: () -> Boolean = { true },
     onRetryContinue: RetryContinue? = null,
+    continueActions: ContinueCardActions? = null,
 ) {
     val large = isLargeText()
     val reducedMotion by rememberUpdatedState(isReducedMotion())
     home.reducedMotion = reducedMotion
+    val cardMenu = remember(home) { ContinueCardMenuState() }
+    val menuScope = rememberCoroutineScope()
+    var menuClosedFocus by remember(home) { mutableIntStateOf(0) }
+    val restoreAfterMenu = {
+        cardMenu.close()
+        menuClosedFocus++
+    }
+    LaunchedEffect(menuClosedFocus) {
+        if (menuClosedFocus > 0) {
+            withFrameNanos {}
+            home.focusTopRow()
+        }
+    }
+    val runMarkWatched: (SampleCard, Boolean) -> Unit = { card, openOnError ->
+        val actions = continueActions
+        if (actions != null && !cardMenu.busy) {
+            cardMenu.startBusy()
+            menuScope.launch {
+                val result = actions.onMarkWatched(continueActionTargetId(card))
+                if (result is Loaded.Ready) {
+                    restoreAfterMenu()
+                } else {
+                    if (openOnError && !cardMenu.isOpen) cardMenu.open(card, cardMenu.cardBounds)
+                    cardMenu.showError(R.string.error_mark_watched)
+                }
+            }
+        }
+    }
+    val runRemoveContinue: (SampleCard, Boolean) -> Unit = { card, openOnError ->
+        val actions = continueActions
+        if (actions != null && !cardMenu.busy) {
+            cardMenu.startBusy()
+            menuScope.launch {
+                val result = actions.onRemove(continueActionTargetId(card))
+                if (result is Loaded.Ready) {
+                    restoreAfterMenu()
+                } else {
+                    if (openOnError && !cardMenu.isOpen) cardMenu.open(card, cardMenu.cardBounds)
+                    cardMenu.showError(R.string.error_remove_continue)
+                }
+            }
+        }
+    }
 
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
@@ -179,6 +230,30 @@ internal fun HomeScreen(
         }
     }
 
+    val openHoldMenu: ((SampleCard, androidx.compose.ui.geometry.Rect) -> Unit)? = if (continueActions != null) {
+        { card, bounds -> cardMenu.open(card, bounds, openedByHold = true) }
+    } else {
+        null
+    }
+    val a11yMarkWatched: ((SampleCard, androidx.compose.ui.geometry.Rect) -> Unit)? = if (continueActions != null) {
+        { card, bounds ->
+            cardMenu.open(card, bounds)
+            cardMenu.close()
+            runMarkWatched(card, true)
+        }
+    } else {
+        null
+    }
+    val a11yRemoveContinue: ((SampleCard, androidx.compose.ui.geometry.Rect) -> Unit)? = if (continueActions != null) {
+        { card, bounds ->
+            cardMenu.open(card, bounds)
+            cardMenu.close()
+            runRemoveContinue(card, true)
+        }
+    } else {
+        null
+    }
+
     // Wrap the page in TitleColoredFor driven by the settled backdrop color so picture, ground, and shade crossfade
     // together after the 300 ms rest (including from 130% text where the picture gives way to the ground).
     TitleColoredFor(backdrop.shown.color) {
@@ -192,7 +267,18 @@ internal fun HomeScreen(
             )
 
             if (large) {
-                LargeHomeContent(home, listHeight, glideDuration, easing, onOpen, onPlay, onRetryContinue)
+                LargeHomeContent(
+                    home = home,
+                    listHeight = listHeight,
+                    glideDuration = glideDuration,
+                    easing = easing,
+                    onOpen = onOpen,
+                    onPlay = onPlay,
+                    onRetryContinue = onRetryContinue,
+                    onOpenCardMenu = openHoldMenu,
+                    onA11yMarkWatched = a11yMarkWatched,
+                    onA11yRemoveContinue = a11yRemoveContinue,
+                )
             } else {
                 // Words above the poster row (immediate update on sideways focus change; enters after the lead clears on Down).
                 if (!showLeadWords) {
@@ -341,6 +427,9 @@ internal fun HomeScreen(
                             onPlay = onPlay,
                             modifier = rowModifier,
                             cardsTopDeltaPx = { motion.cardsOffset.value },
+                            onOpenCardMenu = if (entry.state.row.wide) openHoldMenu else null,
+                            onA11yMarkWatched = if (entry.state.row.wide) a11yMarkWatched else null,
+                            onA11yRemoveContinue = if (entry.state.row.wide) a11yRemoveContinue else null,
                         )
                     }
                 }
@@ -369,6 +458,18 @@ internal fun HomeScreen(
                     }
                 }
             }
+            if (continueActions != null) {
+                ContinueCardMenuOverlay(
+                    menu = cardMenu,
+                    onDetails = { card ->
+                        cardMenu.close()
+                        onOpen(card.id, card.title, card.kind.titleKind())
+                    },
+                    onMarkWatched = { card -> runMarkWatched(card, false) },
+                    onRemove = { card -> runRemoveContinue(card, false) },
+                    onClose = { _ -> restoreAfterMenu() },
+                )
+            }
         }
     }
 }
@@ -384,6 +485,9 @@ private fun LargeHomeContent(
     onOpen: (id: String, name: String, kind: TitleKind?) -> Unit,
     onPlay: (PlayAsk) -> Unit,
     onRetryContinue: RetryContinue?,
+    onOpenCardMenu: ((SampleCard, androidx.compose.ui.geometry.Rect) -> Unit)? = null,
+    onA11yMarkWatched: ((SampleCard, androidx.compose.ui.geometry.Rect) -> Unit)? = null,
+    onA11yRemoveContinue: ((SampleCard, androidx.compose.ui.geometry.Rect) -> Unit)? = null,
 ) {
     val slot = home.activeSlot
     val onLead = home.topRow < 0 && home.headCard != null
@@ -438,6 +542,9 @@ private fun LargeHomeContent(
                     onOpen = onOpen,
                     onPlay = onPlay,
                     modifier = Modifier.offset { IntOffset(0, rowTop.value.roundToInt()) },
+                    onOpenCardMenu = if (row.row.wide) onOpenCardMenu else null,
+                    onA11yMarkWatched = if (row.row.wide) onA11yMarkWatched else null,
+                    onA11yRemoveContinue = if (row.row.wide) onA11yRemoveContinue else null,
                 )
             }
         }
