@@ -61,6 +61,8 @@ fun decodeFilmList(body: String): FilmList = decode(body, FilmList.serializer())
 
 fun decodeShowList(body: String): ShowList = decode(body, ShowList.serializer())
 
+fun decodeLibraryFilters(body: String): LibraryFilters = decode(body, LibraryFilters.serializer())
+
 fun decodeLetterList(body: String): LetterList = decode(body, LetterList.serializer())
 
 fun decodeSearchResults(body: String): SearchResults = decode(body, SearchResults.serializer())

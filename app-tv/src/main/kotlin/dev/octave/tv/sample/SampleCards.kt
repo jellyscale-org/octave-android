@@ -50,4 +50,8 @@ data class SampleRow(
     // Wide cards for Continue watching; posters elsewhere.
     val wide: Boolean,
     val cards: List<SampleCard>,
-)
+    // Set on genre rows, filling `heading` as the row's label and keeping each row's key unique.
+    val genre: String? = null,
+) {
+    val key: String get() = genre?.let { "genre:$it" } ?: heading.toString()
+}

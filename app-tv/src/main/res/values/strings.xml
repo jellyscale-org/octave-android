@@ -253,4 +253,6 @@
     <string name="how_tech_stereo">Stereo</string>
     <string name="how_tech_channels">{count, plural, one {# channel} other {# channels}}</string>
     <string name="how_tech_channels_layout">{count, plural, one {# channel} other {# channels}} ({layout})</string>
+    <!-- Home's genre row heading: "Drama you haven’t watched yet". -->
+    <string name="heading_genre_unwatched">%1$s you haven’t watched yet</string>
 </resources>
