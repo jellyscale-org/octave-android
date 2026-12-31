@@ -279,7 +279,7 @@ class FilmPageTest {
     @Test
     fun homeOpensAPageAndBackReturnsToTheSameCard() {
         compose.press(KEYCODE_DPAD_DOWN)
-        repeat(4) { compose.press(KEYCODE_DPAD_RIGHT) }
+        repeat(5) { compose.press(KEYCODE_DPAD_RIGHT) }
         compose.assertFocused("Midnight Laundromat")
         val before = compose.focusedBounds()
 
@@ -399,8 +399,8 @@ class PageButtonsGapTest {
         compose.setContent {
             dev.octave.tv.ui.theme.OctaveTheme(higherContrast = false, reducedMotion = false) {
                 dev.octave.tv.title.PageButtons {
-                    val playFocus = androidx.compose.ui.focus.FocusRequester()
-                    val moreFocus = androidx.compose.ui.focus.FocusRequester()
+                    val playFocus = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }
+                    val moreFocus = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }
                     androidx.compose.runtime.LaunchedEffect(Unit) { playFocus.requestFocus() }
                     dev.octave.tv.title.PlayButton(
                         action = "Resume",
