@@ -2,15 +2,14 @@ package dev.octave.tv.settings
 
 import android.os.Build
 import androidx.compose.ui.input.key.Key
-import dev.octave.playback.PictureLimit
 import dev.octave.player.SoundFormat
 
 // The sections down the left of the page, in the design's order.
 internal enum class Section { Languages, Playback, Sound, SharedScreen, SignedInDevices, Account, About }
 
-// What the right of the page shows for the open section: its choices, or About's licences, a licence's text, or the
-// credits.
-internal enum class Pane { Choices, Licences, Text, Credits }
+// What the right of the page shows for the open section: its choices, a Playback setting's own choices, or About's
+// licences, a licence's text, or the credits.
+internal enum class Pane { Choices, SkipStep, PictureLimit, Licences, Text, Credits }
 
 // One of a section's choices, at the right.
 internal sealed interface Choice {
@@ -24,6 +23,14 @@ internal sealed interface Choice {
         override val key = "languages-retry"
     }
 
+    data object SkipStep : Choice {
+        override val key = "skip-step"
+    }
+
+    data object PictureLimit : Choice {
+        override val key = "picture-limit"
+    }
+
     data class Step(val seconds: Int) : Choice {
         override val key: String get() = "step-$seconds"
     }
@@ -33,7 +40,7 @@ internal sealed interface Choice {
     }
 
     // A picture limit; null for none.
-    data class Limit(val limit: PictureLimit?) : Choice {
+    data class Limit(val limit: dev.octave.playback.PictureLimit?) : Choice {
         override val key: String get() = "limit-${limit?.name}"
     }
 
@@ -101,8 +108,14 @@ internal fun confirmKey(focus: ConfirmFocus): String = when (focus) {
 // From Android 12 the system's own "match content frame rate" setting decides, so Octave offers its own only before.
 private val matchesFrameRate = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
 
-internal val playbackChoices: List<Choice> = SKIP_STEPS.map(Choice::Step) +
-    listOfNotNull(Choice.MatchFrameRate.takeIf { matchesFrameRate }) +
-    LIMIT_CHOICES.map(Choice::Limit)
+internal val skipStepChoices: List<Choice.Step> = SKIP_STEPS.map(Choice::Step)
+
+internal val limitChoices: List<Choice.Limit> = LIMIT_CHOICES.map(Choice::Limit)
+
+internal val playbackChoices: List<Choice> = listOfNotNull(
+    Choice.SkipStep,
+    Choice.MatchFrameRate.takeIf { matchesFrameRate },
+    Choice.PictureLimit,
+)
 
 internal fun sectionKey(section: Section): String = "section-${section.name}"

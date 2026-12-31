@@ -55,6 +55,7 @@ class SharedScreenTextSizeTest(private val textScale: Float) {
         assertFocusedWhole("Ask who’s watching")
         compose.press(KEYCODE_DPAD_DOWN)
         assertFocusedWhole("Go straight to Maya")
+        assertShownWhole("Ask who’s watching keeps each profile’s history hidden until someone chooses. Going straight shows that profile’s history at once, to anyone looking.")
         compose.press(KEYCODE_BACK)
 
         repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
@@ -84,6 +85,6 @@ class SharedScreenTextSizeTest(private val textScale: Float) {
     companion object {
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "text at {0}")
-        fun textScales() = listOf(1f, 2f)
+        fun textScales() = listOf(1f, 1.3f, 2f)
     }
 }

@@ -5,8 +5,14 @@ import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.text.TextLayoutResult
 import org.junit.After
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -42,12 +48,31 @@ class SettingsTextSizeTest(private val textScale: Float) {
         compose.openSettings()
         assertFocusedWhole("Playback")
         compose.press(KEYCODE_DPAD_RIGHT)
+        assertFocusedWhole("Skip back and forward by")
+        compose.press(KEYCODE_DPAD_CENTER)
         assertFocusedWhole("10 seconds")
         compose.press(KEYCODE_DPAD_UP)
         assertFocusedWhole("5 seconds")
+        assertNoteOrHeadingWhole("Skip back and forward by")
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_DOWN)
         assertFocusedWhole("30 seconds")
+        compose.press(KEYCODE_BACK)
+        assertFocusedWhole("Skip back and forward by")
+
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertFocusedWhole("Picture limit")
+        compose.press(KEYCODE_DPAD_CENTER)
+        assertFocusedWhole("Best for this TV")
+        assertNoteOrHeadingWhole("Picture limit")
+        listOf("Up to 1080p", "Up to 720p", "Up to 540p", "Up to 360p", "Up to 240p").forEach { limit ->
+            compose.press(KEYCODE_DPAD_DOWN)
+            assertFocusedWhole(limit)
+        }
+        assertNoteOrHeadingWhole("A film larger than your limit")
+        if (textScale == 2f) compose.saveDeviceShot("tv-Settings-PictureLimit-200.png")
+        compose.press(KEYCODE_BACK)
+        assertFocusedWhole("Picture limit")
         compose.press(KEYCODE_BACK)
 
         compose.press(KEYCODE_DPAD_DOWN)
@@ -62,6 +87,7 @@ class SettingsTextSizeTest(private val textScale: Float) {
             compose.press(KEYCODE_DPAD_DOWN)
             assertFocusedWhole(format)
         }
+        assertNoteOrHeadingWhole("Off: decoded on this TV")
         listOf("DTS", "Dolby TrueHD", "Dolby Digital Plus", "Dolby Digital", "Choose them myself").forEach { row ->
             compose.press(KEYCODE_DPAD_UP)
             assertFocusedWhole(row)
@@ -74,6 +100,7 @@ class SettingsTextSizeTest(private val textScale: Float) {
         assertFocusedWhole("Licenses")
         compose.press(KEYCODE_DPAD_DOWN)
         assertFocusedWhole("Credits")
+        assertNoteOrHeadingWhole("For help, give these details")
         compose.press(KEYCODE_DPAD_UP)
         compose.press(KEYCODE_DPAD_CENTER)
         val licences = listOf(
@@ -91,7 +118,7 @@ class SettingsTextSizeTest(private val textScale: Float) {
         compose.assertFocusedInsideTheSafeArea("a licence's text at ${textScale * 100}%")
     }
 
-    // Before Android 12, Playback's last choice is the Match frame rate switch, reached whole on and off. No viewer sees
+    // Before Android 12, Playback's middle row is the Match frame rate switch, reached whole on and off. No viewer sees
     // it at 200%: Android TV passes its text size to apps only from Android 12.
     @Test
     @Config(sdk = [30])
@@ -102,11 +129,23 @@ class SettingsTextSizeTest(private val textScale: Float) {
         )
         compose.openSettings()
         compose.press(KEYCODE_DPAD_RIGHT)
-        repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
+        compose.press(KEYCODE_DPAD_DOWN)
         assertFocusedWhole("Match frame rate, Off")
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitUntil(TIMEOUT) { compose.focusedName().startsWith("Match frame rate, On") }
         assertFocusedWhole("Match frame rate, On")
+    }
+
+    private fun assertNoteOrHeadingWhole(substring: String) {
+        val node = compose.onNode(hasText(substring, substring = true), useUnmergedTree = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val bounds = node.boundsInRoot
+        val where = "$substring at ${textScale * 100}%: $bounds"
+        assertTrue(where, bounds.top >= 0f && bounds.bottom <= SAFE_FOOT)
+        val layouts = mutableListOf<TextLayoutResult>()
+        node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
+        assertFalse(where, layouts.single().hasVisualOverflow)
     }
 
     private fun assertFocusedWhole(name: String) {

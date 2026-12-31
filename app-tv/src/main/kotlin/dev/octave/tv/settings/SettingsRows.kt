@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -29,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -49,6 +51,7 @@ import dev.octave.tv.accounts.ProfileDisc
 import dev.octave.tv.grid.Icon
 import dev.octave.tv.rememberPatienceElapsed
 import dev.octave.tv.sharedWords
+import dev.octave.tv.title.LocalShownArea
 import dev.octave.tv.title.drawnOnlyWhole
 import dev.octave.tv.title.scaled
 import dev.octave.tv.ui.theme.OctaveColors
@@ -169,12 +172,16 @@ internal fun ChoiceRow(state: SettingsState, choice: Choice, name: String, chose
         Modifier
             .settingsRow(state, choice.key, spoken, Role.RadioButton, chosen, CORNER, { focused = it }, focused)
             .heightIn(min = CHOICE_MIN)
-            .padding(horizontal = ROW_PADDING_X, vertical = if (under == null) 0.dp else SECTION_PADDING_Y),
+            .padding(horizontal = ROW_PADDING_X, vertical = if (under == null) 0.dp else 8.tvDp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(WORDS_GAP)) {
-            OctaveText(name, if (chosen) CHOSEN else OctaveType.body, color = OctaveColors.textPrimary)
-            under?.let { OctaveText(it, OctaveType.meta, color = OctaveColors.textSecondary) }
+            if (under == null) {
+                OctaveText(name, if (chosen) CHOSEN else OctaveType.body, color = OctaveColors.textPrimary)
+            } else {
+                TightText(name, if (chosen) SECTION_OPEN else SECTION_NAME, color = OctaveColors.textPrimary)
+                TightText(under, SECTION_VALUE, color = OctaveColors.textSecondary)
+            }
         }
         if (!chosen) return@Row
         Icon(SharedR.drawable.ic_check, scaled(ICON), OctaveColors.textPrimary, Modifier.padding(start = TRAILING_GAP))
@@ -323,7 +330,10 @@ internal fun GroupLabel(words: String, modifier: Modifier = Modifier) {
     OctaveText(
         words,
         OctaveType.label,
-        modifier.padding(start = ROW_PADDING_X, end = ROW_PADDING_X, bottom = 8.tvDp).semantics { heading() },
+        modifier
+            .padding(start = ROW_PADDING_X, end = ROW_PADDING_X, bottom = 8.tvDp)
+            .drawnOnlyWhole()
+            .semantics { heading() },
         OctaveColors.textSecondary,
     )
 }
@@ -331,13 +341,49 @@ internal fun GroupLabel(words: String, modifier: Modifier = Modifier) {
 // Secondary words under the choices.
 @Composable
 internal fun Note(words: String, modifier: Modifier = Modifier) {
-    OctaveText(words, OctaveType.meta, modifier.padding(horizontal = ROW_PADDING_X), OctaveColors.textSecondary)
+    OctaveText(
+        words,
+        OctaveType.meta,
+        modifier.padding(horizontal = ROW_PADDING_X).drawnOnlyWhole(),
+        OctaveColors.textSecondary,
+    )
+}
+
+// The list's last focusable row and the note beneath it: scrolling draws the note whole or not at all, and brings the
+// note fully into view when that row takes focus.
+@Composable
+internal fun LastRowWithNote(note: String, topGap: Dp = NOTE_ABOVE, row: @Composable () -> Unit) {
+    val whole = remember { BringIntoViewRequester() }
+    val shown = LocalShownArea.current
+    var focused by remember { mutableStateOf(false) }
+    var rowTop by remember { mutableFloatStateOf(0f) }
+    var noteBottom by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(focused) {
+        if (!focused) return@LaunchedEffect
+        withFrameNanos {}
+        val area = shown?.bounds ?: return@LaunchedEffect
+        if (noteBottom == 0f) return@LaunchedEffect
+        if (noteBottom > area.bottom + 1f || rowTop < area.top - 1f) whole.bringIntoView()
+    }
+    Column(
+        Modifier
+            .bringIntoViewRequester(whole)
+            .onFocusChanged { focused = it.hasFocus },
+    ) {
+        Box(Modifier.onGloballyPositioned { rowTop = it.positionInRoot().y }) { row() }
+        Note(
+            note,
+            Modifier
+                .padding(top = topGap)
+                .onGloballyPositioned { noteBottom = it.positionInRoot().y + it.size.height },
+        )
+    }
 }
 
 // A fact as text, taking no focus: its label, then its value, on one baseline, set as close as a section's words.
 @Composable
 internal fun Fact(label: String, value: String) {
-    Row(Modifier.padding(horizontal = ROW_PADDING_X).semantics(mergeDescendants = true) {}) {
+    Row(Modifier.padding(horizontal = ROW_PADDING_X).drawnOnlyWhole().semantics(mergeDescendants = true) {}) {
         val labelWidth = Modifier.width(scaled(FACT_LABEL))
         TightText(label, SECTION_VALUE, labelWidth.alignByBaseline(), OctaveColors.textSecondary)
         TightText(value, SECTION_NAME, Modifier.alignByBaseline(), OctaveColors.textPrimary, maxLines = 1)

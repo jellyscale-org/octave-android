@@ -60,13 +60,15 @@ internal fun ColumnScope.LanguagesChoices(state: SettingsState) {
         return LoadError(words, state.requester(Choice.LanguagesRetry.key), onRetry = profile::load)
     }
     val languages = profile?.shown ?: return LanguagesBlocks()
+    val note = sharedWords(R.string.settings_languages_note, "name" to state.nameOf(profile))
     Rows(ROW_GAP) {
-        languages.rows.forEach { row -> LanguageRow(state, languages, row, failed = row in profile.unsaved) }
+        val rows = languages.rows
+        rows.dropLast(1).forEach { row -> LanguageRow(state, languages, row, failed = row in profile.unsaved) }
+        val last = rows.last()
+        LastRowWithNote(note, topGap = NOTE_BELOW_ROWS) {
+            LanguageRow(state, languages, last, failed = last in profile.unsaved)
+        }
     }
-    Note(
-        sharedWords(R.string.settings_languages_note, "name" to state.nameOf(profile)),
-        Modifier.padding(top = NOTE_BELOW_ROWS - RING_ROOM),
-    )
 }
 
 @Composable

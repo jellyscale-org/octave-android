@@ -155,9 +155,12 @@ internal fun SettingsPage(state: SettingsState, kept: () -> KeptChoices, account
             Row(Modifier.weight(1f, fill = false).padding(top = UNDER_HEADING - RING_ROOM)) {
                 Box(Modifier.width(SECTIONS_WIDTH)) { Sections(state, choices, version) }
                 Column(Modifier.padding(start = PANES_APART).width(CHOICES_WIDTH)) {
-                    // Playback's first heading scrolls with its list, which already leaves this room above it.
-                    val playback = state.pane == Pane.Choices && state.section == Section.Playback
-                    if (!playback) Spacer(Modifier.height(RING_ROOM))
+                    // Panes whose first item scrolls inside Rows already leave room above it for the ring.
+                    val scrollsTop = (state.pane == Pane.Choices && state.section != Section.Sound &&
+                        state.section != Section.SharedScreen && state.section != Section.SignedInDevices &&
+                        state.section != Section.Account) ||
+                        state.pane == Pane.SkipStep || state.pane == Pane.PictureLimit || state.pane == Pane.Licences
+                    if (!scrollsTop) Spacer(Modifier.height(RING_ROOM))
                     Pane(state, choices, release, version)
                 }
             }
@@ -185,9 +188,11 @@ private fun ColumnScope.Pane(state: SettingsState, choices: KeptChoices, release
             Section.Account -> AccountSectionChoices(state)
             Section.About -> AboutChoices(state, release, version)
         }
+        Pane.SkipStep -> SkipStepChoices(state, choices)
+        Pane.PictureLimit -> PictureLimitChoices(state, choices)
         Pane.Licences -> {
-            GroupLabel(stringResource(SharedR.string.settings_licences))
             Rows(ROW_GAP) {
+                GroupLabel(stringResource(SharedR.string.settings_licences))
                 LICENCES.forEach { OpensRow(state, it.name, it.name, under = it.licence) }
             }
         }
@@ -211,39 +216,62 @@ private fun ColumnScope.Pane(state: SettingsState, choices: KeptChoices, release
     }
 }
 
-// The skip step, one choice of three; before Android 12 the Match frame rate switch, set apart below; then the picture
-// limit, with what it does under the list.
+// A short list of Playback's settings, one row each; before Android 12 Match frame rate sits between the two.
 @Composable
 private fun ColumnScope.PlaybackChoices(state: SettingsState, choices: KeptChoices) {
     Rows(ROW_GAP) {
-        GroupLabel(stringResource(SharedR.string.settings_skip_step))
         playbackChoices.forEach { choice ->
             when (choice) {
-                is Choice.Step -> {
-                    val words = sharedWords(SharedR.string.format_wait_seconds, "count" to choice.seconds)
-                    ChoiceRow(state, choice, words, chosen = choice.seconds == choices.skipStep)
-                }
+                Choice.SkipStep -> OpensRow(
+                    state,
+                    choice.key,
+                    stringResource(SharedR.string.settings_skip_step),
+                    under = sharedWords(SharedR.string.format_wait_seconds, "count" to choices.skipStep),
+                )
                 Choice.MatchFrameRate -> SwitchRow(
                     state,
                     choice,
                     stringResource(R.string.settings_match_frame_rate),
                     stringResource(R.string.settings_match_frame_rate_help),
                     choices.matchFrameRate,
-                    Modifier.padding(top = SWITCH_ABOVE - ROW_GAP),
                 )
-                is Choice.Limit -> {
-                    if (choice.limit == null) {
-                        val label = stringResource(SharedR.string.settings_picture_limit)
-                        GroupLabel(label, Modifier.padding(top = SWITCH_ABOVE - ROW_GAP))
-                    }
-                    val chosen = choice.limit == choices.pictureLimit
-                    ChoiceRow(state, choice, limitName(choice.limit), chosen, under = limitNeeds(choice.limit))
-                }
+                Choice.PictureLimit -> OpensRow(
+                    state,
+                    choice.key,
+                    stringResource(SharedR.string.settings_picture_limit),
+                    under = limitName(choices.pictureLimit),
+                )
                 else -> Unit
             }
         }
     }
-    Note(stringResource(SharedR.string.picture_limit_help), Modifier.padding(top = NOTE_ABOVE - RING_ROOM))
+}
+
+// The skip step's choices, one choice of three.
+@Composable
+private fun ColumnScope.SkipStepChoices(state: SettingsState, choices: KeptChoices) {
+    Rows(ROW_GAP) {
+        GroupLabel(stringResource(SharedR.string.settings_skip_step))
+        skipStepChoices.forEach { choice ->
+            val words = sharedWords(SharedR.string.format_wait_seconds, "count" to choice.seconds)
+            ChoiceRow(state, choice, words, chosen = choice.seconds == choices.skipStep)
+        }
+    }
+}
+
+// The picture limit's choices, with what the limit does scrolling beneath the last row.
+@Composable
+private fun ColumnScope.PictureLimitChoices(state: SettingsState, choices: KeptChoices) {
+    Rows(ROW_GAP) {
+        GroupLabel(stringResource(SharedR.string.settings_picture_limit))
+        val last = limitChoices.last()
+        limitChoices.dropLast(1).forEach { choice ->
+            ChoiceRow(state, choice, limitName(choice.limit), choice.limit == choices.pictureLimit, under = limitNeeds(choice.limit))
+        }
+        LastRowWithNote(stringResource(SharedR.string.picture_limit_help)) {
+            ChoiceRow(state, last, limitName(last.limit), last.limit == choices.pictureLimit, under = limitNeeds(last.limit))
+        }
+    }
 }
 
 // The versions as text, then Licenses and Credits, then who to give them to.
@@ -254,17 +282,18 @@ private fun ColumnScope.AboutChoices(state: SettingsState, release: ServerReleas
         is ServerRelease.Known -> sharedWords(R.string.about_server_release, "release" to release.release)
         ServerRelease.Unknown -> stringResource(SharedR.string.info_unknown)
     }
-    Column(verticalArrangement = Arrangement.spacedBy(FACTS_GAP)) {
-        Fact(stringResource(R.string.about_octave), version)
-        Fact(stringResource(R.string.about_server), server)
-        Fact(stringResource(R.string.about_contract), CONTRACT_VERSION)
-    }
-    Spacer(Modifier.height(SWITCH_ABOVE - RING_ROOM))
     Rows(ROW_GAP) {
+        Column(verticalArrangement = Arrangement.spacedBy(FACTS_GAP)) {
+            Fact(stringResource(R.string.about_octave), version)
+            Fact(stringResource(R.string.about_server), server)
+            Fact(stringResource(R.string.about_contract), CONTRACT_VERSION)
+        }
+        Spacer(Modifier.height(SWITCH_ABOVE - ROW_GAP * 2))
         OpensRow(state, Choice.Licences.key, stringResource(SharedR.string.settings_licences))
-        OpensRow(state, Choice.Credits.key, stringResource(SharedR.string.settings_credits))
+        LastRowWithNote(stringResource(R.string.about_help)) {
+            OpensRow(state, Choice.Credits.key, stringResource(SharedR.string.settings_credits))
+        }
     }
-    Note(stringResource(R.string.about_help), Modifier.padding(top = NOTE_ABOVE - RING_ROOM))
 }
 
 @Composable
@@ -321,7 +350,9 @@ internal fun ColumnScope.Rows(
             content = content,
         )
     }
-    if (scroll.maxValue > 0) MoreBelow(scroll.canScrollForward, Modifier.padding(start = ROW_PADDING_X))
+    if (scroll.maxValue in 1 until Int.MAX_VALUE) {
+        MoreBelow(scroll.canScrollForward, Modifier.padding(start = ROW_PADDING_X))
+    }
 }
 
 // A text taking focus as one reading block with the ring. Up and Down scroll it by whole lines, a screenful less one
