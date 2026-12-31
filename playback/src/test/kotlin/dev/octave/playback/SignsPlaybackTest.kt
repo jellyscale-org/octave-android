@@ -31,7 +31,7 @@ private fun track(
     text: Boolean = kind == "subtitle",
     commentary: Boolean = false,
     beside: Boolean = false,
-    derived: Boolean? = null,
+    derivedFrom: String? = null,
 ) = Track(
     audioDescription = false,
     beside = beside,
@@ -39,7 +39,7 @@ private fun track(
     codec = "codec",
     commentary = commentary,
     default = id == ENGLISH_SOUND,
-    derived = derived,
+    derivedFrom = derivedFrom,
     forced = forced,
     hearingImpaired = false,
     id = id,
@@ -241,7 +241,7 @@ class SignsPlaybackTest {
         kept = LanguagePreferences("original", null, "fra", "always")
         val neverHinted = listOf(
             track("other", "fra", commentary = true),
-            track("other", "fra", derived = true),
+            track("other", "fra", derivedFrom = "other-pictures"),
             track("other", "fra", beside = true),
             track("other", "fra", text = false),
         )

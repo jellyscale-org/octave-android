@@ -81,7 +81,7 @@ internal class Signs(
     private fun speaks(last: Playback, language: String): Boolean =
         heard[last.versionId].orEmpty()
             .filter { it.kind == "subtitle" && it.language?.let(::baseLanguage) == baseLanguage(language) }
-            .filterNot { it.commentary || it.derived == true || it.derivedFrom != null || (it.beside && it.text) }
+            .filterNot { it.commentary || it.derivedFrom != null || (it.beside && it.text) }
             .any { it.text || drawsPictures() || !cannotShow(it, last.delivery, last.subtitles, drawsPictures = false) }
 }
 

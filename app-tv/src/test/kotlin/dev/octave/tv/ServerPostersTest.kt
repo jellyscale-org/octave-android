@@ -41,7 +41,7 @@ private val QUIET_COAST = posterPath("quietcoast")
 
 // The Quiet Coast's poster on its page, as the contract's example of a film's details names it.
 private const val QUIET_COAST_PAGE =
-    "/api/stream/v1/pictures/5eb97db7-0e14-4f7e-a883-38f7173f875f/q8bVb0d2mJx4Lk1nT7pZcA3sR9yE6uWf0hG2jK5oN1M"
+    "/api/stream/v1/pictures/5eb97db7-0e14-4f7e-a883-38f7173f875f/poster/q8bVb0d2mJx4Lk1nT7pZcA3sR9yE6uWf0hG2jK5oN1M"
 private val BUSY_QUIET_COAST = posterPath("busyquietcoast")
 
 // Colours no screen draws, so finding one means the poster is shown.

@@ -1,6 +1,5 @@
 package dev.octave.tv.player
 
-import dev.octave.contract.HowContainer
 import dev.octave.contract.HowPicture
 import dev.octave.contract.HowSound
 import dev.octave.playback.PictureLimit
@@ -31,7 +30,7 @@ class HowItPlaysLimitTest {
         limit: PictureLimit = PictureLimit.UpTo720,
     ) = howItPlays(
         HowItPlaysInput(
-            how = testConverted(picture, sound, HowContainer(sent = "converted"), why),
+            how = testConverted(picture, sound, why = why),
             soundTrack = TEST_ATMOS,
             subtitleLabel = "Off",
             limit = limit,

@@ -1,10 +1,11 @@
 {
   "$description": "Where the pinned contract came from. The update script fetches these fragments, and the fixtures that stand beside them, at this jellyscale commit and joins the fragments the way its server does.",
-  "commit": "2a7223a7b5c7cda0da3c3977e3deabb7dd8638c7",
+  "commit": "7128a5a68b59ca4de3e3bf6967d092e5f87fa123",
   "fragments": [
     "contract.json",
     "bitmap.json",
     "finding.json",
+    "match.json",
     "operations.json",
     "people.json",
     "playback.json"
@@ -33,14 +34,11 @@
     "fixtures/subtitles/bitmap/tv-small-memory/windows/2.pack",
     "fixtures/subtitles/bitmap/tv-small-memory/windows/3.pack",
     "fixtures/subtitles/cases.json",
-    "fixtures/subtitles/identity-gate-open.json",
     "fixtures/subtitles/playback-offers-no-pick.json",
     "fixtures/subtitles/playback-offers-text-pick.json",
     "fixtures/subtitles/playback-picture-pick-small-tv.json",
     "fixtures/subtitles/playback-picture-pick.json",
     "fixtures/subtitles/playback-text-beside-film.json",
-    "fixtures/subtitles/playback-undeclared-none.json",
-    "fixtures/subtitles/playback-undeclared-text.json",
     "fixtures/subtitles/png/expected.json",
     "fixtures/subtitles/png/indexed-8bit.png",
     "fixtures/subtitles/png/rgba-8bit.png",
