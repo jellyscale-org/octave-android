@@ -13,6 +13,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.ViewModel
 import dev.octave.tv.accounts.ProfileCalls
+import dev.octave.tv.accounts.RememberedProfiles
 import dev.octave.tv.accounts.ServerProfileCalls
 import dev.octave.tv.accounts.TvProfiles
 import dev.octave.tv.home.HeldDirectionKeys
@@ -72,7 +73,11 @@ class MainActivity : ComponentActivity() {
         val built = buildOpening(applicationContext, intent)
         val library = (application as? LibraryOwner)?.library ?: built.library
         val owner = application as? SignInOwner ?: return built.copy(library = library)
-        val profiles = owner.signIns?.let { TvProfiles(it, owner.profileCalls) }
+        val profiles = owner.signIns?.let {
+            TvProfiles(it, owner.profileCalls, RememberedProfiles.of(applicationContext)).also { loaded ->
+                loaded.loadRemembered()
+            }
+        }
         return Opening(library, owner.signIn, owner.signIns, owner.account, profiles, keepsServer = keepsAServer(this))
     }
 }
