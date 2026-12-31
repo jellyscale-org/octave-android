@@ -41,7 +41,7 @@ object KeptColours {
 
     // Kept, or fetched and worked out. Null while the poster can't be had, so it is asked again next time.
     suspend fun load(server: String, name: String, source: PictureSource): TitleColour? =
-        load(server, name) { source.fetch(it) }
+        load(server, name) { source.fetch(it, PICTURE_TIER_SMALL) }
 
     suspend fun load(server: String, name: String, fetch: suspend (String) -> Fetched): TitleColour? {
         kept(server, name)?.let { return it }

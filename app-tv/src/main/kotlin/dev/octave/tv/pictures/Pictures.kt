@@ -141,14 +141,15 @@ object Pictures {
         onForget.add(clear)
     }
 
-    internal suspend fun fetchBytes(source: PictureSource, name: String): Fetched =
-        withFetchedBytes(source, name) { it ?: Fetched.Missing }
+    internal suspend fun fetchBytes(source: PictureSource, name: String, widthTier: Int? = null): Fetched =
+        withFetchedBytes(source, name, widthTier = widthTier) { it ?: Fetched.Missing }
 
     // Joins or starts the flight before taking a place, so queued visible loads keep in-flight prefetches alive and
     // run off the main thread through [decodeContext]. Holds the flight's place until `use` returns.
     internal suspend fun <T> withFetchedBytes(
         source: PictureSource,
         name: String,
+        widthTier: Int? = null,
         prefetch: Boolean = false,
         alreadyCached: () -> Boolean = { false },
         use: suspend (Fetched?) -> T,
@@ -157,9 +158,10 @@ object Pictures {
         name = name,
         context = decodeContext,
         places = places,
+        widthTier = widthTier,
         prefetch = prefetch,
         alreadyCached = alreadyCached,
-        fetch = { source.fetch(name) },
+        fetch = { source.fetch(name, widthTier) },
         use = use,
     )
 
@@ -249,12 +251,19 @@ object Pictures {
     }
 
     // Fetches and decodes under the flight's place so encoded bytes stay bounded; `oneAtATime` guards only the decode
-    // so a visible load always joins an in-flight prefetch download immediately.
-    private suspend fun attempt(source: PictureSource, ofServer: OfServer, prefetch: Boolean): Attempt {
+    // so a visible load always joins an in-flight prefetch download immediately. Falls back once to the original when
+    // sized bytes cannot be decoded.
+    private suspend fun attempt(
+        source: PictureSource,
+        ofServer: OfServer,
+        prefetch: Boolean,
+        widthTier: Int? = pictureWidthTier(ofServer.picture.width),
+    ): Attempt {
         val fetchedAfter = forgotten
-        return withFetchedBytes(
+        val result = withFetchedBytes(
             source = source,
             name = ofServer.picture.name,
+            widthTier = widthTier,
             prefetch = prefetch,
             alreadyCached = { cached(source.server, ofServer.picture) != null },
         ) { fetched ->
@@ -271,6 +280,11 @@ object Pictures {
                 Fetched.Missing -> Attempt.Missing
             }
         }
+        if (result == Attempt.Missing && widthTier != null) {
+            source.markSizedFailed(ofServer.picture.name, widthTier)
+            return attempt(source, ofServer, prefetch, widthTier = null)
+        }
+        return result
     }
 
     // Anything that isn't a picture of a sensible size, or that the TV has no memory left to decode, draws nothing,

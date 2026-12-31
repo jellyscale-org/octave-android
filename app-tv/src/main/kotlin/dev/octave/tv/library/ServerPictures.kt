@@ -1,5 +1,6 @@
 package dev.octave.tv.library
 
+import android.util.LruCache
 import dev.octave.catalog.pictureAddress
 import dev.octave.contract.Action
 import dev.octave.contract.decodeRefusal
@@ -26,6 +27,12 @@ private const val OK = 200
 // A refusal is a few lines; anything longer is no refusal.
 private const val LARGEST_REFUSAL_BYTES = 16L * 1024
 
+// Output format requested for sized thumbnails (omits `Vary: Accept` so disk cache hits cleanly).
+private const val SIZED_FORMAT = "webp"
+
+// Bounded memory of sized requests that failed, so we fall back straight to the original without retrying forever.
+private const val FAILED_TIERS_MAX = 512
+
 // The pictures of the server the TV is latest signed in to. A picture loads without a sign-in (the contract), so its
 // request goes through Session's client for that server that holds no credential: it reaches only the server's origin
 // and follows no redirect, and [KeptPictures] keeps what it downloads. The credential is never sent with a picture. A
@@ -39,6 +46,7 @@ internal class ServerPictures(
     private class HeldClient(val signedIn: SignedInServer, val client: OkHttpClient)
 
     private var held: HeldClient? = null
+    private val failedTiers = LruCache<String, Boolean>(FAILED_TIERS_MAX)
 
     override val server: String
         get() = signedIn()?.server?.url?.toString().orEmpty()
@@ -47,20 +55,45 @@ internal class ServerPictures(
 
     // A picture's name is its path, as the server gave it. One wanted while it is downloading ahead is waited for, and
     // then found in the folder.
-    override suspend fun fetch(name: String): Fetched {
+    override suspend fun fetch(name: String): Fetched = fetch(name, widthTier = null)
+
+    override suspend fun fetch(name: String, widthTier: Int?): Fetched {
         signedIn()?.let { kept.downloadedAhead(it, name) }
-        if (aheadOf == null) return download(name)
-        return kept.downloadingAhead(aheadOf, name) { download(name) }
+        val sizedTier = widthTier?.takeUnless { isSizedFailed(name, it) }
+        if (aheadOf == null) return fetchWithFallback(name, sizedTier)
+        return kept.downloadingAhead(aheadOf, name) { fetchWithFallback(name, sizedTier) }
     }
 
-    private suspend fun download(name: String): Fetched = suspendCancellableCoroutine { waiting ->
-        if (!started(name, waiting)) waiting.resume(Fetched.Missing)
+    override fun markSizedFailed(name: String, widthTier: Int) {
+        synchronized(failedTiers) { failedTiers.put(tierKey(name, widthTier), true) }
+    }
+
+    private fun isSizedFailed(name: String, widthTier: Int): Boolean =
+        synchronized(failedTiers) { failedTiers.get(tierKey(name, widthTier)) == true }
+
+    private fun tierKey(name: String, widthTier: Int): String = "$widthTier|$name"
+
+    private suspend fun fetchWithFallback(name: String, widthTier: Int?): Fetched {
+        if (widthTier == null) return download(name, widthTier = null)
+        return when (val sized = download(name, widthTier)) {
+            is Fetched.Bytes -> sized
+            Fetched.Later -> Fetched.Later
+            Fetched.Missing -> {
+                markSizedFailed(name, widthTier)
+                download(name, widthTier = null)
+            }
+        }
+    }
+
+    private suspend fun download(name: String, widthTier: Int?): Fetched = suspendCancellableCoroutine { waiting ->
+        if (!started(name, widthTier, waiting)) waiting.resume(Fetched.Missing)
     }
 
     // Started under the lock a former client is released under, so no picture is asked of a server once it is left.
-    private fun started(name: String, waiting: CancellableContinuation<Fetched>): Boolean = synchronized(this) {
+    private fun started(name: String, widthTier: Int?, waiting: CancellableContinuation<Fetched>): Boolean = synchronized(this) {
         val current = clientFor(signedIn()) ?: return false
-        val address = pictureAddress(name, current.signedIn.server.url)?.toHttpUrlOrNull() ?: return false
+        val format = if (widthTier != null) SIZED_FORMAT else null
+        val address = pictureAddress(name, current.signedIn.server.url, widthTier, format)?.toHttpUrlOrNull() ?: return false
         current.client.newCall(Request.Builder().url(address).build()).answerTo(waiting)
         return true
     }
@@ -79,6 +112,7 @@ internal class ServerPictures(
     private fun release(former: HeldClient) {
         former.client.dispatcher.cancelAll()
         former.client.connectionPool.evictAll()
+        synchronized(failedTiers) { failedTiers.evictAll() }
         Pictures.forgetAll()
         KeptColours.forgetAll()
     }
