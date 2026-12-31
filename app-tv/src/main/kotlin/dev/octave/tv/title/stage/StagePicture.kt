@@ -136,7 +136,7 @@ internal fun rememberStagePicture(name: String, width: Int, height: Int, rtl: Bo
                         Pictures.withDecodePlace { decodeStagePicture(fetched.bytes, width, height, rtl, refetch) },
                     )
                     Fetched.Later -> StageAttempt.Later
-                    Fetched.Missing -> StageAttempt.Missing
+                    Fetched.Missing, null -> StageAttempt.Missing
                 }
             }
             when (attempt) {

@@ -16,6 +16,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import dev.octave.tv.pictures.KeptColours
 import dev.octave.tv.pictures.Pictures
 import kotlinx.coroutines.Dispatchers
+import kotlin.coroutines.EmptyCoroutineContext
 import org.junit.Assert.assertTrue
 
 // A 1080p Android TV: 960x540 dp at xhdpi.
@@ -79,14 +80,14 @@ internal fun opened(scenario: ActivityScenario<MainActivity>): Boolean {
     return opening != null
 }
 
-// Pictures are decoded as they are asked for, so each frame a test reads is drawn alike, whatever the machine.
+// Pictures are fetched and decoded on the caller's context so each frame a test reads is drawn alike, whatever the machine.
 internal fun drawPicturesInStep() {
-    Pictures.decodeContext = Dispatchers.Unconfined
+    Pictures.decodeContext = EmptyCoroutineContext
 }
 
-// Restores the default off-thread decode dispatcher so tests never depend on run order.
+// Restores the default off-thread fetch/decode dispatcher so tests never depend on run order.
 internal fun restorePictureDispatchers() {
-    Pictures.decodeContext = Dispatchers.Default
+    Pictures.decodeContext = Dispatchers.IO
 }
 
 internal fun restorePicturesWhenClosed(activity: ComponentActivity) {
