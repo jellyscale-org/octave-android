@@ -141,6 +141,17 @@ internal class ShowPageState(
 
     fun episode(at: EpisodeAt): FocusRequester = episodes.getOrPut(at) { FocusRequester() }
 
+    // Moves return focus to the episode playing now, so Back from the player lands on it.
+    fun focusEpisode(episodeId: String) {
+        val at = page.seasons.indices.firstNotNullOfOrNull { seasonIndex ->
+            val episodeIndex = page.seasons[seasonIndex].episodes.indexOfFirst { it.id == episodeId }
+            if (episodeIndex >= 0) EpisodeAt(seasonIndex, episodeIndex) else null
+        } ?: return
+        season = at.season
+        lastInSeason[at.season] = at.episode
+        rows.focused(PageRow.Episodes)
+    }
+
     override fun focusOpening() {
         focusAtRest()
     }

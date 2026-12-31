@@ -146,6 +146,7 @@ internal fun AppShell(
                 soundNotSent = { latestChoices().soundNotSent },
                 soundChosen = { latestChoices().soundChosen },
                 pictureLimit = { latestChoices().pictureLimit },
+                episodesWithoutPress = it.episodesWithoutPress,
             ) { latestChoices().skipMs }
         }
     }
@@ -223,6 +224,7 @@ internal fun AppShell(
                         onSignInEnded = { playbackSignedOut = true },
                         onBackToTitle = { request -> layers.leavePlayerToTitle(request) },
                         onChooseAnotherVersion = { request, choice -> layers.chooseAnotherVersion(request, choice) },
+                        onPlayNext = layers::playNext,
                     )
                 }
                 return@Box

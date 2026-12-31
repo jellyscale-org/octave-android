@@ -131,7 +131,7 @@ internal fun BoxScope.Band(title: String, controls: PlayerControls, lift: Subtit
 private const val TITLE_FADE_MS = 150
 
 // The scrim's fade, from the solid ground at the top edge to clear `SCRIM_FADE` above it.
-private fun Modifier.fadeAbove(ground: Color): Modifier = drawBehind {
+internal fun Modifier.fadeAbove(ground: Color): Modifier = drawBehind {
     val fade = SCRIM_FADE.toPx()
     drawRect(
         Brush.verticalGradient(listOf(Color.Transparent, ground), startY = -fade, endY = 0f),
@@ -184,8 +184,8 @@ private fun BandButtons(controls: PlayerControls, endRoom: Dp, modifier: Modifie
     val reader = isScreenReaderOn()
     val step = (controls.skipMs() / 1000).toInt()
     val playing = !controls.showsPlay
-    // shortcut: Next episode and Quality join the row once Octave can do them; speed and the sleep timer are left out
-    // by design, so the player's normal-speed guard for passed-through DTS and TrueHD is never asked to act.
+    // Quality joins the row once the server offers qualities; speed and the sleep timer are left out by design, so the
+    // player's normal-speed guard for passed-through DTS and TrueHD is never asked to act.
     val buttons = buildList {
         if (reader) {
             add(BarButton(BandControl.SkipBack, SharedR.drawable.ic_skip_back, sharedWords(SharedR.string.action_skip_back, "count" to step)))
@@ -207,6 +207,9 @@ private fun BandButtons(controls: PlayerControls, endRoom: Dp, modifier: Modifie
             )
         }
         add(BarButton(BandControl.Tracks, SharedR.drawable.ic_subtitles_and_audio, sharedWords(SharedR.string.action_subtitles_and_audio)))
+        if (controls.next.hasNext) {
+            add(BarButton(BandControl.NextEpisode, SharedR.drawable.ic_next_episode, sharedWords(SharedR.string.action_next_episode)))
+        }
         add(BarButton(BandControl.Info, SharedR.drawable.ic_info, sharedWords(SharedR.string.action_how_it_plays)))
     }
     val transportCount = if (reader) READER_TRANSPORT_COUNT else COMPACT_TRANSPORT_COUNT

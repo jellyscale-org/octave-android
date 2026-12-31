@@ -22,6 +22,7 @@ import dev.octave.tv.player.request
 import dev.octave.tv.sample.SampleCard
 import dev.octave.tv.title.LoadingPage
 import dev.octave.tv.title.MessagePage
+import dev.octave.tv.title.ShowPageState
 import dev.octave.tv.title.TitleKind
 import dev.octave.tv.title.TitlePageState
 import dev.octave.tv.title.VersionChoice
@@ -53,6 +54,15 @@ internal class ShellLayers(
     // leaves the page as it is.
     fun play(ask: PlayAsk) {
         playing = ask.request(library.plays) ?: return
+        gate.close()
+    }
+
+    // Moves directly to the next episode inside the player without returning to the screen underneath, and updates
+    // focus on an open show page so Back lands on that episode.
+    fun playNext(ask: PlayAsk) {
+        val next = ask.request(library.plays) ?: return
+        (page as? ShowPageState)?.takeIf { it.id == ask.showId }?.focusEpisode(ask.titleId)
+        playing = next
         gate.close()
     }
 

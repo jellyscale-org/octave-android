@@ -140,11 +140,21 @@ internal fun PlayerScreen(
     onSignInEnded: () -> Unit = {},
     onBackToTitle: (PlayRequest) -> Unit = { onLeave() },
     onChooseAnotherVersion: (PlayRequest, Unplayable.TooSlow) -> Unit = { _, _ -> },
+    onPlayNext: (PlayAsk) -> Unit = {},
 ) {
     val context = LocalContext.current
     val surface = remember { SurfaceView(context) }
     val subtitles = remember { FrameLayout(context) }
     val leave by rememberUpdatedState(onLeave)
+    val backToTitle by rememberUpdatedState(onBackToTitle)
+    val playNextAsk by rememberUpdatedState(onPlayNext)
+    val launchNext: (episodesWithoutPress: Int) -> Unit = { streak ->
+        controls.next.nextEpisode?.let { next -> playNextAsk(next.toPlayAsk(request.art, streak)) }
+    }
+    SideEffect {
+        controls.onPlayNext = { manual -> launchNext(if (manual) 0 else controls.next.nextStreakForAutoPlay()) }
+        controls.onBackToShow = { backToTitle(request) }
+    }
     // A request's source never changes: the app shell keys the player screen by its request.
     val feed = when (val source = request.source) {
         is PlaySource.Bundled -> bundledFeed(request, source.film, controls)
@@ -170,7 +180,9 @@ internal fun PlayerScreen(
         if (opening.isStart) controls.startsAt(startMs)
         holds
     }
-    PlayerTimers(request, controls, opened = opening.done)
+    PlayerTimers(request, controls, opened = opening.done) {
+        launchNext(controls.next.nextStreakForAutoPlay())
+    }
     SeekClock(controls)
     Watch(controls, feed)
     SystemControls(request, controls)
@@ -178,8 +190,18 @@ internal fun PlayerScreen(
     // Waiting for the film to open, however long, is waiting to watch: the screen stays on, unless it can't play.
     SideEffect { surface.keepScreenOn = controls.keepsScreenOn || (!opening.done && !controls.failed) }
     LaunchedEffect(controls.state.phase) {
-        // The end of a film returns to its page.
-        if (controls.state.phase == PlayerPhase.ENDED) leave()
+        if (controls.state.phase != PlayerPhase.ENDED) return@LaunchedEffect
+        val action = controls.next.updateTiming(
+            controls.positionMs,
+            controls.lengthMs,
+            PlayerPhase.ENDED,
+            controls.shown,
+            controls.failed,
+        )
+        when {
+            action == NextAction.PlayNextNow -> launchNext(controls.next.nextStreakForAutoPlay())
+            !controls.next.isStillWatching -> leave()
+        }
     }
 
     // The player takes the playing title's color, once: its band, the sheets and menus over it. Nothing is drawn on
@@ -203,6 +225,20 @@ internal fun PlayerScreen(
                 PictureSkipOverlay(controls, loading, opening.done)
                 Loader(controls, opening, waiting = waiting(loading), onBlack, feed.attempt)
                 Band(request.title, controls, lift)
+                NextEpisodeOverlay(
+                    controls,
+                    lift,
+                    onPlayNext = {
+                        if (controls.next.choosePrimary() == NextAction.PlayNextNow) launchNext(0)
+                    },
+                    onDismiss = {
+                        controls.next.chooseSecondary()
+                        if (!controls.next.isShowing) controls.picture.requestFocus()
+                    },
+                    onBackToShow = {
+                        if (controls.next.chooseSecondary() == NextAction.BackToShow) backToTitle(request)
+                    },
+                )
                 SubtitleLines(controls, subtitles, lift, opening = !opening.done)
                 TracksOverlay(controls)
                 HowItPlaysOverlay(controls)
@@ -269,6 +305,7 @@ private fun bundledFeed(request: PlayRequest, film: TestFilm, controls: PlayerCo
 }
 
 private fun PlayerControls.handle(event: KeyEvent): Boolean {
+    if (event.type == KeyEventType.KeyDown) next.onKeyPressed()
     if (event.key !in PLAYER_KEYS) {
         if (event.type == KeyEventType.KeyDown) otherKey()
         return false
@@ -346,7 +383,8 @@ private class OpenedLink {
 // Where the film is and how far it is loaded, read as it plays; the band hiding after five quiet seconds, and
 // "Resumed at" going with it once the film has `opened`, so that nothing on the band moves while it shows.
 @Composable
-private fun PlayerTimers(request: PlayRequest, controls: PlayerControls, opened: Boolean) {
+private fun PlayerTimers(request: PlayRequest, controls: PlayerControls, opened: Boolean, onAutoPlayNext: () -> Unit) {
+    val autoPlayNext by rememberUpdatedState(onAutoPlayNext)
     LaunchedEffect(controls) {
         while (true) {
             controls.player?.let { player ->
@@ -354,7 +392,28 @@ private fun PlayerTimers(request: PlayRequest, controls: PlayerControls, opened:
                 controls.bufferedMs = player.bufferedMs()
                 request.positionMs = controls.positionMs
             }
+            if (controls.state.phase == PlayerPhase.READY) {
+                val action = controls.next.updateTiming(
+                    controls.positionMs,
+                    controls.lengthMs,
+                    controls.state.phase,
+                    controls.shown,
+                    controls.failed,
+                )
+                if (action == NextAction.PlayNextNow) autoPlayNext()
+            }
             delay(POSITION_EVERY_MS)
+        }
+    }
+    LaunchedEffect(controls.shown, controls.next.nextEpisode, controls.state.phase, controls.failed, controls.next.streak) {
+        if (controls.state.phase == PlayerPhase.READY || controls.next.isStillWatching) {
+            controls.next.updateTiming(
+                controls.positionMs,
+                controls.lengthMs,
+                controls.state.phase,
+                controls.shown,
+                controls.failed,
+            )
         }
     }
     LaunchedEffect(controls.shown, controls.presses, controls.waitsOnViewer) {

@@ -168,6 +168,10 @@
     <string name="fact_studio">Studio</string>
     <!-- An episode's still card, as a screen reader names it: "Episode 4: The Night Ferry, 54 minutes". -->
     <string name="a11y_episode_card">%1$s: %2$s</string>
+    <!-- The next-episode offer and Still watching? screen in the player. -->
+    <string name="next_episode_still_watching_line">Next is %1$s</string>
+    <string name="next_episode_specials_long">Specials, episode %1$d: %2$s</string>
+    <string name="a11y_next_episode_offer">%1$s. %2$s</string>
     <string name="heading_version">Version</string>
     <!-- Audio format names for How it plays beyond the picker's short set. -->
     <string name="how_format_ac3_ex">Dolby Digital EX</string>
