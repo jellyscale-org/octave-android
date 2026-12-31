@@ -163,14 +163,19 @@ internal fun HomeScreen(
     // back to Continue watching. On Empty CW (where Recently added glides below Play), keep Play visible throughout.
     val targetLeadAlpha = if (showLeadWords) 1f else 0f
     val leadAlpha = remember(home) { Animatable(targetLeadAlpha) }
+    val posterTitleAlpha = remember(home) { Animatable(if (showLeadWords) 0f else 1f) }
     LaunchedEffect(showLeadWords, isEmptyCw, glideDuration) {
         if (glideDuration <= 0 || isEmptyCw) {
             leadAlpha.snapTo(targetLeadAlpha)
+            posterTitleAlpha.snapTo(if (showLeadWords) 0f else 1f)
         } else if (showLeadWords) {
+            posterTitleAlpha.snapTo(0f)
             leadAlpha.snapTo(0f)
             leadAlpha.animateTo(1f, tween(enterDuration, delayMillis = enterDelay, easing = easing))
         } else {
             leadAlpha.animateTo(0f, tween(leaveDuration, easing = easing))
+            posterTitleAlpha.snapTo(0f)
+            posterTitleAlpha.animateTo(1f, tween(enterDuration, delayMillis = 20, easing = easing))
         }
     }
 
@@ -189,12 +194,13 @@ internal fun HomeScreen(
             if (large) {
                 LargeHomeContent(home, listHeight, glideDuration, easing, onOpen, onPlay, onRetryContinue)
             } else {
-                // Words above the poster row (immediate update on focus change).
+                // Words above the poster row (immediate update on sideways focus change; enters after the lead clears on Down).
                 if (!showLeadWords) {
                     home.rows.getOrNull(slot)?.focusedCard?.let { card ->
                         Box(
                             Modifier
                                 .fillMaxSize()
+                                .graphicsLayer { alpha = posterTitleAlpha.value }
                                 .alignBottomAt(POSTER_FACTS_FOOT),
                         ) {
                             HomePosterTitleBlock(card)
