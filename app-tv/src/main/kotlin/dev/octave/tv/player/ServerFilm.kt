@@ -168,6 +168,11 @@ internal class ServerFeed(
         val started = playing ?: return
         val url = serverUrl ?: return
         if (controls.playerLink != started.link.url) return
+        val transform = started.how.picture.transform
+        if (transform != null) {
+            failedTransformationEntry(started.versionId, transform)?.let { failed.transformationPlayed(url, it) }
+            return
+        }
         failed.played(url, started.versionId, started.how.picture.sent)
     }
 
@@ -266,6 +271,11 @@ internal class ServerFeed(
     private suspend fun holdAgainstDevice(failure: PlaybackState.PictureFailed) {
         val url = serverUrl ?: return
         withContext(Dispatchers.IO) {
+            if (failure.transform != null) {
+                val transform = failedTransformationEntry(failure.versionId, failure.transform) ?: return@withContext
+                failed.failedTransformation(url, transform, device())
+                return@withContext
+            }
             val entry = failedPictureEntry(failure.versionId, failure.picture) ?: return@withContext
             failed.failed(url, entry, device())
         }
