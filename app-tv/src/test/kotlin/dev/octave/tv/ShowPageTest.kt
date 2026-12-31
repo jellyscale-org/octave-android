@@ -106,6 +106,8 @@ class ShowPageTest {
         compose.openSaltmarshRadio()
 
         compose.press(KEYCODE_DPAD_RIGHT)
+        assertEquals("Mark as watched", compose.focusedName())
+        compose.press(KEYCODE_DPAD_RIGHT)
         assertEquals("More", compose.focusedName())
         compose.assertRingAroundControl(lift = BUTTON_LIFT)
         compose.press(KEYCODE_DPAD_CENTER)
@@ -128,17 +130,19 @@ class ShowPageTest {
         compose.press(KEYCODE_DPAD_UP)
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_LEFT)
+        compose.press(KEYCODE_DPAD_LEFT)
         assertEquals(PLAY, compose.focusedName())
     }
 
-    // A show whose episodes come in one version has no More: Right from Play stays on Play.
+    // A show whose episodes come in one version has no More: Right from Play reaches Mark as watched and stops there.
     @Test
     fun withOneVersionThereIsNoMore() {
         compose.openShowCalled("Orrery Lane")
 
         compose.press(KEYCODE_DPAD_RIGHT)
-
-        assertEquals("Play episode 1", compose.focusedName().substringBefore(","))
+        assertEquals("Mark as watched", compose.focusedName())
+        compose.press(KEYCODE_DPAD_RIGHT)
+        assertEquals("Mark as watched", compose.focusedName())
         compose.onNode(hasContentDescription("More")).assertDoesNotExist()
     }
 
@@ -412,10 +416,10 @@ class ShowPageTest {
 
     private companion object {
         const val PLAY = "Play episode 1, Season 1, episode 1 · 52 min"
-        const val FIRST_EPISODE = "1, Dead Air, 52 min"
-        const val SECOND_EPISODE = "2, The Shipping Forecast, 49 min"
-        const val SEASON_2_FIRST = "Episode 1: Back on Air, 51 min"
-        const val SPRING_TIDE = "Episode 2: Spring Tide, 53 min"
+        const val FIRST_EPISODE = "1, Dead Air, Watched"
+        const val SECOND_EPISODE = "2, The Shipping Forecast, Watched"
+        const val SEASON_2_FIRST = "Episode 1: Back on Air, Watched"
+        const val SPRING_TIDE = "Episode 2: Spring Tide, Watched"
 
         // The seasons, the first episode, then the cast and details.
         const val DOWNS_TO_THE_CAST = 3
@@ -453,7 +457,7 @@ class StillsFailTest {
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_DOWN)
 
-        assertEquals("Episode 1: Back on Air, 51 min", compose.focusedName())
+        assertEquals("Episode 1: Back on Air, Watched", compose.focusedName())
         compose.waitUntil(TIMEOUT) {
             compose.onAllNodes(hasText("Episode 1"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
         }

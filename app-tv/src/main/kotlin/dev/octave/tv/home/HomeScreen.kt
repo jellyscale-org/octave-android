@@ -38,8 +38,12 @@ import dev.octave.tv.pictures.Pictures
 import dev.octave.tv.player.PlayAsk
 import dev.octave.tv.sample.SampleCard
 import dev.octave.tv.title.LARGEST_TEXT
+import dev.octave.tv.title.LocalSetTitleWatched
+import dev.octave.tv.title.SingleWatchedMenuOverlay
+import dev.octave.tv.title.SingleWatchedMenuState
 import dev.octave.tv.title.TitleColoredFor
 import dev.octave.tv.title.TitleKind
+import dev.octave.tv.title.WatchedMenuItem
 import dev.octave.tv.title.titleKind
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
@@ -108,10 +112,13 @@ internal fun HomeScreen(
     val reducedMotion by rememberUpdatedState(isReducedMotion())
     home.reducedMotion = reducedMotion
     val cardMenu = remember(home) { ContinueCardMenuState() }
+    val filmMenu = remember(home) { SingleWatchedMenuState() }
+    val setWatched = LocalSetTitleWatched.current
     val menuScope = rememberCoroutineScope()
     var menuClosedFocus by remember(home) { mutableIntStateOf(0) }
     val restoreAfterMenu = {
         cardMenu.close()
+        filmMenu.close()
         menuClosedFocus++
     }
     LaunchedEffect(menuClosedFocus) {
@@ -266,6 +273,12 @@ internal fun HomeScreen(
         null
     }
 
+    val onHoldFilmPoster: ((WatchedMenuItem, Boolean) -> Unit)? = if (setWatched != null) {
+        { item, byHold -> filmMenu.open(item, openedByHold = byHold) }
+    } else {
+        null
+    }
+
     // Wrap the page in TitleColoredFor driven by the settled backdrop color so picture, ground, and shade crossfade
     // together after the 300 ms rest (including from 130% text where the picture gives way to the ground).
     TitleColoredFor(backdrop.shown.color) {
@@ -290,6 +303,7 @@ internal fun HomeScreen(
                     onOpenCardMenu = openHoldMenu,
                     onA11yMarkWatched = a11yMarkWatched,
                     onA11yRemoveContinue = a11yRemoveContinue,
+                    onHoldFilmPoster = onHoldFilmPoster,
                 )
             } else {
                 // Words above the poster row (immediate update on sideways focus change; enters after the lead clears on Down).
@@ -442,6 +456,7 @@ internal fun HomeScreen(
                             onOpenCardMenu = if (entry.state.row.wide) openHoldMenu else null,
                             onA11yMarkWatched = if (entry.state.row.wide) a11yMarkWatched else null,
                             onA11yRemoveContinue = if (entry.state.row.wide) a11yRemoveContinue else null,
+                            onHoldFilmPoster = if (!entry.state.row.wide) onHoldFilmPoster else null,
                         )
                     }
                 }
@@ -482,6 +497,14 @@ internal fun HomeScreen(
                     onClose = { _ -> restoreAfterMenu() },
                 )
             }
+            if (setWatched != null) {
+                SingleWatchedMenuOverlay(
+                    menu = filmMenu,
+                    onSetWatched = setWatched,
+                    onSucceeded = { _, _ -> },
+                    onClose = { restoreAfterMenu() },
+                )
+            }
         }
     }
 }
@@ -500,6 +523,7 @@ private fun LargeHomeContent(
     onOpenCardMenu: ((SampleCard, androidx.compose.ui.geometry.Rect) -> Unit)? = null,
     onA11yMarkWatched: ((SampleCard, androidx.compose.ui.geometry.Rect) -> Unit)? = null,
     onA11yRemoveContinue: ((SampleCard, androidx.compose.ui.geometry.Rect) -> Unit)? = null,
+    onHoldFilmPoster: ((WatchedMenuItem, Boolean) -> Unit)? = null,
 ) {
     val slot = home.activeSlot
     val onLead = home.topRow < 0 && home.headCard != null
@@ -557,6 +581,7 @@ private fun LargeHomeContent(
                     onOpenCardMenu = if (row.row.wide) onOpenCardMenu else null,
                     onA11yMarkWatched = if (row.row.wide) onA11yMarkWatched else null,
                     onA11yRemoveContinue = if (row.row.wide) onA11yRemoveContinue else null,
+                    onHoldFilmPoster = if (!row.row.wide) onHoldFilmPoster else null,
                 )
             }
         }

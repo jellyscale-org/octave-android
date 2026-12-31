@@ -150,6 +150,7 @@ private fun filmTitle(film: Film) = SampleTitle.Film(
     id = film.id,
     wide = wideName(film.widePicture),
     label = film.label,
+    watched = film.watched == true,
 )
 
 private fun showTitle(show: Show) = SampleTitle.Show(
@@ -193,7 +194,14 @@ private fun List<Version>.readyIds(): List<String> =
 private fun filmPage(details: FilmDetails, from: String?): SampleFilmPage {
     val version = details.versions.firstOrNull { it.state == "ready" } ?: details.versions.firstOrNull()
     val minutes = version?.lengthMs?.let(::wholeMinutes)
-    val film = SampleTitle.Film(details.name, details.year, minutes, poster = details.poster, id = details.id)
+    val film = SampleTitle.Film(
+        details.name,
+        details.year,
+        minutes,
+        poster = details.poster,
+        id = details.id,
+        watched = details.watched == true,
+    )
     val art = SampleArt(poster = details.poster, wide = wideName(details.widePicture))
     val versions = details.versions.filter { it.state == "ready" }.mapNotNull(::versionOf)
     return SampleFilmPage(
@@ -290,9 +298,10 @@ private fun season(season: Season, from: String?): SampleSeason {
             minutes = episode.lengthMs?.takeIf { it > 0 }?.let(::wholeMinutes)?.takeIf { it > 0 },
             note = from?.let { plainFact(episode.description) },
             still = episode.still?.takeIf { it.isNotBlank() },
+            watched = episode.watched == true,
             id = episode.id,
             ready = episode.ready,
         )
     }
-    return SampleSeason(number, episodes, name = season.name)
+    return SampleSeason(number, episodes, name = season.name, id = season.id)
 }

@@ -57,6 +57,7 @@ import dev.octave.tv.settings.soundOutputChanges
 import dev.octave.tv.search.SearchScreen
 import dev.octave.tv.search.SearchState
 import dev.octave.tv.title.PageRail
+import dev.octave.tv.title.LocalSetTitleWatched
 import dev.octave.tv.title.TitleColored
 import dev.octave.tv.title.TitleKind
 import dev.octave.tv.title.titleKind
@@ -217,8 +218,14 @@ internal fun AppShell(
             if (rail.isOn(menu.tab)) navigation.focusScreen()
         }
     }
+    val setTitleWatched: suspend (String, Boolean) -> Loaded<Unit> = remember(lists) {
+        { id, watched -> lists.setTitleWatched(id, watched) }
+    }
     // Left from a screen's leftmost item reaches the menu on the current row.
-    CompositionLocalProvider(LocalRailEntry provides rail.requester(currentRow)) {
+    CompositionLocalProvider(
+        LocalRailEntry provides rail.requester(currentRow),
+        LocalSetTitleWatched provides setTitleWatched,
+    ) {
         Box(Modifier.fillMaxSize().background(OctaveColors.ground)) {
             // Nothing more shows from a server that has signed this TV out.
             if (ended) return@Box

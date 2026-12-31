@@ -88,7 +88,12 @@ data class SampleEpisodeFacts(
 )
 
 // `name` is the season's own name where the server gives one ("The Last Winter").
-data class SampleSeason(val number: Int, val episodes: List<SampleEpisodeFacts>, val name: String? = null)
+data class SampleSeason(
+    val number: Int,
+    val episodes: List<SampleEpisodeFacts>,
+    val name: String? = null,
+    val id: String? = null,
+)
 
 data class SampleShowPage(
     val show: SampleTitle.Show,
@@ -118,6 +123,15 @@ fun SampleShowPage.nextEpisode(): EpisodeAt {
     episodeWhere { it.place != null && !it.watched }?.let { return it }
     return episodeWhere { !it.watched } ?: EpisodeAt(0, 0)
 }
+
+// True when the show has at least one regular episode (season > 0) and every regular episode is watched.
+fun SampleShowPage.allRegularEpisodesWatched(): Boolean {
+    val regular = seasons.filter { it.number > 0 }.flatMap { it.episodes }
+    return regular.isNotEmpty() && regular.all { it.watched }
+}
+
+// True when the season has at least one episode and every episode in it is watched.
+fun SampleSeason.allWatched(): Boolean = episodes.isNotEmpty() && episodes.all { it.watched }
 
 // The first episode ready to play, season by season; none where none is.
 fun SampleShowPage.firstReady(): EpisodeAt? = episodeWhere { it.ready }

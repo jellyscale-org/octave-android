@@ -25,19 +25,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import dev.octave.tv.CONTENT_START
 import dev.octave.tv.R
+import dev.octave.tv.grid.Icon
 import dev.octave.tv.startRoom
 import dev.octave.tv.home.PICTURE_TAG
 import dev.octave.tv.home.runningTime
@@ -89,6 +96,9 @@ private const val NOTE_LINES = 2
 private const val FALLBACK_EDGE = 0.14f
 private const val FALLBACK_LINE = 1
 private const val FALLBACK_PADDING = 24
+private const val WATCHED_DISC_SIZE = 36
+private const val WATCHED_ICON_SIZE = 22
+private val WATCHED_DISC_FILL = Color.Black.copy(alpha = 0.72f)
 
 // The open season's episodes in a row from x 120, `gutter` apart, cut at the screen's right edge: still cards where any
 // episode in the season has a still, so the season keeps one shape, else text tiles. Focus scrolls the row only as far
@@ -164,22 +174,46 @@ internal fun EpisodeTiles(state: ShowPageState, modifier: Modifier) {
 @Composable
 private fun EpisodeTile(state: ShowPageState, at: EpisodeAt, facts: SampleEpisodeFacts) {
     var focused by remember { mutableStateOf(false) }
+    var bounds by remember { mutableStateOf(Rect.Zero) }
+    val watched = state.isEpisodeWatched(at)
     val title = tileTitle(facts)
-    val length = tileFoot(facts)
+    val length = tileFoot(facts, watched)
     val spoken = listOfNotNull(facts.number.toString(), episodeTitle(facts), length).joinToString(", ")
     val shape = cornerShape(TILE_CORNER.tvDp)
     val look = tileLook(facts.ready)
+    val episodeId = facts.id
+    val hasWatchedMenu = state.offersWatched && facts.ready && episodeId != null
+    val actionLabel = stringResource(if (watched) SharedR.string.action_mark_not_watched else SharedR.string.action_mark_watched)
     Column(
         Modifier
             .drawnOnlyWhole()
             .width(scaled(TILE_WIDTH))
             .heightIn(min = scaled(TILE_HEIGHT))
+            .onGloballyPositioned { bounds = it.boundsInRoot() }
             .focusRequester(state.episode(at))
             .onFocusChanged {
                 focused = it.isFocused
                 if (it.isFocused) state.focused(ShowSpot.Episode(at))
             }
-            .semantics { contentDescription = spoken }
+            .holdSelectWatchedMenu(
+                enabled = hasWatchedMenu,
+                boundsProvider = { bounds },
+                onShortPress = { state.playEpisode(at) },
+                onHold = { rect ->
+                    episodeId?.let { state.episodeMenu.open(WatchedMenuItem(it, actionLabel, watched, rect), openedByHold = true) }
+                },
+            )
+            .semantics {
+                contentDescription = spoken
+                if (hasWatchedMenu) {
+                    customActions = listOf(
+                        CustomAccessibilityAction(actionLabel) {
+                            state.episodeMenu.open(WatchedMenuItem(episodeId, actionLabel, watched, bounds))
+                            true
+                        },
+                    )
+                }
+            }
             .clickable(interactionSource = null, indication = null, role = Role.Button) { state.playEpisode(at) }
             .focusLift(focused, BUTTON_LIFT)
             .focusRing(focused, OctaveColors.focusRing, corner = TILE_CORNER.tvDp)
@@ -213,10 +247,11 @@ private fun tileLook(ready: Boolean): TileLook {
     return TileLook(Color.Transparent, OctaveColors.textPrimary.copy(alpha = NOT_READY_EDGE))
 }
 
-// The running time at the tile's foot, or "Not ready yet"; nothing where the server gives no running time.
+// The running time at the tile's foot, "Watched" when watched, or "Not ready yet"; nothing where none applies.
 @Composable
-private fun tileFoot(facts: SampleEpisodeFacts): String? {
+private fun tileFoot(facts: SampleEpisodeFacts, watched: Boolean = facts.watched): String? {
     if (!facts.ready) return sharedWords(SharedR.string.episode_not_ready)
+    if (watched) return stringResource(SharedR.string.state_watched)
     return facts.minutes?.let { runningTime(it) }
 }
 
@@ -235,24 +270,49 @@ private fun tileTitle(facts: SampleEpisodeFacts): String {
 @Composable
 private fun StillCard(state: ShowPageState, at: EpisodeAt, facts: SampleEpisodeFacts) {
     var focused by remember { mutableStateOf(false) }
+    var bounds by remember { mutableStateOf(Rect.Zero) }
+    val watched = state.isEpisodeWatched(at)
     val title = tileTitle(facts)
-    val length = tileFoot(facts)
+    val length = tileFoot(facts, watched)
     val named = sharedWords(SharedR.string.format_episode_untitled, "episode" to facts.number.toString())
     val about = listOfNotNull(facts.title, length).joinToString(", ")
     val spoken = if (about.isEmpty()) named else stringResource(R.string.a11y_episode_card, named, about)
+    val episodeId = facts.id
+    val hasWatchedMenu = state.offersWatched && facts.ready && episodeId != null
+    val actionLabel = stringResource(if (watched) SharedR.string.action_mark_not_watched else SharedR.string.action_mark_watched)
     Column(
         Modifier
             .width(STILL_WIDTH.tvDp)
+            .onGloballyPositioned { bounds = it.boundsInRoot() }
             .focusRequester(state.episode(at))
             .onFocusChanged {
                 focused = it.isFocused
                 if (it.isFocused) state.focused(ShowSpot.Episode(at))
             }
-            .semantics { contentDescription = spoken }
+            .holdSelectWatchedMenu(
+                enabled = hasWatchedMenu,
+                boundsProvider = { bounds },
+                onShortPress = { state.playEpisode(at) },
+                onHold = { rect ->
+                    episodeId?.let { state.episodeMenu.open(WatchedMenuItem(it, actionLabel, watched, rect), openedByHold = true) }
+                },
+            )
+            .semantics {
+                contentDescription = spoken
+                if (hasWatchedMenu) {
+                    customActions = listOf(
+                        CustomAccessibilityAction(actionLabel) {
+                            state.episodeMenu.open(WatchedMenuItem(episodeId, actionLabel, watched, bounds))
+                            true
+                        },
+                    )
+                }
+            }
             .clickable(interactionSource = null, indication = null, role = Role.Button) { state.playEpisode(at) },
     ) {
         Still(
             facts,
+            watched,
             Modifier
                 .focusLift(focused, PICTURE_LIFT)
                 .focusRing(focused, OctaveColors.focusRing, corner = STILL_CORNER.tvDp, gap = OctaveColors.ground),
@@ -268,9 +328,9 @@ private fun StillCard(state: ShowPageState, at: EpisodeAt, facts: SampleEpisodeF
 }
 
 // The still, or where the episode has none or it can't be shown, a quiet tile in its place that names the episode:
-// never a broken picture.
+// never a broken picture. Watched episodes carry a filled check on a dark disc at the top right.
 @Composable
-private fun Still(facts: SampleEpisodeFacts, modifier: Modifier) {
+private fun Still(facts: SampleEpisodeFacts, watched: Boolean, modifier: Modifier) {
     val (width, height) = with(LocalDensity.current) { STILL_WIDTH.tvDp.roundToPx() to STILL_HEIGHT.tvDp.roundToPx() }
     val state = rememberPictureState(facts.still?.takeIf { it.isNotBlank() }?.let { DrawnPicture(it, width, height) })
     val shape = cornerShape(STILL_CORNER.tvDp)
@@ -278,10 +338,29 @@ private fun Still(facts: SampleEpisodeFacts, modifier: Modifier) {
         .size(STILL_WIDTH.tvDp, STILL_HEIGHT.tvDp)
         .clip(shape)
         .semantics { testTag = PICTURE_TAG }
-    when (state) {
-        is PictureState.Shown -> Image(state.picture, null, slot, contentScale = ContentScale.Crop)
-        PictureState.Loading -> Box(slot.background(OctaveColors.placeholder))
-        PictureState.Missing -> StillInPlace(facts, slot.border(FALLBACK_LINE.tvDp, OctaveColors.textPrimary.copy(alpha = FALLBACK_EDGE), shape))
+    Box(slot) {
+        when (state) {
+            is PictureState.Shown -> Image(state.picture, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+            PictureState.Loading -> Box(Modifier.matchParentSize().background(OctaveColors.placeholder))
+            PictureState.Missing -> StillInPlace(
+                facts,
+                Modifier
+                    .matchParentSize()
+                    .border(FALLBACK_LINE.tvDp, OctaveColors.textPrimary.copy(alpha = FALLBACK_EDGE), shape),
+            )
+        }
+        if (watched) {
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(12.tvDp)
+                    .size(WATCHED_DISC_SIZE.tvDp)
+                    .background(WATCHED_DISC_FILL, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(SharedR.drawable.ic_mark_watched_fill, WATCHED_ICON_SIZE.tvDp, OctaveColors.textPrimary)
+            }
+        }
     }
 }
 

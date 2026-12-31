@@ -70,7 +70,7 @@ class SeasonTabsTest {
         assertEquals("the row stops at its last", "Season $SEASONS", compose.focusedName())
         compose.press(KEYCODE_DPAD_DOWN)
         compose.card("Season $SEASONS").assertIsSelected()
-        assertEquals("Episode 1: Back on Air, 51 min", compose.focusedName())
+        assertEquals("Episode 1: Back on Air, Watched", compose.focusedName())
     }
 
     // With the page scrolled too, where a tab that rested any further left would have its ring over the side menu's icons.
@@ -127,7 +127,7 @@ class SeasonTabsTest {
         compose.mainClock.autoAdvance = true
 
         compose.card("Season 13").assertIsSelected()
-        assertEquals("Episode 1: Back on Air, 51 min", compose.focusedName())
+        assertEquals("Episode 1: Back on Air, Watched", compose.focusedName())
         assertNotEquals("the tabs had stopped before Down", sliding?.x, placeOf("Season 13")?.x)
     }
 

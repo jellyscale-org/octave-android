@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,6 +44,8 @@ internal const val SHOW_FOOT = SEASONS_AT - WORDS_TO_SEASONS
 internal fun ShowPage(state: ShowPageState, rail: @Composable () -> Unit) {
     SeasonOpens(state)
     val page = state.page
+    val setWatched = LocalSetTitleWatched.current
+    SideEffect { state.offersWatched = setWatched != null }
     TitleBackdrop(
         page.show.title,
         page.art,
@@ -58,6 +61,7 @@ internal fun ShowPage(state: ShowPageState, rail: @Composable () -> Unit) {
         } else {
             PageButtons {
                 ShowPlayButton(state)
+                if (setWatched != null) ShowWatchedButton(state, state.watchedMenu)
                 if (state.hasMore) MoreButton(state.more, state.moreButton) { state.focused(ShowSpot.More) }
             }
         }
@@ -65,6 +69,18 @@ internal fun ShowPage(state: ShowPageState, rail: @Composable () -> Unit) {
     RowsFocus(state.rows)
     rail()
     MoreMenuLayer(state.more, state.moreButton)
+    if (setWatched != null) {
+        ShowWatchedOverlay(state, state.watchedMenu, setWatched)
+        SingleWatchedMenuOverlay(
+            menu = state.episodeMenu,
+            onSetWatched = setWatched,
+            onSucceeded = { id, watched -> state.applyEpisodeWatchedById(id, watched) },
+            onClose = {
+                state.episodeMenu.close()
+                state.focusLast()
+            },
+        )
+    }
 }
 
 @Composable

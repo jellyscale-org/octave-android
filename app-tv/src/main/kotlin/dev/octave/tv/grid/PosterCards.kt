@@ -12,9 +12,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.Dp
@@ -23,6 +29,8 @@ import dev.octave.tv.home.CardCaption
 import dev.octave.tv.home.pictureHeight
 import dev.octave.tv.sample.SampleArt
 import dev.octave.tv.sample.SampleTitle
+import dev.octave.tv.title.WatchedMenuItem
+import dev.octave.tv.title.holdSelectWatchedMenu
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
@@ -32,6 +40,7 @@ import dev.octave.tv.ui.theme.focusLift
 import dev.octave.tv.ui.theme.focusRing
 import dev.octave.tv.ui.theme.tvDp
 import dev.octave.design.OctaveTokensTvDark as Tokens
+import dev.octave.design.R as SharedR
 
 // The poster, with the ring round it while focused; a type card where there is none.
 @Composable
@@ -63,15 +72,44 @@ internal fun PosterCard(
     takesOver: Boolean = false,
     showCaption: Boolean = true,
     suppressFocusRing: Boolean = false,
+    watchedState: Boolean? = null,
+    onHoldWatched: ((WatchedMenuItem, openedByHold: Boolean) -> Unit)? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
+    var bounds by remember { mutableStateOf(Rect.Zero) }
     val width = posterWidth.tvDp
     val name = spoken
+    val hasWatchedMenu = title is SampleTitle.Film && onHoldWatched != null
+    val isWatched = watchedState ?: title.watched
+    val actionLabel = if (hasWatchedMenu) {
+        stringResource(if (isWatched) SharedR.string.action_mark_not_watched else SharedR.string.action_mark_watched)
+    } else {
+        ""
+    }
     Column(
         modifier
             .width(width)
+            .onGloballyPositioned { bounds = it.boundsInRoot() }
             .onFocusChanged { focused = it.isFocused }
-            .semantics { contentDescription = name }
+            .holdSelectWatchedMenu(
+                enabled = hasWatchedMenu,
+                boundsProvider = { bounds },
+                onShortPress = onSelect,
+                onHold = { rect ->
+                    onHoldWatched!!(WatchedMenuItem(title.id, actionLabel, isWatched, rect), true)
+                },
+            )
+            .semantics {
+                contentDescription = name
+                if (hasWatchedMenu) {
+                    customActions = listOf(
+                        CustomAccessibilityAction(actionLabel) {
+                            onHoldWatched!!(WatchedMenuItem(title.id, actionLabel, isWatched, bounds), false)
+                            true
+                        },
+                    )
+                }
+            }
             .clickable(interactionSource = null, indication = null, onClick = onSelect),
     ) {
         val place = title.place?.takeIf { WATCH_CONTROLS_OFFERED }?.watched

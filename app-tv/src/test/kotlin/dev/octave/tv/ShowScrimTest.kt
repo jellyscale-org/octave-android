@@ -111,14 +111,14 @@ class ShowScrimTest {
         val keys = listOf(
             KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_UP,
             KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_UP,
-            KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_UP, KEYCODE_DPAD_UP,
+            KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_UP, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_UP,
         )
         val stops = keys.map { key ->
             val shades = compose.shadesAfter(key)
             compose.focusedName() to shades.distinct()
         }
 
-        assertEquals("Episode 1: Back on Air, 51 min", stops[6].first)
+        assertEquals("Episode 1: Back on Air, Watched", stops[6].first)
         assertEquals("Season 3", stops[10].first)
         assertEquals(listOf("More", READ_MORE), stops.takeLast(2).map { (stop, _) -> stop })
         assertEquals(stops.map { (stop, _) -> stop to listOf(settled) }, stops)
@@ -156,7 +156,7 @@ class ShowScrimTest {
 
         val frames = compose.lightAfter(KEYCODE_DPAD_UP)
 
-        assertEquals("Episode 1: Back on Air, 51 min", compose.focusedName())
+        assertEquals("Episode 1: Back on Air, Watched", compose.focusedName())
         assertTrue("$open with the cast shown, $atTheEpisode without", atTheEpisode > open + BRIGHTER)
         assertEquals("$frames", atTheEpisode, frames.last())
         val steps = (listOf(open) + frames).zipWithNext { before, after -> after - before }
@@ -429,7 +429,7 @@ class ShowScrimTest {
 
         val shades = compose.settledShades()
 
-        assertEquals("Episode 1: Back on Air, 51 min", compose.focusedName())
+        assertEquals("Episode 1: Back on Air, Watched", compose.focusedName())
         assertTrue("$shades", shades.title!! > LIGHTEST)
     }
 

@@ -108,6 +108,7 @@ class ReadShowDescriptionTest {
     fun upFromAStillCardComesBackThroughTheTabsToTheWholePage() {
         compose.openSaltmarshRadio()
         compose.press(KEYCODE_DPAD_RIGHT)
+        compose.press(KEYCODE_DPAD_RIGHT)
         val more = compose.focusedBounds()
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_RIGHT)
@@ -163,7 +164,7 @@ class ReadShowDescriptionTest {
     }
 
     private companion object {
-        const val FIRST_EPISODE = "1, Dead Air, 52 min"
+        const val FIRST_EPISODE = "1, Dead Air, Watched"
         val LONG_NOTE = "The night the lighthouse called, the whole harbor heard it. ".repeat(6)
     }
 }

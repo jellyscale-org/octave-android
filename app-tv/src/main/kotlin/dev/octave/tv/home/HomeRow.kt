@@ -65,9 +65,12 @@ import dev.octave.tv.pictures.LocalPictureSource
 import dev.octave.tv.pictures.prefetchWindow
 import dev.octave.tv.player.PlayAsk
 import dev.octave.tv.sample.SampleCard
+import dev.octave.tv.sample.SampleKind
 import dev.octave.tv.sharedWords
 import dev.octave.tv.showsWhole
 import dev.octave.tv.title.TitleKind
+import dev.octave.tv.title.WatchedMenuItem
+import dev.octave.tv.title.holdSelectWatchedMenu
 import dev.octave.tv.title.titleKind
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
@@ -124,6 +127,7 @@ internal fun HomeRow(
     onOpenCardMenu: ((SampleCard, Rect) -> Unit)? = null,
     onA11yMarkWatched: ((SampleCard, Rect) -> Unit)? = null,
     onA11yRemoveContinue: ((SampleCard, Rect) -> Unit)? = null,
+    onHoldFilmPoster: ((WatchedMenuItem, openedByHold: Boolean) -> Unit)? = null,
 ) {
     val heading = state.row.genre?.let { stringResource(state.row.heading, it) } ?: stringResource(state.row.heading)
     val cards = state.row.cards
@@ -238,8 +242,13 @@ internal fun HomeRow(
                         val name = cardName(card, wide, withNote = layout == CardLayout.Large)
                         val action = card.progress?.let { stringResource(continueAction(it)) }
                         val hasHoldMenu = wide && allowFocus && onOpenCardMenu != null
+                        val hasFilmWatchedMenu = !wide && allowFocus && card.kind is SampleKind.Film && onHoldFilmPoster != null
                         val detailsLabel = if (hasHoldMenu) stringResource(SharedR.string.action_details) else ""
-                        val markLabel = if (hasHoldMenu) markWatchedLabel(card) else ""
+                        val markLabel = when {
+                            hasHoldMenu -> markWatchedLabel(card)
+                            hasFilmWatchedMenu -> stringResource(SharedR.string.action_mark_watched)
+                            else -> ""
+                        }
                         val removeLabel = if (hasHoldMenu) stringResource(SharedR.string.action_remove_from_continue) else ""
                         var cardBounds by remember { mutableStateOf(Rect.Zero) }
                         var holdJob by remember { mutableStateOf<Job?>(null) }
@@ -274,6 +283,14 @@ internal fun HomeRow(
                                     home.cardFocused(rowIndex, index)
                                     follower.follow(index)
                                 }
+                                .holdSelectWatchedMenu(
+                                    enabled = hasFilmWatchedMenu,
+                                    boundsProvider = { cardBounds },
+                                    onShortPress = activate,
+                                    onHold = { rect ->
+                                        onHoldFilmPoster!!(WatchedMenuItem(card.id, markLabel, watched = false, rect), true)
+                                    },
+                                )
                                 .onPreviewKeyEvent { event ->
                                     if (!hasHoldMenu) return@onPreviewKeyEvent false
                                     val code = event.nativeKeyEvent.keyCode
@@ -316,6 +333,13 @@ internal fun HomeRow(
                                                 add(CustomAccessibilityAction(removeLabel) { onA11yRemoveContinue(card, cardBounds); true })
                                             }
                                         }
+                                    } else if (hasFilmWatchedMenu) {
+                                        customActions = listOf(
+                                            CustomAccessibilityAction(markLabel) {
+                                                onHoldFilmPoster!!(WatchedMenuItem(card.id, markLabel, watched = false, cardBounds), false)
+                                                true
+                                            },
+                                        )
                                     }
                                 }
                                 .clickable(
