@@ -128,11 +128,10 @@ internal class EarlyHome(
         recent: List<SampleCard>,
     ) {
         val stage = lead?.art?.let { it.wide ?: it.poster }
-        // Home reads the lead's poster for the screen's color, and takes the lead out of its first row: Continue
-        // watching, else Recently added.
+        // Continue watching and Recently added both keep their first card.
         val color = lead?.art?.poster
-        val wide = continuing.drop(1).take(CONTINUING_SHOWN).map { it.art.wide }
-        val posters = recent.filterNot { continuing.isEmpty() && it.id == lead?.id }.take(RECENT_SHOWN).map { it.art.poster }
+        val wide = continuing.take(CONTINUING_SHOWN).map { it.art.wide }
+        val posters = recent.take(RECENT_SHOWN).map { it.art.poster }
         val names = (listOf(stage, color) + wide + posters).filterNotNull().distinct()
         if (names.isEmpty()) return
         val first = names.first()

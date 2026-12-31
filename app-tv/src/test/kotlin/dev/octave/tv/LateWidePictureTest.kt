@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
+import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -173,6 +175,10 @@ class LateWidePicturePageTest {
         compose.mainClock.autoAdvance = true
         compose.press(KEYCODE_BACK)
         compose.waitForFocus("The Quiet Coast")
+        // Move off The Quiet Coast so Home itself isn't asking for the same title's wide picture.
+        compose.press(KEYCODE_DPAD_UP)
+        compose.waitForFocus("Play")
+        compose.mainClock.advanceTimeBy(1_000)
         val asked = pictures.asks.get()
         compose.mainClock.advanceTimeBy(60_000)
 
@@ -183,6 +189,7 @@ class LateWidePicturePageTest {
     private fun openThePageWithTheClockStopped() {
         compose.waitForFocus("Play")
         compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_RIGHT)
         compose.waitForFocus("The Quiet Coast")
         compose.mainClock.autoAdvance = false
         compose.press(KEYCODE_DPAD_CENTER)

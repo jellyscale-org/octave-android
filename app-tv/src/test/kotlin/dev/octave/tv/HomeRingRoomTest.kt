@@ -28,7 +28,7 @@ import kotlin.math.roundToInt
 private const val SHADE = 24
 
 private const val ROW = "Recently added"
-private const val CARD = "East of the Orchard"
+private const val CARD = "The Long Quiet"
 
 // The safe area's left edge on the 1080p canvas.
 private const val SAFE_LEFT = 96
@@ -52,7 +52,7 @@ class HomeRingRoomTest {
     @Config(sdk = [36], qualifiers = TV_4K)
     fun theRingClearsTheRowHeadingAt4k() = assertRingClearsTheHeading()
 
-    // Play, the first poster and its caption rest at the content's start, x 120; the lifted poster's ring reaches into
+    // Play and the first poster rest at the content's start, x 120; the lifted poster's ring reaches into
     // the margin before it and stays inside the safe area, from x 96.
     @Test
     @Config(sdk = [36], qualifiers = TV_1080P)
@@ -60,8 +60,6 @@ class HomeRingRoomTest {
         compose.assertFocused("Play")
         assertEquals("Play's left", CONTENT_START.toFloat(), compose.focusedBounds().left, 1f)
         assertEquals("the first poster's left", CONTENT_START.toFloat(), picture().left, 1f)
-        val captions = compose.onAllNodes(hasTestTag(CAPTION_TAG), useUnmergedTree = true).fetchSemanticsNodes()
-        assertEquals("the first caption's left", CONTENT_START.toFloat(), captions.minOf { it.boundsInRoot.left }, 1f)
 
         compose.press(KEYCODE_DPAD_DOWN)
         compose.assertFocused(CARD)

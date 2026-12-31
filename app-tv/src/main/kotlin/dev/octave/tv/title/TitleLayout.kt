@@ -181,7 +181,7 @@ internal fun wordsWidth(): Int = if (isLargeText()) LARGE_WORDS_WIDTH else REST_
 // with focus. At large text, Play grows wider and lifts further, so the gap widens to match.
 @Composable
 internal fun PageButtons(content: @Composable () -> Unit) {
-    val gap = if (isLargeText()) Tokens.sysSpaceL.tvDp else Tokens.sysSpaceM.tvDp
+    val gap = if (isLargeText()) Tokens.sysSpaceL.tvDp else Tokens.sysSpaceGutter.tvDp
     Row(
         Modifier
             .padding(top = WORDS_TO_BUTTONS.tvDp)

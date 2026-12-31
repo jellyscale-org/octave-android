@@ -155,6 +155,7 @@ class GoStraightTest {
     @Test
     fun whosWatchingIsAWayOut() {
         served.list = { asked -> Answered.NoAnswer.takeIf { asked === app.first } }
+        runBlocking { dev.octave.tv.accounts.RememberedProfiles.of(app).forget(fingerprintOf(app.first)) }
         openStraightToSam()
         compose.waitForFocus(TRY_AGAIN)
 

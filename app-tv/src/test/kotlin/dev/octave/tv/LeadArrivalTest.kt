@@ -4,6 +4,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.text.TextLayoutResult
 import dev.octave.catalog.ServerAnswer
@@ -72,16 +73,19 @@ class LeadArrivalTest {
 
     @Test
     fun aTitleToResumeOnTwoLinesArrivesOverPlay() =
-        assertArrivesOverPlay(TWO_LINES, lines = 2, newestFilmNamed(TWO_LINES, server = oneToResume))
+        assertArrivesOverPlay(TWO_LINES, lines = 1, newestFilmNamed(TWO_LINES, server = oneToResume))
 
     @Test
-    fun aTitleOnTwoLinesArrivesOverPlay() = assertArrivesOverPlay(TWO_LINES, lines = 2, newestFilmNamed(TWO_LINES))
+    fun aTitleOnTwoLinesArrivesOverPlay() =
+        assertArrivesOverPlay(TWO_LINES, lines = 1, newestFilmNamed(TWO_LINES))
 
     @Test
-    fun aTitleOnThreeLinesArrivesOverPlay() = assertArrivesOverPlay(THREE_LINES, lines = 3, newestFilmNamed(THREE_LINES))
+    fun aTitleOnThreeLinesArrivesOverPlay() =
+        assertArrivesOverPlay(THREE_LINES, lines = 2, newestFilmNamed(THREE_LINES))
 
     @Test
-    fun theLongestTitleArrivesOverPlay() = assertArrivesOverPlay(LONGEST, lines = 3, newestFilmNamed(LONGEST))
+    fun theLongestTitleArrivesOverPlay() =
+        assertArrivesOverPlay(LONGEST, lines = 2, newestFilmNamed(LONGEST))
 
     // At this size the buttons give way to the title.
     @Test
@@ -109,7 +113,7 @@ class LeadArrivalTest {
     }
 
     private fun assertInsideSafeAreaOverPlay(title: String) {
-        val words = compose.onNode(hasText(title)).fetchSemanticsNode().boundsInRoot
+        val words = compose.onNode(hasText(title) and isHeading()).fetchSemanticsNode().boundsInRoot
         val ring = compose.drawnRing()!!
         assertTrue("the title, at $words, is past the safe area's top", words.top >= SAFE_TOP)
         assertTrue("the title, at $words, runs into Play", words.bottom < ring.top)
@@ -117,7 +121,7 @@ class LeadArrivalTest {
 
     private fun linesOf(title: String): Int {
         val layouts = mutableListOf<TextLayoutResult>()
-        val config = compose.onNode(hasText(title)).fetchSemanticsNode().config
+        val config = compose.onNode(hasText(title) and isHeading()).fetchSemanticsNode().config
         config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
         return layouts.single().lineCount
     }

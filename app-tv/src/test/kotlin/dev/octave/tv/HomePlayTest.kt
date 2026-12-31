@@ -59,12 +59,11 @@ class HomePlayTest {
         assertEquals(0L, player.media?.startPositionMs)
     }
 
-    // Down from Play reaches Recently added's first card, East of the Orchard; Select opens its page, and plays
-    // nothing.
+    // Down from Play reaches Recently added's first card, The Long Quiet; Select opens its page, and plays nothing.
     @Test
     fun selectOnACardOpensItsPage() {
         compose.press(KEYCODE_DPAD_DOWN)
-        compose.waitForFocus("East of the Orchard")
+        compose.waitForFocus("The Long Quiet")
         compose.press(KEYCODE_DPAD_CENTER)
 
         compose.waitForPagePlay()

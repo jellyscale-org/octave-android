@@ -78,11 +78,19 @@ internal sealed interface Wanted {
 internal data class Entering(val account: SignedInServer, val wanted: Wanted)
 
 // The profiles of every account on this TV, and the one in use. The server keeps which profile this TV acts as, so a
-// profile is in use only once the server has said so. Names stay in memory, read from the server each time. Used on
-// the main thread only.
-internal class TvProfiles(private val signIns: SignIns, private val calls: ProfileCalls) {
+// profile is in use only once the server has said so. Last-known profiles and account names may be remembered on this
+// TV (never backed up, forgotten at sign-out) so Who's watching? opens complete while the server is asked again. Used
+// on the main thread only.
+internal class TvProfiles(
+    private val signIns: SignIns,
+    private val calls: ProfileCalls,
+    private val remembered: RememberedProfilesStore? = null,
+) {
     private var lists by mutableStateOf<Map<SignedInServer, AccountProfiles>>(emptyMap())
     private var names by mutableStateOf<Map<SignedInServer, String>>(emptyMap())
+
+    // Accounts whose server has answered for their profiles during this session.
+    private var confirmed = mutableSetOf<SignedInServer>()
 
     // The accounts whose server has answered for the name, with one or without, or failed to.
     private var nameAnswered by mutableStateOf<Set<SignedInServer>>(emptySet())
@@ -159,16 +167,43 @@ internal class TvProfiles(private val signIns: SignIns, private val calls: Profi
             ?.firstOrNull { it.fingerprint == fingerprint }
     }
 
+    // Loads remembered profiles and account names for currently held sign-ins, dropping any no longer signed in.
+    suspend fun loadRemembered() {
+        val store = remembered ?: return
+        val saved = store.readAll()
+        if (saved.isEmpty()) return
+        val held = stillHeld(signIns.signedIn.value)
+        val heldFingerprints = held.map { fingerprintOf(it) }.toSet()
+        if (saved.keys.any { it !in heldFingerprints }) store.keepOnly(heldFingerprints)
+        val seededLists = mutableMapOf<SignedInServer, AccountProfiles>()
+        val seededNames = mutableMapOf<SignedInServer, String>()
+        for (account in held) {
+            if (account in lists || account in ended) continue
+            val entry = saved[fingerprintOf(account)] ?: continue
+            seededLists[account] = AccountProfiles.Ready(
+                entry.profiles.map { Profile(current = false, id = it.id, name = it.name) },
+            )
+            entry.accountName?.let { if (account !in names) seededNames[account] = it }
+        }
+        if (seededLists.isNotEmpty()) lists = seededLists + lists
+        if (seededNames.isNotEmpty()) names = seededNames + names
+    }
+
     // Whether an account's server has said, since Octave started, that it has a profile no longer. Both by fingerprint.
     fun hasRemoved(account: String, profile: String): Boolean = lists.any { (signedIn, known) ->
-        fingerprintOf(signedIn) == account &&
+        signedIn in confirmed &&
+            fingerprintOf(signedIn) == account &&
             known is AccountProfiles.Ready &&
             known.profiles.none { fingerprintOf(signedIn, it.id) == profile }
     }
 
     // Every account at once, so one that doesn't answer keeps no other waiting.
     suspend fun refreshAll() = coroutineScope {
-        stillHeld(signIns.signedIn.value).forEach { launch { refresh(it) } }
+        val held = stillHeld(signIns.signedIn.value)
+        remembered?.let { store ->
+            launch { store.keepOnly(held.map { fingerprintOf(it) }.toSet()) }
+        }
+        held.forEach { launch { refresh(it) } }
     }
 
     suspend fun refresh(account: SignedInServer): Unit = coroutineScope {
@@ -251,6 +286,7 @@ internal class TvProfiles(private val signIns: SignIns, private val calls: Profi
     // The account was signed out: by the server, which the viewer is told of, or, with no notice, by the viewer.
     fun signedOut(account: SignedInServer, notice: Boolean) {
         ended = ended + account
+        confirmed.remove(account)
         lists = lists - account
         names = names - account
         nameAnswered = nameAnswered - account
@@ -258,6 +294,7 @@ internal class TvProfiles(private val signIns: SignIns, private val calls: Profi
         if (entering?.account === account) ask()
         unsure = false
         foundSignedOut = if (notice) foundSignedOut + account else foundSignedOut - account
+        remembered?.let { store -> givingUp.launch { store.forget(fingerprintOf(account)) } }
     }
 
     // The viewer left the profile in use to sign in to an account.
@@ -349,7 +386,10 @@ internal class TvProfiles(private val signIns: SignIns, private val calls: Profi
         nameAnswered = nameAnswered + account
         val me = answer as? Answered.Ok ?: return
         val name = shownPlainly(me.value.accountName.orEmpty())
-        names = if (name.isEmpty() || account in ended) names - account else names + (account to name)
+        if (account in ended) return
+        names = if (name.isEmpty()) names - account else names + (account to name)
+        val ready = (lists[account] as? AccountProfiles.Ready)?.profiles ?: return
+        if (account in confirmed) persist(account, ready)
     }
 
     // The account's profiles, never an empty list: every account has one, so none is a wrong answer.
@@ -372,9 +412,22 @@ internal class TvProfiles(private val signIns: SignIns, private val calls: Profi
             if (!known) lists = lists + (account to AccountProfiles.Failed(answer == Answered.NoAnswer))
             return if (answer is Answered.Ok) Answered.Failed else answer
         }
-        lists = lists + (account to AccountProfiles.Ready(profiles))
+        confirmed.add(account)
+        val existing = (lists[account] as? AccountProfiles.Ready)?.profiles
+        if (existing != profiles) lists = lists + (account to AccountProfiles.Ready(profiles))
+        persist(account, profiles)
         if (asked == selections && !selecting) check(account, profiles)
         return Answered.Ok(profiles)
+    }
+
+    private suspend fun persist(account: SignedInServer, profiles: List<Profile>) {
+        val store = remembered ?: return
+        if (account in ended) return
+        val saved = RememberedAccount(
+            accountName = names[account],
+            profiles = profiles.map { RememberedProfile(it.id, shownPlainly(it.name)) },
+        )
+        store.save(fingerprintOf(account), saved)
     }
 
     // The profile in use goes once the server no longer has it, or says this TV acts as another.

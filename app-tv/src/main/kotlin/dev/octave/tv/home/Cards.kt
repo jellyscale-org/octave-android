@@ -7,177 +7,237 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.octave.tv.CONTENT_START
-import dev.octave.tv.startRoom
 import dev.octave.tv.sample.SampleCard
+import dev.octave.tv.startRoom
 import dev.octave.tv.ui.theme.FOCUS_RING_REACH
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveCorners
 import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
+import dev.octave.tv.ui.theme.PICTURE_LIFT
 import dev.octave.tv.ui.theme.TightText
 import dev.octave.tv.ui.theme.TitleText
 import dev.octave.tv.ui.theme.capLineBelow
-import dev.octave.tv.ui.theme.capTopBelow
-import dev.octave.tv.ui.theme.PICTURE_LIFT
 import dev.octave.tv.ui.theme.focusLift
 import dev.octave.tv.ui.theme.focusRing
 import dev.octave.tv.ui.theme.liftedRingReach
 import dev.octave.tv.ui.theme.tvDp
-import kotlin.math.roundToInt
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 
-// Home's row posters are 198 by 297, under the lead.
-private const val ROW_POSTER_WIDTH = 198
+// Home's card sizes at the default text size: Continue watching uses 352x198 wide cards; poster rows use 240x360.
+internal fun homeCardWidth(wide: Boolean): Dp = if (wide) CW_CARD_WIDTH.tvDp else POSTER_CARD_WIDTH.tvDp
 
-internal fun pictureWidth(wide: Boolean): Dp = if (wide) Tokens.sysSizeWideCardWidth.tvDp else ROW_POSTER_WIDTH.tvDp
+internal fun homeCardHeight(wide: Boolean): Dp = if (wide) CW_CARD_HEIGHT.tvDp else POSTER_CARD_HEIGHT.tvDp
 
+internal fun homeCardGap(wide: Boolean): Dp = if (wide) CW_CARD_GAP.tvDp else POSTER_CARD_GAP.tvDp
+
+// Used by Films/Shows poster grids (`grid/PosterCards.kt`).
 internal fun pictureHeight(width: Dp, wide: Boolean): Dp = if (wide) width * 9 / 16 else width * 3 / 2
 
-// How a row's cards are laid out: at the default text size; as large cards, one to a view; or, at large text in a row
-// below the focused one, as smaller pictures alone.
+// How a row's cards are laid out: picture-only cards below 130% text; large cards (one per view) or peeking pictures
+// from 130% text.
 internal enum class CardLayout { Card, Large, Peeking }
 
-// Where a row's pictures stand and how big they are: the first picture's reach in from the content's start and from
-// the safe area's end, so its lifted ring stays inside, the room the heading keeps above them for that ring, the gap
-// between them, and whether the row shows its captions. A row's placeholders stand where its cards will.
 internal class RowPlace(
-    val picture: Dp,
+    val pictureWidth: Dp,
+    val pictureHeight: Dp,
     val start: Dp,
     val end: Dp,
     val above: Dp,
     val gutter: Dp,
-    val captioned: Boolean,
 )
 
 @Composable
-internal fun rowPlace(wide: Boolean, layout: CardLayout, shrinkSteps: Int = 0): RowPlace {
-    val picture = when (layout) {
-        CardLayout.Card -> shownPictureWidth(wide, shrinkSteps)
+internal fun rowPlace(wide: Boolean, layout: CardLayout): RowPlace {
+    val width = when (layout) {
+        CardLayout.Card -> homeCardWidth(wide)
         CardLayout.Large -> largePictureWidth()
         CardLayout.Peeking -> peekPictureWidth(wide)
     }
-    // A row's end takes the picture's lifted ring reach, so a lifted card and its whole ring stay inside the safe area
-    // wherever the row rests; its start keeps the content's start, the ring reaching into the margin before it. A
-    // large card fills the safe area, so its picture takes the room inside the card instead.
-    val reach = if (layout == CardLayout.Card) liftedRingReach(picture, PICTURE_LIFT) else 0
-    // The row's top takes that reach under the heading's gap too, so a lifted card's ring never reaches the heading's
-    // words. A peeking card never has focus.
-    val ringRoom = if (layout == CardLayout.Peeking) 0.dp else liftedRingReach(pictureHeight(picture, wide), PICTURE_LIFT).tvDp
+    val height = when (layout) {
+        CardLayout.Card -> homeCardHeight(wide)
+        else -> pictureHeight(width, wide)
+    }
+    val reach = if (layout == CardLayout.Card) liftedRingReach(width, PICTURE_LIFT) else 0
+    val ringRoom = if (layout == CardLayout.Peeking) 0.dp else liftedRingReach(height, PICTURE_LIFT).tvDp
     return RowPlace(
-        picture = picture,
+        pictureWidth = width,
+        pictureHeight = height,
         start = (CONTENT_START + startRoom(reach)).tvDp,
         end = (Tokens.sysSpaceInsetX + reach).tvDp,
         above = Tokens.sysSpaceS.tvDp + ringRoom,
-        gutter = Tokens.sysSpaceGutter.tvDp,
-        captioned = layout != CardLayout.Peeking,
+        gutter = if (layout == CardLayout.Card) homeCardGap(wide) else Tokens.sysSpaceGutter.tvDp,
     )
 }
 
-// The picture a row's card shows at its start: narrower each step the row's pictures give way to their words, by an
-// eighth of its width, to half.
-internal const val MOST_SHRINK_STEPS = 3
-
-internal fun shownPictureWidth(wide: Boolean, shrinkSteps: Int): Dp {
-    val width = pictureWidth(wide)
-    if (shrinkSteps == 0) return width
-    return width * (7 - shrinkSteps) / 8
-}
-
-// A large card's picture, and the picture of a card peeking in a row below it at large text.
 internal fun largePictureWidth(): Dp = Tokens.sysLargeTextPlateWidth.tvDp
 
 internal fun peekPictureWidth(wide: Boolean): Dp =
     if (wide) Tokens.sysLargeTextThumbWidth.tvDp else Tokens.sysLargeTextCardPosterWidth.tvDp
 
-// A caption's title is one line, two at most, at every text size (components.md, Posters, cards and captions).
+// A caption's title is one line, two at most (used by Films/Shows grids until they move to full-picture).
 internal const val CAPTION_LINES = 2
-
-// How far under a picture that tall its caption's words start, in canvas pixels: clear of the lifted picture's ring by
-// `xs`. On every card, and in the room its rows and its placeholders keep for it.
-internal fun captionGap(pictureHeight: Dp): Int = liftedRingReach(pictureHeight, PICTURE_LIFT) + Tokens.sysSpaceXs
-
-// How far a card's caption reaches under a picture that tall, in pixels, with a title of two lines and its year: the
-// row under the lead is in full view, and shows its captions, only where this much room is left above the safe area's
-// foot.
-@Composable
-internal fun fullCaptionReach(pictureHeight: Dp): Int {
-    val density = LocalDensity.current
-    val measurer = rememberTextMeasurer()
-    return remember(density, measurer, pictureHeight) {
-        val title = measurer.measure("A\nA", OctaveType.cardTitle)
-        val year = measurer.measure("A", OctaveType.meta)
-        with(density) {
-            val gap = captionGap(pictureHeight).tvDp
-            val titleTop = capTopBelow(gap, OctaveType.cardTitle, title.firstBaseline.roundToInt())
-            val yearTop = capTopBelow(Tokens.sysSpaceS.tvDp, OctaveType.meta, year.firstBaseline.roundToInt())
-            titleTop + title.lastBaseline.roundToInt() + yearTop + year.lastBaseline.roundToInt()
-        }
-    }
-}
-
-// A card's caption, as the tests and the screen's layout read it.
 internal const val CAPTION_TAG = "card-caption"
 
-// How far the ring reaches past a picture.
+internal fun captionGap(pictureHeight: Dp): Int = liftedRingReach(pictureHeight, PICTURE_LIFT) + Tokens.sysSpaceXs
+
 internal val ringReach = FOCUS_RING_REACH.tvDp
 
-// A card's picture with its ring.
+// Horizontal fade zone that keeps scrolled row pictures clear of the closed side menu icons (x 20..92).
+private const val MENU_FADE_GONE_X = 100
+private const val MENU_FADE_WHOLE_X = 120
+
+// Fades an unfocused card's picture out between x 120 (whole) and x 100 (gone), mirrored for RTL, without touching
+// the focused card's focus ring (which lives outside this modifier). Uses a plain float holder updated in `onPlaced`
+// so scrolling never recomposes, and allocates no layer for cards wholly inside the content area.
+private fun Modifier.fadePastSideMenu(
+    enabled: Boolean,
+    rtl: Boolean,
+    gonePx: Float,
+    wholePx: Float,
+    bounds: FloatArray,
+): Modifier {
+    if (!enabled) return this
+    return this
+        .onPlaced { coords ->
+            bounds[0] = coords.positionInRoot().x
+            bounds[1] = coords.findRootCoordinates().size.width.toFloat()
+        }
+        .drawWithContent {
+            val left = bounds[0]
+            val rootWidth = bounds[1]
+            if (rootWidth <= 0f) {
+                drawContent()
+                return@drawWithContent
+            }
+            val right = left + size.width
+            if (!rtl) {
+                if (left >= wholePx) {
+                    drawContent()
+                    return@drawWithContent
+                }
+                if (right <= gonePx) return@drawWithContent
+                val startLocal = gonePx - left
+                val endLocal = wholePx - left
+                drawIntoCanvas { canvas ->
+                    canvas.saveLayer(Rect(0f, 0f, size.width, size.height), Paint())
+                    drawContent()
+                    drawRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(Color.Transparent, Color.Black),
+                            start = Offset(startLocal, 0f),
+                            end = Offset(endLocal, 0f),
+                        ),
+                        blendMode = BlendMode.DstIn,
+                    )
+                    canvas.restore()
+                }
+            } else {
+                val rtlWhole = rootWidth - wholePx
+                val rtlGone = rootWidth - gonePx
+                if (right <= rtlWhole) {
+                    drawContent()
+                    return@drawWithContent
+                }
+                if (left >= rtlGone) return@drawWithContent
+                val startLocal = rtlWhole - left
+                val endLocal = rtlGone - left
+                drawIntoCanvas { canvas ->
+                    canvas.saveLayer(Rect(0f, 0f, size.width, size.height), Paint())
+                    drawContent()
+                    drawRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(Color.Black, Color.Transparent),
+                            start = Offset(startLocal, 0f),
+                            end = Offset(endLocal, 0f),
+                        ),
+                        blendMode = BlendMode.DstIn,
+                    )
+                    canvas.restore()
+                }
+            }
+        }
+}
+
+// A card's picture with its focus ring and lift. The horizontal side-menu fade sits inside the ring so an unfocused
+// card picture fades clear of the menu icons while the focused card's ring is never faded.
 @Composable
 private fun CardPicture(
     card: SampleCard,
     wide: Boolean,
     width: Dp,
+    height: Dp,
     focused: Boolean,
     modifier: Modifier = Modifier,
+    fadeAtSideMenu: Boolean = false,
     showTitle: () -> Boolean,
 ) {
+    val density = LocalDensity.current
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val (gonePx, wholePx) = with(density) { MENU_FADE_GONE_X.tvDp.toPx() to MENU_FADE_WHOLE_X.tvDp.toPx() }
+    val bounds = remember { FloatArray(2) }
+    val ring = Modifier.focusLift(focused, PICTURE_LIFT).focusRing(focused, OctaveColors.focusRing, corner = OctaveCorners.poster)
+    val pictureModifier = ring.fadePastSideMenu(
+        enabled = fadeAtSideMenu && !focused,
+        rtl = rtl,
+        gonePx = gonePx,
+        wholePx = wholePx,
+        bounds = bounds,
+    )
     Box(modifier) {
-        val ring = Modifier.focusLift(focused, PICTURE_LIFT).focusRing(focused, OctaveColors.focusRing, corner = OctaveCorners.poster)
         val place = card.progress?.watched
-        Artwork(card.title, card.art, wide, width, pictureHeight(width, wide), ring, showTitle = showTitle, place = place)
+        Artwork(card.title, card.art, wide, width, height, pictureModifier, showTitle = showTitle, place = place)
     }
 }
 
-// A card in a row: the picture, with the place line inside it on Continue watching, then its caption. Focus changes
-// only the ring; `captioned` is false in the rows below the focused one, which show pictures only.
+// Home's picture-only card (no caption below; the big title above names the focused card).
 @Composable
 internal fun HomeCard(
     card: SampleCard,
     wide: Boolean,
-    shrinkSteps: Int,
     focused: Boolean,
-    captioned: () -> Boolean,
     pictureModifier: Modifier = Modifier,
 ) {
-    val shown = shownPictureWidth(wide, shrinkSteps)
-    Column(Modifier.width(pictureWidth(wide))) {
-        // A shrunk picture's type card keeps its name where it fits, and its first letter where it doesn't.
-        CardPicture(card, wide, shown, focused, pictureModifier) { captioned() }
-        CardCaption(card.title, metaLine(card), pictureHeight(shown, wide), captioned)
-    }
+    CardPicture(
+        card = card,
+        wide = wide,
+        width = homeCardWidth(wide),
+        height = homeCardHeight(wide),
+        focused = focused,
+        modifier = pictureModifier,
+        fadeAtSideMenu = true,
+        showTitle = { true },
+    )
 }
 
-// A picture's caption: the title and its meta, one line unless `metaLines` says more. The words start `captionGap`
-// under the picture, which is `pictureHeight` tall; each line's baseline to the next cap line is `s`, and the caption
-// ends on its last baseline, so a grid's next row sits `l` under it. Focus changes neither: the picture's ring marks
-// it.
+// A picture's caption, kept for Films and Shows grids (`grid/PosterCards.kt`).
 @Composable
 internal fun CardCaption(
     title: String,
@@ -210,8 +270,7 @@ internal fun CardCaption(
     }
 }
 
-// Large text: the card carries its title's words beside its picture, nothing cut. Its words may take
-// `wordsHeight`; a note that would pass it gives way to the hint that holding Select shows it whole.
+// Large text (130%+): the card carries its title's words beside its picture, nothing cut.
 @Composable
 internal fun LargeHomeCard(
     card: SampleCard,
@@ -222,14 +281,13 @@ internal fun LargeHomeCard(
     showWords: () -> Boolean,
 ) {
     val width = largePictureWidth()
-    // The picture takes what of its lifted ring's reach the margin before the content's start can't, inside the
-    // card, so its lifted ring stays inside the safe area the card fills.
+    val height = pictureHeight(width, wide)
     val pictureRoom = startRoom(liftedRingReach(width, PICTURE_LIFT)).tvDp
     Row(
         Modifier.padding(start = pictureRoom),
         horizontalArrangement = Arrangement.spacedBy(Tokens.sysSpaceGutter.tvDp),
     ) {
-        CardPicture(card, wide, width, focused, pictureModifier) { true }
+        CardPicture(card, wide, width, height, focused, pictureModifier) { true }
         LargeCardWords(
             card,
             Modifier
@@ -263,8 +321,6 @@ private fun LargeCardWords(card: SampleCard, modifier: Modifier) {
                 endsAtLine(card)?.let { OctaveText(it, OctaveType.time, color = secondary) }
             }
             OctaveText(card.note.orEmpty(), OctaveType.body, Modifier.clearAndSetSemantics { testTag = "card-note" }, secondary)
-            // shortcut: holding Select opens nothing yet, so the hint promises a note no menu shows; add the note to the
-            // title menu when it is built.
             OctaveText(
                 stringResource(SharedR.string.details_hold_for_description),
                 OctaveType.body,
@@ -276,7 +332,6 @@ private fun LargeCardWords(card: SampleCard, modifier: Modifier) {
         val loose = constraints.copy(minHeight = 0, maxHeight = Int.MAX_VALUE)
         val (title, facts, note, hint) = measurables.map { it.measure(loose) }
         val above = title.height + gap + facts.height + gap
-        // The note whole, or not at all.
         val shown = if (above + note.height <= constraints.maxHeight) note else hint
         val height = (above + shown.height).coerceIn(constraints.minHeight, constraints.maxHeight)
         layout(constraints.maxWidth, height) {

@@ -16,12 +16,9 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasAnyDescendant
-import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -38,8 +35,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-// What a viewer with a remote and nothing to continue sees on Home: the newest title leads on its picture, Play
-// focused, Details beside it, then Recently added. No Continue watching, no Resume, no watched state, no place line.
+// What a viewer with a remote and nothing to continue sees on Home: the newest title leads on its picture with no
+// facts line, Play focused, Details beside it, then Recently added (first card kept, no captions, clipped 12 px at foot).
+// Down moves Recently added up to its poster-row place (heading y 508, posters y 586), with title and facts above.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P)
@@ -50,22 +48,23 @@ class HomeNavigationTest {
     @Before
     fun open() = compose.openWithRemote(compose.activityRule.scenario)
 
-    // The lead is Recently added's newest title, The Long Quiet, with its kind and year; it leaves the row.
+    // With nothing to continue, The Long Quiet leads with no facts line and stays in Recently added as the first card.
     @Test
     fun opensOnPlayUnderTheLeadsWords() {
         compose.assertFocused("Play")
         compose.onNode(hasText("The Long Quiet") and isHeading()).assertIsDisplayed()
-        compose.onNode(hasText("Film · 2022")).assertIsDisplayed()
+        compose.onNode(hasText("Film · 2022")).assertDoesNotExist()
         compose.card("Details").assertIsDisplayed()
         compose.onNode(hasText("Recently added") and isHeading()).assertIsDisplayed()
-        compose.card("The Long Quiet").assertDoesNotExist()
+        compose.card("The Long Quiet").assertIsDisplayed()
         compose.card("East of the Orchard").assertIsDisplayed()
+        compose.onNode(hasTestTag("card-caption"), useUnmergedTree = true).assertDoesNotExist()
     }
 
     // With nothing to continue, nothing on Home says where the viewer is in a title, or that they have watched it.
     @Test
     fun noContinueWatchingResumeWatchedStateOrPlaceLineShows() {
-        listOf("Continue watching", "Resume", "Mark as watched", "Watched").forEach { words ->
+        listOf("Continue watching", "Resume", "Start over", "Mark as watched", "Watched").forEach { words ->
             compose.onNode(hasText(words, substring = true) or hasContentDescription(words, substring = true))
                 .assertDoesNotExist()
         }
@@ -77,20 +76,21 @@ class HomeNavigationTest {
     @Test
     fun playSaysTheRunningTimeAndWhenTheFilmEnds() {
         compose.mainClock.advanceTimeBy(1_000)
-        // A clock time never breaks from its AM or PM.
         val lines = endings("1 h 57 min", minutes = 117).map { it.replace(" AM", " AM").replace(" PM", " PM") }
         val anyLine = lines.map { hasText(it) }.reduce { either, other -> either or other }
         compose.onNode(anyLine, true).assertIsDisplayed()
     }
 
+    // Moving focus along Recently added updates the big title and facts line immediately to the focused card.
     @Test
     fun theLeadStaysAsFocusMovesAlongTheRow() {
         compose.press(KEYCODE_DPAD_DOWN)
-        repeat(3) { compose.press(KEYCODE_DPAD_RIGHT) }
-        compose.mainClock.advanceTimeBy(1_000)
-
-        compose.onNode(hasText("The Long Quiet") and isHeading()).assertIsDisplayed()
-        compose.onNode(hasText("Copper Sky") and isHeading()).assertDoesNotExist()
+        compose.assertFocused("The Long Quiet")
+        repeat(4) { compose.press(KEYCODE_DPAD_RIGHT) }
+        compose.assertFocused("Copper Sky")
+        compose.onNode(hasText("Copper Sky") and isHeading()).assertIsDisplayed()
+        compose.onNode(hasText("Film · 2018")).assertIsDisplayed()
+        compose.onNode(hasText("The Long Quiet") and isHeading()).assertDoesNotExist()
     }
 
     @Test
@@ -110,9 +110,9 @@ class HomeNavigationTest {
     @Test
     fun theRowKeepsItsPlaceAndStopsAtItsEnds() {
         compose.press(KEYCODE_DPAD_DOWN)
-        compose.assertFocused("East of the Orchard")
+        compose.assertFocused("The Long Quiet")
         compose.assertRingAroundFocus()
-        repeat(15) { compose.press(KEYCODE_DPAD_RIGHT) }
+        repeat(16) { compose.press(KEYCODE_DPAD_RIGHT) }
         compose.assertFocused("The Glass Sea")
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.assertFocused("The Glass Sea")
@@ -121,33 +121,30 @@ class HomeNavigationTest {
         compose.assertFocused("Play")
         compose.press(KEYCODE_DPAD_DOWN)
         compose.assertFocused("The Glass Sea")
-        compose.assertFocusedCaption()
         compose.press(KEYCODE_DPAD_DOWN)
         compose.assertFocused("The Glass Sea")
 
         // Left from the row's first card reaches the rail, and Right returns.
-        repeat(15) { compose.press(KEYCODE_DPAD_LEFT) }
-        compose.assertFocused("East of the Orchard")
+        repeat(16) { compose.press(KEYCODE_DPAD_LEFT) }
+        compose.assertFocused("The Long Quiet")
         compose.press(KEYCODE_DPAD_LEFT)
         compose.assertFocused("Home")
         compose.press(KEYCODE_DPAD_RIGHT)
-        compose.assertFocused("East of the Orchard")
+        compose.assertFocused("The Long Quiet")
     }
 
     @Test
     fun downFromEitherButtonReachesTheRowAndUpReturnsToPlay() {
         compose.press(KEYCODE_DPAD_DOWN)
-        compose.assertFocused("East of the Orchard")
-        compose.assertFocusedCaption()
-        compose.press(KEYCODE_DPAD_RIGHT)
-        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.assertFocused("The Long Quiet")
+        repeat(2) { compose.press(KEYCODE_DPAD_RIGHT) }
+        compose.assertFocused("Paper Lanterns")
 
-        // From any card, Up lands on Play, whichever button is nearer.
         compose.press(KEYCODE_DPAD_UP)
         compose.assertFocused("Play")
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_DOWN)
-        compose.assertFocused("Hum")
+        compose.assertFocused("Paper Lanterns")
     }
 
     // Details opens the lead's own title page in two presses: Right, then Select. Back returns to Details.
@@ -168,6 +165,7 @@ class HomeNavigationTest {
     @Test
     fun aCardOpensItsPage() {
         compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitForPagePlay()
         compose.onNode(hasText("East of the Orchard") and isHeading()).assertIsDisplayed()
@@ -176,8 +174,6 @@ class HomeNavigationTest {
         compose.assertFocused("East of the Orchard")
     }
 
-    // Films is three presses from Home's opening: Left to the menu, Down, Select, which opens Films, now current, and
-    // moves focus into the grid at its first poster.
     @Test
     fun filmsOpensInThreePresses() {
         compose.press(KEYCODE_DPAD_LEFT)
@@ -188,7 +184,6 @@ class HomeNavigationTest {
         compose.onNode(hasText("39 films")).assertIsDisplayed()
     }
 
-    // Up from the first line does nothing; Left reaches the rail's current button, and Right returns to Play.
     @Test
     fun upFromPlayDoesNothingAndLeftReachesTheCurrentButton() {
         compose.press(KEYCODE_DPAD_UP)
@@ -199,7 +194,6 @@ class HomeNavigationTest {
         compose.assertFocused("Play")
     }
 
-    // Returning to Home, from its own button or from another screen's, finds it where the viewer left it.
     @Test
     fun choosingHomeReturnsToItsLastPlace() {
         compose.press(KEYCODE_DPAD_DOWN)
@@ -208,7 +202,7 @@ class HomeNavigationTest {
         compose.assertFocused("Home")
 
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.assertFocused("Paper Lanterns")
+        compose.assertFocused("East of the Orchard")
 
         compose.press(KEYCODE_BACK)
         compose.press(KEYCODE_DPAD_DOWN)
@@ -217,12 +211,9 @@ class HomeNavigationTest {
         compose.press(KEYCODE_DPAD_LEFT)
         compose.press(KEYCODE_DPAD_UP)
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.assertFocused("Paper Lanterns")
-        compose.assertFocusedCaption()
+        compose.assertFocused("East of the Orchard")
     }
 
-    // Back from the content opens the menu with the page where it is, pushed aside as the menu opens; Back on Home's
-    // row leaves Octave.
     @Test
     fun backGoesToTheRailWithThePageInPlaceAndASecondBackLeaves() {
         compose.press(KEYCODE_DPAD_DOWN)
@@ -233,14 +224,13 @@ class HomeNavigationTest {
         compose.press(KEYCODE_BACK)
         compose.mainClock.advanceTimeBy(1_000)
         compose.assertFocused("Home")
-        assertEquals(place.translate(MENU_PUSH, 0f), compose.card("Paper Lanterns").fetchSemanticsNode().boundsInRoot)
+        assertEquals(place.translate(MENU_PUSH, 0f), compose.card("East of the Orchard").fetchSemanticsNode().boundsInRoot)
         assertFalse(compose.activity.isFinishing)
 
         compose.press(KEYCODE_BACK)
         assertTrue(compose.activity.isFinishing)
     }
 
-    // Back from Play goes to the rail too, and Right returns to Play.
     @Test
     fun backFromPlayGoesToTheRail() {
         compose.press(KEYCODE_BACK)
@@ -279,16 +269,14 @@ class HomeNavigationTest {
     fun rightAfterBackFromTheRowReturnsToItsCard() {
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_RIGHT)
-        compose.assertFocused("Paper Lanterns")
+        compose.assertFocused("East of the Orchard")
         compose.press(KEYCODE_BACK)
         compose.press(KEYCODE_DPAD_RIGHT)
-        compose.assertFocused("Paper Lanterns")
+        compose.assertFocused("East of the Orchard")
 
-        // And with nothing drawn between the two presses.
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.pressTogether(KEYCODE_BACK, KEYCODE_DPAD_RIGHT)
-        compose.assertFocused("Hum")
-        compose.assertFocusedCaption()
+        compose.assertFocused("Paper Lanterns")
     }
 
     @Test
@@ -298,9 +286,8 @@ class HomeNavigationTest {
 
         compose.pressTogether(KEYCODE_DPAD_UP, KEYCODE_DPAD_DOWN)
 
-        compose.assertFocused("East of the Orchard")
+        compose.assertFocused("The Long Quiet")
         assertEquals(top, compose.focusedBounds().top, 1f)
-        compose.assertFocusedCaption()
     }
 
     @Test
@@ -314,7 +301,7 @@ class HomeNavigationTest {
         compose.card("Play").assertIsDisplayed()
     }
 
-    // Down from the lead keeps the row's captions inside the safe area; Up puts the lead back. The rail never moves.
+    // Down from the empty-CW lead brings Recently added to its fixed poster-row place (y 586..946), rail still.
     @Test
     fun downFromTheLeadKeepsTheRowInsideTheSafeAreaAndTheRailStill() {
         val rail = compose.card("Home").fetchSemanticsNode().boundsInRoot
@@ -323,56 +310,13 @@ class HomeNavigationTest {
         compose.mainClock.advanceTimeBy(1_000)
 
         assertEquals(rail, compose.card("Home").fetchSemanticsNode().boundsInRoot)
-        val caption = compose.focusedArea("card-caption").bottom
-        assertTrue("the row ends at $caption", caption <= SAFE_FOOT)
+        assertEquals(586f, compose.focusedBounds().top, 1f)
+        assertEquals(946f, compose.focusedBounds().bottom, 1f)
 
         compose.press(KEYCODE_DPAD_UP)
         compose.mainClock.advanceTimeBy(1_000)
         assertEquals(lead, compose.card("Play").fetchSemanticsNode().boundsInRoot.top, 1f)
         assertEquals(rail, compose.card("Home").fetchSemanticsNode().boundsInRoot)
-    }
-
-    @Test
-    fun choosingHomeAgainKeepsTheCardsWords() {
-        // The row scrolled until its first cards are cut.
-        compose.press(KEYCODE_DPAD_DOWN)
-        repeat(7) { compose.press(KEYCODE_DPAD_RIGHT) }
-        compose.press(KEYCODE_BACK)
-        compose.press(KEYCODE_DPAD_CENTER)
-
-        compose.assertFocused("The Understudies")
-        compose.assertFocusedCaption()
-    }
-
-    // In the focused row, below large text, the right edge may cut a caption; the picture still holds no words.
-    @Test
-    fun aCardTheRightEdgeCutsShowsItsCaption() = assertTheRightCutCardShowsItsCaption()
-
-    @Test
-    @Config(fontScale = 1.29f)
-    fun justBelowLargeTextACardTheRightEdgeCutsShowsItsCaption() = assertTheRightCutCardShowsItsCaption()
-
-    private fun assertTheRightCutCardShowsItsCaption() {
-        compose.press(KEYCODE_DPAD_DOWN)
-        compose.mainClock.advanceTimeBy(1_000)
-        val (name, cut) = cards().first { (_, bounds) -> bounds.right == SCREEN_WIDTH }
-
-        // The caption's lines are the foot of the card, drawn right up to the edge; none are drawn on the picture.
-        val screen = compose.screen()
-        screen.assertWords(cut.copy(top = cut.bottom - CAPTION_FOOT))
-        val picture = hasTestTag("card-picture") and hasAnyAncestor(control(name))
-        screen.assertNoWords(compose.onNode(picture, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot)
-    }
-
-    @Test
-    fun aCardTheLeftEdgeCutsShowsItsCaption() {
-        // Far enough right that the first cards are scrolled off the screen.
-        compose.press(KEYCODE_DPAD_DOWN)
-        repeat(9) { compose.press(KEYCODE_DPAD_RIGHT) }
-        compose.mainClock.advanceTimeBy(1_000)
-
-        val (_, cut) = cards().first { (_, bounds) -> bounds.left == 0f }
-        compose.screen().assertWords(cut.copy(top = cut.bottom - CAPTION_FOOT))
     }
 
     @Test
@@ -387,12 +331,10 @@ class HomeNavigationTest {
 
         val card = compose.card("East of the Orchard")
         card.assertContentDescriptionEquals("East of the Orchard, 2020")
-        // Select opens it.
         card.assert(SemanticsMatcher("Select opens it") { it.config[SemanticsActions.OnClick].label == null })
 
-        // A title with no picture says so.
         compose.press(KEYCODE_DPAD_DOWN)
-        repeat(15) { compose.press(KEYCODE_DPAD_RIGHT) }
+        repeat(16) { compose.press(KEYCODE_DPAD_RIGHT) }
         compose.card("The Glass Sea").assertContentDescriptionEquals("The Glass Sea, no picture, 2020")
     }
 
@@ -403,11 +345,10 @@ class HomeNavigationTest {
 
         compose.activityRule.scenario.recreate()
 
-        compose.assertFocused("Hum")
-        compose.assertFocusedCaption()
+        compose.assertFocused("Paper Lanterns")
     }
 
-    // The spec keeps text and controls 54 px clear of the foot of the 1080 px screen.
+    // Focused poster cards stay at fixed y 586..946 inside the safe area across text sizes below 130%.
     @Test
     fun everyFocusedCardStaysInTheSafeArea() = assertEveryCardStaysInTheSafeArea()
 
@@ -417,30 +358,26 @@ class HomeNavigationTest {
 
     @Test
     @Config(fontScale = 1.29f)
-    fun everyFocusedCardStaysInTheSafeAreaJustBelowLargeText() =
-        // Here the pictures give way to their captions; the ring goes round the picture, however narrow.
-        assertEveryCardStaysInTheSafeArea()
+    fun everyFocusedCardStaysInTheSafeAreaJustBelowLargeText() = assertEveryCardStaysInTheSafeArea()
 
-    // With Play focused, the row under the lead draws nothing past the safe area's foot: at the default size its
-    // captions show inside it; larger, only its pictures show.
+    // With nothing to continue and Play focused, Recently added starts at y 732 (last 12 px cut by screen foot 1080).
     @Test
-    fun theRowUnderPlayStaysInTheSafeArea() = assertRowUnderPlayInTheSafeArea()
+    fun theRowUnderPlayStaysInTheSafeArea() = assertRowUnderPlayPlaces()
 
     @Test
     @Config(fontScale = 1.15f)
-    fun theRowUnderPlayStaysInTheSafeAreaWithSlightlyBiggerText() = assertRowUnderPlayInTheSafeArea()
+    fun theRowUnderPlayStaysInTheSafeAreaWithSlightlyBiggerText() = assertRowUnderPlayPlaces()
 
     @Test
     @Config(fontScale = 1.29f)
-    fun theRowUnderPlayStaysInTheSafeAreaJustBelowLargeText() = assertRowUnderPlayInTheSafeArea()
+    fun theRowUnderPlayStaysInTheSafeAreaJustBelowLargeText() = assertRowUnderPlayPlaces()
 
-    private fun assertRowUnderPlayInTheSafeArea() {
+    private fun assertRowUnderPlayPlaces() {
         compose.mainClock.advanceTimeBy(1_000)
         compose.assertFocused("Play")
-        compose.screen().assertNoWords(Rect(0f, SAFE_FOOT.toFloat(), SCREEN_WIDTH, SCREEN_HEIGHT))
         val pictures = compose.onAllNodes(hasTestTag("card-picture"), useUnmergedTree = true).fetchSemanticsNodes()
-        val foot = pictures.maxOf { it.boundsInRoot.bottom }
-        assertTrue("the row's pictures under Play end at $foot", foot <= SAFE_FOOT)
+        assertEquals(732f, pictures.minOf { it.boundsInRoot.top }, 1f)
+        assertEquals(1092f, pictures.maxOf { it.boundsInRoot.bottom }, 1f)
     }
 
     private fun assertEveryCardStaysInTheSafeArea() {
@@ -451,21 +388,9 @@ class HomeNavigationTest {
             compose.waitForIdle()
             val foot = compose.focusedBounds().bottom
             assertTrue("card ${index + 1} of $ROW_CARDS ends at $foot", foot <= SAFE_FOOT)
-            compose.assertFocusedCaption()
         }
     }
 
-    // Every card laid out in the row: its name, as its accessible name starts, and where it is on the screen.
-    private fun cards(): List<Pair<String, Rect>> {
-        val card = hasClickAction() and hasAnyDescendant(hasTestTag("card-picture"))
-        return compose.onAllNodes(card, useUnmergedTree = true).fetchSemanticsNodes().mapNotNull { node ->
-            val name = node.config.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull() ?: return@mapNotNull null
-            name.substringBefore(",") to node.boundsInRoot
-        }
-    }
-
-    // The time and when it ends, as the device shows clock times: counted from this minute or the one before, in
-    // case the minute turned since Play was drawn.
     private fun endings(length: String, minutes: Int): List<String> {
         val format = DateFormat.getTimeFormat(ApplicationProvider.getApplicationContext())
         val ends = System.currentTimeMillis() + minutes * 60_000L
@@ -474,12 +399,8 @@ class HomeNavigationTest {
 
     private companion object {
         const val SAFE_FOOT = 1080 - 54
-        const val SCREEN_WIDTH = 1920f
-        const val SCREEN_HEIGHT = 1080f
-        const val CAPTION_FOOT = 72
-        const val ROW_CARDS = 16
+        const val ROW_CARDS = 17
     }
 }
 
-// How far the open menu pushes the screen aside, in root pixels at 1080p: 248 canvas pixels.
 private const val MENU_PUSH = 248f

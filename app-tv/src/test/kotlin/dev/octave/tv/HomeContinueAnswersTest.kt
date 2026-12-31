@@ -120,6 +120,8 @@ class HomeContinueAnswersTest {
         compose.onNodeWithText("Continue watching").assertIsDisplayed()
         compose.press(KEYCODE_DPAD_DOWN)
         compose.waitForFocus("The Harbour, no picture, ")
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.waitForFocus("The Harbour, no picture, ")
     }
 
     // A Continue watching card with a poster and no wide picture is a type card, never a poster in a wide slot.
@@ -131,6 +133,8 @@ class HomeContinueAnswersTest {
         compose.waitForFocus(COAST_RESUME)
 
         compose.press(KEYCODE_DPAD_DOWN)
+        compose.waitForFocus("The Quiet Coast, no picture, 1961")
+        compose.press(KEYCODE_DPAD_RIGHT)
         compose.waitForFocus("The Harbour, no picture, ")
         val typeWords = (hasTestTag(LETTER_TAG) or hasTestTag(NAME_TAG)) and hasAnyAncestor(isFocused())
         assertTrue(compose.onAllNodes(typeWords, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
@@ -143,6 +147,7 @@ class HomeContinueAnswersTest {
         jellyscale.titles = ::harbourWithResumedNotReady
         openHome()
         compose.waitForFocus(HARBOUR_RESUME)
+        compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitForPagePlay()

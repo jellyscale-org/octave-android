@@ -35,17 +35,17 @@ class ServerTitlesTest {
     @Before
     fun open() = compose.openWithRemote(compose.activityRule.scenario)
 
-    // Home opens on the newest film, leading the page with its kind and year, its Play focused with the running time
-    // its page reports. Recently added follows with the rest, The Harbour. Nothing to continue is asked for or shown.
+    // Home opens on the newest film with no facts line, Play focused with the running time its page reports.
+    // Recently added keeps The Quiet Coast as its first card.
     @Test
     fun homeOpensOnTheNewestTitleThenRecentlyAdded() {
         compose.waitForFocus("Play, 1 hour 35 minutes, ends at ")
         compose.onNode(hasText("The Quiet Coast") and isHeading()).assertExists()
-        compose.onNode(hasText("Film · 1961")).assertExists()
+        compose.onNode(hasText("Film · 1961")).assertDoesNotExist()
         compose.onNode(hasText("Continue watching")).assertDoesNotExist()
 
         compose.press(KEYCODE_DPAD_DOWN)
-        compose.waitForFocus("The Harbour")
+        compose.waitForFocus("The Quiet Coast")
         compose.onNode(hasText("Recently added")).assertExists()
     }
 

@@ -174,15 +174,19 @@ class ArtworkPrefetchAndStageCacheTest {
         compose.setContent {
             OctaveTheme(higherContrast = false, reducedMotion = false) {
                 CompositionLocalProvider(LocalPictureSource provides source) {
+                    val dummyHome = dev.octave.tv.home.HomeState.of(listOf(row.row))
                     LazyColumn(Modifier.fillMaxSize()) {
                         item {
                             HomeRow(
                                 state = row,
-                                above = null,
+                                rowIndex = 0,
+                                home = dummyHome,
+                                headingTop = 0,
+                                cardsTop = 64,
                                 large = false,
-                                captioned = { true },
+                                interactive = true,
+                                showPosition = false,
                                 listHeight = 400.dp,
-                                onFocus = {},
                                 onOpen = { _, _, _ -> },
                                 onPlay = {},
                             )

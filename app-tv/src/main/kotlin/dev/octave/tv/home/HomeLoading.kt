@@ -1,17 +1,28 @@
 package dev.octave.tv.home
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import dev.octave.tv.CONTENT_START
-import dev.octave.tv.CaptionBlocks
 import dev.octave.tv.LOADING_CONTROL_TAG
 import dev.octave.tv.LOADING_HEADING_TAG
 import dev.octave.tv.LOADING_TITLE_TAG
@@ -19,93 +30,74 @@ import dev.octave.tv.LocalRailEntry
 import dev.octave.tv.PictureBlock
 import dev.octave.tv.PlaceholdersAroundFocus
 import dev.octave.tv.WordsBlock
+import dev.octave.tv.title.PlayPlace
 import dev.octave.tv.title.playButtonHeightWithLine
 import dev.octave.tv.ui.theme.OctaveType
+import dev.octave.tv.ui.theme.capHeightCanvas
 import dev.octave.tv.ui.theme.isLargeText
 import dev.octave.tv.ui.theme.tvDp
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.layout.findRootCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.platform.testTag
-import dev.octave.tv.title.PlayPlace
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
-import dev.octave.tv.title.rememberStageTitle
-import dev.octave.tv.ui.theme.capHeightCanvas
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 import dev.octave.design.OctaveTokensTvDark as Tokens
 
-// The lead's blocks, in canvas pixels: as wide as the boards draw its title, its facts and its Play.
+// Placeholder widths matching Home's fixed layout (buttons end at y 622, heading at y 660, cards/posters at y 732).
 private const val TITLE_BLOCK_WIDTH = 760
-private const val FACTS_BLOCK_WIDTH = 200
 private const val PILL_BLOCK_WIDTH = 448
-
-// A title short enough for one line, and a line's sample words, for measuring the lines the lead's words will take.
-private const val ONE_LINE_TITLE = "Title"
+private const val HEADING_BLOCK_WIDTH = 220
+private const val ROW_BLOCKS = 6
 private const val LINE_SAMPLE = "Hg"
 
-// The first row's heading, as the boards draw it under the lead.
-private const val HEADING_BLOCK_WIDTH = 220
-
-// How many posters a row's placeholders draw: as many as the screen shows before the edge cuts the row.
-private const val ROW_BLOCKS = 8
-
-// Home before its rows and its lead come: the lead's words and buttons where the lead draws them, then the first row's
-// heading and its posters, so that nothing moves when they arrive. Play's place, `play`, takes focus at once, as a title
-// page's does, where `takesFocus` says so.
 @Composable
 internal fun HomeLoading(play: FocusRequester, takesFocus: () -> Boolean) {
     PlaceholdersAroundFocus {
-        LeadBlocks(play)
-        RowBlocks()
+        Box(Modifier.fillMaxSize()) {
+            LeadBlocks(play)
+            RowBlocks()
+        }
     }
     LaunchedEffect(play) { if (takesFocus()) play.requestFocus() }
 }
 
-// The lead's title, facts, Play and Details, each line in the box its words will take.
 @Composable
 private fun LeadBlocks(play: FocusRequester) {
     val railEntry = LocalRailEntry.current
     val control = (if (isLargeText()) Tokens.sysLargeTextControl else Tokens.sysSizeControl).tvDp
-    val title = rememberStageTitle(ONE_LINE_TITLE, grows = isLargeText()).style
-    Column(Modifier.leadPlaced().padding(start = CONTENT_START.tvDp)) {
-        LineBlock(title, TITLE_BLOCK_WIDTH.tvDp, tight = true, tag = LOADING_TITLE_TAG)
-        LineBlock(OctaveType.meta, FACTS_BLOCK_WIDTH.tvDp, tight = false, Modifier.padding(top = LEAD_TITLE_TO_FACTS.tvDp))
-        Row(
-            Modifier.padding(top = FACTS_TO_BUTTONS.tvDp).leadButtons(),
-            horizontalArrangement = Arrangement.spacedBy(Tokens.sysSpaceGutter.tvDp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // Play with its line under it, as a film's running time or a show's first episode gives it.
-            PlayPlace(
-                play,
-                PILL_BLOCK_WIDTH,
-                playButtonHeightWithLine(),
-                Modifier
-                    .testTag(LOADING_CONTROL_TAG)
-                    .focusProperties { left = railEntry ?: FocusRequester.Cancel },
-            )
-            PictureBlock(control, control, shape = CircleShape, tag = LOADING_CONTROL_TAG)
-        }
+    val playHeight = playButtonHeightWithLine()
+    val density = LocalDensity.current
+    val titleStyle = rememberHomeTitle("Title", HOME_LEAD_ONE_LINE_STEPS, HOME_LEAD_WRAP_STEP).style
+    val buttonsTopPx = with(density) { CW_BUTTONS_FOOT.tvDp.roundToPx() - playHeight.roundToPx() }
+    val measurer = rememberTextMeasurer()
+    val titleHeightPx = remember(titleStyle, density) {
+        val lineBox = ceil(with(density) { titleStyle.fontSize.toPx() } * titleStyle.lineHeight.value).toInt()
+        minOf(measurer.measure(LINE_SAMPLE, titleStyle).size.height, lineBox)
+    }
+    val titleTopPx = buttonsTopPx - with(density) { LEAD_TITLE_TO_BUTTONS.tvDp.roundToPx() } - titleHeightPx
+    Column(
+        Modifier
+            .offset { IntOffset(0, titleTopPx) }
+            .padding(start = CONTENT_START.tvDp),
+    ) {
+        LineBlock(titleStyle, TITLE_BLOCK_WIDTH.tvDp, tight = true, tag = LOADING_TITLE_TAG)
+    }
+    Row(
+        Modifier
+            .offset { IntOffset(0, buttonsTopPx) }
+            .padding(start = CONTENT_START.tvDp),
+        horizontalArrangement = Arrangement.spacedBy(Tokens.sysSpaceGutter.tvDp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PlayPlace(
+            play,
+            PILL_BLOCK_WIDTH,
+            playHeight,
+            Modifier
+                .testTag(LOADING_CONTROL_TAG)
+                .focusProperties { left = railEntry ?: FocusRequester.Cancel },
+        )
+        PictureBlock(control, control, shape = CircleShape, tag = LOADING_CONTROL_TAG)
     }
 }
 
-// A line of words still to come, in the box the line will take: its block where the words' ink will stand, from
-// their cap line to their baseline. `tight` is a title's line, its box held to its line height and the words centered
-// in it, as `TightText` sets them.
 @Composable
 private fun LineBlock(style: TextStyle, width: Dp, tight: Boolean, modifier: Modifier = Modifier, tag: String? = null) {
     val density = LocalDensity.current
@@ -119,46 +111,55 @@ private fun LineBlock(style: TextStyle, width: Dp, tight: Boolean, modifier: Mod
         height to inkTop.roundToInt()
     }
     Box(modifier.height(with(density) { box.toDp() })) {
-        // A line held tighter than its words can have its cap line above the box's top.
         WordsBlock(style, width, modifier = Modifier.offset { IntOffset(0, capTop) }, tag = tag)
     }
 }
 
-// The first row's heading and its posters, cut at the screen's edge as the row's cards will be, in the layout the row
-// takes while the lead has focus: a card with its captions where a full caption ends inside the safe area, as the row
-// shows them, and the pictures alone otherwise. Its heading sits a section's gap under the lead's buttons.
 @Composable
 private fun RowBlocks() {
-    val place = rowPlace(wide = false, if (isLargeText()) CardLayout.Peeking else CardLayout.Card)
+    val large = isLargeText()
+    val cardWidth = if (large) peekPictureWidth(wide = false) else CW_CARD_WIDTH.tvDp
+    val cardHeight = if (large) pictureHeight(cardWidth, wide = false) else CW_CARD_HEIGHT.tvDp
+    val cardGap = if (large) Tokens.sysSpaceGutter.tvDp else CW_CARD_GAP.tvDp
+    val nextPosterWidth = if (large) peekPictureWidth(wide = false) else POSTER_CARD_WIDTH.tvDp
+    val nextPosterHeight = if (large) pictureHeight(nextPosterWidth, wide = false) else POSTER_CARD_HEIGHT.tvDp
+    val nextPosterGap = if (large) Tokens.sysSpaceGutter.tvDp else POSTER_CARD_GAP.tvDp
     val density = LocalDensity.current
-    val tall = pictureHeight(place.picture, wide = false)
-    val reach = with(density) { tall.roundToPx() } + fullCaptionReach(tall)
-    val safe = with(density) { Tokens.sysSpaceInsetY.tvDp.roundToPx() }
-    var fits by remember { mutableStateOf(false) }
-    val captioned = place.captioned && fits
-    Column(Modifier.fillMaxWidth()) {
+    Box(Modifier.fillMaxSize()) {
+        // Continue watching heading at y 660.
         WordsBlock(
             ROW_HEADING,
             HEADING_BLOCK_WIDTH.tvDp,
-            gap = sectionGap(),
-            modifier = Modifier.padding(start = CONTENT_START.tvDp),
+            modifier = Modifier
+                .offset { IntOffset(0, CW_HEADING_TOP.tvDp.roundToPx()) }
+                .padding(start = CONTENT_START.tvDp),
             tag = LOADING_HEADING_TAG,
         )
+        // Continue watching cards at y 732.
         Row(
             Modifier
-                .fillMaxWidth()
-                .padding(start = place.start, top = place.above)
-                .onGloballyPositioned { posters ->
-                    val foot = posters.findRootCoordinates().size.height - safe
-                    fits = posters.positionInRoot().y + reach <= foot
-                },
-            horizontalArrangement = Arrangement.spacedBy(place.gutter),
+                .offset { IntOffset(0, CW_CARDS_TOP.tvDp.roundToPx()) }
+                .padding(start = CONTENT_START.tvDp),
+            horizontalArrangement = Arrangement.spacedBy(cardGap),
         ) {
-            repeat(ROW_BLOCKS) {
-                Column {
-                    PictureBlock(place.picture, tall)
-                    if (captioned) CaptionBlocks(tall)
-                }
+            repeat(ROW_BLOCKS) { PictureBlock(cardWidth, cardHeight) }
+        }
+        // Next row peeking heading at y 968 and poster tops at y 1024.
+        if (!large) {
+            WordsBlock(
+                ROW_HEADING,
+                HEADING_BLOCK_WIDTH.tvDp,
+                modifier = Modifier
+                    .offset { IntOffset(0, CW_NEXT_HEADING_TOP.tvDp.roundToPx()) }
+                    .padding(start = CONTENT_START.tvDp),
+            )
+            Row(
+                Modifier
+                    .offset { IntOffset(0, CW_NEXT_POSTERS_TOP.tvDp.roundToPx()) }
+                    .padding(start = CONTENT_START.tvDp),
+                horizontalArrangement = Arrangement.spacedBy(nextPosterGap),
+            ) {
+                repeat(ROW_BLOCKS) { PictureBlock(nextPosterWidth, nextPosterHeight) }
             }
         }
     }

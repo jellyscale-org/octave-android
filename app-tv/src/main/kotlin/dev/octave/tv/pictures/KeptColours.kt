@@ -40,10 +40,13 @@ object KeptColours {
     }
 
     // Kept, or fetched and worked out. Null while the poster can't be had, so it is asked again next time.
-    suspend fun load(server: String, name: String, source: PictureSource): TitleColour? {
+    suspend fun load(server: String, name: String, source: PictureSource): TitleColour? =
+        load(server, name) { source.fetch(it) }
+
+    suspend fun load(server: String, name: String, fetch: suspend (String) -> Fetched): TitleColour? {
         kept(server, name)?.let { return it }
         val startedAfter = forgotten
-        val fetched = source.fetch(name) as? Fetched.Bytes ?: return null
+        val fetched = fetch(name) as? Fetched.Bytes ?: return null
         val colour = withContext(Dispatchers.Default) { decodeColour(fetched.bytes) } ?: return null
         keep(server, name, colour, startedAfter)
         return colour

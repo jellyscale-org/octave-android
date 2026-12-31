@@ -74,7 +74,7 @@ class HomeLeadBackTest {
         compose.press(KEYCODE_DPAD_LEFT)
         assertOnPlay()
         compose.press(KEYCODE_DPAD_DOWN)
-        compose.assertFocused("East of the Orchard")
+        compose.assertFocused("The Long Quiet")
     }
 
     @Test
@@ -92,6 +92,6 @@ class HomeLeadBackTest {
         compose.press(KEYCODE_DPAD_RIGHT)
         assertOnPlay()
         compose.press(KEYCODE_DPAD_DOWN)
-        compose.assertFocused("East of the Orchard")
+        compose.assertFocused("The Long Quiet")
     }
 }

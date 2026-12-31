@@ -221,8 +221,10 @@ internal fun Rail(
     onRight: () -> Unit,
     modifier: Modifier = Modifier,
     drawnWhenClosed: Boolean = true,
+    overPicture: Boolean = false,
 ) {
     state.current = current
+    val iconsInPrimary = overPicture && !state.hasFocus
     Box(
         modifier
             .fillMaxHeight()
@@ -264,7 +266,7 @@ internal fun Rail(
                 opening = opening,
                 onClick = { onSelect(row) },
             ) {
-                if (named?.id != null) ProfileSlot(named.name, named.id) else RowIcon(icon, row == current)
+                if (named?.id != null) ProfileSlot(named.name, named.id) else RowIcon(icon, row == current, iconsInPrimary)
             }
         }
     }
@@ -382,10 +384,11 @@ internal fun MenuButton(
     }
 }
 
-// An icon where the round button centers it: the fill icon in primary text while current, else secondary text.
+// An icon where the round button centers it: the fill icon in primary text while current, or all icons in primary
+// text when the closed menu sits over a picture; otherwise secondary text.
 @Composable
-private fun RowIcon(@DrawableRes icon: Int, current: Boolean) {
-    val color = if (current) OctaveColors.textPrimary else OctaveColors.textSecondary
+private fun RowIcon(@DrawableRes icon: Int, current: Boolean, overPicture: Boolean = false) {
+    val color = if (current || overPicture) OctaveColors.textPrimary else OctaveColors.textSecondary
     Box(Modifier.padding(start = ICON_PADDING.tvDp)) { Icon(icon, ICON.tvDp, color) }
 }
 
