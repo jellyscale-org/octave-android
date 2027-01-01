@@ -110,6 +110,11 @@ class PictureMarksScreenTest {
         compose.onNode(
             hasContentDescription("Resume", substring = true) and hasContentDescription("4K Dolby Vision", substring = true),
         ).assertIsDisplayed()
+
+        // Recreating the activity keeps cached marks and does not ask for the same titles again.
+        compose.activityRule.scenario.recreate()
+        compose.waitForFocus("Resume")
+        assertEquals(listOf(listOf("cw-film", "cw-ep-4"), listOf("recent-film")), requests.toList())
     }
 
     @Test

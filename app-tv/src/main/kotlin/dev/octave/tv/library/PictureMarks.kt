@@ -22,6 +22,10 @@ import kotlinx.coroutines.withContext
 /** Shared session store for server-decided 4K, HDR, and Dolby Vision marks. */
 internal val LocalPictureMarks = compositionLocalOf<PictureMarks?> { null }
 
+/** Activity-recreation-surviving provider for the per-profile [PictureMarks] store. */
+internal val LocalPictureMarksProvider =
+    compositionLocalOf<((Library, String, () -> PictureLimit?) -> PictureMarks)?> { null }
+
 /**
  * Fetches and caches unconverted picture marks for the active account/profile while the app is open.
  *

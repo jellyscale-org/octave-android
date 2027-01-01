@@ -38,6 +38,7 @@ import dev.octave.tv.home.ON_TRY_AGAIN
 import dev.octave.tv.library.Library
 import dev.octave.tv.library.LibraryLists
 import dev.octave.tv.library.LocalPictureMarks
+import dev.octave.tv.library.LocalPictureMarksProvider
 import dev.octave.tv.library.PictureMarks
 import dev.octave.tv.library.RefreshAfterPlaying
 import dev.octave.tv.library.continueRetry
@@ -137,7 +138,11 @@ internal fun AppShell(
     val keptState = store.choices.collectAsStateWithLifecycle(kept)
     val latestChoices: () -> KeptChoices = { keptState.value }
     val pictureLimit: () -> PictureLimit? = remember { { latestChoices().pictureLimit } }
-    val pictureMarks = remember(library, profileKey) { PictureMarks(library, pictureLimit, scope = scope) }
+    val marksProvider = LocalPictureMarksProvider.current
+    val pictureMarks = remember(library, profileKey, marksProvider) {
+        marksProvider?.invoke(library, profileKey, pictureLimit)
+            ?: PictureMarks(library, pictureLimit, scope = scope)
+    }
     val films = rememberGrid(Collection.Films, lists.films.readyValue(), latestChoices, store)
     val shows = rememberGrid(Collection.Shows, lists.shows.readyValue(), latestChoices, store)
     val tabs = TabStates(lists, home, films, shows)
