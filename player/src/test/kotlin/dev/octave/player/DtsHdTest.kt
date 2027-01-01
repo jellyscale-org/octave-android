@@ -71,7 +71,7 @@ class DtsHdTest {
     @After
     fun stop() {
         ShadowAudioTrack.clearAllowedNonPcmEncodings()
-        SilentAudioTrack.silent = false
+        SilentAudioTrack.silent = emptySet()
     }
 
     @Test
@@ -174,7 +174,7 @@ class DtsHdTest {
     // Media3 stops a film whose sound never moves; passed through, that is the sound output failing.
     @Test
     fun aFilmWhosePassedThroughSoundNeverPlaysStopsAsTheSoundOutputAndSaysSoWithoutItsLink() {
-        SilentAudioTrack.silent = true
+        SilentAudioTrack.silent = setOf(AudioFormat.ENCODING_DTS)
         val player = VideoPlayer(context, okhttp3.OkHttpClient())
         val link = film("dts-long.mkv")
         player.load(Media(link))
@@ -202,8 +202,8 @@ class DtsHdTest {
 }
 
 /**
- * A sound output that plays as fast as the test moves the clock; while [silent] it never plays, as the Shield's did, so
- * it takes writes only until it is full.
+ * A sound output that plays as fast as the test moves the clock. Sound in the [silent] encodings never plays, as the
+ * Shield's did, so it takes writes only until it is full.
  */
 @Implements(AudioTrack::class)
 class SilentAudioTrack : PacedAudioTrack() {
@@ -211,13 +211,13 @@ class SilentAudioTrack : PacedAudioTrack() {
 
     @Implementation
     override fun getPlaybackHeadPosition(): Int {
-        if (silent) return 0
+        if (track.audioFormat in silent) return 0
         return super.getPlaybackHeadPosition()
     }
 
     @Implementation
     override fun native_write_native_bytes(buffer: ByteBuffer, position: Int, sizeInBytes: Int, format: Int, blocking: Boolean): Int {
-        if (!silent) return super.native_write_native_bytes(buffer, position, sizeInBytes, format, blocking)
+        if (track.audioFormat !in silent) return super.native_write_native_bytes(buffer, position, sizeInBytes, format, blocking)
         val taken = sizeInBytes.coerceAtMost(FULL_BYTES - held)
         held += taken
         return taken
@@ -227,6 +227,6 @@ class SilentAudioTrack : PacedAudioTrack() {
         private const val FULL_BYTES = 64 * 1024
 
         @Volatile
-        var silent = false
+        var silent = emptySet<Int>()
     }
 }

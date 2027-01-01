@@ -238,6 +238,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         renderers.sink?.let {
             it.notSentAsIs = media.notSentAsIs
             it.onlyReported = media.onlyReported
+            it.stalled = null
         }
         filmFps = null
         // The speed is kept across loads; a sound track asked for belongs to the media before.
@@ -451,6 +452,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
             fallBackFromConversion(activeSession, "Dolby Vision decoder failed (${error.errorCodeName})")
             return
         }
+        if (sound != null && passesThrough(sound) && stoppedMoving(error) && carryOnWithout(sound)) return
         val fallback = switches.before
         if (!switches.pending || fallback == null) return failOrRestart(error, passesThrough(sound))
         // The change broke playback: put back what played before it, where it was, and nothing asked for meanwhile.
@@ -508,6 +510,25 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         val onTrial = soundTrial.onTrial(player.currentPosition)
         if (!onTrial || !failedOnSound(error, soundPassedThrough)) return fail(failureOf(error, soundPassedThrough))
         goBack(choices().copy(audioId = soundTrial.before), soundFailed = true)
+    }
+
+    /**
+     * Sound passed through can leave the film standing still, as when its output never starts. Once a film, it plays on
+     * from there with [sound] decoded here or, where nothing here decodes it, with another track of its language. False
+     * where neither can be, and where a change brought this sound: then what played before it comes back.
+     */
+    private fun carryOnWithout(sound: Format): Boolean {
+        val sink = renderers.sink ?: return false
+        if (sink.decodeOnly || sink.stalled != null) return false
+        val broughtByChange = soundTrial.onTrial(player.currentPosition) || (switches.before ?: choices()) != choices()
+        if (broughtByChange) return false
+        val tracks = player.currentTracks
+        val playable = if (decoders.canDecode(sound)) tracks.selectedAudioId() else tracks.audioInsteadOf(sound)
+        audioId = playable ?: return false
+        sink.stalled = sound.sampleMimeType
+        applyChoices()
+        prepareAgain()
+        return true
     }
 
     private fun applyChoices() {
