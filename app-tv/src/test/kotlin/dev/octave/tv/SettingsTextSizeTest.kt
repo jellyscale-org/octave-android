@@ -130,10 +130,10 @@ class SettingsTextSizeTest(private val textScale: Float) {
         compose.openSettings()
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_DOWN)
-        assertFocusedWhole("Match frame rate, Off")
-        compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitUntil(TIMEOUT) { compose.focusedName().startsWith("Match frame rate, On") }
         assertFocusedWhole("Match frame rate, On")
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { compose.focusedName().startsWith("Match frame rate, Off") }
+        assertFocusedWhole("Match frame rate, Off")
     }
 
     private fun assertNoteOrHeadingWhole(substring: String) {
