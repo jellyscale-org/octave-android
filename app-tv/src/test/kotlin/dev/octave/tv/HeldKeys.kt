@@ -4,6 +4,7 @@ import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
@@ -19,6 +20,8 @@ import dev.octave.tv.home.RowState
 import dev.octave.tv.sample.SampleCard
 import dev.octave.tv.sample.SampleKind
 import dev.octave.tv.sample.SampleRow
+import dev.octave.tv.pictures.LocalPictureSource
+import dev.octave.tv.pictures.PictureSource
 import dev.octave.tv.ui.theme.OctaveTheme
 import kotlin.math.roundToInt
 import dev.octave.design.R as SharedR
@@ -50,6 +53,7 @@ internal fun AndroidComposeTestRule<*, ComponentActivity>.showToRemote(
     scenario: ActivityScenario<ComponentActivity>,
     home: HomeState,
     reducedMotion: Boolean = false,
+    pictures: PictureSource? = null,
 ) {
     drawPicturesInStep()
     InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
@@ -62,7 +66,13 @@ internal fun AndroidComposeTestRule<*, ComponentActivity>.showToRemote(
     runOnUiThread {
         activity.setContent {
             OctaveTheme(higherContrast = false, reducedMotion = reducedMotion) {
-                HomeScreen(home, onOpen = { _, _, _ -> }, onPlay = {})
+                if (pictures != null) {
+                    CompositionLocalProvider(LocalPictureSource provides pictures) {
+                        HomeScreen(home, onOpen = { _, _, _ -> }, onPlay = {})
+                    }
+                } else {
+                    HomeScreen(home, onOpen = { _, _, _ -> }, onPlay = {})
+                }
             }
         }
     }

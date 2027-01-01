@@ -8,6 +8,7 @@ import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import dev.octave.tv.home.HomeState
 import dev.octave.tv.home.PICTURE_TAG
+import dev.octave.tv.pictures.AssetPictures
 import dev.octave.tv.sample.SampleArt
 import dev.octave.tv.sample.SampleCard
 import dev.octave.tv.sample.SampleKind
@@ -57,7 +58,7 @@ class HomeLeadPosterLargeTextTest {
     }
 
     private fun showPosterLead() {
-        compose.showToRemote(compose.activityRule.scenario, posterLead())
+        compose.showToRemote(compose.activityRule.scenario, posterLead(), pictures = AssetPictures(compose.activity.assets))
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
     }
