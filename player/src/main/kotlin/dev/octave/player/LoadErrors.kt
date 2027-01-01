@@ -123,14 +123,18 @@ private fun httpDateMs(value: String): Long? {
     }
 }
 
+/** Whether the film had what it needed to play, yet stood still until Media3 gave up on it. */
+@OptIn(UnstableApi::class)
+internal fun stoppedMoving(error: PlaybackException): Boolean =
+    (error.cause as? StuckPlayerException)?.stuckType == StuckPlayerException.STUCK_PLAYING_NO_PROGRESS
+
 /**
  * Why playback stopped. Media3 stops a film whose sound never moves as stuck; with the sound passed through to a
  * sound system, as when a Shield sends DTS-HD toward a soundbar that cannot take it, the sound output failed.
  */
 @OptIn(UnstableApi::class)
 internal fun failureOf(error: PlaybackException, soundPassedThrough: Boolean): PlayerFailure {
-    val stuck = (error.cause as? StuckPlayerException)?.stuckType == StuckPlayerException.STUCK_PLAYING_NO_PROGRESS
-    if (stuck && soundPassedThrough) return PlayerFailure.AUDIO_OUTPUT_FAILED
+    if (stoppedMoving(error) && soundPassedThrough) return PlayerFailure.AUDIO_OUTPUT_FAILED
     if (failedOnPicture(error)) return PlayerFailure.PICTURE_DECODER_FAILED
     return failureFor(error.errorCode)
 }
@@ -154,8 +158,7 @@ private fun failedOnPicture(error: PlaybackException): Boolean {
  */
 @OptIn(UnstableApi::class)
 internal fun failedOnSound(error: PlaybackException, soundPassedThrough: Boolean): Boolean {
-    val stuck = (error.cause as? StuckPlayerException)?.stuckType == StuckPlayerException.STUCK_PLAYING_NO_PROGRESS
-    if (stuck) return true
+    if (stoppedMoving(error)) return true
     if (failureOf(error, soundPassedThrough) == PlayerFailure.AUDIO_OUTPUT_FAILED) return true
     val failedFormat = (error as? ExoPlaybackException)?.rendererFormat ?: return false
     return MimeTypes.isAudio(failedFormat.sampleMimeType)

@@ -66,6 +66,7 @@ class SurroundTest {
     @After
     fun stop() {
         player.release()
+        SilentAudioTrack.silent = emptySet()
         ShadowAudioTrack.clearAllowedNonPcmEncodings()
         ShadowMediaCodec.clearCodecs()
         ShadowMediaCodecList.reset()
@@ -290,6 +291,75 @@ class SurroundTest {
         assertNull(player.state.failure)
     }
 
+    @Test
+    @Config(shadows = [SilentAudioTrack::class])
+    fun carriesOnFromTheSamePlaceWithTheSoundDecodedWhenPassedThroughItNeverPlays() {
+        addDecoder(DTS_DECODER, MimeTypes.AUDIO_DTS)
+        SilentAudioTrack.silent = setOf(AudioFormat.ENCODING_DTS)
+        val seen = recordStates()
+
+        player.load(Media(film("dts-long.mkv"), startPositionMs = 2_000))
+        waitUntil(player) { player.state.sound?.output == SoundOutput.PASSED_THROUGH }
+        waitUntil(player) { player.state.sound?.output == SoundOutput.DECODED || player.state.phase == PlayerPhase.FAILED }
+        val carriedOnFrom = player.positionMs()
+        waitUntil(player) { player.positionMs() > 2_500 || player.state.phase == PlayerPhase.FAILED }
+
+        assertTrue("carried on from $carriedOnFrom", carriedOnFrom in 2_000L..2_500L)
+        assertTrue(player.state.isPlaying)
+        assertTrue("an error shown", seen.none { it.phase == PlayerPhase.FAILED || it.trackSwitchFailed })
+
+        SilentAudioTrack.silent = emptySet()
+        player.load(Media(film("dts-long.mkv", copy = "next-film.mkv")))
+        waitUntil(player) { player.state.sound?.output == SoundOutput.PASSED_THROUGH && player.positionMs() > 500 }
+    }
+
+    @Test
+    @Config(shadows = [SilentAudioTrack::class])
+    fun carriesOnWithAnotherTrackOfTheLanguageWhenTheTvCannotDecodeTheSoundThatNeverPlays() {
+        SilentAudioTrack.silent = setOf(AudioFormat.ENCODING_AC3)
+        val seen = recordStates()
+
+        player.load(Media(film("ac3-dts.mkv", language = "eng")))
+        waitUntil(player) { player.positionMs() > 500 || player.state.phase == PlayerPhase.FAILED }
+
+        assertEquals(MimeTypes.AUDIO_DTS, player.state.sound?.format)
+        assertTrue("an error shown", seen.none { it.phase == PlayerPhase.FAILED || it.trackSwitchFailed })
+    }
+
+    // The sound reopens as the receiver comes back, with nothing else to go back to.
+    @Test
+    @Config(shadows = [SilentAudioTrack::class])
+    fun carriesOnWhenTheSoundNeverPlaysOnceTheReceiverDroppedAndCameBack() {
+        addDecoder(DTS_DECODER, MimeTypes.AUDIO_DTS)
+        SilentAudioTrack.silent = setOf(AudioFormat.ENCODING_DTS)
+        player.load(Media(film("dts-long.mkv")))
+        waitUntil(player) { player.state.sound?.output == SoundOutput.PASSED_THROUGH }
+        val seen = recordStates()
+
+        plugReceiver(false)
+        plugReceiver(true)
+        waitUntil(player) { player.state.switchingTrack }
+        waitUntil(player) { (player.positionMs() > 1_000 && !player.state.switchingTrack) || player.state.phase == PlayerPhase.FAILED }
+
+        assertEquals(SoundOutput.DECODED, player.state.sound?.output)
+        assertTrue("an error shown", seen.none { it.phase == PlayerPhase.FAILED || it.trackSwitchFailed })
+    }
+
+    // Once a film, even where the second sound could be decoded: with more tracks, each could take over for ever.
+    @Test
+    @Config(shadows = [SilentAudioTrack::class])
+    fun stopsWithTheMessageWhenTheTrackCarriedOnWithNeverPlaysEither() {
+        addDecoder(DTS_DECODER, MimeTypes.AUDIO_DTS)
+        SilentAudioTrack.silent = setOf(AudioFormat.ENCODING_AC3, AudioFormat.ENCODING_DTS)
+        val seen = recordStates()
+
+        player.load(Media(film("ac3-dts.mkv", language = "eng")))
+        waitUntil(player, timeoutSeconds = 60) { player.state.phase == PlayerPhase.FAILED }
+
+        assertEquals(PlayerFailure.AUDIO_OUTPUT_FAILED, player.state.failure)
+        assertTrue("the other track was not tried", seen.any { it.sound?.format == MimeTypes.AUDIO_DTS })
+    }
+
     private fun play(name: String = "surround.mkv") {
         player.load(Media(film(name)))
         waitUntil(player) { player.state.sound?.output == SoundOutput.PASSED_THROUGH && !player.state.switchingTrack }
@@ -312,9 +382,11 @@ class SurroundTest {
 
     private fun fastWhilePassedThrough(state: PlayerState) = state.speed != 1f && state.sound?.output == SoundOutput.PASSED_THROUGH
 
-    private fun film(name: String, copy: String = name): String {
+    // The clips name no language; [language] is written over Matroska's "und".
+    private fun film(name: String, copy: String = name, language: String = "und"): String {
         val file = folder.newFile(copy)
-        checkNotNull(javaClass.getResourceAsStream("/$name")).use { input -> file.outputStream().use(input::copyTo) }
+        val clip = checkNotNull(javaClass.getResourceAsStream("/$name")).use { it.readBytes() }
+        file.writeBytes(clip.toString(Charsets.ISO_8859_1).replace("\u0083und", "\u0083$language").toByteArray(Charsets.ISO_8859_1))
         return Uri.fromFile(file).toString()
     }
 

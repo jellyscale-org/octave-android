@@ -15,7 +15,7 @@ import org.robolectric.shadows.ShadowAudioTrack
 @Implements(AudioTrack::class)
 open class PacedAudioTrack : ShadowAudioTrack() {
     @RealObject
-    private lateinit var track: AudioTrack
+    protected lateinit var track: AudioTrack
 
     private var playedFrames = 0L
     private var lastAskedMs = SystemClock.elapsedRealtime()

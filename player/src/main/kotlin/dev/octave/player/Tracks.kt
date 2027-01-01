@@ -160,6 +160,23 @@ internal fun Tracks.selectedFormat(type: Int): Format? {
     return group.getTrackFormat(index)
 }
 
+@OptIn(UnstableApi::class)
+internal fun Tracks.selectedAudioId(): String? = ofType(C.TRACK_TYPE_AUDIO).firstOrNull { it.isSelected }?.mediaTrackGroup?.id
+
+/**
+ * The track to hear instead of [stalled], a sound that can't play here: one of another format that this device plays, in
+ * the same language and of the same kind, so never a commentary for the film's sound. None where the language is unknown.
+ */
+@OptIn(UnstableApi::class)
+internal fun Tracks.audioInsteadOf(stalled: Format): String? {
+    val language = stalled.knownLanguage() ?: return null
+    return ofType(C.TRACK_TYPE_AUDIO).firstOrNull { group ->
+        val format = group.getTrackFormat(0)
+        val sameKind = format.language == language && format.roleFlags == stalled.roleFlags
+        group.isSupported && sameKind && format.sampleMimeType != stalled.sampleMimeType
+    }?.mediaTrackGroup?.id
+}
+
 /** Whether choosing the track [id] of [type] would change what plays: it is offered, playable and not playing. */
 @OptIn(UnstableApi::class)
 internal fun Tracks.wouldSwitchTo(type: Int, id: String?): Boolean {

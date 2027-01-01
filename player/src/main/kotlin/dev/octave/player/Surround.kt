@@ -12,6 +12,8 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.decoder.ffmpeg.FfmpegLibrary
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.AudioTrackAudioOutputProvider
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
@@ -45,6 +47,10 @@ internal class SurroundSink(
     @Volatile
     var onlyReported = false
 
+    /** The sample type passed through that never played in this film, so no longer passed through. Any thread. */
+    @Volatile
+    var stalled: String? = null
+
     private val direct = ConcurrentHashMap<String, Boolean>()
     private val main = Handler(Looper.getMainLooper())
 
@@ -56,7 +62,7 @@ internal class SurroundSink(
         val mime = format.sampleMimeType
         if (mime == null || mime == MimeTypes.AUDIO_RAW) return support
         val reading = if (onlyReported && mime in SENT_AS_DTS_CORE) reported() else null
-        val passes = mime !in refusedMimeTypes(notSentAsIs, reading)
+        val passes = mime != stalled && mime !in refusedMimeTypes(notSentAsIs, reading)
         direct[mime] = passes && support == AudioSink.SINK_FORMAT_SUPPORTED_DIRECTLY
         if (decodeOnly || !passes) return AudioSink.SINK_FORMAT_UNSUPPORTED
         return support
@@ -183,8 +189,13 @@ internal class SurroundRenderers(
     override fun getCodecAdapterFactory(): MediaCodecAdapter.Factory =
         DolbyVisionCodecAdapterFactory(super.getCodecAdapterFactory(), currentConversion)
 
-    override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioOutputPlaybackParams: Boolean): AudioSink? {
-        val built = super.buildAudioSink(context, enableFloatOutput, enableAudioOutputPlaybackParams) ?: return null
+    override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioOutputPlaybackParams: Boolean): AudioSink {
+        val outputs = AudioTrackAudioOutputProvider.Builder(context).setAudioTrackBufferSizeProvider(soundBufferSizes).build()
+        val built = DefaultAudioSink.Builder(context)
+            .setEnableFloatOutput(enableFloatOutput)
+            .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
+            .setAudioOutputProvider(outputs)
+            .build()
         return SurroundSink(built, { reportedSound(context) }, onOutputChanged).also { sink = it }
     }
 }
