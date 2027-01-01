@@ -1,7 +1,10 @@
 package dev.octave.tv.player
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,7 +14,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -22,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateSetOf
 import androidx.compose.runtime.remember
@@ -32,6 +35,9 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -44,11 +50,11 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.sp
 import dev.octave.tv.grid.Icon
 import dev.octave.tv.R
-import dev.octave.tv.rememberKeptWhole
 import dev.octave.tv.settings.languageWords
 import dev.octave.tv.sharedWords
 import dev.octave.tv.ui.theme.FOCUS_RING_REACH
@@ -60,6 +66,7 @@ import dev.octave.tv.ui.theme.endsOnBaseline
 import dev.octave.tv.ui.theme.focusRing
 import dev.octave.tv.ui.theme.isLargeText
 import dev.octave.tv.ui.theme.tvDp
+import kotlin.math.abs
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 
@@ -188,7 +195,8 @@ private fun UnmetLanguage(unmet: UnmetLanguages, column: TrackColumn) {
     )
 }
 
-// A column's heading, and under it its rows, which scroll with room above for the first row's ring.
+// A column's heading, and under it its rows, which scroll with room above for the first row's ring and stop with a
+// whole row at the top so a wrapped row's second line never shows alone under the heading.
 @Composable
 private fun RowScope.TrackColumn(controls: PlayerControls, column: TrackColumn, waited: MutableSet<String>, heading: String) {
     val commentaries = if (column == TrackColumn.Audio) {
@@ -196,19 +204,100 @@ private fun RowScope.TrackColumn(controls: PlayerControls, column: TrackColumn, 
     } else {
         emptyMap()
     }
+    val rows = controls.rows(column)
+    val scroll = rememberScrollState()
+    val density = LocalDensity.current
+    val abovePx = with(density) { RING_REACH.toPx() }
+    val belowPx = with(density) { ROOM_BELOW.toPx() }
+    val bounds = remember(scroll, abovePx, belowPx) { TrackColumnBounds(scroll, abovePx, belowPx) }
+    LaunchedEffect(rows.size) { bounds.pruneTo(rows.size) }
+    val tailRoom = with(density) { bounds.tailRoom.toDp() }
     Column(Modifier.weight(1f)) {
         ColumnHeading(heading)
         UnmetLanguage(controls.unmetLanguages, column)
-        CompositionLocalProvider(LocalBringIntoViewSpec provides rememberKeptWhole(RING_REACH, ROOM_BELOW)) {
+        CompositionLocalProvider(LocalBringIntoViewSpec provides rememberWholeRowBringIntoView(bounds, RING_REACH, ROOM_BELOW)) {
             Column(
                 Modifier
-                    .verticalScroll(rememberScrollState())
-                    .padding(top = RING_REACH, bottom = ROOM_BELOW),
+                    .onSizeChanged { bounds.updateViewport(it.height.toFloat()) }
+                    .verticalScroll(scroll)
+                    .padding(top = RING_REACH, bottom = ROOM_BELOW + tailRoom),
                 verticalArrangement = Arrangement.spacedBy(ROW_GAP),
             ) {
-                controls.rows(column).forEachIndexed { index, row ->
-                    TrackRowItem(controls, column, index, row, waited, commentaries)
+                rows.forEachIndexed { index, row ->
+                    TrackRowItem(controls, column, index, row, waited, commentaries, bounds)
                 }
+            }
+        }
+    }
+}
+
+// Tracks each row's laid-out bounds inside the scrolling column (in content coordinates, unaffected by scroll) so
+// scrolling stops with a whole row at the top and reserves enough bottom room for the last row to do the same.
+private class TrackColumnBounds(
+    val scroll: ScrollState,
+    val above: Float,
+    private val below: Float,
+) {
+    val rows = mutableMapOf<Int, Pair<Float, Float>>()
+    private var viewportHeight = 0f
+    var tailRoom by mutableFloatStateOf(0f)
+        private set
+
+    fun updateRow(index: Int, top: Float, bottom: Float) {
+        rows[index] = top to bottom
+        updateTailRoom()
+    }
+
+    fun pruneTo(count: Int) {
+        if (rows.keys.removeAll { it >= count }) updateTailRoom()
+    }
+
+    fun updateViewport(height: Float) {
+        if (viewportHeight == height) return
+        viewportHeight = height
+        updateTailRoom()
+    }
+
+    private fun updateTailRoom() {
+        val last = rows.entries.maxByOrNull { it.key }?.value ?: return
+        if (viewportHeight <= 0f) return
+        val naturalMax = (last.second + below - viewportHeight).coerceAtLeast(0f)
+        val needed = snappedScroll(naturalMax, focusedTop = last.first)
+        val extra = (needed - naturalMax).coerceAtLeast(0f)
+        if (abs(extra - tailRoom) > 1f) tailRoom = extra
+    }
+
+    // Advances `targetScroll` so a whole row sits flush at the top line, without pushing `focusedTop` above it so the
+    // focused row (including the last or a very tall one) keeps its top visible.
+    fun snappedScroll(targetScroll: Float, focusedTop: Float): Float {
+        if (targetScroll <= 0f) return 0f
+        val topLine = targetScroll + above
+        val nextTop = rows.values.map { it.first }.filter { it >= topLine - 0.5f }.minOrNull()
+            ?: return targetScroll
+        if (nextTop <= topLine + 0.5f || nextTop > focusedTop + 0.5f) return targetScroll
+        return nextTop - above
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun rememberWholeRowBringIntoView(
+    bounds: TrackColumnBounds,
+    roomAbove: Dp,
+    roomBelow: Dp,
+): BringIntoViewSpec {
+    val density = LocalDensity.current
+    val above = with(density) { roomAbove.toPx() }
+    val below = with(density) { roomBelow.toPx() }
+    return remember(bounds, above, below) {
+        object : BringIntoViewSpec {
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+                val pastTop = offset - above
+                val pastFoot = offset + size + below - containerSize
+                if (pastTop < 0f) return pastTop
+                val baseDistance = if (pastFoot > 0f) pastFoot.coerceAtMost(pastTop) else 0f
+                val current = bounds.scroll.value.toFloat()
+                return bounds.snappedScroll(current + baseDistance, current + offset) - current
             }
         }
     }
@@ -230,6 +319,7 @@ private fun TrackRowItem(
     row: TrackRow,
     waited: MutableSet<String>,
     commentaries: Map<String, AudioRowLabel>,
+    bounds: TrackColumnBounds,
 ) {
     var focused by remember { mutableStateOf(false) }
     val colors = OctaveColors
@@ -254,6 +344,15 @@ private fun TrackRowItem(
         Modifier
             .fillMaxWidth()
             .then(height)
+            .onGloballyPositioned { coordinates ->
+                // positionInParent() is inside the column's top padding; add `above` for scroll coordinates.
+                val top = coordinates.positionInParent().y + bounds.above
+                bounds.updateRow(index, top, top + coordinates.size.height)
+            }
+            .drawWithContent {
+                val rowTop = bounds.rows[index]?.first ?: 0f
+                if (focused || rowTop >= bounds.scroll.value + bounds.above - 1f) drawContent()
+            }
             .focusRequester(controls.rowRequester(row))
             .focusProperties { canFocus = controls.shown == Shown.Tracks && !controls.failed }
             .onFocusChanged {

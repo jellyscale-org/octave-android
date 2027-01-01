@@ -7,6 +7,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.sp
@@ -138,6 +139,24 @@ class CommentaryTracksTest {
         compose.onNode(hasText("Commentary 3")).assertIsDisplayed()
         repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
         compose.onNode(hasText("German stereo, DTS")).assertIsDisplayed()
+        // When the list scrolls to the last commentary, Commentary 2 stops flush at the top of the Audio list
+        // (matching Off under Subtitles) instead of leaving Commentary 1's second line under the Audio heading.
+        val offRow = compose.onNode(hasContentDescription("Off")).fetchSemanticsNode().boundsInRoot
+        val firstRow = compose.onNode(
+            hasContentDescription("Commentary by director Ana Whitlock and writer Tomas Reyes English stereo, Dolby Digital"),
+        ).fetchSemanticsNode().boundsInRoot
+        val secondRow = compose.onNode(
+            hasContentDescription("Commentary 2 English stereo, Dolby Digital"),
+        ).fetchSemanticsNode().boundsInRoot
+        val secondCommentary = compose.onNode(hasText("Commentary 2"), useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        val audioHeadingBottom = compose.onNode(hasText("Audio") and isHeading(), useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot.bottom
+        assertTrue(
+            "expected Commentary 1 row ($firstRow) to stop above Commentary 2 ($secondRow) with no line under Audio ($audioHeadingBottom)",
+            firstRow.bottom <= secondRow.top && secondCommentary.top >= audioHeadingBottom,
+        )
+        assertEquals(offRow.top, secondRow.top, 1f)
         compose.saveDeviceShot("tv-Player-Audio-Commentary-Unnamed.png")
     }
 
