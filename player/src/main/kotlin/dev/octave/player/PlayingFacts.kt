@@ -4,6 +4,7 @@ import androidx.annotation.OptIn
 import androidx.media3.common.Format
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
+import androidx.media3.exoplayer.DecoderCounters
 import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
@@ -20,6 +21,10 @@ internal class PlayingFacts(
     private val onSoundPlays: () -> Unit,
 ) : AnalyticsListener {
     private var videoDecoder: String? = null
+    private var decoderInputFormat: String? = null
+    private var decoderOutputColorInfo: String? = null
+    private var droppedFrames: Long = 0
+    private var videoCounters: DecoderCounters? = null
     private var audioDecoder: String? = null
     private var output: SoundOutput? = null
     private var audioTrackEncoding: String? = null
@@ -27,9 +32,24 @@ internal class PlayingFacts(
     /** Forgets the previous media's facts. */
     fun reset() {
         videoDecoder = null
+        decoderInputFormat = null
+        decoderOutputColorInfo = null
+        droppedFrames = 0
+        videoCounters = null
         audioDecoder = null
         output = null
         audioTrackEncoding = null
+    }
+
+    fun onVideoDecoderConfigured(decoderName: String, inputFormatSummary: String?) {
+        videoDecoder = decoderName
+        decoderInputFormat = inputFormatSummary
+        onChange()
+    }
+
+    fun onVideoOutputFormatChanged(outputColorSummary: String?) {
+        decoderOutputColorInfo = outputColorSummary
+        onChange()
     }
 
     fun picture(player: ExoPlayer): PictureFacts? {
@@ -56,6 +76,9 @@ internal class PlayingFacts(
             colorInfo = format.colorInfo?.let(::describeColorInfo),
             decoderMimeType = decoders.mimeType(videoDecoder),
             dolbyVisionConversion = conversion,
+            decoderInputFormat = decoderInputFormat,
+            decoderOutputColorInfo = decoderOutputColorInfo,
+            droppedFrames = maxOf(droppedFrames, videoCounters?.droppedBufferCount?.toLong() ?: 0L),
         )
     }
 
@@ -69,6 +92,19 @@ internal class PlayingFacts(
             output = output,
             encoding = audioTrackEncoding,
         )
+    }
+
+    override fun onVideoEnabled(eventTime: AnalyticsListener.EventTime, decoderCounters: DecoderCounters) {
+        videoCounters = decoderCounters
+    }
+
+    override fun onVideoDisabled(eventTime: AnalyticsListener.EventTime, decoderCounters: DecoderCounters) {
+        videoCounters = null
+    }
+
+    override fun onDroppedVideoFrames(eventTime: AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) {
+        this.droppedFrames += droppedFrames.toLong()
+        onChange()
     }
 
     override fun onVideoDecoderInitialized(eventTime: AnalyticsListener.EventTime, decoderName: String, initializedTimestampMs: Long, initializationDurationMs: Long) {

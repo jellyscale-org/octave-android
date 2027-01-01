@@ -5,6 +5,7 @@ import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -20,6 +21,49 @@ enum class DolbyVisionProfile7Mode {
 
     /** Convert any Profile 7 (MEL or FEL) to Profile 8.1 on the fly, dropping the enhancement layer. */
     ALL_TO_8_1,
+
+    /** Pass Profile 7 straight to a Dolby Vision decoder unconverted; fail instead of falling back to HEVC. */
+    NATIVE,
+}
+
+/** Whether [mode] runs client-side Profile 7 -> 8.1 conversion. */
+internal fun usesDolbyVisionConversion(mode: DolbyVisionProfile7Mode): Boolean =
+    mode == DolbyVisionProfile7Mode.MEL_TO_8_1 || mode == DolbyVisionProfile7Mode.ALL_TO_8_1
+
+/** Whether [mode] requires a Dolby Vision decoder with no conversion and no HEVC fallback. */
+internal fun usesNativeDolbyVisionOnly(mode: DolbyVisionProfile7Mode): Boolean =
+    mode == DolbyVisionProfile7Mode.NATIVE
+
+/**
+ * In native Dolby Vision mode, removes alternative (HEVC/AV1) decoders for a Dolby Vision track so
+ * Media3 cannot silently fall back during track selection or after a decoder failure.
+ */
+@OptIn(UnstableApi::class)
+internal fun filterDolbyVisionOnlyDecoders(
+    requireDolbyVisionOnly: Boolean,
+    sampleMimeType: String?,
+    decoders: List<MediaCodecInfo>,
+): List<MediaCodecInfo> {
+    if (!requireDolbyVisionOnly || sampleMimeType != MimeTypes.VIDEO_DOLBY_VISION) return decoders
+    return decoders.filter { it.mimeType == MimeTypes.VIDEO_DOLBY_VISION }
+}
+
+/** Plain-words explanation when native, unconverted Dolby Vision playback cannot start or fails. */
+internal fun nativeDolbyVisionFailureDetail(
+    displaySupportsDolbyVision: Boolean,
+    failedDecoder: String? = null,
+    errorCodeName: String? = null,
+    causeName: String? = null,
+): String {
+    if (!displaySupportsDolbyVision) {
+        return "This display does not report Dolby Vision support."
+    }
+    if (errorCodeName == null) {
+        return "No Dolby Vision decoder accepted this stream. HDR10 fallback was blocked."
+    }
+    val target = failedDecoder?.let { " ($it)" }.orEmpty()
+    val cause = causeName?.let { ": $it" }.orEmpty()
+    return "Dolby Vision decoder$target failed ($errorCodeName$cause). HDR10 fallback was blocked."
 }
 
 /** Whether the native Dolby Vision RPU conversion library loaded on this device. */
@@ -216,7 +260,7 @@ internal class DolbyVisionConversionSession(
     private val onStatsChanged: () -> Unit = {},
     private val onAbort: (String) -> Unit,
 ) {
-    val active: Boolean get() = mode != DolbyVisionProfile7Mode.OFF && converter.available
+    val active: Boolean get() = usesDolbyVisionConversion(mode) && converter.available
     val allowFel: Boolean get() = mode == DolbyVisionProfile7Mode.ALL_TO_8_1
 
     @Volatile

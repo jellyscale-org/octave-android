@@ -11,12 +11,15 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.decoder.ffmpeg.FfmpegLibrary
 import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
+import androidx.media3.exoplayer.video.MediaCodecVideoRenderer
+import androidx.media3.exoplayer.video.VideoRendererEventListener
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -126,6 +129,8 @@ internal class Decoders(private val context: Context, private val screen: Screen
 
     fun isDolbyVision(name: String?): Boolean = mimeType(name) == MimeTypes.VIDEO_DOLBY_VISION
 
+    fun displaySupportsDolbyVision(): Boolean = DynamicRange.DOLBY_VISION in screen.ranges()
+
     /** Whether this device, or the decoder bundled with the player, can decode [format]. Any thread. */
     fun canDecode(format: Format): Boolean = softMatch(format).isNotEmpty() || format.sampleMimeType?.let(FfmpegLibrary::supportsFormat) == true
 
@@ -170,6 +175,9 @@ internal class SurroundRenderers(
     decoders: Decoders,
     private val onOutputChanged: () -> Unit,
     private val currentConversion: () -> DolbyVisionConversionSession? = { null },
+    private val requireDolbyVisionOnly: () -> Boolean = { false },
+    private val onVideoDecoderConfigured: (String, String?) -> Unit = { _, _ -> },
+    private val onVideoOutputFormatChanged: (String?) -> Unit = {},
 ) : DefaultRenderersFactory(context) {
     var sink: SurroundSink? = null
         private set
@@ -183,8 +191,69 @@ internal class SurroundRenderers(
     override fun getCodecAdapterFactory(): MediaCodecAdapter.Factory =
         DolbyVisionCodecAdapterFactory(super.getCodecAdapterFactory(), currentConversion)
 
+    override fun buildVideoRenderers(
+        context: Context,
+        extensionRendererMode: Int,
+        mediaCodecSelector: MediaCodecSelector,
+        enableDecoderFallback: Boolean,
+        eventHandler: Handler,
+        eventListener: VideoRendererEventListener,
+        allowedVideoJoiningTimeMs: Long,
+        out: ArrayList<Renderer>,
+    ) {
+        val builder = MediaCodecVideoRenderer.Builder(context)
+            .setCodecAdapterFactory(codecAdapterFactory)
+            .setMediaCodecSelector(mediaCodecSelector)
+            .setAllowedJoiningTimeMs(allowedVideoJoiningTimeMs)
+            .setEnableDecoderFallback(enableDecoderFallback)
+            .setEventHandler(eventHandler)
+            .setEventListener(eventListener)
+            .setMaxDroppedFramesToNotify(MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY)
+        out.add(
+            DiagnosticVideoRenderer(
+                builder = builder,
+                requireDolbyVisionOnly = requireDolbyVisionOnly,
+                onDecoderConfigured = onVideoDecoderConfigured,
+                onOutputFormatChanged = onVideoOutputFormatChanged,
+            ),
+        )
+    }
+
     override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioOutputPlaybackParams: Boolean): AudioSink? {
         val built = super.buildAudioSink(context, enableFloatOutput, enableAudioOutputPlaybackParams) ?: return null
         return SurroundSink(built, { reportedSound(context) }, onOutputChanged).also { sink = it }
+    }
+}
+
+@OptIn(UnstableApi::class)
+private class DiagnosticVideoRenderer(
+    builder: MediaCodecVideoRenderer.Builder,
+    private val requireDolbyVisionOnly: () -> Boolean,
+    private val onDecoderConfigured: (String, String?) -> Unit,
+    private val onOutputFormatChanged: (String?) -> Unit,
+) : MediaCodecVideoRenderer(builder) {
+    override fun getDecoderInfos(
+        mediaCodecSelector: MediaCodecSelector,
+        format: Format,
+        requiresSecureDecoder: Boolean,
+    ): List<MediaCodecInfo> = filterDolbyVisionOnlyDecoders(
+        requireDolbyVisionOnly = requireDolbyVisionOnly(),
+        sampleMimeType = format.sampleMimeType,
+        decoders = super.getDecoderInfos(mediaCodecSelector, format, requiresSecureDecoder),
+    )
+
+    override fun onCodecInitialized(
+        name: String,
+        configuration: MediaCodecAdapter.Configuration,
+        initializedTimestampMs: Long,
+        initializationDurationMs: Long,
+    ) {
+        onDecoderConfigured(name, describeDecoderInputFormat(configuration.mediaFormat))
+        super.onCodecInitialized(name, configuration, initializedTimestampMs, initializationDurationMs)
+    }
+
+    override fun onOutputFormatChanged(format: Format, mediaFormat: android.media.MediaFormat?) {
+        super.onOutputFormatChanged(format, mediaFormat)
+        onOutputFormatChanged(mediaFormat?.let(::describeDecoderOutputColor))
     }
 }

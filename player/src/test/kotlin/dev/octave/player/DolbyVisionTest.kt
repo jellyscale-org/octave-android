@@ -112,6 +112,32 @@ class DolbyVisionTest {
         assertEquals(MimeTypes.AUDIO_TRUEHD, MimeTypes.getMediaMimeType("mlpa"))
     }
 
+    @Test
+    fun blocksHevcFallbackInNativeDolbyVisionOnlyMode() {
+        showOnScreen(HdrCapabilities.HDR_TYPE_DOLBY_VISION, HdrCapabilities.HDR_TYPE_HDR10)
+        addDecoder(
+            "test.dv.decoder",
+            MimeTypes.VIDEO_DOLBY_VISION,
+            CodecProfileLevel.DolbyVisionProfileDvheStn,
+            CodecProfileLevel.DolbyVisionProfileDvheSt,
+        )
+        val decoders = Decoders(context, Screen(context))
+        val softMatched = MediaCodecUtil.getDecoderInfosSoftMatchFilteredByFormatSupport(context, decoders, PROFILE_7, false, false)
+        assertEquals(listOf("test.hevc.decoder"), softMatched.map { it.name })
+
+        val nativeOnly = filterDolbyVisionOnlyDecoders(true, PROFILE_7.sampleMimeType, softMatched)
+        assertEquals(emptyList<String>(), nativeOnly.map { it.name })
+
+        val normalMode = filterDolbyVisionOnlyDecoders(false, PROFILE_7.sampleMimeType, softMatched)
+        assertEquals(listOf("test.hevc.decoder"), normalMode.map { it.name })
+
+        val hevcTrack = PROFILE_7.buildUpon().setSampleMimeType(MimeTypes.VIDEO_H265).build()
+        assertEquals(
+            listOf("test.hevc.decoder"),
+            filterDolbyVisionOnlyDecoders(true, hevcTrack.sampleMimeType, softMatched).map { it.name },
+        )
+    }
+
     private fun support(format: Format, decoders: Decoders = Decoders(context, Screen(context))): Int {
         val renderer = MediaCodecVideoRenderer.Builder(context).setMediaCodecSelector(decoders).build()
         return RendererCapabilities.getFormatSupport(renderer.capabilities.supportsFormat(format))

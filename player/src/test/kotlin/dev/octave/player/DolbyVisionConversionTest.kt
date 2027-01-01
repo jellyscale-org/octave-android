@@ -334,6 +334,46 @@ class DolbyVisionConversionTest {
         assertSame(text, reload.subtitleText)
     }
 
+    @Test
+    fun selectsConversionOrNativeOnlyByMode() {
+        assertFalse(usesDolbyVisionConversion(DolbyVisionProfile7Mode.OFF))
+        assertTrue(usesDolbyVisionConversion(DolbyVisionProfile7Mode.MEL_TO_8_1))
+        assertTrue(usesDolbyVisionConversion(DolbyVisionProfile7Mode.ALL_TO_8_1))
+        assertFalse(usesDolbyVisionConversion(DolbyVisionProfile7Mode.NATIVE))
+
+        assertFalse(usesNativeDolbyVisionOnly(DolbyVisionProfile7Mode.OFF))
+        assertFalse(usesNativeDolbyVisionOnly(DolbyVisionProfile7Mode.MEL_TO_8_1))
+        assertFalse(usesNativeDolbyVisionOnly(DolbyVisionProfile7Mode.ALL_TO_8_1))
+        assertTrue(usesNativeDolbyVisionOnly(DolbyVisionProfile7Mode.NATIVE))
+
+        val fake = FakeConverter()
+        assertFalse(DolbyVisionConversionSession(DolbyVisionProfile7Mode.OFF, fake) {}.active)
+        assertTrue(DolbyVisionConversionSession(DolbyVisionProfile7Mode.MEL_TO_8_1, fake) {}.active)
+        assertTrue(DolbyVisionConversionSession(DolbyVisionProfile7Mode.ALL_TO_8_1, fake) {}.active)
+        assertFalse(DolbyVisionConversionSession(DolbyVisionProfile7Mode.NATIVE, fake) {}.active)
+    }
+
+    @Test
+    fun describesNativeDolbyVisionFailureInPlainWords() {
+        assertEquals(
+            "This display does not report Dolby Vision support.",
+            nativeDolbyVisionFailureDetail(displaySupportsDolbyVision = false),
+        )
+        assertEquals(
+            "No Dolby Vision decoder accepted this stream. HDR10 fallback was blocked.",
+            nativeDolbyVisionFailureDetail(displaySupportsDolbyVision = true),
+        )
+        assertEquals(
+            "Dolby Vision decoder (test.dv.decoder) failed (ERROR_CODE_DECODER_INIT_FAILED: CodecException). HDR10 fallback was blocked.",
+            nativeDolbyVisionFailureDetail(
+                displaySupportsDolbyVision = true,
+                failedDecoder = "test.dv.decoder",
+                errorCodeName = "ERROR_CODE_DECODER_INIT_FAILED",
+                causeName = "CodecException",
+            ),
+        )
+    }
+
     private data class QueuedCall(val size: Int, val flags: Int)
 
     private class RecordingCodecAdapter : MediaCodecAdapter {

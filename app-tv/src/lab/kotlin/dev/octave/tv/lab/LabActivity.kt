@@ -133,7 +133,7 @@ private fun FileList(
             onSelect = onShowCapabilities,
         )
         FileRow(
-            name = "DV Profile 7 -> 8.1: ${dvModeLabel(dvMode)}",
+            name = "DV Profile 7 mode: ${dvModeLabel(dvMode)}",
             modifier = Modifier.padding(bottom = 16.dp),
             onSelect = onCycleDvMode,
         )
@@ -149,6 +149,7 @@ private fun dvModeLabel(mode: DolbyVisionProfile7Mode): String = when (mode) {
     DolbyVisionProfile7Mode.OFF -> "OFF (Media3 HDR10 fallback)"
     DolbyVisionProfile7Mode.MEL_TO_8_1 -> "MEL only (libdovi -> 8.1, FEL -> HDR10)"
     DolbyVisionProfile7Mode.ALL_TO_8_1 -> "ALL - MEL + FEL (libdovi -> 8.1)"
+    DolbyVisionProfile7Mode.NATIVE -> "Native, unconverted (DV decoder only, no HDR10 fallback)"
 }
 
 @Composable

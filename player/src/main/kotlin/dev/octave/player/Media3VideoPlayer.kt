@@ -1,6 +1,7 @@
 package dev.octave.player
 
 import android.content.Context
+import android.media.MediaFormat
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -57,6 +58,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
 
     private var listener: ((PlayerState) -> Unit)? = null
     private var failure: PlayerFailure? = null
+    private var pictureFailureDetail: String? = null
     private var firstFrameShown = false
     private val subtitles = Subtitles(context)
     private var audioId: String? = null
@@ -73,11 +75,23 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
     private var currentMedia: Media? = null
     @Volatile
     private var conversionSession: DolbyVisionConversionSession? = null
+    @Volatile
+    private var nativeDolbyVisionOnly = false
+    @Volatile
+    private var loadGeneration = 0L
     private var conversionFallbackFacts: DolbyVisionConversionFacts? = null
     private val screen = Screen(context)
     private var screenShowsHdr = false
     private val decoders = Decoders(context, screen)
-    private val renderers = SurroundRenderers(context, decoders, ::onSoundOutputChanged) { conversionSession }
+    private val renderers = SurroundRenderers(
+        context = context,
+        decoders = decoders,
+        onOutputChanged = ::onSoundOutputChanged,
+        currentConversion = { conversionSession },
+        requireDolbyVisionOnly = { nativeDolbyVisionOnly },
+        onVideoDecoderConfigured = ::onVideoDecoderConfigured,
+        onVideoOutputFormatChanged = ::onVideoOutputFormatChanged,
+    )
     private val facts = PlayingFacts(decoders, screen, ::currentConversionFacts, ::publish, ::onSoundStarts, ::onSoundPlays)
     private val frameRate = FrameRate()
     private val soundRestarts = SoundRestarts()
@@ -222,9 +236,12 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         preservedPictures: SubtitlePictures?,
         preservedText: SubtitleText?,
     ) {
+        loadGeneration++
         currentMedia = media
         conversionFallbackFacts = fallbackFacts
+        nativeDolbyVisionOnly = usesNativeDolbyVisionOnly(media.dolbyVisionProfile7Mode)
         failure = null
+        pictureFailureDetail = null
         loadTrouble = null
         pausedForSound = false
         screenSwitch.begin()
@@ -262,7 +279,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
             return
         }
         var createdSession: DolbyVisionConversionSession? = null
-        val session = if (allowConversion && media.dolbyVisionProfile7Mode != DolbyVisionProfile7Mode.OFF) {
+        val session = if (allowConversion && usesDolbyVisionConversion(media.dolbyVisionProfile7Mode)) {
             if (!decoders.canConvertProfile7To81()) {
                 markNeverConverted("Device cannot convert Profile 7 to 8.1")
                 null
@@ -403,6 +420,11 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
                 fallBackFromConversion(activeSession, "Dolby Vision decoder failed (video track unsupported)")
                 return
             }
+            if (nativeDolbyVisionOnly && read.videoIsDolbyVision()) {
+                pictureFailureDetail = nativeDolbyVisionFailureDetail(
+                    displaySupportsDolbyVision = decoders.displaySupportsDolbyVision(),
+                )
+            }
             return fail(PlayerFailure.DECODER_UNAVAILABLE)
         }
         val audioUnsupported = read.containsType(C.TRACK_TYPE_AUDIO) && !read.isTypeSupported(C.TRACK_TYPE_AUDIO, true)
@@ -450,6 +472,16 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         if (activeSession != null && shouldTriggerConversionFallback(activeSession, playerFailure, videoTrackUnavailable)) {
             fallBackFromConversion(activeSession, "Dolby Vision decoder failed (${error.errorCodeName})")
             return
+        }
+        if (nativeDolbyVisionOnly && isNativeDolbyVisionFailure(playerFailure, videoTrackUnavailable)) {
+            val initError = error.cause as? androidx.media3.exoplayer.mediacodec.MediaCodecRenderer.DecoderInitializationException
+            val failedDecoder = state.picture?.decoder ?: initError?.codecInfo?.name
+            pictureFailureDetail = nativeDolbyVisionFailureDetail(
+                displaySupportsDolbyVision = decoders.displaySupportsDolbyVision(),
+                failedDecoder = failedDecoder,
+                errorCodeName = error.errorCodeName,
+                causeName = initError?.diagnosticInfo ?: error.cause?.javaClass?.simpleName,
+            )
         }
         val fallback = switches.before
         if (!switches.pending || fallback == null) return failOrRestart(error, passesThrough(sound))
@@ -634,6 +666,37 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         publish()
     }
 
+    private fun onVideoDecoderConfigured(decoderName: String, inputFormatSummary: String?) {
+        val generation = loadGeneration
+        main.post {
+            if (released || generation != loadGeneration) return@post
+            if (nativeDolbyVisionOnly && player.currentTracks.videoIsDolbyVision() && !decoders.isDolbyVision(decoderName)) {
+                pictureFailureDetail = "Refused silent fallback to non-Dolby Vision decoder ($decoderName)."
+                fail(PlayerFailure.DECODER_UNAVAILABLE)
+                return@post
+            }
+            facts.onVideoDecoderConfigured(decoderName, inputFormatSummary)
+        }
+    }
+
+    private fun onVideoOutputFormatChanged(outputColorSummary: String?) {
+        val generation = loadGeneration
+        main.post {
+            if (released || generation != loadGeneration) return@post
+            facts.onVideoOutputFormatChanged(outputColorSummary)
+        }
+    }
+
+    private fun Tracks.videoIsDolbyVision(): Boolean = groups.any { group ->
+        group.type == C.TRACK_TYPE_VIDEO && (0 until group.length).any { index ->
+            group.getTrackFormat(index).sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION
+        }
+    }
+
+    private fun isNativeDolbyVisionFailure(playerFailure: PlayerFailure, videoTrackUnavailable: Boolean): Boolean =
+        playerFailure == PlayerFailure.PICTURE_DECODER_FAILED ||
+            (videoTrackUnavailable && (playerFailure == PlayerFailure.DECODER_UNAVAILABLE || playerFailure == PlayerFailure.DECODER_FAILED))
+
     private fun onSoundStarts() {
         if (switches.applied && !player.playWhenReady) finishSwitch()
         publish()
@@ -691,6 +754,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
             durationMs = player.duration.takeIf { it != C.TIME_UNSET },
             pictureAspectRatio = (size.width * size.pixelWidthHeightRatio / size.height).takeIf { size.width > 0 && size.height > 0 },
             failure = failure,
+            pictureFailureDetail = pictureFailureDetail,
             suppressed = player.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE,
             pausedForSound = pausedForSound,
             audioTracks = player.currentTracks.audioTracks(hlsRenditions::of),

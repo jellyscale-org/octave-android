@@ -1,11 +1,15 @@
 package dev.octave.player
 
+import android.media.MediaCodecInfo.CodecProfileLevel
+import android.media.MediaFormat
+import android.os.Build
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.ColorInfo
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -37,6 +41,12 @@ data class PictureFacts(
     val decoderMimeType: String? = null,
     /** Live client-side Profile 7 -> 8.1 conversion diagnostics when conversion was attempted. */
     val dolbyVisionConversion: DolbyVisionConversionFacts? = null,
+    /** Summary of the MediaFormat passed to the video decoder at configure time, when observed. */
+    val decoderInputFormat: String? = null,
+    /** Summary of the color/HDR details reported by the video decoder's output MediaFormat, when observed. */
+    val decoderOutputColorInfo: String? = null,
+    /** Total dropped video frames reported by Media3 for the current load. */
+    val droppedFrames: Long = 0,
 )
 
 /** The sound as it plays. A null fact was not reported: show it as Unknown. */
@@ -144,6 +154,101 @@ internal fun describeColorInfo(colorInfo: ColorInfo): String? {
     if (parts.isEmpty()) return null
     return parts.joinToString(" / ")
 }
+
+/** Summarizes the MediaFormat handed to the video decoder without modifying it. */
+internal fun describeDecoderInputFormat(format: MediaFormat): String? {
+    val mime = format.stringOrNull(MediaFormat.KEY_MIME)
+    val profile = format.intOrNull(MediaFormat.KEY_PROFILE)?.let { value ->
+        if (mime == MimeTypes.VIDEO_DOLBY_VISION) describeDolbyVisionProfileConstant(value) else formatHex(value)
+    }
+    val level = format.intOrNull(MediaFormat.KEY_LEVEL)?.let(::formatHex)
+    val color = describeMediaFormatColorParts(format)
+    val width = format.intOrNull(MediaFormat.KEY_WIDTH)
+    val height = format.intOrNull(MediaFormat.KEY_HEIGHT)
+    val size = if (width != null && height != null) "${width}x$height" else null
+    val parts = buildList {
+        mime?.let(::add)
+        profile?.let { add("profile=$it") }
+        level?.let { add("level=$it") }
+        size?.let(::add)
+        addAll(color)
+    }
+    return parts.takeIf { it.isNotEmpty() }?.joinToString(" | ")
+}
+
+/** Summarizes the color and HDR metadata reported by the decoder's output MediaFormat. */
+internal fun describeDecoderOutputColor(format: MediaFormat): String? {
+    val mime = format.stringOrNull(MediaFormat.KEY_MIME)
+    val color = describeMediaFormatColorParts(format)
+    val parts = buildList {
+        mime?.let(::add)
+        addAll(color)
+        format.intOrNull(MediaFormat.KEY_COLOR_FORMAT)?.let { add("color-format=${formatHex(it)}") }
+    }
+    return parts.takeIf { it.isNotEmpty() }?.joinToString(" | ")
+}
+
+private fun describeMediaFormatColorParts(format: MediaFormat): List<String> = buildList {
+    format.intOrNull(MediaFormat.KEY_COLOR_STANDARD)?.let { add(describeMediaFormatColorStandard(it)) }
+    format.intOrNull(MediaFormat.KEY_COLOR_TRANSFER)?.let { add(describeMediaFormatColorTransfer(it)) }
+    format.intOrNull(MediaFormat.KEY_COLOR_RANGE)?.let { add(describeMediaFormatColorRange(it)) }
+    format.bytesLengthOrNull(MediaFormat.KEY_HDR_STATIC_INFO)?.let { add("hdr-static=${it}B") }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        format.bytesLengthOrNull(MediaFormat.KEY_HDR10_PLUS_INFO)?.let { add("hdr10+=${it}B") }
+    }
+}
+
+@Suppress("InlinedApi")
+internal fun describeDolbyVisionProfileConstant(profile: Int): String {
+    val name = when (profile) {
+        CodecProfileLevel.DolbyVisionProfileDvavPer -> "0 - DvavPer"
+        CodecProfileLevel.DolbyVisionProfileDvavPen -> "1 - DvavPen"
+        CodecProfileLevel.DolbyVisionProfileDvheDer -> "2 - DvheDer"
+        CodecProfileLevel.DolbyVisionProfileDvheDen -> "3 - DvheDen"
+        CodecProfileLevel.DolbyVisionProfileDvheDtr -> "4 - DvheDtr"
+        CodecProfileLevel.DolbyVisionProfileDvheStn -> "5 - DvheStn"
+        CodecProfileLevel.DolbyVisionProfileDvheDth -> "6 - DvheDth"
+        CodecProfileLevel.DolbyVisionProfileDvheDtb -> "7 - DvheDtb"
+        CodecProfileLevel.DolbyVisionProfileDvheSt -> "8 - DvheSt"
+        CodecProfileLevel.DolbyVisionProfileDvavSe -> "9 - DvavSe"
+        CodecProfileLevel.DolbyVisionProfileDvav110 -> "10 - Dvav110"
+        else -> "unknown"
+    }
+    return "${formatHex(profile)} ($name)"
+}
+
+internal fun describeMediaFormatColorStandard(standard: Int): String = when (standard) {
+    MediaFormat.COLOR_STANDARD_BT601_NTSC -> "BT601_NTSC"
+    MediaFormat.COLOR_STANDARD_BT601_PAL -> "BT601_PAL"
+    MediaFormat.COLOR_STANDARD_BT709 -> "BT709"
+    MediaFormat.COLOR_STANDARD_BT2020 -> "BT2020"
+    else -> "standard=$standard"
+}
+
+internal fun describeMediaFormatColorTransfer(transfer: Int): String = when (transfer) {
+    MediaFormat.COLOR_TRANSFER_LINEAR -> "Linear"
+    MediaFormat.COLOR_TRANSFER_SDR_VIDEO -> "SDR"
+    MediaFormat.COLOR_TRANSFER_ST2084 -> "ST2084 PQ"
+    MediaFormat.COLOR_TRANSFER_HLG -> "HLG"
+    else -> "transfer=$transfer"
+}
+
+internal fun describeMediaFormatColorRange(range: Int): String = when (range) {
+    MediaFormat.COLOR_RANGE_LIMITED -> "Limited"
+    MediaFormat.COLOR_RANGE_FULL -> "Full"
+    else -> "range=$range"
+}
+
+private fun formatHex(value: Int): String = String.format(Locale.ROOT, "0x%x", value)
+
+private fun MediaFormat.stringOrNull(key: String): String? =
+    if (containsKey(key)) runCatching { getString(key) }.getOrNull() else null
+
+private fun MediaFormat.intOrNull(key: String): Int? =
+    if (containsKey(key)) runCatching { getInteger(key) }.getOrNull() else null
+
+private fun MediaFormat.bytesLengthOrNull(key: String): Int? =
+    if (containsKey(key)) runCatching { getByteBuffer(key)?.remaining() }.getOrNull() else null
 
 /** Human-readable name for a Media3 audio track encoding constant. */
 internal fun encodingName(encoding: Int): String = when (encoding) {

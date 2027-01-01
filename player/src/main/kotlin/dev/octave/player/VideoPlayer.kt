@@ -120,6 +120,8 @@ data class PlayerState(
     val pictureAspectRatio: Float? = null,
     /** Set only in [PlayerPhase.FAILED]. */
     val failure: PlayerFailure? = null,
+    /** Plain-words picture failure detail when available (for example, native Dolby Vision refusal). */
+    val pictureFailureDetail: String? = null,
     /** Held back although not paused, as while another app has the audio focus for a moment. */
     val suppressed: Boolean = false,
     /**

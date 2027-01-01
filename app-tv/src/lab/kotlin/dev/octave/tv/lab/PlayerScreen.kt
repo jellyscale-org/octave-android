@@ -123,10 +123,22 @@ internal fun PlayerScreen(
             modifier = Modifier.align(Alignment.Center).then(shape),
         )
         when (over) {
-            Over.Facts -> Facts(file.name, factColumns(state, positionMs, askedSpeed, capabilities?.passthrough))
+            Over.Facts -> Facts(file.name, factColumns(state, positionMs, askedSpeed, capabilities?.passthrough, dvMode))
             Over.Device -> DeviceCapabilitiesOverlay(capabilities)
             Over.Nothing -> Unit
             Over.Loader -> WaitingO(Behind.Hairline)
+        }
+        val failureDetail = state.pictureFailureDetail
+        if (state.phase == PlayerPhase.FAILED && failureDetail != null && over != Over.Facts) {
+            BasicText(
+                text = failureDetail,
+                style = labText(Color.White),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(48.dp)
+                    .background(Color.Black.copy(alpha = 0.9f))
+                    .padding(24.dp),
+            )
         }
     }
 }

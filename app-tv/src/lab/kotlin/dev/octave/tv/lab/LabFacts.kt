@@ -1,6 +1,7 @@
 package dev.octave.tv.lab
 
 import dev.octave.player.AudioTrack
+import dev.octave.player.DolbyVisionProfile7Mode
 import dev.octave.player.PictureFacts
 import dev.octave.player.PlayerState
 import dev.octave.player.SoundFacts
@@ -15,34 +16,41 @@ internal fun factColumns(
     positionMs: Long,
     askedSpeed: Float,
     reportedPassthrough: List<String>? = null,
+    dvMode: DolbyVisionProfile7Mode = DolbyVisionProfile7Mode.OFF,
 ): List<List<String>> = listOf(
     playbackFacts(state, positionMs, askedSpeed),
-    pictureFacts(state.picture, state.pictureAspectRatio),
+    pictureFacts(state.picture, state.pictureAspectRatio, dvMode),
     soundFacts(state.sound, state.audioTracks, reportedPassthrough),
 )
 
-private fun playbackFacts(state: PlayerState, positionMs: Long, askedSpeed: Float) = listOf(
-    "Phase: ${state.phase}",
-    "Play when ready: ${yesNo(state.playWhenReady)}",
-    "Held back: ${yesNo(state.suppressed)}",
-    "Paused for its sound: ${yesNo(state.pausedForSound)}",
-    "First frame shown: ${yesNo(state.firstFrameShown)}",
-    "Failure: ${state.failure ?: "none"}",
-    "Position: ${seconds(positionMs)} of ${state.durationMs?.let(::seconds) ?: UNKNOWN}",
-    "Speed: ${decimal(state.speed, 2)}x (asked ${decimal(askedSpeed, 2)}x)",
-    "Speed can change: ${yesNo(state.speedChangeable)}",
-    "Other speeds decode the sound: ${yesNo(state.speedLosesSurround)}",
-    "Switch: ${switchState(state)}",
-)
+private fun playbackFacts(state: PlayerState, positionMs: Long, askedSpeed: Float) = buildList {
+    add("Phase: ${state.phase}")
+    add("Play when ready: ${yesNo(state.playWhenReady)}")
+    add("Held back: ${yesNo(state.suppressed)}")
+    add("Paused for its sound: ${yesNo(state.pausedForSound)}")
+    add("First frame shown: ${yesNo(state.firstFrameShown)}")
+    add("Failure: ${state.failure ?: "none"}")
+    if (state.pictureFailureDetail != null) {
+        add("Failure detail: ${state.pictureFailureDetail}")
+    }
+    add("Position: ${seconds(positionMs)} of ${state.durationMs?.let(::seconds) ?: UNKNOWN}")
+    add("Speed: ${decimal(state.speed, 2)}x (asked ${decimal(askedSpeed, 2)}x)")
+    add("Speed can change: ${yesNo(state.speedChangeable)}")
+    add("Other speeds decode the sound: ${yesNo(state.speedLosesSurround)}")
+    add("Switch: ${switchState(state)}")
+}
 
-private fun pictureFacts(picture: PictureFacts?, aspectRatio: Float?): List<String> {
+private fun pictureFacts(picture: PictureFacts?, aspectRatio: Float?, dvMode: DolbyVisionProfile7Mode): List<String> {
     val conversion = picture?.dolbyVisionConversion
     return buildList {
         add("Video format: ${picture?.format ?: UNKNOWN}")
-        add("Playback path: ${playbackPath(picture)}")
+        add("Playback path: ${playbackPath(picture, dvMode)}")
         add("Video decoder: ${picture?.decoder ?: UNKNOWN}")
         add("Decoder MIME: ${picture?.decoderMimeType ?: UNKNOWN}")
         add("Hardware decoder: ${picture?.hardwareDecoder?.let(::yesNo) ?: UNKNOWN}")
+        add("Decoder input: ${picture?.decoderInputFormat ?: UNKNOWN}")
+        add("Decoder output color: ${picture?.decoderOutputColorInfo ?: UNKNOWN}")
+        add("Dropped frames: ${picture?.droppedFrames ?: 0}")
         add("Source codecs: ${picture?.codecs ?: UNKNOWN}")
         if (conversion != null) {
             add("Transformed codecs: ${if (conversion.fellBackToHdr10) "none (fell back)" else conversion.targetCodecs}")
@@ -64,10 +72,17 @@ private fun pictureFacts(picture: PictureFacts?, aspectRatio: Float?): List<Stri
     }
 }
 
-private fun playbackPath(picture: PictureFacts?): String {
+private fun playbackPath(picture: PictureFacts?, dvMode: DolbyVisionProfile7Mode): String {
     val format = picture?.format ?: return UNKNOWN
     val decoderMime = picture.decoderMimeType
     val conversion = picture.dolbyVisionConversion
+    if (dvMode == DolbyVisionProfile7Mode.NATIVE) {
+        return if (decoderMime == "video/dolby-vision") {
+            "native, unconverted (DV decoder)"
+        } else {
+            "native, unconverted"
+        }
+    }
     if (conversion != null && !conversion.fellBackToHdr10 && decoderMime == "video/dolby-vision") {
         return "client DV 7 -> 8.1 (${conversion.sourceCodecs} -> ${conversion.targetCodecs})"
     }
