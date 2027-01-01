@@ -5,6 +5,7 @@ import dev.octave.catalog.ServerAnswer
 import dev.octave.tv.library.CatalogLibrary
 import dev.octave.tv.library.Loaded
 import dev.octave.tv.library.TitleData
+import dev.octave.tv.sample.SampleArt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -51,23 +52,24 @@ class ServerWidePictureChoiceTest {
 
         assertEquals(WIDE, library.films().ready().single().wide)
         assertEquals(WIDE_SHOW, library.shows().ready().single().wide)
-        assertEquals(WIDE, (library.title(FILM_ID).ready() as TitleData.Film).page.art.wide)
-        assertEquals(WIDE_SHOW, (library.title(SHOW_ID).ready() as TitleData.Show).page.art.wide)
+        assertEquals(SampleArt(wide = WIDE), (library.title(FILM_ID).ready() as TitleData.Film).page.art)
+        assertEquals(SampleArt(wide = WIDE_SHOW), (library.title(SHOW_ID).ready() as TitleData.Show).page.art)
     }
 
     @Test
-    fun aPictureThatCarriesTheTitlesLetteringLeavesThePoster() {
+    fun aPictureThatCarriesTheTitlesLetteringIsUsedAndItsPageKnows() {
         val library = library(widePicture(WIDE, lettering = true), widePicture(WIDE_SHOW, lettering = true))
 
-        assertNull(library.films().ready().single().wide)
-        assertNull((library.title(FILM_ID).ready() as TitleData.Film).page.art.wide)
+        assertEquals(WIDE, library.films().ready().single().wide)
+        assertEquals(SampleArt(wide = WIDE, lettered = true), (library.title(FILM_ID).ready() as TitleData.Film).page.art)
+        assertEquals(SampleArt(wide = WIDE_SHOW, lettered = true), (library.title(SHOW_ID).ready() as TitleData.Show).page.art)
     }
 
     @Test
     fun aPictureTooLargeToHoldLeavesThePoster() {
-        val library = library(widePicture(WIDE, width = 100_000, height = 100_000), null)
+        val library = library(widePicture(WIDE, lettering = true, width = 100_000, height = 100_000), null)
 
         assertNull(library.films().ready().single().wide)
-        assertNull((library.title(FILM_ID).ready() as TitleData.Film).page.art.wide)
+        assertEquals(SampleArt(), (library.title(FILM_ID).ready() as TitleData.Film).page.art)
     }
 }

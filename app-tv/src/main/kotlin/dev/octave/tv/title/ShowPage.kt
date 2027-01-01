@@ -89,8 +89,8 @@ internal fun ShowPage(state: ShowPageState, rail: @Composable () -> Unit) {
         footAt = if (state.noEpisodes) REST_FOOT else SHOW_FOOT,
         belowAt = SEASONS_AT,
         below = { if (!state.noEpisodes) SeasonsAndEpisodes(state) },
-    ) { widest, opened ->
-        PageWords(page.show.title, showMeta(page), state.rows, widest, opened)
+    ) { widest, opened, lettering ->
+        PageWords(page.show.title, showMeta(page), state.rows, widest, opened, lettering)
         if (state.noEpisodes) {
             NoEpisodes(state, Modifier.padding(top = Tokens.sysSpaceL.tvDp))
         } else {

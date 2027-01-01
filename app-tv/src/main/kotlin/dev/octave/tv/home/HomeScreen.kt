@@ -481,7 +481,7 @@ internal fun HomeScreen(
                             .clearAndSetSemantics {}
                     }
                     Box(leadModifier) {
-                        HomeLeadBlock(home, card, onOpen, onPlay)
+                        HomeLeadBlock(home, card, onOpen, onPlay, printed = { backdrop.printedTitle(card) })
                     }
                 }
             }

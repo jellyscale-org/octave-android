@@ -51,7 +51,7 @@ internal fun LoadingTitle(state: LoadingPage) {
         return
     }
     val foot = if (kind == TitleKind.Show) SHOW_FOOT else REST_FOOT
-    TitleBackdrop(state.name, art = null, rows = null, footAt = foot) { _, _ ->
+    TitleBackdrop(state.name, art = null, rows = null, footAt = foot) { _, _, _ ->
         PageHeading(state.name, meta = "")
         if (kind == TitleKind.Film) DescriptionRoom()
         PageButtons { PlayPlace(state.play) }

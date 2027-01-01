@@ -1,7 +1,6 @@
 package dev.octave.tv.library
 
 import dev.octave.catalog.ContinueEntry
-import dev.octave.tv.sample.SampleArt
 import dev.octave.tv.sample.SampleCard
 import dev.octave.tv.sample.SampleFirstEpisode
 import dev.octave.tv.sample.SampleKind
@@ -17,7 +16,7 @@ internal fun continueCard(entry: ContinueEntry): SampleCard = when (entry) {
         SampleKind.Film(entry.film.year),
         note = null,
         progress = placeOf(entry),
-        art = SampleArt(poster = entry.film.poster, wide = wideName(entry.film.widePicture)),
+        art = artOf(entry.film.poster, entry.film.widePicture),
         id = entry.film.id,
     )
     is ContinueEntry.OfEpisode -> episodeCard(entry)
@@ -32,7 +31,7 @@ private fun episodeCard(entry: ContinueEntry.OfEpisode): SampleCard {
         SampleKind.Show(seasons = null, year = entry.show.year),
         note = null,
         progress = placeOf(entry),
-        art = SampleArt(poster = entry.show.poster, wide = wideName(entry.show.widePicture)),
+        art = artOf(entry.show.poster, entry.show.widePicture),
         id = entry.show.id,
         firstEpisode = SampleFirstEpisode(season, episode.number, minutes = null, id = episode.id, name = episode.name),
     )

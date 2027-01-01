@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import dev.octave.tv.CONTENT_START
+import dev.octave.tv.title.stage.WithoutMarks
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
@@ -104,16 +105,28 @@ private fun openWords(
     return (steps + wide).firstOrNull { it.height - rest.height <= room } ?: wide
 }
 
+// How a page whose wide picture carries the title's own lettering prints that title: `printed`, from 0 to 1, is how much
+// of it shows, which is none once the picture does. `onPicture`: the picture is there or on its way, not given up on.
+internal class TitleLettering(val onPicture: Boolean, val printed: () -> Float)
+
 // The title, the meta line and the description on a title's page, the description opening in place: the title may step
 // down and the column widen, to `widest` canvas pixels, to make room for it. `moved` is how far it has opened, 0 to 1.
+// Over the title's own `lettering` the column is short: the description takes one line at rest.
 @Composable
-internal fun PageWords(title: String, meta: String?, rows: PageRows, widest: Int, moved: () -> Float) {
+internal fun PageWords(
+    title: String,
+    meta: String?,
+    rows: PageRows,
+    widest: Int,
+    moved: () -> Float,
+    lettering: TitleLettering? = null,
+) {
     val description = rows.description
     val titles = rememberTitleSetter(title)
     val atRest = remember(titles) { titles.set() }
     val note = description.note
     if (note == null) {
-        PageHeading(title, meta, atRest)
+        PageHeading(title, meta, atRest, lettering)
         return
     }
     val measurer = rememberTextMeasurer()
@@ -123,11 +136,14 @@ internal fun PageWords(title: String, meta: String?, rows: PageRows, widest: Int
     val lines = remember(note, measurer, density, more, less) { DescriptionSetter(note, measurer, density, more, less) }
     val restWidth = if (isLargeText()) LARGE_DESCRIPTION_WIDTH else REST_DESCRIPTION_WIDTH
     val widths = with(density) { listOf(restWidth, maxOf(restWidth, widest)).map { it.tvDp.roundToPx() } }
-    val rest = remember(titles, lines, widths) { SetWords(atRest, titles.size(atRest), lines.atRest(widths.first())) }
+    val most = if (lettering == null) DESCRIPTION_LINES else LETTERED_DESCRIPTION_LINES
+    val rest = remember(titles, lines, widths, most) {
+        SetWords(atRest, titles.size(atRest), lines.atRest(widths.first(), most))
+    }
     val cut = rest.description.placeholder != null
-    val sizes = titleSizes().sizes
+    val sizes = if (lettering?.onPicture == true) emptyList() else titleSizes().sizes
     val linesLeft = with(density) { CONTENT_START.tvDp.roundToPx() }
-    val open = remember(rest, description.room) {
+    val open = remember(rest, sizes.isEmpty(), description.room) {
         if (cut) openWords(titles, sizes, lines, rest, widths, description.room) else rest
     }
     SideEffect {
@@ -139,6 +155,7 @@ internal fun PageWords(title: String, meta: String?, rows: PageRows, widest: Int
         title,
         meta,
         titleOnTheWay(titles, rest.title, open.title, moved),
+        lettering,
         Modifier.layout { measurable, constraints ->
             val placeable = measurable.measure(constraints)
             description.titleGrown = placeable.height - rest.titleSize.height
@@ -170,12 +187,27 @@ private fun titleOnTheWay(titles: TitleSetter, rest: StageTitleSet, open: StageT
 @Composable
 internal fun PageHeading(title: String, meta: String?) {
     val titles = rememberTitleSetter(title)
-    PageHeading(title, meta, remember(titles) { titles.set() })
+    PageHeading(title, meta, remember(titles) { titles.set() }, lettering = null)
 }
 
 @Composable
-private fun PageHeading(title: String, meta: String?, set: StageTitleSet, modifier: Modifier = Modifier) {
-    StageTitle(title, modifier.drawnOnlyWhole(), set, titleSizes().column, TITLE_RATIO)
+private fun PageHeading(
+    title: String,
+    meta: String?,
+    set: StageTitleSet,
+    lettering: TitleLettering?,
+    modifier: Modifier = Modifier,
+) {
+    val column = titleSizes().column
+    if (lettering == null) {
+        StageTitle(title, modifier.drawnOnlyWhole(), set, column, TITLE_RATIO)
+    } else {
+        // It never lies on the picture, so the shade leaves the lettering alone.
+        WithoutMarks {
+            val place = if (lettering.onPicture) Modifier.takingNoRoom() else Modifier
+            StageTitle(title, place.then(modifier).drawnOnlyWhole(), set, column, TITLE_RATIO, lettering.printed)
+        }
+    }
     if (meta == null) return
     OctaveText(
         meta,
@@ -185,6 +217,12 @@ private fun PageHeading(title: String, meta: String?, set: StageTitleSet, modifi
             .drawnOnlyWhole(),
         OctaveColors.textPrimary,
     )
+}
+
+// Drawn above where it stands, as if it were not there: nothing moves, and nothing is shaded, for it.
+private fun Modifier.takingNoRoom(): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    layout(placeable.width, 0) { placeable.place(0, -placeable.height) }
 }
 
 // Room for the description while a film's page loads: two empty lines, as a TMDB synopsis nearly always fills both.

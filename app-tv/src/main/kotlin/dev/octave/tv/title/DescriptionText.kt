@@ -55,6 +55,9 @@ import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 
 internal const val DESCRIPTION_LINES = 2
+
+// Under a picture that carries the title's own lettering, which the words leave room for.
+internal const val LETTERED_DESCRIPTION_LINES = 1
 private const val DESCRIPTION_LINE_HEIGHT = 1.45f
 
 // Round More and Less, in canvas pixels: between the words before and the capsule, and inside it at each side.
@@ -92,15 +95,15 @@ internal class DescriptionSetter(
 
     fun whole(width: Int): SetDescription = set(withWord(note), less, width)
 
-    // The description at rest: whole where two lines hold it, else as many whole words as leave room for More.
-    fun atRest(width: Int): SetDescription {
+    // The description at rest: whole where `most` lines hold it, else as many whole words as leave room for More.
+    fun atRest(width: Int, most: Int): SetDescription {
         val plain = set(AnnotatedString(note), null, width)
-        if (lines(plain, width) <= DESCRIPTION_LINES) return plain
-        return set(withWord(cutToFit(width) + "…"), more, width)
+        if (lines(plain, width) <= most) return plain
+        return set(withWord(cutToFit(width, most) + "…"), more, width)
     }
 
-    private fun cutToFit(width: Int): String {
-        fun fits(words: String) = lines(set(withWord("$words…"), more, width), width) <= DESCRIPTION_LINES
+    private fun cutToFit(width: Int, most: Int): String {
+        fun fits(words: String) = lines(set(withWord("$words…"), more, width), width) <= most
         return longestCut(note, BreakIterator.getLineInstance(), ::fits)
             ?: longestCut(note, BreakIterator.getCharacterInstance(), ::fits)
             ?: ""
