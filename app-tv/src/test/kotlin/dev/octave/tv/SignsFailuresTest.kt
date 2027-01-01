@@ -28,8 +28,16 @@ class SignsFailuresTest : SignsViewing() {
         compose.onNode(hasText("still loading", substring = true)).assertDoesNotExist()
     }
 
+    private fun englishSignsNotYet() {
+        jellyscale.namesSubtitles = null
+        jellyscale.subtitleWishes = { asked ->
+            if (asked.subtitleTrackId == null) """{"signs":"not-delivered","signsTrackId":"$ENGLISH_FORCED"}""" else null
+        }
+    }
+
     @Test
     fun aRefusedSignsTrackLeavesTheFilmPlaying() {
+        englishSignsNotYet()
         jellyscale.play = {
             refusal(422, "track-unavailable", "choose-another").takeIf { _ -> it.subtitleTrackId == ENGLISH_FORCED }
         }
@@ -46,6 +54,7 @@ class SignsFailuresTest : SignsViewing() {
 
     @Test
     fun refusedSignsAreNotTriedOrSpokenOfAgainInTheSameVisit() {
+        englishSignsNotYet()
         jellyscale.play = {
             refusal(422, "track-unavailable", "choose-another").takeIf { _ -> it.subtitleTrackId == ENGLISH_FORCED }
         }
@@ -83,6 +92,7 @@ class SignsFailuresTest : SignsViewing() {
 
     @Test
     fun signsAreGivenUpRatherThanTheFilmWhereTheFirstPlaybackWontEnd() {
+        englishSignsNotYet()
         jellyscale.endAnswer = { answer(500, "{}") }
         jellyscale.play = { _ -> refusal(409, "account-stream-limit").takeIf { jellyscale.plays.size > 1 } }
 

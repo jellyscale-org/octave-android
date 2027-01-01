@@ -60,9 +60,11 @@ internal class Sent(val method: String, val path: String, val body: String, val 
     // The subtitle track a Play asked for, if any.
     val subtitleTrackId: String? get() = json.optString("subtitleTrackId").ifEmpty { null }
 
-    // The languages a Play asked for the audio and the subtitles in, if any.
+    // The languages and subtitle wishes a Play asked for, if any.
     val audioLanguage: String? get() = json.optString("preferredAudioLanguage").ifEmpty { null }
     val subtitleLanguage: String? get() = json.optString("preferredSubtitleLanguage").ifEmpty { null }
+    val subtitleMode: String? get() = json.optString("subtitleMode").ifEmpty { null }
+    val showSigns: Boolean get() = json.optBoolean("showSigns", false)
 }
 
 // How a playback sends its sound: its delivery, the answer's audio list and its how.sound, each JSON as the contract
@@ -112,6 +114,9 @@ internal class PlaybackJellyscale : Dispatcher() {
 
     // The subtitle track an answer names where its Play asked for none by its id, as for a language; null names none.
     @Volatile var namesSubtitles: ((Sent) -> String?)? = null
+
+    // What became of the subtitle wishes, as JSON, where the Play sent no subtitleTrackId; null omits it.
+    @Volatile var subtitleWishes: ((Sent) -> String?)? = null
 
     // Whether an answer names no subtitle track though its Play asked for one, from that Play.
     @Volatile var leavesSubtitlesOut: ((Sent) -> Boolean)? = null
@@ -283,8 +288,10 @@ internal class PlaybackJellyscale : Dispatcher() {
         val how = if (played.delivery == "hls") "converted" else "as-it-is"
         val pictureWay = pictureSent?.invoke(asked) ?: "as-it-is"
         val named = asked.audioTrackId ?: namesAudio?.invoke(asked)
+        val wishes = subtitleWishes?.invoke(asked)?.takeIf { asked.subtitleTrackId == null }
+            ?.let { ""","subtitleWishes":$it""" }.orEmpty()
         val picked = named?.let { ""","selectedAudioTrackId":"$it"""" }.orEmpty() +
-            subtitlesNamed(asked)?.let { ""","selectedSubtitleTrackId":"$it"""" }.orEmpty()
+            subtitlesNamed(asked)?.let { ""","selectedSubtitleTrackId":"$it"""" }.orEmpty() + wishes
         val container = if (simpler) "" else """"container":{"sent":"$how"},"""
         val streamStart = streamStartMs?.let { ""","streamStartMs":${it(number)}""" }.orEmpty()
         val version = versionOf?.invoke(number) ?: "7d2a4f10-5c3e-4b9a-8f61-0e2d3c4b5a69"

@@ -326,6 +326,8 @@ class PlayerLanguagesTest {
         compose.waitUntil(2 * TIMEOUT) { players.isNotEmpty() && player.media != null }
 
         assertEquals("eng", jellyscale.plays.last().subtitleLanguage)
+        assertEquals("when-needed", jellyscale.plays.last().subtitleMode)
+        assertEquals(true, jellyscale.plays.last().showSigns)
     }
 
     // The next film's Play waits behind this one's calls, so leaving ends the wait for languages.

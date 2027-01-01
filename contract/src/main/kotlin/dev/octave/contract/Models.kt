@@ -172,7 +172,6 @@ data class DeviceStatementFile(
 data class DeviceStatementHl(
     val audio: List<AudioCapability>? = null,
     val separateAudio: Boolean? = null,
-    val streamMove: Boolean? = null,
     val video: List<VideoCapability>? = null,
 )
 
@@ -216,6 +215,7 @@ data class Episode(
     val lengthMs: Int? = null,
     val name: String?,
     val number: Int?,
+    val pictureFormats: List<PictureFormat>? = null,
     val ready: Boolean,
     val seasonName: String?,
     val seasonNumber: Int,
@@ -278,6 +278,7 @@ data class Film(
     val id: String,
     val label: String?,
     val name: String,
+    val pictureFormats: List<PictureFormat>? = null,
     val poster: String?,
     val watched: Boolean? = null,
     val widePicture: WidePicture?,
@@ -499,10 +500,20 @@ data class PlayRequest(
     val preferredAudioLanguage: String? = null,
     val preferredSubtitleLanguage: String? = null,
     val renditionId: String? = null,
+    val showSigns: Boolean? = null,
     val startMs: Int? = null,
+    val subtitleMode: String? = null,
     val subtitleTrackId: String? = null,
     val titleId: String,
     val versionId: String? = null,
+)
+
+@Serializable
+data class SubtitleWishes(
+    val language: String? = null,
+    val languageTrackId: String? = null,
+    val signs: String? = null,
+    val signsTrackId: String? = null,
 )
 
 @Serializable
@@ -523,6 +534,7 @@ data class Playback(
     val selectedSubtitleTrackId: String? = null,
     val startMs: Int,
     val streamStartMs: Int? = null,
+    val subtitleWishes: SubtitleWishes? = null,
     val subtitles: List<TrackDelivery>,
     val titleId: String,
     val versionId: String,
@@ -535,6 +547,7 @@ data class PlaybackDelivery(
     val selectedAudioTrackId: String?,
     val versionId: String,
     val selectedSubtitleTrackId: String? = null,
+    val subtitleWishes: SubtitleWishes? = null,
 )
 
 @Serializable
@@ -759,6 +772,8 @@ data class Track(
 
 @Serializable
 data class TrackDelivery(
+    val automaticSubtitleNeedsNewPlay: Boolean? = null,
+    val automaticSubtitleTrackId: String? = null,
     val delivery: String,
     val fileOrder: Int?,
     val hlsRenditions: List<AudioHLSRendition>? = null,
@@ -864,6 +879,100 @@ data class WidePicture(
     val lettering: Boolean,
     val link: String,
     val width: Int,
+)
+
+@Serializable
+data class PictureFormat(
+    val hdr: String,
+    val size: String,
+    val withoutDolbyVision: String? = null,
+)
+
+@Serializable
+data class ProfileApprovalEntry(
+    val decidedAt: String,
+    val decision: String,
+    val kind: String,
+    val label: String?,
+    val name: String,
+    val poster: String?,
+    val seasonNumber: Int? = null,
+    val showId: String? = null,
+    val showName: String? = null,
+    val specials: Boolean? = null,
+    val titleId: String,
+    val widePicture: WidePicture?,
+    val year: Int?,
+)
+
+@Serializable
+data class ProfileApprovalList(
+    val approvals: List<ProfileApprovalEntry>,
+    val next: String?,
+)
+
+@Serializable
+data class RevokeProfileApprovalsRequest(
+    val titleIds: List<String>,
+)
+
+@Serializable
+data class RevokeProfileApprovalsResult(
+    val removed: Int,
+)
+
+@Serializable
+data class SetProfileApprovalsRequest(
+    val decision: String,
+    val titleIds: List<String>,
+)
+
+@Serializable
+data class SetProfileApprovalsResult(
+    val decision: String,
+    val updated: Int,
+)
+
+@Serializable
+data class UnconvertedPictures(
+    val id: String,
+    val pictureFormats: List<PictureFormat>,
+)
+
+@Serializable
+data class UnconvertedPicturesAnswer(
+    val titles: List<UnconvertedPictures>,
+)
+
+@Serializable
+data class UnconvertedPicturesRequest(
+    val device: DeviceStatement,
+    val preferredAudioLanguage: String? = null,
+    val preferredSubtitleLanguage: String? = null,
+    val titleIds: List<String>,
+)
+
+@Serializable
+data class UnreviewedTitleEntry(
+    val kind: String,
+    val label: String?,
+    val name: String,
+    val poster: String?,
+    val reason: String,
+    val seasonNumber: Int? = null,
+    val showId: String? = null,
+    val showName: String? = null,
+    val specials: Boolean? = null,
+    val titleId: String,
+    val unreviewedVersionCount: Int? = null,
+    val widePicture: WidePicture?,
+    val year: Int?,
+)
+
+@Serializable
+data class UnreviewedTitleList(
+    val entries: List<UnreviewedTitleEntry>,
+    val next: String?,
 )
 
 const val service = "jellyscale"

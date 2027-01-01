@@ -94,10 +94,9 @@ internal fun statementOf(
         containers = CONTAINERS,
         subtitlesByContainer = SUBTITLES,
     ),
-    // The player reads the playlist again where the server moves a playing film to another stream, and plays separate
-    // video and audio HLS streams where the server offers them. Leaving `audio` and `video` unset keeps the top-level
-    // capabilities (including surround sound) in force for HLS.
-    hls = DeviceStatementHl(separateAudio = true, streamMove = true),
+    // The player plays separate video and audio HLS streams where the server offers them. Leaving `audio` and `video`
+    // unset keeps the top-level capabilities (including surround sound) in force for HLS.
+    hls = DeviceStatementHl(separateAudio = true),
     // What the app draws from a link of its own, beside the film. Naming either kind leaves out the other unless it is
     // named too.
     subtitles = DeviceStatementSubtitles(externalBitmap = listOf("bitmap-cues-png"), externalText = listOf("webvtt")),

@@ -7,6 +7,7 @@ import dev.octave.contract.PlayRequest
 import dev.octave.contract.PlayableVersion
 import dev.octave.contract.PlayabilityRequest
 import dev.octave.contract.Playback
+import dev.octave.contract.WISH_NOT_DELIVERED
 import dev.octave.contract.encodePlayabilityRequest
 import kotlinx.serialization.json.Json
 
@@ -24,54 +25,65 @@ internal class PlayRequester(
     private val limits: LimitAndVersionState,
     private val onAnswered: (How) -> Unit,
 ) {
-    // Which audio plays is known only once Play answers, and may call for other subtitles than were asked for, or for
-    // signs that only a Play naming them brings: that playback ends, before anyone hears of it, and Play is asked once
-    // more.
+    // Sends the viewer's picks or saved wishes with Play so the server decides once. Only when the server answers
+    // signs not-delivered for a track marked not-yet does Play ask once more naming that track.
     fun ask(fromMs: Long?, audioTrackId: String?, subtitleTrackId: String?): StartAnswer {
         tracks.signsNotShown = null
         val hinted = tracks.hints.tracksFor(audioTrackId, subtitleTrackId, tracks.subtitlesOff)
+        val answer = askFor(hinted, fromMs)
         // The viewer's pick, and Off, leave no room for signs.
-        if (subtitleTrackId != null || tracks.subtitlesOff) return askFor(hinted, fromMs)
-        val answer = askNaming(hinted, tracks.signsToCarry(hinted, limits), fromMs)
+        if (subtitleTrackId != null || tracks.subtitlesOff) return answer
         val playback = (answer as? StartAnswer.Started)?.playback ?: return answer
         if (lifecycle.isStopping) return answer
-        tracks.hints.hear(playback, tracks.signs.hear(playback))
-        val needed = tracks.hints.tracksFor(audioTrackId, null, subtitlesOff = false)
-        if (needed == hinted) return withSigns(answer, hinted, fromMs)
-        if (lifecycle.isStopping) return answer
-        // A playback that won't end may hold the account's one stream, so it is the one that plays.
-        if (!ended(playback)) return answer
-        val again = askNaming(needed, tracks.signs.toName(playback, needed), fromMs)
-        if (lifecycle.isStopping) return again
-        (again as? StartAnswer.Started)?.let { tracks.signs.hear(it.playback) }
-        return withSigns(again, needed, fromMs)
+        return withNotYetSigns(answer, playback, hinted, fromMs)
     }
 
-    // The answer's playback, ended and asked again naming its signs, where only that brings them.
-    private fun withSigns(answer: StartAnswer, askedTracks: AskedTracks, fromMs: Long?): StartAnswer {
-        val playback = (answer as? StartAnswer.Started)?.playback ?: return answer
-        // Subtitles the profile's languages asked for come first, and signs named already are here.
-        if (lifecycle.isStopping || playback.selectedSubtitleTrackId != null) return answer
-        // One start tries signs once.
-        if (tracks.signsNotShown != null) return answer
-        val track = tracks.signs.over(playback, playback.selectedAudioTrackId) ?: return answer
-        if (tracks.signs.delivered(playback, track.id) != null) return answer
-        if (!ended(playback)) return answer.also { tracks.goWithoutSigns(track.id, unavailable = false) }
-        return askNaming(askedTracks, track.id, fromMs)
+    private fun withNotYetSigns(
+        answer: StartAnswer.Started,
+        playback: Playback,
+        askedTracks: AskedTracks,
+        fromMs: Long?,
+    ): StartAnswer {
+        // Subtitles already shown leave nothing more to ask for.
+        if (playback.selectedSubtitleTrackId != null) return answer
+        val wishes = playback.subtitleWishes ?: return answer
+        if (wishes.signs != WISH_NOT_DELIVERED) return answer
+        val signsId = wishes.signsTrackId ?: return answer
+        if (tracks.isLeftOut(signsId)) return answer
+        val entry = playback.subtitles.firstOrNull { it.trackId == signsId }
+        val notYet = entry?.delivery == "unavailable" && entry.reason == "not-yet"
+        if (!notYet) {
+            tracks.goWithoutSigns(signsId, unavailable = entry?.delivery == "unavailable")
+            return answer
+        }
+        // A playback that won't end may hold the account's one stream, so it is the one that plays.
+        if (!ended(playback)) {
+            tracks.goWithoutSigns(signsId, unavailable = false)
+            return answer
+        }
+        return askNaming(askedTracks, signsId, fromMs, signsVersion = playback.versionId)
     }
 
     // Where the server doesn't play the signs, the film is asked again without them: they are never why it doesn't
     // play. The account's limit is the same with or without them, and is the caller's to answer.
-    private fun askNaming(askedTracks: AskedTracks, signsId: String?, fromMs: Long?): StartAnswer {
-        if (signsId == null) return askFor(askedTracks, fromMs)
-        val named = askedTracks.copy(subtitleTrackId = signsId)
-        val answer = askFor(named, fromMs, signsVersion = tracks.signs.lastHeard?.versionId)
+    private fun askNaming(
+        askedTracks: AskedTracks,
+        signsId: String,
+        fromMs: Long?,
+        signsVersion: String,
+    ): StartAnswer {
+        val named = AskedTracks(
+            audioTrackId = askedTracks.audioTrackId,
+            audioLanguage = askedTracks.audioLanguage,
+            subtitleTrackId = signsId,
+        )
+        val answer = askFor(named, fromMs, signsVersion = signsVersion)
         if (lifecycle.isStopping || atAccountLimit(answer)) return answer
         val playback = (answer as? StartAnswer.Started)?.playback
-        if (playback != null && tracks.signs.delivered(playback, signsId) != null) return answer
+        if (playback != null && tracks.delivered(playback, signsId) != null) return answer
         val plain = if (playback == null || ended(playback)) askFor(askedTracks, fromMs) else answer
         if (plain !is StartAnswer.Started) return plain
-        tracks.goWithoutSigns(signsId, unavailable(answer))
+        tracks.goWithoutSigns(signsId, unavailable = unavailable(answer))
         return plain
     }
 
@@ -87,7 +99,9 @@ internal class PlayRequester(
             device = if (tracks.streamOnly) device().copy(delivery = listOf("hls")) else device(),
             preferredAudioLanguage = askedTracks.audioLanguage,
             preferredSubtitleLanguage = askedTracks.subtitleLanguage,
+            showSigns = true.takeIf { askedTracks.showSigns },
             startMs = fromMs?.let(::contractMs),
+            subtitleMode = askedTracks.subtitleMode,
             subtitleTrackId = askedTracks.subtitleTrackId,
             titleId = target.titleId,
             versionId = ownVersion,

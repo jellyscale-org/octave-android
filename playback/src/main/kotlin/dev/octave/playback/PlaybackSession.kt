@@ -45,6 +45,7 @@ class PlaybackSession(
     private val reportClock = ReportClock(clock, server, target.startMs)
     private val reporter: PlaybackReporter = PlaybackReporter(
         directCalls = calls,
+        server = server,
         callWait = callWait,
         lifecycle = lifecycle,
         tracks = tracks,
@@ -197,31 +198,16 @@ class PlaybackSession(
     /**
      * The audio track [trackId] plays inside the file playing, as the viewer switched to it, or went back to when the
      * one switched to couldn't play: later Plays of this viewing ask for it. None leaves the choice to the server.
+     * Follows the entry's `automaticSubtitleTrackId` (asking Play again with [point] when it says a new Play is needed)
+     * unless the viewer picked a subtitle or turned subtitles off.
      */
-    fun keepAudio(trackId: String?) {
-        synchronized(lock) {
-            tracks.pick = trackId
-            tracks.soundUnknownIn = lifecycle.current?.id.takeIf { trackId == null }
-            tracks.hints.leaveAudio()
-            lifecycle.current?.let { tracks.tellSigns(it, lifecycle.waiting, ::tell) }
-        }
-    }
-
-    /** The title's tracks have come, perhaps after the film began: signs that need no new Play show now. */
-    fun tracksCame() {
-        synchronized(lock) {
-            val playback = lifecycle.current ?: return
-            tracks.signs.hear(playback)
-            tracks.tellSigns(playback, lifecycle.waiting, ::tell)
-        }
+    fun keepAudio(trackId: String?, point: PlayerPoint? = null) {
+        synchronized(lock) { switcher.keepAudio(trackId, point) }
     }
 
     /** The signs [trackId] didn't load: the film goes on without them, which is not the viewer's Off. */
     fun leaveOutSigns(trackId: String) {
-        synchronized(lock) {
-            tracks.signs.leaveOut(trackId)
-            if (tracks.signsShown == trackId) tracks.signsShown = null
-        }
+        synchronized(lock) { tracks.leaveOutSigns(trackId) }
     }
 
     /**

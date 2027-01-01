@@ -164,6 +164,9 @@ class PlayerUnmetLanguagesTest {
     fun subtitlesNoLongerNeededAreNotSaidToBeMissing() {
         withoutFrenchSubtitles()
         jellyscale.keep(subtitles = "fra", subtitleMode = "when-needed")
+        jellyscale.subtitleWishes = { asked ->
+            if (asked.audioTrackId == FRENCH_SOUND) """{"language":"not-needed"}""" else """{"language":"no-track"}"""
+        }
         viewer.playTheFilm()
         viewer.openSubtitles()
         compose.onNode(announced(NO_FRENCH_SUBTITLES)).assertExists()
@@ -171,7 +174,20 @@ class PlayerUnmetLanguagesTest {
         viewer.chooseFrenchSound()
         compose.waitUntil(TIMEOUT) { players.size == 2 }
         compose.waitForIdle()
-        assertNull(jellyscale.plays.last().subtitleLanguage)
+        assertEquals("fra", jellyscale.plays.last().subtitleLanguage)
+        assertEquals("when-needed", jellyscale.plays.last().subtitleMode)
+        assertFalse(shows(NO_FRENCH_SUBTITLES))
+    }
+
+    // A text subtitle file beside the film counts as subtitles in that language.
+    @Test
+    fun aTextSubtitleFileBesideTheFilmCountsAsTheProfilesLanguage() {
+        val french = track(FRENCH, "fra")
+        jellyscale.title = jellyscale.title!!.replace(french, french.replace("\"beside\":false", "\"beside\":true"))
+        jellyscale.keep(subtitles = "fra")
+        viewer.playTheFilm()
+        viewer.openSubtitles()
+
         assertFalse(shows(NO_FRENCH_SUBTITLES))
     }
 
@@ -180,6 +196,7 @@ class PlayerUnmetLanguagesTest {
     fun pickingOtherSubtitlesKeepsTheLine() {
         withoutFrenchSubtitles()
         jellyscale.keep(subtitles = "fra", subtitleMode = "when-needed")
+        jellyscale.subtitleWishes = { """{"language":"no-track"}""" }
         viewer.playTheFilm()
         viewer.openSubtitles()
         viewer.chooseRow(ENGLISH_ROW_INDEX)
