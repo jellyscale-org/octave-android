@@ -2,8 +2,8 @@ package dev.octave.tv.player
 
 import dev.octave.contract.Track
 
-// A sound track switched to in the file that couldn't play on this TV, and the one that plays again, if known. Each
-// fall back is its own, so a second replaces the first even between the same two tracks.
+// A sound track picked that couldn't play on this TV, and the one that plays again, if known. Each fall back is its own,
+// so a second replaces the first even between the same two tracks.
 internal class FellBack(val picked: Track, val previous: Track? = null)
 
 // None when no failed track is named. `previous` is null when Octave doesn't know which track played before.

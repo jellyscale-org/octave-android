@@ -57,6 +57,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
 
     private var listener: ((PlayerState) -> Unit)? = null
     private var failure: PlayerFailure? = null
+    private var soundFailed = false
     private var firstFrameShown = false
     private val subtitles = Subtitles(context)
     private var audioId: String? = null
@@ -92,6 +93,9 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
     // in-flight switch, audio reopen, rollback snapshot, and queued audio/speed requests.
     private val switches = PlaybackSwitches()
     private val soundTrial = SoundTrial()
+
+    // The same for the sound the film was loaded with. Whoever loaded it knows the sound before.
+    private val loadedSoundTrial = SoundTrial()
     private var failedAudioId: String? = null
 
     private var released = false
@@ -225,6 +229,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         currentMedia = media
         conversionFallbackFacts = fallbackFacts
         failure = null
+        soundFailed = false
         loadTrouble = null
         pausedForSound = false
         screenSwitch.begin()
@@ -301,6 +306,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         wantsToPlay = initialPlayWhenReady
         player.playWhenReady = false
         player.prepare()
+        loadedSoundTrial.started(media.startPositionMs)
         // Media3 reports later; the previous media's end or failure must not linger until then.
         publish()
     }
@@ -365,6 +371,8 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
 
     override fun positionMs(): Long = player.currentPosition
 
+    override fun soundOnTrial(): Boolean = loadedSoundTrial.onTrial(player.currentPosition)
+
     // Media3 promises nothing of a released player, so a late read gets the start.
     override fun bufferedMs(): Long {
         if (released) return 0
@@ -406,7 +414,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
             return fail(PlayerFailure.DECODER_UNAVAILABLE)
         }
         val audioUnsupported = read.containsType(C.TRACK_TYPE_AUDIO) && !read.isTypeSupported(C.TRACK_TYPE_AUDIO, true)
-        if (audioUnsupported) return fail(PlayerFailure.DECODER_UNAVAILABLE)
+        if (audioUnsupported) return fail(PlayerFailure.DECODER_UNAVAILABLE, onSound = true)
         switches.tracksChanged(tracks.isTypeSelected(C.TRACK_TYPE_AUDIO))
         // The file's tracks are known only now.
         applyChoices()
@@ -434,8 +442,11 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         subtitles.draw(player.currentCues.cues, ownPlaces = format?.hasOwnStyle() == true)
     }
 
-    override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) =
-        soundTrial.jumped(newPosition.positionMs - oldPosition.positionMs)
+    override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+        val byMs = newPosition.positionMs - oldPosition.positionMs
+        soundTrial.jumped(byMs)
+        loadedSoundTrial.jumped(byMs)
+    }
 
     override fun onPlayerError(error: PlaybackException) {
         val sound = playingSound()
@@ -506,8 +517,8 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
     // a sound switched to that fails while on trial goes back to the one before it, with the subtitles and speed since.
     private fun failOrRestart(error: PlaybackException, soundPassedThrough: Boolean) {
         if (soundRestarts.take(error.errorCode)) return prepareAgain()
-        val onTrial = soundTrial.onTrial(player.currentPosition)
-        if (!onTrial || !failedOnSound(error, soundPassedThrough)) return fail(failureOf(error, soundPassedThrough))
+        val onSound = failedOnSound(error, soundPassedThrough)
+        if (!onSound || !soundTrial.onTrial(player.currentPosition)) return fail(failureOf(error, soundPassedThrough), onSound)
         goBack(choices().copy(audioId = soundTrial.before), soundFailed = true)
     }
 
@@ -690,8 +701,9 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         return chapters.indexOfLast { it.startMs <= position }.takeIf { it >= 0 }
     }
 
-    private fun fail(reason: PlayerFailure) {
+    private fun fail(reason: PlayerFailure, onSound: Boolean = false) {
         failure = reason
+        soundFailed = onSound
         screenSwitch.stop()
         switches.clear()
         player.playWhenReady = false
@@ -713,6 +725,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
             durationMs = player.duration.takeIf { it != C.TIME_UNSET },
             pictureAspectRatio = (size.width * size.pixelWidthHeightRatio / size.height).takeIf { size.width > 0 && size.height > 0 },
             failure = failure,
+            soundFailed = soundFailed,
             suppressed = player.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE,
             pausedForSound = pausedForSound,
             audioTracks = player.currentTracks.audioTracks(hlsRenditions::of),

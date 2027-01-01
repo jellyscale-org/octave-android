@@ -45,9 +45,15 @@ internal class ServerFeedTracks(
     private var audioPicksInFlight = 0
     private var refusedAudio: String? = null
 
-    // The tracks switched to in the file that couldn't play on this TV. A new Play doesn't change that: each stays until
-    // the viewer leaves the film, or chooses it again.
+    // The tracks picked that couldn't play on this TV. A new Play doesn't change that: each stays until the viewer leaves
+    // the film, or chooses it again.
     private var failedAudio = emptySet<String>()
+
+    // The track that played when the viewer picked another for a new Play: the film goes back to it, once, if the pick
+    // can't play. A new Play that no pick asked for forgets it. Then the pick it goes back from, said once the film
+    // plays again.
+    private var audioBefore: String? = null
+    private var leftAudio: String? = null
 
     // The viewer switched tracks inside the file of the playback playing, so its Play answer no longer says what plays.
     private var switchedAudio = false
@@ -130,12 +136,40 @@ internal class ServerFeedTracks(
             pendingAudio = trackId
             pendingAudioLate = false
         }
-        audioPicksInFlight++
+        // A pick still on trial may never have played, so the track before it stays the one to go back to.
+        if (audioBefore == null || !soundOnTrial()) audioBefore = playingAudio() ?: audioBefore
         refusedAudio = null
         failedAudio -= trackId
-        showAudio()
-        viewing.chooseAudio(trackId, point(controls.paused))
+        askForAudio(trackId, point(controls.paused))
     }
+
+    // The sound of the playback playing can't play on this TV. False where no pick of the viewer's brought it, no track
+    // is known to have played before it, or it has played a while, so that the track is not to blame.
+    fun goBackToSoundBefore(at: PlayerPoint): Boolean {
+        if (!soundOnTrial()) return false
+        // The track asked for, as the player lists none playing where it can't play it. After a switch inside the file the
+        // player goes back itself.
+        val failed = currentPlaying()?.takeIf { it.link.url == controls.playerLink && !switchedAudio }
+            ?.selectedAudioTrackId ?: return false
+        val before = audioBefore.takeIf { it != failed } ?: return false
+        audioBefore = null
+        leftAudio = failed
+        failedAudio += failed
+        pendingAudio = before
+        askForAudio(before, at)
+        return true
+    }
+
+    private fun askForAudio(trackId: String, at: PlayerPoint) {
+        audioPicksInFlight++
+        showAudio()
+        viewing.chooseAudio(trackId, at)
+    }
+
+    private fun soundOnTrial(): Boolean = controls.player?.soundOnTrial() == true
+
+    private fun playingAudio(): String? =
+        controls.serverAudio?.let { playingTrackId(it, controls.playerLink, controls.state.audioTracks) }
 
     // The viewer switched to a track inside the file playing.
     fun keepAudio(trackId: String) {
@@ -207,6 +241,7 @@ internal class ServerFeedTracks(
     fun audioRefused(trackId: String) {
         if (audioPicksInFlight > 0) audioPicksInFlight--
         if (pendingAudio == trackId || audioPicksInFlight == 0) clearPendingAudio()
+        leftAudio = null
         refusedAudio = trackId
         showAudio()
     }
@@ -294,6 +329,7 @@ internal class ServerFeedTracks(
 
     fun onPlay(started: StartedPlayback) {
         switchedAudio = false
+        if (audioPicksInFlight == 0) audioBefore = null
         if (audioPicksInFlight > 0) audioPicksInFlight--
         if (pendingAudio == started.selectedAudioTrackId || audioPicksInFlight == 0) clearPendingAudio()
         askedAudioLanguage = started.askedAudioLanguage ?: askedAudioLanguage
@@ -307,8 +343,16 @@ internal class ServerFeedTracks(
         // Every Play of this viewing asks for the pick the session holds, and the answer names it.
         controls.pickedAudio = started.selectedAudioTrackId
         showAudio()
+        sayWhatPlaysInstead(started.selectedAudioTrackId)
         showSubtitles()
         showUnmetLanguages()
+    }
+
+    private fun sayWhatPlaysInstead(playing: String?) {
+        val audio = controls.serverAudio ?: return
+        val left = leftAudio ?: return
+        leftAudio = null
+        controls.fellBack = audioFallback(audio, audio.tracks.firstOrNull { it.id == left }, playing)
     }
 
     // Chosen inside the file while this playback was asked for, which has no such file: a new Play brings it.

@@ -64,6 +64,9 @@ interface VideoPlayer {
 
     fun positionMs(): Long
 
+    /** Whether the sound the film was loaded with may still turn out not to play here: until it has played a while. */
+    fun soundOnTrial(): Boolean
+
     /** How far the film is loaded, on the same clock as [positionMs]; 0 once released. */
     fun bufferedMs(): Long
 
@@ -120,6 +123,8 @@ data class PlayerState(
     val pictureAspectRatio: Float? = null,
     /** Set only in [PlayerPhase.FAILED]. */
     val failure: PlayerFailure? = null,
+    /** The [failure] was the sound's, so the film may play with another sound track. */
+    val soundFailed: Boolean = false,
     /** Held back although not paused, as while another app has the audio focus for a moment. */
     val suppressed: Boolean = false,
     /**

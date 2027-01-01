@@ -30,6 +30,11 @@ internal class SoundTrial {
         fromMs = positionMs
     }
 
+    /** The film starts at [positionMs] with a sound that has not played yet. */
+    fun started(positionMs: Long) {
+        fromMs = positionMs
+    }
+
     /** The film jumped by [byMs], as a seek moves it: the trial counts film played, not where the film stands. */
     fun jumped(byMs: Long) {
         fromMs = fromMs?.plus(byMs)

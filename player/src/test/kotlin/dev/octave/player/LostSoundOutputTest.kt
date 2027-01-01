@@ -21,6 +21,8 @@ import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import java.nio.ByteBuffer
 
+private const val LONG_FILM = "/media/long-film.wav"
+
 /**
  * A TV that changes its picture mode, as for Dolby Vision or the film's frame rate, can drop and restore its HDMI
  * sound several times within a second. Each drop kills the sound output the player writes to.
@@ -37,8 +39,12 @@ class LostSoundOutputTest {
         DyingAudioTrack.reset()
         server.dispatcher = object : Dispatcher() {
             private val film = wav(seconds = 4)
+            private val longFilm = wav(seconds = 125)
 
-            override fun dispatch(request: RecordedRequest) = MockResponse.Builder().body(Buffer().write(film)).build()
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val asked = if (request.url.encodedPath == LONG_FILM) longFilm else film
+                return MockResponse.Builder().body(Buffer().write(asked)).build()
+            }
         }
         server.start()
         player = VideoPlayer(RuntimeEnvironment.getApplication(), OkHttpClient())
@@ -71,6 +77,19 @@ class LostSoundOutputTest {
         waitUntil(player) { player.state.phase == PlayerPhase.FAILED }
 
         assertEquals(PlayerFailure.AUDIO_OUTPUT_FAILED, player.state.failure)
+        assertTrue(player.state.soundFailed)
+    }
+
+    // A new playback of the same film starts where the one before it stood. How long a trial lasts: SoundTrialTest.
+    @Test
+    fun theSoundOfAFilmStartedLateAndMovedOnIsOnTrial() {
+        player.load(Media(server.url(LONG_FILM).toString(), startPositionMs = 2 * SOUND_TRIAL_MS))
+        waitUntil(player) { player.positionMs() > 2 * SOUND_TRIAL_MS }
+        assertTrue(player.soundOnTrial())
+
+        player.seekTo(4 * SOUND_TRIAL_MS)
+        waitUntil(player) { player.positionMs() > 4 * SOUND_TRIAL_MS }
+        assertTrue(player.soundOnTrial())
     }
 
     private fun play() = player.load(Media(server.url("/media/film.wav").toString()))

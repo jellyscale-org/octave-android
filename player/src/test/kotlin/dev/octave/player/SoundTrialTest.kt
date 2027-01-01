@@ -27,6 +27,15 @@ class SoundTrialTest {
     }
 
     @Test
+    fun theSoundAFilmStartsWithIsOnTrialUntilItHasPlayedAWhile() {
+        trial.started(positionMs = 60_000)
+        trial.jumped(byMs = 600_000)
+
+        assertTrue(trial.onTrial(positionMs = 660_000))
+        assertFalse(trial.onTrial(positionMs = 660_000 + SOUND_TRIAL_MS))
+    }
+
+    @Test
     fun aFilmStalledRightAfterTheSwitchIsStillOnTrial() {
         trial.switched(from = "mono", to = "stereo", positionMs = 60_000)
 

@@ -83,8 +83,8 @@ internal class ServerFeed(
     // The film waited past its bound and stopped: what the server says is not for the screen until Try again.
     private var halted = false
 
-    // Where a change of limit was made from, until the film it asked for plays.
-    private var relimitedAt: PlayerPoint? = null
+    // Where a change of limit, or a return to the sound before a pick, was made from, until the film it asked for plays.
+    private var leftAt: PlayerPoint? = null
 
     // Session's client for the server's media links: it sends no credential, reaches only the server's origin and
     // follows no redirect.
@@ -164,8 +164,8 @@ internal class ServerFeed(
     }
 
     // Hidden, the player is gone, so the place is the last one the session was given; the report still says paused.
-    // While a change of limit is on its way there is no player, so whether the film is paused is what was read before.
-    fun tick() = viewing.tick(point(paused = !front || relimitedAt?.paused ?: controls.paused))
+    // While what replaces it is on its way no player plays, so whether the film is paused is what was read before.
+    fun tick() = viewing.tick(point(paused = !front || leftAt?.paused ?: controls.paused))
 
     // The viewer paused, played or moved: `paused` is what they asked for, which the player's state may not show yet.
     fun changed(paused: Boolean) = viewing.changed(point(paused))
@@ -187,11 +187,19 @@ internal class ServerFeed(
         playing.takeUnless { restarting }?.let(tracks::askForTrackLeftInFile)
     }
 
-    // The player stopped with an error; the session says whether it was a confirmed failure of the picture's decoder.
-    fun playerFailed() = viewing.playerFailed(
-        point(paused = true),
-        onPicture = controls.state.failure == PlayerFailure.PICTURE_DECODER_FAILED,
-    )
+    // The player stopped with an error. Where the sound the viewer picked can't play, the film goes on with the one
+    // before it; otherwise the session says whether it was a confirmed failure of the picture's decoder.
+    fun playerFailed() {
+        val at = point(controls.pausedAtFailure)
+        if (controls.state.soundFailed && tracks.goBackToSoundBefore(at)) {
+            leftAt = at
+            return
+        }
+        viewing.playerFailed(
+            point(paused = true),
+            onPicture = controls.state.failure == PlayerFailure.PICTURE_DECODER_FAILED,
+        )
+    }
 
     // The picture of the playback playing showed its first frame, so the way it was sent works: a failure kept for that
     // version and way is forgotten. The player may still hold the playback before, so its link has to be this one's.
@@ -262,8 +270,8 @@ internal class ServerFeed(
         request.limitOff = false
         halted = false
         // A change made while the last one is on its way starts from the same place.
-        val at = relimitedAt ?: point(paused = current != null && controls.paused)
-        relimitedAt = at
+        val at = leftAt ?: point(paused = current != null && controls.paused)
+        leftAt = at
         controls.startsAgainPaused = at.paused
         drop()
         viewing.relimit(at)
@@ -300,7 +308,7 @@ internal class ServerFeed(
                 tracks.showSubtitles()
             }
             is PlaybackState.Playing -> {
-                relimitedAt = null
+                leftAt = null
                 play(state)
             }
             is PlaybackState.Refused -> refused(state)
@@ -323,12 +331,16 @@ internal class ServerFeed(
                     placeMs = state.placeMs,
                 )
             }
-            is PlaybackState.AudioRefused -> tracks.audioRefused(state.trackId)
+            is PlaybackState.AudioRefused -> {
+                tracks.audioRefused(state.trackId)
+                // The sound before a pick that failed can't come either, so nothing is left to play.
+                if (controls.judging) playerFailed()
+            }
             is PlaybackState.SubtitlesRefused -> tracks.subtitlesRefused(state)
             is PlaybackState.SignsNotShown -> tracks.signsNotShown(state)
             is PlaybackState.SignsChanged -> tracks.signsChanged(state.signs)
             is PlaybackState.SubtitlesReady ->
-                viewing.takeOver(state.playback.link.url, point(relimitedAt?.paused ?: controls.paused))
+                viewing.takeOver(state.playback.link.url, point(leftAt?.paused ?: controls.paused))
             PlaybackState.UnknownDelivery -> {
                 drop()
                 controls.unplayable = Unplayable.Refused(Loaded.Problem(GENERAL_REASON, Action.CHOOSE_ANOTHER))
