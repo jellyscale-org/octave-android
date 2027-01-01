@@ -229,19 +229,20 @@ internal class ShowPageState(
     val isTargetReady: Boolean
         get() = page.seasons.getOrNull(targetAt.season)?.episodes?.getOrNull(targetAt.episode)?.ready == true
 
-    // Fetched versions for the current target episode; falls back to `initialPage.versions` only for the initial target.
+    // Fetched versions for the current target episode; falls back to `page.versions` only for the first ready
+    // episode, which is the episode a page's own `versions` belong to.
     private var loadedFor by mutableStateOf<TargetKey?>(null)
     private var loadedVersions by mutableStateOf<List<SampleVersion>>(emptyList())
 
     val targetVersions: List<SampleVersion>
         get() = when {
             loadedFor == targetKey -> loadedVersions
-            targetKey == initialTargetKey -> page.versions
+            targetAt == first -> page.versions
             else -> emptyList()
         }
 
     private val targetVersionsKnown: Boolean
-        get() = loadedFor == targetKey || (targetKey == initialTargetKey && page.versions.isNotEmpty())
+        get() = loadedFor == targetKey || (targetAt == first && page.versions.isNotEmpty())
 
     fun hasLoadedVersionsFor(episodeId: String): Boolean =
         loadedFor == targetKey && targetKey.id == episodeId
@@ -254,11 +255,12 @@ internal class ShowPageState(
 
     // More holds the versions of the episode Play/Resume currently names, and shows only where it has two or more.
     private val emptyMore by lazy { MoreMenu(emptyList(), gate) }
+    private val initialVersions = if (targetAt == first) initialPage.versions else emptyList()
     private var moreFor by mutableStateOf(initialTargetKey)
     private var moreState by mutableStateOf(
         makeMoreMenu(
-            versions = initialPage.versions,
-            choice = pendingChoiceFor(initialTargetKey).also { if (initialPage.versions.isNotEmpty()) pendingChoice = null },
+            versions = initialVersions,
+            choice = pendingChoiceFor(initialTargetKey).also { if (initialVersions.isNotEmpty()) pendingChoice = null },
         ),
     )
 
@@ -291,11 +293,12 @@ internal class ShowPageState(
         if (moreFor == current) return
         val previousButton = moreState.button
         moreFor = current
-        moreState = MoreMenu(emptyList(), gate).also { it.button = previousButton }
         if (loadedFor != current) {
             loadedFor = null
             loadedVersions = emptyList()
         }
+        val nextVersions = if (loadedFor == current) loadedVersions else if (current.at == first) page.versions else emptyList()
+        moreState = MoreMenu(nextVersions, gate).also { it.button = previousButton }
         if (triedFor != current) {
             triedFor = null
             tried = emptyList()

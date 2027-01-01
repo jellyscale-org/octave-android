@@ -249,6 +249,22 @@ class ShowEpisodeVersionTest {
     }
 
     @Test
+    fun pageVersionsBelongOnlyToFirstReadyEpisode() {
+        val played = mutableListOf<PlayAsk>()
+        val pageWithFirstEpisodeVersions = twoSeasonShow(resumeBreakwater()).copy(versions = twoVersions)
+        val state = ShowPageState(pageWithFirstEpisodeVersions, KeyGate(), { played += it })
+
+        assertEquals(EpisodeAt(1, 0), state.targetAt)
+        assertFalse(state.hasMore)
+        assertTrue(state.targetVersions.isEmpty())
+        state.playFirst()
+        assertEquals("ep-2-1", played.single().titleId)
+        assertNull(played.single().versionId)
+        assertFalse(played.single().versionChoiceOffered)
+        assertNull(played.single().readyVersionIds)
+    }
+
+    @Test
     fun unreadyEpisodeNeverOffersMore() {
         val state = ShowPageState(twoSeasonShow(resumeBreakwater(), ep21Ready = false), KeyGate(), {})
         state.updateTargetVersions("ep-2-1", twoVersions)
