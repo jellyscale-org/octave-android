@@ -115,7 +115,7 @@ class NextEpisodeScreenTest {
                         request,
                         controls,
                         onLeave = { left = true },
-                        onBackToTitle = { backedToTitle = true },
+                        onBackToTitle = { _, _ -> backedToTitle = true },
                         onPlayNext = { playedNext = it },
                     )
                 }

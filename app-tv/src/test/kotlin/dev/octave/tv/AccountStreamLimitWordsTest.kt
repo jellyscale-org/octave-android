@@ -118,9 +118,9 @@ class AccountStreamLimitWordsTest {
         compose.onNode(hasText(limitBody("this address"))).assertIsDisplayed()
     }
 
-    // A reason Octave doesn't know keeps the general words, Try again and Back to details, unchanged.
+    // A reason Octave doesn't know gets the same retryable words as failed, with Try again and Back to the title.
     @Test
-    fun anUnknownReasonKeepsTheGeneralWords() {
+    fun anUnknownReasonUsesTheFailedWords() {
         val request = PlayRequest(
             "The Quiet Coast",
             KIND_FILM,
@@ -129,17 +129,21 @@ class AccountStreamLimitWordsTest {
         )
         show(request, Unplayable.Refused(Loaded.Problem("something-new", Action.RETRY), "media.example.com"))
 
-        compose.onNode(hasText("The server couldn’t do that")).assertIsDisplayed()
-        compose.onNode(hasText("can’t play right now", substring = true)).assertDoesNotExist()
-        compose.onNode(hasText("already playing on as many screens", substring = true)).assertDoesNotExist()
+        compose.onNode(hasText("The Quiet Coast can’t play right now")).assertIsDisplayed()
+        compose.onNode(
+            hasText(
+                "Something went wrong at media.example.com. Try again in a moment. " +
+                    "If it keeps happening, whoever runs it can find the reason in its log.",
+            ),
+        ).assertIsDisplayed()
         compose.onNode(hasText("Try again")).assertIsDisplayed()
-        compose.onNode(hasText("Back to details")).assertIsDisplayed()
-        compose.onNode(hasText("Back to The Quiet Coast")).assertDoesNotExist()
+        compose.onNode(hasText("Back to The Quiet Coast")).assertIsDisplayed()
+        compose.onNode(hasText("Back to details")).assertDoesNotExist()
     }
 
-    // Another refusal keeps its own button and words, unchanged.
+    // device-cannot-play uses its own heading, body, and button order with Back to the title primary.
     @Test
-    fun anotherReasonKeepsItsOwnButton() {
+    fun deviceCannotPlayUsesItsOwnWordsAndButtonOrder() {
         val request = PlayRequest(
             "The Quiet Coast",
             KIND_FILM,
@@ -148,10 +152,10 @@ class AccountStreamLimitWordsTest {
         )
         show(request, Unplayable.Refused(Loaded.Problem("device-cannot-play", Action.CHOOSE_ANOTHER), "media.example.com"))
 
-        compose.onNode(hasText("The server couldn’t do that")).assertIsDisplayed()
-        compose.onNode(hasText("Back")).assertIsDisplayed()
-        compose.onNode(hasText("Try again")).assertDoesNotExist()
-        compose.onNode(hasText("Back to The Quiet Coast")).assertDoesNotExist()
+        compose.onNode(hasText("The Quiet Coast can’t play on this TV")).assertIsDisplayed()
+        compose.onNode(hasText("Couldn’t convert it into a format this TV plays.")).assertIsDisplayed()
+        compose.onNode(hasText("Try again")).assertIsDisplayed()
+        compose.onNode(hasText("Back to The Quiet Coast")).assertIsDisplayed()
     }
 
     private fun refused(address: String?) =

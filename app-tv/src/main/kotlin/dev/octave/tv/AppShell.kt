@@ -240,7 +240,7 @@ internal fun AppShell(
                         player,
                         layers::stopPlaying,
                         onSignInEnded = { playbackSignedOut = true },
-                        onBackToTitle = { request -> layers.leavePlayerToTitle(request) },
+                        onBackToTitle = { request, reload -> layers.leavePlayerToTitle(request, reload) },
                         onChooseAnotherVersion = { request, choice -> layers.chooseAnotherVersion(request, choice) },
                         onPlayNext = layers::playNext,
                     )

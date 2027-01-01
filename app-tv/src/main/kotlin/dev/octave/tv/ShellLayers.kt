@@ -16,7 +16,6 @@ import dev.octave.tv.player.KIND_EPISODE
 import dev.octave.tv.player.PlayAsk
 import dev.octave.tv.player.PlayRequest
 import dev.octave.tv.player.ServerPlaying
-import dev.octave.tv.player.Unplayable
 import dev.octave.tv.player.playRequestSaver
 import dev.octave.tv.player.request
 import dev.octave.tv.sample.SampleCard
@@ -72,8 +71,8 @@ internal class ShellLayers(
     }
 
     // Shows the title's page for a play: the page underneath it stays where it was, updated for `choice` when Choose
-    // another version asked for it; otherwise a fresh page opens for the play's title.
-    private fun showTitleOf(request: PlayRequest, choice: VersionChoice? = null) {
+    // another version asked for it; otherwise a fresh page opens for the play's title, or re-reads it when `reload`.
+    private fun showTitleOf(request: PlayRequest, choice: VersionChoice? = null, reload: Boolean = false) {
         val titleId = if (request.kind == KIND_EPISODE) request.showId else request.titleId
         if (titleId == null) {
             gate.close()
@@ -82,7 +81,7 @@ internal class ShellLayers(
         val titleName = if (request.kind == KIND_EPISODE) request.showName ?: request.title else request.title
         val titleKind = if (request.kind == KIND_EPISODE) TitleKind.Show else TitleKind.Film
         val shown = page
-        if (shown != null && shown.id == titleId && (choice == null || shown.openVersionChoice(choice))) {
+        if (!reload && shown != null && shown.id == titleId && (choice == null || shown.openVersionChoice(choice))) {
             gate.close()
             return
         }
@@ -90,15 +89,14 @@ internal class ShellLayers(
         gate.close()
     }
 
-    fun leavePlayerToTitle(request: PlayRequest) {
+    fun leavePlayerToTitle(request: PlayRequest, reload: Boolean = false) {
         playing = null
-        showTitleOf(request)
+        showTitleOf(request, reload = reload)
     }
 
-    fun chooseAnotherVersion(request: PlayRequest, choice: Unplayable.TooSlow) {
-        val versionChoice = VersionChoice(choice.triedVersionIds, choice.otherVersionId, choice.currentVersionId)
+    fun chooseAnotherVersion(request: PlayRequest, choice: VersionChoice) {
         playing = null
-        showTitleOf(request, versionChoice)
+        showTitleOf(request, choice)
     }
 
     // Presses wait until the page has its opening focus, or the screen left has its place back.

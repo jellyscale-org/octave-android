@@ -337,4 +337,59 @@ class PlaybackLanguagesTest {
         assertEquals(listOf("p1"), server.ended)
         assertTrue(states.isEmpty())
     }
+
+    // A kept language choice refused with track-unavailable asks once more without it, with no track refusal message,
+    // and plays.
+    @Test
+    fun trackUnavailableOnLanguageChoicesAsksOnceMoreWithoutThemAndPlays() {
+        kept = LanguagePreferences("preferred", "jpn", "eng", "always")
+        server.startAnswer = { count, request ->
+            if (request.containsKey("preferredAudioLanguage") || request.containsKey("preferredSubtitleLanguage")) {
+                FakeServer.refusal(playbacksContract, "post", "422", "track-unavailable")
+            } else {
+                hinted(count, request)
+            }
+        }
+        session().start()
+
+        assertEquals(listOf("jpn", null), asked("preferredAudioLanguage"))
+        assertEquals(listOf("eng", null), asked("preferredSubtitleLanguage"))
+        assertTrue(states.none { it is PlaybackState.AudioRefused || it is PlaybackState.SubtitlesRefused })
+        assertTrue(states.last() is PlaybackState.Playing)
+    }
+
+    // A kept language choice refused with track-not-found asks once more without it, with no track refusal message,
+    // and plays.
+    @Test
+    fun trackNotFoundOnLanguageChoicesAsksOnceMoreWithoutThemAndPlays() {
+        kept = LanguagePreferences("preferred", "jpn", "eng", "always")
+        server.startAnswer = { count, request ->
+            if (request.containsKey("preferredAudioLanguage") || request.containsKey("preferredSubtitleLanguage")) {
+                FakeServer.refusal(playbacksContract, "post", "404", "track-not-found")
+            } else {
+                hinted(count, request)
+            }
+        }
+        session().start()
+
+        assertEquals(listOf("jpn", null), asked("preferredAudioLanguage"))
+        assertEquals(listOf("eng", null), asked("preferredSubtitleLanguage"))
+        assertTrue(states.none { it is PlaybackState.AudioRefused || it is PlaybackState.SubtitlesRefused })
+        assertTrue(states.last() is PlaybackState.Playing)
+    }
+
+    // If the second ask without the language hints is still refused, it stops after that single retry.
+    @Test
+    fun refusedLanguageChoicesRetryOnlyOnce() {
+        kept = LanguagePreferences("preferred", "jpn", "eng", "always")
+        server.startAnswer = { _, _ ->
+            FakeServer.refusal(playbacksContract, "post", "422", "track-unavailable")
+        }
+        session().start()
+
+        assertEquals(2, server.startRequests.size)
+        assertEquals(listOf("jpn", null), asked("preferredAudioLanguage"))
+        assertEquals(listOf("eng", null), asked("preferredSubtitleLanguage"))
+        assertEquals(PlaybackState.Refused("track-unavailable", dev.octave.contract.Action.CHOOSE_ANOTHER), states.last())
+    }
 }

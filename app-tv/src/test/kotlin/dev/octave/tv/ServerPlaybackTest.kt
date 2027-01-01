@@ -620,8 +620,9 @@ class ServerPlaybackTest {
         openTheFilm()
         compose.press(KEYCODE_DPAD_CENTER)
 
-        compose.waitForFocus("Back")
-        compose.onNode(hasText(SERVER_COULDNT)).assertIsDisplayed()
+        compose.waitForFocus("Back to The Quiet Coast")
+        compose.onNode(hasText("The Quiet Coast can’t play on this TV")).assertIsDisplayed()
+        compose.onNode(hasText("Couldn’t convert it into a format this TV plays.")).assertIsDisplayed()
         assertTrue(players.isEmpty())
 
         compose.press(KEYCODE_DPAD_CENTER)
@@ -653,7 +654,8 @@ class ServerPlaybackTest {
         openTheFilm()
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitForFocus("Try again")
-        compose.onNode(hasText("Back to details")).assertIsDisplayed()
+        compose.onNode(hasText("The Quiet Coast can’t play right now")).assertIsDisplayed()
+        compose.onNode(hasText("Back to The Quiet Coast")).assertIsDisplayed()
 
         jellyscale.play = null
         compose.press(KEYCODE_DPAD_CENTER)

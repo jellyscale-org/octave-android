@@ -447,6 +447,17 @@ class PlaybackSessionTest {
     }
 
     @Test
+    fun aFileChangedMidFilmReportsThePlaceWithoutRestarting() {
+        server.reportAnswer = { FakeServer.refusal(reportsContract, "post", "410", "film-changed") }
+        val session = session()
+        session.start()
+        passSeconds(session, 10) { PlayerPoint(12_000, paused = false) }
+
+        assertEquals(1, server.startRequests.size)
+        assertEquals(PlaybackState.FilmChanged(12_000L), states.last())
+    }
+
+    @Test
     fun aReportTheServerCannotTakeYetIsSentAgainWhenNextDue() {
         server.reportAnswer = { count -> if (count == 0) FakeServer.refusal(reportsContract, "post", "503") else ServerAnswer.NoAnswer }
         val session = session()

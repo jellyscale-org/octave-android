@@ -40,6 +40,9 @@ internal class LanguageHints(private val languages: ViewerLanguages?) {
     // The player couldn't play the audio asked for by its language, or the viewer switched from it in the file.
     private var audioLeft = false
 
+    // The server refused the subtitles asked for by their language.
+    private var subtitlesLeft = false
+
     /** Asks for the languages, unless they are known already. */
     fun load() {
         kept = kept ?: languages?.preferences()
@@ -49,11 +52,15 @@ internal class LanguageHints(private val languages: ViewerLanguages?) {
         audioLeft = true
     }
 
+    fun leaveSubtitles() {
+        subtitlesLeft = true
+    }
+
     fun tracksFor(audioPick: String?, subtitlePick: String?, subtitlesOff: Boolean) = AskedTracks(
         audioTrackId = audioPick,
         audioLanguage = kept?.audioLanguage.takeIf { audioPick == null && !audioLeft },
         subtitleTrackId = subtitlePick,
-        subtitleLanguage = subtitleLanguage(audioPick).takeIf { subtitlePick == null && !subtitlesOff },
+        subtitleLanguage = subtitleLanguage(audioPick).takeIf { subtitlePick == null && !subtitlesOff && !subtitlesLeft },
     )
 
     /** Hears what plays, which says whether subtitles are needed over it. */

@@ -306,6 +306,15 @@ internal class ServerFeed(
                 drop()
                 controls.unplayable = Unplayable.ConversionStopped(address, state.placeMs)
             }
+            is PlaybackState.FilmChanged -> {
+                drop()
+                controls.unplayable = Unplayable.Refused(
+                    Loaded.Problem(FILM_CHANGED, Action.PLAY_AGAIN),
+                    address,
+                    midFilm = true,
+                    placeMs = state.placeMs,
+                )
+            }
             is PlaybackState.AudioRefused -> tracks.audioRefused(state.trackId)
             is PlaybackState.SubtitlesRefused -> tracks.subtitlesRefused(state)
             is PlaybackState.SignsNotShown -> tracks.signsNotShown(state)
@@ -387,12 +396,14 @@ internal class ServerFeed(
     }
 
     private suspend fun refused(state: PlaybackState.Refused) {
+        val midFilm = playing != null
+        val placeMs = positionMs()
         drop()
         if (state.action == Action.SIGN_IN) {
             signInEnded = true
             return
         }
-        if (state.reason == MACHINES_TOO_SLOW) {
+        if (state.reason == MACHINES_TOO_SLOW || state.reason == RENDITION_UNAVAILABLE) {
             val ready = request.readyVersionIds ?: if (request.versionChoiceOffered) {
                 withContext(Dispatchers.IO) { titleReadyVersionIds(source.signIns, source.titleId) }
             } else {
@@ -401,10 +412,19 @@ internal class ServerFeed(
             val tried = triedVersions(ready.orEmpty(), request.askedVersionId, request.triedVersionIds)
             val other = if (request.versionChoiceOffered) untriedVersion(ready.orEmpty(), tried) else null
             val current = request.askedVersionId ?: ready?.firstOrNull()
-            controls.unplayable = Unplayable.TooSlow(address, tried, other, current)
+            controls.unplayable = if (state.reason == MACHINES_TOO_SLOW) {
+                Unplayable.TooSlow(address, tried, other, current)
+            } else {
+                Unplayable.RenditionUnavailable(tried, other, current)
+            }
             return
         }
-        controls.unplayable = Unplayable.Refused(Loaded.Problem(state.reason, state.action), address)
+        controls.unplayable = Unplayable.Refused(
+            Loaded.Problem(state.reason, state.action),
+            address,
+            midFilm = midFilm,
+            placeMs = placeMs,
+        )
     }
 
     // The picture stops: nothing plays until the server says what does.

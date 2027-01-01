@@ -773,4 +773,20 @@
   <string name="player_over_limit_body">Couldn’t convert it to {size} for this TV.</string>
   <string name="player_over_limit_without">Without the limit, it plays in {size}.</string>
   <string name="action_play_without_limit">Play without the limit</string>
+  <string name="player_refusal_cant_play_title">{title} can’t play</string>
+  <string name="player_refusal_cant_play_right_now_title">{title} can’t play right now</string>
+  <string name="player_refusal_device_cannot_play_title">{title} can’t play on this TV</string>
+  <string name="player_refusal_device_cannot_play_body">Couldn’t convert it into a format this TV plays.</string>
+  <string name="player_refusal_machines_busy_body">{addressKnown, select, yes {{address}} other {This address}} is too busy to convert it for this TV. Try again later.</string>
+  <string name="player_refusal_cannot_convert_now_body">{addressKnown, select, yes {{address}} other {This address}} can’t convert it for this TV right now. If trying again doesn’t help, whoever runs it can find the reason in its log.</string>
+  <string name="player_refusal_not_ready_body">{addressKnown, select, yes {{address}} other {This address}} is still getting it ready. Try again in a few minutes.</string>
+  <string name="player_refusal_unavailable_body">{addressKnown, select, yes {{address}} other {This address}} isn’t ready yet. It may be starting up. Try again in a few minutes.</string>
+  <string name="player_refusal_film_gone_body">Its file can’t be found at {addressKnown, select, yes {{address}} other {this address}}. It may have been moved or removed.</string>
+  <string name="player_refusal_film_unreadable_body">{addressKnown, select, yes {{address}} other {This address}} can’t read its file, which may be damaged. Whoever runs it can repair or replace the file.</string>
+  <string name="player_refusal_cannot_play_yet_body">It’s a copy of a whole disc, and Octave can’t play those yet.</string>
+  <string name="player_refusal_version_not_found_body">The version asked for is no longer there. It may have been replaced.</string>
+  <string name="player_refusal_rendition_unavailable_body">{another, select, yes {The picture asked for can’t be made for this TV. Another version may play.} other {The picture asked for can’t be made for this TV.}}</string>
+  <string name="player_refusal_track_body">The audio or subtitles chosen for it can’t be sent to this TV. Choose others, then play it again.</string>
+  <string name="player_refusal_film_changed_body">Its file was changed while it was playing. Try again in a few minutes.</string>
+  <string name="player_refusal_failed_body">Something went wrong at {addressKnown, select, yes {{address}} other {this address}}. Try again in a moment. If it keeps happening, whoever runs it can find the reason in its log.</string>
 </resources>

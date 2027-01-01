@@ -85,11 +85,12 @@ internal class PlaybackReporter(
         tell(PlaybackState.EndsSoon(coming))
     }
 
-    // A conversion that stopped is told to the viewer, who plays again from where it did; any other end that asks to
-    // play again is tried silently first.
+    // A conversion that stopped or a file that changed mid-film is told to the viewer, who plays again from where it
+    // did; any other end that asks to play again is tried silently first.
     fun refused(refusal: ReportAnswer.Refused, paused: Boolean) {
         val stopped = refusal.reason == conversionStopped
-        if (refusal.action == Action.PLAY_AGAIN && !stopped && lifecycle.canRestartAfterRefusal()) {
+        val changed = refusal.reason == filmChanged
+        if (refusal.action == Action.PLAY_AGAIN && !stopped && !changed && lifecycle.canRestartAfterRefusal()) {
             // Away, nothing plays again: the report made on the viewer's return hears of the end, and plays again then.
             if (lifecycle.markEndedIfAway(lifecycle.current)) return
             lifecycle.quickRestarts += 1
@@ -100,6 +101,7 @@ internal class PlaybackReporter(
         lifecycle.clearEndedAway()
         lifecycle.endsSoon = false
         if (stopped) return show(PlaybackState.ConversionStopped(reportClock.positionMs ?: 0L))
+        if (changed) return show(PlaybackState.FilmChanged(reportClock.positionMs ?: 0L))
         show(PlaybackState.Refused(refusal.reason, refusal.action))
     }
 }
