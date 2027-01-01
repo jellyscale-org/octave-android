@@ -7,10 +7,13 @@ import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ApplicationProvider
+import dev.octave.design.R as SharedR
+import java.util.concurrent.CountDownLatch
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -46,10 +49,8 @@ class SharedScreenTextSizeTest(private val textScale: Float) {
 
     @Test
     fun sharedScreenAndAboutAreWhole() {
-        compose.press(KEYCODE_DPAD_LEFT)
-        repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
-        compose.press(KEYCODE_DPAD_CENTER)
-        repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
+        openAtSharedScreen()
+        waitForSectionValues()
         assertFocusedWhole("Shared screen")
         compose.press(KEYCODE_DPAD_RIGHT)
         assertFocusedWhole("Ask who’s watching")
@@ -62,6 +63,37 @@ class SharedScreenTextSizeTest(private val textScale: Float) {
         assertFocusedWhole("About")
         compose.waitUntil(TIMEOUT) { compose.hasWords("jellyscale 1.0.0") }
         listOf("Octave", "0.1.0", "Server", "jellyscale 1.0.0", "Contract", "v1").forEach(::assertShownWhole)
+    }
+
+    // A value the server gives late can make its row taller, after focus has come to a row below it.
+    @Test
+    fun aValueArrivingLateLeavesTheFocusedSectionWhole() {
+        val held = CountDownLatch(1)
+        app.jellyscale.languagesAnswer = {
+            held.await()
+            null
+        }
+        openAtSharedScreen()
+
+        held.countDown()
+        waitForSectionValues()
+
+        assertFocusedWhole("Shared screen")
+    }
+
+    private fun openAtSharedScreen() {
+        compose.press(KEYCODE_DPAD_LEFT)
+        repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
+        compose.press(KEYCODE_DPAD_CENTER)
+        repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
+    }
+
+    // Languages' value comes from the server in its own time, and moves the rows below it as it lands.
+    private fun waitForSectionValues() {
+        val loading = "Languages, ${compose.activity.getString(SharedR.string.state_loading)}"
+        compose.waitUntil(TIMEOUT) {
+            compose.onAllNodes(hasContentDescription(loading, substring = true)).fetchSemanticsNodes().isEmpty()
+        }
     }
 
     private fun assertFocusedWhole(name: String) {

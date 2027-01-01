@@ -102,6 +102,8 @@ class SubtitleTextTest {
         waitUntil(player) { !drawn().isBlank() }
     }
 
+    // The sound is paced, or a stalled player thread can take this short film past its one line before it is drawn.
+    @Config(shadows = [PacedAudioTrack::class])
     @Test
     fun linesComeAndGoWithTheFilm() {
         player.load(Media(wavFilm(), subtitles = SubtitleChoice.Text))

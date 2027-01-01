@@ -1,5 +1,6 @@
 package dev.octave.tv.settings
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -25,10 +26,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -43,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.toSize
 import dev.octave.tv.R
 import dev.octave.tv.WordsBlock
 import dev.octave.tv.accounts.ProfileDisc
@@ -97,6 +101,20 @@ private val SECTION_NAME = OctaveType.body.copy(lineHeight = 1.2.em)
 private val SECTION_OPEN = CHOSEN.copy(lineHeight = 1.2.em)
 private val SECTION_VALUE = OctaveType.meta.copy(lineHeight = 1.2.em)
 
+// A list scrolls to a row as focus comes to it, not when words that arrive later move or grow it: the focused row
+// asks to be shown again then. Its place is read inside the list, so scrolling doesn't ask.
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun Modifier.keptInViewAsItMoves(focused: Boolean): Modifier {
+    val requester = remember { BringIntoViewRequester() }
+    var place by remember { mutableStateOf(Rect.Zero) }
+    LaunchedEffect(place) {
+        if (focused) requester.bringIntoView()
+    }
+    return bringIntoViewRequester(requester)
+        .onGloballyPositioned { place = Rect(it.positionInParent(), it.size.toSize()) }
+}
+
 // Where focus is, as each row reports it, so the row draws its ring.
 @Composable
 private fun Modifier.settingsRow(
@@ -115,6 +133,7 @@ private fun Modifier.settingsRow(
 ): Modifier = this
     .fillMaxWidth()
     .drawnOnlyWhole()
+    .keptInViewAsItMoves(focused)
     .focusRequester(state.requester(key))
     .onFocusChanged { onFocus(it.isFocused) }
     .clickable(interactionSource = null, indication = null, role = role, onClick = onClick)
@@ -280,18 +299,10 @@ internal fun SwitchRow(
     modifier: Modifier = Modifier,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val inView = remember { BringIntoViewRequester() }
-    // A line beneath the name makes the row taller where it stands: bring the whole of it into view again.
-    LaunchedEffect(help != null) {
-        if (!focused) return@LaunchedEffect
-        withFrameNanos {}
-        inView.bringIntoView()
-    }
     val word = sharedWords(if (on) SharedR.string.state_on else SharedR.string.state_off)
     val spoken = listOfNotNull(name, word, help).joinToString(", ")
     Row(
         modifier
-            .bringIntoViewRequester(inView)
             .settingsRow(state, choice.key, spoken, Role.Switch, null, CORNER, { focused = it }, focused)
             .heightIn(min = CHOICE_MIN)
             .padding(horizontal = ROW_PADDING_X, vertical = SWITCH_PADDING_Y),
