@@ -25,11 +25,14 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -58,8 +61,12 @@ import dev.octave.tv.home.LocalHeldDirectionKeys
 import dev.octave.tv.moveToItem
 import dev.octave.tv.sharedWords
 import dev.octave.tv.showsWhole
+import dev.octave.tv.title.LocalSetTitleWatched
+import dev.octave.tv.title.SingleWatchedMenuOverlay
+import dev.octave.tv.title.SingleWatchedMenuState
 import dev.octave.tv.title.TitleColoredFor
 import dev.octave.tv.title.TitleKind
+import dev.octave.tv.title.WatchedMenuItem
 import dev.octave.tv.ui.theme.OctaveTokens
 import dev.octave.tv.ui.theme.isLargeText
 import dev.octave.tv.ui.theme.isReducedMotion
@@ -87,6 +94,22 @@ internal fun GridScreen(
     val heldKeys = LocalHeldDirectionKeys.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val backdrop = rememberGridBackdrop(grid, largeText = large, reducedMotion = reducedMotion)
+    val setWatched = LocalSetTitleWatched.current
+    val filmMenu = remember(grid) { SingleWatchedMenuState() }
+    val watchedOverrides = remember(grid) { mutableStateMapOf<String, Boolean>() }
+    var menuClosedFocus by remember(grid) { mutableIntStateOf(0) }
+    LaunchedEffect(menuClosedFocus) {
+        if (menuClosedFocus == 0) return@LaunchedEffect
+        withFrameNanos {}
+        grid.focusPlace()
+    }
+    val onHoldFilm: ((WatchedMenuItem, Boolean) -> Unit)? = if (setWatched != null && grid.collection == Collection.Films) {
+        { item, byHold -> filmMenu.open(item, openedByHold = byHold) }
+    } else {
+        null
+    }
+    var heldPosterWidth by remember(grid) { mutableIntStateOf(GRID_FULL_POSTER_WIDTH) }
+    Box(Modifier.fillMaxSize()) {
 
     TitleColoredFor(backdrop.shown.color) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -96,6 +119,7 @@ internal fun GridScreen(
             val fullPicture = fit.layout == GridLayout.FullPicture
             val columns = fit.columns
             val letterHoldEnabled = fit.layout != GridLayout.Lines && grid.sort.byTitle
+            SideEffect { heldPosterWidth = fit.posterWidth }
             // Read inside the list's content, so that a list laid out at once after an order change has its new titles.
             val rows by remember(grid, columns) { derivedStateOf { grid.shown.chunked(columns) } }
             // One title a line: the sort line heads the list and scrolls away above the first title.
@@ -234,7 +258,19 @@ internal fun GridScreen(
                             if (controlsInList) {
                                 item { FilterLine(grid) }
                             }
-                            gridRows(grid, { rows }, columns, fit.layout, list, controlItems, scroller, fit.posterWidth, onOpen)
+                            gridRows(
+                                grid,
+                                { rows },
+                                columns,
+                                fit.layout,
+                                list,
+                                controlItems,
+                                scroller,
+                                fit.posterWidth,
+                                onOpen,
+                                watchedOverrides = watchedOverrides,
+                                onHoldWatched = onHoldFilm,
+                            )
                             // Room for the last row to scroll up to where every focused row sits.
                             item { Spacer(Modifier.fillParentMaxHeight()) }
                         }
@@ -248,6 +284,22 @@ internal fun GridScreen(
                 )
             }
         }
+    }
+    if (setWatched != null && grid.collection == Collection.Films) {
+        SingleWatchedMenuOverlay(
+            menu = filmMenu,
+            onSetWatched = setWatched,
+            onSucceeded = { id, watched -> watchedOverrides[id] = watched },
+            onClose = {
+                filmMenu.close()
+                menuClosedFocus++
+            },
+            heldContent = { item ->
+                val title = grid.shown.firstOrNull { it.id == item.id } ?: return@SingleWatchedMenuOverlay
+                Poster(title, heldPosterWidth.tvDp, focused = true, showTitle = { true })
+            },
+        )
+    }
     }
 }
 

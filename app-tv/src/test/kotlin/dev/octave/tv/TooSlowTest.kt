@@ -105,6 +105,7 @@ class TooSlowTest {
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitForFocus("More")
         compose.press(KEYCODE_DPAD_LEFT)
+        compose.press(KEYCODE_DPAD_LEFT)
         compose.waitForFocus("Play")
         compose.press(KEYCODE_DPAD_CENTER)
 

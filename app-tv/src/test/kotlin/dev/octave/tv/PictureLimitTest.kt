@@ -131,9 +131,11 @@ class PictureLimitTest {
         )
         openTheFilm()
         compose.press(KEYCODE_DPAD_RIGHT)
+        compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_CENTER)
         compose.press(KEYCODE_DPAD_CENTER)
         compose.press(KEYCODE_DPAD_CENTER)
+        compose.press(KEYCODE_DPAD_LEFT)
         compose.press(KEYCODE_DPAD_LEFT)
         compose.press(KEYCODE_DPAD_CENTER)
 

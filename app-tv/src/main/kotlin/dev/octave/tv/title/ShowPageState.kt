@@ -3,6 +3,7 @@ package dev.octave.tv.title
 import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
@@ -26,6 +27,9 @@ internal val SampleSeason.hasStills: Boolean get() = episodes.any { !it.still.is
 // Where focus is on a show's page.
 internal sealed interface ShowSpot {
     data object Play : ShowSpot
+
+    // Check button beside Play opening the watched menu.
+    data object Watched : ShowSpot
 
     // More, beside Play where the episode Play plays has two versions or more.
     data object More : ShowSpot
@@ -73,7 +77,83 @@ internal class ShowPageState(
     private var button: ShowSpot by mutableStateOf(if (noEpisodes) ShowSpot.NoEpisodes else ShowSpot.Play)
 
     val playButton = FocusRequester()
+    val watchedButton = FocusRequester()
     val moreButton = FocusRequester()
+    val watchedMenu = ShowWatchedMenu()
+    val episodeMenu = SingleWatchedMenuState()
+    var offersWatched by mutableStateOf(false)
+
+    // Local watched state overrides so toggles update the show page immediately without reloading the server page.
+    private val watchedOverrides = mutableStateMapOf<EpisodeAt, Boolean>()
+    private val clearedPlaces = mutableStateMapOf<EpisodeAt, Boolean>()
+
+    fun isEpisodeWatched(at: EpisodeAt): Boolean = watchedOverrides[at] ?: page.episode(at).watched
+
+    fun isSeasonWatched(seasonIndex: Int): Boolean {
+        val episodes = page.seasons.getOrNull(seasonIndex)?.episodes.orEmpty()
+        return episodes.isNotEmpty() && episodes.indices.all { isEpisodeWatched(EpisodeAt(seasonIndex, it)) }
+    }
+
+    fun allRegularWatched(): Boolean {
+        val regular = page.seasons.withIndex().filter { it.value.number > 0 }
+        val allEpisodes = regular.flatMap { (sIdx, season) -> season.episodes.indices.map { EpisodeAt(sIdx, it) } }
+        return allEpisodes.isNotEmpty() && allEpisodes.all(::isEpisodeWatched)
+    }
+
+    private fun hasEpisodePlace(at: EpisodeAt): Boolean {
+        if (clearedPlaces[at] == true) return false
+        return page.episode(at).place != null || resumeAt == at
+    }
+
+    data class ForgetInfo(val placeName: String?, val hasWatched: Boolean)
+
+    private fun forgetInfo(episodes: List<EpisodeAt>): ForgetInfo {
+        val withPlace = episodes.filter(::hasEpisodePlace)
+        val placeName = when (withPlace.size) {
+            0 -> null
+            1 -> {
+                val ep = page.episode(withPlace.single())
+                ep.title?.takeIf { it.isNotBlank() } ?: name
+            }
+            else -> name
+        }
+        return ForgetInfo(placeName, episodes.any(::isEpisodeWatched))
+    }
+
+    fun seasonForgetInfo(seasonIndex: Int): ForgetInfo {
+        val episodes = page.seasons.getOrNull(seasonIndex)?.episodes.orEmpty()
+        return forgetInfo(episodes.indices.map { EpisodeAt(seasonIndex, it) })
+    }
+
+    fun showForgetInfo(): ForgetInfo {
+        val regular = page.seasons.withIndex().filter { it.value.number > 0 }
+        val allEpisodes = regular.flatMap { (sIdx, season) -> season.episodes.indices.map { EpisodeAt(sIdx, it) } }
+        return forgetInfo(allEpisodes)
+    }
+
+    fun applyEpisodeWatched(at: EpisodeAt, next: Boolean) {
+        watchedOverrides[at] = next
+        clearedPlaces[at] = true
+    }
+
+    fun applySeasonWatched(seasonIndex: Int, next: Boolean) {
+        val episodes = page.seasons.getOrNull(seasonIndex)?.episodes.orEmpty()
+        episodes.indices.forEach { applyEpisodeWatched(EpisodeAt(seasonIndex, it), next) }
+    }
+
+    fun applyShowWatched(next: Boolean) {
+        page.seasons.forEachIndexed { sIdx, season ->
+            if (season.number > 0) applySeasonWatched(sIdx, next)
+        }
+    }
+
+    fun applyEpisodeWatchedById(id: String, next: Boolean) {
+        page.seasons.forEachIndexed { sIdx, season ->
+            season.episodes.forEachIndexed { eIdx, episode ->
+                if (episode.id == id) applyEpisodeWatched(EpisodeAt(sIdx, eIdx), next)
+            }
+        }
+    }
 
     // More holds the versions of the episode Play plays, and shows only where it has two or more.
     val more = MoreMenu(
@@ -132,10 +212,16 @@ internal class ShowPageState(
         else -> focusButton()
     }
 
-    private fun focusButton() = if (button == ShowSpot.More && hasMore) moreButton.requestFocus() else focusAtRest()
+    private fun focusButton() = when (button) {
+        ShowSpot.Watched -> if (offersWatched) watchedButton.requestFocus() else focusAtRest()
+        ShowSpot.More -> if (hasMore) moreButton.requestFocus() else focusAtRest()
+        else -> focusAtRest()
+    }
 
     // The open season's episode last focused, else its first.
     private fun lastEpisode() = EpisodeAt(season, lastInSeason[season] ?: 0)
+
+    fun lastEpisodeRequester(): FocusRequester = episode(lastEpisode())
 
     fun row(season: Int): ScrollState = episodeRows.getOrPut(season) { ScrollState(0) }
 
@@ -251,6 +337,11 @@ internal class ShowPageState(
 
     // Every direction stays on the page, but Left from its leftmost item, which answers false.
     override fun press(key: Key): Boolean {
+        if (episodeMenu.isOpen) return true
+        if (watchedMenu.open) {
+            watchedMenu.press(key)
+            return true
+        }
         if (more.open) {
             more.press(key)
             return true
@@ -271,8 +362,19 @@ internal class ShowPageState(
     // Focus moves along its row; answers false at the row's end, where it stays.
     private fun moveAlong(by: Int): Boolean {
         val beside = when (rows.at) {
-            PageRow.Buttons -> listOfNotNull(playButton, moreButton.takeIf { hasMore })
-                .getOrNull((if (button == ShowSpot.More) 1 else 0) + by)
+            PageRow.Buttons -> {
+                val buttons = listOfNotNull(
+                    playButton,
+                    watchedButton.takeIf { offersWatched },
+                    moreButton.takeIf { hasMore },
+                )
+                val current = when (button) {
+                    ShowSpot.Watched -> if (offersWatched) 1 else 0
+                    ShowSpot.More -> buttons.lastIndex
+                    else -> 0
+                }
+                buttons.getOrNull(current + by)
+            }
             PageRow.Seasons -> seasons.getOrNull(season + by)
             PageRow.Episodes -> {
                 val next = lastEpisode().let { it.copy(episode = it.episode + by) }
@@ -289,5 +391,17 @@ internal class ShowPageState(
         if (PageRow.Episodes in ownRows()) rows.enter(PageRow.Episodes)
     }
 
-    override fun back(): Boolean = more.back() || rows.back()
+    override fun back(): Boolean {
+        if (episodeMenu.isOpen) {
+            episodeMenu.close()
+            return true
+        }
+        if (watchedMenu.open) {
+            if (!watchedMenu.backFromConfirm()) {
+                watchedMenu.close()
+            }
+            return true
+        }
+        return more.back() || rows.back()
+    }
 }

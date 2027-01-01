@@ -85,7 +85,9 @@ class HomeContinueCardsTest {
 
         compose.waitForFocus(RESUME_EPISODE)
         compose.press(KEYCODE_DPAD_RIGHT)
-        compose.waitForFocus(RESUME_EPISODE)
+        compose.waitForFocus("Mark as watched")
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.waitForFocus("Mark as watched")
         compose.onNodeWithContentDescription("More").assertDoesNotExist()
         compose.press(KEYCODE_DPAD_DOWN)
         compose.waitForFocus("Season 2")

@@ -17,8 +17,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -37,6 +39,7 @@ import dev.octave.tv.NoChasing
 import dev.octave.tv.PictureBlock
 import dev.octave.tv.Placeholders
 import dev.octave.tv.actionSentence
+import dev.octave.tv.grid.Poster
 import dev.octave.tv.grid.PosterCard
 import dev.octave.tv.grid.RowScroller
 import dev.octave.tv.grid.isVerticalPress
@@ -50,6 +53,10 @@ import dev.octave.tv.home.pictureHeight
 import dev.octave.tv.library.Loaded
 import dev.octave.tv.sample.SampleTitle
 import dev.octave.tv.sharedWords
+import dev.octave.tv.title.LocalSetTitleWatched
+import dev.octave.tv.title.SingleWatchedMenuOverlay
+import dev.octave.tv.title.SingleWatchedMenuState
+import dev.octave.tv.title.WatchedMenuItem
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
@@ -135,6 +142,24 @@ private fun ResultList(
     val scope = rememberCoroutineScope()
     val scroller = remember(list) { RowScroller(list, scope) { row -> row } }
     val reducedMotion = isReducedMotion()
+    val setWatched = LocalSetTitleWatched.current
+    val filmMenu = remember(search) { SingleWatchedMenuState() }
+    var filmMenuReturn by remember(search) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(filmMenu.isOpen) {
+        if (filmMenu.isOpen) {
+            filmMenuReturn = search.lastResult
+        } else {
+            val target = filmMenuReturn ?: return@LaunchedEffect
+            filmMenuReturn = null
+            withFrameNanos {}
+            search.result(target).requestFocus()
+        }
+    }
+    val onHoldFilm: ((WatchedMenuItem, Boolean) -> Unit)? = if (setWatched != null) {
+        { item, byHold -> filmMenu.open(item, openedByHold = byHold) }
+    } else {
+        null
+    }
     val focusedRow = (search.lastResult ?: 0) / ACROSS
     LaunchedEffect(scroller, scroller.moves) { scroller.follow(focusedRow, reducedMotion, this) }
     // Results that came after Try again take focus at the first.
@@ -147,6 +172,7 @@ private fun ResultList(
         snapshotFlow { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index }
             .collect { row -> row?.let { loader.reach(it * ACROSS + ACROSS - 1) } }
     }
+    Box(Modifier.fillMaxSize()) {
     CompositionLocalProvider(LocalBringIntoViewSpec provides NoChasing) {
         LazyColumn(
             Modifier
@@ -164,9 +190,22 @@ private fun ResultList(
             ),
             verticalArrangement = Arrangement.spacedBy(gutter),
         ) {
-            resultRows(search, loader, rows, scroller, onOpen)
+            resultRows(search, loader, rows, scroller, onOpen, onHoldFilm)
             if (more) item { Placeholders(loading = true) { PlaceholderRow() } }
         }
+    }
+    if (setWatched != null) {
+        SingleWatchedMenuOverlay(
+            menu = filmMenu,
+            onSetWatched = setWatched,
+            onSucceeded = { _, _ -> },
+            onClose = { filmMenu.close() },
+            heldContent = { item ->
+                val title = titles.firstOrNull { it.id == item.id } ?: return@SingleWatchedMenuOverlay
+                Poster(title, poster.tvDp, focused = true, showTitle = { true })
+            },
+        )
+    }
     }
 }
 
@@ -176,6 +215,7 @@ private fun LazyListScope.resultRows(
     rows: List<List<SampleTitle>>,
     scroller: RowScroller,
     onOpen: (SampleTitle) -> Unit,
+    onHoldFilm: ((WatchedMenuItem, openedByHold: Boolean) -> Unit)? = null,
 ) {
     itemsIndexed(rows) { row, shown ->
         val whole by remember(search.list) { derivedStateOf { search.list.showsWhole(row) } }
@@ -199,6 +239,9 @@ private fun LazyListScope.resultRows(
                         },
                     meta = searchMeta(title),
                     spoken = searchSpoken(title),
+                    // Search cannot tell watched state, so film posters always offer Mark as watched.
+                    watchedState = false,
+                    onHoldWatched = onHoldFilm,
                 )
             }
         }

@@ -194,6 +194,7 @@ class FilmPageTest {
     fun theWayToTheCastAndBackNeverLeavesThePageWithoutFocus() {
         compose.openNineWintersNorth()
         compose.press(KEYCODE_DPAD_RIGHT)
+        compose.press(KEYCODE_DPAD_RIGHT)
 
         val down = compose.focusFrameByFrame(KEYCODE_DPAD_DOWN)
         val up = compose.focusFrameByFrame(KEYCODE_DPAD_UP)
@@ -209,6 +210,8 @@ class FilmPageTest {
     fun moreHoldsVersionAndChoosingOneAppliesAtOnce() {
         compose.openNineWintersNorth()
 
+        compose.press(KEYCODE_DPAD_RIGHT)
+        assertEquals("Mark as watched", compose.focusedName())
         compose.press(KEYCODE_DPAD_RIGHT)
         assertEquals("More", compose.focusedName())
         compose.assertRingAroundControl(lift = BUTTON_LIFT)
@@ -226,6 +229,7 @@ class FilmPageTest {
         assertEquals("Version, 1080p", compose.focusedName())
         compose.press(KEYCODE_BACK)
         compose.press(KEYCODE_DPAD_LEFT)
+        compose.press(KEYCODE_DPAD_LEFT)
         compose.press(KEYCODE_DPAD_CENTER)
         assertEquals(1, players.size)
     }
@@ -235,6 +239,7 @@ class FilmPageTest {
     @Test
     fun whereItWouldPassTheSafeFootMoresMenuOpensAboveTheButton() {
         compose.openNineWintersNorth()
+        compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_RIGHT)
         val more = compose.focusedBounds()
 
@@ -251,6 +256,7 @@ class FilmPageTest {
     @Test
     fun backStepsOutOfVersionThenMoreThenLeaves() {
         compose.openNineWintersNorth()
+        compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_CENTER)
         compose.press(KEYCODE_DPAD_CENTER)
@@ -323,6 +329,8 @@ class FilmPageTest {
 
         compose.assertFocusedInsideTheSafeAreaAt4k(PLAY)
         compose.press(KEYCODE_DPAD_RIGHT)
+        compose.assertFocusedInsideTheSafeAreaAt4k("Mark as watched")
+        compose.press(KEYCODE_DPAD_RIGHT)
         compose.assertFocusedInsideTheSafeAreaAt4k("More")
         compose.press(KEYCODE_DPAD_CENTER)
         compose.press(KEYCODE_DPAD_CENTER)
@@ -348,14 +356,15 @@ class FilmPageTest {
         compose.onNode(hasText("TMDB", substring = true)).assertDoesNotExist()
     }
 
-    // A film with one version has no More: Right from Play stays on Play.
+    // A film with one version has no More: Right from Play reaches Mark as watched and stops there.
     @Test
     fun aFilmWithOneVersionHasNoMore() {
         compose.openFilmCalled("Midnight Laundromat")
 
         compose.press(KEYCODE_DPAD_RIGHT)
-
-        assertTrue(compose.focusedName(), compose.focusedName().startsWith("Play, 1 hour 34 minutes"))
+        assertEquals("Mark as watched", compose.focusedName())
+        compose.press(KEYCODE_DPAD_RIGHT)
+        assertEquals("Mark as watched", compose.focusedName())
         compose.onNode(hasContentDescription("More")).assertDoesNotExist()
     }
 

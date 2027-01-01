@@ -102,6 +102,7 @@ class CantPlayMenusTest {
         compose.onNode(hasText("1080p · 1 h 35 min", substring = true)).assertIsDisplayed()
 
         compose.press(KEYCODE_DPAD_RIGHT)
+        compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_CENTER)
         assertEquals("Version, 1080p", compose.focusedName())
         compose.press(KEYCODE_DPAD_CENTER)
@@ -118,6 +119,7 @@ class CantPlayMenusTest {
         compose.press(KEYCODE_BACK)
         compose.press(KEYCODE_BACK)
         compose.press(KEYCODE_DPAD_LEFT)
+        compose.press(KEYCODE_DPAD_LEFT)
         play()
         assertEquals(SECOND_VERSION_ID, jellyscale.plays.single().json.getString("versionId"))
     }
@@ -128,6 +130,7 @@ class CantPlayMenusTest {
         jellyscale.playability = { playabilityOf(FIRST_VERSION_ID to false) }
         openTheFilm()
 
+        compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_CENTER)
         assertEquals("Version, 1080p", compose.focusedName())
@@ -164,6 +167,7 @@ class CantPlayMenusTest {
         openTheUnplayableFilm()
 
         compose.press(KEYCODE_DPAD_RIGHT)
+        compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_CENTER)
         // None can play here, so none is named as the one in use.
         assertEquals("Version", compose.focusedName())
@@ -176,6 +180,7 @@ class CantPlayMenusTest {
         compose.press(KEYCODE_BACK)
         compose.press(KEYCODE_BACK)
         compose.press(KEYCODE_DPAD_LEFT)
+        compose.press(KEYCODE_DPAD_LEFT)
         assertEquals(PILL, compose.focusedName())
     }
 
@@ -187,6 +192,7 @@ class CantPlayMenusTest {
         jellyscale.playability = { playabilityOf(*refused.map { it to false }.toTypedArray()) }
         openTheUnplayableFilm()
 
+        compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_CENTER)
         compose.press(KEYCODE_DPAD_CENTER)
@@ -216,6 +222,7 @@ class CantPlayMenusTest {
         }
         openTheFilm()
 
+        compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_CENTER)
         compose.press(KEYCODE_DPAD_CENTER)

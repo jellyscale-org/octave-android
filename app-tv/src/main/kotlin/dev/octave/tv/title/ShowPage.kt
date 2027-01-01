@@ -6,17 +6,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import dev.octave.tv.rememberOpenGate
+import dev.octave.tv.sample.EpisodeAt
 import dev.octave.tv.sample.SampleShowPage
 import dev.octave.tv.sample.episode
 import dev.octave.tv.sharedWords
@@ -43,6 +46,8 @@ internal const val SHOW_FOOT = SEASONS_AT - WORDS_TO_SEASONS
 internal fun ShowPage(state: ShowPageState, rail: @Composable () -> Unit) {
     SeasonOpens(state)
     val page = state.page
+    val setWatched = LocalSetTitleWatched.current
+    SideEffect { state.offersWatched = setWatched != null }
     TitleBackdrop(
         page.show.title,
         page.art,
@@ -58,6 +63,7 @@ internal fun ShowPage(state: ShowPageState, rail: @Composable () -> Unit) {
         } else {
             PageButtons {
                 ShowPlayButton(state)
+                if (setWatched != null) ShowWatchedButton(state, state.watchedMenu)
                 if (state.hasMore) MoreButton(state.more, state.moreButton) { state.focused(ShowSpot.More) }
             }
         }
@@ -65,6 +71,40 @@ internal fun ShowPage(state: ShowPageState, rail: @Composable () -> Unit) {
     RowsFocus(state.rows)
     rail()
     MoreMenuLayer(state.more, state.moreButton)
+    if (setWatched != null) {
+        ShowWatchedOverlay(state, state.watchedMenu, setWatched)
+        var episodeReturn by remember(state) { mutableStateOf<FocusRequester?>(null) }
+        LaunchedEffect(state.episodeMenu.isOpen) {
+            if (state.episodeMenu.isOpen) {
+                episodeReturn = state.lastEpisodeRequester()
+            } else {
+                val target = episodeReturn ?: return@LaunchedEffect
+                episodeReturn = null
+                withFrameNanos {}
+                target.requestFocus()
+            }
+        }
+        SingleWatchedMenuOverlay(
+            menu = state.episodeMenu,
+            onSetWatched = setWatched,
+            onSucceeded = { id, watched -> state.applyEpisodeWatchedById(id, watched) },
+            onClose = { state.episodeMenu.close() },
+            heldContent = { item ->
+                val season = state.page.seasons.getOrNull(state.season)
+                val episodeIndex = season?.episodes?.indexOfFirst { it.id == item.id } ?: -1
+                if (season != null && episodeIndex >= 0) {
+                    val at = EpisodeAt(state.season, episodeIndex)
+                    val facts = season.episodes[episodeIndex]
+                    val watched = state.isEpisodeWatched(at)
+                    if (season.hasStills) {
+                        StillCardFace(facts, watched, focused = true)
+                    } else {
+                        EpisodeTileFace(facts, watched, focused = true)
+                    }
+                }
+            },
+        )
+    }
 }
 
 @Composable

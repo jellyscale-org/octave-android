@@ -36,7 +36,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
@@ -57,6 +59,7 @@ import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 import dev.octave.tv.accounts.ProfileDisc
 import dev.octave.tv.grid.Icon
+import dev.octave.tv.title.DIM
 import dev.octave.tv.ui.theme.BUTTON_LIFT
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
@@ -222,6 +225,7 @@ internal fun Rail(
     modifier: Modifier = Modifier,
     drawnWhenClosed: Boolean = true,
     overPicture: Boolean = false,
+    dimmed: () -> Boolean = { false },
 ) {
     state.current = current
     val iconsInPrimary = overPicture && !state.hasFocus
@@ -265,6 +269,7 @@ internal fun Rail(
                 state = state,
                 opening = opening,
                 onClick = { onSelect(row) },
+                dimmed = dimmed,
             ) {
                 if (named?.id != null) ProfileSlot(named.name, named.id) else RowIcon(icon, row == current, iconsInPrimary)
             }
@@ -340,6 +345,7 @@ internal fun MenuButton(
     state: RailState,
     opening: () -> Float,
     onClick: () -> Unit,
+    dimmed: () -> Boolean = { false },
     leading: @Composable () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -363,6 +369,13 @@ internal fun MenuButton(
             .clickable(interactionSource = null, indication = null, onClick = onClick)
             .focusLift(focused, BUTTON_LIFT)
             .focusRing(focused, colors.focusRing, corner = corner)
+            .graphicsLayer {
+                if (dimmed()) compositingStrategy = CompositingStrategy.Offscreen
+            }
+            .drawWithContent {
+                drawContent()
+                if (dimmed()) drawRect(DIM, blendMode = BlendMode.SrcAtop)
+            }
             .background(fill, CircleShape)
             .clipToBounds(),
         contentAlignment = Alignment.CenterStart,

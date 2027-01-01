@@ -39,6 +39,7 @@ import dev.octave.tv.pictures.prefetchWindow
 import dev.octave.tv.sample.SampleTitle
 import dev.octave.tv.showsWhole
 import dev.octave.tv.title.TitleKind
+import dev.octave.tv.title.WatchedMenuItem
 import dev.octave.tv.title.titleKind
 import dev.octave.tv.ui.theme.PICTURE_LIFT
 import dev.octave.tv.ui.theme.isScreenReaderOn
@@ -63,6 +64,8 @@ internal fun LazyListScope.gridRows(
     scroller: RowScroller,
     posterWidth: Int,
     onOpen: (id: String, name: String, kind: TitleKind?) -> Unit,
+    watchedOverrides: Map<String, Boolean> = emptyMap(),
+    onHoldWatched: ((WatchedMenuItem, openedByHold: Boolean) -> Unit)? = null,
 ) {
     val shown = rows()
     if (shown.isEmpty()) return
@@ -86,6 +89,8 @@ internal fun LazyListScope.gridRows(
                 scroller.move(from = grid.place / columns, to = rowIndex, rowAtTop = rowAtTop)
             },
             onOpen = onOpen,
+            watchedOverrides = watchedOverrides,
+            onHoldWatched = onHoldWatched,
         )
     }
 }
@@ -115,6 +120,8 @@ private fun GridRow(
     showWords: () -> Boolean,
     onFocusRow: () -> Unit,
     onOpen: (id: String, name: String, kind: TitleKind?) -> Unit,
+    watchedOverrides: Map<String, Boolean> = emptyMap(),
+    onHoldWatched: ((WatchedMenuItem, openedByHold: Boolean) -> Unit)? = null,
 ) {
     // The first poster's lifted ring reach: the row starts that far past the content's start, so a lifted first
     // poster and its whole ring stay clear of the rail.
@@ -127,7 +134,7 @@ private fun GridRow(
                 .padding(start = start)
                 .focusGroup(),
         ) {
-            GridCard(grid, titles.first(), rowIndex, 0, 0, columns, layout, posterWidth, showWords, onFocusRow) {
+            GridCard(grid, titles.first(), rowIndex, 0, 0, columns, layout, posterWidth, showWords, onFocusRow, watchedOverrides, onHoldWatched) {
                 onOpen(titles.first().id, titles.first().title, titles.first().titleKind())
             }
         }
@@ -148,7 +155,7 @@ private fun GridRow(
         titles.forEachIndexed { column, title ->
             // A card keeps its node, and so its focus, as titles move along the row.
             key(title.id) {
-                GridCard(grid, title, rowIndex, column, titles.lastIndex, columns, layout, posterWidth, showWords, onFocusRow) {
+                GridCard(grid, title, rowIndex, column, titles.lastIndex, columns, layout, posterWidth, showWords, onFocusRow, watchedOverrides, onHoldWatched) {
                     onOpen(title.id, title.title, title.titleKind())
                 }
             }
@@ -168,6 +175,8 @@ private fun RowScope.GridCard(
     posterWidth: Int,
     showWords: () -> Boolean,
     onFocusRow: () -> Unit,
+    watchedOverrides: Map<String, Boolean> = emptyMap(),
+    onHoldWatched: ((WatchedMenuItem, openedByHold: Boolean) -> Unit)? = null,
     onSelect: () -> Unit,
 ) {
     val index = rowIndex * columns + column
@@ -207,6 +216,8 @@ private fun RowScope.GridCard(
             takesOver = takesOver,
             showCaption = layout != GridLayout.FullPicture,
             suppressFocusRing = suppressOwnRing,
+            watchedState = watchedOverrides[title.id],
+            onHoldWatched = onHoldWatched,
         )
     }
 }

@@ -95,6 +95,7 @@ class ServerPlaybackTest {
         openTheFilm()
 
         compose.press(KEYCODE_DPAD_RIGHT)
+        compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_CENTER)
         assertEquals("Version, 4K HDR", compose.focusedName())
         compose.press(KEYCODE_DPAD_CENTER)
@@ -102,6 +103,7 @@ class ServerPlaybackTest {
         compose.press(KEYCODE_DPAD_DOWN)
         assertEquals("1080p, 1080p · SDR", compose.focusedName())
         compose.press(KEYCODE_DPAD_CENTER)
+        compose.press(KEYCODE_DPAD_LEFT)
         compose.press(KEYCODE_DPAD_LEFT)
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitUntil(TIMEOUT) { players.isNotEmpty() }

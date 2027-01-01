@@ -57,6 +57,9 @@ import dev.octave.tv.settings.soundOutputChanges
 import dev.octave.tv.search.SearchScreen
 import dev.octave.tv.search.SearchState
 import dev.octave.tv.title.PageRail
+import dev.octave.tv.title.LocalSetTitleWatched
+import dev.octave.tv.title.LocalSideMenuDim
+import dev.octave.tv.title.SideMenuDim
 import dev.octave.tv.title.TitleColored
 import dev.octave.tv.title.TitleKind
 import dev.octave.tv.title.titleKind
@@ -217,8 +220,16 @@ internal fun AppShell(
             if (rail.isOn(menu.tab)) navigation.focusScreen()
         }
     }
+    val setTitleWatched: suspend (String, Boolean) -> Loaded<Unit> = remember(lists) {
+        { id, watched -> lists.setTitleWatched(id, watched) }
+    }
+    val sideMenuDim = remember { SideMenuDim() }
     // Left from a screen's leftmost item reaches the menu on the current row.
-    CompositionLocalProvider(LocalRailEntry provides rail.requester(currentRow)) {
+    CompositionLocalProvider(
+        LocalRailEntry provides rail.requester(currentRow),
+        LocalSetTitleWatched provides setTitleWatched,
+        LocalSideMenuDim provides sideMenuDim,
+    ) {
         Box(Modifier.fillMaxSize().background(OctaveColors.ground)) {
             // Nothing more shows from a server that has signed this TV out.
             if (ended) return@Box
@@ -253,6 +264,7 @@ internal fun AppShell(
                     onRight = navigation::goRight,
                     drawnWhenClosed = drawnWhenClosed,
                     overPicture = overPicture,
+                    dimmed = { drawnWhenClosed && sideMenuDim.active },
                 )
             }
             // The whole screen moves aside while the menu is open. Who's watching? covers it, unread.

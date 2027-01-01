@@ -49,6 +49,8 @@ class PageTextSizeTest(private val textScale: Float) {
 
         assertFocusedWhole("Play", lift = BUTTON_LIFT)
         compose.press(KEYCODE_DPAD_RIGHT)
+        assertFocusedWhole("Mark as watched", lift = BUTTON_LIFT)
+        compose.press(KEYCODE_DPAD_RIGHT)
         assertFocusedWhole("More", lift = BUTTON_LIFT)
         compose.press(KEYCODE_DPAD_CENTER)
         assertFocusedWhole("Version")
@@ -58,6 +60,8 @@ class PageTextSizeTest(private val textScale: Float) {
         assertFocusedWhole("1080p")
         compose.press(KEYCODE_BACK)
         compose.press(KEYCODE_BACK)
+        compose.press(KEYCODE_DPAD_LEFT)
+        assertFocusedWhole("Mark as watched", lift = BUTTON_LIFT)
         compose.press(KEYCODE_DPAD_LEFT)
         assertFocusedWhole("Play", lift = BUTTON_LIFT)
 

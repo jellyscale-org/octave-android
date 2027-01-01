@@ -182,7 +182,7 @@ class EpisodeRingTest {
         compose.openSaltmarshRadio()
         listOf(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_RIGHT)
             .forEach(compose::press)
-        assertEquals("Episode 3: The Lighthouse Keeper, 49 min", compose.focusedName())
+        assertEquals("Episode 3: The Lighthouse Keeper, Watched", compose.focusedName())
     }
 
     // The ring's least contrast with the pixels between it and the still.

@@ -1,6 +1,7 @@
 package dev.octave.tv.title
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import dev.octave.tv.home.runningTime
@@ -12,10 +13,13 @@ import dev.octave.design.R as SharedR
 @Composable
 internal fun FilmPage(state: FilmPageState, rail: @Composable () -> Unit) {
     val film = state.page.film
+    val setWatched = LocalSetTitleWatched.current
+    SideEffect { state.offersWatched = setWatched != null }
     TitleBackdrop(film.title, state.page.art, state.rows) { widest, opened ->
         PageWords(film.title, filmMeta(state.page), state.rows, widest, opened)
         PageButtons {
             if (state.noVersionPlays) CantPlayPill(state) else FilmPlayButton(state)
+            if (setWatched != null) FilmWatchedButton(state, setWatched)
             if (state.hasMore) MoreButton(state.more, state.moreButton) { state.focused(FilmSpot.More) }
         }
     }

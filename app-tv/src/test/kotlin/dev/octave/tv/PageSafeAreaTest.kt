@@ -55,6 +55,7 @@ class PageSafeAreaTest(private val textScale: Float) {
         }
         upTo("Play")
         compose.press(KEYCODE_DPAD_RIGHT)
+        compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_CENTER)
         assertNothingPartlyShown("a menu open")
         compose.press(KEYCODE_BACK)

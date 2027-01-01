@@ -62,6 +62,7 @@ class ReadDescriptionTest {
         assertEquals(play, compose.focusedBounds())
 
         compose.press(KEYCODE_DPAD_RIGHT)
+        compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_UP)
         assertEquals(READ_MORE, compose.focusedName())
         compose.press(KEYCODE_DPAD_DOWN)

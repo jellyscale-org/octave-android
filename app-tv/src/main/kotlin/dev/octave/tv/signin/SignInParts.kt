@@ -204,6 +204,7 @@ internal fun SignInButton(
     roomForLift: Boolean = true,
     spoken: String = label,
     takesOver: Boolean = false,
+    onFocused: () -> Unit = {},
     onClick: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -225,7 +226,10 @@ internal fun SignInButton(
             .then(if (roomForLift) Modifier.liftRoom() else Modifier)
             .heightIn(min = height.tvDp)
             .focusRequester(requester)
-            .onFocusChanged { focused = it.isFocused }
+            .onFocusChanged {
+                focused = it.isFocused
+                if (it.isFocused) onFocused()
+            }
             .semantics {
                 contentDescription = spoken
                 if (look == ButtonLook.Busy) disabled()

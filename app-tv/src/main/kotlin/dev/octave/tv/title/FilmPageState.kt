@@ -17,7 +17,7 @@ import dev.octave.tv.sample.allInSdr
 import dev.octave.tv.title.stage.PageShade
 
 // A film's buttons, side by side.
-internal enum class FilmSpot { Play, More }
+internal enum class FilmSpot { Play, Watched, More }
 
 // A film's page: its description, the buttons under it, then the cast and details on their own screen. Back closes an
 // open menu, or the description from Less; otherwise the page leaves.
@@ -35,14 +35,25 @@ internal class FilmPageState(
 
     private val film get() = page.film
 
-    // A place in a film not yet watched to the end; the first release shows none.
-    val hasPlace: Boolean get() = WATCH_CONTROLS_OFFERED && film.place != null && !film.watched
+    // A place in a film not yet watched to the end; cleared locally when marked watched so Resume becomes Play.
+    var watched by mutableStateOf(page.film.watched)
+        private set
+    private var placeCleared by mutableStateOf(false)
+    var offersWatched by mutableStateOf(false)
 
-    // Where Continue watching has the film: Resume, in Play's place, starts there.
-    val resume: SampleProgress? get() = continuing(id)?.progress?.takeIf { it.started }
+    val hasPlace: Boolean get() = WATCH_CONTROLS_OFFERED && !placeCleared && film.place != null && !watched
+
+    // Where Continue watching has the film: Resume, in Play's place, starts there unless cleared by marking watched.
+    val resume: SampleProgress? get() = if (placeCleared) null else continuing(id)?.progress?.takeIf { it.started }
 
     val playButton = FocusRequester()
+    val watchedButton = FocusRequester()
     val moreButton = FocusRequester()
+
+    fun applyWatched(next: Boolean) {
+        watched = next
+        placeCleared = true
+    }
 
     private val someCantPlay = page.versions.any { it.playsHere == false }
 
@@ -99,7 +110,11 @@ internal class FilmPageState(
         focusOwn = { focusButton() },
     )
 
-    private fun focusButton() = if (spot == FilmSpot.More) moreButton.requestFocus() else playButton.requestFocus()
+    private fun focusButton() = when (spot) {
+        FilmSpot.Watched -> if (offersWatched) watchedButton.requestFocus() else playButton.requestFocus()
+        FilmSpot.More -> if (hasMore) moreButton.requestFocus() else playButton.requestFocus()
+        FilmSpot.Play -> playButton.requestFocus()
+    }
 
     override fun focusOpening() {
         playButton.requestFocus()
@@ -167,12 +182,26 @@ internal class FilmPageState(
             return true
         }
         val onButtons = rows.at == PageRow.Buttons
+        val buttons = listOfNotNull(
+            playButton,
+            watchedButton.takeIf { offersWatched },
+            moreButton.takeIf { hasMore },
+        )
+        val currentIndex = when (spot) {
+            FilmSpot.Play -> 0
+            FilmSpot.Watched -> if (offersWatched) 1 else 0
+            FilmSpot.More -> buttons.lastIndex
+        }
         when (key) {
             Key.DirectionLeft -> {
-                if (!onButtons || spot == FilmSpot.Play) return false
-                playButton.requestFocus()
+                if (!onButtons || currentIndex <= 0) return false
+                buttons[currentIndex - 1].requestFocus()
             }
-            Key.DirectionRight -> if (onButtons && hasMore) moreButton.requestFocus()
+            Key.DirectionRight -> {
+                if (onButtons && currentIndex < buttons.lastIndex) {
+                    buttons[currentIndex + 1].requestFocus()
+                }
+            }
             else -> rows.press(key)
         }
         return true
