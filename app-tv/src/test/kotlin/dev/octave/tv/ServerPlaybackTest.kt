@@ -695,6 +695,17 @@ class ServerPlaybackTest {
         assertEquals(TV_CHOOSES, compose.modeAskedFor())
     }
 
+    // Home shows other apps on the TV, so it goes back to its own rate though the film's page stays open behind.
+    @Test
+    fun aFilmPutAwayWithHomeGivesTheTvsRateBack() {
+        playTheFilm()
+        compose.playerAsksForMode(FILM_MODE)
+
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+
+        assertEquals(TV_CHOOSES, compose.modeAskedFor())
+    }
+
     // The server ended the TV's sign-in during the film: the picture stops, then Octave asks to sign in again, and
     // nothing more is sent with the ended sign-in.
     @Test
