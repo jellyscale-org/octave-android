@@ -54,6 +54,7 @@ import dev.octave.tv.player.PlayerControls
 import dev.octave.tv.player.PlayerScreen
 import dev.octave.tv.player.ServerPlaying
 import dev.octave.tv.sample.SampleArt
+import dev.octave.tv.sample.SampleVersion
 import dev.octave.tv.settings.KeptChoices
 import dev.octave.tv.settings.KeptSettings
 import dev.octave.tv.settings.LocalPictureLimit
@@ -64,6 +65,7 @@ import dev.octave.tv.settings.soundOutputChanges
 import dev.octave.tv.search.SearchScreen
 import dev.octave.tv.search.SearchState
 import dev.octave.tv.title.PageRail
+import dev.octave.tv.title.LocalEpisodeVersions
 import dev.octave.tv.title.LocalRefreshShow
 import dev.octave.tv.title.LocalSetTitleWatched
 import dev.octave.tv.title.LocalSideMenuDim
@@ -75,6 +77,8 @@ import dev.octave.tv.title.TitlePage
 import dev.octave.tv.title.TitleSubject
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.tvDp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicReference
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
@@ -307,7 +311,13 @@ internal fun AppShell(
                     val refreshShow: (String) -> Unit = remember(layers, scope, context) {
                         { id -> layers.refreshShowPage(id, scope, context) }
                     }
-                    CompositionLocalProvider(LocalRefreshShow provides refreshShow) {
+                    val episodeVersions: suspend (String) -> List<SampleVersion>? = remember(library) {
+                        { episodeId -> withContext(Dispatchers.IO) { library.episodeVersions(episodeId) } }
+                    }
+                    CompositionLocalProvider(
+                        LocalRefreshShow provides refreshShow,
+                        LocalEpisodeVersions provides episodeVersions,
+                    ) {
                         key(shownPage) {
                             TitlePage(shownPage, onRetry = layers::retryPage, onBack = layers::closePage, rail = pageRail)
                         }

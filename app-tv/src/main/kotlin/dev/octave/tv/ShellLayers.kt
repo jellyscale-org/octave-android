@@ -88,12 +88,13 @@ internal class ShellLayers(
         }
         val titleName = if (request.kind == KIND_EPISODE) request.showName ?: request.title else request.title
         val titleKind = if (request.kind == KIND_EPISODE) TitleKind.Show else TitleKind.Film
+        val scopedChoice = if (request.kind == KIND_EPISODE) choice?.copy(episodeId = request.titleId) else choice
         val shown = page
-        if (!reload && shown != null && shown.id == titleId && (choice == null || shown.openVersionChoice(choice))) {
+        if (!reload && shown != null && shown.id == titleId && (scopedChoice == null || shown.openVersionChoice(scopedChoice))) {
             gate.close()
             return
         }
-        page = openingPage(titleId, titleName, titleKind, library, gate, ::play, choice, continuing)
+        page = openingPage(titleId, titleName, titleKind, library, gate, ::play, scopedChoice, continuing)
         gate.close()
     }
 

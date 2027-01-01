@@ -24,6 +24,7 @@ import dev.octave.tv.library.LocalPictureMarks
 import dev.octave.tv.rememberOpenGate
 import dev.octave.tv.sample.EpisodeAt
 import dev.octave.tv.sample.SampleShowPage
+import dev.octave.tv.sample.SampleVersion
 import dev.octave.tv.sample.episode
 import dev.octave.tv.settings.LocalPictureLimit
 import dev.octave.tv.sharedWords
@@ -47,12 +48,24 @@ internal const val SHOW_FOOT = SEASONS_AT - WORDS_TO_SEASONS
 // Refreshes an open show page from the server after playing or marking watched.
 internal val LocalRefreshShow = staticCompositionLocalOf<((String) -> Unit)?> { null }
 
+// Fetches ready versions for the episode Play or Resume currently names, without delaying page opening.
+internal val LocalEpisodeVersions = staticCompositionLocalOf<(suspend (String) -> List<SampleVersion>?)?> { null }
+
 // A show's page: its picture, the title, the fact line and the description, then Play; the season tabs and the open
 // season's episodes under them; Down past them shows the cast and details. The rail lies over the page.
 @Composable
 internal fun ShowPage(state: ShowPageState, rail: @Composable () -> Unit) {
     SeasonOpens(state)
     val page = state.page
+    val episodeVersions = LocalEpisodeVersions.current
+    val targetEpisodeId = state.targetEpisodeId
+    val targetReady = state.isTargetReady
+    LaunchedEffect(state, targetEpisodeId, targetReady, episodeVersions) {
+        if (episodeVersions == null || targetEpisodeId == null || !targetReady) return@LaunchedEffect
+        if (state.hasLoadedVersionsFor(targetEpisodeId)) return@LaunchedEffect
+        val versions = episodeVersions(targetEpisodeId) ?: return@LaunchedEffect
+        state.updateTargetVersions(targetEpisodeId, versions)
+    }
     val pictureMarks = LocalPictureMarks.current
     val pictureLimit = LocalPictureLimit.current()
     if (pictureMarks != null) {

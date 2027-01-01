@@ -17,6 +17,7 @@ import dev.octave.tv.sample.SampleCard
 import dev.octave.tv.sample.SampleContinue
 import dev.octave.tv.sample.SampleSeason
 import dev.octave.tv.sample.SampleShowPage
+import dev.octave.tv.sample.SampleVersion
 import dev.octave.tv.sample.episode
 import dev.octave.tv.sample.firstReady
 import dev.octave.tv.title.stage.PageShade
@@ -117,6 +118,7 @@ internal class ShowPageState(
         if (next.seasons.isNotEmpty() && season !in next.seasons.indices) {
             season = targetAt.season.coerceIn(0, next.seasons.lastIndex)
         }
+        resetIfTargetChanged()
     }
 
     // What focus is on in Play's row, or was before it left it: Play, More, or the words where there are no episodes.
@@ -177,17 +179,30 @@ internal class ShowPageState(
     fun applyEpisodeWatched(at: EpisodeAt, next: Boolean) {
         watchedOverrides[at] = next
         clearedPlaces[at] = true
+        resetIfTargetChanged()
     }
 
     fun applySeasonWatched(seasonIndex: Int, next: Boolean) {
         val episodes = page.seasons.getOrNull(seasonIndex)?.episodes.orEmpty()
-        episodes.indices.forEach { applyEpisodeWatched(EpisodeAt(seasonIndex, it), next) }
+        episodes.indices.forEach {
+            val at = EpisodeAt(seasonIndex, it)
+            watchedOverrides[at] = next
+            clearedPlaces[at] = true
+        }
+        resetIfTargetChanged()
     }
 
     fun applyShowWatched(next: Boolean) {
         page.seasons.forEachIndexed { sIdx, season ->
-            if (season.number > 0) applySeasonWatched(sIdx, next)
+            if (season.number > 0) {
+                season.episodes.indices.forEach {
+                    val at = EpisodeAt(sIdx, it)
+                    watchedOverrides[at] = next
+                    clearedPlaces[at] = true
+                }
+            }
         }
+        resetIfTargetChanged()
     }
 
     fun applyEpisodeWatchedById(id: String, next: Boolean) {
@@ -198,22 +213,121 @@ internal class ShowPageState(
         }
     }
 
-    // More holds the versions of the episode Play plays, and shows only where it has two or more.
-    val more = MoreMenu(
-        page.versions,
-        gate,
-        initialChosen = choosingIndex(versionChoice?.currentVersionId),
-        initialPicked = versionChoice?.currentVersionId?.let { id -> page.versions.firstOrNull { it.id == id } },
-        openAt = choosingIndex(versionChoice?.focusVersionId).takeIf { versionChoice?.focusVersionId != null },
+    // Identifies the episode Play/Resume currently names, so version state and picks never leak to another episode.
+    private data class TargetKey(val at: EpisodeAt, val id: String?)
+
+    private val targetKey: TargetKey
+        get() {
+            val at = targetAt
+            return TargetKey(at, page.seasons.getOrNull(at.season)?.episodes?.getOrNull(at.episode)?.id)
+        }
+
+    private val initialTargetKey = targetKey
+
+    val targetEpisodeId: String? get() = targetKey.id
+
+    val isTargetReady: Boolean
+        get() = page.seasons.getOrNull(targetAt.season)?.episodes?.getOrNull(targetAt.episode)?.ready == true
+
+    // Fetched versions for the current target episode; falls back to `initialPage.versions` only for the initial target.
+    private var loadedFor by mutableStateOf<TargetKey?>(null)
+    private var loadedVersions by mutableStateOf<List<SampleVersion>>(emptyList())
+
+    val targetVersions: List<SampleVersion>
+        get() = when {
+            loadedFor == targetKey -> loadedVersions
+            targetKey == initialTargetKey -> page.versions
+            else -> emptyList()
+        }
+
+    private val targetVersionsKnown: Boolean
+        get() = loadedFor == targetKey || (targetKey == initialTargetKey && page.versions.isNotEmpty())
+
+    fun hasLoadedVersionsFor(episodeId: String): Boolean =
+        loadedFor == targetKey && targetKey.id == episodeId
+
+    private var pendingChoice: VersionChoice? =
+        versionChoice?.takeIf { it.episodeId == null || it.episodeId == initialTargetKey.id }
+
+    private fun pendingChoiceFor(key: TargetKey): VersionChoice? =
+        pendingChoice?.takeIf { it.episodeId == null || it.episodeId == key.id }
+
+    // More holds the versions of the episode Play/Resume currently names, and shows only where it has two or more.
+    private val emptyMore by lazy { MoreMenu(emptyList(), gate) }
+    private var moreFor by mutableStateOf(initialTargetKey)
+    private var moreState by mutableStateOf(
+        makeMoreMenu(
+            versions = initialPage.versions,
+            choice = pendingChoiceFor(initialTargetKey).also { if (initialPage.versions.isNotEmpty()) pendingChoice = null },
+        ),
     )
-    // The versions are the first ready episode's, so More shows only where Play plays that ready episode.
-    val hasMore: Boolean get() = page.versions.size > 1 && targetAt == first && page.episode(targetAt).ready
 
-    // The versions this play has tried, while the page was opened by Choose another version.
-    private var tried by mutableStateOf(versionChoice?.triedVersionIds.orEmpty())
+    val more: MoreMenu
+        get() = if (moreFor == targetKey) moreState else emptyMore
 
-    private fun choosingIndex(versionId: String?): Int =
-        page.versions.indexOfFirst { it.id == versionId }.takeIf { it >= 0 } ?: 0
+    val hasMore: Boolean get() = targetVersions.size > 1 && isTargetReady
+
+    // The versions this play has tried for `triedFor`, while the page was opened by Choose another version.
+    private var triedFor: TargetKey? = initialTargetKey.takeIf { versionChoice != null }
+    private var tried by mutableStateOf(
+        if (pendingChoiceFor(initialTargetKey) != null) versionChoice?.triedVersionIds.orEmpty() else emptyList(),
+    )
+
+    private fun makeMoreMenu(
+        versions: List<SampleVersion>,
+        choice: VersionChoice? = null,
+        pickedVersion: SampleVersion? = null,
+    ): MoreMenu {
+        val currentId = pickedVersion?.id ?: choice?.currentVersionId
+        val chosen = versions.indexOfFirst { it.id == currentId }.takeIf { it >= 0 } ?: 0
+        val picked = pickedVersion ?: choice?.currentVersionId?.let { id -> versions.firstOrNull { it.id == id } }
+        val openAt = versions.indexOfFirst { it.id == choice?.focusVersionId }
+            .takeIf { it >= 0 && versions.size > 1 && choice?.focusVersionId != null }
+        return MoreMenu(versions, gate, initialChosen = chosen, initialPicked = picked, openAt = openAt)
+    }
+
+    private fun resetIfTargetChanged() {
+        val current = targetKey
+        if (moreFor == current) return
+        val previousButton = moreState.button
+        moreFor = current
+        moreState = MoreMenu(emptyList(), gate).also { it.button = previousButton }
+        if (loadedFor != current) {
+            loadedFor = null
+            loadedVersions = emptyList()
+        }
+        if (triedFor != current) {
+            triedFor = null
+            tried = emptyList()
+        }
+        if (pendingChoiceFor(current) == null) {
+            pendingChoice = null
+        }
+    }
+
+    // Applies versions fetched for `episodeId` only if Play/Resume still names that episode, keeping any pick for
+    // that same episode if still offered and never moving layout or taking focus.
+    fun updateTargetVersions(episodeId: String, versions: List<SampleVersion>) {
+        val current = targetKey
+        if (current.id != episodeId) return
+        val existingVersions = if (moreFor == current) moreState.versions else emptyList()
+        if (loadedFor == current && existingVersions == versions) return
+        val previousButton = moreState.button
+        val previousPickedId = if (moreFor == current) moreState.picked?.id else null
+        val keptPicked = previousPickedId?.let { id -> versions.firstOrNull { it.id == id } }
+        val choice = pendingChoiceFor(current)
+        if (choice != null) {
+            triedFor = current
+            tried = choice.triedVersionIds
+            pendingChoice = null
+        }
+        loadedFor = current
+        loadedVersions = versions
+        moreFor = current
+        moreState = makeMoreMenu(versions = versions, choice = choice, pickedVersion = keptPicked).also {
+            it.button = previousButton
+        }
+    }
 
     val noEpisodesWords = FocusRequester()
     val seasons = List(page.seasons.size) { FocusRequester() }
@@ -304,9 +418,12 @@ internal class ShowPageState(
     }
 
     override fun openVersionChoice(choice: VersionChoice): Boolean {
-        tried = choice.triedVersionIds
-        val index = page.versions.indexOfFirst { it.id == choice.focusVersionId }
+        val current = targetKey
+        if (choice.episodeId != null && choice.episodeId != current.id) return false
+        val index = targetVersions.indexOfFirst { it.id == choice.focusVersionId }
         if (!hasMore || index < 0) return false
+        triedFor = current
+        tried = choice.triedVersionIds
         more.openVersionsAt(index)
         return true
     }
@@ -344,29 +461,30 @@ internal class ShowPageState(
         seasonOpening = false
     }
 
-    // Play plays its episode in the version chosen in More, where one was chosen.
-    // Resume plays Continue watching's or the server's `continueEpisode` from its place.
+    // Play or Resume plays its episode in the version chosen in More, where one was chosen for that episode.
     fun playFirst() {
         val at = targetAt
-        playEpisode(at, more.picked?.id?.takeIf { at == first })
+        playEpisode(at, more.picked?.id)
     }
 
     fun startOver() {
         if (!hasStartOver) return
         val at = targetAt
-        playEpisode(at, more.picked?.id?.takeIf { at == first }, fromStart = true)
+        playEpisode(at, more.picked?.id, fromStart = true)
     }
 
     // Plays an episode from its start, or from the server's position for `targetAt`; `versionId` none lets the server
-    // choose. More's Version belongs only to the first ready episode, so only that one offers a version choice.
+    // choose. More's Version belongs only to `targetAt`, so only that episode carries version choices or picks.
     fun playEpisode(at: EpisodeAt, versionId: String? = null, fromStart: Boolean = false) {
         val facts = page.episode(at)
         // An episode not ready yet doesn't play.
         if (!facts.ready) return
         val place = facts.place?.takeIf { WATCH_CONTROLS_OFFERED && !facts.watched }
-        val activeProgress = activeContinue?.progress?.takeIf { at == targetAt }
+        val isTarget = at == targetAt
+        val activeProgress = activeContinue?.progress?.takeIf { isTarget }
         val resuming = !fromStart && activeProgress?.started == true
-        val offersChoice = at == first && hasMore
+        val offersChoice = isTarget && hasMore
+        val current = targetKey
         val ask = PlayAsk(
             facts.title ?: page.show.title,
             // The server's id, or for a sample episode one made from where it is.
@@ -381,11 +499,14 @@ internal class ShowPageState(
             seasonNumber = page.seasons[at.season].number,
             episodeNumber = facts.number,
             showId = page.show.id,
-            triedVersionIds = if (at == first) tried else emptyList(),
-            readyVersionIds = if (at == first) page.versions.mapNotNull { it.id } else null,
+            triedVersionIds = if (isTarget && triedFor == current) tried else emptyList(),
+            readyVersionIds = if (isTarget && targetVersionsKnown) targetVersions.mapNotNull { it.id } else null,
             versionChoiceOffered = offersChoice,
         )
-        tried = emptyList()
+        if (isTarget) {
+            tried = emptyList()
+            triedFor = null
+        }
         play(ask)
     }
 

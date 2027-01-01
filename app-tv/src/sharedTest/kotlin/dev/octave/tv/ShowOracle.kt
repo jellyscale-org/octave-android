@@ -64,8 +64,8 @@ internal class ShowOracle(private val show: ShowModel) : PageOracle {
     private var button: ShowSpot = ShowSpot.Play
     private var open = show.resume?.season ?: 0
 
-    // More's versions are the first episode's, so Resume, which plays another, has none beside it.
-    private val more = MoreModel(if (show.resume == null) show.versions else emptyList())
+    // More's versions are those of whichever episode Play or Resume names.
+    private val more = MoreModel(show.versions)
 
     private val playName = show.resume?.let { "Resume “${it.name}”, " } ?: "Play episode 1, "
 
