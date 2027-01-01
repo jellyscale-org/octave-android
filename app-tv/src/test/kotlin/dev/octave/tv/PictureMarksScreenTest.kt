@@ -87,7 +87,12 @@ class PictureMarksScreenTest {
     @Test
     fun continueWatchingIsAskedFirstAndMarksShowOnResumeAndPosterRowsOnly() {
         compose.openWithRemote(compose.activityRule.scenario)
-        compose.waitUntil(5_000) { requests.size >= 2 }
+        // The second request follows the first answer, which comes back on Android's main queue: only waiting for idle
+        // runs that here.
+        compose.waitUntil(5_000) {
+            compose.waitForIdle()
+            requests.size >= 2
+        }
 
         // Continue watching was asked first, using film id and episode id (never the show id).
         assertEquals(listOf("cw-film", "cw-ep-4"), requests[0])
