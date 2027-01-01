@@ -36,6 +36,7 @@ import dev.octave.tv.signin.RememberedServer
 import dev.octave.tv.ui.theme.BUTTON_LIFT
 import java.util.Locale
 import java.util.UUID
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import okhttp3.Dns
@@ -257,14 +258,24 @@ class WhosWatchingTest {
 @Config(sdk = [36], qualifiers = TV_1080P, application = TestSignInOctaveApp::class)
 class WhosWatchingOneAccountTest {
     private val app = HeldSignInFixture()
+    private val answered = CompletableDeferred<Unit>()
 
+    // The server answers only once the test has pressed: an only profile would otherwise open Home by itself.
     @get:Rule(order = 0)
-    val octave = OctaveTestRule { app.install() }
+    val octave = OctaveTestRule {
+        app.profileCalls.list = { answered.await(); null }
+        app.install()
+    }
 
     @get:Rule(order = 1)
     val compose = createAndroidComposeRule<MainActivity>()
 
-    private fun open() = compose.openAfterItsProcessEnded(compose.activityRule.scenario)
+    private fun open() {
+        compose.openAfterItsProcessEnded(compose.activityRule.scenario)
+        // Up, which leaves focus on the first profile.
+        compose.press(KEYCODE_DPAD_UP)
+        answered.complete(Unit)
+    }
 
     @Test
     fun oneProfileIsOneDiscThatOneSelectOpens() {
