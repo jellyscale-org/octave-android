@@ -30,8 +30,8 @@ sealed interface SampleKind {
 }
 
 // The invented pictures a title has, by their names in the app's `sample-art` assets: a 16:9 one, a poster, both or
-// neither.
-data class SampleArt(val wide: String? = null, val poster: String? = null)
+// neither. `lettered`: the 16:9 one carries the title's own lettering.
+data class SampleArt(val wide: String? = null, val poster: String? = null, val lettered: Boolean = false)
 
 data class SampleCard(
     val title: String,

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -88,7 +89,8 @@ internal fun stageTitleSet(
 }
 
 // The title in display type, stepped down where it is long, never clipped; its whole name is read as the heading.
-// `ratio` is the contrast it keeps over the picture.
+// `ratio` is the contrast it keeps over the picture, and `printed` how much of it shows, from 0 to 1: a screen reader
+// hears it either way.
 @Composable
 internal fun StageTitle(
     title: String,
@@ -96,13 +98,15 @@ internal fun StageTitle(
     set: StageTitleSet = rememberStageTitle(title),
     measure: Int = TITLE_WIDTH,
     ratio: Float = WORDS_RATIO,
+    printed: () -> Float = { 1f },
 ) {
     TightText(
         title,
         set.style,
         modifier
             .widthIn(max = measure.tvDp)
-            .semantics { heading() },
+            .semantics { heading() }
+            .graphicsLayer { alpha = printed() },
         OctaveColors.textDisplay,
         maxLines = set.maxLines,
         ratio = ratio,

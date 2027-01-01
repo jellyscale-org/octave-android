@@ -379,6 +379,22 @@ internal class HomeBackdropController(
     }
 }
 
+// How much of `card`'s printed title shows, from 0 to 1: none while the picture on the screen carries its lettering, and
+// as one fades in or out the title gives way to the other with it. Read it as the title is drawn.
+internal fun HomeBackdropController.printedTitle(card: SampleCard): Float {
+    val comes = shown.letters(card)
+    val goes = previous?.letters(card) ?: comes
+    return when {
+        comes && goes -> 0f
+        comes -> 1f - crossfade.value
+        goes -> crossfade.value
+        else -> 1f
+    }
+}
+
+private fun HomeBackdropFrame.letters(title: SampleCard): Boolean =
+    picture != null && title.art.lettered && card?.art?.wide == title.art.wide
+
 // Resolves a card's color, optional 1920x1080 wide picture, and precomputed fixed-place shade strengths before the
 // crossfade starts. On `Fetched.Later`, `Missing`, or after 10 seconds with no answer, shows the lone poster (on
 // Continue watching) or title ground immediately while background loads and retries continue on `workScope`.

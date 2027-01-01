@@ -33,6 +33,7 @@ import dev.octave.tv.home.hasStartOver
 import dev.octave.tv.home.uniqueCardKeys
 import dev.octave.tv.player.ROSE
 import dev.octave.tv.home.homeShadePatches
+import dev.octave.tv.home.printedTitle
 import dev.octave.tv.home.startOverPlayAsk
 import dev.octave.tv.pictures.Pictures
 import dev.octave.tv.sample.SampleArt
@@ -43,6 +44,7 @@ import dev.octave.tv.sample.SampleProgress
 import dev.octave.tv.sample.SampleRow
 import dev.octave.tv.title.stage.Rgb
 import dev.octave.tv.title.stage.SAFE_STRENGTH
+import dev.octave.tv.title.stage.decodeStagePicture
 import dev.octave.tv.title.stage.luminance
 import dev.octave.tv.title.stage.toneBounds
 import dev.octave.tv.ui.theme.TitleColour
@@ -70,6 +72,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.math.max
 import kotlin.math.min
 
@@ -613,6 +617,55 @@ class HomeFullPictureUnitTest {
         assertEquals("c", controller.shown.card?.id)
         assertNull(controller.previous)
         assertEquals(1f, controller.crossfade.value, 0f)
+    }
+
+    // Along Home from an ordinary title to one whose picture carries its name, and on to another ordinary one: a name is
+    // printed from the press that moves to it, and goes once, with the picture that says it instead.
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aPrintedTitleGoesOnceWithItsLetteredPictureAndTheNextNeverFlickers() = runTest {
+        val fadeScope = CoroutineScope(backgroundScope.coroutineContext + VirtualFrameClock(this))
+        val before = cwFilm("before")
+        val lettered = cwFilm("lettered").let { it.copy(art = it.art.copy(lettered = true)) }
+        val after = cwFilm("after")
+        val picture = checkNotNull(decodeStagePicture(solidPicture(Color.Black, 16, 9), 16, 9, rtl = false) { null })
+        val controller = HomeBackdropController(fadeScope, before, HomeZone.Continue)
+        suspend fun printedWhileMovingTo(card: SampleCard): List<Float> {
+            val move = launch {
+                controller.requestTransition(
+                    card, HomeZone.Continue, isKeyHeld = false, reducedMotion = false, crossfadeMs = 320,
+                    prepare = { target, zone ->
+                        ready(HomeBackdropFrame(target, zone, picture, TitleColour.Neutral, HomeShadeStrengths.Safe, false))
+                    },
+                    onSettled = {},
+                )
+            }
+            val printed = List(60) {
+                controller.printedTitle(card).also {
+                    advanceTimeBy(16)
+                    runCurrent()
+                }
+            }
+            move.join()
+            return printed
+        }
+
+        val arriving = printedWhileMovingTo(lettered)
+        assertEquals(1f, arriving.first(), 0f)
+        assertEquals(0f, arriving.last(), 0f)
+        assertEquals("it came back: $arriving", arriving.sortedDescending(), arriving)
+        assertTrue("it cut: $arriving", arriving.count { it > 0f && it < 1f } >= 5)
+
+        assertEquals(setOf(1f), printedWhileMovingTo(after).toSet())
+    }
+
+    @Test
+    fun aLetteredPictureThatFailsLeavesTheTitlePrinted() {
+        val lettered = cwFilm("lettered").let { it.copy(art = it.art.copy(lettered = true)) }
+        val scope = CoroutineScope(EmptyCoroutineContext)
+        val controller = HomeBackdropController(scope, lettered, HomeZone.Continue, initialLonePoster = true)
+
+        assertEquals(1f, controller.printedTitle(lettered), 0f)
     }
 
     @Test

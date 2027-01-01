@@ -207,7 +207,7 @@ private fun filmCard(film: Film) = SampleCard(
     film.name,
     SampleKind.Film(film.year),
     note = null,
-    art = SampleArt(poster = film.poster, wide = wideName(film.widePicture)),
+    art = artOf(film.poster, film.widePicture),
     id = film.id,
 )
 
@@ -215,7 +215,7 @@ private fun showCard(show: Show) = SampleCard(
     show.name,
     SampleKind.Show(seasons = null, year = show.year),
     note = null,
-    art = SampleArt(poster = show.poster, wide = wideName(show.widePicture)),
+    art = artOf(show.poster, show.widePicture),
     id = show.id,
 )
 
@@ -242,7 +242,7 @@ private fun filmPage(details: FilmDetails, from: String?): SampleFilmPage {
         id = details.id,
         watched = details.watched == true,
     )
-    val art = SampleArt(poster = details.poster, wide = wideName(details.widePicture))
+    val art = artOf(details.poster, details.widePicture)
     val versions = details.versions.filter { it.state == "ready" }.mapNotNull(::versionOf)
     return SampleFilmPage(
         film,
@@ -279,11 +279,15 @@ private val RANGES = mapOf(
     "dolby-vision" to "Dolby Vision",
 )
 
-// The wide picture the TV can show: none whose file carries the title's lettering, since the TV has no rule yet for a
-// name printed beside it, and none with more pixels than the decoder holds. Either way the title keeps its poster.
-internal fun wideName(picture: WidePicture?): String? {
+// A title's poster and the wide picture the TV can show, which may carry the title's own lettering.
+internal fun artOf(poster: String?, picture: WidePicture?): SampleArt {
+    val wide = wideName(picture)
+    return SampleArt(wide, poster, lettered = wide != null && picture?.lettering == true)
+}
+
+// The wide picture the TV can show: none with more pixels than the decoder holds, and then the title keeps its poster.
+private fun wideName(picture: WidePicture?): String? {
     val shown = picture ?: return null
-    if (shown.lettering) return null
     if (shown.width.toLong() * shown.height > LARGEST_PICTURE_PIXELS) return null
     return shown.link
 }
@@ -318,7 +322,7 @@ private fun showPage(details: ShowDetails, from: String?): SampleShowPage {
     return SampleShowPage(
         show,
         note = showDescription(details, from),
-        art = SampleArt(poster = details.poster, wide = wideName(details.widePicture)),
+        art = artOf(details.poster, details.widePicture),
         firstYear = details.year,
         lastYear = null,
         seasons = seasons,

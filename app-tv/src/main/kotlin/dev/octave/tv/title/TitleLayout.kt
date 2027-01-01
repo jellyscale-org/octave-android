@@ -68,7 +68,7 @@ private fun largeTop(fontScale: Float): Int = if (fontScale >= LARGEST_TEXT) Tok
 // picture fills the screen under a scrim at the foot and one shaped to the words; from 130% it gives way to the title's
 // ground. `words` run from x 120, ending at y `footAt` on the canvas at rest, and hear how wide an open description may
 // run and how far it has opened; then `below` across the whole screen, starting at y `belowAt` on the canvas at rest
-// where the words leave room.
+// where the words leave room. `lettering` is none unless the wide picture carries the title's own.
 @Composable
 internal fun TitleBackdrop(
     title: String,
@@ -78,16 +78,22 @@ internal fun TitleBackdrop(
     footAt: Int = REST_FOOT,
     belowAt: Int? = null,
     below: @Composable () -> Unit = {},
-    words: @Composable (widest: Int, opened: () -> Float) -> Unit,
+    words: @Composable (widest: Int, opened: () -> Float, lettering: TitleLettering?) -> Unit,
 ) {
     var placed by remember { mutableStateOf(Rect(0f, 0f, STAGE_WIDTH / 2f, 0f)) }
     var form by remember { mutableStateOf(StageForm.Wide) }
+    var pictureShown by remember { mutableStateOf({ 0f }) }
     val marks = remember { StageMarks() }
     val castShown = rows?.castShown == true
     val moved = rememberMove(castShown)
     val opened = rememberMove(rows?.description?.open == true)
     val unit = with(LocalDensity.current) { 1.tvDp.toPx() }
     val widest = if (form == StageForm.Poster) REST_WORDS_WIDTH else OPEN_WIDTH
+    val lettering = if (art?.lettered == true && !isLargeText()) {
+        TitleLettering(onPicture = form == StageForm.Wide, printed = { 1f - pictureShown() })
+    } else {
+        null
+    }
     val column = if (isLargeText()) LARGE_WORDS_WIDTH else maxOf(REST_WORDS_WIDTH, widest)
     Box(Modifier.fillMaxSize()) {
         if (art != null && rows != null && !isLargeText()) {
@@ -98,7 +104,7 @@ internal fun TitleBackdrop(
                 placed.translate(0f, -rows.scroll.value / unit).copy(right = right)
             }
             val stand = PageStand(rows.shade, rows.scroll, castShown, moved, opened, rows.description)
-            Stage(title, art, scrimmed, marks, PAGE_PICTURE, stand, onForm = { form = it })
+            Stage(title, art, scrimmed, marks, PAGE_PICTURE, stand, onForm = { form = it }, onPictureShown = { pictureShown = it })
         }
         OnStage(marks) {
             PageColumn(
@@ -112,7 +118,7 @@ internal fun TitleBackdrop(
                             .padding(start = CONTENT_START.tvDp)
                             .widthIn(max = column.tvDp)
                             .placedOnCanvas { placed = it },
-                    ) { words(widest, opened) }
+                    ) { words(widest, opened, lettering) }
                 },
                 below = { Column { below() } },
             )

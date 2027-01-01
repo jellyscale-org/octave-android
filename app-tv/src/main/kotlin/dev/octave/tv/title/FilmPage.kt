@@ -15,8 +15,8 @@ internal fun FilmPage(state: FilmPageState, rail: @Composable () -> Unit) {
     val film = state.page.film
     val setWatched = LocalSetTitleWatched.current
     SideEffect { state.offersWatched = setWatched != null }
-    TitleBackdrop(film.title, state.page.art, state.rows) { widest, opened ->
-        PageWords(film.title, filmMeta(state.page), state.rows, widest, opened)
+    TitleBackdrop(film.title, state.page.art, state.rows) { widest, opened, lettering ->
+        PageWords(film.title, filmMeta(state.page), state.rows, widest, opened, lettering)
         PageButtons {
             if (state.noVersionPlays) CantPlayPill(state) else FilmPlayButton(state)
             if (state.hasStartOver) {

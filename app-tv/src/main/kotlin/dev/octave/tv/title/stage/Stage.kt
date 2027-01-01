@@ -105,6 +105,8 @@ internal fun Stage(
     page: PageStand? = null,
     // Hears what the stage shows, which changes where its wide picture can't be had.
     onForm: (StageForm) -> Unit = {},
+    // Hears how much of the wide picture shows, from 0 to 1, to be read as the page is drawn.
+    onPictureShown: (() -> Float) -> Unit = {},
     overPicture: @Composable () -> Unit = {},
 ) {
     val wide = art.wide
@@ -131,6 +133,9 @@ internal fun Stage(
     val waitForShade = page != null && !shadeReady && form == StageForm.Wide && !overPoster
     // A lone poster or plain ground has no scrim, so a picture that follows starts afresh.
     val drawn = remember(shaded) { DrawnScrim() }
+    val pictureShows = picture != null && form == StageForm.Wide && !waitForShade
+    val pictureShare = remember(arrival, pictureShows) { { if (pictureShows) arrival.share.value else 0f } }
+    SideEffect { onPictureShown(pictureShare) }
     val behindWords = page?.takeIf { shaded && !waitForShade }?.let { rememberWordsScrim(words, marks, it, drawn) }
     val corner = when {
         page != null || form == StageForm.Poster -> null

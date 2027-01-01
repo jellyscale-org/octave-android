@@ -13,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -123,7 +124,8 @@ internal fun rememberHomeTitle(
 }
 
 // Continue watching / empty lead / failed CW words + action bar (buttons end at y 622; title stacks upward with no
-// facts line).
+// facts line). `printed` is how much of the title shows, from 0 to 1, for a picture that carries its lettering: the
+// title keeps its place, and a screen reader its heading.
 @Composable
 internal fun HomeLeadBlock(
     home: HomeState,
@@ -131,6 +133,7 @@ internal fun HomeLeadBlock(
     onOpen: (id: String, name: String, kind: TitleKind?) -> Unit,
     onPlay: (PlayAsk) -> Unit,
     modifier: Modifier = Modifier,
+    printed: () -> Float = { 1f },
 ) {
     val large = isLargeText()
     val widthCanvas = if (large) LARGE_WORDS_WIDTH else HOME_TITLE_WIDTH
@@ -149,7 +152,8 @@ internal fun HomeLeadBlock(
             set.style,
             Modifier
                 .widthIn(max = widthCanvas.tvDp)
-                .semantics { heading() },
+                .semantics { heading() }
+                .graphicsLayer { alpha = printed() },
             OctaveColors.textDisplay,
             maxLines = set.maxLines,
             ratio = TITLE_RATIO,
