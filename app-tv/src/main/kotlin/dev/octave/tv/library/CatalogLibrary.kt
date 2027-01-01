@@ -9,6 +9,7 @@ import dev.octave.catalog.CatalogSort
 import dev.octave.catalog.PictureMark
 import dev.octave.catalog.TitleDetails
 import dev.octave.catalog.pictureMarkOf
+import dev.octave.catalog.pictureSize
 import dev.octave.contract.Action
 import dev.octave.contract.DeviceStatement
 import dev.octave.contract.Film
@@ -25,6 +26,7 @@ import dev.octave.contract.Version
 import dev.octave.contract.WidePicture
 import dev.octave.contract.audioLanguage
 import dev.octave.contract.wantsSubtitles
+import dev.octave.design.R as SharedR
 import dev.octave.session.SignedInServer
 import dev.octave.tv.localeOf
 import dev.octave.tv.pictures.LARGEST_PICTURE_PIXELS
@@ -47,7 +49,6 @@ import java.util.Locale
 import java.util.concurrent.CompletableFuture
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
-import dev.octave.design.R as SharedR
 
 private val newestFirst = CatalogRequest(sort = CatalogSort.ADDED, order = CatalogOrder.DESC)
 
@@ -259,7 +260,7 @@ private fun filmPage(details: FilmDetails, from: String?): SampleFilmPage {
 // shortcut: the contract gives no file size, so a server's version says no size; add it once the server reports one.
 private fun versionOf(version: Version): SampleVersion? {
     val picture = version.picture ?: return null
-    val size = if (picture.height >= UHD_HEIGHT) "4K" else "${picture.height}p"
+    val size = pictureSize(picture.width).label
     val range = RANGES[picture.hdr] ?: picture.hdr.uppercase(Locale.ROOT)
     val inSdr = picture.hdr == "sdr"
     val name = if (inSdr) size else "$size HDR"
@@ -267,8 +268,6 @@ private fun versionOf(version: Version): SampleVersion? {
 }
 
 private fun wholeMinutes(lengthMs: Int): Int = (lengthMs + MINUTE_MS / 2) / MINUTE_MS
-
-private const val UHD_HEIGHT = 2160
 
 // The picture's range as viewers know it.
 private val RANGES = mapOf(

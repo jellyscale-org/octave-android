@@ -1,5 +1,7 @@
 package dev.octave.tv.player
 
+import dev.octave.catalog.PictureSize
+import dev.octave.catalog.pictureSize
 import dev.octave.contract.Chosen
 import dev.octave.contract.HowPicture
 import dev.octave.contract.Picture
@@ -100,20 +102,16 @@ internal interface HowItPlaysWords : SubtitleWords {
     fun picturesNotShown(name: String): String
 }
 
-private const val UHD_WIDTH = 3840
-private const val HD_WIDTH = 1920
-private const val READY_HD_WIDTH = 1280
-
 // Any value other than as-it-is counts as converted, as the contract asks for unknown future values.
 internal fun asItIs(sent: String): Boolean = sent == "as-it-is"
 
 internal fun sizeName(width: Int?, words: HowItPlaysWords): String? {
     if (width == null || width <= 0) return null
-    return when {
-        width >= UHD_WIDTH -> words.size4k
-        width >= HD_WIDTH -> words.size1080
-        width >= READY_HD_WIDTH -> words.size720
-        else -> words.sizeSd
+    return when (pictureSize(width)) {
+        PictureSize.Uhd -> words.size4k
+        PictureSize.FullHd -> words.size1080
+        PictureSize.Hd -> words.size720
+        PictureSize.Sd -> words.sizeSd
     }
 }
 
