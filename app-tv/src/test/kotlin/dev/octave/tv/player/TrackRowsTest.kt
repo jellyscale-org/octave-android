@@ -10,19 +10,11 @@ import java.util.Locale
 internal class TrackRowsTest {
     private val english = Locale.forLanguageTag("en")
 
-    // A track named in the file, in no language. "apple" before "Banana" takes a sort that ignores case.
-    @Test
-    fun namesReadAlphabeticallyIgnoringCase() {
-        val rows = listed(state(track("1", name = "apple"), track("2", name = "Banana"), track("3", name = "cherry")), english)
-
-        assertEquals(listOf("1", "2", "3"), trackIds(rows))
-    }
-
-    // Names read as Czech reads them: Č and Ř among C and R, not after every letter the screen has.
+    // Names read as Czech reads them: Č (čeština) and Ř (řečtina) among C and R, not after every letter there is.
     @Test
     fun namesReadInTheViewersOwnOrderNotByCodePoint() {
         val czech = Locale.forLanguageTag("cs")
-        val rows = listed(state(track("1", name = "Zulu"), track("2", name = "Čeština"), track("3", name = "Řečtina")), czech)
+        val rows = listed(state(track("1", "zu"), track("2", "cs"), track("3", "el")), czech)
 
         assertEquals(listOf("2", "3", "1"), trackIds(rows))
     }
@@ -42,13 +34,13 @@ internal class TrackRowsTest {
         assertEquals(listOf("plain", "deaf", "forced"), trackIds(rows))
     }
 
-    // A track with neither a language nor a name reads Unknown, and sorts where that word does: after Abbey, before
-    // Zebra.
+    // A track with no language reads Unknown, whatever its title, and sorts where that word does: after English,
+    // before Zulu.
     @Test
-    fun aTrackWithNothingToNameItSortsByTheUnknownWord() {
-        val rows = listed(state(track("unnamed"), track("abbey", name = "Abbey"), track("zebra", name = "Zebra")), english)
+    fun aTrackWithNoLanguageSortsByTheUnknownWord() {
+        val rows = listed(state(track("unnamed", name = "Abbey"), track("english", "en"), track("zulu", "zu")), english)
 
-        assertEquals(listOf("abbey", "unnamed", "zebra"), trackIds(rows))
+        assertEquals(listOf("english", "unnamed", "zulu"), trackIds(rows))
     }
 
     // The list as the player shows it, with the word a nameless track reads.

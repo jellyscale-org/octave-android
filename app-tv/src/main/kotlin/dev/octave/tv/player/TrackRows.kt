@@ -66,7 +66,6 @@ internal fun subtitleRows(state: PlayerState, viewer: Locale, unknownLanguage: S
         viewer = viewer,
         unknownLanguage = unknownLanguage,
         language = { it.language },
-        name = { it.name },
         forced = { it.forced },
         forDeaf = { it.forDeaf },
     )
@@ -82,15 +81,14 @@ internal fun <T> sortedSubtitles(
     viewer: Locale,
     unknownLanguage: String,
     language: (T) -> String?,
-    name: (T) -> String?,
     forced: (T) -> Boolean,
     forDeaf: (T) -> Boolean,
     tieBreak: (T) -> Boolean = { false },
 ): List<T> {
     val collator = Collator.getInstance(viewer).apply { strength = Collator.PRIMARY }
     val byName = Comparator<T> { one, other ->
-        val oneLabel = languageNamed(language(one), name(one), viewer) ?: unknownLanguage
-        val otherLabel = languageNamed(language(other), name(other), viewer) ?: unknownLanguage
+        val oneLabel = languageNamed(language(one)?.let(::chineseTag), null, viewer) ?: unknownLanguage
+        val otherLabel = languageNamed(language(other)?.let(::chineseTag), null, viewer) ?: unknownLanguage
         collator.compare(oneLabel, otherLabel)
     }.thenBy { track ->
         when {

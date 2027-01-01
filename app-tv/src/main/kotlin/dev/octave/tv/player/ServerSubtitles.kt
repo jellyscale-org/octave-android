@@ -103,16 +103,13 @@ internal fun serverSubtitleRows(
     unknownLanguage: String,
 ): List<TrackRow> {
     val shows = showing(subtitles, playerLink, playerTracks)
-    val ordered = sortedSubtitles(
-        tracks = subtitles.tracks,
-        viewer = viewer,
-        unknownLanguage = unknownLanguage,
-        language = { it.language },
-        name = { it.title },
-        forced = { it.forced },
-        forDeaf = { it.hearingImpaired },
-        tieBreak = { !it.text },
-    )
+    val preferred = listOfNotNull(
+        (shows as? Showing.Track)?.id,
+        subtitles.pendingId,
+        subtitles.refusedId,
+        subtitles.notLoadedId,
+    ).toSet()
+    val ordered = listedSubtitles(subtitles.tracks, viewer, unknownLanguage, preferred)
     val rows = ordered.map { track ->
         TrackRow.ServerSubtitles(
             track,

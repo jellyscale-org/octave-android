@@ -167,6 +167,8 @@ internal class PlayerTrackSelections(
         if (shown == Shown.Tracks) focusRow(column, row, state, playerLink)
     }
 
+    fun focusedOn(of: TrackColumn, index: Int): Boolean = column == of && row == index
+
     fun focusedRow(of: TrackColumn, index: Int) {
         column = of
         row = index

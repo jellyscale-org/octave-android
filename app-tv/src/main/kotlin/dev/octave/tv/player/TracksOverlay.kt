@@ -4,6 +4,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
@@ -47,6 +48,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -205,6 +207,10 @@ private fun RowScope.TrackColumn(controls: PlayerControls, column: TrackColumn, 
         emptyMap()
     }
     val rows = controls.rows(column)
+    val subtitleNames = rememberSubtitleNames(
+        server = controls.serverSubtitles?.tracks.orEmpty(),
+        player = controls.state.subtitleTracks,
+    )
     val scroll = rememberScrollState()
     val density = LocalDensity.current
     val abovePx = with(density) { RING_REACH.toPx() }
@@ -224,7 +230,7 @@ private fun RowScope.TrackColumn(controls: PlayerControls, column: TrackColumn, 
                 verticalArrangement = Arrangement.spacedBy(ROW_GAP),
             ) {
                 rows.forEachIndexed { index, row ->
-                    TrackRowItem(controls, column, index, row, waited, commentaries, bounds)
+                    TrackRowItem(controls, column, index, row, waited, commentaries, subtitleNames, bounds)
                 }
             }
         }
@@ -319,12 +325,13 @@ private fun TrackRowItem(
     row: TrackRow,
     waited: MutableSet<String>,
     commentaries: Map<String, AudioRowLabel>,
+    subtitleNames: Map<String, String>,
     bounds: TrackColumnBounds,
 ) {
     var focused by remember { mutableStateOf(false) }
     val colors = OctaveColors
     val commentary = (row as? TrackRow.ServerAudio)?.track?.id?.let(commentaries::get)
-    val rowLabel = commentary ?: AudioRowLabel(trackName(row, controls.serverAudio?.tracks.orEmpty()))
+    val rowLabel = commentary ?: AudioRowLabel(trackName(row, controls.serverAudio?.tracks.orEmpty(), subtitleNames))
     val note = noteWords(row)
     val asPictures = (row as? TrackRow.ServerSubtitles)?.asPictures == true
     val pictures = if (asPictures) sharedWords(SharedR.string.tracks_shown_as_pictures) else null
@@ -332,6 +339,13 @@ private fun TrackRowItem(
         (row as? TrackRow.ServerAudio)?.note == AudioNote.Loading
     LaunchedEffect(loading) { if (loading) waited += row.key }
     val choosable = row.choosable
+    // A row that can't be chosen is a different focus target, so one that turns so, or back, while focused takes it again.
+    var targetChoosable by remember { mutableStateOf(choosable) }
+    LaunchedEffect(choosable) {
+        if (targetChoosable == choosable) return@LaunchedEffect
+        targetChoosable = choosable
+        if (controls.tracksOpen && controls.focusedOn(column, index)) controls.rowRequester(row).requestFocus()
+    }
     val label = if (row.inUse) TRACK_NAME else TRACK_NAME.copy(fontWeight = FontWeight.Normal)
     val large = isLargeText()
     val twoLines = with(LocalDensity.current) { (label.fontSize * label.lineHeight.value * NAME_LINES).toDp() }
@@ -362,9 +376,20 @@ private fun TrackRowItem(
             .semantics {
                 contentDescription = listOfNotNull(rowLabel.title, rowLabel.beneath, note, pictures).joinToString(" ")
                 selected = row.inUse
-                if (!choosable) disabled()
+                if (!choosable) {
+                    role = Role.RadioButton
+                    disabled()
+                }
             }
-            .clickable(interactionSource = null, indication = null, role = Role.RadioButton) { controls.choose(row) }
+            .then(
+                if (choosable) {
+                    Modifier.clickable(interactionSource = null, indication = null, role = Role.RadioButton) {
+                        controls.choose(row)
+                    }
+                } else {
+                    Modifier.focusable()
+                },
+            )
             .focusRing(focused, colors.focusRing)
             .padding(horizontal = ROW_PADDING_X, vertical = verticalPad),
         horizontalArrangement = Arrangement.spacedBy(CHECK_GAP),

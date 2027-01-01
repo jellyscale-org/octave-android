@@ -257,6 +257,16 @@ internal class EnglishHowWords : HowItPlaysWords {
     override fun subtitlesForced(language: String) = "$language · Signs & foreign"
     override fun subtitlesForDeaf(language: String) = "$language · Deaf & hard of hearing"
     override fun subtitlesForcedAndDeaf(language: String) = "$language · Signs & foreign, deaf & hard of hearing"
+    override val cantonese = "Cantonese"
+    override val mandarin = "Mandarin"
+    override val simplified = "Simplified"
+    override val traditional = "Traditional"
+    override val hongKong = "Hong Kong"
+    override fun subtitlesCommentary(language: String) = "$language · Commentary"
+    override fun alsoCommentary(name: String) = "$name, commentary"
+    override fun languageVariant(language: String, variant: String) = "$language ($variant)"
+    override fun textCopy(name: String) = "$name · Text copy"
+    override fun numbered(name: String, number: Int) = "$name ($number)"
     override fun picturesNotShown(name: String) = "$name subtitles are pictures, which this TV can’t show."
 }
 
