@@ -392,4 +392,28 @@ class PlaybackLanguagesTest {
         assertEquals(listOf("eng", null), asked("preferredSubtitleLanguage"))
         assertEquals(PlaybackState.Refused("track-unavailable", dev.octave.contract.Action.CHOOSE_ANOTHER), states.last())
     }
+
+    // When a picked track is refused and then a Languages choice is refused on the second ask, the film drops the
+    // Languages choice without a notice and plays on the third ask.
+    @Test
+    fun refusedLanguageChoiceAfterRefusedPickStillPlays() {
+        kept = LanguagePreferences("preferred", "jpn", "eng", "always")
+        server.startAnswer = { count, request ->
+            val hasPick = request.containsKey("audioTrackId") || request.containsKey("subtitleTrackId")
+            val hasHint = request.containsKey("preferredAudioLanguage") || request.containsKey("preferredSubtitleLanguage")
+            if (hasPick || hasHint) {
+                FakeServer.refusal(playbacksContract, "post", "422", "track-unavailable")
+            } else {
+                hinted(count, request)
+            }
+        }
+        session(PlaybackTarget("film", subtitleTrackId = FRENCH_TEXT)).start()
+
+        assertEquals(listOf(FRENCH_TEXT, null, null), asked("subtitleTrackId"))
+        assertEquals(listOf("jpn", "jpn", null), asked("preferredAudioLanguage"))
+        assertEquals(listOf(null, null, null), asked("preferredSubtitleLanguage"))
+        assertEquals(1, states.count { it is PlaybackState.SubtitlesRefused })
+        assertTrue(states.none { it is PlaybackState.AudioRefused })
+        assertTrue(states.last() is PlaybackState.Playing)
+    }
 }

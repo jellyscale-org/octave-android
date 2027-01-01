@@ -26,11 +26,8 @@ internal const val FILM_CHANGED = "film-changed"
 
 // Refusals that already keep their own words outside the player's refusal table.
 private val KEPT_OWN_MESSAGES = setOf(
-    GENERAL_REASON,
     TITLE_NOT_FOUND,
     NOT_SIGNED_IN,
-    "forbidden",
-    "invalid-request",
 )
 
 // Whether this refusal opens the title's page on its Back button rather than returning to where Play started.
@@ -58,6 +55,7 @@ internal enum class RefusalButtons {
 
 internal fun refusalButtonsFor(why: Unplayable.Refused): RefusalButtons = when (why.problem.reason) {
     in KEPT_OWN_MESSAGES -> RefusalButtons.Legacy
+    GENERAL_REASON -> RefusalButtons.BackOnly
     DEVICE_CANNOT_PLAY -> RefusalButtons.RetryThenBackFocused
     FILM_CHANGED -> if (why.placeMs != null) RefusalButtons.PlayFromThenBack else RefusalButtons.RetryThenBack
     ACCOUNT_STREAM_LIMIT, MACHINES_BUSY, CANNOT_CONVERT_NOW, NOT_READY, UNAVAILABLE -> RefusalButtons.RetryThenBack
@@ -73,6 +71,10 @@ internal fun refusedWordsFor(why: Unplayable.Refused, kind: String, title: Strin
     val reason = why.problem.reason
     if (reason in KEPT_OWN_MESSAGES) return CantPlayWords(reasonHeading(why.problem, kind), reasonBody(why.problem, kind))
     return when (reason) {
+        GENERAL_REASON -> CantPlayWords(
+            sharedWords(SharedR.string.player_refusal_unknown_delivery_title, "title" to title),
+            sharedWords(SharedR.string.player_refusal_unknown_delivery_body),
+        )
         ACCOUNT_STREAM_LIMIT -> addressWords(
             SharedR.string.reason_server_account_stream_limit_title,
             SharedR.string.reason_server_account_stream_limit_body,

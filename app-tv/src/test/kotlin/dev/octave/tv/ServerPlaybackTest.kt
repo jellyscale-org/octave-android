@@ -629,17 +629,21 @@ class ServerPlaybackTest {
         compose.waitForPagePlay()
     }
 
-    // A delivery this release does not know: the general words with Back, no claim about this device, and the
-    // playback ended on the server.
+    // A delivery this release does not know: says Octave can't play the title without blaming the device, offers only
+    // Back to the title, and ends the playback on the server.
     @Test
-    fun anUnknownDeliveryShowsTheGeneralWordsWithBackAndEndsThePlayback() {
+    fun anUnknownDeliveryShowsTheUnknownAnswerWordsWithBackAndEndsThePlayback() {
         jellyscale.delivery = "dash"
         openTheFilm()
         compose.press(KEYCODE_DPAD_CENTER)
 
-        compose.waitForFocus("Back")
-        compose.onNode(hasText(SERVER_COULDNT)).assertIsDisplayed()
+        compose.waitForFocus("Back to The Quiet Coast")
+        compose.onNode(hasText("Octave can’t play The Quiet Coast")).assertIsDisplayed()
+        compose.onNode(
+            hasText("The server sent it in a way this version of Octave doesn’t understand. Updating Octave may fix it."),
+        ).assertIsDisplayed()
         assertFalse(compose.hasWords("This device couldn’t play this film"))
+        assertFalse(compose.hasWords("Try again"))
         assertTrue(players.isEmpty())
         compose.waitUntil(TIMEOUT) { jellyscale.ends.size == 1 }
         assertEquals("$PLAYBACKS/${jellyscale.playbackId(1)}", jellyscale.ends.single().path)

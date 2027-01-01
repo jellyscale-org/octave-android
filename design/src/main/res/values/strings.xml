@@ -789,4 +789,6 @@
   <string name="player_refusal_track_body">The audio or subtitles chosen for it can’t be sent to this TV. Choose others, then play it again.</string>
   <string name="player_refusal_film_changed_body">Its file was changed while it was playing. Try again in a few minutes.</string>
   <string name="player_refusal_failed_body">Something went wrong at {addressKnown, select, yes {{address}} other {this address}}. Try again in a moment. If it keeps happening, whoever runs it can find the reason in its log.</string>
+  <string name="player_refusal_unknown_delivery_title">Octave can’t play {title}</string>
+  <string name="player_refusal_unknown_delivery_body">The server sent it in a way this version of Octave doesn’t understand. Updating Octave may fix it.</string>
 </resources>

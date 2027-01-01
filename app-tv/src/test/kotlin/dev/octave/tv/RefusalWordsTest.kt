@@ -206,14 +206,35 @@ class RefusalWordsTest {
     }
 
     @Test
-    fun keptMessagesStayUnchanged() {
+    fun unnamedAndUnknownDeliveryUseApprovedWords() {
         val setCase = showCases(film(), Unplayable.Refused(Loaded.Problem("forbidden", Action.ASK_OPERATOR), "media.example.com"))
-        compose.onNode(hasText("This account can’t do that")).assertIsDisplayed()
+        compose.onNode(hasText("Glasshouse can’t play right now")).assertIsDisplayed()
+        compose.onNode(
+            hasText(
+                "Something went wrong at media.example.com. Try again in a moment. " +
+                    "If it keeps happening, whoever runs it can find the reason in its log.",
+            ),
+        ).assertIsDisplayed()
+        assertFocused("Try again")
 
         setCase(Unplayable.Refused(Loaded.Problem("invalid-request", Action.UPDATE_APP), "media.example.com"))
-        compose.onNode(hasText("Octave couldn’t do that")).assertIsDisplayed()
+        compose.onNode(hasText("Glasshouse can’t play right now")).assertIsDisplayed()
+        compose.onNode(
+            hasText(
+                "Something went wrong at media.example.com. Try again in a moment. " +
+                    "If it keeps happening, whoever runs it can find the reason in its log.",
+            ),
+        ).assertIsDisplayed()
+        assertFocused("Try again")
 
         setCase(Unplayable.Refused(Loaded.Problem(GENERAL_REASON, Action.CHOOSE_ANOTHER), "media.example.com"))
-        compose.onNode(hasText("The server couldn’t do that")).assertIsDisplayed()
+        compose.onNode(hasText("Octave can’t play Glasshouse")).assertIsDisplayed()
+        compose.onNode(hasText("The server sent it in a way this version of Octave doesn’t understand. Updating Octave may fix it.")).assertIsDisplayed()
+        compose.onNode(hasText("Try again")).assertDoesNotExist()
+        assertFocused("Back to Glasshouse")
+
+        setCase(Unplayable.Refused(Loaded.Problem("title-not-found", Action.RELOAD), "media.example.com"))
+        compose.onNode(hasText("This film isn’t available any more")).assertIsDisplayed()
+        assertFocused("Back")
     }
 }
