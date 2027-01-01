@@ -69,6 +69,45 @@ internal class PlaybackSwitcher(
         calls.delete(endPath(playback.id))
     }
 
+    fun keepAudio(trackId: String?, point: PlayerPoint?) {
+        if (lifecycle.stopped) return
+        tracks.pick = trackId
+        tracks.hints.leaveAudio()
+        val playback = lifecycle.current ?: return
+        if (lifecycle.waiting != null || tracks.subtitlePick != null || tracks.subtitlesOff) return
+        if (trackId == null) return changeAutomaticSubtitle(null)
+        val entry = tracks.audioDelivery(playback, trackId)
+        val autoId = entry?.automaticSubtitleTrackId?.takeUnless(tracks::isLeftOut)
+        if (autoId == null) return changeAutomaticSubtitle(null)
+        if (entry.automaticSubtitleNeedsNewPlay == true && point != null) {
+            if (autoId != tracks.automaticSubtitleShown) changeAutomaticSubtitle(null)
+            return refreshForAutomaticSubtitle(playback, trackId, point)
+        }
+        changeAutomaticSubtitle(tracks.delivered(playback, autoId))
+    }
+
+    private fun changeAutomaticSubtitle(shows: PickedSubtitle?) {
+        if (shows?.trackId == tracks.automaticSubtitleShown) return
+        tracks.automaticSubtitleShown = shows?.trackId
+        tell(PlaybackState.SignsChanged(shows))
+    }
+
+    private fun refreshForAutomaticSubtitle(playback: Playback, trackId: String, point: PlayerPoint) {
+        if (!reportClock.fromElsewhere(playback, point.link)) reportClock.note(playback, point)
+        onDropWaiting()
+        val answer = requester.ask(reportClock.positionMs, trackId, subtitleTrackId = null)
+        if (lifecycle.isStopping) return endOrphan(answer)
+        if (againstTheStream(answer)) return
+        if (atAccountLimit(answer)) {
+            return replaceAtLimit(playback, point.paused, trackId, subtitleTrackId = null) {}
+        }
+        if (holdsForText(answer, shown = playback, onlySubtitles = false)) return
+        lifecycle.current = null
+        lifecycle.clearEndedAway()
+        onAnswered(answer, reportClock.heardPause(playback))
+        calls.delete(endPath(playback.id))
+    }
+
     fun chooseSubtitles(trackId: String, point: PlayerPoint) {
         if (lifecycle.stopped) return
         val held = lifecycle.waiting

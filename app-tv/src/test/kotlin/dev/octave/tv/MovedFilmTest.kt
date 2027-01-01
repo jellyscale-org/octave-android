@@ -46,12 +46,14 @@ private const val STEREO_ROW = "English, Dolby Digital"
 private const val SUBTITLE = "e2f4a6c8-1b3d-4f59-8a7c-9d0e1f2a3b4c.0"
 
 // What the server says it delivers once it has moved the film to the second version's stream, sending `soundId`.
-internal fun movedTo(soundId: String) =
-    """{"revision":1,"versionId":"$SECOND_VERSION_ID","selectedAudioTrackId":"$soundId",""" +
+internal fun movedTo(soundId: String, subtitleId: String? = null): String {
+    val subtitle = subtitleId?.let { ""","selectedSubtitleTrackId":"$it"""" } ?: ""
+    return """{"revision":1,"versionId":"$SECOND_VERSION_ID","selectedAudioTrackId":"$soundId"$subtitle,""" +
         """"how":{"as":"converted","container":{"sent":"converted"},""" +
         """"picture":{"codec":"h264","hdr":"sdr","height":1080,"sent":"re-encoded","shown":"sdr","width":1920},""" +
         """"sound":{"channels":2,"codec":"aac","filmChannels":2,"filmCodec":"ac3","sent":"converted"},""" +
         """"why":["sound-not-played"]}}"""
+}
 
 // A film the server moves to another version's stream while it plays: its reports say the delivery changed.
 @RunWith(RobolectricTestRunner::class)
@@ -73,6 +75,7 @@ class MovedFilmTest {
     // The second version's sounds, and the one the server sends once it has moved the film there.
     private var secondSounds = listOf(SECOND_SOUND)
     private var sentSound = SECOND_SOUND
+    private var sentSubtitle: String? = null
     private val deliveryRequests = AtomicInteger(0)
 
     @Before
@@ -85,7 +88,7 @@ class MovedFilmTest {
                 when {
                     request.url.encodedPath.endsWith("/delivery") -> {
                         deliveryRequests.incrementAndGet()
-                        answer(200, movedTo(sentSound))
+                        answer(200, movedTo(sentSound, sentSubtitle))
                     }
                     else -> jellyscale.dispatch(request)
                 }
@@ -115,15 +118,18 @@ class MovedFilmTest {
 
     @Test
     fun aPausedFilmMovedToAnotherVersionStaysPausedAndShowsThatVersionsSound() {
+        sentSubtitle = "second-$SUBTITLE"
         playTheFilm()
         compose.press(KEYCODE_DPAD_CENTER)
         val played = players.size
         compose.waitUntil(TIMEOUT) { player.showsText }
+        val textFetchesBefore = jellyscale.subtitleTexts.size
 
         theServerMovesTheFilm()
 
         assertEquals(played, players.size)
         assertEquals(1, jellyscale.plays.size)
+        assertTrue(jellyscale.subtitleTexts.size > textFetchesBefore)
         assertTrue(player.showsText)
         assertFalse(player.state.playWhenReady)
         assertTrue(jellyscale.reports.last().path.contains(jellyscale.playbackId(1)))
@@ -141,9 +147,19 @@ class MovedFilmTest {
         assertEquals("Subtitles and audio", compose.focusedName())
         compose.press(KEYCODE_DPAD_CENTER)
         compose.press(KEYCODE_DPAD_RIGHT)
-        // The new version's sound. The delivery answer names no subtitle, so none of that version's rows is checked,
-        // though the one asked for still shows.
-        assertEquals(listOf(STEREO_ROW), checkedRows())
+        assertEquals(listOf("English · Deaf & hard of hearing", STEREO_ROW), checkedRows())
+    }
+
+    @Test
+    fun movingToADeliveryWithNoSubtitleClearsTheAutomaticSubtitle() {
+        sentSubtitle = null
+        playTheFilm()
+        compose.waitUntil(TIMEOUT) { player.showsText }
+
+        theServerMovesTheFilm()
+
+        compose.waitUntil(TIMEOUT) { !player.showsText }
+        assertFalse(player.showsText)
     }
 
     @Test
@@ -168,7 +184,7 @@ class MovedFilmTest {
 
         theServerMovesTheFilm()
 
-        assertEquals(emptyList<String>(), checkedRows())
+        assertEquals(listOf("Off"), checkedRows())
         assertEquals(STEREO_ROW, compose.focusedName())
     }
 

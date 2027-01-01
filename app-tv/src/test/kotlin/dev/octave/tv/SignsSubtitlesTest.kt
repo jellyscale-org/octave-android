@@ -14,6 +14,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -34,8 +35,19 @@ class SignsSubtitlesTest : SignsViewing() {
     // The server names English where a Play asks for subtitles in that language, and sends the text a Play picks or
     // the one it names.
     private fun namesEnglishWhereAskedFor() {
-        val named = { asked: Sent -> ENGLISH.takeIf { asked.subtitleLanguage == "eng" } }
+        val named = { asked: Sent ->
+            when {
+                asked.subtitleLanguage == "eng" && (asked.subtitleMode != "when-needed" || asked.audioTrackId == QuietCoastSubtitles.FRENCH_SOUND) -> ENGLISH
+                asked.showSigns -> ENGLISH_FORCED
+                else -> null
+            }
+        }
         jellyscale.namesSubtitles = named
+        jellyscale.subtitleWishes = { asked ->
+            if (asked.subtitleTrackId != null) null
+            else if (named(asked) == ENGLISH) """{"language":"shown"}"""
+            else """{"language":"not-needed","signs":"shown"}"""
+        }
         jellyscale.subtitles = { asked, folder -> SignsFilm.onAStream(asked.subtitleTrackId ?: named(asked), folder) }
     }
 
@@ -47,9 +59,10 @@ class SignsSubtitlesTest : SignsViewing() {
         waitForText()
 
         assertEquals(1, players.size)
-        assertEquals(listOf(null, ENGLISH_FORCED), jellyscale.plays.map { it.subtitleTrackId })
-        assertEquals("$PLAYBACKS/${jellyscale.playbackId(1)}", jellyscale.ends.single().path)
-        assertEquals(jellyscale.folderPath(2) + "subtitles/selected.vtt", jellyscale.subtitleTexts.single().path)
+        assertEquals(listOf(null), jellyscale.plays.map { it.subtitleTrackId })
+        assertEquals(listOf(true), jellyscale.plays.map { it.showSigns })
+        assertTrue(jellyscale.ends.isEmpty())
+        assertEquals(jellyscale.folderPath(1) + "subtitles/selected.vtt", jellyscale.subtitleTexts.single().path)
         viewer.openSubtitles()
         assertEquals(listOf(ENGLISH_SIGNS), viewer.checked())
         assertEquals(false, saysItCouldNotLoad())
@@ -68,9 +81,9 @@ class SignsSubtitlesTest : SignsViewing() {
         assertNull(jellyscale.plays.single().subtitleTrackId)
     }
 
-    // A file's text that comes beside it has a link only once a Play names it, as on a stream.
+    // A file's text that comes beside it shows in a single Play when the server delivers it for showSigns.
     @Test
-    fun textSignsThatComeBesideAFileShowAfterAPlayThatNamesThem() {
+    fun textSignsThatComeBesideAFileShowInOnePlay() {
         jellyscale.delivery = "file"
 
         viewer.playTheFilm()
@@ -78,13 +91,16 @@ class SignsSubtitlesTest : SignsViewing() {
 
         viewer.openSubtitles()
         assertEquals(listOf(ENGLISH_SIGNS), viewer.checked())
-        assertEquals(listOf(null, ENGLISH_FORCED), jellyscale.plays.map { it.subtitleTrackId })
-        assertEquals(1, jellyscale.ends.size)
+        assertEquals(listOf(null), jellyscale.plays.map { it.subtitleTrackId })
+        assertEquals(listOf(true), jellyscale.plays.map { it.showSigns })
+        assertTrue(jellyscale.ends.isEmpty())
     }
 
     @Test
     fun aTrackTheFileFlagsAsDefaultStaysOffWithLanguagesSetToOff() {
         playAFile()
+        jellyscale.namesSubtitles = null
+        jellyscale.subtitleWishes = { """{"signs":"no-track"}""" }
         val english = track(ENGLISH, "eng")
         val flagged = english.replace("\"default\":false", "\"default\":true")
         jellyscale.title = QuietCoastSubtitles.TITLE_WITHOUT_SIGNS.replace(english, flagged)
@@ -144,7 +160,8 @@ class SignsSubtitlesTest : SignsViewing() {
         waitForText()
         viewer.openSubtitles()
         assertEquals(listOf(ENGLISH_SIGNS), viewer.checked())
-        assertEquals(listOf(null, ENGLISH_FORCED), jellyscale.plays.map { it.subtitleTrackId })
+        assertEquals(listOf(null), jellyscale.plays.map { it.subtitleTrackId })
+        assertEquals(listOf("when-needed"), jellyscale.plays.map { it.subtitleMode })
 
         viewer.chooseFrenchSound()
         compose.waitUntil(TIMEOUT) { players.size == 2 && player.showsText }
@@ -159,6 +176,10 @@ class SignsSubtitlesTest : SignsViewing() {
         val second = first.replace(FIRST_VERSION_ID, SECOND_VERSION_ID).replace(""""$ENGLISH_FORCED"""", """"$SECOND_SIGNS"""")
         jellyscale.title = WITH_FRENCH_SIGNS.replace(first, "$first,$second")
         jellyscale.versionOf = { SECOND_VERSION_ID }
+        jellyscale.namesSubtitles = null
+        jellyscale.subtitleWishes = { asked ->
+            if (asked.subtitleTrackId == null) """{"signs":"not-delivered","signsTrackId":"$SECOND_SIGNS"}""" else null
+        }
         jellyscale.subtitles = { asked, folder ->
             val signs = if (asked.subtitleTrackId == SECOND_SIGNS) text(SECOND_SIGNS, folder) else notYet(SECOND_SIGNS)
             "[$signs]"
@@ -201,6 +222,8 @@ class SignsSubtitlesTest : SignsViewing() {
     @Test
     fun aServerFilmWhoseSoundHasNoLanguageStartsWithSubtitlesOff() {
         playAFile()
+        jellyscale.namesSubtitles = null
+        jellyscale.subtitleWishes = { """{"signs":"no-track"}""" }
         jellyscale.title = WITH_FRENCH_SIGNS.replace(
             SignsFilm.MARKED_ENGLISH_AUDIO,
             SignsFilm.MARKED_ENGLISH_AUDIO.replace(""""language":"eng"""", """"language":null"""),
@@ -215,6 +238,8 @@ class SignsSubtitlesTest : SignsViewing() {
 
     @Test
     fun aTrackTheViewerWouldNotWantPickedForThemIsNotSigns() {
+        jellyscale.namesSubtitles = null
+        jellyscale.subtitleWishes = { """{"signs":"no-track"}""" }
         val signs = track(ENGLISH_FORCED, "eng", forced = true)
         jellyscale.title = WITH_FRENCH_SIGNS.replace(
             signs,

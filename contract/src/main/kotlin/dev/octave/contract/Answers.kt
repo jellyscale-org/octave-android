@@ -177,7 +177,7 @@ private fun jellyscaleAnswer(body: String, shape: SerialDescriptor): JsonObject 
 @OptIn(ExperimentalSerializationApi::class)
 private fun JsonElement.withDeclaredNames(shape: SerialDescriptor): JsonElement {
     // kotlinx.serialization reads a quoted "true" as a boolean, so reject it before decoding.
-    if (this is JsonPrimitive && shape.kind == PrimitiveKind.BOOLEAN) {
+    if (this is JsonPrimitive && this !is JsonNull && shape.kind == PrimitiveKind.BOOLEAN) {
         require(!isString && (content == "true" || content == "false")) { "a boolean field is not a boolean" }
     }
     if (this is JsonArray && shape.kind == StructureKind.LIST) {

@@ -1,6 +1,7 @@
 package dev.octave.playback
 
 import dev.octave.contract.Playback
+import dev.octave.contract.WISH_SHOWN
 import dev.octave.session.ServerAddress
 
 // Starts, restarts, and activates playbacks, and cleans up pending replacements.
@@ -82,7 +83,7 @@ internal class PlaybackStarter(
         paused: Boolean,
         fromMs: Long = playback.startMs.toLong(),
         answeredAtMs: Long = reportClock.answeredPostAtMs,
-        subtitleTrackId: String? = playback.selectedSubtitleTrackId ?: tracks.signsUnnamed(playback)?.trackId,
+        subtitleTrackId: String? = playback.selectedSubtitleTrackId,
     ) {
         // A delivery this release does not know is the server's to answer for, not this device's.
         if (playback.delivery != "file" && playback.delivery != "hls") {
@@ -96,15 +97,17 @@ internal class PlaybackStarter(
         }
         lifecycle.current = playback
         lifecycle.clearEndedAway()
-        tracks.soundUnknownIn = null
         reportClock.clearSample()
         lifecycle.endedMeanwhile = null
         onHearEndsSoon(false)
         val limitChose = limits.noteStarted(playback)
         reportClock.onStarted(fromMs, answeredAtMs)
         val picked = subtitleTrackId != null && subtitleTrackId == tracks.subtitlePick
-        val byItself = !picked && (playback.selectedSubtitleTrackId == null || tracks.asked.subtitleTrackId != null)
-        tracks.signsShown = subtitleTrackId.takeIf { byItself }
+        val suppressed = !picked && subtitleTrackId != null &&
+            playback.subtitleWishes?.signs == WISH_SHOWN &&
+            tracks.isLeftOut(subtitleTrackId)
+        val shownSubtitleId = subtitleTrackId.takeUnless { suppressed }
+        tracks.automaticSubtitleShown = shownSubtitleId.takeUnless { picked }
         val chosen = playback.chosen.takeUnless { limitChose }
         val started = startedPlayback(
             playback,
@@ -114,7 +117,7 @@ internal class PlaybackStarter(
             picked,
             tracks.drawsPictures,
             fromMs,
-            subtitleTrackId,
+            shownSubtitleId,
             limits.limited?.limit,
             chosen,
         )

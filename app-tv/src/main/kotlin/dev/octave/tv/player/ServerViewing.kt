@@ -119,8 +119,6 @@ internal class ServerViewing(
     // The title the session hears the tracks of, none where it didn't come.
     suspend fun title(again: Boolean): TitleDetails? = languages?.title(again)?.await()
 
-    fun tracksCame() = send { it.tracksCame() }
-
     fun leaveOutSigns(trackId: String) = send { it.leaveOutSigns(trackId) }
 
     fun start() {
@@ -170,7 +168,10 @@ internal class ServerViewing(
         send { it.chooseAudio(trackId, point) }
     }
 
-    fun keepAudio(trackId: String?) = send { it.keepAudio(trackId) }
+    fun keepAudio(trackId: String?, point: PlayerPoint? = null) {
+        if (point != null) session?.sample(point)
+        send { it.keepAudio(trackId, point) }
+    }
 
     fun chooseSubtitles(trackId: String, point: PlayerPoint) {
         session?.sample(point)

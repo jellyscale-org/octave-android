@@ -2,13 +2,12 @@ package dev.octave.playback
 
 import dev.octave.contract.DeviceStatement
 import dev.octave.contract.LanguagePreferences
-import dev.octave.contract.Track
-import dev.octave.session.ParsedAddress
-import dev.octave.session.ServerAddress
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -23,45 +22,56 @@ private const val FRENCH_TEXT = "text.fra"
 
 private fun folder(number: Int) = "/api/stream/v1/playbacks/${"q".repeat(41)}${"%02d".format(number)}/"
 
-private fun sound(id: String, language: String?, default: Boolean = false) = Track(
-    audioDescription = false,
-    beside = false,
-    channels = 2,
-    codec = "aac",
-    commentary = false,
-    default = default,
-    forced = false,
-    hearingImpaired = false,
-    id = id,
-    image = false,
-    kind = "audio",
-    language = language,
-    text = false,
-    title = null,
-)
+private fun JsonObject.text(name: String) = this[name]?.jsonPrimitive?.contentOrNull
 
-private fun JsonObject.text(name: String) = this[name]?.jsonPrimitive?.content
+private fun JsonObject.bool(name: String) = this[name]?.jsonPrimitive?.booleanOrNull
 
-// The profile's languages go with every Play as hints. The viewer's own pick comes first, then the languages, then
-// whatever the server chooses. The server here plays Japanese sound unless asked otherwise, and has English and French.
+// The profile's saved language wishes go with every Play so the server decides once. The viewer's own pick or Off
+// sends no wishes and wins over the server's choice.
 class PlaybackLanguagesTest {
     private val clock = FakeClock()
     private val server = FakeServer(clock).apply { startAnswer = ::hinted }
     private val states = mutableListOf<PlaybackState>()
-    private val address = (ServerAddress.parse("https://films.example") as ParsedAddress.Ready).address
+    private val address = (dev.octave.session.ServerAddress.parse("https://films.example") as dev.octave.session.ParsedAddress.Ready).address
 
     private var kept: LanguagePreferences? = null
-    private var tracks: List<Track>? = listOf(sound(JAPANESE_SOUND, "jpn", default = true), sound(ENGLISH_SOUND, "eng"))
     private val languages = object : ViewerLanguages {
         override fun preferences() = kept
-        override fun tracks(versionId: String) = tracks
     }
 
-    // Honors what a Play asks for: a pick first, then a hint, as the contract's selected ids say.
+    // Honors what a Play asks for: a pick first, then subtitle wishes, as the contract specifies.
     private fun hinted(count: Int, request: JsonObject): ServerAnswer {
-        val audio = request.text("audioTrackId") ?: ENGLISH_SOUND.takeIf { request.text("preferredAudioLanguage") == "eng" }
+        val audio = request.text("audioTrackId")
+            ?: ENGLISH_SOUND.takeIf { request.text("preferredAudioLanguage") == "eng" }
+            ?: JAPANESE_SOUND
+        val languageWish = request.text("preferredSubtitleLanguage")
+        val mode = request.text("subtitleMode") ?: "always"
+        val needed = languageWish != null && (mode != "when-needed" || audio != ENGLISH_SOUND)
         val subtitle = request.text("subtitleTrackId")
-            ?: ENGLISH_TEXT.takeIf { request.text("preferredSubtitleLanguage") == "eng" }
+            ?: ENGLISH_TEXT.takeIf { needed && languageWish == "eng" }
+        val wishes = if (request.text("subtitleTrackId") == null && (languageWish != null || request.bool("showSigns") == true)) {
+            JsonObject(
+                buildMap {
+                    if (languageWish != null) {
+                        put(
+                            "language",
+                            JsonPrimitive(
+                                when {
+                                    !needed -> "not-needed"
+                                    subtitle != null -> "shown"
+                                    else -> "no-track"
+                                },
+                            ),
+                        )
+                    }
+                    if (request.bool("showSigns") == true && (languageWish == null || subtitle == null)) {
+                        put("signs", JsonPrimitive("no-track"))
+                    }
+                },
+            )
+        } else {
+            null
+        }
         val delivery = subtitle?.let {
             JsonObject(
                 mapOf(
@@ -73,14 +83,15 @@ class PlaybackLanguagesTest {
                 ),
             )
         }
-        val changes = mapOf(
-            "id" to JsonPrimitive("p${count + 1}"),
-            "startMs" to (request["startMs"] ?: JsonPrimitive(0)),
-            "link" to JsonPrimitive("${folder(count + 1)}main.m3u8"),
-            "selectedAudioTrackId" to (audio?.let(::JsonPrimitive) ?: JsonNull),
-            "selectedSubtitleTrackId" to (subtitle?.let(::JsonPrimitive) ?: JsonNull),
-            "subtitles" to JsonArray(listOfNotNull(delivery)),
-        )
+        val changes = buildMap {
+            put("id", JsonPrimitive("p${count + 1}"))
+            put("startMs", request["startMs"] ?: JsonPrimitive(0))
+            put("link", JsonPrimitive("${folder(count + 1)}main.m3u8"))
+            put("selectedAudioTrackId", JsonPrimitive(audio))
+            put("selectedSubtitleTrackId", subtitle?.let(::JsonPrimitive) ?: JsonNull)
+            put("subtitles", JsonArray(listOfNotNull(delivery)))
+            wishes?.let { put("subtitleWishes", it) }
+        }
         return ServerAnswer.Answer(201, JsonObject(Published.playbacks().getValue("hls") + changes).toString())
     }
 
@@ -96,6 +107,8 @@ class PlaybackLanguagesTest {
 
     private fun asked(name: String) = server.startRequests.map { it.text(name) }
 
+    private fun askedBool(name: String) = server.startRequests.map { it.bool(name) }
+
     private fun playing() = (states.last() as PlaybackState.Playing).playback
 
     private fun at(number: Int, positionMs: Long = 1_000) =
@@ -109,28 +122,24 @@ class PlaybackLanguagesTest {
     }
 
     @Test
-    fun theLanguagesGoWithPlayAndNoTrackIsPicked() {
+    fun theLanguagesAndModeAndSignsWishGoWithPlayAndNoTrackIsPicked() {
         kept = LanguagePreferences("preferred", "eng", "eng", "always")
         session().start()
 
         assertEquals(listOf("eng"), asked("preferredAudioLanguage"))
         assertEquals(listOf("eng"), asked("preferredSubtitleLanguage"))
+        assertEquals(listOf("always"), asked("subtitleMode"))
+        assertEquals(listOf(true), askedBool("showSigns"))
         assertEquals(listOf(null), asked("audioTrackId"))
         assertEquals(listOf(null), asked("subtitleTrackId"))
         assertEquals(ENGLISH_TEXT, playing().subtitle?.trackId)
+        assertEquals("shown", playing().subtitleWishes?.language)
         assertFalse(playing().subtitlePicked)
     }
 
-    // The title may answer long after Play does, and the film waits for it.
     @Test
-    fun howTheFilmIsSentIsKnownBeforeTheWaitForItsTracks() {
+    fun howTheFilmIsSentIsKnownBeforePlayingWithNoExtraWait() {
         val news = mutableListOf<String>()
-        val slowTitle = object : ViewerLanguages by languages {
-            override fun tracks(versionId: String): List<Track>? {
-                news += "waits for the tracks"
-                return null
-            }
-        }
         PlaybackSession(
             server,
             address,
@@ -138,102 +147,68 @@ class PlaybackLanguagesTest {
             PlaybackTarget("film"),
             { DeviceStatement(delivery = listOf("file", "hls")) },
             { if (it is PlaybackState.Playing) news += "plays" },
-            slowTitle,
+            languages,
             onAnswered = { news += "sent in ${it.picture.shown}" },
         ).start()
 
-        assertEquals(listOf("sent in hdr10", "waits for the tracks", "plays"), news)
+        assertEquals(listOf("sent in hdr10", "plays"), news)
     }
 
-    // The film's own audio and no subtitles, as a profile starts, and languages that can't be had, ask for nothing.
+    // Saved mode of off (or no preferences) still asks for signs, with no preferred subtitle language or mode.
     @Test
-    fun theFilmPlaysAsItIsWithNoLanguagesToAskFor() {
-        val none = listOf(null, LanguagePreferences("original", null, "eng", "off"))
-        none.forEach {
+    fun savedOffAndNoPreferencesSendOnlyShowSigns() {
+        listOf(null, LanguagePreferences("original", null, "eng", "off")).forEach {
             kept = it
             session().start()
             assertTrue(states.last() is PlaybackState.Playing)
         }
         assertEquals(listOf(null, null), asked("preferredAudioLanguage"))
         assertEquals(listOf(null, null), asked("preferredSubtitleLanguage"))
+        assertEquals(listOf(null, null), asked("subtitleMode"))
+        assertEquals(listOf(true, true), askedBool("showSigns"))
         assertTrue(server.ended.isEmpty())
     }
 
-    // Which audio plays is known only once Play answers: where it isn't in the subtitles' language, that playback ends
-    // and one with them is asked for, before the player hears of either.
+    // The server decides when-needed on the very first Play: the film never starts twice for a subtitle.
     @Test
-    fun subtitlesWhenNeededAreAskedForOnceTheAudioIsKnown() {
+    fun subtitlesWhenNeededAreDecidedInOnePlay() {
         kept = LanguagePreferences("original", null, "eng", "when-needed")
         session().start()
 
-        assertEquals(listOf("POST", "DELETE", "POST"), server.calls.map { it.method })
-        assertEquals(listOf(null, "eng"), asked("preferredSubtitleLanguage"))
-        assertEquals(listOf("p1"), server.ended)
+        assertEquals(listOf("POST"), server.calls.map { it.method })
+        assertEquals(listOf("eng"), asked("preferredSubtitleLanguage"))
+        assertEquals(listOf("when-needed"), asked("subtitleMode"))
+        assertEquals(listOf(true), askedBool("showSigns"))
+        assertTrue(server.ended.isEmpty())
         assertEquals(1, states.size)
         assertEquals(ENGLISH_TEXT, playing().subtitle?.trackId)
+        assertEquals("shown", playing().subtitleWishes?.language)
     }
 
     @Test
-    fun subtitlesWhenNeededStayAwayOverAudioInTheirLanguage() {
+    fun subtitlesWhenNeededAreReportedNotNeededOverAudioInTheirLanguage() {
         kept = LanguagePreferences("preferred", "eng", "eng", "when-needed")
         session().start()
-        // A region doesn't make it another language.
-        kept = LanguagePreferences("preferred", "eng", "eng-GB", "when-needed")
-        session().start()
 
-        assertEquals(listOf(null, null), asked("preferredSubtitleLanguage"))
+        assertEquals(listOf("when-needed"), asked("subtitleMode"))
+        assertEquals("not-needed", playing().subtitleWishes?.language)
+        assertNull(playing().subtitle)
         assertTrue(server.ended.isEmpty())
     }
 
-    // Audio in no known language may be one the viewer doesn't speak.
     @Test
-    fun subtitlesWhenNeededShowOverAudioInAnUnknownLanguage() {
-        kept = LanguagePreferences("original", null, "eng", "when-needed")
-        listOf(listOf(sound(JAPANESE_SOUND, null, default = true)), null).forEach {
-            tracks = it
-            session().start()
-            assertEquals(ENGLISH_TEXT, playing().subtitle?.trackId)
-        }
-    }
-
-    // It is asked once more at most, whatever the second answer says.
-    @Test
-    fun aServerThatNeverPlaysTheSubtitlesIsAskedForThemOnce() {
-        kept = LanguagePreferences("original", null, "eng", "when-needed")
-        server.startAnswer = { count, request -> hinted(count, JsonObject(request - "preferredSubtitleLanguage")) }
-        session().start()
-
-        assertEquals(2, server.startRequests.size)
-        assertNull(playing().subtitle)
-        assertEquals("eng", playing().askedSubtitleLanguage)
-    }
-
-    // Playing again after the server ended the film asks for the subtitles at once, as the audio is known by then.
-    @Test
-    fun aRestartAsksForTheSubtitlesStraightAway() {
-        kept = LanguagePreferences("original", null, "eng", "when-needed")
-        val session = session()
-        session.start()
-        endedByTheServer(session, number = 2)
-
-        assertEquals(listOf(null, "eng", "eng"), asked("preferredSubtitleLanguage"))
-        // Hinted text loads before it takes over, as a picked one does.
-        assertTrue(states.last() is PlaybackState.SubtitlesReady)
-        session.takeOver(at(3).link!!, at(2))
-        assertEquals(ENGLISH_TEXT, playing().subtitle?.trackId)
-        assertFalse(playing().subtitlePicked)
-    }
-
-    @Test
-    fun pickedAudioWinsAndDecidesWhetherSubtitlesAreNeeded() {
+    fun pickedAudioWinsAndResendsTheWishesForTheNewSound() {
         kept = LanguagePreferences("preferred", "jpn", "eng", "when-needed")
         val session = session()
         session.start()
-        session.chooseAudio(ENGLISH_SOUND, at(2))
+        session.chooseAudio(ENGLISH_SOUND, at(1))
 
-        assertEquals(listOf("jpn", "jpn", null), asked("preferredAudioLanguage"))
-        assertEquals(listOf(null, null, ENGLISH_SOUND), asked("audioTrackId"))
-        assertEquals(listOf(null, "eng", null), asked("preferredSubtitleLanguage"))
+        assertEquals(listOf("jpn", null), asked("preferredAudioLanguage"))
+        assertEquals(listOf(null, ENGLISH_SOUND), asked("audioTrackId"))
+        assertEquals(listOf("eng", "eng"), asked("preferredSubtitleLanguage"))
+        assertEquals(listOf("when-needed", "when-needed"), asked("subtitleMode"))
+        assertEquals(listOf(true, true), askedBool("showSigns"))
+        assertEquals("not-needed", playing().subtitleWishes?.language)
         assertNull(playing().subtitle)
     }
 
@@ -250,7 +225,7 @@ class PlaybackLanguagesTest {
     }
 
     @Test
-    fun pickedSubtitlesWinOverTheLanguages() {
+    fun pickedSubtitlesSendNoWishesAndWinOverTheLanguages() {
         kept = LanguagePreferences("original", null, "eng", "always")
         val session = session()
         session.start()
@@ -260,14 +235,15 @@ class PlaybackLanguagesTest {
 
         assertEquals(listOf(null, FRENCH_TEXT, FRENCH_TEXT), asked("subtitleTrackId"))
         assertEquals(listOf("eng", null, null), asked("preferredSubtitleLanguage"))
+        assertEquals(listOf("always", null, null), asked("subtitleMode"))
+        assertEquals(listOf(true, null, null), askedBool("showSigns"))
         session.takeOver(at(3).link!!, at(2))
         assertTrue(playing().subtitlePicked)
     }
 
-    // Off is the viewer's choice too: nothing later in the viewing brings subtitles back, nor does Android rebuilding
-    // the app.
+    // Off is the viewer's choice too: nothing later in the viewing sends wishes, nor does Android rebuilding the app.
     @Test
-    fun offWinsOverTheLanguages() {
+    fun offSendsNoWishesAndWinsOverTheLanguages() {
         kept = LanguagePreferences("original", null, "eng", "always")
         val session = session()
         session.start()
@@ -277,6 +253,8 @@ class PlaybackLanguagesTest {
         session(PlaybackTarget("film", subtitlesOff = true)).start()
 
         assertEquals(listOf("eng", null, null, null), asked("preferredSubtitleLanguage"))
+        assertEquals(listOf("always", null, null, null), asked("subtitleMode"))
+        assertEquals(listOf(true, null, null, null), askedBool("showSigns"))
         assertNull(playing().subtitle)
     }
 
@@ -295,6 +273,7 @@ class PlaybackLanguagesTest {
         endedByTheServer(session, number = 1)
 
         assertEquals(listOf("eng", null, null), asked("preferredSubtitleLanguage"))
+        assertEquals(listOf(true, null, null), askedBool("showSigns"))
     }
 
     // Subtitles turned off while a playback with the languages' own waits to take over: it takes over without them.
@@ -324,22 +303,7 @@ class PlaybackLanguagesTest {
         assertEquals(listOf(null, "eng", "eng"), asked("preferredAudioLanguage"))
     }
 
-    // A viewer who leaves while the audio is looked up is asked nothing more for, and the playback started ends.
-    @Test
-    fun leavingBeforeTheSubtitlesAreAskedForEndsThePlayback() {
-        kept = LanguagePreferences("original", null, "eng", "when-needed")
-        lateinit var session: PlaybackSession
-        server.duringStart = { session.leave() }
-        session = session()
-        session.start()
-
-        assertEquals(1, server.startRequests.size)
-        assertEquals(listOf("p1"), server.ended)
-        assertTrue(states.isEmpty())
-    }
-
-    // A kept language choice refused with track-unavailable asks once more without it, with no track refusal message,
-    // and plays.
+    // A kept language choice refused with track-unavailable asks once more without hints, with no track refusal message.
     @Test
     fun trackUnavailableOnLanguageChoicesAsksOnceMoreWithoutThemAndPlays() {
         kept = LanguagePreferences("preferred", "jpn", "eng", "always")
@@ -354,12 +318,11 @@ class PlaybackLanguagesTest {
 
         assertEquals(listOf("jpn", null), asked("preferredAudioLanguage"))
         assertEquals(listOf("eng", null), asked("preferredSubtitleLanguage"))
+        assertEquals(listOf(true, null), askedBool("showSigns"))
         assertTrue(states.none { it is PlaybackState.AudioRefused || it is PlaybackState.SubtitlesRefused })
         assertTrue(states.last() is PlaybackState.Playing)
     }
 
-    // A kept language choice refused with track-not-found asks once more without it, with no track refusal message,
-    // and plays.
     @Test
     fun trackNotFoundOnLanguageChoicesAsksOnceMoreWithoutThemAndPlays() {
         kept = LanguagePreferences("preferred", "jpn", "eng", "always")
@@ -378,7 +341,6 @@ class PlaybackLanguagesTest {
         assertTrue(states.last() is PlaybackState.Playing)
     }
 
-    // If the second ask without the language hints is still refused, it stops after that single retry.
     @Test
     fun refusedLanguageChoicesRetryOnlyOnce() {
         kept = LanguagePreferences("preferred", "jpn", "eng", "always")
@@ -393,8 +355,6 @@ class PlaybackLanguagesTest {
         assertEquals(PlaybackState.Refused("track-unavailable", dev.octave.contract.Action.CHOOSE_ANOTHER), states.last())
     }
 
-    // When a picked track is refused and then a Languages choice is refused on the second ask, the film drops the
-    // Languages choice without a notice and plays on the third ask.
     @Test
     fun refusedLanguageChoiceAfterRefusedPickStillPlays() {
         kept = LanguagePreferences("preferred", "jpn", "eng", "always")

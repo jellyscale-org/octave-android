@@ -54,7 +54,16 @@ abstract class SignsViewing {
         jellyscale.title = WITH_FRENCH_SIGNS
         jellyscale.delivery = "hls"
         jellyscale.sound = ::streamWithSound
-        jellyscale.subtitles = { asked, folder -> SignsFilm.onAStream(asked.subtitleTrackId, folder) }
+        jellyscale.namesSubtitles = { asked ->
+            if (!asked.showSigns) null else if (asked.audioTrackId == QuietCoastSubtitles.FRENCH_SOUND) SignsFilm.FRENCH_FORCED else ENGLISH_FORCED
+        }
+        jellyscale.subtitleWishes = { asked ->
+            if (asked.showSigns && asked.subtitleTrackId == null) """{"signs":"shown"}""" else null
+        }
+        jellyscale.subtitles = { asked, folder ->
+            val named = asked.subtitleTrackId ?: jellyscale.namesSubtitles?.invoke(asked)
+            SignsFilm.onAStream(named, folder)
+        }
         app.signInToServer()
         compose.openAsTheAccount()
     }

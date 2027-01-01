@@ -264,6 +264,41 @@ class AnswersTest {
                         Json.decodeFromJsonElement(TitleMatchSuggestions.serializer(), example),
                     ),
                 )
+                "#/components/schemas/ProfileApprovalList" -> assertEquals(
+                    example,
+                    Json.encodeToJsonElement(
+                        ProfileApprovalList.serializer(),
+                        Json.decodeFromJsonElement(ProfileApprovalList.serializer(), example),
+                    ),
+                )
+                "#/components/schemas/SetProfileApprovalsResult" -> assertEquals(
+                    example,
+                    Json.encodeToJsonElement(
+                        SetProfileApprovalsResult.serializer(),
+                        Json.decodeFromJsonElement(SetProfileApprovalsResult.serializer(), example),
+                    ),
+                )
+                "#/components/schemas/RevokeProfileApprovalsResult" -> assertEquals(
+                    example,
+                    Json.encodeToJsonElement(
+                        RevokeProfileApprovalsResult.serializer(),
+                        Json.decodeFromJsonElement(RevokeProfileApprovalsResult.serializer(), example),
+                    ),
+                )
+                "#/components/schemas/UnreviewedTitleList" -> assertEquals(
+                    example,
+                    Json.encodeToJsonElement(
+                        UnreviewedTitleList.serializer(),
+                        Json.decodeFromJsonElement(UnreviewedTitleList.serializer(), example),
+                    ),
+                )
+                "#/components/schemas/UnconvertedPicturesAnswer" -> assertEquals(
+                    example,
+                    Json.encodeToJsonElement(
+                        UnconvertedPicturesAnswer.serializer(),
+                        Json.decodeFromJsonElement(UnconvertedPicturesAnswer.serializer(), example),
+                    ),
+                )
                 else -> assertEquals("3.1.0", example.getValue("openapi").jsonPrimitive.content)
             }
         }

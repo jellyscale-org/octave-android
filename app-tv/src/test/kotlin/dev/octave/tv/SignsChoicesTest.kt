@@ -65,6 +65,20 @@ class SignsChoicesTest : SignsViewing() {
 
     // The new sound's signs are refused, and the viewer makes a `choice` before the answer is in.
     private fun chooseAsTheSignsAreRefused(choice: () -> Unit) {
+        jellyscale.namesSubtitles = { asked ->
+            when {
+                !asked.showSigns -> null
+                asked.audioTrackId == FRENCH_SOUND -> null
+                else -> ENGLISH_FORCED
+            }
+        }
+        jellyscale.subtitleWishes = { asked ->
+            when {
+                asked.subtitleTrackId != null -> null
+                asked.audioTrackId == FRENCH_SOUND -> """{"signs":"not-delivered","signsTrackId":"$FRENCH_FORCED"}"""
+                else -> """{"signs":"shown"}"""
+            }
+        }
         jellyscale.play = {
             refusal(422, "track-unavailable", "choose-another").takeIf { _ -> it.subtitleTrackId == FRENCH_FORCED }
         }
@@ -74,7 +88,7 @@ class SignsChoicesTest : SignsViewing() {
         val answer = CountDownLatch(1)
         jellyscale.playWaitsFor = answer
         viewer.chooseFrenchSound()
-        compose.waitUntil(TIMEOUT) { jellyscale.plays.size == 3 }
+        compose.waitUntil(TIMEOUT) { jellyscale.plays.size == 2 }
         compose.press(KEYCODE_DPAD_LEFT)
         choice()
         answer.countDown()
@@ -145,7 +159,7 @@ class SignsChoicesTest : SignsViewing() {
         viewer.sent()
 
         assertNull(jellyscale.plays.last().subtitleTrackId)
-        assertEquals(3, jellyscale.plays.size)
+        assertEquals(2, jellyscale.plays.size)
         assertEquals(SubtitleChoice.Off, player.media?.subtitles)
         assertEquals(listOf("Off"), viewer.checked())
     }
@@ -194,7 +208,7 @@ class SignsChoicesTest : SignsViewing() {
         val answer = CountDownLatch(1)
         jellyscale.playWaitsFor = answer
         viewer.chooseFrenchSound()
-        compose.waitUntil(TIMEOUT) { jellyscale.plays.size == 3 }
+        compose.waitUntil(TIMEOUT) { jellyscale.plays.size == 2 }
         compose.press(KEYCODE_DPAD_LEFT)
         chooseOff()
 
@@ -234,7 +248,8 @@ class SignsChoicesTest : SignsViewing() {
         compose.waitUntil(TIMEOUT) { players.size == 2 && player.showsText }
         compose.waitForIdle()
 
-        assertEquals(FRENCH_FORCED, jellyscale.plays.last().subtitleTrackId)
+        assertNull(jellyscale.plays.last().subtitleTrackId)
+        assertEquals(true, jellyscale.plays.last().showSigns)
         assertEquals(listOf(FRENCH_SIGNS), viewer.checked())
         assertEquals(false, saysItCouldNotLoad())
     }
@@ -274,11 +289,12 @@ class SignsChoicesTest : SignsViewing() {
         viewer.openSubtitles()
 
         viewer.chooseFrenchSound()
-        compose.waitUntil(TIMEOUT) { jellyscale.plays.size == 3 }
+        compose.waitUntil(TIMEOUT) { jellyscale.plays.size == 2 }
         compose.waitForIdle()
         viewer.sent()
 
-        assertEquals(listOf(null, FRENCH_FORCED, null), jellyscale.plays.map { it.subtitleTrackId })
+        assertEquals(listOf(null, null), jellyscale.plays.map { it.subtitleTrackId })
+        assertEquals(listOf(true, true), jellyscale.plays.map { it.showSigns })
         val row = compose.focusedName()
         assertTrue(row, row.startsWith("French") && row.endsWith(UNAVAILABLE))
         assertEquals(emptyList<String>(), jellyscale.ends)
@@ -297,7 +313,7 @@ class SignsChoicesTest : SignsViewing() {
         viewer.openSubtitles()
 
         viewer.chooseFrenchSound()
-        compose.waitUntil(TIMEOUT) { jellyscale.plays.size > 2 }
+        compose.waitUntil(TIMEOUT) { jellyscale.plays.size >= 2 }
         compose.waitForIdle()
         viewer.sent()
         compose.waitForIdle()

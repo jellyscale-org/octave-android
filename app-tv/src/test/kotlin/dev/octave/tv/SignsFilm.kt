@@ -36,7 +36,11 @@ internal object SignsFilm {
     val IN_THE_FILE = (IN_ORDER.mapIndexed { order, id -> inFile(id, order) } + notYet(SPANISH_BESIDE))
         .joinToString(",", prefix = "[", postfix = "]")
 
-    val BOTH_SOUNDS_IN_THE_FILE = PlayedSound("file", "[${inFile(ENGLISH_SOUND, 0)},${inFile(FRENCH_SOUND, 1)}]")
+    val BOTH_SOUNDS_IN_THE_FILE = PlayedSound(
+        "file",
+        """[{"delivery":"in-file","fileOrder":0,"reason":null,"trackId":"$ENGLISH_SOUND","automaticSubtitleTrackId":"$ENGLISH_FORCED","automaticSubtitleNeedsNewPlay":false},""" +
+            """{"delivery":"in-file","fileOrder":1,"reason":null,"trackId":"$FRENCH_SOUND","automaticSubtitleTrackId":"$FRENCH_FORCED","automaticSubtitleNeedsNewPlay":false}]""",
+    )
 
     // The file's tracks as the Player library lists them, each with its number in the file, the sound's first.
     val FILE_AUDIO = listOf(audio("0", "en", selected = true, fileId = "0"), audio("1", "fr", fileId = "1"))

@@ -15,6 +15,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -45,7 +46,8 @@ class SignsRestartsTest : SignsViewing() {
         viewer.sent()
 
         assertEquals(PictureLimit.UpTo1080.maxBitrate, jellyscale.plays.last().json.getLong("maxBitrate"))
-        assertEquals(ENGLISH_FORCED, jellyscale.plays.last().subtitleTrackId)
+        assertNull(jellyscale.plays.last().subtitleTrackId)
+        assertEquals(true, jellyscale.plays.last().showSigns)
     }
 
     @Test
@@ -62,7 +64,8 @@ class SignsRestartsTest : SignsViewing() {
 
         val last = jellyscale.plays.last()
         assertEquals(PictureLimit.UpTo1080.maxBitrate, last.json.getLong("maxBitrate"))
-        assertEquals(ENGLISH_FORCED, last.subtitleTrackId)
+        assertNull(last.subtitleTrackId)
+        assertEquals(true, last.showSigns)
     }
 
     @Test
@@ -74,7 +77,8 @@ class SignsRestartsTest : SignsViewing() {
         compose.waitUntil(TIMEOUT) { players.size == 2 && player.showsText }
         viewer.sent()
 
-        assertEquals(listOf(null, ENGLISH_FORCED, ENGLISH_FORCED), jellyscale.plays.map { it.subtitleTrackId })
+        assertEquals(listOf(null, null), jellyscale.plays.map { it.subtitleTrackId })
+        assertEquals(listOf(true, true), jellyscale.plays.map { it.showSigns })
     }
 
     @Test
@@ -123,6 +127,7 @@ class SignsRestartsTest : SignsViewing() {
         openSubtitlesOverTheBand()
 
         assertEquals(listOf(ENGLISH_SIGNS), viewer.checked())
-        assertEquals(ENGLISH_FORCED, jellyscale.plays.last().subtitleTrackId)
+        assertNull(jellyscale.plays.last().subtitleTrackId)
+        assertEquals(true, jellyscale.plays.last().showSigns)
     }
 }

@@ -1,12 +1,12 @@
 package dev.octave.playback
 
 import dev.octave.contract.LanguagePreferences
-import dev.octave.contract.Track
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private const val OLD_SOUND = "old-english"
@@ -20,7 +20,6 @@ class PlaybackStreamMoveTest {
     // The profile wants English subtitles always.
     private val languages = object : ViewerLanguages {
         override fun preferences() = LanguagePreferences("original", null, "eng", "always")
-        override fun tracks(versionId: String): List<Track> = emptyList()
     }
     private val viewing = SlowViewing(languages = languages)
     private val server = viewing.server
@@ -28,13 +27,21 @@ class PlaybackStreamMoveTest {
 
     private fun changedAt(revision: Int) = ServerAnswer.Answer(204, "", deliveryRevision = revision.toString())
 
-    private fun delivering(revision: Int, versionId: String = NEW_VERSION, soundId: String = NEW_SOUND): ServerAnswer {
+    private fun delivering(
+        revision: Int,
+        versionId: String = NEW_VERSION,
+        soundId: String = NEW_SOUND,
+        subtitleId: String? = null,
+        wishes: JsonObject? = null,
+    ): ServerAnswer {
         val published = Published.examples(DELIVERY_CONTRACT, "get", "200").getValue("200").jsonObject
-        val changes = mapOf(
-            "revision" to JsonPrimitive(revision),
-            "versionId" to JsonPrimitive(versionId),
-            "selectedAudioTrackId" to JsonPrimitive(soundId),
-        )
+        val changes = buildMap {
+            put("revision", JsonPrimitive(revision))
+            put("versionId", JsonPrimitive(versionId))
+            put("selectedAudioTrackId", JsonPrimitive(soundId))
+            subtitleId?.let { put("selectedSubtitleTrackId", JsonPrimitive(it)) }
+            wishes?.let { put("subtitleWishes", it) }
+        }
         return ServerAnswer.Answer(200, JsonObject(published + changes).toString())
     }
 
@@ -251,5 +258,59 @@ class PlaybackStreamMoveTest {
         reports(1)
 
         assertEquals(listOf("/api/v1/playbacks/p1/delivery", "/api/v1/playbacks/p2/delivery"), reads)
+    }
+
+    @Test
+    fun aStreamMoveUpdatesTheAutomaticSubtitleToSelectedVtt() {
+        server.startAnswer = ::withText
+        session.start()
+        val wishes = JsonObject(mapOf("signs" to JsonPrimitive("shown")))
+        server.reportAnswer = { changedAt(1) }
+        server.deliveryAnswer = { delivering(1, versionId = viewing.playing.versionId, subtitleId = "moved-signs", wishes = wishes) }
+
+        reports(1)
+
+        val change = changes.single()
+        assertEquals("moved-signs", change.selectedSubtitleTrackId)
+        assertEquals("shown", change.subtitleWishes?.signs)
+        assertTrue(change.subtitle is PickedSubtitle.Text)
+        assertTrue((change.subtitle as PickedSubtitle.Text).link.url.endsWith("/subtitles/selected.vtt"))
+    }
+
+    @Test
+    fun aStreamMoveWithNoSubtitleClearsTheAutomaticSubtitle() {
+        server.startAnswer = ::withText
+        session.start()
+        server.reportAnswer = { changedAt(1) }
+        server.deliveryAnswer = { delivering(1, versionId = viewing.playing.versionId, subtitleId = null) }
+
+        reports(1)
+
+        val change = changes.single()
+        assertNull(change.selectedSubtitleTrackId)
+        assertNull(change.subtitle)
+    }
+
+    @Test
+    fun viewerOffAndSameVersionPickWinOverAStreamMove() {
+        server.startAnswer = ::withText
+        session.start()
+        session.clearSubtitles()
+        server.reportAnswer = { changedAt(1) }
+        server.deliveryAnswer = { delivering(1, versionId = viewing.playing.versionId, subtitleId = "moved-signs") }
+
+        reports(1)
+
+        val offChange = changes.single()
+        assertNull(offChange.selectedSubtitleTrackId)
+        assertNull(offChange.subtitle)
+
+        session.keepSubtitles("kept-text")
+        server.reportAnswer = { changedAt(2) }
+        server.deliveryAnswer = { delivering(2, versionId = viewing.playing.versionId, subtitleId = "other-signs") }
+        reports(1)
+
+        assertNull(changes.last().selectedSubtitleTrackId)
+        assertNull(changes.last().subtitle)
     }
 }

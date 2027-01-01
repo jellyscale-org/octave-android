@@ -2,6 +2,8 @@ package dev.octave.playback
 
 import dev.octave.contract.DeviceStatement
 import dev.octave.contract.Playback
+import dev.octave.contract.Track
+import dev.octave.contract.TrackDelivery
 import dev.octave.session.ServerAddress
 
 /** The subtitle a playback carries for the viewer's pick, as the player shows it. */
@@ -76,6 +78,34 @@ private fun subtitleLinkOf(link: String, server: ServerAddress, media: MediaLink
     val mediaFolder = address.resolve(media.url)?.encodedPath?.substringBeforeLast('/') ?: return null
     if (resolved.encodedPath != "$mediaFolder/subtitles/$file") return null
     return MediaLink(resolved.toString())
+}
+
+// The subtitle a stream move now serves for [trackId]: what this playback already carries when on the same version,
+// or the playback's selected.vtt link on an HLS move when a different track is named.
+internal fun deliverySubtitleOf(
+    playback: Playback,
+    sameVersion: Boolean,
+    server: ServerAddress,
+    media: MediaLink,
+    trackId: String?,
+): PickedSubtitle? {
+    if (trackId == null) return null
+    if (sameVersion) pickedSubtitleOf(playback, server, media, trackId)?.let { return it }
+    if (playback.delivery != "hls") return null
+    val mediaFolder = server.url.resolve(media.url)?.encodedPath?.substringBeforeLast('/') ?: return null
+    val link = subtitleLinkOf("$mediaFolder/subtitles/selected.vtt", server, media, "selected.vtt") ?: return null
+    return PickedSubtitle.Text(trackId, link, cueZeroMs(playback))
+}
+
+/**
+ * Whether this device can't draw [track] over a film sent as [delivery]: the server says the player can't show it, or
+ * it is pictures on a stream and Play was not told that this device draws those beside the film.
+ */
+fun cannotShow(track: Track, delivery: String, deliveries: List<TrackDelivery>, drawsPictures: Boolean): Boolean {
+    val sent = deliveries.firstOrNull { it.trackId == track.id }
+    if (sent?.delivery == "unavailable" && sent.reason == "player-cannot-show") return true
+    if (track.text || delivery == "file") return false
+    return !drawsPictures
 }
 
 // A new playback whose subtitle is a text file, with its link, before it replaces the player showing `shown`: the

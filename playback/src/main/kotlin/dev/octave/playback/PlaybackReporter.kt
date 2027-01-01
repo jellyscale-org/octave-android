@@ -2,10 +2,12 @@ package dev.octave.playback
 
 import dev.octave.contract.Action
 import dev.octave.contract.Playback
+import dev.octave.session.ServerAddress
 
 // Manages reporting while playing or waiting on server calls, following delivery revisions, and handling refusals.
 internal class PlaybackReporter(
     private val directCalls: PlaybackCalls,
+    private val server: ServerAddress,
     private val callWait: CallWait,
     private val lifecycle: SessionLifecycle,
     private val tracks: TrackSelectionState,
@@ -67,15 +69,40 @@ internal class PlaybackReporter(
         // Reports go on while it is read, and one of them may have heard that this playback ended.
         if (lifecycle.isStopping || lifecycle.endedMeanwhile != null) return
         reportClock.revisions.read(delivery.revision)
-        lifecycle.current = playback.delivering(delivery)
+        val sameVersion = delivery.versionId == playback.versionId
+        val viewerHolds = tracks.subtitlesOff || (tracks.subtitlePick != null && sameVersion)
+        val next = playback.delivering(delivery, viewerHolds)
+        val shownSubtitleId = when {
+            tracks.subtitlesOff -> null
+            tracks.subtitlePick != null && sameVersion -> playback.selectedSubtitleTrackId
+            else -> delivery.selectedSubtitleTrackId?.takeUnless(tracks::isLeftOut)
+        }
+        val shownSubtitle = if (viewerHolds) {
+            null
+        } else {
+            linkOf(playback, server)?.let { link ->
+                deliverySubtitleOf(next, sameVersion, server, link, shownSubtitleId)
+            }
+        }
+        lifecycle.current = next
         limits.onDeliveryChanged(playback.versionId, delivery.versionId)
         tracks.onDeliveryChanged(
             playback.versionId,
             delivery.versionId,
             playback.selectedAudioTrackId,
             delivery.selectedAudioTrackId,
+            shownSubtitleId,
         )
-        tell(PlaybackState.DeliveryChanged(delivery.versionId, delivery.how, delivery.selectedAudioTrackId))
+        tell(
+            PlaybackState.DeliveryChanged(
+                delivery.versionId,
+                delivery.how,
+                delivery.selectedAudioTrackId,
+                shownSubtitleId,
+                if (viewerHolds) playback.subtitleWishes else delivery.subtitleWishes,
+                shownSubtitle,
+            ),
+        )
     }
 
     // The warning is told when it begins or ends, not with every report.

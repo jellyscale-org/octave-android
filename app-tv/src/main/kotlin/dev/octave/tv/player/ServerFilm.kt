@@ -367,12 +367,17 @@ internal class ServerFeed(
 
     // The same playback, delivered another way: what says how the film plays follows, and the player goes on.
     private fun delivered(change: PlaybackState.DeliveryChanged) {
-        val delivered = playing?.delivering(change) ?: return
+        val current = playing ?: return
+        val delivered = current.delivering(change)
+        val subtitleChanged = delivered.selectedSubtitleTrackId != current.selectedSubtitleTrackId ||
+            (delivered.versionId != current.versionId && delivered.selectedSubtitleTrackId != null)
         // Another version lists other tracks, so the row under focus may go, as when the title's tracks first come.
         controls.tracksLoaded(unloaded = tracks.unloaded) {
             playing = delivered
+            tracks.deliverySubtitleChanged(delivered, subtitleChanged)
             tracks.showAudio()
             tracks.showSubtitles()
+            tracks.showUnmetLanguages()
         }
     }
 

@@ -5,6 +5,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import dev.octave.contract.Track
+import dev.octave.contract.WISH_NOT_NEEDED
+import dev.octave.contract.WISH_SHOWN
 import dev.octave.playback.PickedSubtitle
 import dev.octave.playback.PlaybackState
 import dev.octave.playback.PlayerPoint
@@ -64,6 +66,7 @@ internal class ServerFeedTracks(
     // The profile's languages this viewing has asked for, kept once a pick of the viewer's replaces them.
     private var askedAudioLanguage: String? = null
     private var askedSubtitleLanguage: String? = null
+    private var subtitleNotNeeded: Boolean = false
 
     // The viewer picked subtitles or turned them off.
     private val subtitlesChosen get() = request.subtitlesOff || request.subtitleTrackId != null
@@ -93,7 +96,6 @@ internal class ServerFeedTracks(
             showSubtitles()
             showUnmetLanguages()
         }
-        if (!found.unloaded) viewing.tracksCame()
     }
 
     // A sound system switched on or off: what this TV does with sound is read again, and the notes with it, as they
@@ -143,7 +145,7 @@ internal class ServerFeedTracks(
         failedAudio -= trackId
         switchedAudio = true
         showAudio()
-        viewing.keepAudio(trackId)
+        viewing.keepAudio(trackId, point(controls.paused))
     }
 
     // The player went back from a track switched to in the file to `playing`, which later Plays of this viewing ask
@@ -156,7 +158,7 @@ internal class ServerFeedTracks(
         // The Play answer no longer says what plays.
         switchedAudio = true
         showAudio()
-        viewing.keepAudio(playing)
+        viewing.keepAudio(playing, point(controls.paused))
     }
 
     // The viewer picked a subtitle track that isn't in the file. One this playback delivers beside the film is read at
@@ -226,7 +228,7 @@ internal class ServerFeedTracks(
         notices.notLoaded(refusal.trackId)
     }
 
-    // Signs that change with no new player: the title's tracks came late, or the sound changed inside the file. The
+    // Signs (or another automatic subtitle) that change with no new player: the sound changed inside the file. The
     // viewer may have chosen since this was said.
     fun signsChanged(signs: PickedSubtitle?) {
         val started = currentPlaying() ?: return
@@ -235,6 +237,22 @@ internal class ServerFeedTracks(
         controls.showInFile((signs as? PickedSubtitle.InFile)?.trackId)
         pictures.of(started, signs?.trackId)?.let(controls::showPictures)
         showSubtitles()
+    }
+
+    // A stream move changed what the server delivers: follow its subtitle when the viewer has not chosen or turned off.
+    fun deliverySubtitleChanged(delivered: StartedPlayback, subtitleChanged: Boolean) {
+        if (!subtitlesChosen && delivered.subtitleWishes?.language != null) {
+            subtitleNotNeeded = delivered.subtitleWishes?.language == WISH_NOT_NEEDED
+        }
+        if (!subtitleChanged || viewerDecides) return
+        val named = delivered.selectedSubtitleTrackId
+        controls.pictures = null
+        if (named == null) {
+            controls.showInFile(null)
+            return
+        }
+        controls.showInFile((delivered.subtitle as? PickedSubtitle.InFile)?.trackId)
+        pictures.of(delivered, named)?.let(controls::showPictures)
     }
 
     // What the new playback shows of the pick, or of the profile's language: one read beside the film, or its track in
@@ -260,6 +278,9 @@ internal class ServerFeedTracks(
         if (overtaken) return
         val subtitle = started.subtitle
         if (subtitle == null) {
+            if (!started.subtitlePicked && (started.subtitleWishes?.signs == WISH_SHOWN || isSigns(named))) {
+                return signsNotLoaded(named)
+            }
             viewing.clearSubtitles()
             return nothingShows(notLoaded = named)
         }
@@ -276,8 +297,13 @@ internal class ServerFeedTracks(
         if (audioPicksInFlight > 0) audioPicksInFlight--
         if (pendingAudio == started.selectedAudioTrackId || audioPicksInFlight == 0) clearPendingAudio()
         askedAudioLanguage = started.askedAudioLanguage ?: askedAudioLanguage
-        // None asked for, with no choice of the viewer's in its place: the audio playing needs no subtitles.
-        askedSubtitleLanguage = started.askedSubtitleLanguage ?: askedSubtitleLanguage.takeIf { subtitlesChosen }
+        if (started.askedSubtitleLanguage != null) {
+            askedSubtitleLanguage = started.askedSubtitleLanguage
+            subtitleNotNeeded = started.subtitleWishes?.language == WISH_NOT_NEEDED
+        } else if (!subtitlesChosen) {
+            askedSubtitleLanguage = null
+            subtitleNotNeeded = false
+        }
         // Every Play of this viewing asks for the pick the session holds, and the answer names it.
         controls.pickedAudio = started.selectedAudioTrackId
         showAudio()
@@ -322,11 +348,12 @@ internal class ServerFeedTracks(
         showPlaybackInfo()
     }
 
-    private fun showUnmetLanguages() {
+    fun showUnmetLanguages() {
         val started = currentPlaying() ?: return
         val tracks = titleTracks ?: return
         controls.unmetLanguages =
-            unmetLanguages(started, tracks, askedAudioLanguage, askedSubtitleLanguage).copy(kind = request.kind)
+            unmetLanguages(started, tracks, askedAudioLanguage, askedSubtitleLanguage, subtitleNotNeeded)
+                .copy(kind = request.kind)
     }
 
     private fun showPlaybackInfo() {

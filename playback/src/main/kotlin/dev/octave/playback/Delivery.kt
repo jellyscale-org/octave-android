@@ -38,29 +38,39 @@ internal fun deliveryOf(answer: ServerAnswer): PlaybackDelivery? {
 }
 
 /** This playback as the server now delivers it: the same playback and link, with what [change] says of it. */
-fun StartedPlayback.delivering(change: PlaybackState.DeliveryChanged) = StartedPlayback(
-    titleId = titleId,
-    versionId = change.versionId,
-    delivery = delivery,
-    selectedAudioTrackId = change.selectedAudioTrackId,
-    selectedSubtitleTrackId = selectedSubtitleTrackId,
-    subtitlePicked = subtitlePicked,
-    subtitle = subtitle,
-    pictures = pictures,
-    drawsPictures = drawsPictures,
-    askedAudioLanguage = askedAudioLanguage,
-    askedSubtitleLanguage = askedSubtitleLanguage,
-    // Why another version than the one asked plays; nothing to say once it is the one asked.
-    chosen = chosen?.takeUnless { it.asked == change.versionId },
-    how = change.how,
-    audio = audio,
-    subtitles = subtitles,
-    lengthMs = lengthMs,
-    mimeType = mimeType,
-    link = link,
-    playerStartMs = playerStartMs,
-    limit = limit,
-)
+fun StartedPlayback.delivering(change: PlaybackState.DeliveryChanged): StartedPlayback {
+    val sameVersion = change.versionId == versionId
+    val sameSubtitle = sameVersion && change.selectedSubtitleTrackId == selectedSubtitleTrackId
+    return StartedPlayback(
+        titleId = titleId,
+        versionId = change.versionId,
+        delivery = delivery,
+        selectedAudioTrackId = change.selectedAudioTrackId,
+        selectedSubtitleTrackId = change.selectedSubtitleTrackId,
+        subtitlePicked = subtitlePicked && sameSubtitle,
+        subtitle = if (sameSubtitle) subtitle else change.subtitle,
+        pictures = pictures,
+        drawsPictures = drawsPictures,
+        askedAudioLanguage = askedAudioLanguage,
+        askedSubtitleLanguage = askedSubtitleLanguage,
+        subtitleWishes = change.subtitleWishes ?: subtitleWishes.takeIf { sameVersion },
+        // Why another version than the one asked plays; nothing to say once it is the one asked.
+        chosen = chosen?.takeUnless { it.asked == change.versionId },
+        how = change.how,
+        audio = audio,
+        subtitles = subtitles,
+        lengthMs = lengthMs,
+        mimeType = mimeType,
+        link = link,
+        playerStartMs = playerStartMs,
+        limit = limit,
+    )
+}
 
-internal fun Playback.delivering(delivery: PlaybackDelivery): Playback =
-    copy(versionId = delivery.versionId, how = delivery.how, selectedAudioTrackId = delivery.selectedAudioTrackId)
+internal fun Playback.delivering(delivery: PlaybackDelivery, viewerHolds: Boolean): Playback = copy(
+    versionId = delivery.versionId,
+    how = delivery.how,
+    selectedAudioTrackId = delivery.selectedAudioTrackId,
+    selectedSubtitleTrackId = if (viewerHolds) selectedSubtitleTrackId else delivery.selectedSubtitleTrackId,
+    subtitleWishes = if (viewerHolds) subtitleWishes else delivery.subtitleWishes,
+)

@@ -155,6 +155,7 @@ internal fun startedPlaybackForTest(
         null,
         null,
         null,
+        null,
         TEST_AS_IT_IS,
         emptyList<TrackDelivery>(),
         subtitles,

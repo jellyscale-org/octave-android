@@ -4,6 +4,7 @@ import dev.octave.contract.Action
 import dev.octave.contract.Chosen
 import dev.octave.contract.How
 import dev.octave.contract.Playback
+import dev.octave.contract.SubtitleWishes
 import dev.octave.contract.TrackDelivery
 import dev.octave.session.ServerAddress
 
@@ -76,6 +77,8 @@ class StartedPlayback internal constructor(
     val askedAudioLanguage: String?,
     /** The language Play asked for subtitles in, from the profile's languages; null where it asked for none. */
     val askedSubtitleLanguage: String?,
+    /** What became of the subtitle wishes Play sent; null when none were sent or not answered. */
+    val subtitleWishes: SubtitleWishes?,
     /** Why another version than the one asked for plays; null when the asked one does. */
     val chosen: Chosen?,
     val how: How,
@@ -176,9 +179,17 @@ sealed interface PlaybackState {
 
     /**
      * The server delivers the playing film another way, as after it moved it to another stream: these are the version,
-     * how it is sent and the sound now. What plays is the same playback.
+     * how it is sent, the sound, and the subtitle (when the viewer has not picked or turned subtitles off) now. What
+     * plays is the same playback.
      */
-    data class DeliveryChanged(val versionId: String, val how: How, val selectedAudioTrackId: String?) : PlaybackState
+    data class DeliveryChanged(
+        val versionId: String,
+        val how: How,
+        val selectedAudioTrackId: String?,
+        val selectedSubtitleTrackId: String? = null,
+        val subtitleWishes: SubtitleWishes? = null,
+        val subtitle: PickedSubtitle? = null,
+    ) : PlaybackState
 }
 
 // The link is a path on the server's own address, inside one playback's folder; anything else is never played.
@@ -224,6 +235,7 @@ internal fun startedPlayback(
     drawsPictures = drawsPictures,
     askedAudioLanguage = asked.audioLanguage,
     askedSubtitleLanguage = asked.subtitleLanguage,
+    subtitleWishes = playback.subtitleWishes,
     chosen = chosen,
     how = playback.how,
     audio = playback.audio,
