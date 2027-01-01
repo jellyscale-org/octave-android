@@ -170,12 +170,14 @@ class ArtworkOptimizationTest {
         val aborted = AtomicInteger()
         val gates = ConcurrentHashMap<String, CompletableDeferred<Unit>>()
         val bytes = pngBytes(40, 60)
+        val prefetchStarted = CountDownLatch(1)
         val allFiveStarted = CountDownLatch(FETCH_AT_ONCE)
         val source = object : PictureSource {
             override val server = SERVER_A
 
             override suspend fun fetch(name: String): Fetched {
                 asks.getOrPut(name) { AtomicInteger() }.incrementAndGet()
+                if (name == "y") prefetchStarted.countDown()
                 allFiveStarted.countDown()
                 try {
                     gates.getOrPut(name) { CompletableDeferred() }.await()
@@ -189,8 +191,10 @@ class ArtworkOptimizationTest {
         val slot = { name: String -> DrawnPicture(name, 40, 60) }
 
         val prefetch = launch(Dispatchers.IO) { Pictures.prefetch(source, slot("y")) }
+        // Wait for the prefetch to hold a slot before launching visible loads, which intentionally block prefetches.
+        assertTrue("prefetch did not start", prefetchStarted.await(WAIT_SECONDS, TimeUnit.SECONDS))
         val others = (1 until FETCH_AT_ONCE).map { launch(Dispatchers.IO) { Pictures.load(source, slot("p$it")) } }
-        assertTrue(allFiveStarted.await(WAIT_SECONDS, TimeUnit.SECONDS))
+        assertTrue("not all five fetches started", allFiveStarted.await(WAIT_SECONDS, TimeUnit.SECONDS))
         val visible = async(Dispatchers.IO) { Pictures.load(source, slot("y")) }
         delay(100)
         prefetch.cancelAndJoin()
@@ -208,12 +212,14 @@ class ArtworkOptimizationTest {
         val asks = ConcurrentHashMap<String, AtomicInteger>()
         val gates = ConcurrentHashMap<String, CompletableDeferred<Unit>>()
         val bytes = pngBytes(40, 60)
+        val prefetchStarted = CountDownLatch(1)
         val allFiveStarted = CountDownLatch(FETCH_AT_ONCE)
         val source = object : PictureSource {
             override val server = SERVER_A
 
             override suspend fun fetch(name: String): Fetched {
                 asks.getOrPut(name) { AtomicInteger() }.incrementAndGet()
+                if (name == "x") prefetchStarted.countDown()
                 allFiveStarted.countDown()
                 gates.getOrPut(name) { CompletableDeferred() }.await()
                 return Fetched.Bytes(bytes)
@@ -222,8 +228,10 @@ class ArtworkOptimizationTest {
         val slot = { name: String -> DrawnPicture(name, 40, 60) }
 
         val prefetch = launch(Dispatchers.IO) { Pictures.prefetch(source, slot("x")) }
+        // Wait for the prefetch to hold a slot before launching visible loads, which intentionally block prefetches.
+        assertTrue("prefetch did not start", prefetchStarted.await(WAIT_SECONDS, TimeUnit.SECONDS))
         val others = (1 until FETCH_AT_ONCE).map { launch(Dispatchers.IO) { Pictures.load(source, slot("o$it")) } }
-        assertTrue(allFiveStarted.await(WAIT_SECONDS, TimeUnit.SECONDS))
+        assertTrue("not all five fetches started", allFiveStarted.await(WAIT_SECONDS, TimeUnit.SECONDS))
         val visible = async(Dispatchers.IO) { Pictures.load(source, slot("x")) }
         delay(100)
         gates.getOrPut("x") { CompletableDeferred() }.complete(Unit)

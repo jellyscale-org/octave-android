@@ -28,6 +28,9 @@ internal val SampleSeason.hasStills: Boolean get() = episodes.any { !it.still.is
 internal sealed interface ShowSpot {
     data object Play : ShowSpot
 
+    // Start over beside Resume, restarting the resumed episode from 0:00.
+    data object StartOver : ShowSpot
+
     // Check button beside Play opening the watched menu.
     data object Watched : ShowSpot
 
@@ -63,6 +66,11 @@ internal class ShowPageState(
     // The episode Play plays: the first ready to play, until the release that shows places names the next one.
     val first: EpisodeAt = if (WATCH_CONTROLS_OFFERED && !noEpisodes) page.nextEpisode() else page.firstReady() ?: EpisodeAt(0, 0)
 
+    // Local watched state overrides so toggles update the show page immediately without reloading the server page.
+    // Declared before `season`/`resumeAt` because initial season reads `resumeAt`.
+    private val watchedOverrides = mutableStateMapOf<EpisodeAt, Boolean>()
+    private val clearedPlaces = mutableStateMapOf<EpisodeAt, Boolean>()
+
     // The season whose episodes are listed: Play's or Resume's as the page opens, then the tab with focus.
     var season by mutableIntStateOf((resumeAt ?: first).season)
         private set
@@ -71,21 +79,22 @@ internal class ShowPageState(
     // place. None where it hasn't, or this page doesn't list the episode or lists it as not ready to play.
     val resume: SampleCard? get() = continuing(page.show.id)?.takeIf { resumeAt != null }
     val resumeAt: EpisodeAt?
-        get() = continuing(page.show.id)?.firstEpisode?.let(page::resumeEpisode)?.takeIf { page.episode(it).ready }
+        get() = continuing(page.show.id)?.firstEpisode?.let(page::resumeEpisode)
+            ?.takeIf { page.episode(it).ready && clearedPlaces[it] != true }
+
+    // Start over follows Resume whenever there is a started episode to restart from 0:00.
+    val hasStartOver: Boolean get() = resume?.progress?.started == true
 
     // What focus is on in Play's row, or was before it left it: Play, More, or the words where there are no episodes.
     private var button: ShowSpot by mutableStateOf(if (noEpisodes) ShowSpot.NoEpisodes else ShowSpot.Play)
 
     val playButton = FocusRequester()
+    val startOverButton = FocusRequester()
     val watchedButton = FocusRequester()
     val moreButton = FocusRequester()
     val watchedMenu = ShowWatchedMenu()
     val episodeMenu = SingleWatchedMenuState()
     var offersWatched by mutableStateOf(false)
-
-    // Local watched state overrides so toggles update the show page immediately without reloading the server page.
-    private val watchedOverrides = mutableStateMapOf<EpisodeAt, Boolean>()
-    private val clearedPlaces = mutableStateMapOf<EpisodeAt, Boolean>()
 
     fun isEpisodeWatched(at: EpisodeAt): Boolean = watchedOverrides[at] ?: page.episode(at).watched
 
@@ -213,6 +222,7 @@ internal class ShowPageState(
     }
 
     private fun focusButton() = when (button) {
+        ShowSpot.StartOver -> if (hasStartOver) startOverButton.requestFocus() else focusAtRest()
         ShowSpot.Watched -> if (offersWatched) watchedButton.requestFocus() else focusAtRest()
         ShowSpot.More -> if (hasMore) moreButton.requestFocus() else focusAtRest()
         else -> focusAtRest()
@@ -303,23 +313,28 @@ internal class ShowPageState(
         playEpisode(at, more.picked?.id?.takeIf { at == first })
     }
 
+    fun startOver() {
+        val at = resumeAt ?: return
+        playEpisode(at, more.picked?.id?.takeIf { at == first }, fromStart = true)
+    }
+
     // Plays an episode from its start, from its place once the release that shows places comes; `versionId` none lets
     // the server choose. More's Version belongs only to the episode Play plays, so only that one offers a version
     // choice.
-    fun playEpisode(at: EpisodeAt, versionId: String? = null) {
+    fun playEpisode(at: EpisodeAt, versionId: String? = null, fromStart: Boolean = false) {
         val facts = page.episode(at)
         // An episode not ready yet doesn't play.
         if (!facts.ready) return
         val place = facts.place?.takeIf { WATCH_CONTROLS_OFFERED && !facts.watched }
-        val resuming = at == resumeAt
+        val resuming = !fromStart && at == resumeAt
         val offersChoice = at == first && hasMore
         val ask = PlayAsk(
             facts.title ?: page.show.title,
             // The server's id, or for a sample episode one made from where it is.
             facts.id ?: "${page.show.id}/${at.season}/${at.episode}",
             KIND_EPISODE,
-            resume?.progress?.watched?.takeIf { resuming } ?: place?.watched,
-            fromStart = !resuming && place == null,
+            if (fromStart) null else resume?.progress?.watched?.takeIf { resuming } ?: place?.watched,
+            fromStart = fromStart || (!resuming && place == null),
             art = page.art,
             showName = page.show.title,
             versionId = versionId,
@@ -365,14 +380,17 @@ internal class ShowPageState(
             PageRow.Buttons -> {
                 val buttons = listOfNotNull(
                     playButton,
+                    startOverButton.takeIf { hasStartOver },
                     watchedButton.takeIf { offersWatched },
                     moreButton.takeIf { hasMore },
                 )
-                val current = when (button) {
-                    ShowSpot.Watched -> if (offersWatched) 1 else 0
-                    ShowSpot.More -> buttons.lastIndex
-                    else -> 0
+                val currentRequester = when (button) {
+                    ShowSpot.StartOver -> if (hasStartOver) startOverButton else playButton
+                    ShowSpot.Watched -> if (offersWatched) watchedButton else playButton
+                    ShowSpot.More -> if (hasMore) moreButton else playButton
+                    else -> playButton
                 }
+                val current = buttons.indexOf(currentRequester).coerceAtLeast(0)
                 buttons.getOrNull(current + by)
             }
             PageRow.Seasons -> seasons.getOrNull(season + by)

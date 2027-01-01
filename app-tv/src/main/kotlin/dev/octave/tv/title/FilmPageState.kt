@@ -17,7 +17,7 @@ import dev.octave.tv.sample.allInSdr
 import dev.octave.tv.title.stage.PageShade
 
 // A film's buttons, side by side.
-internal enum class FilmSpot { Play, Watched, More }
+internal enum class FilmSpot { Play, StartOver, Watched, More }
 
 // A film's page: its description, the buttons under it, then the cast and details on their own screen. Back closes an
 // open menu, or the description from Less; otherwise the page leaves.
@@ -46,7 +46,11 @@ internal class FilmPageState(
     // Where Continue watching has the film: Resume, in Play's place, starts there unless cleared by marking watched.
     val resume: SampleProgress? get() = if (placeCleared) null else continuing(id)?.progress?.takeIf { it.started }
 
+    // Start over follows Resume whenever there is a saved place to restart from.
+    val hasStartOver: Boolean get() = !noVersionPlays && (resume != null || hasPlace)
+
     val playButton = FocusRequester()
+    val startOverButton = FocusRequester()
     val watchedButton = FocusRequester()
     val moreButton = FocusRequester()
 
@@ -111,6 +115,7 @@ internal class FilmPageState(
     )
 
     private fun focusButton() = when (spot) {
+        FilmSpot.StartOver -> if (hasStartOver) startOverButton.requestFocus() else playButton.requestFocus()
         FilmSpot.Watched -> if (offersWatched) watchedButton.requestFocus() else playButton.requestFocus()
         FilmSpot.More -> if (hasMore) moreButton.requestFocus() else playButton.requestFocus()
         FilmSpot.Play -> playButton.requestFocus()
@@ -149,16 +154,18 @@ internal class FilmPageState(
     // can't play yet opens nothing.
     // shortcut: no approved design says how a page shows that a film can't play yet; until one does, Select on Play
     // does nothing, as it does where the library plays nothing.
-    fun playFromPlay() {
+    fun startOver() = playFromPlay(fromStart = true)
+
+    fun playFromPlay(fromStart: Boolean = false) {
         if (!page.playable) return
-        val watched = resume?.watched ?: film.place?.watched?.takeIf { hasPlace }
+        val watched = if (fromStart) null else resume?.watched ?: film.place?.watched?.takeIf { hasPlace }
         val mayPlay = taken?.let(::listOf) ?: page.versions.filter { it.playsHere != false }
         val ask = PlayAsk(
             name,
             id,
             KIND_FILM,
             watched,
-            fromStart = false,
+            fromStart = fromStart,
             art = page.art,
             versionId = taken?.id,
             versionPicked = more.picked != null,
@@ -184,14 +191,17 @@ internal class FilmPageState(
         val onButtons = rows.at == PageRow.Buttons
         val buttons = listOfNotNull(
             playButton,
+            startOverButton.takeIf { hasStartOver },
             watchedButton.takeIf { offersWatched },
             moreButton.takeIf { hasMore },
         )
-        val currentIndex = when (spot) {
-            FilmSpot.Play -> 0
-            FilmSpot.Watched -> if (offersWatched) 1 else 0
-            FilmSpot.More -> buttons.lastIndex
+        val currentRequester = when (spot) {
+            FilmSpot.Play -> playButton
+            FilmSpot.StartOver -> if (hasStartOver) startOverButton else playButton
+            FilmSpot.Watched -> if (offersWatched) watchedButton else playButton
+            FilmSpot.More -> if (hasMore) moreButton else playButton
         }
+        val currentIndex = buttons.indexOf(currentRequester).coerceAtLeast(0)
         when (key) {
             Key.DirectionLeft -> {
                 if (!onButtons || currentIndex <= 0) return false

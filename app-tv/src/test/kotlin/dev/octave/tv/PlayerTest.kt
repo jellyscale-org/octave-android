@@ -493,7 +493,7 @@ class PlayerTest {
         assertEquals("How it plays", compose.focusedName())
         compose.press(KEYCODE_DPAD_RIGHT)
         assertEquals("How it plays", compose.focusedName())
-        val leftward = listOf("Subtitles and audio", "Pause", "Pause")
+        val leftward = listOf("Subtitles and audio", "Pause", "Start over", "Start over")
         leftward.forEach { name ->
             compose.press(KEYCODE_DPAD_LEFT)
             assertEquals(name, compose.focusedName())

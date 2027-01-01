@@ -19,6 +19,17 @@ internal fun FilmPage(state: FilmPageState, rail: @Composable () -> Unit) {
         PageWords(film.title, filmMeta(state.page), state.rows, widest, opened)
         PageButtons {
             if (state.noVersionPlays) CantPlayPill(state) else FilmPlayButton(state)
+            if (state.hasStartOver) {
+                val startOverLabel = stringResource(SharedR.string.action_start_over)
+                RoundButton(
+                    icon = SharedR.drawable.ic_start_over,
+                    caption = startOverLabel,
+                    spoken = startOverLabel,
+                    requester = state.startOverButton,
+                    onFocused = { state.focused(FilmSpot.StartOver) },
+                    onClick = state::startOver,
+                )
+            }
             if (setWatched != null) FilmWatchedButton(state, setWatched)
             if (state.hasMore) MoreButton(state.more, state.moreButton) { state.focused(FilmSpot.More) }
         }

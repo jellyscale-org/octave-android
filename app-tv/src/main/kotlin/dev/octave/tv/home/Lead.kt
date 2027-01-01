@@ -264,7 +264,7 @@ private fun LeadActions(
         )
         if (showStartOver) {
             RoundButton(
-                SharedR.drawable.ic_skip_back,
+                SharedR.drawable.ic_start_over,
                 startOverLabel,
                 startOverLabel,
                 home.startOver,

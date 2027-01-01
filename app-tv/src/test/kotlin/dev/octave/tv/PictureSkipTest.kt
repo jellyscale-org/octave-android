@@ -290,12 +290,16 @@ class PictureSkipTest {
 
     @Test
     fun skipButtonsShowOnlyWithScreenReaderAndTogglingItNeverLosesFocus() {
-        // Without a screen reader, Skip back and Skip forward are absent.
+        // Without a screen reader, Skip back and Skip forward are absent, and Start over sits left of Pause.
         compose.press(KEYCODE_DPAD_DOWN)
         assertEquals("Subtitles and audio", compose.focusedName())
         compose.press(KEYCODE_DPAD_LEFT)
         assertEquals("Pause", compose.focusedName())
         compose.press(KEYCODE_DPAD_LEFT)
+        assertEquals("Start over", compose.focusedName())
+        compose.press(KEYCODE_DPAD_LEFT)
+        assertEquals("Start over", compose.focusedName())
+        compose.press(KEYCODE_DPAD_RIGHT)
         assertEquals("Pause", compose.focusedName())
         compose.onNode(hasContentDescription("Back 10 seconds")).assertDoesNotExist()
         compose.onNode(hasContentDescription("Forward 10 seconds")).assertDoesNotExist()
@@ -306,6 +310,10 @@ class PictureSkipTest {
         compose.onNode(hasContentDescription("Back 10 seconds")).assertExists()
         compose.onNode(hasContentDescription("Forward 10 seconds")).assertExists()
         compose.press(KEYCODE_DPAD_LEFT)
+        assertEquals("Back 10 seconds", compose.focusedName())
+        compose.press(KEYCODE_DPAD_LEFT)
+        assertEquals("Start over", compose.focusedName())
+        compose.press(KEYCODE_DPAD_RIGHT)
         assertEquals("Back 10 seconds", compose.focusedName())
         compose.press(KEYCODE_DPAD_CENTER)
         assertEquals(HALFWAY_MS - SKIP_MS, player.position)

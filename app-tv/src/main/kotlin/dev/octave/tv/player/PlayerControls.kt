@@ -49,11 +49,11 @@ internal enum class Shown {
 
 internal enum class InfoLevel { Summary, Technical, Limit }
 
-internal enum class BandControl { Timeline, SkipBack, PlayPause, SkipForward, Tracks, NextEpisode, Info }
+internal enum class BandControl { Timeline, StartOver, SkipBack, PlayPause, SkipForward, Tracks, NextEpisode, Info }
 
 // The band's buttons, left to right, under the timeline. Skip buttons show only while a screen reader owns the remote.
-private val BUTTONS = listOf(BandControl.PlayPause, BandControl.Tracks, BandControl.Info)
-private val READER_BUTTONS = listOf(BandControl.SkipBack, BandControl.PlayPause, BandControl.SkipForward, BandControl.Tracks, BandControl.Info)
+private val BUTTONS = listOf(BandControl.StartOver, BandControl.PlayPause, BandControl.Tracks, BandControl.Info)
+private val READER_BUTTONS = listOf(BandControl.StartOver, BandControl.SkipBack, BandControl.PlayPause, BandControl.SkipForward, BandControl.Tracks, BandControl.Info)
 
 // Server playback metadata held on the player controls for How it plays.
 internal data class ServerPlaybackInfo(
@@ -504,6 +504,7 @@ internal class PlayerControls(
     fun activate(control: BandControl) {
         when (control) {
             BandControl.Timeline -> selectOnTimeline()
+            BandControl.StartOver -> startOver()
             BandControl.SkipBack -> skip(-skipMs())
             BandControl.PlayPause -> togglePlay()
             BandControl.SkipForward -> skip(skipMs())
@@ -514,6 +515,14 @@ internal class PlayerControls(
             }
             BandControl.Info -> openInfo()
         }
+    }
+
+    // Seeks to 0:00 and keeps playing.
+    fun startOver() {
+        val open = player ?: return
+        jump(open, 0L)
+        overlay.askToPlay(open)
+        callbacks.onMoved(paused)
     }
 
     fun openLimitMenu() = sheets.openLimitMenu()
@@ -564,7 +573,7 @@ internal class PlayerControls(
             Key.MediaPause -> pause()
             Key.MediaRewind -> mediaSkip(-skipMs())
             Key.MediaFastForward -> mediaSkip(skipMs())
-            Key.MediaPrevious -> seekTo(0)
+            Key.MediaPrevious -> startOver()
             Key.MediaNext -> if (next.hasNext) onPlayNext(true)
             else -> return false
         }

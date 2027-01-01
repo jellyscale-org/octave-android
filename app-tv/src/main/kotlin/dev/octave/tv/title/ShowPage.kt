@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import dev.octave.tv.rememberOpenGate
@@ -63,6 +64,17 @@ internal fun ShowPage(state: ShowPageState, rail: @Composable () -> Unit) {
         } else {
             PageButtons {
                 ShowPlayButton(state)
+                if (state.hasStartOver) {
+                    val startOverLabel = stringResource(SharedR.string.action_start_over)
+                    RoundButton(
+                        icon = SharedR.drawable.ic_start_over,
+                        caption = startOverLabel,
+                        spoken = startOverLabel,
+                        requester = state.startOverButton,
+                        onFocused = { state.focused(ShowSpot.StartOver) },
+                        onClick = state::startOver,
+                    )
+                }
                 if (setWatched != null) ShowWatchedButton(state, state.watchedMenu)
                 if (state.hasMore) MoreButton(state.more, state.moreButton) { state.focused(ShowSpot.More) }
             }
