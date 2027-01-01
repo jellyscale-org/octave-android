@@ -26,6 +26,7 @@ import dev.octave.tv.player.Players
 import dev.octave.tv.settings.KeptSettings
 import dev.octave.tv.ui.theme.BUTTON_LIFT
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -95,7 +96,7 @@ class ShowPageTest {
 
         compose.openSaltmarshRadio()
 
-        assertEquals("Play episode 1, Up to 720p, Season 1, episode 1 · 52 min", compose.focusedName())
+        assertEquals(PLAY_UP_TO_720, compose.focusedName())
     }
 
     // Saltmarsh Radio's episodes come in two versions, so More stands beside Play: its versions are named over what
@@ -134,16 +135,48 @@ class ShowPageTest {
         assertEquals(PLAY, compose.focusedName())
     }
 
-    // A show whose episodes come in one version has no More: Right from Play reaches Mark as watched and stops there.
+    // The limit Settings keeps, chosen in More: it is kept at once, the menu closes on More, Play's line starts with it
+    // or loses it, and a version picked by hand stays picked.
     @Test
-    fun withOneVersionThereIsNoMore() {
-        compose.openShowCalled("Orrery Lane")
+    fun aPictureLimitChosenInMoreIsKeptAndLeadsPlaysLineAtOnce() {
+        val kept = KeptSettings.of(ApplicationProvider.getApplicationContext())
+        fun keptLimit() = runBlocking { kept.choices.first() }.pictureLimit
+        compose.openSaltmarshRadio()
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
 
-        compose.press(KEYCODE_DPAD_RIGHT)
-        assertEquals("Mark as watched", compose.focusedName())
-        compose.press(KEYCODE_DPAD_RIGHT)
-        assertEquals("Mark as watched", compose.focusedName())
-        compose.onNode(hasContentDescription("More")).assertDoesNotExist()
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertEquals("Picture limit, Best for this TV, every film and show", compose.focusedName())
+        compose.press(KEYCODE_DPAD_CENTER)
+        assertEquals("Best for this TV", compose.focusedName())
+        compose.card("Best for this TV").assertIsSelected()
+        compose.press(KEYCODE_BACK)
+        assertEquals("Picture limit, Best for this TV, every film and show", compose.focusedName())
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitForFocus("More")
+        assertEquals(PictureLimit.UpTo720, keptLimit())
+        compose.onNode(hasContentDescription(PLAY_UP_TO_720)).assertIsDisplayed()
+
+        compose.press(KEYCODE_DPAD_CENTER)
+        assertEquals("Version, 720p", compose.focusedName())
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertEquals("Picture limit, Up to 720p, every film and show", compose.focusedName())
+        compose.press(KEYCODE_DPAD_CENTER)
+        assertEquals("Up to 720p", compose.focusedName())
+        compose.press(KEYCODE_DPAD_UP)
+        compose.press(KEYCODE_DPAD_UP)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitForFocus("More")
+        assertEquals(null, keptLimit())
+        compose.onNode(hasContentDescription(PLAY)).assertIsDisplayed()
     }
 
     // A tab with focus opens its season at once: its episodes show in the next frame, with no Select and no wait.
@@ -445,6 +478,7 @@ class ShowPageTest {
 
     private companion object {
         const val PLAY = "Play episode 1, Season 1, episode 1 · 52 min"
+        const val PLAY_UP_TO_720 = "Play episode 1, Up to 720p, Season 1, episode 1 · 52 min"
         const val FIRST_EPISODE = "1, Dead Air, Watched"
         const val SECOND_EPISODE = "2, The Shipping Forecast, Watched"
         const val SEASON_2_FIRST = "Episode 1: Back on Air, Watched"

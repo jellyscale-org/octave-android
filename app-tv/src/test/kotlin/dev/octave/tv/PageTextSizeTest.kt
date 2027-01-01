@@ -90,6 +90,24 @@ class PageTextSizeTest(private val textScale: Float) {
         assertEquals("the title's height at ${textScale * 100}%", expected, title.height.toFloat(), 2f)
     }
 
+    // From Play and back to it: More's rows, then its picture limits to the last, where the page leaves the menu least
+    // room.
+    private fun assertEveryLimitInMoreReachedWhole() {
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.press(KEYCODE_DPAD_CENTER)
+        assertFocusedWhole("Version")
+        compose.press(KEYCODE_DPAD_DOWN)
+        assertFocusedWhole("Picture limit")
+        compose.press(KEYCODE_DPAD_CENTER)
+        LIMITS.forEachIndexed { index, limit ->
+            if (index > 0) compose.press(KEYCODE_DPAD_DOWN)
+            assertFocusedWhole(limit)
+        }
+        repeat(2) { compose.press(KEYCODE_BACK) }
+        repeat(2) { compose.press(KEYCODE_DPAD_LEFT) }
+    }
+
     // Up from a button to More; Select, and Less is reached whole, scrolled to where the text is taller than the
     // screen; Down from it to the button, whole; then closed again, and back on the button.
     private fun assertDescriptionOpensAndCloses() {
@@ -131,13 +149,14 @@ class PageTextSizeTest(private val textScale: Float) {
         repeat(MOST_SCREENS) { if (compose.focusedName().startsWith(name)) compose.press(KEYCODE_DPAD_UP) }
     }
 
-    // Play, the description's More and Less, each season's tab, the episode cards along a row, then the cast and details
-    // under them, and back up.
+    // Play, More's picture limits, the description's More and Less, each season's tab, the episode cards along a row,
+    // then the cast and details under them, and back up.
     @Test
     fun everyControlOnAShowsPageIsReachedWhole() {
         compose.openSaltmarshRadio()
 
         assertFocusedWhole("Play episode 1", lift = BUTTON_LIFT)
+        assertEveryLimitInMoreReachedWhole()
         if (textScale == NOTE_FITS_AT) assertDescriptionFits() else assertDescriptionOpensAndCloses()
         assertFocusedWhole("Play episode 1", lift = BUTTON_LIFT)
         compose.press(KEYCODE_DPAD_DOWN)

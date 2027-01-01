@@ -758,6 +758,9 @@
   <string name="picture_limit_best">Best for this TV</string>
   <string name="picture_limit_up_to">Up to {size}</string>
   <string name="picture_limit_kept">Kept on this TV for every film. The film starts again where you are.</string>
+  <string name="picture_limit_for">Every film and show</string>
+  <string name="a11y_picture_limit_for">every film and show</string>
+  <string name="picture_limit_kept_for">Kept on this TV for every film and show.</string>
   <string name="picture_limit_help">If films keep stopping to load, choose a smaller size. A film larger than your limit is converted to fit, and may play without HDR or surround sound.</string>
   <string name="how_why_limit">Converted to fit your limit of {size}.</string>
   <string name="how_why_limit_range">Converted to fit your limit.</string>

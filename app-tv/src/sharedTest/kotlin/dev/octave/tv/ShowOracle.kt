@@ -18,7 +18,7 @@ private const val STILL_HEIGHT = 135
 
 // A show's seasons, each a list of its episodes' names as a tile starts its name: "4, The Night Ferry", or in a
 // season with stills (`stillSeasons`, counted from 0) as a card starts it: "Episode 4: The Night Ferry". `versions`
-// are those of the first episode, which Play plays; with two or more, More shows beside Play. `cutDescription`: whether
+// are those of the first episode, which Play plays; with two or more, More holds Version. `cutDescription`: whether
 // two lines cut its description, so More stands at their end. `cast`: how the name of its cast and details starts.
 // `resume`: the episode the viewer is part-way through, where there is one.
 internal class ShowModel(
@@ -48,8 +48,8 @@ private sealed interface ShowSpot {
     data object Cast : ShowSpot
 }
 
-// Play, for the first episode, and More beside it where the episode has two versions or more; or, where the viewer is
-// part-way through an episode, Resume for it in Play's place, with no More, and its season open; the season tabs, with one
+// Play, for the first episode, and More beside it; or, where the viewer is
+// part-way through an episode, Resume for it in Play's place, and its season open; the season tabs, with one
 // season its heading alone; the open season's tiles or cards; then, where the page has any, the cast and details, one
 // screen with no ring. A tab with focus opens its season at once. Up from the buttons reaches the description's own
 // More, where it is cut. Down runs from there to the buttons, the tabs, the episodes and the cast; Up goes back the
@@ -64,7 +64,7 @@ internal class ShowOracle(private val show: ShowModel) : PageOracle {
     private var button: ShowSpot = ShowSpot.Play
     private var open = show.resume?.season ?: 0
 
-    // More's versions are the first episode's, so Resume, which plays another, has none beside it.
+    // More's versions are the first episode's, so Resume, which plays another, has none to choose.
     private val more = MoreModel(if (show.resume == null) show.versions else emptyList())
 
     private val playName = show.resume?.let { "Resume “${it.name}”, " } ?: "Play episode 1, "
@@ -135,7 +135,7 @@ internal class ShowOracle(private val show: ShowModel) : PageOracle {
 
     private fun pressOnPlay(key: Int) {
         when (key) {
-            KeyEvent.KEYCODE_DPAD_RIGHT -> if (more.shows) spot = ShowSpot.More
+            KeyEvent.KEYCODE_DPAD_RIGHT -> spot = ShowSpot.More
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> leaveButtons(key)
         }
     }

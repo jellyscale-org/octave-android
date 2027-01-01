@@ -4,7 +4,7 @@ import android.view.KeyEvent
 
 internal class FilmModel(
     val title: String,
-    // Each version's name, the one in use first; with fewer than two there is no More.
+    // Each version's name, the one in use first; with fewer than two More holds no Version.
     val versions: List<String> = emptyList(),
     // Whether two lines cut its description, so More stands at their end.
     val cutDescription: Boolean = false,
@@ -16,11 +16,11 @@ internal class FilmModel(
 
 private enum class FilmSpot { Description, Play, More, Cast }
 
-// A film's page: Play, then More where the film has two versions or more. Up from either reaches the description's
-// own More, where it is cut; Down from either shows the cast and details, one screen with no ring; and the way back
-// from both is to the button they were left from. More's menu holds Version, a step deeper the versions: choosing one
-// closes the menu on More; Back steps out a level at a time. Back on an open description closes it, and elsewhere
-// closes the page. Play plays the film; leaving the player returns to Play.
+// A film's page: Play, then More. Up from either reaches the description's own More, where it is cut; Down from either
+// shows the cast and details, one screen with no ring; and the way back from both is to the button they were left from.
+// More's menu holds Version and the picture limit, a step deeper their choices: choosing one closes the menu on More;
+// Back steps out a level at a time. Back on an open description closes it, and elsewhere closes the page. Play plays
+// the film; leaving the player returns to Play.
 internal class FilmOracle(private val film: FilmModel) : PageOracle {
     private val more = MoreModel(film.versions)
     private val description = DescriptionModel(film.cutDescription)
@@ -86,7 +86,7 @@ internal class FilmOracle(private val film: FilmModel) : PageOracle {
 
     private fun pressOnPlay(key: Int) {
         when (key) {
-            KeyEvent.KEYCODE_DPAD_RIGHT -> if (more.shows) spot = FilmSpot.More
+            KeyEvent.KEYCODE_DPAD_RIGHT -> spot = FilmSpot.More
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> leaveButtons(key)
             KeyEvent.KEYCODE_DPAD_CENTER -> player = PlayerOracle(film.title)
         }

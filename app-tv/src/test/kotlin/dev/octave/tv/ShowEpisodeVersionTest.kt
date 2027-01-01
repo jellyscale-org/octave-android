@@ -3,6 +3,7 @@ package dev.octave.tv
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -103,7 +104,7 @@ class ShowEpisodeVersionTest {
     )
 
     @Test
-    fun laterEpisodeWithTwoVersionsOffersMoreWithoutMovingOrTakingFocus() {
+    fun laterEpisodeWithTwoVersionsOffersThemInMoreWithoutMovingOrTakingFocus() {
         val played = mutableListOf<PlayAsk>()
         val deferred = CompletableDeferred<List<SampleVersion>?>()
         val state = ShowPageState(twoSeasonShow(resumeBreakwater()), KeyGate(), { played += it })
@@ -125,7 +126,7 @@ class ShowEpisodeVersionTest {
 
         val resumeNode = compose.onNode(hasContentDescription("Resume “Breakwater”", substring = true))
         resumeNode.assertIsFocused()
-        compose.onNodeWithContentDescription("More").assertDoesNotExist()
+        assertFalse(state.more.offersVersions)
         val titleBefore = compose.onNode(hasText("Harbor Light") and isHeading()).fetchSemanticsNode().boundsInRoot
         val resumeBefore = resumeNode.fetchSemanticsNode().boundsInRoot
         val startOverBefore = compose.onNodeWithContentDescription("Start over").fetchSemanticsNode().boundsInRoot
@@ -134,7 +135,7 @@ class ShowEpisodeVersionTest {
         deferred.complete(twoVersions)
         compose.waitForIdle()
 
-        assertTrue(state.hasMore)
+        assertTrue(state.more.offersVersions)
         compose.onNodeWithContentDescription("More").assertIsDisplayed()
         resumeNode.assertIsFocused()
         assertEquals(titleBefore.top, compose.onNode(hasText("Harbor Light") and isHeading()).fetchSemanticsNode().boundsInRoot.top, 1f)
@@ -163,8 +164,33 @@ class ShowEpisodeVersionTest {
         assertTrue(played[1].fromStart)
     }
 
+    // The versions come and go under an open menu, as the server answers or the viewer's place moves on.
     @Test
-    fun oneVersionHidesMoreAndLeavesChoiceToServer() {
+    fun anOpenMenuStaysOpenWithFocusAsItsVersionsComeAndGo() {
+        val state = ShowPageState(twoSeasonShow(resumeBreakwater()), KeyGate(), {})
+        compose.setContent {
+            val inputMode = LocalInputModeManager.current
+            SideEffect { inputMode.requestInputMode(InputMode.Keyboard) }
+            OctaveTheme(higherContrast = false, reducedMotion = true) { ShowPage(state) {} }
+        }
+        compose.onNodeWithContentDescription("More").performClick()
+        val limitRow = compose.onNode(hasContentDescription("Picture limit", substring = true))
+        val versionRow = compose.onNode(hasContentDescription("Version, ", substring = true))
+        limitRow.assertIsFocused()
+
+        compose.runOnIdle { state.updateTargetVersions("ep-2-1", twoVersions) }
+        versionRow.assertIsDisplayed()
+        limitRow.assertIsFocused()
+
+        compose.runOnIdle { state.press(Key.DirectionUp) }
+        versionRow.assertIsFocused()
+        compose.runOnIdle { state.updateServerPage(twoSeasonShow(resumeLantern())) }
+        versionRow.assertDoesNotExist()
+        limitRow.assertIsFocused()
+    }
+
+    @Test
+    fun oneVersionIsNotOfferedInMoreAndLeavesChoiceToServer() {
         val played = mutableListOf<PlayAsk>()
         val state = ShowPageState(twoSeasonShow(resumeBreakwater()), KeyGate(), { played += it })
 
@@ -181,8 +207,7 @@ class ShowEpisodeVersionTest {
         }
         compose.waitForIdle()
 
-        assertFalse(state.hasMore)
-        compose.onNodeWithContentDescription("More").assertDoesNotExist()
+        assertFalse(state.more.offersVersions)
         state.playFirst()
         assertEquals("ep-2-1", played.single().titleId)
         assertNull(played.single().versionId)
@@ -212,17 +237,17 @@ class ShowEpisodeVersionTest {
         // Watching on moves the server's continueEpisode to ep-2-2; the old pick and More menu are cleared immediately.
         state.updateServerPage(twoSeasonShow(resumeLantern()))
         assertEquals(EpisodeAt(1, 1), state.targetAt)
-        assertFalse(state.hasMore)
+        assertFalse(state.more.offersVersions)
         assertNull(state.more.picked)
 
         // A stale response for the previous episode is ignored.
         state.updateTargetVersions("ep-2-1", twoVersions)
-        assertFalse(state.hasMore)
+        assertFalse(state.more.offersVersions)
         assertNull(state.more.picked)
 
         // Even when ep-2-2 also has two versions, it starts with no pick carried over.
         state.updateTargetVersions("ep-2-2", otherTwoVersions)
-        assertTrue(state.hasMore)
+        assertTrue(state.more.offersVersions)
         assertNull(state.more.picked)
         state.playFirst()
         val nextPlay = played.last()
@@ -255,7 +280,7 @@ class ShowEpisodeVersionTest {
         val state = ShowPageState(pageWithFirstEpisodeVersions, KeyGate(), { played += it })
 
         assertEquals(EpisodeAt(1, 0), state.targetAt)
-        assertFalse(state.hasMore)
+        assertFalse(state.more.offersVersions)
         assertTrue(state.targetVersions.isEmpty())
         state.playFirst()
         assertEquals("ep-2-1", played.single().titleId)
@@ -265,10 +290,10 @@ class ShowEpisodeVersionTest {
     }
 
     @Test
-    fun unreadyEpisodeNeverOffersMore() {
+    fun unreadyEpisodeNeverOffersVersions() {
         val state = ShowPageState(twoSeasonShow(resumeBreakwater(), ep21Ready = false), KeyGate(), {})
         state.updateTargetVersions("ep-2-1", twoVersions)
-        assertFalse(state.hasMore)
+        assertFalse(state.more.offersVersions)
     }
 
     @Test

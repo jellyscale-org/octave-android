@@ -80,15 +80,11 @@ internal class FilmPageState(
     // The version More shows as in use: never one that can't play on this TV.
     private val shownInUse = current ?: standIn ?: page.versions.firstOrNull { it.playsHere != false }
 
-    // More holds Version, and shows only where there are two versions or more.
+    private val picks = VersionPicks(page.versions, choosingIndex(shownInUse?.id), current)
     val more = MoreMenu(
-        page.versions,
         gate,
-        initialChosen = choosingIndex(shownInUse?.id),
-        initialPicked = current,
         openAt = choosingIndex(versionChoice?.focusVersionId).takeIf { versionChoice?.focusVersionId != null },
-    )
-    val hasMore: Boolean get() = page.versions.size > 1
+    ) { picks }
 
     // The versions this play has tried, while the page was opened by Choose another version.
     private var tried by mutableStateOf(versionChoice?.triedVersionIds.orEmpty())
@@ -117,7 +113,7 @@ internal class FilmPageState(
     private fun focusButton() = when (spot) {
         FilmSpot.StartOver -> if (hasStartOver) startOverButton.requestFocus() else playButton.requestFocus()
         FilmSpot.Watched -> if (offersWatched) watchedButton.requestFocus() else playButton.requestFocus()
-        FilmSpot.More -> if (hasMore) moreButton.requestFocus() else playButton.requestFocus()
+        FilmSpot.More -> moreButton.requestFocus()
         FilmSpot.Play -> playButton.requestFocus()
     }
 
@@ -140,7 +136,7 @@ internal class FilmPageState(
     override fun openVersionChoice(choice: VersionChoice): Boolean {
         tried = choice.triedVersionIds
         val index = page.versions.indexOfFirst { it.id == choice.focusVersionId }
-        if (!hasMore || index < 0) return false
+        if (!more.offersVersions || index < 0) return false
         more.openVersionsAt(index)
         return true
     }
@@ -193,13 +189,13 @@ internal class FilmPageState(
             playButton,
             startOverButton.takeIf { hasStartOver },
             watchedButton.takeIf { offersWatched },
-            moreButton.takeIf { hasMore },
+            moreButton,
         )
         val currentRequester = when (spot) {
             FilmSpot.Play -> playButton
             FilmSpot.StartOver -> if (hasStartOver) startOverButton else playButton
             FilmSpot.Watched -> if (offersWatched) watchedButton else playButton
-            FilmSpot.More -> if (hasMore) moreButton else playButton
+            FilmSpot.More -> moreButton
         }
         val currentIndex = buttons.indexOf(currentRequester).coerceAtLeast(0)
         when (key) {

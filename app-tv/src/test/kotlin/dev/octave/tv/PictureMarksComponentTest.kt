@@ -83,7 +83,7 @@ class PictureMarksComponentTest {
     }
 
     @Test
-    fun settingPictureLimitHidesEpisodeMarksImmediately() {
+    fun settingPictureLimitHidesEpisodeMarksImmediatelyAndClearingItBringsThemBack() {
         var limit by mutableStateOf<PictureLimit?>(null)
         val marks = marksWith(mapOf("ep-1" to PictureMark.FourKDolbyVision)) { limit }
         runBlocking { marks.request(listOf("ep-1"), mutableSetOf()) }
@@ -101,6 +101,9 @@ class PictureMarksComponentTest {
         compose.runOnIdle { limit = PictureLimit.UpTo720 }
         compose.onNode(hasText("51 min")).assertIsDisplayed()
         compose.onNode(hasText("Dolby", substring = true)).assertDoesNotExist()
+
+        compose.runOnIdle { limit = null }
+        compose.onNode(hasText("51 min · 4K\u00A0Dolby\u00A0Vision")).assertIsDisplayed()
     }
 
     @Test

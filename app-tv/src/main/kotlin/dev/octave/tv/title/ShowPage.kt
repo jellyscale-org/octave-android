@@ -108,7 +108,7 @@ internal fun ShowPage(state: ShowPageState, rail: @Composable () -> Unit) {
                     )
                 }
                 if (setWatched != null) ShowWatchedButton(state, state.watchedMenu)
-                if (state.hasMore) MoreButton(state.more, state.moreButton) { state.focused(ShowSpot.More) }
+                MoreButton(state.more, state.moreButton) { state.focused(ShowSpot.More) }
             }
         }
     }

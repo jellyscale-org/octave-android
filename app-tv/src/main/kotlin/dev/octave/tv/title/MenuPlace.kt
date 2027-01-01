@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import dev.octave.tv.sample.SampleVersion
+import dev.octave.tv.settings.LIMIT_CHOICES
 import dev.octave.tv.ui.theme.tvDp
 import kotlin.math.roundToInt
 import dev.octave.design.OctaveTokensTvDark as Tokens
@@ -25,6 +26,9 @@ private const val HEADING_LINE = 1.25f
 
 // A name in body type over its facts in meta type, in canvas pixels: 28 × 1.5 and 24 × 1.35.
 private const val VERSION_ROW = 75
+
+// What the limits' level says under its heading: a line of meta type, and the gap over it.
+private const val LIMIT_NOTE = 36
 
 // What a version that can't play adds to its row: the reason, over two lines of meta type, and the row's padding.
 private const val REFUSAL_LINES = 120
@@ -46,8 +50,8 @@ internal fun Density.menuPlace(button: Rect, tallest: Float): MenuPlace {
     return MenuPlace(under = false, button.top - gap, above)
 }
 
-// The versions' level, the menu's tallest, in pixels: its padding, its heading and a row for each version, the words
-// growing with the text.
+// The taller of the versions' level and the picture limits', in pixels: the menu's padding, a heading and a row for
+// each choice, the words growing with the text.
 @Composable
 internal fun tallest(versions: List<SampleVersion>): Float {
     val density = LocalDensity.current
@@ -58,7 +62,8 @@ internal fun tallest(versions: List<SampleVersion>): Float {
     val refused = versions.count { it.playsHere == false }
     val rows = versions.size * (maxOf(Tokens.sysSizeControl, VERSION_ROW) * grows + ROW_GAP_PX) +
         refused * REFUSAL_LINES * grows
-    return with(density) { (padding + heading + rows).roundToInt().tvDp.toPx() }
+    val limits = LIMIT_NOTE * grows + LIMIT_CHOICES.size * (Tokens.sysSizeControl * grows + ROW_GAP_PX)
+    return with(density) { (padding + heading + maxOf(rows, limits)).roundToInt().tvDp.toPx() }
 }
 
 // Where rows are hidden past an edge, that edge fades into the menu's own tone.

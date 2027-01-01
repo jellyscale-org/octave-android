@@ -356,16 +356,18 @@ class FilmPageTest {
         compose.onNode(hasText("TMDB", substring = true)).assertDoesNotExist()
     }
 
-    // A film with one version has no More: Right from Play reaches Mark as watched and stops there.
+    // A film with one version has More too, holding the picture limit alone, which says it is for everything.
     @Test
-    fun aFilmWithOneVersionHasNoMore() {
+    fun aFilmWithOneVersionHasOnlyThePictureLimitInMore() {
         compose.openFilmCalled("Midnight Laundromat")
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.press(KEYCODE_DPAD_RIGHT)
+        assertEquals("More", compose.focusedName())
 
-        compose.press(KEYCODE_DPAD_RIGHT)
-        assertEquals("Mark as watched", compose.focusedName())
-        compose.press(KEYCODE_DPAD_RIGHT)
-        assertEquals("Mark as watched", compose.focusedName())
-        compose.onNode(hasContentDescription("More")).assertDoesNotExist()
+        compose.press(KEYCODE_DPAD_CENTER)
+
+        assertEquals("Picture limit, Best for this TV, every film and show", compose.focusedName())
+        compose.onNode(hasContentDescription("Version", substring = true)).assertDoesNotExist()
     }
 
     // Left from Play, or from the cast and details, reaches the rail's Films; Right returns where focus was.
