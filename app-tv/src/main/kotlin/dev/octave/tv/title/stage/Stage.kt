@@ -271,7 +271,15 @@ private fun PosterPlace(title: String, art: SampleArt, shape: StageShape, modifi
             .padding(top = shape.posterTop.tvDp, end = Tokens.sysSpaceInsetX.tvDp),
         contentAlignment = Alignment.TopEnd,
     ) {
-        Artwork(title, art, wide = false, shape.posterWidth.tvDp, shape.posterHeight.tvDp, corner = OctaveCorners.small)
+        Artwork(
+            title,
+            art,
+            wide = false,
+            shape.posterWidth.tvDp,
+            shape.posterHeight.tvDp,
+            corner = OctaveCorners.small,
+            typeCardWhenMissing = false,
+        )
     }
 }
 

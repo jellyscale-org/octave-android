@@ -1,20 +1,25 @@
 package dev.octave.tv.home
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -43,14 +48,18 @@ import android.icu.text.BreakIterator
 import dev.octave.tv.pictures.DrawnPicture
 import dev.octave.tv.pictures.KeptColours
 import dev.octave.tv.pictures.LocalPictureSource
-import dev.octave.tv.pictures.rememberPicture
+import dev.octave.tv.pictures.PictureState
+import dev.octave.tv.pictures.rememberPictureState
 import dev.octave.tv.sample.SampleArt
+import dev.octave.tv.title.stage.standardEasing
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveCorners
 import dev.octave.tv.ui.theme.OctaveText
+import dev.octave.tv.ui.theme.OctaveTokens
 import dev.octave.tv.ui.theme.OctaveType
 import dev.octave.tv.ui.theme.atTitleSize
 import dev.octave.tv.ui.theme.cornerShape
+import dev.octave.tv.ui.theme.isReducedMotion
 import dev.octave.tv.ui.theme.titleHue
 import dev.octave.tv.ui.theme.tvDp
 import dev.octave.tv.ui.theme.withHue
@@ -114,8 +123,13 @@ internal fun drawnPicture(art: SampleArt, wide: Boolean, width: Int, height: Int
 internal fun drawnPicture(art: SampleArt, wide: Boolean, width: Dp, height: Dp): DrawnPicture? =
     with(LocalDensity.current) { drawnPicture(art, wide, width.roundToPx(), height.roundToPx()) }
 
+// Records whether a slot ever showed its missing stand-in so a late-arriving picture crossfades in without adding
+// animation overhead to normal loads.
+private class SawMissing(var value: Boolean = false)
+
 // A title's artwork in its slot, with the slot's corners. Nothing is drawn on a picture but the viewer's `place`, on
-// Continue watching. Without one, a type card, which shows its title where `showTitle` says so, else its initial alone.
+// Continue watching. Without one, or when loading fails, asks to wait, or goes unanswered for 10 seconds, a type card
+// shows (when `typeCardWhenMissing`), else nothing so the title's ground stands alone.
 @Composable
 internal fun Artwork(
     title: String,
@@ -128,30 +142,122 @@ internal fun Artwork(
     showTitle: () -> Boolean = { false },
     place: Float? = null,
     focused: Boolean = false,
+    typeCardWhenMissing: Boolean = true,
 ) {
     val drawn = drawnPicture(art, wide, width, height)
     if (drawn == null) {
-        TypeCard(title, width, height, modifier, corner, showTitle, place = place)
+        if (typeCardWhenMissing) TypeCard(title, width, height, modifier, corner, showTitle, place = place)
         return
     }
-    val picture = rememberPicture(drawn, focused = focused)
+    val source = LocalPictureSource.current
+    val state = rememberPictureState(drawn, focused = focused)
+    val sawMissing = remember(source.server, drawn) { SawMissing() }
+    val picture = (state as? PictureState.Shown)?.picture
     if (picture != null && drawn.name == art.poster) KeepColor(drawn.name, picture)
+    when (state) {
+        PictureState.Missing -> {
+            SideEffect { sawMissing.value = true }
+            if (typeCardWhenMissing) {
+                TypeCard(title, width, height, modifier, corner, showTitle, place = place)
+            }
+        }
+        PictureState.Loading -> {
+            Box(
+                modifier
+                    .size(width, height)
+                    .clip(cornerShape(corner))
+                    .background(OctaveColors.placeholder)
+                    .clearAndSetSemantics {
+                        testTag = PICTURE_TAG
+                        place?.let { progressBarRangeInfo = ProgressBarRangeInfo(it, 0f..1f) }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                place?.let { PlaceAtFoot(it, width, shaded = true) }
+            }
+        }
+        is PictureState.Shown -> {
+            val size = with(LocalDensity.current) { Modifier.size(drawn.width.toDp(), drawn.height.toDp()) }
+            if (sawMissing.value) {
+                LatePicture(
+                    title = title,
+                    picture = state.picture,
+                    imageSize = size,
+                    width = width,
+                    height = height,
+                    modifier = modifier,
+                    corner = corner,
+                    showTitle = showTitle,
+                    place = place,
+                    typeCardWhenMissing = typeCardWhenMissing,
+                )
+            } else {
+                Box(
+                    modifier
+                        .size(width, height)
+                        .clip(cornerShape(corner))
+                        .background(OctaveColors.placeholder)
+                        .clearAndSetSemantics {
+                            testTag = PICTURE_TAG
+                            place?.let { progressBarRangeInfo = ProgressBarRangeInfo(it, 0f..1f) }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(state.picture, contentDescription = null, modifier = size, contentScale = ContentScale.Fit)
+                    place?.let { PlaceAtFoot(it, width, shaded = true) }
+                }
+            }
+        }
+    }
+}
+
+// Crossfades a late-arriving picture in over the stand-in that replaced the placeholder (or straight in under reduced
+// motion). Keeps the outer box size and semantics steady so nothing moves.
+@Composable
+private fun LatePicture(
+    title: String,
+    picture: ImageBitmap,
+    imageSize: Modifier,
+    width: Dp,
+    height: Dp,
+    modifier: Modifier,
+    corner: Dp,
+    showTitle: () -> Boolean,
+    place: Float?,
+    typeCardWhenMissing: Boolean,
+) {
+    val tokens = OctaveTokens
+    val reducedMotion = isReducedMotion()
+    val alpha = remember(picture) { Animatable(if (reducedMotion) 1f else 0f) }
+    LaunchedEffect(picture, reducedMotion) {
+        if (reducedMotion) {
+            alpha.snapTo(1f)
+        } else {
+            alpha.animateTo(1f, tween(tokens.sysMotionDurationCrossfade, easing = standardEasing(tokens)))
+        }
+    }
     Box(
         modifier
             .size(width, height)
             .clip(cornerShape(corner))
-            .background(OctaveColors.placeholder)
             .clearAndSetSemantics {
                 testTag = PICTURE_TAG
                 place?.let { progressBarRangeInfo = ProgressBarRangeInfo(it, 0f..1f) }
             },
         contentAlignment = Alignment.Center,
     ) {
-        if (picture != null) {
-            val size = with(LocalDensity.current) { Modifier.size(drawn.width.toDp(), drawn.height.toDp()) }
-            Image(picture, contentDescription = null, modifier = size, contentScale = ContentScale.Fit)
+        if (typeCardWhenMissing && alpha.value < 1f) {
+            TypeCard(title, width, height, corner = corner, showTitle = showTitle, place = place)
         }
-        place?.let { PlaceAtFoot(it, width, shaded = true) }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer { this.alpha = alpha.value },
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(picture, contentDescription = null, modifier = imageSize, contentScale = ContentScale.Fit)
+            place?.let { PlaceAtFoot(it, width, shaded = true) }
+        }
     }
 }
 

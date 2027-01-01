@@ -43,6 +43,9 @@ internal val DECODE_AT_ONCE = Runtime.getRuntime().availableProcessors().coerceI
 internal const val FIRST_RETRY_WAIT_MS = 1_000L
 internal const val LONGEST_RETRY_WAIT_MS = 16_000L
 
+// A picture still unanswered after this long shows its stand-in while the request keeps running behind it.
+internal const val PICTURE_WAIT_BEFORE_CARD_MS = 10_000L
+
 // A server that says to try again is asked again, each time after twice as long, until the caller is cancelled.
 // `onLater` hears each time it says so.
 internal suspend fun fetchPatiently(source: PictureSource, name: String, onLater: () -> Unit = {}): Fetched {
@@ -227,16 +230,18 @@ object Pictures {
     }
 
     // Asked again for as long as the picture is wanted while the source says to try later, never shown as no
-    // picture. Cancelling the caller stops the fetch once no other waiter remains.
+    // picture. Cancelling the caller stops the fetch once no other waiter remains. `onLater` hears when the server
+    // asks to try again so the slot can show its stand-in while retries continue.
     suspend fun load(
         source: PictureSource,
         picture: DrawnPicture,
         focused: Boolean = false,
+        onLater: () -> Unit = {},
     ): ImageBitmap? {
         val ofServer = OfServer(source.server, picture)
         cached(source.server, picture)?.let { return it }
         val priority = if (focused) PicturePriority.Focused else PicturePriority.Visible
-        return fetchAndDecode(source, ofServer, priority)
+        return fetchAndDecode(source, ofServer, priority, onLater)
     }
 
     // Warms a picture in memory ahead of scrolling without retrying on server backoff.
@@ -260,6 +265,7 @@ object Pictures {
         source: PictureSource,
         ofServer: OfServer,
         priority: PicturePriority,
+        onLater: () -> Unit = {},
     ): ImageBitmap? {
         var wait = FIRST_RETRY_WAIT_MS
         while (true) {
@@ -268,7 +274,10 @@ object Pictures {
                 is Attempt.Drawn -> return attempt.picture
                 Attempt.Retry -> continue
                 Attempt.Missing, Attempt.Undecodable -> return null
-                Attempt.Later -> delay(wait)
+                Attempt.Later -> {
+                    onLater()
+                    delay(wait)
+                }
             }
             wait = (wait * 2).coerceAtMost(LONGEST_RETRY_WAIT_MS)
         }
@@ -378,10 +387,28 @@ fun rememberPictureState(picture: DrawnPicture?, focused: Boolean = false): Pict
     val state = remember(source.server, picture) { mutableStateOf(startingState(source.server, picture)) }
     LaunchedEffect(source.server, picture) {
         if (picture == null || state.value != PictureState.Loading) return@LaunchedEffect
-        state.value = Pictures.load(source, picture, focused)?.let { PictureState.Shown(it) } ?: PictureState.Missing
+        // If no answer arrives within 10 seconds, show the stand-in while the load keeps running behind it.
+        val waitTimer = launch {
+            delay(PICTURE_WAIT_BEFORE_CARD_MS)
+            if (state.value == PictureState.Loading) state.value = PictureState.Missing
+        }
+        val loaded = try {
+            Pictures.load(
+                source,
+                picture,
+                focused,
+                onLater = {
+                    waitTimer.cancel()
+                    if (state.value == PictureState.Loading) state.value = PictureState.Missing
+                },
+            )
+        } finally {
+            waitTimer.cancel()
+        }
+        state.value = loaded?.let { PictureState.Shown(it) } ?: PictureState.Missing
     }
     LaunchedEffect(source.server, picture, focused) {
-        if (focused && picture != null && state.value == PictureState.Loading) {
+        if (focused && picture != null && state.value !is PictureState.Shown) {
             Pictures.promote(source.server, picture)
         }
     }
