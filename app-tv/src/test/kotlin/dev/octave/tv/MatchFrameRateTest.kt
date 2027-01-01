@@ -22,7 +22,7 @@ import org.robolectric.annotation.GraphicsMode
 
 private const val MATCH_FRAME_RATE = "Match frame rate"
 private const val WHAT_IT_DOES = "Switches the TV to the frame rate of what you play, for smoother motion. The screen may " +
-    "go dark, and playback starts a few seconds later. When off, the TV’s own settings decide."
+    "go dark, and playback starts a few seconds later. Turn this off to start sooner, with less smooth motion."
 
 // Before Android 12 the TV changes its display mode for a film unless the viewer turns Match frame rate off in
 // Playback; from Android 12 the system's own setting decides, and Playback does not offer it.
