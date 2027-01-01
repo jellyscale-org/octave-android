@@ -284,7 +284,7 @@ class ServerPlayabilityTest {
         compose.openShows()
         compose.waitForCard("The Harbour")
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitForFocus("Play episode 1")
+        compose.waitForFocus("Resume episode 1")
 
         assertTrue(jellyscale.playabilityAsks.isEmpty())
     }

@@ -227,7 +227,9 @@ internal fun AndroidComposeTestRule<*, *>.waitForFocus(name: String, timeout: Lo
 // A title's page ready, its Play focused: not the place Play keeps while the page loads, and not Home's lead's Play,
 // which has Details beside it.
 internal fun AndroidComposeTestRule<*, *>.waitForPagePlay(timeout: Long = TIMEOUT) = waitUntil(timeout) {
-    val play = focusedNameOrNull()?.let { it.startsWith("Play") && !it.startsWith("Play, Loading") } == true
+    val play = focusedNameOrNull()?.let {
+        (it.startsWith("Play") || it.startsWith("Resume")) && !it.startsWith("Play, Loading")
+    } == true
     play && !hasDetails()
 }
 
@@ -264,7 +266,7 @@ class NamedSeasonsTest {
         compose.openShows()
         compose.waitForCard("The Harbour")
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitForFocus("Play episode 1")
+        compose.waitForFocus("Resume episode 1")
 
         compose.press(KEYCODE_DPAD_DOWN)
         compose.assertFocused("Season 1")

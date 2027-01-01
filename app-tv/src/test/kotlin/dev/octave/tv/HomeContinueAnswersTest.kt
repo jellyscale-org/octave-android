@@ -66,7 +66,8 @@ private fun entries(vararg entries: String) = """{"entries":[${entries.joinToStr
 private val HARBOUR = entries(harbourEntry(HARBOUR_EPISODE_ID, 4, specials = false))
 private val HARBOUR_AND_COAST = entries(harbourEntry(HARBOUR_EPISODE_ID, 4, specials = false), COAST_ENTRY)
 
-// The Harbour's page with an episode ready to play before the one Continue watching holds, which isn't ready.
+// The Harbour's page with an episode ready to play before the one Continue watching holds, which isn't ready, and no
+// server continueEpisode overriding it.
 private fun harbourWithResumedNotReady(body: String): String {
     val title = JSONObject(body)
     if (title.getString("kind") != "show") return body
@@ -74,6 +75,7 @@ private fun harbourWithResumedNotReady(body: String): String {
     val resumed = episodes.getJSONObject(0).put("ready", false)
     val ready = JSONObject(resumed.toString()).put("id", READY_EPISODE_ID).put("ready", true)
     title.getJSONArray("seasons").getJSONObject(0).put("episodes", JSONArray().put(ready).put(resumed))
+    title.put("continueEpisode", JSONObject.NULL)
     return title.toString()
 }
 

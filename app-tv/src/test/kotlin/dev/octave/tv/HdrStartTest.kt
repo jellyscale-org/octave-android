@@ -248,6 +248,8 @@ class HdrStartTest : ServerFilmOpening() {
         assertWaitsForTheTv()
         assertOpensAndPlaysFromWhereItWas()
 
+        // The first Back hides the bar showing where the resumed episode opened; the second leaves for the show page.
+        press(KEYCODE_BACK)
         press(KEYCODE_BACK)
         compose.mainClock.autoAdvance = true
         startFromThePage()
