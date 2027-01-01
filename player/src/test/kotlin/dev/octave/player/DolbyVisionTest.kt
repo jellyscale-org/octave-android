@@ -113,29 +113,82 @@ class DolbyVisionTest {
     }
 
     @Test
-    fun blocksHevcFallbackInNativeDolbyVisionOnlyMode() {
+    fun handsProfile7ToDolbyVisionDecoderEvenWhenProfile7IsUnlistedInNativeModeOnly() {
         showOnScreen(HdrCapabilities.HDR_TYPE_DOLBY_VISION, HdrCapabilities.HDR_TYPE_HDR10)
         addDecoder(
             "test.dv.decoder",
             MimeTypes.VIDEO_DOLBY_VISION,
+            CodecProfileLevel.DolbyVisionProfileDvheDtr,
             CodecProfileLevel.DolbyVisionProfileDvheStn,
+            CodecProfileLevel.DolbyVisionProfileDvheSt,
+            CodecProfileLevel.DolbyVisionProfileDvavSe,
+        )
+        val decoders = Decoders(context, Screen(context))
+        val defaultSelected = MediaCodecUtil.getDecoderInfosSoftMatchFilteredByFormatSupport(context, decoders, PROFILE_7, false, false)
+        assertEquals(listOf("test.hevc.decoder"), defaultSelected.map { it.name })
+
+        // NATIVE mode bypasses Media3's profile filter and HEVC fallback, handing Profile 7 to the DV decoder anyway.
+        val nativeSelected = selectVideoDecoders(
+            context = context,
+            requireDolbyVisionOnly = true,
+            mediaCodecSelector = decoders,
+            format = PROFILE_7,
+            requiresSecureDecoder = false,
+            tunneling = false,
+            defaultSelection = { defaultSelected },
+        )
+        assertEquals(listOf("test.dv.decoder"), nativeSelected.map { it.name })
+
+        // Every other mode keeps Media3's default selection unchanged.
+        for (mode in listOf(DolbyVisionProfile7Mode.OFF, DolbyVisionProfile7Mode.MEL_TO_8_1, DolbyVisionProfile7Mode.ALL_TO_8_1)) {
+            val selected = selectVideoDecoders(
+                context = context,
+                requireDolbyVisionOnly = usesNativeDolbyVisionOnly(mode),
+                mediaCodecSelector = decoders,
+                format = PROFILE_7,
+                requiresSecureDecoder = false,
+                tunneling = false,
+                defaultSelection = { defaultSelected },
+            )
+            assertEquals("mode $mode must preserve default selection", listOf("test.hevc.decoder"), selected.map { it.name })
+        }
+
+        // Non-Dolby Vision tracks keep default selection even when NATIVE mode is on.
+        val hevcTrack = PROFILE_7.buildUpon().setSampleMimeType(MimeTypes.VIDEO_H265).build()
+        val hevcSelected = selectVideoDecoders(
+            context = context,
+            requireDolbyVisionOnly = true,
+            mediaCodecSelector = decoders,
+            format = hevcTrack,
+            requiresSecureDecoder = false,
+            tunneling = false,
+            defaultSelection = { defaultSelected },
+        )
+        assertEquals(listOf("test.hevc.decoder"), hevcSelected.map { it.name })
+    }
+
+    @Test
+    fun returnsNoDecoderInNativeModeWhenDisplayLacksDolbyVision() {
+        showOnScreen(HdrCapabilities.HDR_TYPE_HDR10)
+        addDecoder(
+            "test.dv.decoder",
+            MimeTypes.VIDEO_DOLBY_VISION,
             CodecProfileLevel.DolbyVisionProfileDvheSt,
         )
         val decoders = Decoders(context, Screen(context))
-        val softMatched = MediaCodecUtil.getDecoderInfosSoftMatchFilteredByFormatSupport(context, decoders, PROFILE_7, false, false)
-        assertEquals(listOf("test.hevc.decoder"), softMatched.map { it.name })
+        val defaultSelected = MediaCodecUtil.getDecoderInfosSoftMatchFilteredByFormatSupport(context, decoders, PROFILE_7, false, false)
+        assertEquals(listOf("test.hevc.decoder"), defaultSelected.map { it.name })
 
-        val nativeOnly = filterDolbyVisionOnlyDecoders(true, PROFILE_7.sampleMimeType, softMatched)
-        assertEquals(emptyList<String>(), nativeOnly.map { it.name })
-
-        val normalMode = filterDolbyVisionOnlyDecoders(false, PROFILE_7.sampleMimeType, softMatched)
-        assertEquals(listOf("test.hevc.decoder"), normalMode.map { it.name })
-
-        val hevcTrack = PROFILE_7.buildUpon().setSampleMimeType(MimeTypes.VIDEO_H265).build()
-        assertEquals(
-            listOf("test.hevc.decoder"),
-            filterDolbyVisionOnlyDecoders(true, hevcTrack.sampleMimeType, softMatched).map { it.name },
+        val nativeSelected = selectVideoDecoders(
+            context = context,
+            requireDolbyVisionOnly = true,
+            mediaCodecSelector = decoders,
+            format = PROFILE_7,
+            requiresSecureDecoder = false,
+            tunneling = false,
+            defaultSelection = { defaultSelected },
         )
+        assertEquals(emptyList<String>(), nativeSelected.map { it.name })
     }
 
     private fun support(format: Format, decoders: Decoders = Decoders(context, Screen(context))): Int {

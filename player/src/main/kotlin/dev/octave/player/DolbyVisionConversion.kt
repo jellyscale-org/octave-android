@@ -1,11 +1,14 @@
 package dev.octave.player
 
+import android.content.Context
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -34,36 +37,58 @@ internal fun usesDolbyVisionConversion(mode: DolbyVisionProfile7Mode): Boolean =
 internal fun usesNativeDolbyVisionOnly(mode: DolbyVisionProfile7Mode): Boolean =
     mode == DolbyVisionProfile7Mode.NATIVE
 
-/**
- * In native Dolby Vision mode, removes alternative (HEVC/AV1) decoders for a Dolby Vision track so
- * Media3 cannot silently fall back during track selection or after a decoder failure.
- */
-@OptIn(UnstableApi::class)
-internal fun filterDolbyVisionOnlyDecoders(
-    requireDolbyVisionOnly: Boolean,
-    sampleMimeType: String?,
-    decoders: List<MediaCodecInfo>,
-): List<MediaCodecInfo> {
-    if (!requireDolbyVisionOnly || sampleMimeType != MimeTypes.VIDEO_DOLBY_VISION) return decoders
-    return decoders.filter { it.mimeType == MimeTypes.VIDEO_DOLBY_VISION }
+/** Explicit outcome reported in native, unconverted Dolby Vision mode. */
+sealed interface NativeDolbyVisionStatus {
+    /** No Dolby Vision decoder was opened or attempted. */
+    data class NoDecoderTried(val reason: String) : NativeDolbyVisionStatus
+
+    /** A Dolby Vision decoder is being opened with the unconverted stream. */
+    data class Opening(val decoder: String, val inputFormat: String?) : NativeDolbyVisionStatus
+
+    /** A Dolby Vision decoder opened and rendered frames with the given profile/format. */
+    data class Playing(val decoder: String, val inputFormat: String?, val profile: Int?) : NativeDolbyVisionStatus
+
+    /** A Dolby Vision decoder was opened and refused or failed the film. */
+    data class DecoderRefused(val decoder: String, val error: String, val inputFormat: String?) : NativeDolbyVisionStatus
 }
 
-/** Plain-words explanation when native, unconverted Dolby Vision playback cannot start or fails. */
-internal fun nativeDolbyVisionFailureDetail(
-    displaySupportsDolbyVision: Boolean,
-    failedDecoder: String? = null,
-    errorCodeName: String? = null,
-    causeName: String? = null,
-): String {
-    if (!displaySupportsDolbyVision) {
-        return "This display does not report Dolby Vision support."
+/** Plain-words text describing [status] for the lab facts overlay and `OctavePlayer` log. */
+fun nativeDolbyVisionStatusText(status: NativeDolbyVisionStatus): String = when (status) {
+    is NativeDolbyVisionStatus.NoDecoderTried ->
+        "no decoder was tried (${status.reason})"
+    is NativeDolbyVisionStatus.Opening ->
+        "opening ${status.decoder} (${status.inputFormat ?: "format unknown"})"
+    is NativeDolbyVisionStatus.Playing ->
+        "playing on ${status.decoder} (profile ${status.profile ?: "unknown"}; ${status.inputFormat ?: "format unknown"})"
+    is NativeDolbyVisionStatus.DecoderRefused ->
+        "decoder opened and refused the film: ${status.decoder} (${status.error})"
+}
+
+/**
+ * Selects decoders for a video track. In native Dolby Vision mode, a Dolby Vision track bypasses
+ * Media3's profile/level filtering and HEVC fallback so even a decoder that omits Profile 7 from
+ * its advertised profile list (while still accepting Dolby Vision) is handed the unconverted stream.
+ * Every other mode and every non-Dolby Vision track returns [defaultSelection] unchanged.
+ */
+@OptIn(UnstableApi::class)
+internal fun selectVideoDecoders(
+    context: Context,
+    requireDolbyVisionOnly: Boolean,
+    mediaCodecSelector: MediaCodecSelector,
+    format: Format,
+    requiresSecureDecoder: Boolean,
+    tunneling: Boolean,
+    defaultSelection: () -> List<MediaCodecInfo>,
+): List<MediaCodecInfo> {
+    if (!requireDolbyVisionOnly || format.sampleMimeType != MimeTypes.VIDEO_DOLBY_VISION) {
+        return defaultSelection()
     }
-    if (errorCodeName == null) {
-        return "No Dolby Vision decoder accepted this stream. HDR10 fallback was blocked."
-    }
-    val target = failedDecoder?.let { " ($it)" }.orEmpty()
-    val cause = causeName?.let { ": $it" }.orEmpty()
-    return "Dolby Vision decoder$target failed ($errorCodeName$cause). HDR10 fallback was blocked."
+    val dvDecoders = mediaCodecSelector.getDecoderInfos(
+        MimeTypes.VIDEO_DOLBY_VISION,
+        requiresSecureDecoder,
+        tunneling,
+    ).filter { it.mimeType == MimeTypes.VIDEO_DOLBY_VISION }
+    return MediaCodecUtil.getDecoderInfosSortedByFormatSupport(context, dvDecoders, format)
 }
 
 /** Whether the native Dolby Vision RPU conversion library loaded on this device. */

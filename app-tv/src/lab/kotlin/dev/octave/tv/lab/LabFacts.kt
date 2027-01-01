@@ -2,10 +2,12 @@ package dev.octave.tv.lab
 
 import dev.octave.player.AudioTrack
 import dev.octave.player.DolbyVisionProfile7Mode
+import dev.octave.player.NativeDolbyVisionStatus
 import dev.octave.player.PictureFacts
 import dev.octave.player.PlayerState
 import dev.octave.player.SoundFacts
 import dev.octave.player.SoundOutput
+import dev.octave.player.nativeDolbyVisionStatusText
 import java.util.Locale
 
 private const val UNKNOWN = "Unknown"
@@ -19,7 +21,7 @@ internal fun factColumns(
     dvMode: DolbyVisionProfile7Mode = DolbyVisionProfile7Mode.OFF,
 ): List<List<String>> = listOf(
     playbackFacts(state, positionMs, askedSpeed),
-    pictureFacts(state.picture, state.pictureAspectRatio, dvMode),
+    pictureFacts(state.picture, state.pictureAspectRatio, dvMode, state.nativeDolbyVisionStatus),
     soundFacts(state.sound, state.audioTracks, reportedPassthrough),
 )
 
@@ -40,11 +42,19 @@ private fun playbackFacts(state: PlayerState, positionMs: Long, askedSpeed: Floa
     add("Switch: ${switchState(state)}")
 }
 
-private fun pictureFacts(picture: PictureFacts?, aspectRatio: Float?, dvMode: DolbyVisionProfile7Mode): List<String> {
+private fun pictureFacts(
+    picture: PictureFacts?,
+    aspectRatio: Float?,
+    dvMode: DolbyVisionProfile7Mode,
+    nativeDvStatus: NativeDolbyVisionStatus?,
+): List<String> {
     val conversion = picture?.dolbyVisionConversion
     return buildList {
         add("Video format: ${picture?.format ?: UNKNOWN}")
         add("Playback path: ${playbackPath(picture, dvMode)}")
+        if (nativeDvStatus != null) {
+            add("Native DV status: ${nativeDolbyVisionStatusText(nativeDvStatus)}")
+        }
         add("Video decoder: ${picture?.decoder ?: UNKNOWN}")
         add("Decoder MIME: ${picture?.decoderMimeType ?: UNKNOWN}")
         add("Hardware decoder: ${picture?.hardwareDecoder?.let(::yesNo) ?: UNKNOWN}")

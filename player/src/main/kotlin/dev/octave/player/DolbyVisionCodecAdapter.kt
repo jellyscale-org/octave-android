@@ -16,8 +16,14 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
 internal class DolbyVisionCodecAdapterFactory(
     private val delegate: MediaCodecAdapter.Factory,
     private val currentSession: () -> DolbyVisionConversionSession?,
+    private val onVideoDecoderAttempted: (String, () -> String?) -> Unit = { _, _ -> },
 ) : MediaCodecAdapter.Factory {
     override fun createAdapter(configuration: MediaCodecAdapter.Configuration): MediaCodecAdapter {
+        if (MimeTypes.isVideo(configuration.codecInfo.mimeType)) {
+            onVideoDecoderAttempted(configuration.codecInfo.name) {
+                describeDecoderInputFormat(configuration.mediaFormat)
+            }
+        }
         val session = currentSession()
         val isRewrittenDv = session != null &&
             session.active &&

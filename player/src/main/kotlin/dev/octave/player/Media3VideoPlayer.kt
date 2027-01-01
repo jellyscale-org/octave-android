@@ -1,7 +1,7 @@
 package dev.octave.player
 
 import android.content.Context
-import android.media.MediaFormat
+import android.media.MediaCodec
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -59,6 +59,12 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
     private var listener: ((PlayerState) -> Unit)? = null
     private var failure: PlayerFailure? = null
     private var pictureFailureDetail: String? = null
+    private var nativeDvStatus: NativeDolbyVisionStatus? = null
+    @Volatile
+    private var nativeAttemptedDecoder: String? = null
+    @Volatile
+    private var nativeAttemptedInput: String? = null
+    private var nativePlayingLogged = false
     private var firstFrameShown = false
     private val subtitles = Subtitles(context)
     private var audioId: String? = null
@@ -89,6 +95,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         onOutputChanged = ::onSoundOutputChanged,
         currentConversion = { conversionSession },
         requireDolbyVisionOnly = { nativeDolbyVisionOnly },
+        onVideoDecoderAttempted = ::onVideoDecoderAttempted,
         onVideoDecoderConfigured = ::onVideoDecoderConfigured,
         onVideoOutputFormatChanged = ::onVideoOutputFormatChanged,
     )
@@ -242,6 +249,10 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         nativeDolbyVisionOnly = usesNativeDolbyVisionOnly(media.dolbyVisionProfile7Mode)
         failure = null
         pictureFailureDetail = null
+        nativeDvStatus = null
+        nativeAttemptedDecoder = null
+        nativeAttemptedInput = null
+        nativePlayingLogged = false
         loadTrouble = null
         pausedForSound = false
         screenSwitch.begin()
@@ -404,6 +415,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
 
     override fun onRenderedFirstFrame() {
         firstFrameShown = true
+        updateNativeDvPlaying()
     }
 
     // Fail rather than play sound without picture, or picture without sound.
@@ -421,9 +433,15 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
                 return
             }
             if (nativeDolbyVisionOnly && read.videoIsDolbyVision()) {
-                pictureFailureDetail = nativeDolbyVisionFailureDetail(
-                    displaySupportsDolbyVision = decoders.displaySupportsDolbyVision(),
-                )
+                val reason = if (!decoders.displaySupportsDolbyVision()) {
+                    "this display does not report Dolby Vision support"
+                } else {
+                    "no Dolby Vision decoder was available"
+                }
+                val status = NativeDolbyVisionStatus.NoDecoderTried(reason)
+                nativeDvStatus = status
+                pictureFailureDetail = nativeDolbyVisionStatusText(status)
+                android.util.Log.w(LOG_TAG, "Native DV: $pictureFailureDetail")
             }
             return fail(PlayerFailure.DECODER_UNAVAILABLE)
         }
@@ -475,13 +493,27 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         }
         if (nativeDolbyVisionOnly && isNativeDolbyVisionFailure(playerFailure, videoTrackUnavailable)) {
             val initError = error.cause as? androidx.media3.exoplayer.mediacodec.MediaCodecRenderer.DecoderInitializationException
-            val failedDecoder = state.picture?.decoder ?: initError?.codecInfo?.name
-            pictureFailureDetail = nativeDolbyVisionFailureDetail(
-                displaySupportsDolbyVision = decoders.displaySupportsDolbyVision(),
-                failedDecoder = failedDecoder,
-                errorCodeName = error.errorCodeName,
-                causeName = initError?.diagnosticInfo ?: error.cause?.javaClass?.simpleName,
-            )
+            val codecError = error.cause as? MediaCodec.CodecException ?: initError?.cause as? MediaCodec.CodecException
+            val decoderName = nativeAttemptedDecoder ?: state.picture?.decoder ?: initError?.codecInfo?.name
+            val detail = codecError?.diagnosticInfo ?: initError?.diagnosticInfo ?: error.cause?.javaClass?.simpleName
+            val errorText = if (detail != null) "${error.errorCodeName}: $detail" else error.errorCodeName
+            val status = if (decoderName == null) {
+                val reason = if (!decoders.displaySupportsDolbyVision()) {
+                    "this display does not report Dolby Vision support"
+                } else {
+                    errorText
+                }
+                NativeDolbyVisionStatus.NoDecoderTried(reason)
+            } else {
+                NativeDolbyVisionStatus.DecoderRefused(
+                    decoder = decoderName,
+                    error = errorText,
+                    inputFormat = nativeAttemptedInput ?: state.picture?.decoderInputFormat,
+                )
+            }
+            nativeDvStatus = status
+            pictureFailureDetail = nativeDolbyVisionStatusText(status)
+            android.util.Log.w(LOG_TAG, "Native DV: $pictureFailureDetail")
         }
         val fallback = switches.before
         if (!switches.pending || fallback == null) return failOrRestart(error, passesThrough(sound))
@@ -666,16 +698,44 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         publish()
     }
 
+    private fun onVideoDecoderAttempted(decoderName: String, describeInputFormat: () -> String?) {
+        if (!nativeDolbyVisionOnly) return
+        val inputFormatSummary = describeInputFormat()
+        val generation = loadGeneration
+        nativeAttemptedDecoder = decoderName
+        nativeAttemptedInput = inputFormatSummary
+        android.util.Log.i(LOG_TAG, "Native DV: opening decoder=$decoderName input=${inputFormatSummary ?: "unknown"}")
+        main.post {
+            if (released || generation != loadGeneration) return@post
+            if (player.currentTracks.videoIsDolbyVision() && !decoders.isDolbyVision(decoderName)) {
+                val status = NativeDolbyVisionStatus.NoDecoderTried("refused non-Dolby Vision decoder $decoderName")
+                nativeDvStatus = status
+                pictureFailureDetail = nativeDolbyVisionStatusText(status)
+                android.util.Log.w(LOG_TAG, "Native DV: $pictureFailureDetail")
+                fail(PlayerFailure.DECODER_UNAVAILABLE)
+                return@post
+            }
+            if (nativeDvStatus == null || nativeDvStatus is NativeDolbyVisionStatus.Opening) {
+                nativeDvStatus = NativeDolbyVisionStatus.Opening(decoderName, inputFormatSummary)
+                publish()
+            }
+        }
+    }
+
     private fun onVideoDecoderConfigured(decoderName: String, inputFormatSummary: String?) {
         val generation = loadGeneration
         main.post {
             if (released || generation != loadGeneration) return@post
             if (nativeDolbyVisionOnly && player.currentTracks.videoIsDolbyVision() && !decoders.isDolbyVision(decoderName)) {
-                pictureFailureDetail = "Refused silent fallback to non-Dolby Vision decoder ($decoderName)."
+                val status = NativeDolbyVisionStatus.NoDecoderTried("refused non-Dolby Vision decoder $decoderName")
+                nativeDvStatus = status
+                pictureFailureDetail = nativeDolbyVisionStatusText(status)
+                android.util.Log.w(LOG_TAG, "Native DV: $pictureFailureDetail")
                 fail(PlayerFailure.DECODER_UNAVAILABLE)
                 return@post
             }
             facts.onVideoDecoderConfigured(decoderName, inputFormatSummary)
+            if (firstFrameShown) updateNativeDvPlaying()
         }
     }
 
@@ -684,6 +744,27 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         main.post {
             if (released || generation != loadGeneration) return@post
             facts.onVideoOutputFormatChanged(outputColorSummary)
+            if (firstFrameShown) updateNativeDvPlaying()
+        }
+    }
+
+    private fun updateNativeDvPlaying() {
+        if (!nativeDolbyVisionOnly || failure != null) return
+        val picture = facts.picture(player)
+        val decoder = picture?.decoder ?: nativeAttemptedDecoder ?: return
+        val input = picture?.decoderInputFormat ?: nativeAttemptedInput
+        val status = NativeDolbyVisionStatus.Playing(
+            decoder = decoder,
+            inputFormat = input,
+            profile = picture?.dolbyVisionProfile,
+        )
+        nativeDvStatus = status
+        if (!nativePlayingLogged) {
+            nativePlayingLogged = true
+            android.util.Log.i(
+                LOG_TAG,
+                "Native DV: ${nativeDolbyVisionStatusText(status)} outputColor=${picture?.decoderOutputColorInfo ?: "unknown"}",
+            )
         }
     }
 
@@ -755,6 +836,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
             pictureAspectRatio = (size.width * size.pixelWidthHeightRatio / size.height).takeIf { size.width > 0 && size.height > 0 },
             failure = failure,
             pictureFailureDetail = pictureFailureDetail,
+            nativeDolbyVisionStatus = nativeDvStatus,
             suppressed = player.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE,
             pausedForSound = pausedForSound,
             audioTracks = player.currentTracks.audioTracks(hlsRenditions::of),

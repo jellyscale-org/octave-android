@@ -354,22 +354,31 @@ class DolbyVisionConversionTest {
     }
 
     @Test
-    fun describesNativeDolbyVisionFailureInPlainWords() {
+    fun describesNativeDolbyVisionStatusesInPlainWords() {
         assertEquals(
-            "This display does not report Dolby Vision support.",
-            nativeDolbyVisionFailureDetail(displaySupportsDolbyVision = false),
+            "no decoder was tried (this display does not report Dolby Vision support)",
+            nativeDolbyVisionStatusText(
+                NativeDolbyVisionStatus.NoDecoderTried("this display does not report Dolby Vision support"),
+            ),
         )
         assertEquals(
-            "No Dolby Vision decoder accepted this stream. HDR10 fallback was blocked.",
-            nativeDolbyVisionFailureDetail(displaySupportsDolbyVision = true),
+            "decoder opened and refused the film: OMX.Nvidia.DOVI.decode (ERROR_CODE_DECODER_INIT_FAILED: CodecException)",
+            nativeDolbyVisionStatusText(
+                NativeDolbyVisionStatus.DecoderRefused(
+                    decoder = "OMX.Nvidia.DOVI.decode",
+                    error = "ERROR_CODE_DECODER_INIT_FAILED: CodecException",
+                    inputFormat = "video/dolby-vision | profile=0x80 (7 - DvheDtb)",
+                ),
+            ),
         )
         assertEquals(
-            "Dolby Vision decoder (test.dv.decoder) failed (ERROR_CODE_DECODER_INIT_FAILED: CodecException). HDR10 fallback was blocked.",
-            nativeDolbyVisionFailureDetail(
-                displaySupportsDolbyVision = true,
-                failedDecoder = "test.dv.decoder",
-                errorCodeName = "ERROR_CODE_DECODER_INIT_FAILED",
-                causeName = "CodecException",
+            "playing on OMX.Nvidia.DOVI.decode (profile 7; video/dolby-vision | profile=0x80 (7 - DvheDtb))",
+            nativeDolbyVisionStatusText(
+                NativeDolbyVisionStatus.Playing(
+                    decoder = "OMX.Nvidia.DOVI.decode",
+                    inputFormat = "video/dolby-vision | profile=0x80 (7 - DvheDtb)",
+                    profile = 7,
+                ),
             ),
         )
     }

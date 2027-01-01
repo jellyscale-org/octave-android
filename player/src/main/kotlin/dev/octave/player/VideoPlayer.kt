@@ -122,6 +122,8 @@ data class PlayerState(
     val failure: PlayerFailure? = null,
     /** Plain-words picture failure detail when available (for example, native Dolby Vision refusal). */
     val pictureFailureDetail: String? = null,
+    /** Explicit outcome status in native, unconverted Dolby Vision mode; null in all other modes. */
+    val nativeDolbyVisionStatus: NativeDolbyVisionStatus? = null,
     /** Held back although not paused, as while another app has the audio focus for a moment. */
     val suppressed: Boolean = false,
     /**

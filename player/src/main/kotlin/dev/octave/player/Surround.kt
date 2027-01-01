@@ -176,6 +176,7 @@ internal class SurroundRenderers(
     private val onOutputChanged: () -> Unit,
     private val currentConversion: () -> DolbyVisionConversionSession? = { null },
     private val requireDolbyVisionOnly: () -> Boolean = { false },
+    private val onVideoDecoderAttempted: (String, () -> String?) -> Unit = { _, _ -> },
     private val onVideoDecoderConfigured: (String, String?) -> Unit = { _, _ -> },
     private val onVideoOutputFormatChanged: (String?) -> Unit = {},
 ) : DefaultRenderersFactory(context) {
@@ -189,7 +190,7 @@ internal class SurroundRenderers(
     }
 
     override fun getCodecAdapterFactory(): MediaCodecAdapter.Factory =
-        DolbyVisionCodecAdapterFactory(super.getCodecAdapterFactory(), currentConversion)
+        DolbyVisionCodecAdapterFactory(super.getCodecAdapterFactory(), currentConversion, onVideoDecoderAttempted)
 
     override fun buildVideoRenderers(
         context: Context,
@@ -211,6 +212,7 @@ internal class SurroundRenderers(
             .setMaxDroppedFramesToNotify(MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY)
         out.add(
             DiagnosticVideoRenderer(
+                context = context,
                 builder = builder,
                 requireDolbyVisionOnly = requireDolbyVisionOnly,
                 onDecoderConfigured = onVideoDecoderConfigured,
@@ -227,19 +229,31 @@ internal class SurroundRenderers(
 
 @OptIn(UnstableApi::class)
 private class DiagnosticVideoRenderer(
+    private val context: Context,
     builder: MediaCodecVideoRenderer.Builder,
     private val requireDolbyVisionOnly: () -> Boolean,
     private val onDecoderConfigured: (String, String?) -> Unit,
     private val onOutputFormatChanged: (String?) -> Unit,
 ) : MediaCodecVideoRenderer(builder) {
+    private var tunnelingEnabled = false
+
+    override fun onEnabled(joining: Boolean, mayRenderStartOfStream: Boolean) {
+        tunnelingEnabled = configuration.tunneling
+        super.onEnabled(joining, mayRenderStartOfStream)
+    }
+
     override fun getDecoderInfos(
         mediaCodecSelector: MediaCodecSelector,
         format: Format,
         requiresSecureDecoder: Boolean,
-    ): List<MediaCodecInfo> = filterDolbyVisionOnlyDecoders(
+    ): List<MediaCodecInfo> = selectVideoDecoders(
+        context = context,
         requireDolbyVisionOnly = requireDolbyVisionOnly(),
-        sampleMimeType = format.sampleMimeType,
-        decoders = super.getDecoderInfos(mediaCodecSelector, format, requiresSecureDecoder),
+        mediaCodecSelector = mediaCodecSelector,
+        format = format,
+        requiresSecureDecoder = requiresSecureDecoder,
+        tunneling = tunnelingEnabled,
+        defaultSelection = { super.getDecoderInfos(mediaCodecSelector, format, requiresSecureDecoder) },
     )
 
     override fun onCodecInitialized(
