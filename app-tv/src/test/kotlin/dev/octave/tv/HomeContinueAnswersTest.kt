@@ -335,8 +335,6 @@ class HomeContinueAnswersTest {
 
     private fun openHome() {
         compose.openWithRemote(compose.activityRule.scenario)
-        compose.waitForWhosWatching()
-        compose.press(KEYCODE_DPAD_CENTER)
     }
 
     // Home whose Continue watching didn't load, with Try again pressed and its answer held until the latch is let go.

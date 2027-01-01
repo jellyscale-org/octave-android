@@ -189,6 +189,18 @@ internal class TvProfiles(
         if (seededNames.isNotEmpty()) names = seededNames + names
     }
 
+    // The profile there is nobody to choose against: this TV holds one account, known to have one profile. Not known,
+    // with nothing read or remembered, is never one.
+    fun onlyProfile(): AccountProfile? {
+        val account = stillHeld(signIns.signedIn.value).singleOrNull() ?: return null
+        val profile = (lists[account] as? AccountProfiles.Ready)?.profiles?.singleOrNull() ?: return null
+        return AccountProfile(account, profile)
+    }
+
+    // Puts the only profile remembered in use without waiting for its server, which `refreshAll` then asks. Answers
+    // false where there is none.
+    fun useOnlyRemembered(): Boolean = onlyProfile()?.let(::use) ?: false
+
     // Whether an account's server has said, since Octave started, that it has a profile no longer. Both by fingerprint.
     fun hasRemoved(account: String, profile: String): Boolean = lists.any { (signedIn, known) ->
         signedIn in confirmed &&

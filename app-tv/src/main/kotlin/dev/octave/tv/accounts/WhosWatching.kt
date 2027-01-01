@@ -77,7 +77,8 @@ private const val LASTING_MILLIS = 1_000L
 // Who's watching?: every profile of every account on this TV, a row to an account, with Add an account under them. The
 // profile in use has focus as it opens, else the one used last on this TV (`lastProfile`, by its fingerprint), else
 // the first. A profile's Select opens it, then `onOpened`. `onRest` hears the profile whose disc has focus, or null for
-// anything else. The rail is hidden: this is a first screen.
+// anything else. The rail is hidden: this is a first screen. With `givesWay`, an only profile opens by itself, unless
+// something was pressed first; its disc is never drawn meanwhile.
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun WhosWatching(
@@ -87,27 +88,37 @@ internal fun WhosWatching(
     onOpened: () -> Unit,
     onAdd: () -> Unit,
     onRest: (AccountProfile?) -> Unit = {},
+    givesWay: Boolean = false,
 ) {
     LaunchedEffect(profiles) { profiles.refreshAll() }
     val state = remember(profiles) { WhosWatchingFocus() }
     // Read as a flow, so that moving focus doesn't recompose the screen. A remembered profile is heard of again once its
     // server has said which one is in use.
     LaunchedEffect(state) { snapshotFlow { state.focused?.let(profiles::withFingerprint) }.collect { onRest(it) } }
+    val choose = rememberChoose(profiles, onOpened)
+    val only = profiles.onlyProfile().takeIf { givesWay && profiles.problem == null && profiles.signedOutOf.isEmpty() }
+    val gate = LocalKeyGate.current
+    // Decided once, as the answer comes: a press made while the profile opens no longer keeps this screen.
+    val givingWay = remember(only?.fingerprint) { only != null && !gate.pressed }
+    LaunchedEffect(givingWay) { if (givingWay && only != null) choose(only) }
+    // Giving way, the screen goes on as it was before the answer.
+    val knownOf = { account: SignedInServer ->
+        if (givingWay) AccountProfiles.Loading else profiles.profilesOf(account)
+    }
     val waited = rememberLasting(true)
-    val rows = accounts.associate { fingerprintOf(it) to focusKeys(it, profiles.profilesOf(it)) }
-    val loading = accounts.any { profiles.profilesOf(it) == AccountProfiles.Loading }
+    val rows = accounts.associate { fingerprintOf(it) to focusKeys(it, knownOf(it)) }
+    val loading = accounts.any { knownOf(it) == AccountProfiles.Loading }
     val preferred = listOfNotNull(profiles.inUse?.fingerprint, lastProfile)
     val settled = !loading || rows.values.any { it.isNotEmpty() }
     // With nothing to choose yet, focus waits for it, however long that takes; Back works meanwhile.
     val waiting = !settled || loading && !waited
     val aim = remember(rows, waiting) { state.aim(rows, preferred, waiting) }
     TakeFocus(state, rows, aim, waiting, waited, choosing = { profiles.opening != null })
-    val choose = rememberChoose(profiles, onOpened)
     // Nothing of the screen is drawn before the disc that takes focus is, so that they arrive together.
     val slow = rememberSlow(settled)
     val shown = state.placed || aim != null || slow
     // Read once for the whole screen, however many rows are still loading as it shows.
-    val spoken = remember(shown) { accounts.firstOrNull { profiles.profilesOf(it) == AccountProfiles.Loading } }
+    val spoken = remember(shown) { accounts.firstOrNull { knownOf(it) == AccountProfiles.Loading } }
     Box(
         Modifier
             .fillMaxSize()
@@ -124,7 +135,7 @@ internal fun WhosWatching(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 if (accounts.isEmpty()) Heading(profiles.signedOutOf, several = false)
-                AccountRows(profiles, accounts, spoken, state, choose)
+                AccountRows(profiles, accounts, knownOf, spoken, state, choose)
                 Problem(profiles.problem)
                 AddAnAccount(state, enabled = settled, onAdd)
                 Spacer(Modifier.height(Tokens.sysSpaceInsetY.tvDp))
@@ -190,6 +201,7 @@ private fun rememberChoose(profiles: TvProfiles, onOpened: () -> Unit): (Account
 private fun AccountRows(
     profiles: TvProfiles,
     accounts: List<SignedInServer>,
+    knownOf: (SignedInServer) -> AccountProfiles,
     spoken: SignedInServer?,
     state: WhosWatchingFocus,
     onChoose: (AccountProfile) -> Unit,
@@ -200,7 +212,7 @@ private fun AccountRows(
         BroughtIntoViewWhole {
             if (at == 0) Heading(profiles.signedOutOf, several)
             labels[account]?.let { AccountLine(it, profiles, account) }
-            AccountRow(profiles, account, labels[account]?.whole, account == spoken, state, onChoose)
+            AccountRow(profiles, account, knownOf(account), labels[account]?.whole, account == spoken, state, onChoose)
             if (account != accounts.last()) Spacer(Modifier.height(ROWS_APART.tvDp))
         }
     }
@@ -243,13 +255,14 @@ private fun Heading(signedOutOf: List<String>, several: Boolean) {
 private fun AccountRow(
     profiles: TvProfiles,
     account: SignedInServer,
+    known: AccountProfiles,
     label: String?,
     spoken: Boolean,
     state: WhosWatchingFocus,
     onChoose: (AccountProfile) -> Unit,
 ) {
     val size = if (label == null) DiscSize.Large else DiscSize.Small
-    when (val known = profiles.profilesOf(account)) {
+    when (known) {
         AccountProfiles.Loading -> LoadingRow(size, spoken)
         is AccountProfiles.Failed -> Unreachable(profiles, account, known, label, size, state)
         is AccountProfiles.Ready -> {

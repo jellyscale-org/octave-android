@@ -69,7 +69,7 @@ class SwitchProfileTest {
         jellyscale.profiles.has("credential-1", MAYA to "Maya", SAM to "Sam")
         jellyscale.continueWatching = { asked -> answer(200, continueWatchingOf(asked)) }
         app.signInToServer()
-        compose.openAsTheAccount()
+        compose.openAndChooseTheFirstProfile()
         waitForMayasHome()
     }
 

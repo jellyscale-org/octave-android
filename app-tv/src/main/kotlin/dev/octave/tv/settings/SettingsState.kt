@@ -48,7 +48,28 @@ internal class SettingsState(
     private val onLeft: () -> Unit,
     internal val onSignInEnded: () -> Unit = {},
 ) {
-    val sections: List<Section> = Section.entries.filter { it !in ACCOUNT_SECTIONS || account != null }
+    val sections: List<Section>
+        get() = Section.entries.filter {
+            if (it == Section.SharedScreen) choosesBetween else it !in ACCOUNT_SECTIONS || account != null
+        }
+
+    // Whether this TV holds two or more accounts or profiles, so that there is something for Shared screen to choose.
+    private val choosesBetween: Boolean
+        get() {
+            val held = account?.account?.held ?: return false
+            if (held.size > 1) return true
+            val signIn = activeAccount ?: return false
+            val known = account.profiles.profilesOf(signIn) as? AccountProfiles.Ready ?: return false
+            return known.profiles.size > 1
+        }
+
+    // Shared screen can go while it is open, as the other profile is removed elsewhere: Sound, above it, takes over.
+    internal fun keepSectionShown() {
+        if (section in sections) return
+        section = Section.Sound
+        inChoices = false
+        focusHere()
+    }
 
     val devices = DevicesState(scope, onSignInEnded)
     val accountQuestions = account?.let { AccountQuestions(scope, it, ::focusHere, ::refocus) }

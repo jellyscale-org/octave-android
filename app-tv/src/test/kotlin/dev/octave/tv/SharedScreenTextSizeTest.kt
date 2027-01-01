@@ -12,6 +12,8 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ApplicationProvider
+import dev.octave.tv.accounts.MAYA
+import dev.octave.tv.accounts.SAM
 import dev.octave.design.R as SharedR
 import java.util.concurrent.CountDownLatch
 import org.junit.After
@@ -41,7 +43,8 @@ class SharedScreenTextSizeTest(private val textScale: Float) {
     fun open() {
         RuntimeEnvironment.setFontScale(textScale)
         app.jellyscale.servesIdentity = true
-        compose.openAsTheAccount()
+        app.jellyscale.profiles.has("credential-1", MAYA to "Maya", SAM to "Sam")
+        compose.openAndChooseTheFirstProfile()
     }
 
     @After

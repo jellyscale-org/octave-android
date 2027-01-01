@@ -28,6 +28,10 @@ internal class KeyGate {
     // The keys whose last press was dropped before its release came: the rest of it is dropped too.
     private val droppedDown = mutableSetOf<Int>()
 
+    // Whether the viewer has pressed anything, held or not. The rest of a press made before Octave opened doesn't count.
+    var pressed = false
+        private set
+
     // From now until `open`, presses wait.
     fun close() {
         closed = true
@@ -44,6 +48,7 @@ internal class KeyGate {
     // Answers whether the press goes no further now: while the gate is closed, or behind presses still waiting.
     fun holds(event: KeyEvent): Boolean {
         if (replaying) return false
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) pressed = true
         if (dropping || isRestOfDropped(event)) {
             drop(event)
             return true

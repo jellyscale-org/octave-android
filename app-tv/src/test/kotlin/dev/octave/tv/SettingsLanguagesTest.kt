@@ -65,11 +65,11 @@ class SettingsLanguagesTest {
         compose.assertRingAroundControl()
         compose.press(KEYCODE_DPAD_UP)
         assertEquals("Languages, $NOTHING_SET", compose.focusedName())
-        val below = List(6) {
+        val below = List(5) {
             compose.press(KEYCODE_DPAD_DOWN)
             compose.focusedName().substringBefore(",")
         }
-        assertEquals(listOf("Playback", "Sound", "Shared screen", "Signed-in devices", "Account", "About"), below)
+        assertEquals(listOf("Playback", "Sound", "Signed-in devices", "Account", "About"), below)
     }
 
     // The viewer's own language comes first, then the rest A to Z; a choice applies at once and lasts.

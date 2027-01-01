@@ -60,7 +60,7 @@ class SwitchLanguagesTest {
         jellyscale.profiles.has("credential-2", LEO to "Leo")
         jellyscale.languages[SAM] = JAPANESE
         app.signInToServer()
-        compose.openAsTheAccount()
+        compose.openAndChooseTheFirstProfile()
     }
 
     @After
