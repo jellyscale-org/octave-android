@@ -50,7 +50,8 @@ internal class ServerFeedTracks(
     private var failedAudio = emptySet<String>()
 
     // The track that played when the viewer picked another for a new Play: the film goes back to it, once, if the pick
-    // can't play. Then the pick it goes back from, said once the film plays again.
+    // can't play. A new Play that no pick asked for forgets it. Then the pick it goes back from, said once the film
+    // plays again.
     private var audioBefore: String? = null
     private var leftAudio: String? = null
 
@@ -135,15 +136,17 @@ internal class ServerFeedTracks(
             pendingAudio = trackId
             pendingAudioLate = false
         }
-        audioBefore = playingAudio() ?: audioBefore
+        // A pick still on trial may never have played, so the track before it stays the one to go back to.
+        if (audioBefore == null || !soundOnTrial()) audioBefore = playingAudio() ?: audioBefore
         refusedAudio = null
         failedAudio -= trackId
         askForAudio(trackId, point(controls.paused))
     }
 
-    // The sound of the playback playing can't play on this TV. False where no pick of the viewer's brought it, or no
-    // track is known to have played before it.
+    // The sound of the playback playing can't play on this TV. False where no pick of the viewer's brought it, no track
+    // is known to have played before it, or it has played a while, so that the track is not to blame.
     fun goBackToSoundBefore(at: PlayerPoint): Boolean {
+        if (!soundOnTrial()) return false
         // The track asked for, as the player lists none playing where it can't play it. After a switch inside the file the
         // player goes back itself.
         val failed = currentPlaying()?.takeIf { it.link.url == controls.playerLink && !switchedAudio }
@@ -162,6 +165,8 @@ internal class ServerFeedTracks(
         showAudio()
         viewing.chooseAudio(trackId, at)
     }
+
+    private fun soundOnTrial(): Boolean = controls.player?.soundOnTrial() == true
 
     private fun playingAudio(): String? =
         controls.serverAudio?.let { playingTrackId(it, controls.playerLink, controls.state.audioTracks) }
@@ -324,6 +329,7 @@ internal class ServerFeedTracks(
 
     fun onPlay(started: StartedPlayback) {
         switchedAudio = false
+        if (audioPicksInFlight == 0) audioBefore = null
         if (audioPicksInFlight > 0) audioPicksInFlight--
         if (pendingAudio == started.selectedAudioTrackId || audioPicksInFlight == 0) clearPendingAudio()
         askedAudioLanguage = started.askedAudioLanguage ?: askedAudioLanguage

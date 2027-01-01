@@ -159,6 +159,53 @@ class PickedSoundFailsTest {
         assertEquals(3, jellyscale.plays.size)
     }
 
+    // The pick played well for a while, so what fails now is not the track, as where a sound system drops.
+    @Test
+    fun aPickThatHasPlayedAWhileIsNotBlamed() {
+        playTheFilm()
+        pickFrench()
+        player.onTrial = false
+
+        compose.runOnUiThread { player.failOnSound() }
+
+        compose.waitForFocus("Try again")
+        compose.onNode(hasText(CANT_PLAY)).assertIsDisplayed()
+        assertEquals(2, jellyscale.plays.size)
+    }
+
+    @Test
+    fun aSecondPickGoesBackToTheTrackThatPlayedRatherThanTheFirstPick() {
+        playTheFilm()
+        pickFrench()
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        waitForPlayer(3)
+        assertEquals(DESCRIBED, jellyscale.plays.last().audioTrackId)
+
+        compose.runOnUiThread { player.failOnSound() }
+        waitForPlayer(4)
+
+        assertEquals(ENGLISH, jellyscale.plays.last().audioTrackId)
+    }
+
+    // No pick brought this playback, so the track from before the last pick is no longer the one to go back to.
+    @Test
+    fun aFilmTheServerStartsAgainForgetsTheTrackBefore() {
+        playTheFilm()
+        pickFrench()
+        jellyscale.report = { answer(410, PLAYBACK_ENDED) }
+        now.addAndGet(10_000)
+        compose.mainClock.advanceTimeBy(1_100)
+        waitForPlayer(3)
+        jellyscale.report = null
+        assertEquals(FRENCH, jellyscale.plays.last().audioTrackId)
+
+        compose.runOnUiThread { player.failOnSound() }
+
+        compose.waitForFocus("Try again")
+        assertEquals(3, jellyscale.plays.size)
+    }
+
     // Another sound wouldn't help a film whose picture can't play.
     @Test
     fun aFailureThatIsNotTheSoundsEndsTheFilm() {

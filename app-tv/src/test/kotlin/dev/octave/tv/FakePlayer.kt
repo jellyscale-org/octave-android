@@ -57,6 +57,9 @@ internal class FakePlayer(
     var position = 0L
     var buffered = 0L
 
+    // Whether the film has only just begun with its sound, as the Player library judges it.
+    var onTrial = true
+
     // How many times the film was moved to another place.
     var seeks = 0
         private set
@@ -241,6 +244,8 @@ internal class FakePlayer(
     }
 
     override fun positionMs(): Long = position
+
+    override fun soundOnTrial(): Boolean = onTrial
 
     override fun bufferedMs(): Long = buffered
 

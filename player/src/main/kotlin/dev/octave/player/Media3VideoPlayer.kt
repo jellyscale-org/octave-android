@@ -93,6 +93,9 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
     // in-flight switch, audio reopen, rollback snapshot, and queued audio/speed requests.
     private val switches = PlaybackSwitches()
     private val soundTrial = SoundTrial()
+
+    // The same for the sound the film was loaded with. Whoever loaded it knows the sound before.
+    private val loadedSoundTrial = SoundTrial()
     private var failedAudioId: String? = null
 
     private var released = false
@@ -303,6 +306,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         wantsToPlay = initialPlayWhenReady
         player.playWhenReady = false
         player.prepare()
+        loadedSoundTrial.started(media.startPositionMs)
         // Media3 reports later; the previous media's end or failure must not linger until then.
         publish()
     }
@@ -366,6 +370,8 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
     override fun seekTo(positionMs: Long) = player.seekTo(positionMs)
 
     override fun positionMs(): Long = player.currentPosition
+
+    override fun soundOnTrial(): Boolean = loadedSoundTrial.onTrial(player.currentPosition)
 
     // Media3 promises nothing of a released player, so a late read gets the start.
     override fun bufferedMs(): Long {
@@ -436,8 +442,11 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         subtitles.draw(player.currentCues.cues, ownPlaces = format?.hasOwnStyle() == true)
     }
 
-    override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) =
-        soundTrial.jumped(newPosition.positionMs - oldPosition.positionMs)
+    override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+        val byMs = newPosition.positionMs - oldPosition.positionMs
+        soundTrial.jumped(byMs)
+        loadedSoundTrial.jumped(byMs)
+    }
 
     override fun onPlayerError(error: PlaybackException) {
         val sound = playingSound()

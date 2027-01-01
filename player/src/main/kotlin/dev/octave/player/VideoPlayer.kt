@@ -64,6 +64,9 @@ interface VideoPlayer {
 
     fun positionMs(): Long
 
+    /** Whether the sound the film was loaded with may still turn out not to play here: until it has played a while. */
+    fun soundOnTrial(): Boolean
+
     /** How far the film is loaded, on the same clock as [positionMs]; 0 once released. */
     fun bufferedMs(): Long
 
