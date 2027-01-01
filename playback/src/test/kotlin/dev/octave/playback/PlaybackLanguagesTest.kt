@@ -252,6 +252,8 @@ class PlaybackLanguagesTest {
         session.chooseAudio(ENGLISH_SOUND, at(2))
         session(PlaybackTarget("film", subtitlesOff = true)).start()
 
+        // The first Play, before the viewer chose anything, says nothing of Off.
+        assertEquals(listOf(null, true, true, true), askedBool("subtitlesOff"))
         assertEquals(listOf("eng", null, null, null), asked("preferredSubtitleLanguage"))
         assertEquals(listOf("always", null, null, null), asked("subtitleMode"))
         assertEquals(listOf(true, null, null, null), askedBool("showSigns"))
@@ -274,6 +276,20 @@ class PlaybackLanguagesTest {
 
         assertEquals(listOf("eng", null, null), asked("preferredSubtitleLanguage"))
         assertEquals(listOf(true, null, null), askedBool("showSigns"))
+        assertEquals(listOf(null, null, true), askedBool("subtitlesOff"))
+    }
+
+    @Test
+    fun pickingSubtitlesAgainEndsOff() {
+        val session = session()
+        session.start()
+        session.clearSubtitles()
+        session.chooseSubtitles(FRENCH_TEXT, at(1))
+        session.takeOver(at(2).link!!, at(1))
+        endedByTheServer(session, number = 2)
+
+        assertEquals(listOf(null, null, null), askedBool("subtitlesOff"))
+        assertEquals(listOf(null, FRENCH_TEXT, FRENCH_TEXT), asked("subtitleTrackId"))
     }
 
     // Subtitles turned off while a playback with the languages' own waits to take over: it takes over without them.

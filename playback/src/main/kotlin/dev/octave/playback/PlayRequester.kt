@@ -103,6 +103,7 @@ internal class PlayRequester(
             startMs = fromMs?.let(::contractMs),
             subtitleMode = askedTracks.subtitleMode,
             subtitleTrackId = askedTracks.subtitleTrackId,
+            subtitlesOff = true.takeIf { askedTracks.subtitlesOff },
             titleId = target.titleId,
             versionId = ownVersion,
         )

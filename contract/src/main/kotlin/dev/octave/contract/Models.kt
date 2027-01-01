@@ -511,6 +511,7 @@ data class PlayRequest(
     val startMs: Int? = null,
     val subtitleMode: String? = null,
     val subtitleTrackId: String? = null,
+    val subtitlesOff: Boolean? = null,
     val titleId: String,
     val versionId: String? = null,
 )

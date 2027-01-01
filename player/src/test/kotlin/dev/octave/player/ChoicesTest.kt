@@ -98,6 +98,18 @@ class ChoicesTest {
         waitUntil(player) { selectedAudio() != french && selectedSubtitles() != frenchSubtitles }
     }
 
+    // Left alone, the player turns the file's default subtitles on; with Off they stay off, load after load.
+    @Test
+    fun offKeepsTheFilesOwnDefaultSubtitlesOff() {
+        open(Media(film(name = "red.mkv")))
+        waitUntil(player) { selectedSubtitles() != null }
+
+        repeat(2) {
+            open(Media(film(name = "red.mkv"), subtitles = SubtitleChoice.Off))
+            assertNull(selectedSubtitles())
+        }
+    }
+
     @Test
     fun turnsSubtitlesBackOnAfterOffAndIgnoresAnIdTheFileLacks() {
         open(Media(film(), subtitles = SubtitleChoice.Off))

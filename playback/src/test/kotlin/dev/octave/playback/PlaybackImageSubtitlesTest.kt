@@ -45,12 +45,13 @@ class PlaybackImageSubtitlesTest {
                 server,
                 address,
                 FakeClock(),
-                PlaybackTarget("film", subtitleTrackId = picked),
+                PlaybackTarget("film", subtitleTrackId = picked, subtitlesOff = "subtitlesOff" in sends),
                 { DeviceStatement(delivery = listOf("file", "hls"), subtitles = stated) },
                 { states.add(it) },
             )
             session.start()
 
+            assertEquals(name, sends["subtitlesOff"], server.startRequests.single()["subtitlesOff"])
             val playing = states.last() as PlaybackState.Playing
             assertEquals(name, stated?.externalBitmap != null, playing.playback.drawsPictures)
             val picture = playing.playback.subtitle as? PickedSubtitle.Pictures

@@ -181,6 +181,7 @@ class SignsChoicesTest : SignsViewing() {
         assertEquals(SubtitleChoice.Off, player.media?.subtitles)
         assertEquals(asked + 1, jellyscale.plays.size)
         assertNull(jellyscale.plays.last().subtitleTrackId)
+        assertTrue(jellyscale.plays.last().json.getBoolean("subtitlesOff"))
     }
 
     @Test
