@@ -293,8 +293,12 @@ class WhosWatchingAnswersTest {
         compose.waitForText("Couldn’t switch to Sam. You’re still watching as Maya.")
 
         val before = served.asked.count { it == "list" }
-        compose.mainClock.advanceTimeBy(16_000)
-        compose.waitUntil(TIMEOUT) { served.asked.count { it == "list" } > before }
+        // Each ask saves the list on a thread of its own, and the wait for the next starts only after: one jump of the
+        // clock can come too soon, so it is moved until the ask does.
+        compose.waitUntil(TIMEOUT) {
+            compose.mainClock.advanceTimeBy(1_000)
+            served.asked.count { it == "list" } > before
+        }
         // Nobody is watching as Maya any more.
         val stillMaya = hasText("still watching as Maya", substring = true)
         compose.waitUntil(TIMEOUT) { compose.onAllNodes(stillMaya).fetchSemanticsNodes().isEmpty() }

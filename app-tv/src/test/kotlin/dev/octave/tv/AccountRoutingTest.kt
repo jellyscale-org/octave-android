@@ -165,7 +165,10 @@ class AccountRoutingTest {
         signIns.choose(olderSignIn)
         val viewing = viewing()
         viewing.start()
-        awaitUntil("Play") { olderServer.plays.isNotEmpty() }
+        // The title is asked beside Play on a thread of its own: both have arrived before what is sent after is counted.
+        awaitUntil("Play and the title") {
+            olderServer.plays.isNotEmpty() && olderServer.requests.any { it.path.startsWith("/api/v1/titles/") }
+        }
 
         olderSignIn.signOut()
         awaitUntil("the sign-out") { olderServer.signOuts.isNotEmpty() }
