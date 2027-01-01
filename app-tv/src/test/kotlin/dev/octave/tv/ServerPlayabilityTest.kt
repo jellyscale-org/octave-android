@@ -274,8 +274,8 @@ class ServerPlayabilityTest {
         openTheFilm()
         compose.press(KEYCODE_DPAD_CENTER)
 
-        compose.waitForFocus("Back")
-        compose.onNode(hasText("The server couldn’t do that")).assertIsDisplayed()
+        compose.waitForFocus("Back to The Quiet Coast")
+        compose.onNode(hasText("The Quiet Coast can’t play on this TV")).assertIsDisplayed()
     }
 
     @Test

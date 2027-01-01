@@ -53,6 +53,7 @@ import dev.octave.player.VideoPlayer
 import dev.octave.player.displayShowsHdr
 import dev.octave.tv.rememberOpenGate
 import dev.octave.tv.title.TitleSubject
+import dev.octave.tv.title.VersionChoice
 import dev.octave.tv.title.pageColor
 import dev.octave.tv.title.screenRow
 import dev.octave.tv.ui.theme.isReducedMotion
@@ -138,8 +139,8 @@ internal fun PlayerScreen(
     controls: PlayerControls,
     onLeave: () -> Unit,
     onSignInEnded: () -> Unit = {},
-    onBackToTitle: (PlayRequest) -> Unit = { onLeave() },
-    onChooseAnotherVersion: (PlayRequest, Unplayable.TooSlow) -> Unit = { _, _ -> },
+    onBackToTitle: (PlayRequest, reload: Boolean) -> Unit = { _, _ -> onLeave() },
+    onChooseAnotherVersion: (PlayRequest, VersionChoice) -> Unit = { _, _ -> },
     onPlayNext: (PlayAsk) -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -153,7 +154,7 @@ internal fun PlayerScreen(
     }
     SideEffect {
         controls.onPlayNext = { manual -> launchNext(if (manual) 0 else controls.next.nextStreakForAutoPlay()) }
-        controls.onBackToShow = { backToTitle(request) }
+        controls.onBackToShow = { backToTitle(request, false) }
     }
     // A request's source never changes: the app shell keys the player screen by its request.
     val feed = when (val source = request.source) {
@@ -236,7 +237,7 @@ internal fun PlayerScreen(
                         if (!controls.next.isShowing) controls.picture.requestFocus()
                     },
                     onBackToShow = {
-                        if (controls.next.chooseSecondary() == NextAction.BackToShow) backToTitle(request)
+                        if (controls.next.chooseSecondary() == NextAction.BackToShow) backToTitle(request, false)
                     },
                 )
                 SubtitleLines(controls, subtitles, lift, opening = !opening.done)
@@ -261,9 +262,11 @@ internal fun PlayerScreen(
                     feed.tryAgain()
                 },
                 onBack = {
-                    val toTitle = why is Unplayable.TooSlow || why is Unplayable.ConversionStopped || why is Unplayable.OverLimit ||
-                        (why is Unplayable.Refused && why.isAccountStreamLimit())
-                    if (toTitle) onBackToTitle(request) else leave()
+                    val toTitle = why is Unplayable.TooSlow || why is Unplayable.RenditionUnavailable ||
+                        why is Unplayable.ConversionStopped || why is Unplayable.OverLimit ||
+                        (why is Unplayable.Refused && why.backsToTitle())
+                    val reload = why is Unplayable.Refused && why.reloadsTitleOnBack()
+                    if (toTitle) onBackToTitle(request, reload) else leave()
                 },
                 onChooseAnotherVersion = { choice -> onChooseAnotherVersion(request, choice) },
             )

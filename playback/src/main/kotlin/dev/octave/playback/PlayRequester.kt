@@ -11,6 +11,7 @@ import dev.octave.contract.encodePlayabilityRequest
 import kotlinx.serialization.json.Json
 
 private const val trackUnavailable = "track-unavailable"
+private const val trackNotFound = "track-not-found"
 private const val accountStreamLimit = "account-stream-limit"
 
 // Builds and sends Play requests, handling language hints, signs negotiation, and picture-limit playability checks.
@@ -168,6 +169,9 @@ internal class PlayRequester(
 
 internal fun unavailable(answer: StartAnswer): Boolean =
     answer is StartAnswer.Refused && answer.reason == trackUnavailable
+
+internal fun trackRefused(answer: StartAnswer): Boolean =
+    answer is StartAnswer.Refused && (answer.reason == trackUnavailable || answer.reason == trackNotFound)
 
 internal fun atAccountLimit(answer: StartAnswer): Boolean =
     answer is StartAnswer.Refused && answer.reason == accountStreamLimit

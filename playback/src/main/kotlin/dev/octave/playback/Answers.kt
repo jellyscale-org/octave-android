@@ -18,6 +18,7 @@ internal sealed interface StartAnswer {
 }
 
 internal const val conversionStopped = "conversion-stopped"
+internal const val filmChanged = "film-changed"
 
 /** What a report answered. */
 internal sealed interface ReportAnswer {

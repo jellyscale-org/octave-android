@@ -145,6 +145,12 @@ sealed interface PlaybackState {
      */
     data class ConversionStopped(val placeMs: Long) : PlaybackState
 
+    /**
+     * The film's file changed while it was playing and the playback ended. [retry][PlaybackSession.retry] plays again
+     * from [placeMs], the place on the version's clock where the film stopped.
+     */
+    data class FilmChanged(val placeMs: Long) : PlaybackState
+
     /** The server refused, and says what this app may do about it. */
     data class Refused(val reason: String, val action: Action) : PlaybackState
 

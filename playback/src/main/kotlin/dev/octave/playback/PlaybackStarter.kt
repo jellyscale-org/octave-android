@@ -18,7 +18,13 @@ internal class PlaybackStarter(
     private val show: (PlaybackState) -> Unit,
 ) {
     // `shown`: the playback the server ended, whose player still shows the film while Play is asked again.
-    fun begin(fromMs: Long?, paused: Boolean, shown: Playback? = null) {
+    fun begin(
+        fromMs: Long?,
+        paused: Boolean,
+        shown: Playback? = null,
+        retriedWithoutPicks: Boolean = false,
+        retriedWithoutHints: Boolean = false,
+    ) {
         if (lifecycle.isStopping) return
         val askedAudio = tracks.pick
         val askedSubtitle = tracks.subtitlePick
@@ -27,14 +33,24 @@ internal class PlaybackStarter(
             if (answer is StartAnswer.Started) calls.delete(endPath(answer.playback.id))
             return
         }
-        // The picks can't be sent now: the film plays again without them, and each picked track says so.
-        if ((askedAudio != null || askedSubtitle != null) && unavailable(answer)) {
+        val askedAudioLanguage = tracks.asked.audioLanguage
+        val askedSubtitleLanguage = tracks.asked.subtitleLanguage
+        val hasPick = askedAudio != null || askedSubtitle != null
+        val hasHint = askedAudioLanguage != null || askedSubtitleLanguage != null
+        if (hasPick && !retriedWithoutPicks && trackRefused(answer)) {
+            // The picks can't be sent now: the film plays again without them, and each picked track says so.
             tracks.pick = null
             tracks.streamOnly = false
             if (askedSubtitle != null) tracks.dropSubtitles()
             askedAudio?.let { tell(PlaybackState.AudioRefused(it)) }
-            askedSubtitle?.let { tell(PlaybackState.SubtitlesRefused(it, unavailable = askedAudio == null)) }
-            return begin(fromMs, paused, shown)
+            askedSubtitle?.let { tell(PlaybackState.SubtitlesRefused(it, unavailable = askedAudio == null && unavailable(answer))) }
+            return begin(fromMs, paused, shown, retriedWithoutPicks = true, retriedWithoutHints = retriedWithoutHints)
+        }
+        if (!hasPick && hasHint && !retriedWithoutHints && trackRefused(answer)) {
+            // Kept language choices never keep a film from playing: ask once more without them, saying nothing.
+            if (askedAudioLanguage != null) tracks.hints.leaveAudio()
+            if (askedSubtitleLanguage != null) tracks.hints.leaveSubtitles()
+            return begin(fromMs, paused, shown, retriedWithoutPicks = retriedWithoutPicks, retriedWithoutHints = true)
         }
         dropPickLeftOut(answer)
         if (shown == null) return answered(answer, paused)
