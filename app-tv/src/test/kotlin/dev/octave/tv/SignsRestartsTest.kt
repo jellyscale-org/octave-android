@@ -45,7 +45,10 @@ class SignsRestartsTest : SignsViewing() {
         compose.waitUntil(TIMEOUT) { players.size == 2 && player.showsText }
         viewer.sent()
 
-        assertEquals(PictureLimit.UpTo1080.maxBitrate, jellyscale.plays.last().json.getLong("maxBitrate"))
+        val box = jellyscale.plays.last().json.getJSONObject("maxPicture")
+        assertEquals(1920, box.getInt("width"))
+        assertEquals(1080, box.getInt("height"))
+        assertEquals(false, jellyscale.plays.last().json.has("maxBitrate"))
         assertNull(jellyscale.plays.last().subtitleTrackId)
         assertEquals(true, jellyscale.plays.last().showSigns)
     }
@@ -63,7 +66,10 @@ class SignsRestartsTest : SignsViewing() {
         compose.waitForIdle()
 
         val last = jellyscale.plays.last()
-        assertEquals(PictureLimit.UpTo1080.maxBitrate, last.json.getLong("maxBitrate"))
+        val box = last.json.getJSONObject("maxPicture")
+        assertEquals(1920, box.getInt("width"))
+        assertEquals(1080, box.getInt("height"))
+        assertEquals(false, last.json.has("maxBitrate"))
         assertNull(last.subtitleTrackId)
         assertEquals(true, last.showSigns)
     }

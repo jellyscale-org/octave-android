@@ -89,7 +89,7 @@ class SettingsTest {
         compose.onNode(hasContentDescription("$SKIP_STEP, 10 seconds")).assertIsDisplayed()
         compose.onNode(hasContentDescription("Picture limit, Best for this TV")).assertIsDisplayed()
         compose.onNode(hasContentDescription("10 seconds")).assertDoesNotExist()
-        compose.onNode(hasText("A film larger than your limit", substring = true)).assertDoesNotExist()
+        compose.onNode(hasText("If films keep stopping to load", substring = true)).assertDoesNotExist()
         compose.assertRingAroundControl()
         assertFalse(compose.hasWords("Shared screen"))
         assertFalse(compose.hasWords("Signed-in devices"))
@@ -145,19 +145,21 @@ class SettingsTest {
         compose.press(KEYCODE_DPAD_DOWN)
         assertEquals("Picture limit, Best for this TV", compose.focusedName())
         compose.press(KEYCODE_DPAD_CENTER)
-        assertEquals("Best for this TV, No limit", compose.focusedName())
+        assertEquals("Best for this TV", compose.focusedName())
         compose.onNode(isFocused()).assertIsSelected()
         compose.onNode(hasText("Picture limit")).assertIsDisplayed()
-        compose.onNode(hasText("A film larger than your limit", substring = true)).assertIsDisplayed()
+        compose.onNode(hasText("If films keep stopping to load, choose a smaller size. A film larger than your limit is converted to fit, and may play without HDR or surround sound.")).assertIsDisplayed()
+        compose.onNode(hasText("No limit", substring = true)).assertDoesNotExist()
+        compose.onNode(hasText("Mbps", substring = true)).assertDoesNotExist()
 
         repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
-        assertEquals("Up to 720p, For 7 Mbps or faster", compose.focusedName())
+        assertEquals("Up to 720p", compose.focusedName())
         compose.press(KEYCODE_DPAD_CENTER)
         assertEquals("Picture limit, Up to 720p", compose.focusedName())
         compose.onNode(hasContentDescription("Playback, Skip by 10 seconds · Up to 720p")).assertExists()
 
         compose.press(KEYCODE_DPAD_CENTER)
-        assertEquals("Up to 720p, For 7 Mbps or faster", compose.focusedName())
+        assertEquals("Up to 720p", compose.focusedName())
         compose.onNode(isFocused()).assertIsSelected()
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_BACK)
@@ -201,10 +203,10 @@ class SettingsTest {
         compose.press(KEYCODE_DPAD_CENTER)
         compose.saveDeviceShot("tv-Settings-PictureLimit.png")
         compose.onNode(hasText("Picture limit")).assertIsDisplayed()
-        compose.onNode(hasText("A film larger than your limit", substring = true)).assertIsDisplayed()
+        compose.onNode(hasText("If films keep stopping to load", substring = true)).assertIsDisplayed()
         compose.assertNothingMovesAsFocusMoves(KEYCODE_DPAD_DOWN, times = 5)
         compose.onNode(hasText("Picture limit")).assertIsDisplayed()
-        compose.onNode(hasText("A film larger than your limit", substring = true)).assertIsDisplayed()
+        compose.onNode(hasText("If films keep stopping to load", substring = true)).assertIsDisplayed()
     }
 
     // Each choice is its whole 48 dp touch target, clear of its neighbours', so the ring is round all that can be
@@ -237,7 +239,7 @@ class SettingsTest {
         compose.press(KEYCODE_DPAD_CENTER)
         compose.assertNothingMovesAsFocusMoves(KEYCODE_DPAD_DOWN, times = 5)
         val last = compose.focusedName()
-        assertEquals("Up to 240p, For 1 Mbps or faster", last)
+        assertEquals("Up to 240p", last)
         compose.press(KEYCODE_DPAD_DOWN)
         assertEquals(last, compose.focusedName())
     }

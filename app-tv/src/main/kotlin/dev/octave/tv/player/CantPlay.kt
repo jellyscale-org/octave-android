@@ -14,8 +14,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -96,8 +94,8 @@ internal sealed interface Unplayable {
     data class ConversionStopped(val address: String?, val placeMs: Long) : Unplayable
 
     // The film can't play within this TV's picture limit: the viewer may play it without, this once.
-    // `largerPicked`: the version they chose is larger than it. `filmWidth`: the film's picture, where known.
-    data class OverLimit(val limit: PictureLimit, val largerPicked: Boolean, val filmWidth: Int?) : Unplayable
+    // `largerPicked`: the version they chose is larger than it.
+    data class OverLimit(val limit: PictureLimit, val largerPicked: Boolean) : Unplayable
 }
 
 // What Octave saw stop the film. Only what an answer, or its absence, says outright: a cause it can't see is Unknown.
@@ -311,11 +309,7 @@ private fun wordsFor(why: Unplayable, kind: String, title: String): CantPlayWord
 private fun overLimitWords(why: Unplayable.OverLimit, title: String): CantPlayWords {
     val heading = sharedWords(SharedR.string.player_over_limit_title, "title" to title)
     if (why.largerPicked) return CantPlayWords(heading, sharedWords(SharedR.string.player_over_limit_picked))
-    val body = sharedWords(SharedR.string.player_over_limit_body, "size" to limitSize(why.limit))
-    val words = ResourceHowWords(LocalContext.current, LocalConfiguration.current.locales[0])
-    val filmSize = sizeName(why.filmWidth, words) ?: return CantPlayWords(heading, body)
-    val without = sharedWords(SharedR.string.player_over_limit_without, "size" to filmSize)
-    return CantPlayWords(heading, "$body $without")
+    return CantPlayWords(heading, sharedWords(SharedR.string.player_over_limit_body, "size" to limitSize(why.limit)))
 }
 
 // The conversion fell behind the film: the heading names the title, and the line names the server by its address, or

@@ -127,7 +127,7 @@ class PanelLoaderTest {
         compose.press(KEYCODE_DPAD_UP)
         jellyscale.playWaitsFor = answer
         // A converted answer says why, a line the held facts did not have.
-        jellyscale.why = """["data-cap"]"""
+        jellyscale.why = """["picture-limit"]"""
         jellyscale.delivery = "hls"
         jellyscale.pictureSent = { "converted" }
         waitsForFirstFrame = true

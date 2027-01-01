@@ -46,7 +46,6 @@ import dev.octave.tv.settings.KeptSettings
 import dev.octave.tv.settings.LIMIT_CHOICES
 import dev.octave.tv.settings.MENU_HEADING
 import dev.octave.tv.settings.limitName
-import dev.octave.tv.settings.limitNeeds
 import dev.octave.tv.sharedWords
 import dev.octave.tv.title.DIM
 import dev.octave.tv.title.HIDDEN_FADE
@@ -231,19 +230,17 @@ private fun ColumnScope.Choices(controls: PlayerControls, heading: String) {
 private fun ChoiceItem(controls: PlayerControls, index: Int, choice: PictureLimit?) {
     val menu = controls.limitRow
     val name = limitName(choice)
-    val needs = limitNeeds(choice)
     val chosen = choice == controls.limitInUse()
     MenuRow(
         menu.choices[index],
-        "$name, $needs",
+        name,
         onFocused = { menu.focus(index) },
         onClick = { controls.chooseLimit(choice) },
         selected = chosen,
     ) {
         val style = if (chosen) OctaveType.body.copy(fontWeight = FontWeight.SemiBold) else OctaveType.body
-        Column(Modifier.weight(1f).heightIn(min = CHOICE_HEIGHT), Arrangement.Center) {
+        Box(Modifier.weight(1f).heightIn(min = CHOICE_HEIGHT), contentAlignment = Alignment.CenterStart) {
             OctaveText(name, style, color = OctaveColors.textPrimary)
-            OctaveText(needs, OctaveType.meta, color = OctaveColors.textSecondary)
         }
         if (chosen) Icon(SharedR.drawable.ic_check, CHECK_SIZE, OctaveColors.textPrimary)
     }

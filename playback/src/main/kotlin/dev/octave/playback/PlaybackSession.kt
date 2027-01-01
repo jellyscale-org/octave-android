@@ -41,7 +41,7 @@ class PlaybackSession(
     private val lock = Any()
     private val lifecycle = SessionLifecycle()
     private val tracks = TrackSelectionState(languages, server, target.subtitleTrackId, target.subtitlesOff)
-    private val limits = LimitAndVersionState(target.versionId, target.limitOff, limit)
+    private val limits = LimitAndVersionState(target.versionId, target.versionPicked, target.limitOff, limit)
     private val reportClock = ReportClock(clock, server, target.startMs)
     private val reporter: PlaybackReporter = PlaybackReporter(
         directCalls = calls,

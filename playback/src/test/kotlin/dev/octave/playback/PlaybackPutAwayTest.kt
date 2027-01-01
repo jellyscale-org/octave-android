@@ -12,6 +12,7 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 // Each playback's media link has a folder of its own.
@@ -39,7 +40,7 @@ class PlaybackPutAwayTest {
             mapOf("width" to JsonPrimitive(1920), "height" to JsonPrimitive(1080))
         val changes = mapOf(
             "how" to JsonObject(how + ("picture" to JsonObject(picture))),
-            "versionId" to request.getValue("versionId"),
+            "versionId" to (request["versionId"] ?: JsonPrimitive("hd")),
         )
         return ServerAnswer.Answer(201, JsonObject(playback + changes).toString())
     }
@@ -109,12 +110,6 @@ class PlaybackPutAwayTest {
     @Test
     fun theReturnsPlayIsHeldToThePictureLimit() {
         limit = PictureLimit.UpTo1080
-        server.playabilityAnswer = {
-            val original = """{"delivery":"file","id":"original","picture":{"codec":"h264","hdr":"sdr",""" +
-                """"sent":"as-it-is","shown":"sdr","width":1920,"height":1080}}"""
-            val version = """{"id":"hd","playableHere":{"playable":true,"renditions":[$original]}}"""
-            ServerAnswer.Answer(200, """{"versions":[$version]}""")
-        }
         server.startAnswer = { count, request -> startedAt1080(count, request) }
         val session = playingFilm()
         putAway(session)
@@ -123,9 +118,10 @@ class PlaybackPutAwayTest {
 
         comeBack(session)
 
-        val asked = server.startRequests.map { it["maxBitrate"] }
+        val asked = server.startRequests.map { it["maxPicture"] }
         assertEquals(2, asked.size)
         assertEquals(asked.first(), asked.last())
+        assertTrue(server.startRequests.all { it["maxBitrate"] == null })
     }
 
     @Test

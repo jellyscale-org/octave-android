@@ -493,10 +493,17 @@ data class PlayableVersion(
 )
 
 @Serializable
+data class MaxPicture(
+    val width: Int,
+    val height: Int,
+)
+
+@Serializable
 data class PlayRequest(
     val audioTrackId: String? = null,
     val device: DeviceStatement,
     val maxBitrate: Long? = null,
+    val maxPicture: MaxPicture? = null,
     val preferredAudioLanguage: String? = null,
     val preferredSubtitleLanguage: String? = null,
     val renditionId: String? = null,
@@ -605,6 +612,7 @@ data class ProtectionStatus(
 @Serializable
 data class Refusal(
     val action: String,
+    val playsWithout: List<String>? = null,
     val reason: String,
     val service: String,
 )

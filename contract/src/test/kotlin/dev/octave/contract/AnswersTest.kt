@@ -494,6 +494,37 @@ class AnswersTest {
     }
 
     @Test
+    fun aPlayRequestSendsMaxPictureOnlyWhereOneIsSet() {
+        val statement = DeviceStatement(delivery = listOf("file"))
+        val limited = PlayRequest(device = statement, titleId = "film", maxPicture = MaxPicture(1280, 720))
+
+        val sent = Json.parseToJsonElement(Json.encodeToString(PlayRequest.serializer(), limited)).jsonObject
+        val unlimited = Json.parseToJsonElement(Json.encodeToString(PlayRequest.serializer(), limited.copy(maxPicture = null))).jsonObject
+
+        val box = sent.getValue("maxPicture").jsonObject
+        assertEquals("1280", box.getValue("width").jsonPrimitive.content)
+        assertEquals("720", box.getValue("height").jsonPrimitive.content)
+        assertNull(sent["maxBitrate"])
+        assertNull(unlimited["maxPicture"])
+    }
+
+    @Test
+    fun aRefusalDecodesPlaysWithoutIncludingUnknownNames() {
+        val refusal = decodeRefusal(
+            """{"service":"jellyscale","reason":"picture-limit-not-met","action":"choose-another","playsWithout":["maxPicture"]}""",
+        )
+        assertEquals(listOf("maxPicture"), refusal.playsWithout)
+
+        val future = decodeRefusal(
+            """{"service":"jellyscale","reason":"picture-limit-not-met","action":"choose-another","playsWithout":["maxPicture","futureLimit"]}""",
+        )
+        assertEquals(listOf("maxPicture", "futureLimit"), future.playsWithout)
+
+        val absent = decodeRefusal("""{"service":"jellyscale","reason":"machines-busy","action":"retry"}""")
+        assertNull(absent.playsWithout)
+    }
+
+    @Test
     fun anIdentitySaysTheSmallestDataCapItsServerHolds() {
         val identity = decodeIdentity(
             """{"service":"jellyscale","release":"1.0.0","versions":[{"version":"v1","operations":[],""" +

@@ -306,7 +306,7 @@ internal class ServerFeed(
             is PlaybackState.Refused -> refused(state)
             is PlaybackState.LimitNotMet -> {
                 drop()
-                controls.unplayable = Unplayable.OverLimit(state.limit, state.largerPicked, state.filmWidth)
+                controls.unplayable = Unplayable.OverLimit(state.limit, state.largerPicked)
             }
             is PlaybackState.EndsSoon -> controls.endsSoon = state.coming
             is PlaybackState.DeliveryChanged -> delivered(state)

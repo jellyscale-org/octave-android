@@ -685,6 +685,7 @@
   <string name="reason_server_cannot_play_yet_title">{serverNamed, select, yes {{serverName} couldn’t do that} other {The server couldn’t do that}}</string>
   <string name="reason_server_device_cannot_play_title">{serverNamed, select, yes {{serverName} couldn’t do that} other {The server couldn’t do that}}</string>
   <string name="reason_server_data_cap_not_met_title">{serverNamed, select, yes {{serverName} couldn’t do that} other {The server couldn’t do that}}</string>
+  <string name="reason_server_picture_limit_not_met_title">{serverNamed, select, yes {{serverName} couldn’t do that} other {The server couldn’t do that}}</string>
   <string name="reason_server_film_changed_title">{serverNamed, select, yes {{serverName} couldn’t do that} other {The server couldn’t do that}}</string>
   <string name="reason_server_film_gone_title">{serverNamed, select, yes {{serverName} couldn’t do that} other {The server couldn’t do that}}</string>
   <string name="reason_server_film_unreadable_title">{serverNamed, select, yes {{serverName} couldn’t do that} other {The server couldn’t do that}}</string>
@@ -755,11 +756,9 @@
   <string name="reason_octave_octave_failed_body">Try again.</string>
   <string name="settings_picture_limit">Picture limit</string>
   <string name="picture_limit_best">Best for this TV</string>
-  <string name="picture_limit_none">No limit</string>
   <string name="picture_limit_up_to">Up to {size}</string>
-  <string name="picture_limit_for">For {speed} Mbps or faster</string>
   <string name="picture_limit_kept">Kept on this TV for every film. The film starts again where you are.</string>
-  <string name="picture_limit_help">A film larger than your limit, or one that needs more than its speed, is converted to fit, and may play without HDR or surround sound.</string>
+  <string name="picture_limit_help">If films keep stopping to load, choose a smaller size. A film larger than your limit is converted to fit, and may play without HDR or surround sound.</string>
   <string name="how_why_limit">Converted to fit your limit of {size}.</string>
   <string name="how_why_limit_range">Converted to fit your limit.</string>
   <string name="how_why_limit_sound">Converted to fit your limit.</string>
@@ -772,7 +771,6 @@
   <string name="player_over_limit_title">{title} can’t play within your limit</string>
   <string name="player_over_limit_picked">That picture is larger than your limit.</string>
   <string name="player_over_limit_body">Couldn’t convert it to {size} for this TV.</string>
-  <string name="player_over_limit_without">Without the limit, it plays in {size}.</string>
   <string name="action_play_without_limit">Play without the limit</string>
   <string name="player_refusal_cant_play_title">{title} can’t play</string>
   <string name="player_refusal_cant_play_right_now_title">{title} can’t play right now</string>

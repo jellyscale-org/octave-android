@@ -69,7 +69,7 @@ class SettingsTextSizeTest(private val textScale: Float) {
             compose.press(KEYCODE_DPAD_DOWN)
             assertFocusedWhole(limit)
         }
-        assertNoteOrHeadingWhole("A film larger than your limit")
+        assertNoteOrHeadingWhole("If films keep stopping to load")
         if (textScale == 2f) compose.saveDeviceShot("tv-Settings-PictureLimit-200.png")
         compose.press(KEYCODE_BACK)
         assertFocusedWhole("Picture limit")

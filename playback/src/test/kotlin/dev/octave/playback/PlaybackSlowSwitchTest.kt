@@ -92,24 +92,11 @@ class PlaybackSlowSwitchTest {
         assertWithinTheGate()
     }
 
-    // Playability, the server's smallest cap, a Play that falls back to a larger picture, its end and a second Play:
-    // each answers just inside the client's read timeout.
+    // A slow Play and end under a limit are reported throughout.
     @Test
-    fun aLimitedSwitchOfSeveralSlowCallsIsReportedThroughout() {
-        val versions = """{"id":"7d2a4f10-5c3e-4b9a-8f61-0e2d3c4b5a69","playableHere":{"playable":true,"renditions":[""" +
-            """{"delivery":"hls","id":"small","picture":{"codec":"h264","filmWidth":3840,"filmHeight":2160,""" +
-            """"hdr":"sdr","sent":"re-encoded","shown":"sdr","width":640,"height":360}}]}}"""
+    fun aLimitedSwitchOfSlowCallsIsReportedThroughout() {
         startAndPlay()
-        // The contract's playback is larger than 360, so the limit asks a second Play.
         viewing.limit = PictureLimit.UpTo360
-        server.playabilityAnswer = {
-            viewing.wait(19)
-            ServerAnswer.Answer(200, """{"versions":[$versions]}""")
-        }
-        server.identityAnswer = {
-            viewing.wait(19)
-            ServerAnswer.NoAnswer
-        }
         server.deleteAnswer = {
             viewing.wait(19)
             ServerAnswer.Answer(204, "")

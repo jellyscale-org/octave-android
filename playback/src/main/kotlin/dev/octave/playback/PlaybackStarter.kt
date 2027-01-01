@@ -118,7 +118,7 @@ internal class PlaybackStarter(
             tracks.drawsPictures,
             fromMs,
             shownSubtitleId,
-            limits.limited?.limit,
+            limits.lastLimit,
             chosen,
         )
         show(PlaybackState.Playing(started, paused))

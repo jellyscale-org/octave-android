@@ -3,13 +3,13 @@ package dev.octave.playback
 import dev.octave.contract.Action
 import dev.octave.contract.DeviceStatement
 import dev.octave.contract.DeviceStatementFile
-import dev.octave.contract.VideoCapability
 import dev.octave.session.ParsedAddress
 import dev.octave.session.ServerAddress
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
@@ -17,10 +17,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-private const val AT_1080 = 15_792_000L
-private const val AT_720 = 7_152_000L
-
-// What a Play sends under the viewer's picture limit, and what is said when the limit can't be met.
+// What Play sends under the viewer's picture limit, and when it offers to play without it.
 class PlaybackLimitTest {
     private val clock = FakeClock()
     private val server = FakeServer(clock)
@@ -34,174 +31,92 @@ class PlaybackLimitTest {
 
     private fun JsonObject.text(name: String): String? = get(name)?.jsonPrimitive?.contentOrNull
 
+    private fun JsonObject.box(): Pair<Int, Int>? = get("maxPicture")?.jsonObject?.let {
+        it.getValue("width").jsonPrimitive.int to it.getValue("height").jsonPrimitive.int
+    }
+
     private fun sent(name: String) = server.startRequests.map { it.text(name) }
 
     private fun last() = server.startRequests.last()
 
-    // A re-encode of a film of `width` by `height`, in a box of `boxWidth` by `boxHeight`.
-    private fun reEncoded(id: String, boxWidth: Int, boxHeight: Int, width: Int, height: Int, shown: String = "sdr") =
-        """{"delivery":"hls","id":"$id","picture":{"codec":"h264","filmWidth":$width,"filmHeight":$height,""" +
-            """"hdr":"sdr","sent":"re-encoded","shown":"$shown","width":$boxWidth,"height":$boxHeight}}"""
-
-    private fun asItIs(width: Int, height: Int, shown: String = "sdr") =
-        """{"delivery":"file","id":"original","picture":{"codec":"hevc","hdr":"sdr","sent":"as-it-is",""" +
-            """"shown":"$shown","width":$width,"height":$height}}"""
-
-    private fun version(id: String, vararg renditions: String) =
-        """{"id":"$id","playableHere":{"playable":true,"renditions":[${renditions.joinToString(",")}]}}"""
-
-    private fun large(id: String, width: Int = 3840, height: Int = 2160) = version(
-        id,
-        asItIs(width, height),
-        reEncoded("$id-1080", 1920, 1080, width, height),
-        reEncoded("$id-720", 1280, 720, width, height),
-    )
-
-    private fun playability(vararg versions: String) {
-        server.playabilityAnswer = { ServerAnswer.Answer(200, """{"versions":[${versions.joinToString(",")}]}""") }
-    }
-
-    // The server plays the asked version, or the first of `versions`, its picture boxed by a rendition asked for.
-    private fun answers(width: Int, height: Int) {
-        server.startAnswer = { count, request -> playing(count, request, width, height) }
-    }
-
-    private fun playing(count: Int, request: JsonObject, width: Int, height: Int, versionId: String? = null): ServerAnswer {
+    private fun playing(count: Int, request: JsonObject, versionId: String = "server-choice"): ServerAnswer {
         val started = FakeServer.started(count, request) as ServerAnswer.Answer
         val playback = Json.parseToJsonElement(started.body).jsonObject
-        val how = playback.getValue("how").jsonObject
-        val picture = how.getValue("picture").jsonObject +
-            mapOf("width" to JsonPrimitive(width), "height" to JsonPrimitive(height))
-        val played = versionId ?: request.text("versionId") ?: "server-choice"
-        val changes = mapOf(
-            "how" to JsonObject(how + ("picture" to JsonObject(picture))),
-            "versionId" to JsonPrimitive(played),
-        )
-        return ServerAnswer.Answer(201, JsonObject(playback + changes).toString())
+        return ServerAnswer.Answer(201, JsonObject(playback + ("versionId" to JsonPrimitive(versionId))).toString())
     }
 
-    private fun refusedNotMet() {
-        server.startAnswer = { _, _ -> FakeServer.refusal(playbacksContract, "post", "422", "data-cap-not-met") }
+    private fun refusal(
+        status: Int,
+        reason: String,
+        action: String,
+        playsWithout: String? = null,
+    ): ServerAnswer {
+        val extra = playsWithout?.let { ""","playsWithout":$it""" }.orEmpty()
+        return ServerAnswer.Answer(status, """{"service":"jellyscale","reason":"$reason","action":"$action"$extra}""")
     }
 
     @Test
-    fun withNoLimitAPlaySendsNoneAndAsksNothingMore() {
+    fun withNoLimitAPlaySendsNeitherMaxPictureNorMaxBitrate() {
         limit = null
 
         session().start()
 
+        assertNull(last()["maxPicture"])
         assertNull(last()["maxBitrate"])
         assertEquals(listOf(startPath), server.calls.map { it.path })
     }
 
     @Test
-    fun aFilmLargerThanTheLimitIsAskedForAtTheLimitsSize() {
-        playability(large("uhd"))
-        answers(1280, 720)
-
+    fun underALimitAPlaySendsOnlyMaxPictureAndNoExtraCalls() {
         session(PlaybackTarget("film", startMs = 90_000)).start()
 
-        assertEquals(AT_720.toString(), last().text("maxBitrate"))
-        assertEquals("uhd-720", last().text("renditionId"))
+        assertEquals(1280 to 720, last().box())
+        assertNull(last()["maxBitrate"])
         assertNull(last()["versionId"])
+        assertNull(last()["renditionId"])
         assertEquals("90000", last().text("startMs"))
+        assertEquals(listOf(startPath), server.calls.map { it.path })
     }
 
     @Test
-    fun theHdrPictureOfTheLimitsSizeIsChosenWhereOneIsListed() {
-        playability(
-            version(
-                "uhd",
-                reEncoded("sdr-720", 1280, 720, 3840, 2160),
-                reEncoded("hdr-720", 1280, 720, 3840, 2160, shown = "hdr10"),
-            ),
-        )
-        answers(1280, 720)
+    fun aVersionNotPickedByHandIsNotNamedUnderALimit() {
+        session(PlaybackTarget("film", versionId = "uhd", versionPicked = false)).start()
 
-        session().start()
-
-        assertEquals("hdr-720", last().text("renditionId"))
-    }
-
-    @Test
-    fun aFilmExactlyTheSizeOfTheLimitIsSentAsItIs() {
-        playability(version("hd", asItIs(1280, 720)))
-        answers(1280, 720)
-
-        session().start()
-
-        assertEquals("hd", last().text("versionId"))
-        assertEquals(AT_720.toString(), last().text("maxBitrate"))
-        assertNull(last()["renditionId"])
-    }
-
-    @Test
-    fun aPictureOfNoKnownSizeIsLeftToTheServer() {
-        playability(version("unknown"))
-        answers(1280, 720)
-
-        session().start()
-
+        assertEquals(1280 to 720, last().box())
         assertNull(last()["versionId"])
-        assertNull(last()["renditionId"])
-        assertEquals(AT_720.toString(), last().text("maxBitrate"))
     }
 
     @Test
-    fun ofTheVersionsWithinTheLimitTheHdrOneThenTheLargerPlays() {
+    fun aVersionPickedByHandIsNamedAndKeptAcrossLimitChanges() {
+        server.startAnswer = { count, request -> playing(count, request, versionId = "uhd") }
+        val session = session(PlaybackTarget("film", versionId = "uhd", versionPicked = true))
+        session.start()
+
         limit = PictureLimit.UpTo1080
-        playability(large("uhd"), version("sd", asItIs(720, 576)), version("hd", asItIs(1920, 1080)))
-        answers(1920, 1080)
-        session().start()
+        session.relimit(PlayerPoint(25_000, paused = false))
 
-        playability(version("sdr", asItIs(1920, 1080)), version("hdr", asItIs(1280, 720, shown = "hdr10")))
-        session().start()
-
-        assertEquals(listOf("hd", "hdr"), sent("versionId"))
-        assertEquals(listOf(null, null), sent("renditionId"))
+        assertEquals(listOf("uhd", "uhd"), sent("versionId"))
+        assertEquals(listOf(1280 to 720, 1920 to 1080), server.startRequests.map { it.box() })
+        assertTrue(server.startRequests.all { it["maxBitrate"] == null })
     }
 
     @Test
-    fun aVersionPickedByHandIsNeverSwappedForASmallerOne() {
-        playability(large("uhd"), version("hd", asItIs(1280, 720)))
-        answers(1280, 720)
+    fun switchingFromNoLimitToALimitWithoutPickingClearsTheVersionId() {
+        limit = null
+        server.startAnswer = { count, request -> playing(count, request, versionId = "uhd") }
+        val session = session()
+        session.start()
 
-        session(PlaybackTarget("film", versionId = "uhd", versionPicked = true)).start()
+        limit = PictureLimit.UpTo1080
+        session.relimit(PlayerPoint(30_000, paused = false))
 
-        assertEquals("uhd", last().text("versionId"))
-        assertEquals("uhd-720", last().text("renditionId"))
-    }
-
-    @Test
-    fun aVersionTheAppTookInAnotherPlaceGivesWayToOneWithinTheLimit() {
-        playability(large("uhd"), version("hd", asItIs(1280, 720)))
-        answers(1280, 720)
-
-        session(PlaybackTarget("film", versionId = "uhd")).start()
-
-        assertEquals("hd", last().text("versionId"))
-    }
-
-    @Test
-    fun aLargerPictureThanAskedForIsNotOpenedAndItsVersionIsAskedAtTheLimitsSize() {
-        playability(large("uhd"), version("hd", asItIs(1280, 720)))
-        server.startAnswer = { count, request ->
-            // The smaller version can't start, so the server gives way to the larger one.
-            if (count == 0) playing(count, request, 3840, 2160, versionId = "uhd") else playing(count, request, 1280, 720)
-        }
-
-        session().start()
-
-        assertEquals(listOf("hd", "uhd"), sent("versionId"))
-        assertEquals(listOf(null, "uhd-720"), sent("renditionId"))
-        assertEquals(listOf("p1"), server.ended)
-        assertEquals(1, states.filterIsInstance<PlaybackState.Playing>().size)
+        assertEquals(listOf(null, null), sent("versionId"))
+        assertEquals(listOf(null, 1920 to 1080), server.startRequests.map { it.box() })
     }
 
     @Test
     fun aVersionTheLimitChoseIsNotShownAsOneTheViewerAskedFor() {
-        playability(version("hd", asItIs(1280, 720)))
-        answers(1280, 720)
+        server.startAnswer = { count, request -> playing(count, request, versionId = "hd") }
 
         session().start()
 
@@ -211,36 +126,50 @@ class PlaybackLimitTest {
     }
 
     @Test
-    fun aSizeNoRenditionIsListedAtCantBeMetAndAsksNoPlay() {
-        limit = PictureLimit.UpTo360
-        playability(large("uhd"))
+    fun playsWithoutExactlyMaxPictureOffersPlayWithoutTheLimit() {
+        server.startAnswer = { _, _ -> refusal(422, "picture-limit-not-met", "choose-another", """["maxPicture"]""") }
 
         session().start()
 
-        assertEquals(0, server.startRequests.size)
-        assertEquals(
-            PlaybackState.LimitNotMet(PictureLimit.UpTo360, largerPicked = false, filmWidth = 3840),
-            states.last(),
-        )
+        assertEquals(PlaybackState.LimitNotMet(PictureLimit.UpTo720, largerPicked = false), states.last())
     }
 
     @Test
-    fun theServersRefusalOfTheLimitSaysSo() {
-        playability(large("uhd"))
-        refusedNotMet()
+    fun playsWithoutMaxPictureForAPickedVersionMarksLargerPicked() {
+        server.startAnswer = { _, _ -> refusal(422, "picture-limit-not-met", "choose-another", """["maxPicture"]""") }
 
-        session(PlaybackTarget("film", versionId = "uhd", versionPicked = true, startMs = 90_000)).start()
+        session(PlaybackTarget("film", versionId = "uhd", versionPicked = true)).start()
 
-        assertEquals(
-            PlaybackState.LimitNotMet(PictureLimit.UpTo720, largerPicked = true, filmWidth = 3840),
-            states.last(),
+        assertEquals(PlaybackState.LimitNotMet(PictureLimit.UpTo720, largerPicked = true), states.last())
+    }
+
+    @Test
+    fun otherRefusalsAndNonExactPlaysWithoutKeepTheirUsualRefusalState() {
+        val cases = listOf(
+            refusal(422, "picture-limit-not-met", "choose-another", """["maxPicture","maxBitrate"]""") to
+                PlaybackState.Refused("picture-limit-not-met", Action.CHOOSE_ANOTHER),
+            refusal(422, "picture-limit-not-met", "choose-another", """["maxBitrate"]""") to
+                PlaybackState.Refused("picture-limit-not-met", Action.CHOOSE_ANOTHER),
+            refusal(422, "picture-limit-not-met", "choose-another", """[]""") to
+                PlaybackState.Refused("picture-limit-not-met", Action.CHOOSE_ANOTHER),
+            refusal(422, "picture-limit-not-met", "choose-another", playsWithout = null) to
+                PlaybackState.Refused("picture-limit-not-met", Action.CHOOSE_ANOTHER),
+            refusal(503, "machines-busy", "retry", playsWithout = null) to
+                PlaybackState.Refused("machines-busy", Action.RETRY),
+            refusal(422, "machines-too-slow", "choose-another", playsWithout = null) to
+                PlaybackState.Refused("machines-too-slow", Action.CHOOSE_ANOTHER),
         )
+        for ((answer, expected) in cases) {
+            states.clear()
+            server.startAnswer = { _, _ -> answer }
+            session().start()
+            assertEquals(expected, states.last())
+        }
     }
 
     @Test
     fun playingWithoutTheLimitKeepsThePlaceAndLastsForThatPlay() {
-        playability(large("uhd"))
-        refusedNotMet()
+        server.startAnswer = { _, _ -> refusal(422, "picture-limit-not-met", "choose-another", """["maxPicture"]""") }
         val session = session(PlaybackTarget("film", startMs = 90_000))
         session.start()
 
@@ -250,23 +179,23 @@ class PlaybackLimitTest {
         // A later Try again in the same play stays without it.
         session.retry(paused = false)
 
-        assertEquals(listOf(AT_720.toString(), null, null), sent("maxBitrate"))
-        assertNull(last()["renditionId"])
+        assertEquals(listOf(1280 to 720, null, null), server.startRequests.map { it.box() })
+        assertTrue(server.startRequests.all { it["maxBitrate"] == null })
         assertEquals("90000", last().text("startMs"))
     }
 
     @Test
     fun changingTheLimitPlaysAgainFromTheSamePlaceAndRemovingItLeavesTheChoiceToTheServer() {
-        playability(large("uhd"), version("hd", asItIs(1920, 1080)))
         limit = PictureLimit.UpTo1080
-        answers(1920, 1080)
+        server.startAnswer = { count, request -> playing(count, request, versionId = "hd") }
         val session = session()
         session.start()
 
         limit = null
         session.relimit(PlayerPoint(42_000, paused = true))
 
-        assertEquals(listOf("hd", null), sent("versionId"))
+        assertEquals(listOf(null, null), sent("versionId"))
+        assertEquals(listOf(1920 to 1080, null), server.startRequests.map { it.box() })
         assertNull(last()["maxBitrate"])
         assertEquals("42000", last().text("startMs"))
         assertEquals(listOf("p1"), server.ended)
@@ -274,424 +203,80 @@ class PlaybackLimitTest {
     }
 
     @Test
-    fun aPickedSoundKeepsItsVersionUnderANewLimit() {
-        playability(large("uhd"), version("hd", asItIs(1280, 720)))
-        limit = null
-        server.startAnswer = { count, request -> playing(count, request, 3840, 2160, versionId = "uhd") }
+    fun theLimitHoldsAcrossRetriesTrackChangesAndRelimitAndAPickedTrackKeepsItsVersion() {
+        limit = PictureLimit.UpTo1080
+        server.startAnswer = { count, request -> playing(count, request, versionId = "uhd") }
         val session = session()
         session.start()
-        session.chooseAudio("commentary", PlayerPoint(10_000, paused = false))
+
+        session.chooseAudio("fr", PlayerPoint(50_000, paused = false))
+        assertEquals(1920 to 1080, last().box())
+        assertEquals("fr", last().text("audioTrackId"))
+        assertEquals("uhd", last().text("versionId"))
+
+        session.chooseSubtitles("sub-fr", PlayerPoint(55_000, paused = false))
+        assertEquals(1920 to 1080, last().box())
+        assertEquals("sub-fr", last().text("subtitleTrackId"))
+        assertEquals("fr", last().text("audioTrackId"))
+        assertEquals("uhd", last().text("versionId"))
 
         limit = PictureLimit.UpTo720
-        answers(1280, 720)
-        session.relimit(PlayerPoint(20_000, paused = false))
-
-        assertEquals("commentary", last().text("audioTrackId"))
+        session.relimit(PlayerPoint(60_000, paused = false))
+        assertEquals(1280 to 720, last().box())
+        assertEquals("fr", last().text("audioTrackId"))
         assertEquals("uhd", last().text("versionId"))
-        assertEquals("uhd-720", last().text("renditionId"))
+        assertEquals("60000", last().text("startMs"))
+
+        session.retry(paused = false)
+        assertEquals(1280 to 720, last().box())
+        assertTrue(server.startRequests.all { it["maxBitrate"] == null })
     }
 
     @Test
-    fun theCapIsNeverUnderTheSmallestTheServerHolds() {
+    fun theLimitHoldsAfterTheServerMovesTheFilmToAnotherVersion() {
         limit = PictureLimit.UpTo1080
-        playability(version("hd", asItIs(1920, 1080)))
-        answers(1920, 1080)
-        server.identityAnswer = {
+        server.startAnswer = { count, request -> playing(count, request, versionId = "v1") }
+        val session = session()
+        session.start()
+        val link = (states.last() as PlaybackState.Playing).playback.link.url
+
+        server.reportAnswer = { ServerAnswer.Answer(204, "", deliveryRevision = "1") }
+        server.deliveryAnswer = {
             ServerAnswer.Answer(
                 200,
-                """{"service":"jellyscale","release":"1.0.0","versions":[{"version":"v1","operations":[],""" +
-                    """"minimums":{"startPlayback":{"maxBitrate":20000000}}}]}""",
+                """{"revision":1,"versionId":"v2","selectedAudioTrackId":"moved-audio",""" +
+                    """"how":{"as":"as-it-is","picture":{"codec":"hevc","hdr":"sdr","height":1080,"sent":"as-it-is",""" +
+                    """"shown":"sdr","width":1920},"sound":{"sent":"as-it-is"},"why":["picture-limit"]}}""",
             )
         }
+        clock.now += 10_000
+        session.tick(PlayerPoint(10_000, paused = false, link = link))
 
-        session().start()
-
-        assertEquals("20000000", last().text("maxBitrate"))
-    }
-
-    @Test
-    fun theCapIsTheSizesCeilingWhereTheServerHoldsLess() {
-        limit = PictureLimit.UpTo1080
-        playability(version("hd", asItIs(1920, 1080)))
-        answers(1920, 1080)
-
-        session().start()
-
-        assertEquals(AT_1080.toString(), last().text("maxBitrate"))
-    }
-
-    @Test
-    fun aPlayabilityNotAnsweredFailsThePlayRatherThanIgnoringTheLimit() {
-        server.playabilityAnswer = { ServerAnswer.NoAnswer }
-
-        session().start()
-
-        assertEquals(0, server.startRequests.size)
-        assertEquals(PlaybackState.Failed, states.last())
-    }
-
-    private fun serverHolds(smallestCap: Long) = ServerAnswer.Answer(
-        200,
-        """{"service":"jellyscale","release":"1.0.0","versions":[{"version":"v1","operations":[],""" +
-            """"minimums":{"startPlayback":{"maxBitrate":$smallestCap}}}]}""",
-    )
-
-    @Test
-    fun aSmallestCapTheServerDidNotSayIsAskedAgainAtTheNextPlay() {
-        limit = PictureLimit.UpTo1080
-        playability(version("hd", asItIs(1920, 1080)))
-        answers(1920, 1080)
-        val session = session()
-        session.start()
-
-        server.identityAnswer = { serverHolds(20_000_000) }
-        session.retry(paused = false)
         session.retry(paused = false)
 
-        assertEquals(listOf(AT_1080.toString(), "20000000", "20000000"), sent("maxBitrate"))
-        assertEquals(2, server.calls.count { it.method == "GET" })
-    }
-
-    private fun whileThePlayabilityIsAsked(then: () -> Unit) {
-        playability(large("uhd"))
-        val answer = server.playabilityAnswer
-        server.playabilityAnswer = {
-            then()
-            answer()
-        }
+        assertEquals(1920 to 1080, last().box())
+        assertNull(last()["maxBitrate"])
+        assertNull(last()["versionId"])
     }
 
     @Test
-    fun leavingWhileHowTheTitlePlaysIsAskedAsksNothingMore() {
-        lateinit var session: PlaybackSession
-        whileThePlayabilityIsAsked { session.leave() }
-        session = session()
-
-        session.start()
-
-        assertEquals(listOf(playabilityPath("film")), server.calls.map { it.path })
-    }
-
-    @Test
-    fun givingUpWhileHowTheTitlePlaysIsAskedAsksNothingMore() {
-        lateinit var session: PlaybackSession
-        whileThePlayabilityIsAsked { session.halt() }
-        session = session()
-
-        session.start()
-
-        assertEquals(listOf(playabilityPath("film")), server.calls.map { it.path })
-    }
-
-    @Test
-    fun aRefusalAfterTheServerGaveWayNamesThePictureItGaveWayTo() {
-        playability(version("uhd", asItIs(3840, 2160)), version("hd", asItIs(1280, 720, shown = "hdr10")))
-        // The smaller version can't start, and the larger one has no picture of the limit's size.
-        server.startAnswer = { count, request -> playing(count, request, 3840, 2160, versionId = "uhd") }
-
-        session().start()
-
-        assertEquals(
-            PlaybackState.LimitNotMet(PictureLimit.UpTo720, largerPicked = false, filmWidth = 3840),
-            states.last(),
-        )
-    }
-
-    private fun dvVersion(id: String, withAsItIs: Boolean = true): String {
-        val renditions = buildList {
-            if (withAsItIs) add(asItIs(3840, 2160, shown = "dolby-vision"))
-            add(reEncoded("$id-1080-hdr", 1920, 1080, 3840, 2160, shown = "hdr10"))
-            add(reEncoded("$id-1080-sdr", 1920, 1080, 3840, 2160, shown = "sdr"))
-            add(reEncoded("$id-720-hdr", 1280, 720, 3840, 2160, shown = "hdr10"))
-            add(reEncoded("$id-720-sdr", 1280, 720, 3840, 2160, shown = "sdr"))
-            add(reEncoded("$id-540-sdr", 960, 540, 3840, 2160, shown = "sdr"))
-            add(reEncoded("$id-360-sdr", 640, 360, 3840, 2160, shown = "sdr"))
-            add(reEncoded("$id-240-sdr", 426, 240, 3840, 2160, shown = "sdr"))
-        }
-        return version(id, *renditions.toTypedArray())
-    }
-
-    private fun refuse(status: String, reason: String) =
-        FakeServer.refusal(playbacksContract, "post", status, reason)
-
-    @Test
-    fun whenTheHdrPictureIsTooSlowItTriesSdrAtTheSameSizeSilentlyAndKeepsPlaceAndPicks() {
-        limit = PictureLimit.UpTo1080
-        playability(dvVersion("uhd"))
-        server.startAnswer = { count, request ->
-            if (request.text("renditionId") == "uhd-1080-hdr") {
-                refuse("422", "machines-too-slow")
-            } else {
-                playing(count, request, 1920, 1080)
-            }
-        }
-        val hdrDevice = DeviceStatement(
-            delivery = listOf("file", "hls"),
-            file = DeviceStatementFile(containers = listOf("mkv")),
-            video = listOf(
-                VideoCapability(
-                    codec = "hevc",
-                    interlaced = false,
-                    maxFrameRate = 60.0,
-                    maxHeight = 2160,
-                    maxLevel = 153,
-                    maxWidth = 3840,
-                    profiles = listOf("main10"),
-                    ranges = listOf("sdr", "hdr10", "dolby-vision"),
-                ),
-            ),
-        )
-        val hdrSession = PlaybackSession(
-            server,
-            address,
-            clock,
-            PlaybackTarget("film", startMs = 90_000, subtitleTrackId = "sub-en"),
-            { hdrDevice },
-            { states.add(it) },
-            limit = { limit },
-        )
-        hdrSession.start()
-
-        assertEquals(listOf("uhd-1080-hdr", "uhd-1080-sdr"), sent("renditionId"))
-        assertEquals(listOf(AT_1080.toString(), AT_1080.toString()), sent("maxBitrate"))
-        assertEquals(listOf("90000", "90000"), sent("startMs"))
-        assertEquals(listOf("sub-en", "sub-en"), sent("subtitleTrackId"))
-        assertTrue(server.startRequests.all { it["device"].toString().contains("dolby-vision") })
-        assertEquals(listOf(PlaybackState.Playing::class), states.map { it::class })
-        val started = (states.single() as PlaybackState.Playing).playback
-        assertEquals(PictureLimit.UpTo1080, started.limit)
-    }
-
-    @Test
-    fun whenTheHdrPictureSucceedsItIsKeptWithoutAskingForSdr() {
-        limit = PictureLimit.UpTo1080
-        playability(dvVersion("uhd"))
-        answers(1920, 1080)
-
-        session().start()
-
-        assertEquals(listOf("uhd-1080-hdr"), sent("renditionId"))
-    }
-
-    @Test
-    fun whenSameSizeIsRefusedItTriesSmallerSdrSizesLargestFirstAndSkipsSmallerHdr() {
-        limit = PictureLimit.UpTo1080
-        playability(dvVersion("uhd"))
-        server.startAnswer = { count, request ->
-            if (request.text("renditionId") == "uhd-540-sdr") {
-                playing(count, request, 960, 540)
-            } else {
-                refuse("422", "machines-too-slow")
-            }
-        }
-
-        session().start()
-
-        assertEquals(
-            listOf("uhd-1080-hdr", "uhd-1080-sdr", "uhd-720-sdr", "uhd-540-sdr"),
-            sent("renditionId"),
-        )
-        assertEquals(1, states.filterIsInstance<PlaybackState.Playing>().size)
-    }
-
-    @Test
-    fun busyDataCapAndRenditionUnavailableMoveOnToTheNextPicture() {
-        limit = PictureLimit.UpTo1080
-        playability(dvVersion("uhd"))
-        server.startAnswer = { count, request ->
-            when (request.text("renditionId")) {
-                "uhd-1080-hdr" -> refuse("503", "machines-busy")
-                "uhd-1080-sdr" -> refuse("422", "data-cap-not-met")
-                "uhd-720-sdr" -> refuse("422", "rendition-unavailable")
-                else -> playing(count, request, 960, 540)
-            }
-        }
-
-        session().start()
-
-        assertEquals(
-            listOf("uhd-1080-hdr", "uhd-1080-sdr", "uhd-720-sdr", "uhd-540-sdr"),
-            sent("renditionId"),
-        )
-        assertEquals(1, states.filterIsInstance<PlaybackState.Playing>().size)
-    }
-
-    @Test
-    fun otherRefusalsAndNoAnswerStopWithoutTryingSmallerPictures() {
-        limit = PictureLimit.UpTo1080
-        playability(dvVersion("uhd"))
-
-        server.startAnswer = { _, _ ->
-            ServerAnswer.Answer(409, """{"service":"jellyscale","reason":"account-stream-limit","action":"retry"}""")
-        }
-        session().start()
-        assertEquals(listOf("uhd-1080-hdr"), sent("renditionId"))
-
-        val beforeNoAnswer = server.startRequests.size
-        server.startAnswer = { _, _ -> ServerAnswer.NoAnswer }
-        session().start()
-        assertEquals(listOf("uhd-1080-hdr"), server.startRequests.drop(beforeNoAnswer).map { it.text("renditionId") })
-        assertEquals(PlaybackState.Failed, states.last())
-    }
-
-    @Test
-    fun whenNoneFitsAndTheFilmPlaysWithoutConvertingItOffersPlayWithoutTheLimit() {
-        limit = PictureLimit.UpTo1080
-        playability(dvVersion("uhd", withAsItIs = true))
-        server.startAnswer = { _, _ -> refuse("422", "machines-too-slow") }
-
-        session().start()
-
-        assertEquals(
-            listOf("uhd-1080-hdr", "uhd-1080-sdr", "uhd-720-sdr", "uhd-540-sdr", "uhd-360-sdr", "uhd-240-sdr"),
-            sent("renditionId"),
-        )
-        assertEquals(
-            PlaybackState.LimitNotMet(PictureLimit.UpTo1080, largerPicked = false, filmWidth = 3840),
-            states.last(),
-        )
-    }
-
-    @Test
-    fun whenNoneFitsAndItWouldStillConvertAnyBusyAnswerShowsBusyOtherwiseTooSlow() {
-        limit = PictureLimit.UpTo1080
-        playability(dvVersion("uhd", withAsItIs = false))
-
-        server.startAnswer = { _, request ->
-            if (request.text("renditionId") == "uhd-720-sdr") {
-                refuse("503", "machines-busy")
-            } else {
-                refuse("422", "machines-too-slow")
-            }
-        }
-        session().start()
-        assertEquals(
-            PlaybackState.Refused("machines-busy", Action.RETRY),
-            states.last(),
-        )
-
-        states.clear()
-        server.startAnswer = { _, _ -> refuse("422", "machines-too-slow") }
-        session().start()
-        assertEquals(
-            PlaybackState.Refused("machines-too-slow", Action.CHOOSE_ANOTHER),
-            states.last(),
-        )
-    }
-
-    @Test
-    fun aHandPickedVersionNeverSwapsToAnotherAndJudgesWithoutConvertingOnItselfAlone() {
-        limit = PictureLimit.UpTo1080
-        playability(dvVersion("picked", withAsItIs = false), version("other", asItIs(3840, 2160)))
-        server.startAnswer = { _, _ -> refuse("422", "machines-too-slow") }
-
-        session(PlaybackTarget("film", versionId = "picked", versionPicked = true)).start()
-
-        assertEquals(List(6) { "picked" }, sent("versionId"))
-        assertEquals(
-            PlaybackState.Refused("machines-too-slow", Action.CHOOSE_ANOTHER),
-            states.last(),
-        )
-    }
-
-    @Test
-    fun changingAudioSubtitlesOrLimitWhilePlayingAlsoFallsBackToSdr() {
-        limit = PictureLimit.UpTo1080
-        playability(dvVersion("uhd"))
-        server.startAnswer = { count, request ->
-            if (request.text("renditionId") == "uhd-1080-hdr") {
-                refuse("422", "machines-too-slow")
-            } else {
-                playing(count, request, 1920, 1080, versionId = "uhd")
-            }
-        }
-        val session = session()
-        session.start()
-
-        val beforeAudio = server.startRequests.size
-        session.chooseAudio("fr", PlayerPoint(50_000, paused = false))
-        val audioRequests = server.startRequests.drop(beforeAudio)
-        assertEquals(listOf("uhd-1080-hdr", "uhd-1080-sdr"), audioRequests.map { it.text("renditionId") })
-        assertEquals(listOf("fr", "fr"), audioRequests.map { it.text("audioTrackId") })
-        assertEquals(listOf("50000", "50000"), audioRequests.map { it.text("startMs") })
-
-        val beforeSubtitles = server.startRequests.size
-        session.chooseSubtitles("sub-fr", PlayerPoint(55_000, paused = false))
-        val subtitleRequests = server.startRequests.drop(beforeSubtitles)
-        assertEquals(listOf("uhd-1080-hdr", "uhd-1080-sdr"), subtitleRequests.map { it.text("renditionId") })
-        assertEquals(listOf("sub-fr", "sub-fr"), subtitleRequests.map { it.text("subtitleTrackId") })
-        assertEquals(listOf("fr", "fr"), subtitleRequests.map { it.text("audioTrackId") })
-        assertEquals(listOf("55000", "55000"), subtitleRequests.map { it.text("startMs") })
-
-        val beforeRelimit = server.startRequests.size
+    fun aRefusedAudioOrSubtitlePickStillPlaysWithTheLimit() {
         limit = PictureLimit.UpTo720
         server.startAnswer = { count, request ->
-            if (request.text("renditionId") == "uhd-720-hdr") {
-                refuse("503", "machines-busy")
+            if (request.text("audioTrackId") == "bad-audio") {
+                refusal(422, "track-unavailable", "choose-another")
             } else {
-                playing(count, request, 1280, 720, versionId = "uhd")
+                playing(count, request, versionId = "hd")
             }
         }
-        session.relimit(PlayerPoint(60_000, paused = false))
-        val relimitRequests = server.startRequests.drop(beforeRelimit)
-        assertEquals(listOf("uhd-720-hdr", "uhd-720-sdr"), relimitRequests.map { it.text("renditionId") })
-        assertEquals(listOf("fr", "fr"), relimitRequests.map { it.text("audioTrackId") })
-        assertEquals(listOf("60000", "60000"), relimitRequests.map { it.text("startMs") })
-    }
+        val session = session()
+        session.start()
 
-    @Test
-    fun duplicateRenditionIdsAreAskedOnlyOnceAndHaltingStopsFurtherAsks() {
-        limit = PictureLimit.UpTo1080
-        playability(
-            version(
-                "v1",
-                reEncoded("re-1080-hdr", 1920, 1080, 3840, 2160, shown = "hdr10"),
-                reEncoded("re-1080-sdr", 1920, 1080, 3840, 2160, shown = "sdr"),
-            ),
-            version(
-                "v2",
-                reEncoded("re-1080-hdr", 1920, 1080, 3840, 2160, shown = "hdr10"),
-                reEncoded("re-1080-sdr", 1920, 1080, 3840, 2160, shown = "sdr"),
-            ),
-        )
-        server.startAnswer = { _, _ -> refuse("422", "machines-too-slow") }
-        session().start()
-        assertEquals(listOf("re-1080-hdr", "re-1080-sdr"), sent("renditionId"))
+        session.chooseAudio("bad-audio", PlayerPoint(15_000, paused = false))
+        session.retry(paused = false)
 
-        val beforeHalt = server.startRequests.size
-        lateinit var activeSession: PlaybackSession
-        server.startAnswer = { _, _ ->
-            activeSession.halt()
-            refuse("422", "machines-too-slow")
-        }
-        activeSession = session()
-        activeSession.start()
-        assertEquals(listOf("re-1080-hdr"), server.startRequests.drop(beforeHalt).map { it.text("renditionId") })
-    }
-
-    @Test
-    fun aVersionWithinTheLimitFallsBackToSmallerSdrWhenRefused() {
-        limit = PictureLimit.UpTo1080
-        playability(
-            version(
-                "hd",
-                asItIs(1920, 1080, shown = "hdr10"),
-                reEncoded("hd-1080-sdr", 1920, 1080, 1920, 1080, shown = "sdr"),
-                reEncoded("hd-720-sdr", 1280, 720, 1920, 1080, shown = "sdr"),
-            ),
-        )
-        server.startAnswer = { count, request ->
-            if (request.text("renditionId") == null) {
-                refuse("422", "machines-too-slow")
-            } else {
-                playing(count, request, 1920, 1080)
-            }
-        }
-
-        session().start()
-
-        assertEquals(listOf("hd", null), sent("versionId"))
-        assertEquals(listOf(null, "hd-1080-sdr"), sent("renditionId"))
-        assertEquals(1, states.filterIsInstance<PlaybackState.Playing>().size)
+        assertEquals(1280 to 720, last().box())
+        assertNull(last()["maxBitrate"])
+        assertTrue(states.any { it == PlaybackState.AudioRefused("bad-audio") })
     }
 }
