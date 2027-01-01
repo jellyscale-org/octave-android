@@ -42,7 +42,7 @@ internal fun homePages(): List<Step> = buildList {
     add(Step.Tap(KEYCODE_DPAD_DOWN))
     addAll(taps(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_CENTER, KEYCODE_BACK, KEYCODE_BACK))
     addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER))
-    addAll(filmWalk(hasMore = false, hasAbout = false))
+    addAll(filmWalk(hasVersions = false, hasAbout = false))
     add(Step.Hold(KEYCODE_DPAD_RIGHT, 8))
     add(Step.Tap(KEYCODE_DPAD_CENTER))
     addAll(numberedShowWalk())
@@ -50,14 +50,14 @@ internal fun homePages(): List<Step> = buildList {
     addAll(taps(KEYCODE_DPAD_UP, KEYCODE_DPAD_UP))
 }
 
-// From a film's page on Play: the player and back; More's Version and the versions, a version chosen, and Back out a
-// level at a time, where the film has More; Left from Play to the rail and Right back; Down to the cast and details
+// From a film's page on Play: the player and back; More's versions, where the film has two or more, and its picture
+// limits, each with one chosen; Left from Play to the rail and Right back; Down to the cast and details
 // where the page has any, which Down again doesn't leave, Left to the rail and back, Select there, and Up to Play; the
 // description where it is cut; quick pairs; and Back to the card. Where nothing waits below, Down stays on Play, so
 // Select, which would play, is left out.
-private fun filmWalk(hasMore: Boolean, hasAbout: Boolean): List<Step> = buildList {
+private fun filmWalk(hasVersions: Boolean, hasAbout: Boolean): List<Step> = buildList {
     addAll(playerWalk())
-    if (hasMore) addAll(moreWalk()) else add(Step.Tap(KEYCODE_DPAD_RIGHT))
+    addAll(moreWalk(hasVersions))
     addAll(taps(KEYCODE_DPAD_LEFT, KEYCODE_DPAD_RIGHT))
     addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_RIGHT))
     if (hasAbout) add(Step.Tap(KEYCODE_DPAD_CENTER))
@@ -77,12 +77,24 @@ private fun descriptionWalk(): List<Step> = buildList {
     addAll(taps(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_DOWN))
 }
 
-// From Play: More, its Version row, the versions along and the second chosen, the menu again on it, and Back out a
-// level at a time to More, then Left to Play.
-private fun moreWalk(): List<Step> = buildList {
-    addAll(taps(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_CENTER))
-    addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_UP, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER))
-    addAll(taps(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_CENTER, KEYCODE_BACK, KEYCODE_BACK, KEYCODE_DPAD_LEFT))
+// From Play: More, then, where there are versions, its rows both ways, the versions along and the second chosen, the
+// menu again on it, and Back to the rows; the picture limits to their last and Back, 720p chosen, then Best for this TV
+// chosen; and Left to Play.
+private fun moreWalk(hasVersions: Boolean): List<Step> = buildList {
+    val toLimit = if (hasVersions) taps(KEYCODE_DPAD_DOWN) else emptyList()
+    addAll(taps(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_CENTER))
+    if (hasVersions) {
+        addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_UP, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_CENTER))
+        addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_UP, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER))
+        addAll(taps(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_CENTER, KEYCODE_BACK))
+    }
+    addAll(toLimit)
+    add(Step.Tap(KEYCODE_DPAD_CENTER))
+    add(Step.Hold(KEYCODE_DPAD_DOWN, 8))
+    addAll(taps(KEYCODE_BACK, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER))
+    add(Step.Tap(KEYCODE_DPAD_CENTER))
+    addAll(toLimit)
+    addAll(taps(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_UP, KEYCODE_DPAD_UP, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_LEFT))
 }
 
 // From Play: the film plays, Select pauses it on the timeline and Down goes to the band's Play, along the buttons to
@@ -148,7 +160,7 @@ internal fun filmFromFilms(): List<Step> = buildList {
     addAll(times(3, KEYCODE_DPAD_DOWN))
     addAll(times(2, KEYCODE_DPAD_RIGHT))
     add(Step.Tap(KEYCODE_DPAD_CENTER))
-    addAll(filmWalk(hasMore = true, hasAbout = true))
+    addAll(filmWalk(hasVersions = true, hasAbout = true))
     addAll(times(2, KEYCODE_DPAD_LEFT))
     addAll(times(3, KEYCODE_DPAD_UP))
 }
@@ -170,14 +182,14 @@ internal fun showsFromShows(): List<Step> = buildList {
     addAll(times(2, KEYCODE_DPAD_UP))
 }
 
-// From Resume, opened on the resumed episode's season, the second of three: Right, with no More beside Resume, going
-// nowhere; Down to that season's tab and Down again to the resumed episode, then Up to the tab; along the tabs to the
-// last, which stops there; its tiles to their end; the season of stills entered with Select, at the resumed episode,
-// and its cards to their end; the cast and details, and Up to the card last focused, its tab and Resume; the
-// description; Down to the open season's tab and its card last focused, Left along the cards and Up; Left and Down, and Right twice,
-// together; Left to the rail and back; and Back out.
+// From Resume, opened on the resumed episode's season, the second of three: More, holding the picture limit alone,
+// opened and closed, and Left to Resume; Down to that season's tab and Down again to the resumed episode, then Up to
+// the tab; along the tabs to the last, which stops there; its tiles to their end; the season of stills entered with
+// Select, at the resumed episode, and its cards to their end; the cast and details, and Up to the card last focused,
+// its tab and Resume; the description; Down to the open season's tab and its card last focused, Left along the cards
+// and Up; Left and Down, and Right twice, together; Left to the rail and back; and Back out.
 private fun resumingShowWalk(): List<Step> = buildList {
-    add(Step.Tap(KEYCODE_DPAD_RIGHT))
+    addAll(taps(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_CENTER, KEYCODE_BACK, KEYCODE_DPAD_LEFT))
     addAll(taps(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_UP))
     addAll(taps(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_DOWN))
     addAll(taps(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_UP, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_CENTER))

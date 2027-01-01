@@ -156,6 +156,22 @@ class PictureLimitTest {
         assertFalse(play.has("maxBitrate"))
     }
 
+    // Play pressed straight after a choice in More waits for it to be kept.
+    @Test
+    fun aLimitChosenInMoreIsSentWithAPlayPressedAtOnce() {
+        openTheFilm()
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.press(KEYCODE_DPAD_UP)
+
+        compose.pressTogether(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_CENTER)
+
+        compose.waitUntil(TIMEOUT) { jellyscale.plays.isNotEmpty() }
+        assertEquals(1080, jellyscale.plays.single().json.getJSONObject("maxPicture").getInt("height"))
+    }
+
     @Test
     fun aFilmUnderALimitSendsMaxPictureAndNoVersionWhenNoneWasPicked() {
         jellyscale.titles = ::withASecondVersionReady

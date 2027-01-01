@@ -31,7 +31,7 @@ internal fun FilmPage(state: FilmPageState, rail: @Composable () -> Unit) {
                 )
             }
             if (setWatched != null) FilmWatchedButton(state, setWatched)
-            if (state.hasMore) MoreButton(state.more, state.moreButton) { state.focused(FilmSpot.More) }
+            MoreButton(state.more, state.moreButton) { state.focused(FilmSpot.More) }
         }
     }
     RowsFocus(state.rows)

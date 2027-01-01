@@ -23,7 +23,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -38,7 +37,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
@@ -52,7 +50,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.octave.tv.KeyGate
 import dev.octave.tv.R
 import dev.octave.tv.grid.Icon
 import dev.octave.tv.rememberKeptWhole
@@ -69,126 +66,27 @@ import dev.octave.tv.ui.theme.tvDp
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 
-// The TV menu under More: 560 wide (480 for one row, 640 where a version can't play), corners 28, padding 40, rows 72 tall and 4 apart, on the raised
-// tone over a 30% black dim, hanging 16 under the button, or over it where there is more room there. A step deeper
-// replaces its content in place.
+// The TV menu under More: 560 wide, 480 for one row, 640 for versions where one can't play. Corners 28, padding 40,
+// rows 72 tall and 4 apart, on the raised tone over a 30% black dim, hanging 16 under the button, or over it where
+// there is more room there. A step deeper replaces its content in place.
 private const val MENU_WIDTH = 560
 private const val ONE_ROW_WIDTH = 480
 private const val REFUSED_WIDTH = 640
 internal val MENU_CORNERS = 28.tvDp
 internal val MENU_PADDING = Tokens.sysSpaceL.tvDp
 internal const val ROW_GAP_PX = 4
-private val ROW_GAP = ROW_GAP_PX.tvDp
+internal val MENU_ROW_GAP = ROW_GAP_PX.tvDp
 
-// The versions' heading: 32 SemiBold.
+// A level's heading: 32 SemiBold.
 internal const val HEADING_SIZE = 32
 private val ROW_HEIGHT = Tokens.sysSizeControl.tvDp
-private val HEADING_GAP = Tokens.sysSpaceM.tvDp
+internal val MENU_HEADING_GAP = Tokens.sysSpaceM.tvDp
 // What the focus ring takes past a row, kept inside the rows' scroll so it is never cut.
-private val RING_REACH = FOCUS_RING_REACH.tvDp
+internal val MENU_RING_REACH = FOCUS_RING_REACH.tvDp
 internal val DIM = Color.Black.copy(alpha = 0.3f)
-private const val ICON_SIZE = 30
+internal const val MENU_ICON_SIZE = 30
 private const val CARET_RIGHT = -90f
 private const val MORE_ICON = 36
-
-// More's menu: closed, at its Version row, or at the versions. Choosing a version applies at once and closes it.
-// `initialChosen`, `initialPicked` and `openAt` let Choose another version open the page with Version already open
-// on the version this play hasn't tried.
-internal class MoreMenu(
-    val versions: List<SampleVersion>,
-    private val gate: KeyGate,
-    initialChosen: Int = 0,
-    initialPicked: SampleVersion? = null,
-    openAt: Int? = null,
-) {
-    enum class Level { Closed, Top, Versions }
-
-    var level by mutableStateOf(if (openAt != null) Level.Versions else Level.Closed)
-        private set
-    var chosen by mutableIntStateOf(initialChosen.coerceIn(0, maxOf(versions.lastIndex, 0)))
-        private set
-
-    // The version the viewer chose, for Play to ask for; none until they choose, so the server picks what plays.
-    var picked by mutableStateOf(initialPicked)
-        private set
-
-    val open: Boolean get() = level != Level.Closed
-
-    val versionRow = FocusRequester()
-    val items = List(versions.size) { FocusRequester() }
-    private var focusedItem = 0
-    private var focusStart = openAt ?: chosen
-
-    // Whether the menu moved since its layer last gave focus to what it shows.
-    private var moved = openAt != null
-
-    fun takeMove(): Boolean = moved.also { moved = false }
-
-    // Where More's button is on screen, so the menu hangs under it.
-    var button by mutableStateOf(Rect.Zero)
-
-    // Each level takes focus once drawn; presses wait meanwhile.
-    fun openMenu() = moveTo(Level.Top)
-
-    private fun moveTo(next: Level) {
-        level = next
-        moved = true
-        gate.close()
-    }
-
-    fun focusLevel(moreButton: FocusRequester) {
-        when (level) {
-            Level.Closed -> moreButton.requestFocus()
-            Level.Top -> versionRow.requestFocus()
-            Level.Versions -> items.getOrNull(focusStart)?.requestFocus() ?: items.firstOrNull()?.requestFocus()
-        }
-    }
-
-    fun openVersions() {
-        focusStart = chosen
-        moveTo(Level.Versions)
-    }
-
-    fun openVersionsAt(index: Int) {
-        if (index !in versions.indices) return
-        focusStart = index
-        focusedItem = index
-        moveTo(Level.Versions)
-    }
-
-    fun focused(index: Int) {
-        focusedItem = index
-    }
-
-    // Up and Down move along the versions and stop at their ends; nothing else moves out of the menu.
-    fun press(key: Key) {
-        if (level != Level.Versions) return
-        val step = when (key) {
-            Key.DirectionUp -> -1
-            Key.DirectionDown -> 1
-            else -> return
-        }
-        items.getOrNull(focusedItem + step)?.requestFocus()
-    }
-
-    // A version that can't play on this TV is read, never chosen.
-    fun choose(index: Int) {
-        if (versions[index].playsHere == false) return
-        chosen = index
-        picked = versions[index]
-        moveTo(Level.Closed)
-    }
-
-    // Back steps out a level: from the versions to the Version row, then closed. Answers whether the menu was open.
-    fun back(): Boolean {
-        when (level) {
-            Level.Closed -> return false
-            Level.Top -> moveTo(Level.Closed)
-            Level.Versions -> moveTo(Level.Top)
-        }
-        return true
-    }
-}
 
 // More's round button: filled in the text tone while its menu is open. It reports where it is for the menu.
 @Composable
@@ -213,9 +111,11 @@ internal fun androidx.compose.ui.unit.IntSize.toSize() = androidx.compose.ui.geo
 @Composable
 internal fun MoreMenuLayer(menu: MoreMenu, moreButton: FocusRequester) {
     val openGate = rememberOpenGate()
-    LaunchedEffect(menu, menu.level) {
-        if (!menu.takeMove()) return@LaunchedEffect
+    // Keyed by the versions too: a row that had focus can go with them.
+    LaunchedEffect(menu, menu.level, menu.versions) {
+        if (!menu.moving && !menu.open) return@LaunchedEffect
         withFrameNanos {}
+        menu.moved()
         menu.focusLevel(moreButton)
         openGate()
     }
@@ -236,22 +136,22 @@ internal fun MoreMenuLayer(menu: MoreMenu, moreButton: FocusRequester) {
             origin,
             menuWidth(menu).tvDp,
             title,
-            PaddingValues(horizontal = MENU_PADDING, vertical = MENU_PADDING - RING_REACH),
+            PaddingValues(start = MENU_PADDING, top = MENU_PADDING - MENU_RING_REACH, end = MENU_PADDING),
             tallest(menu.versions),
-            Arrangement.spacedBy(ROW_GAP),
         ) {
-            if (menu.level == MoreMenu.Level.Versions) {
-                Versions(menu)
-            } else {
-                Box(Modifier.padding(vertical = RING_REACH)) { VersionRow(menu) }
+            when (menu.level) {
+                MoreMenu.Level.Closed -> Unit
+                MoreMenu.Level.Top -> TopRows(menu)
+                MoreMenu.Level.Versions -> Versions(menu)
+                MoreMenu.Level.Limits -> Limits(menu)
             }
         }
     }
 }
 
 private fun menuWidth(menu: MoreMenu): Int {
-    if (menu.level == MoreMenu.Level.Top) return ONE_ROW_WIDTH
-    if (menu.versions.any { it.playsHere == false }) return REFUSED_WIDTH
+    if (menu.level == MoreMenu.Level.Top && !menu.offersVersions) return ONE_ROW_WIDTH
+    if (menu.level == MoreMenu.Level.Versions && menu.versions.any { it.playsHere == false }) return REFUSED_WIDTH
     return MENU_WIDTH
 }
 
@@ -272,46 +172,78 @@ private fun OpenMoreFace(menu: MoreMenu, origin: Offset, density: Float) {
     }
 }
 
-// "Version", the one in use under it, and a caret: Select steps into the versions. Where none can play on this TV,
-// none is in use.
+// Version where there is one to choose; then, under a line and the words that say it is for everything, Picture limit.
+@Composable
+private fun ColumnScope.TopRows(menu: MoreMenu) {
+    MenuRows {
+        if (menu.offersVersions) {
+            VersionRow(menu)
+            LimitDivider()
+        }
+        LimitRow(menu)
+    }
+}
+
+// "Version" and the one in use. Where none can play on this TV, none is in use.
 @Composable
 private fun VersionRow(menu: MoreMenu) {
     val name = stringResource(R.string.heading_version)
     val value = menu.versions[menu.chosen].takeIf { it.playsHere != false }?.name
     val spoken = listOfNotNull(name, value).joinToString(", ")
-    MenuRow(menu.versionRow, spoken, onFocused = {}, onClick = menu::openVersions) {
+    OpensRow(menu, menu.versionRow, name, value, spoken, menu::openVersions)
+}
+
+// A row that opens a level: its name, the value in use under it, and a caret.
+@Composable
+internal fun OpensRow(
+    menu: MoreMenu,
+    requester: FocusRequester,
+    name: String,
+    value: String?,
+    spoken: String,
+    onClick: () -> Unit,
+) {
+    MenuRow(requester, spoken, onFocused = { menu.focused(requester) }, onClick) {
         Column(Modifier.weight(1f)) {
             OctaveText(name, OctaveType.body)
             value?.let { OctaveText(it, OctaveType.meta, color = OctaveColors.textSecondary) }
         }
-        Icon(SharedR.drawable.ic_down, ICON_SIZE.tvDp, OctaveColors.textPrimary, Modifier.rotate(CARET_RIGHT))
+        Icon(SharedR.drawable.ic_down, MENU_ICON_SIZE.tvDp, OctaveColors.textPrimary, Modifier.rotate(CARET_RIGHT))
     }
 }
 
-// Headed "Version": each version, its name over what it holds, the one in use checked. Where the screen can't hold
-// them all, the heading stays and the rows scroll under it.
+// A level's rows, which scroll where the screen can't hold them all. They run to the menu's foot, its bottom padding
+// within the scroll, so a row cut there shows that more follow.
 @OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun ColumnScope.MenuRows(content: @Composable ColumnScope.() -> Unit) {
+    val scroll = rememberScrollState()
+    CompositionLocalProvider(LocalBringIntoViewSpec provides rememberKeptWhole(HIDDEN_FADE, MENU_PADDING)) {
+        Column(
+            Modifier
+                .weight(1f, fill = false)
+                .fadesWhereHidden(scroll, OctaveColors.surfaceRaised)
+                .verticalScroll(scroll)
+                .padding(top = MENU_RING_REACH, bottom = MENU_PADDING),
+            verticalArrangement = Arrangement.spacedBy(MENU_ROW_GAP),
+            content = content,
+        )
+    }
+}
+
+// Headed "Version": each version, its name over what it holds, the one in use checked. The heading stays as they
+// scroll.
 @Composable
 private fun ColumnScope.Versions(menu: MoreMenu) {
     OctaveText(
         stringResource(R.string.heading_version),
         OctaveType.body.copy(fontSize = (HEADING_SIZE / 2f).sp, fontWeight = FontWeight.SemiBold),
         Modifier
-            .padding(start = Tokens.sysSpaceM.tvDp, top = RING_REACH, bottom = HEADING_GAP - RING_REACH)
+            .padding(start = Tokens.sysSpaceM.tvDp, top = MENU_RING_REACH, bottom = MENU_HEADING_GAP - MENU_RING_REACH)
             .semantics { heading() },
     )
-    val scroll = rememberScrollState()
-    CompositionLocalProvider(LocalBringIntoViewSpec provides rememberKeptWhole(HIDDEN_FADE, HIDDEN_FADE)) {
-        Column(
-            Modifier
-                .weight(1f, fill = false)
-                .fadesWhereHidden(scroll, OctaveColors.surfaceRaised)
-                .verticalScroll(scroll)
-                .padding(vertical = RING_REACH),
-            verticalArrangement = Arrangement.spacedBy(ROW_GAP),
-        ) {
-            menu.versions.forEachIndexed { index, version -> VersionItem(menu, index, version) }
-        }
+    MenuRows {
+        menu.versions.forEachIndexed { index, version -> VersionItem(menu, index, version) }
     }
 }
 
@@ -323,7 +255,7 @@ private fun VersionItem(menu: MoreMenu, index: Int, version: SampleVersion) {
     MenuRow(
         menu.items[index],
         listOfNotNull(version.name, version.facts, refusal).joinToString(", "),
-        onFocused = { menu.focused(index) },
+        onFocused = { menu.focused(menu.items[index]) },
         onClick = { menu.choose(index) },
         selected = chosen.takeIf { refusal == null },
         enabled = refusal == null,
@@ -335,7 +267,7 @@ private fun VersionItem(menu: MoreMenu, index: Int, version: SampleVersion) {
             version.facts?.let { OctaveText(it, OctaveType.meta, color = OctaveColors.textSecondary) }
             refusal?.let { CantPlayLine(it) }
         }
-        if (chosen) Icon(SharedR.drawable.ic_check, ICON_SIZE.tvDp, OctaveColors.textPrimary)
+        if (chosen) Icon(SharedR.drawable.ic_check, MENU_ICON_SIZE.tvDp, OctaveColors.textPrimary)
     }
 }
 

@@ -1,6 +1,7 @@
 package dev.octave.tv
 
 import android.app.Application
+import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
@@ -74,7 +75,7 @@ class HomeContinueCardsTest {
 
     // The show's page puts Resume in Play's place, focused, naming the same episode, and opens on its season, where
     // Down reaches that episode. The versions More offers are the first episode's, so beside Resume, which plays
-    // another, there is no More.
+    // another, it holds no Version.
     @Test
     fun theShowsPageResumesTheSameEpisode() {
         compose.waitForFocus("Resume")
@@ -89,8 +90,12 @@ class HomeContinueCardsTest {
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.waitForFocus("Mark as watched")
         compose.press(KEYCODE_DPAD_RIGHT)
-        compose.waitForFocus("Mark as watched")
-        compose.onNodeWithContentDescription("More").assertDoesNotExist()
+        compose.waitForFocus("More")
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitForFocus("Picture limit")
+        compose.onNodeWithContentDescription("Version", substring = true).assertDoesNotExist()
+        compose.press(KEYCODE_BACK)
+        compose.waitForFocus("More")
         compose.press(KEYCODE_DPAD_DOWN)
         compose.waitForFocus("Season 2")
         compose.press(KEYCODE_DPAD_DOWN)

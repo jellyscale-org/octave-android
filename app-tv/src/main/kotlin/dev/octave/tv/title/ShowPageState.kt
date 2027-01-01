@@ -35,7 +35,7 @@ internal sealed interface ShowSpot {
     // Check button beside Play opening the watched menu.
     data object Watched : ShowSpot
 
-    // More, beside Play where the episode Play plays has two versions or more.
+    // More, the last of the buttons.
     data object More : ShowSpot
 
     data class Season(val season: Int) : ShowSpot
@@ -253,21 +253,18 @@ internal class ShowPageState(
     private fun pendingChoiceFor(key: TargetKey): VersionChoice? =
         pendingChoice?.takeIf { it.episodeId == null || it.episodeId == key.id }
 
-    // More holds the versions of the episode Play/Resume currently names, and shows only where it has two or more.
-    private val emptyMore by lazy { MoreMenu(emptyList(), gate) }
+    // More's versions are those of the episode Play/Resume currently names, and none while another's are kept.
+    private val noPicks = VersionPicks(emptyList())
     private val initialVersions = if (targetAt == first) initialPage.versions else emptyList()
-    private var moreFor by mutableStateOf(initialTargetKey)
-    private var moreState by mutableStateOf(
-        makeMoreMenu(
-            versions = initialVersions,
-            choice = pendingChoiceFor(initialTargetKey).also { if (initialVersions.isNotEmpty()) pendingChoice = null },
-        ),
-    )
+    private val initialChoice = pendingChoiceFor(initialTargetKey).also {
+        if (initialVersions.isNotEmpty()) pendingChoice = null
+    }
+    private var picksFor by mutableStateOf(initialTargetKey)
+    private var picks by mutableStateOf(picksOf(initialVersions, initialChoice?.currentVersionId))
 
-    val more: MoreMenu
-        get() = if (moreFor == targetKey) moreState else emptyMore
-
-    val hasMore: Boolean get() = targetVersions.size > 1 && isTargetReady
+    val more = MoreMenu(gate, openAt = focusIndex(initialVersions, initialChoice)) {
+        if (picksFor == targetKey && isTargetReady) picks else noPicks
+    }
 
     // The versions this play has tried for `triedFor`, while the page was opened by Choose another version.
     private var triedFor: TargetKey? = initialTargetKey.takeIf { versionChoice != null }
@@ -275,30 +272,27 @@ internal class ShowPageState(
         if (pendingChoiceFor(initialTargetKey) != null) versionChoice?.triedVersionIds.orEmpty() else emptyList(),
     )
 
-    private fun makeMoreMenu(
-        versions: List<SampleVersion>,
-        choice: VersionChoice? = null,
-        pickedVersion: SampleVersion? = null,
-    ): MoreMenu {
-        val currentId = pickedVersion?.id ?: choice?.currentVersionId
-        val chosen = versions.indexOfFirst { it.id == currentId }.takeIf { it >= 0 } ?: 0
-        val picked = pickedVersion ?: choice?.currentVersionId?.let { id -> versions.firstOrNull { it.id == id } }
-        val openAt = versions.indexOfFirst { it.id == choice?.focusVersionId }
-            .takeIf { it >= 0 && versions.size > 1 && choice?.focusVersionId != null }
-        return MoreMenu(versions, gate, initialChosen = chosen, initialPicked = picked, openAt = openAt)
+    private fun picksOf(versions: List<SampleVersion>, pickedId: String?): VersionPicks {
+        val index = versions.indexOfFirst { it.id == pickedId }.takeIf { pickedId != null && it >= 0 }
+        return VersionPicks(versions, index ?: 0, index?.let(versions::get))
+    }
+
+    // The version Choose another version opens More at, where there is another to choose.
+    private fun focusIndex(versions: List<SampleVersion>, choice: VersionChoice?): Int? {
+        val focusId = choice?.focusVersionId ?: return null
+        return versions.indexOfFirst { it.id == focusId }.takeIf { it >= 0 && versions.size > 1 }
     }
 
     private fun resetIfTargetChanged() {
         val current = targetKey
-        if (moreFor == current) return
-        val previousButton = moreState.button
-        moreFor = current
+        if (picksFor == current) return
+        picksFor = current
         if (loadedFor != current) {
             loadedFor = null
             loadedVersions = emptyList()
         }
         val nextVersions = if (loadedFor == current) loadedVersions else if (current.at == first) page.versions else emptyList()
-        moreState = MoreMenu(nextVersions, gate).also { it.button = previousButton }
+        picks = VersionPicks(nextVersions)
         if (triedFor != current) {
             triedFor = null
             tried = emptyList()
@@ -309,15 +303,13 @@ internal class ShowPageState(
     }
 
     // Applies versions fetched for `episodeId` only if Play/Resume still names that episode, keeping any pick for
-    // that same episode if still offered and never moving layout or taking focus.
+    // that same episode if still offered and never moving layout or taking focus from where it is.
     fun updateTargetVersions(episodeId: String, versions: List<SampleVersion>) {
         val current = targetKey
         if (current.id != episodeId) return
-        val existingVersions = if (moreFor == current) moreState.versions else emptyList()
-        if (loadedFor == current && existingVersions == versions) return
-        val previousButton = moreState.button
-        val previousPickedId = if (moreFor == current) moreState.picked?.id else null
-        val keptPicked = previousPickedId?.let { id -> versions.firstOrNull { it.id == id } }
+        val existing = if (picksFor == current) picks else noPicks
+        if (loadedFor == current && existing.versions == versions) return
+        val keptPickedId = existing.picked?.id?.takeIf { id -> versions.any { it.id == id } }
         val choice = pendingChoiceFor(current)
         if (choice != null) {
             triedFor = current
@@ -326,10 +318,9 @@ internal class ShowPageState(
         }
         loadedFor = current
         loadedVersions = versions
-        moreFor = current
-        moreState = makeMoreMenu(versions = versions, choice = choice, pickedVersion = keptPicked).also {
-            it.button = previousButton
-        }
+        picksFor = current
+        picks = picksOf(versions, keptPickedId ?: choice?.currentVersionId)
+        focusIndex(versions, choice)?.let(more::openVersionsAt)
     }
 
     val noEpisodesWords = FocusRequester()
@@ -379,7 +370,7 @@ internal class ShowPageState(
     private fun focusButton() = when (button) {
         ShowSpot.StartOver -> if (hasStartOver) startOverButton.requestFocus() else focusAtRest()
         ShowSpot.Watched -> if (offersWatched) watchedButton.requestFocus() else focusAtRest()
-        ShowSpot.More -> if (hasMore) moreButton.requestFocus() else focusAtRest()
+        ShowSpot.More -> moreButton.requestFocus()
         else -> focusAtRest()
     }
 
@@ -424,7 +415,7 @@ internal class ShowPageState(
         val current = targetKey
         if (choice.episodeId != null && choice.episodeId != current.id) return false
         val index = targetVersions.indexOfFirst { it.id == choice.focusVersionId }
-        if (!hasMore || index < 0) return false
+        if (!more.offersVersions || index < 0) return false
         triedFor = current
         tried = choice.triedVersionIds
         more.openVersionsAt(index)
@@ -486,7 +477,7 @@ internal class ShowPageState(
         val isTarget = at == targetAt
         val activeProgress = activeContinue?.progress?.takeIf { isTarget }
         val resuming = !fromStart && activeProgress?.started == true
-        val offersChoice = isTarget && hasMore
+        val offersChoice = isTarget && more.offersVersions
         val current = targetKey
         val ask = PlayAsk(
             facts.title ?: page.show.title,
@@ -539,18 +530,20 @@ internal class ShowPageState(
 
     // Focus moves along its row; answers false at the row's end, where it stays.
     private fun moveAlong(by: Int): Boolean {
+        // The words in the buttons' place have nothing beside them.
+        if (noEpisodes) return false
         val beside = when (rows.at) {
             PageRow.Buttons -> {
                 val buttons = listOfNotNull(
                     playButton,
                     startOverButton.takeIf { hasStartOver },
                     watchedButton.takeIf { offersWatched },
-                    moreButton.takeIf { hasMore },
+                    moreButton,
                 )
                 val currentRequester = when (button) {
                     ShowSpot.StartOver -> if (hasStartOver) startOverButton else playButton
                     ShowSpot.Watched -> if (offersWatched) watchedButton else playButton
-                    ShowSpot.More -> if (hasMore) moreButton else playButton
+                    ShowSpot.More -> moreButton
                     else -> playButton
                 }
                 val current = buttons.indexOf(currentRequester).coerceAtLeast(0)
