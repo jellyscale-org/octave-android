@@ -81,7 +81,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
     private val renderers = SurroundRenderers(context, decoders, ::onSoundOutputChanged) { conversionSession }
     private val facts = PlayingFacts(decoders, screen, ::currentConversionFacts, ::publish, ::onSoundStarts, ::onSoundPlays)
     private val frameRate = FrameRate()
-    private val soundRestarts = SoundRestarts()
+    private val soundRestarts = SoundRestarts(::prepareAgain)
     private val streamMoves = StreamMoves()
     private val hlsRenditions = HlsRenditionIndex()
 
@@ -235,6 +235,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         screenSwitch.begin()
         firstFrameShown = false
         screenShowsHdr = screen.ranges().isNotEmpty()
+        soundRestarts.stop()
         soundRestarts.refill()
         streamMoves.reset()
         facts.reset()
@@ -384,6 +385,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         released = true
         listener = null
         screenSwitch.stop()
+        soundRestarts.stop()
         subtitles.show(null)
         pictureSubtitles.release()
         textSubtitles.release()
@@ -513,10 +515,11 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         publish()
     }
 
-    // A sound output that died, as when the TV drops its HDMI sound, is opened again where playback stands. Past that,
-    // a sound switched to that fails while on trial goes back to the one before it, with the subtitles and speed since.
+    // A sound output that died, as when the TV drops its HDMI sound, is opened again where playback stands, a moment
+    // later. Past that, a sound switched to that fails while on trial goes back to the one before it, with the subtitles
+    // and speed since.
     private fun failOrRestart(error: PlaybackException, soundPassedThrough: Boolean) {
-        if (soundRestarts.take(error.errorCode)) return prepareAgain()
+        if (soundRestarts.take(error.errorCode)) return publish()
         val onSound = failedOnSound(error, soundPassedThrough)
         if (!onSound || !soundTrial.onTrial(player.currentPosition)) return fail(failureOf(error, soundPassedThrough), onSound)
         goBack(choices().copy(audioId = soundTrial.before), soundFailed = true)
@@ -754,6 +757,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
 
     private fun phase(): PlayerPhase {
         if (failure != null) return PlayerPhase.FAILED
+        if (soundRestarts.waiting) return PlayerPhase.BUFFERING
         return when (player.playbackState) {
             Player.STATE_BUFFERING -> PlayerPhase.BUFFERING
             Player.STATE_READY -> PlayerPhase.READY

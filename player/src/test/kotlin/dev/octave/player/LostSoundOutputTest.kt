@@ -1,6 +1,7 @@
 package dev.octave.player
 
 import android.media.AudioTrack
+import android.os.SystemClock
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -70,6 +71,18 @@ class LostSoundOutputTest {
         assertEquals(0, DyingAudioTrack.deaths)
     }
 
+    // A TV can take seconds to bring its HDMI sound back. Until then every sound output opened dies like the first.
+    @Test
+    fun keepsPlayingWhenTheSoundStaysAwayForTwoSeconds() {
+        DyingAudioTrack.diesForMs = 2_000
+        play()
+        waitUntil(player) { player.state.phase == PlayerPhase.ENDED || player.state.phase == PlayerPhase.FAILED }
+
+        assertNull(player.state.failure)
+        assertEquals(PlayerPhase.ENDED, player.state.phase)
+        assertTrue(seen.none { it.phase == PlayerPhase.FAILED || it.phase == PlayerPhase.IDLE })
+    }
+
     @Test
     fun failsWithTheSoundOutputWhenItNeverComesBack() {
         DyingAudioTrack.deaths = Int.MAX_VALUE
@@ -95,17 +108,20 @@ class LostSoundOutputTest {
     private fun play() = player.load(Media(server.url("/media/film.wav").toString()))
 }
 
-/** A sound output that takes the first write, then dies, as on an HDMI drop, on the next [deaths] writes. */
+/**
+ * A sound output that takes the first write, then dies, as on an HDMI drop, on the next [deaths] writes, or on every
+ * write for [diesForMs] from the first that died.
+ */
 @Implements(AudioTrack::class)
 class DyingAudioTrack : PacedAudioTrack() {
     @Implementation
     override fun native_write_native_bytes(buffer: ByteBuffer, position: Int, sizeInBytes: Int, format: Int, blocking: Boolean): Int {
-        val dies = healthyWrites == 0 && deaths > 0
+        val dies = healthyWrites == 0 && (deaths > 0 || away())
         if (!dies) {
             healthyWrites = (healthyWrites - 1).coerceAtLeast(0)
             return super.native_write_native_bytes(buffer, position, sizeInBytes, format, blocking)
         }
-        deaths--
+        deaths = (deaths - 1).coerceAtLeast(0)
         return AudioTrack.ERROR_DEAD_OBJECT
     }
 
@@ -115,10 +131,24 @@ class DyingAudioTrack : PacedAudioTrack() {
         var deaths = 0
 
         @Volatile
+        var diesForMs = 0L
+
+        @Volatile
+        private var backAtMs: Long? = null
+
+        @Volatile
         private var healthyWrites = 1
+
+        private fun away(): Boolean {
+            if (diesForMs == 0L) return false
+            val now = SystemClock.uptimeMillis()
+            return now < (backAtMs ?: (now + diesForMs).also { backAtMs = it })
+        }
 
         fun reset() {
             deaths = 0
+            diesForMs = 0
+            backAtMs = null
             healthyWrites = 1
         }
     }
