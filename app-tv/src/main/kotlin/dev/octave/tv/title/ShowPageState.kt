@@ -14,11 +14,11 @@ import dev.octave.tv.player.KIND_EPISODE
 import dev.octave.tv.player.PlayAsk
 import dev.octave.tv.sample.EpisodeAt
 import dev.octave.tv.sample.SampleCard
+import dev.octave.tv.sample.SampleContinue
 import dev.octave.tv.sample.SampleSeason
 import dev.octave.tv.sample.SampleShowPage
 import dev.octave.tv.sample.episode
 import dev.octave.tv.sample.firstReady
-import dev.octave.tv.sample.nextEpisode
 import dev.octave.tv.title.stage.PageShade
 
 // A season keeps one shape: still cards where any of its episodes has a still, else text tiles.
@@ -49,41 +49,75 @@ internal sealed interface ShowSpot {
 // their own screen. A season opens as soon as its tab has focus. Select on an episode plays it. Back closes an open menu,
 // or the description from Less; otherwise the page leaves.
 internal class ShowPageState(
-    val page: SampleShowPage,
+    initialPage: SampleShowPage,
     private val gate: KeyGate,
     val play: (PlayAsk) -> Unit,
     versionChoice: VersionChoice? = null,
     // The title's card in Continue watching, by its id, read as the page is drawn; none where it isn't there.
     private val continuing: (String) -> SampleCard? = { null },
 ) : TitlePageState {
+    var page by mutableStateOf(initialPage)
+        private set
+
     override val id: String get() = page.show.id
     override val name: String get() = page.show.title
     override val kind get() = TitleKind.Show
 
     // A show with nothing to play: no Play, no seasons, only its words and the words that say so.
-    val noEpisodes: Boolean = page.seasons.none { it.episodes.isNotEmpty() }
+    val noEpisodes: Boolean get() = page.seasons.none { it.episodes.isNotEmpty() }
 
-    // The episode Play plays: the first ready to play, until the release that shows places names the next one.
-    val first: EpisodeAt = if (WATCH_CONTROLS_OFFERED && !noEpisodes) page.nextEpisode() else page.firstReady() ?: EpisodeAt(0, 0)
+    // The first ready episode on the page; never computes a "next episode" locally so the server stays in charge.
+    val first: EpisodeAt get() = page.firstReady() ?: EpisodeAt(0, 0)
 
-    // Local watched state overrides so toggles update the show page immediately without reloading the server page.
-    // Declared before `season`/`resumeAt` because initial season reads `resumeAt`.
+    // Local watched state overrides so toggles update the show page immediately while the refreshed server page loads.
+    // Declared before `season`/`resumeAt` because initial season reads `targetAt`.
     private val watchedOverrides = mutableStateMapOf<EpisodeAt, Boolean>()
     private val clearedPlaces = mutableStateMapOf<EpisodeAt, Boolean>()
 
-    // The season whose episodes are listed: Play's or Resume's as the page opens, then the tab with focus.
-    var season by mutableIntStateOf((resumeAt ?: first).season)
-        private set
-
-    // Where Continue watching has the show: the place in its episode, and that episode, which Resume plays in Play's
-    // place. None where it hasn't, or this page doesn't list the episode or lists it as not ready to play.
+    // Where Continue watching has the show: the place in its episode, and that episode, which comes first.
     val resume: SampleCard? get() = continuing(page.show.id)?.takeIf { resumeAt != null }
     val resumeAt: EpisodeAt?
         get() = continuing(page.show.id)?.firstEpisode?.let(page::resumeEpisode)
             ?.takeIf { page.episode(it).ready && clearedPlaces[it] != true }
 
-    // Start over follows Resume whenever there is a started episode to restart from 0:00.
-    val hasStartOver: Boolean get() = resume?.progress?.started == true
+    // The server's `continueEpisode`, kept even when not ready so the page says so instead of skipping ahead.
+    val continueAt: EpisodeAt?
+        get() = page.continueEpisode?.episode?.let(page::resumeEpisode)
+            ?.takeIf { clearedPlaces[it] != true }
+
+    // The episode Play or Resume names and acts on: Continue watching first, else the server's `continueEpisode`,
+    // else the first ready episode.
+    val targetAt: EpisodeAt get() = resumeAt ?: continueAt ?: first
+
+    // Progress and naming for `targetAt`, from Continue watching or the server's `continueEpisode`.
+    val activeContinue: SampleContinue?
+        get() {
+            resume?.let { card ->
+                val ep = card.firstEpisode
+                val progress = card.progress
+                if (ep != null && progress != null) return SampleContinue(ep, progress)
+            }
+            if (continueAt != null) return page.continueEpisode
+            return null
+        }
+
+    // The season whose episodes are listed: `targetAt`'s season as the page opens, then the tab with focus.
+    var season by mutableIntStateOf(targetAt.season)
+        private set
+
+    // Start over follows Resume whenever there is a ready, started episode to restart from 0:00.
+    val hasStartOver: Boolean get() = activeContinue?.progress?.started == true && page.episode(targetAt).ready
+
+    // Replaces the page data with a fresh answer from the server after playing or marking watched, keeping focus and
+    // the viewer's open season intact.
+    fun updateServerPage(next: SampleShowPage) {
+        page = next
+        watchedOverrides.clear()
+        clearedPlaces.clear()
+        if (next.seasons.isNotEmpty() && season !in next.seasons.indices) {
+            season = targetAt.season.coerceIn(0, next.seasons.lastIndex)
+        }
+    }
 
     // What focus is on in Play's row, or was before it left it: Play, More, or the words where there are no episodes.
     private var button: ShowSpot by mutableStateOf(if (noEpisodes) ShowSpot.NoEpisodes else ShowSpot.Play)
@@ -172,8 +206,8 @@ internal class ShowPageState(
         initialPicked = versionChoice?.currentVersionId?.let { id -> page.versions.firstOrNull { it.id == id } },
         openAt = choosingIndex(versionChoice?.focusVersionId).takeIf { versionChoice?.focusVersionId != null },
     )
-    // The versions are the first ready episode's, so More shows only where Play plays that one.
-    val hasMore: Boolean get() = page.versions.size > 1 && (resumeAt ?: first) == first
+    // The versions are the first ready episode's, so More shows only where Play plays that ready episode.
+    val hasMore: Boolean get() = page.versions.size > 1 && targetAt == first && page.episode(targetAt).ready
 
     // The versions this play has tried, while the page was opened by Choose another version.
     private var tried by mutableStateOf(versionChoice?.triedVersionIds.orEmpty())
@@ -188,10 +222,14 @@ internal class ShowPageState(
     val tabs = ScrollState(0)
     private val episodes = mutableMapOf<EpisodeAt, FocusRequester>()
 
-    // Each season's row of episodes, scrolled along, and the episode last focused in it: at first, in the resumed
-    // season, the episode Resume plays.
+    // Each season's row of episodes, scrolled along, and the episode last focused in it: at first, in the target
+    // season, the episode Play or Resume names.
     private val episodeRows = mutableMapOf<Int, ScrollState>()
-    private val lastInSeason = resumeAt?.let { mutableMapOf(it.season to it.episode) } ?: mutableMapOf()
+    private val lastInSeason = if (activeContinue != null) {
+        mutableMapOf(targetAt.season to targetAt.episode)
+    } else {
+        mutableMapOf()
+    }
 
     // Whether any season's episodes show stills: its cards scroll the page, and the words over the picture with it.
     val hasStills: Boolean = page.seasons.any { it.hasStills }
@@ -307,33 +345,34 @@ internal class ShowPageState(
     }
 
     // Play plays its episode in the version chosen in More, where one was chosen.
-    // Resume plays Continue watching's episode from its place.
+    // Resume plays Continue watching's or the server's `continueEpisode` from its place.
     fun playFirst() {
-        val at = resumeAt ?: first
+        val at = targetAt
         playEpisode(at, more.picked?.id?.takeIf { at == first })
     }
 
     fun startOver() {
-        val at = resumeAt ?: return
+        if (!hasStartOver) return
+        val at = targetAt
         playEpisode(at, more.picked?.id?.takeIf { at == first }, fromStart = true)
     }
 
-    // Plays an episode from its start, from its place once the release that shows places comes; `versionId` none lets
-    // the server choose. More's Version belongs only to the episode Play plays, so only that one offers a version
-    // choice.
+    // Plays an episode from its start, or from the server's position for `targetAt`; `versionId` none lets the server
+    // choose. More's Version belongs only to the first ready episode, so only that one offers a version choice.
     fun playEpisode(at: EpisodeAt, versionId: String? = null, fromStart: Boolean = false) {
         val facts = page.episode(at)
         // An episode not ready yet doesn't play.
         if (!facts.ready) return
         val place = facts.place?.takeIf { WATCH_CONTROLS_OFFERED && !facts.watched }
-        val resuming = !fromStart && at == resumeAt
+        val activeProgress = activeContinue?.progress?.takeIf { at == targetAt }
+        val resuming = !fromStart && activeProgress?.started == true
         val offersChoice = at == first && hasMore
         val ask = PlayAsk(
             facts.title ?: page.show.title,
             // The server's id, or for a sample episode one made from where it is.
             facts.id ?: "${page.show.id}/${at.season}/${at.episode}",
             KIND_EPISODE,
-            if (fromStart) null else resume?.progress?.watched?.takeIf { resuming } ?: place?.watched,
+            if (fromStart) null else activeProgress?.watched?.takeIf { resuming } ?: place?.watched,
             fromStart = fromStart || (!resuming && place == null),
             art = page.art,
             showName = page.show.title,

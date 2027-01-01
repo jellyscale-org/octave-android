@@ -555,6 +555,7 @@ internal fun ShowWatchedOverlay(
                     OctaveColors.textPrimary,
                 )
                 menu.errorRes?.let { WatchedMenuError(it) }
+                val refreshShow = LocalRefreshShow.current
                 if (currentEpisode != null) {
                     val epWatched = state.isEpisodeWatched(currentAt)
                     WatchedMenuRow(
@@ -571,6 +572,7 @@ internal fun ShowWatchedOverlay(
                                 val res = onSetWatched(id, next)
                                 if (res is Loaded.Ready) {
                                     state.applyEpisodeWatched(currentAt, next)
+                                    refreshShow?.invoke(state.id)
                                     if (menu.open) closeAndFocusButton()
                                 } else if (menu.open) {
                                     menu.showError(next)
@@ -671,6 +673,7 @@ private fun ShowWatchedConfirmation(
         WatchedMenuError(it)
     }
     Spacer(Modifier.height(CONFIRM_BUTTONS_GAP))
+    val refreshShow = LocalRefreshShow.current
     Column(verticalArrangement = Arrangement.spacedBy(CONFIRM_BUTTON_GAP)) {
         SignInButton(
             label = stringResource(SharedR.string.action_cancel),
@@ -702,6 +705,7 @@ private fun ShowWatchedConfirmation(
                             is WatchedTarget.Season -> state.applySeasonWatched(target.index, markWatched)
                             is WatchedTarget.Show -> state.applyShowWatched(markWatched)
                         }
+                        refreshShow?.invoke(state.id)
                         if (menu.open) onDone()
                     } else if (menu.open) {
                         menu.showError(markWatched)

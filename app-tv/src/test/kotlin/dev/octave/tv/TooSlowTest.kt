@@ -185,7 +185,7 @@ class TooSlowTest {
 
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitForPagePlay()
-        assertTrue(compose.focusedName().startsWith("Play episode 1"))
+        assertTrue(compose.focusedName().startsWith("Resume episode 1"))
     }
 
     private fun openTheFilm() {

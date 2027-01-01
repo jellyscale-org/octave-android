@@ -13,6 +13,7 @@ import dev.octave.contract.FilmDetails
 import dev.octave.contract.SearchEntry
 import dev.octave.contract.Season
 import dev.octave.contract.Show
+import dev.octave.contract.ShowContinueEpisode
 import dev.octave.contract.ShowDetails
 import dev.octave.contract.Track
 import dev.octave.contract.Version
@@ -24,8 +25,10 @@ import dev.octave.tv.pictures.NoPictures
 import dev.octave.tv.pictures.PictureSource
 import dev.octave.tv.sample.SampleArt
 import dev.octave.tv.sample.SampleCard
+import dev.octave.tv.sample.SampleContinue
 import dev.octave.tv.sample.SampleEpisodeFacts
 import dev.octave.tv.sample.SampleFilmPage
+import dev.octave.tv.sample.SampleFirstEpisode
 import dev.octave.tv.sample.SampleKind
 import dev.octave.tv.sample.SampleRow
 import dev.octave.tv.sample.SampleSeason
@@ -285,6 +288,18 @@ private fun showPage(details: ShowDetails, from: String?): SampleShowPage {
         tracks = null,
         lastYearKnown = false,
         facts = showFacts(details, from),
+        continueEpisode = showContinue(details.continueEpisode),
+    )
+}
+
+private fun showContinue(continueEpisode: ShowContinueEpisode?): SampleContinue? {
+    val entry = continueEpisode ?: return null
+    val episode = entry.episode
+    // Specials are season 0, matching the show page's season numbering.
+    val season = if (episode.seasonSpecials) 0 else episode.seasonNumber
+    return SampleContinue(
+        SampleFirstEpisode(season, episode.number, minutes = null, id = episode.id, name = episode.name),
+        progressOf(entry.lengthMs, entry.positionMs),
     )
 }
 

@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -40,6 +41,9 @@ private const val WORDS_TO_SEASONS = 64
 
 // Where a show's words end at rest, above its season tabs; its loading page puts them there too.
 internal const val SHOW_FOOT = SEASONS_AT - WORDS_TO_SEASONS
+
+// Refreshes an open show page from the server after playing or marking watched.
+internal val LocalRefreshShow = staticCompositionLocalOf<((String) -> Unit)?> { null }
 
 // A show's page: its picture, the title, the fact line and the description, then Play; the season tabs and the open
 // season's episodes under them; Down past them shows the cast and details. The rail lies over the page.
@@ -84,6 +88,7 @@ internal fun ShowPage(state: ShowPageState, rail: @Composable () -> Unit) {
     rail()
     MoreMenuLayer(state.more, state.moreButton)
     if (setWatched != null) {
+        val refreshShow = LocalRefreshShow.current
         ShowWatchedOverlay(state, state.watchedMenu, setWatched)
         var episodeReturn by remember(state) { mutableStateOf<FocusRequester?>(null) }
         LaunchedEffect(state.episodeMenu.isOpen) {
@@ -99,7 +104,10 @@ internal fun ShowPage(state: ShowPageState, rail: @Composable () -> Unit) {
         SingleWatchedMenuOverlay(
             menu = state.episodeMenu,
             onSetWatched = setWatched,
-            onSucceeded = { id, watched -> state.applyEpisodeWatchedById(id, watched) },
+            onSucceeded = { id, watched ->
+                state.applyEpisodeWatchedById(id, watched)
+                refreshShow?.invoke(state.id)
+            },
             onClose = { state.episodeMenu.close() },
             heldContent = { item ->
                 val season = state.page.seasons.getOrNull(state.season)
@@ -137,32 +145,51 @@ private fun SeasonOpens(state: ShowPageState) {
     }
 }
 
-// "Play episode 1" with "Season 1, episode 1 · 51 min" under it; where Continue watching has the show, its episode
-// as Continue watching words it, by the page's name for it where the page has one.
+// "Play episode 1" with "Season 1, episode 1 · 51 min" under it; where Continue watching or the server's
+// `continueEpisode` names an episode, words it accordingly. If that episode is not ready yet, displays the existing
+// not-ready words instead of skipping ahead.
 @Composable
 private fun ShowPlayButton(state: ShowPageState) {
     val page = state.page
-    val at = state.resumeAt ?: state.first
+    val at = state.targetAt
     val facts = page.episode(at)
-    val episode = state.resume?.firstEpisode
-    val progress = state.resume?.progress
+    val seasonNumber = page.seasons[at.season].number
+    val active = state.activeContinue
     val limit = keptLimitName()
-    val named = if (episode != null && progress != null) {
-        continueEpisodeWords(episode.copy(name = facts.title ?: episode.name), progress, limit)
-    } else {
-        playEpisodeWords(page.seasons[at.season].number, facts.number, facts.minutes, limit)
+    val named = when {
+        !facts.ready -> notReadyPlayWords(seasonNumber, facts.number, facts.title ?: active?.episode?.name, limit)
+        active != null -> continueEpisodeWords(active.episode.copy(name = facts.title ?: active.episode.name), active.progress, limit)
+        else -> playEpisodeWords(seasonNumber, facts.number, facts.minutes, limit)
     }
     val words = named.wholeParts(limit)
     PlayButton(
         words.action,
         words.line,
         words.spoken,
-        watched = progress?.watched,
+        watched = active?.progress?.watched?.takeIf { facts.ready },
         state.playButton,
         Modifier,
         onFocused = { state.focused(ShowSpot.Play) },
         onClick = state::playFirst,
     )
+}
+
+@Composable
+private fun notReadyPlayWords(season: Int, number: Int?, name: String?, limit: String?): PlayWords {
+    val action = when {
+        name != null -> sharedWords(SharedR.string.action_play_named_episode, "name" to name)
+        number == null -> sharedWords(SharedR.string.action_play_unnumbered)
+        season == 0 -> sharedWords(SharedR.string.action_play_specials_episode_number, "episode" to number.toString())
+        else -> sharedWords(SharedR.string.action_play_episode_number, "episode" to number.toString())
+    }
+    val which = episodeWhich(season, number)
+    val line = factPair(which, sharedWords(SharedR.string.episode_not_ready))
+    val spoken = when {
+        name != null -> sharedWords(SharedR.string.episode_named_not_ready_to_play, "name" to name)
+        number == null -> sharedWords(SharedR.string.episode_unnumbered_not_ready_to_play)
+        else -> sharedWords(SharedR.string.episode_not_ready_to_play, "episode" to number.toString())
+    }
+    return namedPlayWords(action, limit, line, spoken)
 }
 
 // The meta line: genres, year, then seasons, each only where reported, "Drama · 2023 · 3 seasons".

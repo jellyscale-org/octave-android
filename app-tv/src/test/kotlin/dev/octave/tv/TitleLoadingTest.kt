@@ -58,7 +58,7 @@ class ShowLoadingTest {
         val title = compose.titleTop("The Harbour")
 
         app.answerTitle.countDown()
-        compose.waitForFocus("Play episode 1")
+        compose.waitForFocus("Resume episode 1")
 
         assertEquals("Play moved up or down as the page filled in", place.top, compose.focusedBounds().top, 1f)
         assertEquals("the title moved up or down as the page filled in", title, compose.titleTop("The Harbour"), 1f)
