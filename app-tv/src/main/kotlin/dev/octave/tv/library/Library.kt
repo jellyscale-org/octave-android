@@ -12,6 +12,7 @@ import dev.octave.tv.sample.SampleFilmPage
 import dev.octave.tv.sample.SampleRow
 import dev.octave.tv.sample.SampleShowPage
 import dev.octave.tv.sample.SampleTitle
+import dev.octave.tv.sample.SampleVersion
 
 // What the library gave for one request.
 internal sealed interface Loaded<out T> {
@@ -86,6 +87,9 @@ internal interface Library {
     fun shows(): Loaded<List<SampleTitle>>
 
     fun title(id: String): Loaded<TitleData>
+
+    // The ready versions of one episode, in the server's order; null where unavailable or not a server library.
+    fun episodeVersions(episodeId: String): List<SampleVersion>? = null
 
     // The films and shows whose name, director or cast match the query, from where `from` says; the first page
     // without one. The query is already cleaned and holds a letter or a digit.

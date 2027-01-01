@@ -213,7 +213,7 @@ internal fun androidx.compose.ui.unit.IntSize.toSize() = androidx.compose.ui.geo
 @Composable
 internal fun MoreMenuLayer(menu: MoreMenu, moreButton: FocusRequester) {
     val openGate = rememberOpenGate()
-    LaunchedEffect(menu.level) {
+    LaunchedEffect(menu, menu.level) {
         if (!menu.takeMove()) return@LaunchedEffect
         withFrameNanos {}
         menu.focusLevel(moreButton)

@@ -136,6 +136,11 @@ internal class CatalogLibrary(
         }
     }
 
+    override fun episodeVersions(episodeId: String): List<SampleVersion>? {
+        val details = (catalog.getTitle(episodeId) as? CatalogResult.Ok)?.value as? TitleDetails.Episode ?: return null
+        return details.details.versions.filter { it.state == "ready" }.mapNotNull(::versionOf)
+    }
+
     override fun search(query: String, from: String?): Loaded<SearchPage> =
         catalog.searchPage(query, from, SEARCH_PAGE_SIZE).loaded { page ->
             SearchPage(page.entries.mapNotNull(::searchTitle), page.next)

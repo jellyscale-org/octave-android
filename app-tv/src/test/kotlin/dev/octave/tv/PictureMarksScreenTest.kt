@@ -31,37 +31,33 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
+private val cwFilm = SampleCard(
+    "Glasshouse",
+    SampleKind.Film(2023, minutes = 110),
+    note = null,
+    progress = SampleProgress(watched = 0.4f, minutesLeft = 40, started = true),
+    id = "cw-film",
+)
+private val cwShow = SampleCard(
+    "Harbour",
+    SampleKind.Show(seasons = 2, year = 2022),
+    note = null,
+    progress = SampleProgress(watched = 0.25f, minutesLeft = 38, started = true),
+    id = "cw-show",
+    firstEpisode = SampleFirstEpisode(season = 2, number = 4, minutes = 50, id = "cw-ep-4", name = "Storm"),
+)
+private val recentFilm = SampleCard("Meridian", SampleKind.Film(2024, minutes = 95), note = null, id = "recent-film")
+private val recentShow = SampleCard("Tidewater", SampleKind.Show(seasons = 1, year = 2023), note = null, id = "recent-show")
+
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P, application = TestOctaveApp::class)
 class PictureMarksScreenTest {
-    private val cwFilm = SampleCard(
-        "Glasshouse",
-        SampleKind.Film(2023, minutes = 110),
-        note = null,
-        progress = SampleProgress(watched = 0.4f, minutesLeft = 40, started = true),
-        id = "cw-film",
-    )
-    private val cwShow = SampleCard(
-        "Harbour",
-        SampleKind.Show(seasons = 2, year = 2022),
-        note = null,
-        progress = SampleProgress(watched = 0.25f, minutesLeft = 38, started = true),
-        id = "cw-show",
-        firstEpisode = SampleFirstEpisode(season = 2, number = 4, minutes = 50, id = "cw-ep-4", name = "Storm"),
-    )
-    private val recentFilm = SampleCard("Meridian", SampleKind.Film(2024, minutes = 95), note = null, id = "recent-film")
-    private val recentShow = SampleCard("Tidewater", SampleKind.Show(seasons = 1, year = 2023), note = null, id = "recent-show")
+    private val requests = Collections.synchronizedList(mutableListOf<List<String>>())
 
     @get:Rule(order = 0)
-    val octave = OctaveTestRule {}
-
-    @get:Rule(order = 1)
-    val compose = createAndroidComposeRule<MainActivity>()
-
-    @Test
-    fun continueWatchingIsAskedFirstAndMarksShowOnResumeAndPosterRowsOnly() {
-        val requests = Collections.synchronizedList(mutableListOf<List<String>>())
+    val octave = OctaveTestRule {
+        requests.clear()
         TestOctaveApp.configure(library = {
             object : Library by SampleLibrary {
                 override val atHand = true
@@ -83,7 +79,13 @@ class PictureMarksScreenTest {
                 }
             }
         })
+    }
 
+    @get:Rule(order = 1)
+    val compose = createAndroidComposeRule<MainActivity>()
+
+    @Test
+    fun continueWatchingIsAskedFirstAndMarksShowOnResumeAndPosterRowsOnly() {
         compose.openWithRemote(compose.activityRule.scenario)
         compose.waitUntil(5_000) { requests.size >= 2 }
 
@@ -116,11 +118,19 @@ class PictureMarksScreenTest {
         compose.waitForFocus("Resume")
         assertEquals(listOf(listOf("cw-film", "cw-ep-4"), listOf("recent-film")), requests.toList())
     }
+}
 
-    @Test
-    fun lateMarkOnResumeStaysOutUntilFocusLeavesAndReturns() {
-        val gate = CountDownLatch(1)
-        val answered = CountDownLatch(1)
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = TV_1080P, application = TestOctaveApp::class)
+class PictureMarksLateAnswerScreenTest {
+    private var gate = CountDownLatch(1)
+    private var answered = CountDownLatch(1)
+
+    @get:Rule(order = 0)
+    val octave = OctaveTestRule {
+        gate = CountDownLatch(1)
+        answered = CountDownLatch(1)
         TestOctaveApp.configure(library = {
             object : Library by SampleLibrary {
                 override val atHand = true
@@ -140,7 +150,13 @@ class PictureMarksScreenTest {
                 }
             }
         })
+    }
 
+    @get:Rule(order = 1)
+    val compose = createAndroidComposeRule<MainActivity>()
+
+    @Test
+    fun lateMarkOnResumeStaysOutUntilFocusLeavesAndReturns() {
         compose.openWithRemote(compose.activityRule.scenario)
         compose.waitForFocus("Resume")
         // Not arrived yet: Resume has no mark.
