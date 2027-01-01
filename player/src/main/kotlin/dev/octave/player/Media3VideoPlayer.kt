@@ -467,6 +467,8 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         if (sound != null && passesThrough(sound) && stoppedMoving(error) && carryOnWithout(sound)) return
         val fallback = switches.before
         if (!switches.pending || fallback == null) return failOrRestart(error, passesThrough(sound))
+        // A change made while the sound output was away did not kill it, so it gets restarts too.
+        if (soundRestarts.away && soundRestarts.take(error.errorCode)) return publish()
         // The change broke playback: put back what played before it, where it was, and nothing asked for meanwhile.
         goBack(fallback, soundFailed = failedOnSound(error, passesThrough(sound)))
     }
@@ -588,7 +590,10 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         }
         val switchesAudio = player.currentTracks.wouldSwitchTo(C.TRACK_TYPE_AUDIO, id)
         switches.start(switchesAudio, sound = true, before = choices())
-        if (switchesAudio) soundTrial.switched(from = audioId, to = id, positionMs = player.currentPosition)
+        if (switchesAudio) {
+            soundTrial.switched(from = audioId, to = id, positionMs = player.currentPosition)
+            soundRestarts.refill()
+        }
         audioId = id
         applyChoices()
         applySpeed()
@@ -674,7 +679,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
     }
 
     private fun onSoundPlays() {
-        soundRestarts.refill()
+        soundRestarts.soundPlays()
         if (switches.applied) finishSwitch()
         publish()
     }
@@ -757,12 +762,12 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
 
     private fun phase(): PlayerPhase {
         if (failure != null) return PlayerPhase.FAILED
-        if (soundRestarts.waiting) return PlayerPhase.BUFFERING
         return when (player.playbackState) {
             Player.STATE_BUFFERING -> PlayerPhase.BUFFERING
             Player.STATE_READY -> PlayerPhase.READY
             Player.STATE_ENDED -> PlayerPhase.ENDED
-            else -> PlayerPhase.IDLE
+            // Media3 stands still until the sound output is opened again.
+            else -> if (soundRestarts.away) PlayerPhase.BUFFERING else PlayerPhase.IDLE
         }
     }
 

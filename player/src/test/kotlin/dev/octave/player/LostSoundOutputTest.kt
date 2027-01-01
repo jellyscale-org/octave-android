@@ -22,7 +22,14 @@ import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import java.nio.ByteBuffer
 
+private const val FILM = "/media/film.wav"
 private const val LONG_FILM = "/media/long-film.wav"
+
+// Four seconds of silence: mono PCM, stereo PCM, then AC-3 5.1 sound.
+private const val TWO_SOUNDS = "/media/switch.mkv"
+
+// Media3 tries a dead sound output again for 200 ms before it says so.
+private const val MEDIA3_REPORTS_WITHIN_MS = 500L
 
 /**
  * A TV that changes its picture mode, as for Dolby Vision or the film's frame rate, can drop and restore its HDMI
@@ -39,12 +46,15 @@ class LostSoundOutputTest {
     fun start() {
         DyingAudioTrack.reset()
         server.dispatcher = object : Dispatcher() {
-            private val film = wav(seconds = 4)
-            private val longFilm = wav(seconds = 125)
+            private val films = mapOf(
+                FILM to wav(seconds = 4),
+                LONG_FILM to wav(seconds = 125),
+                TWO_SOUNDS to javaClass.getResourceAsStream("/switch.mkv")!!.use { it.readBytes() },
+            )
 
             override fun dispatch(request: RecordedRequest): MockResponse {
-                val asked = if (request.url.encodedPath == LONG_FILM) longFilm else film
-                return MockResponse.Builder().body(Buffer().write(asked)).build()
+                val film = films.getValue(request.url.encodedPath)
+                return MockResponse.Builder().body(Buffer().write(film)).build()
             }
         }
         server.start()
@@ -105,7 +115,23 @@ class LostSoundOutputTest {
         assertTrue(player.soundOnTrial())
     }
 
-    private fun play() = player.load(Media(server.url("/media/film.wav").toString()))
+    // What killed the output came before the pick, so the pick is not to blame for it.
+    @Test
+    fun aSoundPickedWhileTheSoundIsAwayPlaysOnceItIsBack() {
+        DyingAudioTrack.diesForMs = 2_000
+        player.load(Media(server.url(TWO_SOUNDS).toString()))
+        waitUntil(player) { DyingAudioTrack.awayForMs > MEDIA3_REPORTS_WITHIN_MS }
+        val picked = player.state.audioTracks.first { !it.selected }
+
+        player.selectAudio(picked.id)
+        waitUntil(player) { player.positionMs() > 500 || player.state.phase == PlayerPhase.FAILED }
+
+        assertNull(player.state.failure)
+        assertNull(player.state.failedAudioId)
+        assertEquals(picked.id, player.state.audioTracks.single { it.selected }.id)
+    }
+
+    private fun play() = player.load(Media(server.url(FILM).toString()))
 }
 
 /**
@@ -135,6 +161,9 @@ class DyingAudioTrack : PacedAudioTrack() {
 
         @Volatile
         private var backAtMs: Long? = null
+
+        val awayForMs: Long
+            get() = backAtMs?.let { SystemClock.uptimeMillis() - (it - diesForMs) } ?: 0
 
         @Volatile
         private var healthyWrites = 1
