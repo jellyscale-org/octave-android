@@ -191,6 +191,15 @@ internal class ServerViewing(
         send { it.playerFailed(point, onPicture) }
     }
 
+    // Heard at once, ahead of any report still on the wire, so nothing plays again while delivery is checked.
+    fun halt() {
+        session?.halt()
+    }
+
+    // Checks whether the server still answers for the current playback, with a short timeout and no lock waiting on
+    // in-flight reports.
+    fun checkDelivery(): Boolean = session?.checkDelivery() == true
+
     // The film waited past its bound and stops where the sample says. Heard at once, ahead of a Play or a report still on
     // the wire, whose answer could otherwise start the film again behind the message.
     fun stopHere(point: PlayerPoint) {

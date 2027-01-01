@@ -269,6 +269,14 @@ internal class ServerFeed(
         viewing.relimit(at)
     }
 
+    override fun halt() {
+        halted = true
+        viewing.halt()
+    }
+
+    override suspend fun checkServerAnswers(): Boolean =
+        withContext(Dispatchers.IO) { viewing.checkDelivery() }
+
     override fun stopHere() {
         val last = point(paused = true)
         halted = true

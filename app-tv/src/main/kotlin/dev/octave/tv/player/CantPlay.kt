@@ -101,13 +101,18 @@ internal sealed interface Unplayable {
 }
 
 // What Octave saw stop the film. Only what an answer, or its absence, says outright: a cause it can't see is Unknown.
-internal enum class StopCause { NotReady, LostConnection, Unknown }
+internal enum class StopCause { NotReady, LostConnection, NotArriving, Unknown }
 
-// A wait that gave up, as the message says it. A lost connection is named only where the server's address is known.
-internal fun stoppedBy(gaveUp: GaveUp, address: String?): Unplayable.Stopped {
+// A wait that gave up, as the message says it. A lost connection is named only where the server's address is known;
+// when the server still answered for the playback, the film simply isn't arriving fast enough.
+internal fun stoppedBy(gaveUp: GaveUp, address: String?, serverAnswered: Boolean = false): Unplayable.Stopped {
     val cause = when (gaveUp.trouble) {
         LoadTrouble.NOT_READY -> StopCause.NotReady
-        LoadTrouble.NO_ANSWER -> if (address == null) StopCause.Unknown else StopCause.LostConnection
+        LoadTrouble.NO_ANSWER -> when {
+            serverAnswered -> StopCause.NotArriving
+            address == null -> StopCause.Unknown
+            else -> StopCause.LostConnection
+        }
         null -> StopCause.Unknown
     }
     return Unplayable.Stopped(gaveUp.started, cause, address)
@@ -348,6 +353,10 @@ private fun stoppedWords(why: Unplayable.Stopped, title: String): CantPlayWords 
             sharedWords(SharedR.string.player_lost_connection_title, "address" to why.address.orEmpty()),
             sharedWords(SharedR.string.player_lost_connection_body),
         )
+    }
+    if (why.cause == StopCause.NotArriving) {
+        val heading = if (why.started) SharedR.string.player_conversion_stopped_title else SharedR.string.player_not_starting_title
+        return addressWords(heading, SharedR.string.player_not_arriving_body, title, why.address)
     }
     val heading = if (why.started) SharedR.string.player_keeps_stopping_title else SharedR.string.player_not_starting_title
     val body = when (why.cause) {

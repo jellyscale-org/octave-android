@@ -39,6 +39,9 @@ interface PlaybackCalls {
     fun delete(path: String): ServerAnswer
 
     fun get(path: String): ServerAnswer
+
+    /** Reads [path], given up after [limitMs] at most. */
+    fun get(path: String, limitMs: Long): ServerAnswer = get(path)
 }
 
 // The server's own paths, as the contract names them.

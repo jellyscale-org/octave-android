@@ -96,6 +96,18 @@ class SignedInServerTest {
     }
 
     @Test
+    fun aBoundedGetIsGivenUpAtItsOwnLimit() {
+        server.enqueue(json(200, "{}").newBuilder().onResponseBody(SocketEffect.Stall).build())
+
+        val startedAt = System.nanoTime()
+        val answer = signedIn().get("/api/v1/playbacks/p1/delivery", limitMillis = 500)
+
+        val tookMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
+        assertEquals(ServerReply.NoAnswer, answer)
+        assertTrue("the bounded get took $tookMs ms", tookMs < TimeUnit.SECONDS.toMillis(5))
+    }
+
+    @Test
     fun reportsWithTheSameEffectiveTimeoutReuseOneClient() {
         val signedIn = signedIn()
         val first = signedIn.reportClient(2_000)

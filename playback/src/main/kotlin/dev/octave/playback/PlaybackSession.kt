@@ -6,6 +6,9 @@ import dev.octave.contract.How
 import dev.octave.contract.Playback
 import dev.octave.session.ServerAddress
 
+/** How long a stall check waits for the server to answer before treating the connection as lost. */
+const val DELIVERY_CHECK_LIMIT_MS = 2_000L
+
 /**
  * One viewing from Play to stop: Play, reports while it plays and while paused, Play again from the viewer's place
  * after the server ends it, and its end when the viewer leaves. The media link reaches only [onState]'s
@@ -34,6 +37,7 @@ class PlaybackSession(
     callWait: CallWait = CallBeside(),
     onAnswered: (How) -> Unit = {},
 ) {
+    private val directCalls = calls
     private val lock = Any()
     private val lifecycle = SessionLifecycle()
     private val tracks = TrackSelectionState(languages, server, target.subtitleTrackId, target.subtitlesOff)
@@ -282,6 +286,16 @@ class PlaybackSession(
             reporter.calls.delete(endPath(playback.id))
             show(failedAs(playback, live = answer is ReportAnswer.Live, onPicture))
         }
+    }
+
+    /**
+     * Checks whether the server still answers for the current playback by reading its delivery, given up after
+     * [limitMs] at most. Takes no lock that blocks on server calls, so an in-flight report never delays the answer.
+     * Call before [stopHere] ends the playback.
+     */
+    fun checkDelivery(limitMs: Long = DELIVERY_CHECK_LIMIT_MS): Boolean {
+        val playback = lifecycle.current ?: return false
+        return deliveryOf(directCalls.get(deliveryPath(playback.id), limitMs)) != null
     }
 
     /**

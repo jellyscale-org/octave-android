@@ -78,6 +78,7 @@ internal class PlaybackJellyscale : Dispatcher() {
     // Play's answer as the test sets it; a null answer, as a working server does.
     @Volatile var play: ((Sent) -> MockResponse?)? = null
     @Volatile var report: ((Sent) -> MockResponse)? = null
+    @Volatile var deliveryAnswer: ((Sent) -> MockResponse)? = null
     @Volatile var signOut: ((Sent) -> MockResponse)? = null
     @Volatile var deviceListAnswer: ((Sent) -> MockResponse)? = null
     @Volatile var deviceSignOutAnswer: ((Sent) -> MockResponse)? = null
@@ -222,6 +223,7 @@ internal class PlaybackJellyscale : Dispatcher() {
             }
             asked.method == "GET" && path.startsWith("/api/v1/titles/") && title != null -> answer(200, title!!)
             asked.method == "GET" && path == CONTINUE_WATCHING && continueWatching != null -> continueWatching!!(asked)
+            asked.method == "GET" && path.endsWith("/delivery") && deliveryAnswer != null -> deliveryAnswer!!(asked)
             asked.method == "GET" -> catalog(path, queryOf(request))
             asked.path.endsWith("/playability") -> playability?.invoke(asked) ?: playabilityOf()
             asked.path == PLAYBACKS -> {

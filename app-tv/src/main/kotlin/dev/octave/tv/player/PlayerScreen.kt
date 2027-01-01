@@ -47,6 +47,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.session.MediaSession
 import dev.octave.playback.PictureLimit
 import dev.octave.player.DolbyVisionProfile7Mode
+import dev.octave.player.LoadTrouble
 import dev.octave.player.Media
 import dev.octave.player.PlayerPhase
 import dev.octave.player.VideoPlayer
@@ -111,6 +112,12 @@ internal interface FilmFeed {
 
     // The viewer chose another picture limit during the film, which has been saved.
     fun relimit(limit: PictureLimit?) {}
+
+    // Stops playback at once before checking the server, so nothing plays again while the check runs.
+    fun halt() {}
+
+    // Checks whether the server still answers for the current playback after a wait with no answer.
+    suspend fun checkServerAnswers(): Boolean = false
 
     // A wait passed its bound: the film stops where it is, and nothing plays until Try again.
     fun stopHere()
@@ -448,8 +455,14 @@ private fun Watch(controls: PlayerControls, feed: FilmFeed) {
                 val open = controls.player
                 val sight = Sight(controls.state.takeIf { open != null }, open?.positionMs(), controls.waitsOnViewer, controls.pausedStart)
                 val gaveUp = watchdog.look(sight) ?: continue
+                val serverAnswered = if (gaveUp.trouble == LoadTrouble.NO_ANSWER && feed.address != null) {
+                    feed.halt()
+                    feed.checkServerAnswers()
+                } else {
+                    false
+                }
                 // Said before the film stops: stopping lets the player go, and what it saw with it.
-                controls.unplayable = stoppedBy(gaveUp, feed.address)
+                controls.unplayable = stoppedBy(gaveUp, feed.address, serverAnswered)
                 feed.stopHere()
             }
         }

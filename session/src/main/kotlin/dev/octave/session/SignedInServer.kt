@@ -241,6 +241,10 @@ class SignedInServer internal constructor(
         }
     }
 
+    /** As [get] with no query, given up at [limitMillis] at most, and never later than [REPORT_LIMIT_SECONDS]. */
+    fun get(path: String, limitMillis: Long): ServerReply =
+        send(reportClient(limitMillis), getRequest(server.at(path)))
+
     /** [query]'s values are not encoded yet. */
     fun get(path: String, query: Map<String, String> = emptyMap()): ServerReply {
         val url = server.at(path).newBuilder()

@@ -83,6 +83,14 @@ class FakeServer(private val clock: FakeClock) : PlaybackCalls {
         return identityAnswer()
     }
 
+    // The limit each bounded GET was given, in order.
+    val getLimits = mutableListOf<Long>()
+
+    override fun get(path: String, limitMs: Long): ServerAnswer {
+        getLimits.add(limitMs)
+        return get(path)
+    }
+
     // The limit each report was given, in order.
     val reportLimits = mutableListOf<Long>()
 

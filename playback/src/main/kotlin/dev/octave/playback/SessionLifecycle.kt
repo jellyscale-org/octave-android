@@ -25,6 +25,7 @@ internal class SessionLifecycle {
     private var endedAway: Playback? = null
 
     var begun = false
+    @Volatile
     var current: Playback? = null
 
     // A new playback not yet handed to the app's player: it replaces the one playing at takeOver.

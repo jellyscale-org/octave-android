@@ -259,6 +259,89 @@ class StallTest {
         assertEquals(BACK_TO_FILM, compose.focusedName())
     }
 
+    // The film never started and the media link gave no answer, but the server still answered for the playback: it
+    // never blames the connection, asks before ending the playback, and announces the neutral words as an alert.
+    @Test
+    fun aStartWithNoMediaAnswerButALiveServerSaysItIsntStartingAndNotArriving() {
+        jellyscale.deliveryAnswer = { answer(200, validDeliveryJson()) }
+        firstFrameLater = true
+        playTheFilm()
+        compose.runOnUiThread { player.buffer(loading = true, trouble = LoadTrouble.NO_ANSWER) }
+
+        waitFor(16_000)
+        compose.waitForFocus("Try again")
+        val body = "It isn’t arriving from ${app.origin} fast enough to play. Try again in a few minutes."
+        compose.onNode(hasText(NOT_STARTING)).assertIsDisplayed()
+        compose.onNode(hasText(body)).assertIsDisplayed()
+        assertFalse(compose.hasWords("Lost the connection to ${app.origin}"))
+        compose.onNode(
+            SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive)
+                .and(hasAnyDescendant(hasText(NOT_STARTING)))
+                .and(hasAnyDescendant(hasText(body))),
+        ).assertExists()
+        reportsSent()
+        val deliveryIndex = jellyscale.requests.indexOfFirst { it.method == "GET" && it.path.endsWith("/delivery") }
+        val endIndex = jellyscale.requests.indexOfFirst { it.method == "DELETE" }
+        assertTrue("expected GET /delivery before DELETE", deliveryIndex in 0 until endIndex)
+        compose.press(KEYCODE_DPAD_RIGHT)
+        assertEquals(BACK_TO_FILM, compose.focusedName())
+    }
+
+    // Mid-film, the media link gave no answer but the server still answered for the playback: it says the film stopped
+    // because it isn't arriving fast enough, and Try again plays from the same place.
+    @Test
+    fun aWaitMidFilmWithALiveServerSaysItStoppedAndTryAgainCarriesOnFromThere() {
+        jellyscale.deliveryAnswer = { answer(200, validDeliveryJson()) }
+        playTheFilm()
+        watch(WATCHED_MS)
+        compose.runOnUiThread { player.buffer(loading = true, trouble = LoadTrouble.NO_ANSWER) }
+
+        waitFor(61_000)
+        compose.waitForFocus("Try again")
+        val heading = "$FILM stopped"
+        val body = "It isn’t arriving from ${app.origin} fast enough to play. Try again in a few minutes."
+        compose.onNode(hasText(heading)).assertIsDisplayed()
+        compose.onNode(hasText(body)).assertIsDisplayed()
+        assertFalse(compose.hasWords("Lost the connection to ${app.origin}"))
+        reportsSent()
+        val deliveryIndex = jellyscale.requests.indexOfFirst { it.method == "GET" && it.path.endsWith("/delivery") }
+        val endIndex = jellyscale.requests.indexOfFirst { it.method == "DELETE" }
+        assertTrue("expected GET /delivery before DELETE", deliveryIndex in 0 until endIndex)
+
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { players.size == 2 && player.media != null }
+        assertEquals(SERVER_PLACE_MS + WATCHED_MS, jellyscale.plays.last().json.getLong("startMs"))
+        assertEquals(SERVER_PLACE_MS + WATCHED_MS, player.media?.startPositionMs)
+    }
+
+    // An episode that isn't arriving shows its show and place above the heading and Back names the show.
+    @Test
+    fun anEpisodeThatIsntArrivingNamesItsShowAndPlace() {
+        jellyscale.deliveryAnswer = { answer(200, validDeliveryJson()) }
+        firstFrameLater = true
+        compose.openShows()
+        compose.waitForCard("The Harbour")
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitForPagePlay()
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { players.isNotEmpty() }
+        compose.runOnUiThread { player.buffer(loading = true, trouble = LoadTrouble.NO_ANSWER) }
+
+        waitFor(16_000)
+        compose.waitForFocus("Try again")
+        compose.onNode(hasText("The Harbour · Season 1, episode 1")).assertIsDisplayed()
+        compose.onNode(hasText("Episode 1 isn’t starting")).assertIsDisplayed()
+        compose.onNode(hasText("It isn’t arriving from ${app.origin} fast enough to play. Try again in a few minutes.")).assertIsDisplayed()
+        compose.press(KEYCODE_DPAD_RIGHT)
+        assertEquals("Back to The Harbour", compose.focusedName())
+    }
+
+    private fun validDeliveryJson(): String =
+        """{"revision":0,"versionId":"$FIRST_VERSION_ID","selectedAudioTrackId":null,""" +
+            """"how":{"as":"as-it-is","container":{"sent":"as-it-is"},""" +
+            """"picture":{"codec":"h264","hdr":"sdr","height":1080,"sent":"as-it-is","shown":"sdr","width":1920},""" +
+            """"sound":{"sent":"as-it-is"},"why":[]}}"""
+
     // An episode names its show and its place there above the heading, which names it by its number where it has no
     // name of its own, and goes back to its show, whose page the player was opened from.
     @Test
