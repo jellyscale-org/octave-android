@@ -232,20 +232,16 @@ internal fun Rail(
     Box(
         modifier
             .fillMaxHeight()
-            .graphicsLayer {
-                translationX = -opening() * PUSH.tvDp.toPx()
-                if (dimmed()) compositingStrategy = CompositingStrategy.Offscreen
-            }
+            .graphicsLayer { translationX = -opening() * PUSH.tvDp.toPx() }
             .drawWithContent {
                 if (drawnWhenClosed) {
                     drawContent()
-                } else {
-                    val right = opening() * OPEN_WIDTH.tvDp.toPx()
-                    if (right > 0f) clipRect(left = 0f, top = 0f, right = right, bottom = size.height) {
-                        this@drawWithContent.drawContent()
-                    }
+                    return@drawWithContent
                 }
-                if (dimmed()) drawRect(DIM, blendMode = BlendMode.SrcAtop)
+                val right = opening() * OPEN_WIDTH.tvDp.toPx()
+                if (right > 0f) clipRect(left = 0f, top = 0f, right = right, bottom = size.height) {
+                    this@drawWithContent.drawContent()
+                }
             }
             .onFocusChanged { state.hasFocus = it.hasFocus }
             .focusProperties {
@@ -273,6 +269,7 @@ internal fun Rail(
                 state = state,
                 opening = opening,
                 onClick = { onSelect(row) },
+                dimmed = dimmed,
             ) {
                 if (named?.id != null) ProfileSlot(named.name, named.id) else RowIcon(icon, row == current, iconsInPrimary)
             }
@@ -348,6 +345,7 @@ internal fun MenuButton(
     state: RailState,
     opening: () -> Float,
     onClick: () -> Unit,
+    dimmed: () -> Boolean = { false },
     leading: @Composable () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -371,6 +369,13 @@ internal fun MenuButton(
             .clickable(interactionSource = null, indication = null, onClick = onClick)
             .focusLift(focused, BUTTON_LIFT)
             .focusRing(focused, colors.focusRing, corner = corner)
+            .graphicsLayer {
+                if (dimmed()) compositingStrategy = CompositingStrategy.Offscreen
+            }
+            .drawWithContent {
+                drawContent()
+                if (dimmed()) drawRect(DIM, blendMode = BlendMode.SrcAtop)
+            }
             .background(fill, CircleShape)
             .clipToBounds(),
         contentAlignment = Alignment.CenterStart,
