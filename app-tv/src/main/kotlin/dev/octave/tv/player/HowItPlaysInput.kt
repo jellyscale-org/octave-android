@@ -21,7 +21,7 @@ internal fun rememberHowItPlaysInput(
     if (server == null) {
         val selectedSub = state.subtitleTracks.firstOrNull { it.selected }
         val subtitleLabel = selectedSub?.let {
-            subtitleTrackLabel(it.language, it.name, it.forced, it.forDeaf, locale, words)
+            playerSubtitleNames(state.subtitleTracks, locale, words)[it.id]
         } ?: words.off
         return HowItPlaysInput(
             subtitleLabel = subtitleLabel,
@@ -100,7 +100,7 @@ private fun resolveSubtitleInfo(
     if (beside != null) {
         val (id, delivery) = beside
         val track = server.subtitleTracks.firstOrNull { it.id == id } ?: return ResolvedSubtitles(label = null)
-        val label = subtitleTrackLabel(track.language, track.title, track.forced, track.hearingImpaired, locale, words)
+        val label = serverSubtitleNames(server.subtitleTracks, locale, words)[id]
         return ResolvedSubtitles(label = label, track = track, delivery = delivery)
     }
     val selected = playerSubtitles.firstOrNull { it.selected }
@@ -109,10 +109,10 @@ private fun resolveSubtitleInfo(
         val helper = ServerSubtitles(server.subtitleTracks, server.playback, restarting = server.restarting)
         val id = helper.selectedInFile(playerSubtitles)
         val track = server.subtitleTracks.firstOrNull { it.id == id } ?: return ResolvedSubtitles(label = null)
-        val label = subtitleTrackLabel(track.language, track.title, track.forced, track.hearingImpaired, locale, words)
+        val label = serverSubtitleNames(server.subtitleTracks, locale, words)[track.id]
         val delivery = server.playback.subtitles.firstOrNull { it.trackId == id }?.delivery
         return ResolvedSubtitles(label = label, track = track, delivery = delivery, off = false)
     }
-    val label = subtitleTrackLabel(selected.language, selected.name, selected.forced, selected.forDeaf, locale, words)
+    val label = playerSubtitleNames(playerSubtitles, locale, words)[selected.id]
     return ResolvedSubtitles(label = label, off = false)
 }

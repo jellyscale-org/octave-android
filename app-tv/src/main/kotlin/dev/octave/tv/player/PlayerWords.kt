@@ -1,7 +1,9 @@
 package dev.octave.tv.player
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.octave.contract.Track
@@ -47,20 +49,30 @@ internal fun spokenTimeOf(at: Long, duration: Long?): String {
 
 // A row's name in Subtitles and audio: the language with the track's marks, as the shared words give them.
 @Composable
-internal fun trackName(row: TrackRow, allAudioTracks: List<Track> = emptyList()): String = when (row) {
+internal fun trackName(
+    row: TrackRow,
+    allAudioTracks: List<Track> = emptyList(),
+    subtitleNames: Map<String, String> = emptyMap(),
+): String = when (row) {
     is TrackRow.SubtitlesOff -> sharedWords(SharedR.string.tracks_off)
-    is TrackRow.Subtitles -> subtitleName(row.track)
+    is TrackRow.Subtitles -> subtitleNames.getValue(row.track.id)
     is TrackRow.Audio -> audioName(row.track)
     is TrackRow.ServerAudio -> serverAudioName(row.track, allAudioTracks)
-    is TrackRow.ServerSubtitles -> serverSubtitleName(row.track)
+    is TrackRow.ServerSubtitles -> subtitleNames.getValue(row.track.id)
     TrackRow.TryAgain -> sharedWords(SharedR.string.action_try_again)
 }
 
-// "English", "English · Signs & foreign", "English · Deaf & hard of hearing",
-// "English · Signs & foreign, deaf & hard of hearing": language, then purpose.
+// Every subtitle track's name by its id, as the rows and the notices say it: the server's tracks where it sent any,
+// else the player's own.
 @Composable
-internal fun serverSubtitleName(track: Track): String =
-    subtitleLabel(languageName(track.language, track.title), track.forced, track.hearingImpaired)
+internal fun rememberSubtitleNames(server: List<Track>, player: List<SubtitleTrack>): Map<String, String> {
+    val context = LocalContext.current
+    val viewer = LocalConfiguration.current.locales[0]
+    return remember(server, player, context, viewer) {
+        val words = ResourceHowWords(context, viewer)
+        playerSubtitleNames(player, viewer, words) + serverSubtitleNames(server, viewer, words)
+    }
+}
 
 @Composable
 internal fun subtitleNoteWords(note: SubtitleNote): String = when (note) {
@@ -70,18 +82,6 @@ internal fun subtitleNoteWords(note: SubtitleNote): String = when (note) {
     SubtitleNote.NotDelivered -> sharedWords(SharedR.string.tracks_unavailable)
     SubtitleNote.NotLoaded -> sharedWords(SharedR.string.tracks_subtitles_not_loaded)
     SubtitleNote.Loading -> sharedWords(SharedR.string.tracks_subtitles_loading)
-}
-
-@Composable
-private fun subtitleName(track: SubtitleTrack): String =
-    subtitleLabel(languageName(track.language, track.name), track.forced, track.forDeaf)
-
-@Composable
-private fun subtitleLabel(language: String, forced: Boolean, forDeaf: Boolean): String = when {
-    forced && forDeaf -> sharedWords(R.string.how_subtitles_forced_and_deaf, "language" to language)
-    forced -> sharedWords(R.string.how_subtitles_forced, "language" to language)
-    forDeaf -> sharedWords(R.string.how_subtitles_for_deaf, "language" to language)
-    else -> language
 }
 
 @Composable
@@ -101,7 +101,7 @@ internal fun channelLayout(channels: Int?): String? = when (channels) {
 }
 
 // The language in the viewer's own, "French"; else the track's own name; else Unknown language.
-// shortcut: two tracks in one language read alike; tell them apart once jellyscale names tracks.
+// shortcut: two audio tracks in one language read alike; tell them apart once jellyscale names tracks.
 @Composable
 internal fun languageName(tag: String?, name: String?): String {
     val viewer = LocalConfiguration.current.locales[0]

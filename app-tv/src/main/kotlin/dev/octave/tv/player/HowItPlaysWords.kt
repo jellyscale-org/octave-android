@@ -107,6 +107,18 @@ internal class ResourceHowWords(
     override fun subtitlesForDeaf(language: String) = fmt(R.string.how_subtitles_for_deaf, "language" to language)
     override fun subtitlesForcedAndDeaf(language: String) =
         fmt(R.string.how_subtitles_forced_and_deaf, "language" to language)
+    override val cantonese get() = str(R.string.subtitles_cantonese)
+    override val mandarin get() = str(R.string.subtitles_mandarin)
+    override val simplified get() = str(R.string.subtitles_simplified)
+    override val traditional get() = str(R.string.subtitles_traditional)
+    override val hongKong get() = str(R.string.subtitles_hong_kong)
+    override fun subtitlesCommentary(language: String) = fmt(R.string.subtitles_commentary, "language" to language)
+    override fun alsoCommentary(name: String) = fmt(R.string.subtitles_also_commentary, "name" to name)
+    override fun languageVariant(language: String, variant: String) =
+        fmt(R.string.subtitles_language_variant, "language" to language, "variant" to variant)
+    override fun textCopy(name: String) = fmt(R.string.subtitles_text_copy, "name" to name)
+    override fun numbered(name: String, number: Int) =
+        fmt(R.string.subtitles_numbered, "name" to name, "number" to number.toString())
     override fun picturesNotShown(name: String) = fmt(R.string.how_pictures_not_shown, "name" to name)
 }
 

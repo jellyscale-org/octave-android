@@ -13,13 +13,12 @@ import java.util.Locale
 // Plain-language labels for How it plays: picture size, dynamic range, audio track format and channels,
 // subtitle labels, picture subtitle notes, and alternate version explanations.
 
-internal interface HowItPlaysWords {
+internal interface HowItPlaysWords : SubtitleWords {
     val picture: String
     val range: String
     val sound: String
     val subtitles: String
     val off: String
-    val unknownLanguage: String
     val size4k: String
     val size1080: String
     val size720: String
@@ -98,9 +97,6 @@ internal interface HowItPlaysWords {
     fun tvDecodedUnsupported(format: String): String
     fun tvDecodedTurnedOff(format: String): String
     fun versionNotReady(playing: String, asked: String): String
-    fun subtitlesForced(language: String): String
-    fun subtitlesForDeaf(language: String): String
-    fun subtitlesForcedAndDeaf(language: String): String
     fun picturesNotShown(name: String): String
 }
 
@@ -207,34 +203,21 @@ internal fun versionPlaying(
     return words.versionAnother
 }
 
-internal fun subtitleTrackLabel(
-    languageTag: String?,
-    fallbackName: String?,
-    forced: Boolean,
-    forDeaf: Boolean,
-    locale: Locale,
-    words: HowItPlaysWords,
-): String {
-    val language = languageNamed(languageTag, fallbackName, locale) ?: words.unknownLanguage
-    return when {
-        forced && forDeaf -> words.subtitlesForcedAndDeaf(language)
-        forced -> words.subtitlesForced(language)
-        forDeaf -> words.subtitlesForDeaf(language)
-        else -> language
-    }
-}
-
 // Why each picture subtitle track this TV cannot show isn't shown, naming a text copy when one exists in the list.
 internal fun pictureSubtitleLines(
     tracks: List<Track>,
     playback: StartedPlayback,
     locale: Locale,
     words: HowItPlaysWords,
-): List<String> = tracks
-    .filter { it.image && !it.text && cannotShow(it, playback) }
-    .map { track ->
-        val label = subtitleTrackLabel(track.language, track.title, track.forced, track.hearingImpaired, locale, words)
-        val line = words.picturesNotShown(label)
-        val hasTextCopy = tracks.any { other -> other.derivedFrom == track.id }
-        if (hasTextCopy) "$line ${words.textCopyInList}" else line
-    }
+): List<String> {
+    val names = serverSubtitleNames(tracks, locale, words)
+    return tracks
+        .filter { it.image && !it.text && cannotShow(it, playback) }
+        .map { track ->
+            val line = words.picturesNotShown(names.getValue(track.id))
+            val hasTextCopy = tracks.any { other -> other.derivedFrom == track.id }
+            if (hasTextCopy) "$line ${words.textCopyInList}" else line
+        }
+        // Duplicate tracks are one row, so one line.
+        .distinct()
+}

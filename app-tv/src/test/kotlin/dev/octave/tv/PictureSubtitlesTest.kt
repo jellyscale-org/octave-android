@@ -1,6 +1,7 @@
 package dev.octave.tv
 
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -248,7 +249,7 @@ class PictureSubtitlesTest {
         viewer.playTheFilm()
         viewer.openSubtitles()
 
-        listOf("English", "English $AS_PICTURES", "English · Deaf & hard of hearing").forEach { row ->
+        listOf("English", "English (2) $AS_PICTURES", "English · Deaf & hard of hearing").forEach { row ->
             compose.press(KEYCODE_DPAD_DOWN)
             assertEquals(row, compose.focusedName())
         }
@@ -270,7 +271,7 @@ class PictureSubtitlesTest {
         assertEquals("eng", play.subtitleLanguage)
         assertNull(play.subtitleTrackId)
         viewer.openSubtitles()
-        assertEquals(listOf("English $AS_PICTURES"), viewer.checked())
+        assertEquals(listOf("English (2) $AS_PICTURES"), viewer.checked())
     }
 
     // A track that fails leaves the film playing with subtitles off, and says so under its row. Choosing it again
@@ -302,6 +303,7 @@ class PictureSubtitlesTest {
         assertEquals(listOf("Off"), viewer.checked())
         val node = compose.onAllNodes(hasContentDescription(row)).fetchSemanticsNodes().single()
         assertTrue(node.config.contains(SemanticsProperties.Disabled))
+        assertFalse(node.config.contains(SemanticsActions.OnClick))
 
         val asked = bitmaps.asked.size
         viewer.chooseRow(PICTURES_ROW)

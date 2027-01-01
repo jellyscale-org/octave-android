@@ -63,7 +63,8 @@ internal fun BoxScope.SubtitleNotice(controls: PlayerControls) {
         if (controls.subtitleNotice === notice) controls.subtitleNotice = null
     }
     if (!shows || track == null) return
-    val name = serverSubtitleName(track)
+    val tracks = controls.serverPlayback?.subtitleTracks.orEmpty()
+    val name = rememberSubtitleNames(tracks, emptyList()).getValue(track.id)
     if (notice.stillLoading) {
         PlainNotice(
             SharedR.drawable.ic_info,

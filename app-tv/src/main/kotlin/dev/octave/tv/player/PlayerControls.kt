@@ -546,6 +546,8 @@ internal class PlayerControls(
         if (fellBack === ended) fellBack = null
     }
 
+    fun focusedOn(of: TrackColumn, index: Int): Boolean = tracks.focusedOn(of, index)
+
     fun focusedRow(of: TrackColumn, index: Int) = tracks.focusedRow(of, index)
 
     fun dropSeek() {
