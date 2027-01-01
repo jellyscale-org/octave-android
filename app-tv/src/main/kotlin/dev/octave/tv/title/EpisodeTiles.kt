@@ -43,8 +43,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import dev.octave.tv.CONTENT_START
+import dev.octave.tv.MarkedMetaText
 import dev.octave.tv.R
 import dev.octave.tv.grid.Icon
+import dev.octave.tv.library.LocalPictureMarks
+import dev.octave.tv.spokenWithPictureMark
 import dev.octave.tv.startRoom
 import dev.octave.tv.home.PICTURE_TAG
 import dev.octave.tv.home.runningTime
@@ -175,6 +178,8 @@ internal fun EpisodeTiles(state: ShowPageState, modifier: Modifier) {
 internal fun EpisodeTileFace(facts: SampleEpisodeFacts, watched: Boolean, focused: Boolean, modifier: Modifier = Modifier) {
     val title = tileTitle(facts)
     val length = tileFoot(facts, watched)
+    val markId = if (facts.ready && !watched && facts.minutes != null) facts.id else null
+    val footWidthPx = with(LocalDensity.current) { (scaled(TILE_WIDTH) - TILE_PADDING.tvDp * 2).roundToPx() }
     val shape = cornerShape(TILE_CORNER.tvDp)
     val look = tileLook(facts.ready)
     Column(
@@ -190,9 +195,9 @@ internal fun EpisodeTileFace(facts: SampleEpisodeFacts, watched: Boolean, focuse
     ) {
         // A ready tile's words lie on its own fill; a see-through tile's sit straight over the picture in primary text.
         if (facts.ready) {
-            OnFill(look.fill) { TileWords(title, length, OctaveColors.textPrimary, OctaveColors.textSecondary) }
+            OnFill(look.fill) { TileWords(title, length, markId, footWidthPx, OctaveColors.textPrimary, OctaveColors.textSecondary) }
         } else {
-            TileWords(title, length, OctaveColors.textPrimary, OctaveColors.textPrimary)
+            TileWords(title, length, markId, footWidthPx, OctaveColors.textPrimary, OctaveColors.textPrimary)
         }
     }
 }
@@ -203,7 +208,11 @@ private fun EpisodeTile(state: ShowPageState, at: EpisodeAt, facts: SampleEpisod
     var bounds by remember { mutableStateOf(Rect.Zero) }
     val watched = state.isEpisodeWatched(at)
     val length = tileFoot(facts, watched)
-    val spoken = listOfNotNull(facts.number.toString(), episodeTitle(facts), length).joinToString(", ")
+    val mark = if (facts.ready && !watched && facts.minutes != null) LocalPictureMarks.current?.markOf(facts.id) else null
+    val spoken = spokenWithPictureMark(
+        listOfNotNull(facts.number.toString(), episodeTitle(facts), length).joinToString(", "),
+        mark,
+    )
     val episodeId = facts.id
     val hasWatchedMenu = state.offersWatched && facts.ready && episodeId != null
     val actionLabel = stringResource(if (watched) SharedR.string.action_mark_not_watched else SharedR.string.action_mark_watched)
@@ -244,9 +253,22 @@ private fun EpisodeTile(state: ShowPageState, at: EpisodeAt, facts: SampleEpisod
 
 // The title, two lines at most, over the running time or "Not ready yet".
 @Composable
-private fun TileWords(title: String, foot: String?, titleColor: Color, footColor: Color) {
+private fun TileWords(
+    title: String,
+    foot: String?,
+    markId: String?,
+    footWidthPx: Int,
+    titleColor: Color,
+    footColor: Color,
+) {
     OctaveText(title, OctaveType.body.copy(fontWeight = FontWeight.SemiBold), color = titleColor, maxLines = TITLE_LINES)
-    foot?.let { OctaveText(it, OctaveType.meta, color = footColor) }
+    foot?.let {
+        if (markId != null) {
+            MarkedMetaText(markId, it, OctaveType.meta, footColor, footWidthPx)
+        } else {
+            OctaveText(it, OctaveType.meta, color = footColor)
+        }
+    }
 }
 
 // A ready tile on the control tone; one not ready yet see-through, with an edge in the text tone at 28%.
@@ -282,6 +304,8 @@ internal fun tileTitle(facts: SampleEpisodeFacts): String {
 internal fun StillCardFace(facts: SampleEpisodeFacts, watched: Boolean, focused: Boolean, modifier: Modifier = Modifier) {
     val title = tileTitle(facts)
     val length = tileFoot(facts, watched)
+    val markId = if (facts.ready && !watched && facts.minutes != null) facts.id else null
+    val footWidthPx = with(LocalDensity.current) { STILL_WIDTH.tvDp.roundToPx() }
     Column(modifier.width(STILL_WIDTH.tvDp)) {
         Still(
             facts,
@@ -292,7 +316,13 @@ internal fun StillCardFace(facts: SampleEpisodeFacts, watched: Boolean, focused:
         )
         Column(Modifier.padding(top = Tokens.sysSpaceL.tvDp)) {
             OctaveText(title, OctaveType.body.copy(fontWeight = FontWeight.SemiBold), color = OctaveColors.textPrimary, maxLines = TITLE_LINES)
-            length?.let { OctaveText(it, OctaveType.meta, color = OctaveColors.textPrimary) }
+            length?.let {
+                if (markId != null) {
+                    MarkedMetaText(markId, it, OctaveType.meta, OctaveColors.textPrimary, footWidthPx)
+                } else {
+                    OctaveText(it, OctaveType.meta, color = OctaveColors.textPrimary)
+                }
+            }
             facts.note?.let {
                 OctaveText(it, OctaveType.meta.unhyphenated(), color = OctaveColors.textPrimary, maxLines = NOTE_LINES)
             }
@@ -308,7 +338,9 @@ private fun StillCard(state: ShowPageState, at: EpisodeAt, facts: SampleEpisodeF
     val length = tileFoot(facts, watched)
     val named = sharedWords(SharedR.string.format_episode_untitled, "episode" to facts.number.toString())
     val about = listOfNotNull(facts.title, length).joinToString(", ")
-    val spoken = if (about.isEmpty()) named else stringResource(R.string.a11y_episode_card, named, about)
+    val mark = if (facts.ready && !watched && facts.minutes != null) LocalPictureMarks.current?.markOf(facts.id) else null
+    val baseSpoken = if (about.isEmpty()) named else stringResource(R.string.a11y_episode_card, named, about)
+    val spoken = spokenWithPictureMark(baseSpoken, mark)
     val episodeId = facts.id
     val hasWatchedMenu = state.offersWatched && facts.ready && episodeId != null
     val actionLabel = stringResource(if (watched) SharedR.string.action_mark_not_watched else SharedR.string.action_mark_watched)

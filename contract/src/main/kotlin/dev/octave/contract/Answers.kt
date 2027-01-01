@@ -124,6 +124,12 @@ private fun JsonElement.isRating(): Boolean {
 fun encodePlayabilityRequest(request: PlayabilityRequest): String =
     Json.encodeToString(PlayabilityRequest.serializer(), request)
 
+fun encodeUnconvertedPicturesRequest(request: UnconvertedPicturesRequest): String =
+    Json.encodeToString(UnconvertedPicturesRequest.serializer(), request)
+
+fun decodeUnconvertedPicturesAnswer(body: String): UnconvertedPicturesAnswer =
+    decode(body, UnconvertedPicturesAnswer.serializer())
+
 fun decodePlayabilityAnswer(body: String): PlayabilityAnswer {
     val answer = decode(body, PlayabilityAnswer.serializer())
     answer.versions.forEach { require(it.playableHere.isAsPublished()) { "a version's playability is not as the contract gives it" } }

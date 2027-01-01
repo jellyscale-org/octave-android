@@ -51,8 +51,11 @@ import dev.octave.tv.ui.theme.isReducedMotion
 import dev.octave.tv.ui.theme.liftedRingReach
 import dev.octave.tv.home.pictureHeight
 import dev.octave.tv.library.Loaded
+import dev.octave.tv.library.LocalPictureMarks
 import dev.octave.tv.sample.SampleTitle
+import dev.octave.tv.settings.LocalPictureLimit
 import dev.octave.tv.sharedWords
+import dev.octave.tv.spokenWithPictureMark
 import dev.octave.tv.title.LocalSetTitleWatched
 import dev.octave.tv.title.SingleWatchedMenuOverlay
 import dev.octave.tv.title.SingleWatchedMenuState
@@ -161,6 +164,16 @@ private fun ResultList(
         null
     }
     val focusedRow = (search.lastResult ?: 0) / ACROSS
+    val pictureMarks = LocalPictureMarks.current
+    val pictureLimit = LocalPictureLimit.current()
+    if (pictureMarks != null) {
+        val visitTried = remember(loader) { mutableSetOf<String>() }
+        LaunchedEffect(loader, titles, pictureMarks, pictureMarks.contextVersion, pictureLimit) {
+            if (pictureLimit != null) return@LaunchedEffect
+            val filmIds = titles.filterIsInstance<SampleTitle.Film>().map { it.id }
+            if (filmIds.isNotEmpty()) pictureMarks.request(filmIds, visitTried)
+        }
+    }
     LaunchedEffect(scroller, scroller.moves) { scroller.follow(focusedRow, reducedMotion, this) }
     // Results that came after Try again take focus at the first.
     LaunchedEffect(loader) {
@@ -238,10 +251,15 @@ private fun LazyListScope.resultRows(
                             if (row == rows.lastIndex) loader.retryPage()
                         },
                     meta = searchMeta(title),
-                    spoken = searchSpoken(title),
+                    spoken = spokenWithPictureMark(
+                        searchSpoken(title),
+                        if (title is SampleTitle.Film) LocalPictureMarks.current?.markOf(title.id) else null,
+                    ),
                     // Search cannot tell watched state, so film posters always offer Mark as watched.
                     watchedState = false,
                     onHoldWatched = onHoldFilm,
+                    metaMarkId = if (title is SampleTitle.Film) title.id else null,
+                    metaKnownMaxLines = 2,
                 )
             }
         }

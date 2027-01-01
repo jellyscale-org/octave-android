@@ -9,12 +9,16 @@ import dev.octave.contract.Refusal
 import dev.octave.contract.SearchResults
 import dev.octave.contract.Show
 import dev.octave.contract.ShowList
+import dev.octave.contract.UnconvertedPicturesAnswer
+import dev.octave.contract.UnconvertedPicturesRequest
 import dev.octave.contract.decodeFilmList
 import dev.octave.contract.decodeLetterList
 import dev.octave.contract.decodeLibraryFilters
 import dev.octave.contract.decodeRefusal
 import dev.octave.contract.decodeSearchResults
 import dev.octave.contract.decodeShowList
+import dev.octave.contract.decodeUnconvertedPicturesAnswer
+import dev.octave.contract.encodeUnconvertedPicturesRequest
 import dev.octave.contract.nextAction
 
 // The films and shows the signed-in viewer may see, and where their letters begin.
@@ -28,6 +32,7 @@ private const val showLettersPath = "/api/v1/shows/letters"
 private const val titlesPath = "/api/v1/titles"
 private const val continueWatchingPath = "/api/v1/continue-watching"
 private const val searchPath = "/api/v1/search"
+private const val unconvertedPicturesPath = "/api/v1/unconverted-pictures"
 
 /** How a list is ordered. */
 enum class CatalogSort(val wire: String) {
@@ -88,6 +93,9 @@ fun interface ServerCall {
 
     /** Sends one PUT with a JSON body to the already percent-encoded [path]. */
     fun put(path: String, json: String): ServerAnswer = ServerAnswer.NoAnswer
+
+    /** Sends one POST with a JSON body to the already percent-encoded [path]. */
+    fun post(path: String, json: String): ServerAnswer = ServerAnswer.NoAnswer
 
     /** Sends one DELETE to the already percent-encoded [path]. */
     fun delete(path: String): ServerAnswer = ServerAnswer.NoAnswer
@@ -177,6 +185,18 @@ class Catalog(private val server: ServerCall) {
     fun setTitleWatched(titleId: String, watched: Boolean): CatalogResult<Unit> {
         if (titleId in unaskableIds) return CatalogResult.Failed
         return emptyOk(server.put("${titlePath(titleId)}/watched", """{"watched":$watched}"""))
+    }
+
+    /**
+     * For up to 50 films and episodes, asks which picture sizes and ranges this device gets without picture
+     * conversion. Leaves the decision to the server.
+     */
+    fun unconvertedPictures(request: UnconvertedPicturesRequest): CatalogResult<UnconvertedPicturesAnswer> {
+        if (request.titleIds.isEmpty() || request.titleIds.size > UNCONVERTED_PICTURES_LIMIT) {
+            return CatalogResult.Failed
+        }
+        val body = encodeUnconvertedPicturesRequest(request)
+        return decoded(server.post(unconvertedPicturesPath, body), ::decodeUnconvertedPicturesAnswer)
     }
 }
 

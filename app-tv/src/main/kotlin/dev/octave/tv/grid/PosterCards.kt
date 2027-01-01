@@ -16,6 +16,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -27,10 +28,12 @@ import androidx.compose.ui.unit.Dp
 import dev.octave.tv.home.Artwork
 import dev.octave.tv.home.CardCaption
 import dev.octave.tv.home.pictureHeight
+import dev.octave.tv.rememberFrozenPictureMark
 import dev.octave.tv.sample.SampleArt
 import dev.octave.tv.sample.SampleTitle
 import dev.octave.tv.title.WatchedMenuItem
 import dev.octave.tv.title.holdSelectWatchedMenu
+import dev.octave.tv.withPictureMark
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
@@ -74,6 +77,8 @@ internal fun PosterCard(
     suppressFocusRing: Boolean = false,
     watchedState: Boolean? = null,
     onHoldWatched: ((WatchedMenuItem, openedByHold: Boolean) -> Unit)? = null,
+    metaMarkId: String? = null,
+    metaKnownMaxLines: Int = 1,
 ) {
     var focused by remember { mutableStateOf(false) }
     var bounds by remember { mutableStateOf(Rect.Zero) }
@@ -114,8 +119,19 @@ internal fun PosterCard(
     ) {
         val place = title.place?.takeIf { WATCH_CONTROLS_OFFERED }?.watched
         val ringShown = (focused && !suppressFocusRing) || takesOver
+        val metaWidthPx = with(LocalDensity.current) { width.roundToPx() }
         Poster(title, width, ringShown, place, showTitle = if (showCaption) showWords else { { true } })
-        if (showCaption) CardCaption(title.title, meta, pictureHeight(width, wide = false), showWords)
+        if (showCaption) {
+            CardCaption(
+                title.title,
+                meta,
+                pictureHeight(width, wide = false),
+                showWords,
+                metaMarkId = metaMarkId,
+                metaWidthPx = metaWidthPx,
+                metaKnownMaxLines = metaKnownMaxLines,
+            )
+        }
     }
 }
 
@@ -148,8 +164,11 @@ internal fun LineCard(
             verticalArrangement = Arrangement.spacedBy(Tokens.sysSpaceS.tvDp),
         ) {
             OctaveText(title.title, OctaveType.subheading, Modifier.clearAndSetSemantics { testTag = "card-title" })
+            val baseFacts = plateFacts(title)
+            val markId = if (title is SampleTitle.Film && baseFacts.isNotEmpty()) title.id else null
+            val shownMark = rememberFrozenPictureMark(markId)
             OctaveText(
-                plateFacts(title),
+                withPictureMark(baseFacts, shownMark),
                 OctaveType.lead,
                 Modifier.clearAndSetSemantics { testTag = "card-facts" },
                 color = OctaveColors.textSecondary,

@@ -23,6 +23,8 @@ internal class SignedInCall(private val signedIn: () -> SignedInServer?) : Serve
 
     override fun put(path: String, json: String): ServerAnswer = send { it.put(path, json) }
 
+    override fun post(path: String, json: String): ServerAnswer = send { it.post(path, json) }
+
     override fun delete(path: String): ServerAnswer = send { it.delete(path) }
 
     private fun send(call: (SignedInServer) -> ServerReply): ServerAnswer {

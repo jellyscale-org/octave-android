@@ -60,6 +60,9 @@ import dev.octave.tv.CONTENT_START
 import dev.octave.tv.LocalRailEntry
 import dev.octave.tv.NoChasing
 import dev.octave.tv.leaveForRail
+import dev.octave.tv.library.LocalPictureMarks
+import dev.octave.tv.library.pictureMarkIdOf
+import dev.octave.tv.spokenWithPictureMark
 import dev.octave.tv.pictures.DrawnPicture
 import dev.octave.tv.pictures.LocalPictureSource
 import dev.octave.tv.pictures.prefetchWindow
@@ -365,7 +368,8 @@ internal fun HomeRow(
 
 @Composable
 private fun cardName(card: SampleCard, wide: Boolean, withNote: Boolean): String {
-    val spoken = spokenName(card, wide)
+    val mark = LocalPictureMarks.current?.markOf(pictureMarkIdOf(card))
+    val spoken = spokenWithPictureMark(spokenName(card, wide), mark)
     val note = card.note
     if (!withNote || note == null) return spoken
     return "$spoken. $note"
