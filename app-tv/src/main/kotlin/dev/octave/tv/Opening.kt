@@ -45,7 +45,8 @@ import dev.octave.tv.ui.theme.OctaveColors
 
 // What Octave opens on: where its titles come from, the sign-in that comes first where the build has one, the sign-ins
 // it holds, the account Settings signs out, the accounts' profiles, whether a server's address is kept, the choices
-// this TV keeps, and whether it opens straight to a profile, as Settings' Shared screen can choose.
+// this TV keeps, whether it opens straight to a profile, and whether that profile was taken as remembered, so that its
+// server is still to be asked.
 internal data class Opening(
     val library: Library,
     val signIn: TvSignIn?,
@@ -55,6 +56,7 @@ internal data class Opening(
     val keepsServer: Boolean = false,
     val kept: KeptChoices = KeptChoices(),
     val goStraight: Boolean = false,
+    val asksAgain: Boolean = false,
 )
 
 // Octave on what it `opened` on before, or once `open` has said. Until then only the ground shows: no screen, while a
@@ -142,6 +144,9 @@ private fun SignedInOctave(opening: Opening, signIn: TvSignIn, signIns: SignIns,
     var stage by rememberSaveable { mutableStateOf(firstStage(opening, accounts.isEmpty())) }
     // Counts the choices made on Who's watching?: each opens a shell of its own, on Home, with nothing of the last.
     var opened by rememberSaveable { mutableIntStateOf(0) }
+    // As Octave opens, and only then, Who's watching? gives way to an only profile.
+    var mayGiveWay by remember { mutableStateOf(!opening.goStraight) }
+    if (opening.asksAgain) LaunchedEffect(profiles) { profiles.refreshAll() }
     val inUse = profiles.inUse?.takeIf { signOuts.underWay || it.account in accounts }
     val entering = profiles.entering
     val shown = when {
@@ -188,24 +193,26 @@ private fun SignedInOctave(opening: Opening, signIn: TvSignIn, signIns: SignIns,
         return null
     }
 
-    val whosWatching: @Composable () -> Unit = {
+    val whosWatching: @Composable (Boolean) -> Unit = { givesWay ->
         DisposableEffect(early) { onDispose { early.leave() } }
         WhosWatching(
             profiles,
             accounts,
             kept.lastProfile,
             onOpened = {
+                mayGiveWay = false
                 opened++
                 stage = Stage.App
             },
             onAdd = ::addAccount,
             onRest = early::rest,
+            givesWay = givesWay,
         )
     }
     when (shown) {
         Stage.Choosing -> {
             BackBehindGate(gate) { false }
-            whosWatching()
+            whosWatching(mayGiveWay)
         }
         Stage.Entering -> if (entering != null) {
             GoingStraight(profiles, entering)
@@ -217,7 +224,7 @@ private fun SignedInOctave(opening: Opening, signIn: TvSignIn, signIns: SignIns,
                 AppShell(
                     library,
                     signInEnded = { profiles.signedOut(inUse.account, notice = true) },
-                    opening.account?.let { AccountChoices(it, profiles, ::signOut, ::useAnotherAddress, whosWatching) },
+                    opening.account?.let { AccountChoices(it, profiles, ::signOut, ::useAnotherAddress) { whosWatching(false) } },
                     shownAddress(inUse.account.server),
                     kept,
                     profileKey = inUse.fingerprint,

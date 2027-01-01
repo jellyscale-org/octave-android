@@ -21,11 +21,15 @@ internal fun fingerprintOf(signedIn: SignedInServer, profileId: String): String 
 private fun hashOf(words: String): String =
     MessageDigest.getInstance("SHA-256").digest(words.toByteArray()).joinToString("") { "%02x".format(it) }
 
-// Octave opens with the choices this TV keeps, read once before its first screen, so the grids open in the order left;
-// and straight to the profile chosen in Settings, Shared screen, while this TV still holds its sign-in, otherwise on
-// Who's watching?. A choice kept before accounts had profiles names the sign-in only, and opens the profile it is on.
+// Octave opens with the choices this TV keeps, read once before its first screen, so the grids open in the order left.
+// Where there is nobody to choose between, it opens on Home as the only profile; else straight to the profile chosen in
+// Settings, Shared screen, while this TV still holds its sign-in; otherwise on Who's watching?. A choice kept before
+// accounts had profiles names the sign-in only, and opens the profile it is on.
 internal suspend fun openingWithKeptChoices(context: Context, opening: Opening): Opening {
     val kept = KeptSettings.of(context).choices.first()
+    if (opening.profiles?.useOnlyRemembered() == true) {
+        return opening.copy(kept = kept, goStraight = true, asksAgain = true)
+    }
     val straight = straightSignIn(kept, opening.signIns) ?: return opening.copy(kept = kept)
     val wanted = kept.straightToProfile?.let { Wanted.Kept(it) } ?: Wanted.Current
     opening.profiles?.openWithoutAsking(Entering(straight, wanted))

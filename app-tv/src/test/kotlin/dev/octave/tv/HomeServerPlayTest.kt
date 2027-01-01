@@ -73,7 +73,5 @@ class HomeServerPlayTest {
 
     private fun openHome() {
         compose.openWithRemote(compose.activityRule.scenario)
-        compose.waitForWhosWatching()
-        compose.press(KEYCODE_DPAD_CENTER)
     }
 }

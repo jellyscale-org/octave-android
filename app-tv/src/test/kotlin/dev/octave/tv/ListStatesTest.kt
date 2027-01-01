@@ -370,9 +370,6 @@ class FailedListWordsTest {
 
     @Test
     fun theWordsNameTheAddressItAsked() {
-        // Choose the only profile of the account the TV holds, which opens its Home.
-        compose.waitForWhosWatching()
-        compose.press(KEYCODE_DPAD_CENTER)
 
         compose.waitForFocus("Try again")
         compose.onNode(hasText("Something went wrong on media.example.com")).assertExists()
@@ -437,9 +434,6 @@ class EmptyServerNamedTest {
 
     @Test
     fun theSentenceNamesTheAddress() {
-        // Choose the only profile of the account the TV holds, which opens its Home.
-        compose.waitForWhosWatching()
-        compose.press(KEYCODE_DPAD_CENTER)
 
         compose.waitUntil(TIMEOUT) { compose.hasWords("Nothing here yet") }
         compose.onNode(

@@ -162,8 +162,6 @@ class HomeLeadChoiceTest {
 
     private fun openHome() {
         compose.openWithRemote(compose.activityRule.scenario)
-        compose.waitForWhosWatching()
-        compose.press(KEYCODE_DPAD_CENTER)
     }
 
     // Every title's answer waits until the test counts the latch down.

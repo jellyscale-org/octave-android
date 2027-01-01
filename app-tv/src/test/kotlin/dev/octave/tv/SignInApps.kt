@@ -96,16 +96,22 @@ internal fun AndroidComposeTestRule<*, MainActivity>.typeAddress(address: String
 
 private const val WAIT_MILLIS = 5_000L
 
-// Opens Octave holding a sign-in: Who's watching? asks first, its first profile focused, and Select opens Home for it,
-// on its lead's Play.
+// Opens Octave holding one sign-in with one profile: Home opens for it by itself, on its lead's Play.
 internal fun AndroidComposeTestRule<ActivityScenarioRule<MainActivity>, MainActivity>.openAsTheAccount() {
+    openWithRemote(activityRule.scenario)
+    waitForLead("The Quiet Coast")
+}
+
+// Opens Octave holding a sign-in with more than one profile: Who's watching? asks, its first profile focused, and
+// Select opens Home for it.
+internal fun AndroidComposeTestRule<ActivityScenarioRule<MainActivity>, MainActivity>.openAndChooseTheFirstProfile() {
     openWithRemote(activityRule.scenario)
     waitForWhosWatching()
     press(KEYCODE_DPAD_CENTER)
     waitForLead("The Quiet Coast")
 }
 
-// The first account's only profile, which takes focus as Who's watching? opens; with more accounts, the first one's
+// The first account's first profile, which takes focus as Who's watching? opens; with more accounts, the first one's
 // label follows the name.
 internal fun AndroidComposeTestRule<*, MainActivity>.waitForWhosWatching() {
     waitUntil(WAIT_MILLIS) { focusedNameOrNull()?.substringBefore(",") == "Maya" && hasWords("Who’s watching?") }

@@ -27,6 +27,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -51,6 +52,13 @@ class SharedScreenTest {
         KeptSettings.storeContext = Dispatchers.Main
     }
 
+    // Shared screen is offered only where there is someone to choose between.
+    @Before
+    fun twoProfilesAnAccount() {
+        app.jellyscale.profiles.has("credential-1", MAYA to "Maya", SAM to "Sam")
+        app.jellyscale.profiles.has("credential-2", MAYA to "Maya", SAM to "Sam")
+    }
+
     @After
     fun stop() {
         app.server.close()
@@ -61,7 +69,7 @@ class SharedScreenTest {
     // skips Who's watching? and opens Maya's Home.
     @Test
     fun goStraightOpensOnTheProfileTheNextTime() {
-        compose.openAsTheAccount()
+        compose.openAndChooseTheFirstProfile()
         openSharedScreen()
         compose.onNode(hasText(HELP)).assertIsDisplayed()
         compose.press(KEYCODE_DPAD_RIGHT)
@@ -88,7 +96,7 @@ class SharedScreenTest {
     // Back to Ask who's watching, the next time Octave opens it asks.
     @Test
     fun askWhosWatchingOpensOnItTheNextTime() {
-        compose.openAsTheAccount()
+        compose.openAndChooseTheFirstProfile()
         openSharedScreen()
         goStraight()
         compose.press(KEYCODE_DPAD_UP)
@@ -102,7 +110,7 @@ class SharedScreenTest {
     // The account of the profile chosen is signed out while another stays: the TV no longer holds it, so Octave asks.
     @Test
     fun aSignedOutChoiceOpensOnWhosWatching() {
-        compose.openAsTheAccount()
+        compose.openAndChooseTheFirstProfile()
         openSharedScreen()
         goStraight()
         compose.waitUntil(TIMEOUT) { FINGERPRINT.containsMatchIn(kept()) }
@@ -162,13 +170,13 @@ class SharedScreenTest {
     // who's watching.
     @Test
     fun aSignedOutChoiceShowsAskWhosWatching() {
-        compose.openAsTheAccount()
+        compose.openAndChooseTheFirstProfile()
         openSharedScreen()
         goStraight()
         val first = checkNotNull(app.signIns.active.value)
         compose.waitUntil(TIMEOUT) { fingerprintOf(first) in kept() }
         backToHomesRow()
-        app.jellyscale.profiles.has("credential-2", LEO to "Leo")
+        app.jellyscale.profiles.has("credential-2", LEO to "Leo", SAM to "Sam")
         app.signInToServer()
         openWhosWatchingFromHomesRow()
         compose.waitForWhosWatching()
@@ -194,7 +202,7 @@ class SharedScreenTest {
     fun aboutNamesTheServersRelease() {
         app.jellyscale.servesIdentity = true
         app.jellyscale.release = "\u202E1.0.0\u2066"
-        compose.openAsTheAccount()
+        compose.openAndChooseTheFirstProfile()
         openSharedScreen()
         assertEquals(0, app.jellyscale.requests.count { it.path == "/api" && it.authorization != null })
         repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
@@ -244,8 +252,7 @@ class SharedScreenTest {
     // The TV set to go straight to Maya, then Sam chosen, with Settings open again on Shared screen. Answers the
     // fingerprint Maya is kept by.
     private fun goStraightThenSwitchToSam(): String {
-        app.jellyscale.profiles.has("credential-1", MAYA to "Maya", SAM to "Sam")
-        compose.openAsTheAccount()
+        compose.openAndChooseTheFirstProfile()
         openSharedScreen()
         goStraight()
         val mayas = fingerprintOf(checkNotNull(app.signIns.active.value), MAYA)

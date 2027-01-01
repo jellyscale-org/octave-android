@@ -331,7 +331,7 @@ class AccountSectionTest {
     }
 
     private fun openSignOutQuestion() {
-        compose.openAccountSection()
+        compose.openAccountSection(twoAccounts = held.size > 1)
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
@@ -339,7 +339,7 @@ class AccountSectionTest {
     }
 
     private fun openUseAnotherAddressQuestion() {
-        compose.openAccountSection()
+        compose.openAccountSection(twoAccounts = held.size > 1)
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_CENTER)
         assertEquals("Cancel", compose.focusedName())
@@ -358,15 +358,18 @@ class AccountSectionTest {
     }
 }
 
-// Octave opened as the account, then Settings on its Account section, below Languages, Playback, Sound, Shared screen
-// and Signed-in devices.
-internal fun AndroidComposeTestRule<ActivityScenarioRule<MainActivity>, MainActivity>.openAccountSection() {
-    openAsTheAccount()
+// Octave opened as the account, then Settings on its Account section, below Languages, Playback, Sound and
+// Signed-in devices.
+internal fun AndroidComposeTestRule<ActivityScenarioRule<MainActivity>, MainActivity>.openAccountSection(
+    twoAccounts: Boolean = false,
+) {
+    if (twoAccounts) openAndChooseTheFirstProfile() else openAsTheAccount()
     press(KEYCODE_DPAD_LEFT)
     repeat(3) { press(KEYCODE_DPAD_DOWN) }
     assertEquals("Settings", focusedName())
     press(KEYCODE_DPAD_CENTER)
-    repeat(5) { press(KEYCODE_DPAD_DOWN) }
+    // With a second account there is someone to choose between, so Shared screen is a fourth section above.
+    repeat(if (twoAccounts) 5 else 4) { press(KEYCODE_DPAD_DOWN) }
     assertTrue(focusedName(), focusedName().startsWith("Account, "))
 }
 
