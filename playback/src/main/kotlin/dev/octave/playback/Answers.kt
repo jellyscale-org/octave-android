@@ -13,7 +13,11 @@ internal sealed interface StartAnswer {
         override fun toString(): String = "Started([redacted])"
     }
 
-    data class Refused(val reason: String, val action: Action) : StartAnswer
+    data class Refused(
+        val reason: String,
+        val action: Action,
+        val playsWithout: List<String>? = null,
+    ) : StartAnswer
     data object Failed : StartAnswer
 }
 
@@ -38,7 +42,7 @@ internal fun startAnswerOf(answer: ServerAnswer): StartAnswer {
     if (answer !is ServerAnswer.Answer) return StartAnswer.Failed
     if (answer.status != 201) {
         val refusal = refusalOf(answer) ?: return StartAnswer.Failed
-        return StartAnswer.Refused(refusal.reason, refusal.nextAction())
+        return StartAnswer.Refused(refusal.reason, refusal.nextAction(), refusal.playsWithout)
     }
     val playback = try {
         decodePlayback(answer.body)

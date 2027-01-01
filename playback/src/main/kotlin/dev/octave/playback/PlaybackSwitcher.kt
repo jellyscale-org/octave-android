@@ -186,7 +186,7 @@ internal class PlaybackSwitcher(
             tracks.asked,
             picked,
             tracks.drawsPictures,
-            limit = limits.limited?.limit,
+            limit = limits.lastLimit,
         )
         tell(PlaybackState.SubtitlesReady(ready))
     }

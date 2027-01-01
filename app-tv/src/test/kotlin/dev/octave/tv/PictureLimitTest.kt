@@ -6,12 +6,10 @@ import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
-import android.view.KeyEvent.KEYCODE_INFO
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertAll
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -27,6 +25,7 @@ import dev.octave.tv.settings.KeptSettings
 import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import android.view.KeyEvent.KEYCODE_INFO
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -40,7 +39,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-private const val NOT_MET = """{"action":"choose-another","reason":"data-cap-not-met","service":"jellyscale"}"""
+private const val NOT_MET =
+    """{"action":"choose-another","playsWithout":["maxPicture"],"reason":"picture-limit-not-met","service":"jellyscale"}"""
+private const val NOT_MET_WITH_BITRATE =
+    """{"action":"choose-another","playsWithout":["maxPicture","maxBitrate"],"reason":"picture-limit-not-met","service":"jellyscale"}"""
 private const val HEADING = "The Quiet Coast can’t play within your limit"
 private const val WITHOUT = "Play without the limit"
 private const val BACK_TO_FILM = "Back to The Quiet Coast"
@@ -48,13 +50,6 @@ private const val ROW_AT_720 = "Picture limit, Up to 720p"
 private const val ROW_AT_1080 = "Picture limit, Up to 1080p"
 private const val RESTART_FRAMES = 90
 private const val AS_IT_IS = "Picture plays as it is."
-
-private fun asItIs(width: Int, height: Int) =
-    """{"delivery":"file","id":"original","picture":{"codec":"h264","hdr":"sdr","sent":"as-it-is",""" +
-        """"shown":"sdr","width":$width,"height":$height}}"""
-
-private fun version(id: String, rendition: String) =
-    """{"id":"$id","playableHere":{"playable":true,"renditions":[$rendition]}}"""
 
 // A film played under the picture limit this TV keeps.
 @RunWith(RobolectricTestRunner::class)
@@ -91,27 +86,43 @@ class PictureLimitTest {
 
     @Test
     fun aFilmTheLimitCannotHoldPlaysWithoutItOnlyWhereTheViewerAsks() {
-        playability(version(FIRST_VERSION_ID, asItIs(3840, 2160)))
+        jellyscale.play = { if (it.json.has("maxPicture")) answer(422, NOT_MET) else null }
         openTheFilm()
         compose.press(KEYCODE_DPAD_CENTER)
 
         compose.waitForFocus(WITHOUT)
         compose.onNode(hasText(HEADING)).assertIsDisplayed()
-        compose.onNode(hasText("Couldn’t convert it to 720p for this TV. Without the limit, it plays in 4K."))
-            .assertIsDisplayed()
+        compose.onNode(hasText("Couldn’t convert it to 720p for this TV.")).assertIsDisplayed()
         compose.press(KEYCODE_DPAD_RIGHT)
         assertEquals(BACK_TO_FILM, compose.focusedName())
         compose.press(KEYCODE_DPAD_LEFT)
         compose.press(KEYCODE_DPAD_CENTER)
         waitForThePicture()
 
-        assertFalse(jellyscale.plays.single().json.has("maxBitrate"))
+        val first = jellyscale.plays.first().json
+        assertEquals(1280, first.getJSONObject("maxPicture").getInt("width"))
+        assertEquals(720, first.getJSONObject("maxPicture").getInt("height"))
+        assertFalse(first.has("maxBitrate"))
+        val second = jellyscale.plays.last().json
+        assertFalse(second.has("maxPicture"))
+        assertFalse(second.has("maxBitrate"))
         assertEquals(PictureLimit.UpTo720, runBlocking { KeptSettings.of(app).choices.first() }.pictureLimit)
     }
 
     @Test
+    fun playsWithoutWithMoreThanMaxPictureKeepsTheUsualRefusalWords() {
+        jellyscale.play = { answer(422, NOT_MET_WITH_BITRATE) }
+        openTheFilm()
+        compose.press(KEYCODE_DPAD_CENTER)
+
+        compose.waitForFocus("Try again")
+        compose.onNode(hasText(HEADING)).assertDoesNotExist()
+        compose.onNode(hasText(WITHOUT)).assertDoesNotExist()
+    }
+
+    @Test
     fun backToTheTitleFromTheRefusalReturnsToItsPage() {
-        playability(version(FIRST_VERSION_ID, asItIs(3840, 2160)))
+        jellyscale.play = { answer(422, NOT_MET) }
         openTheFilm()
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitForFocus(WITHOUT)
@@ -123,12 +134,9 @@ class PictureLimitTest {
     }
 
     @Test
-    fun theVersionPickedByHandIsNotSwappedForASmallerOne() {
+    fun theVersionPickedByHandIsSentWithMaxPictureAndNeverSwapped() {
         jellyscale.titles = ::withASecondVersionReady
-        playability(
-            version(FIRST_VERSION_ID, asItIs(3840, 2160)),
-            version(SECOND_VERSION_ID, asItIs(1280, 720)),
-        )
+        jellyscale.play = { answer(422, NOT_MET) }
         openTheFilm()
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_RIGHT)
@@ -141,24 +149,28 @@ class PictureLimitTest {
 
         compose.waitForFocus(WITHOUT)
         compose.onNode(hasText("That picture is larger than your limit.")).assertIsDisplayed()
-        assertEquals(0, jellyscale.plays.size)
+        val play = jellyscale.plays.single().json
+        assertEquals(FIRST_VERSION_ID, play.getString("versionId"))
+        assertEquals(1280, play.getJSONObject("maxPicture").getInt("width"))
+        assertEquals(720, play.getJSONObject("maxPicture").getInt("height"))
+        assertFalse(play.has("maxBitrate"))
     }
 
     @Test
-    fun aFilmWithinTheLimitIsPlayedUnderIt() {
+    fun aFilmUnderALimitSendsMaxPictureAndNoVersionWhenNoneWasPicked() {
         jellyscale.titles = ::withASecondVersionReady
-        playability(
-            version(FIRST_VERSION_ID, asItIs(3840, 2160)),
-            version(SECOND_VERSION_ID, asItIs(1280, 720)),
-        )
         jellyscale.pictureSize = 1280 to 720
         openTheFilm()
+        val playabilityBefore = jellyscale.playabilityAsks.size
         compose.press(KEYCODE_DPAD_CENTER)
         waitForThePicture()
 
         val play = jellyscale.plays.single().json
-        assertEquals(PictureLimit.UpTo720.maxBitrate, play.getLong("maxBitrate"))
-        assertEquals(SECOND_VERSION_ID, play.getString("versionId"))
+        assertEquals(1280, play.getJSONObject("maxPicture").getInt("width"))
+        assertEquals(720, play.getJSONObject("maxPicture").getInt("height"))
+        assertFalse(play.has("maxBitrate"))
+        assertFalse(play.has("versionId"))
+        assertEquals(playabilityBefore, jellyscale.playabilityAsks.size)
     }
 
     @Test
@@ -170,7 +182,7 @@ class PictureLimitTest {
         val play = compose.focusedName()
         assertTrue(play, play.startsWith("Play, Up to 720p, "))
         // Too long for one line, it breaks between its parts.
-        compose.onNode(hasText("Up to 720p · ", substring = true)).assertIsDisplayed()
+        compose.onNode(hasText("Up\u00a0to\u00a0720p\u00a0· ", substring = true)).assertIsDisplayed()
     }
 
     @Test
@@ -184,7 +196,9 @@ class PictureLimitTest {
 
         compose.waitUntil(TIMEOUT) { jellyscale.plays.size == 2 }
         val again = jellyscale.plays.last().json
-        assertEquals(PictureLimit.UpTo1080.maxBitrate, again.getLong("maxBitrate"))
+        assertEquals(1920, again.getJSONObject("maxPicture").getInt("width"))
+        assertEquals(1080, again.getJSONObject("maxPicture").getInt("height"))
+        assertFalse(again.has("maxBitrate"))
         assertEquals(40_000, again.getLong("startMs"))
         // How it plays stays open on the row, which says the new limit.
         compose.waitForFocus(ROW_AT_1080)
@@ -319,14 +333,18 @@ class PictureLimitTest {
 
     // A shorter row is reported as a touch target that reaches past what is drawn, over its neighbors.
     @Test
-    fun everyChoiceInTheMenuIsAWholeTarget() {
+    fun everyChoiceInTheMenuIsOneLineAndAWholeTarget() {
         playSmallFilm()
         openTheLimitMenu()
+        compose.saveDeviceShot("tv-HowItPlays-PictureLimit.png")
 
-        compose.onAllNodes(hasContentDescription("Mbps or faster", substring = true))
-            .assertCountEquals(5)
-            .assertAll(isAtLeast48DpTall())
-        compose.onNode(hasContentDescription("Best for this TV, No limit")).assertHeightIsAtLeast(48.dp)
+        listOf("Best for this TV", "Up to 1080p", "Up to 720p", "Up to 540p", "Up to 360p", "Up to 240p").forEach { label ->
+            compose.onAllNodes(hasContentDescription(label))
+                .assertCountEquals(1)
+                .assertAll(isAtLeast48DpTall())
+        }
+        compose.onNode(hasText("No limit", substring = true)).assertDoesNotExist()
+        compose.onNode(hasText("Mbps", substring = true)).assertDoesNotExist()
     }
 
     private fun isAtLeast48DpTall() = SemanticsMatcher("at least 48 dp tall") { node ->
@@ -346,7 +364,7 @@ class PictureLimitTest {
 
     @Test
     fun aLimitChosenAfterPlayingWithoutItHoldsTheFilmAgain() {
-        playability(version(FIRST_VERSION_ID, asItIs(3840, 2160)))
+        jellyscale.play = { if (it.json.has("maxPicture")) answer(422, NOT_MET) else null }
         openTheFilm()
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitForFocus(WITHOUT)
@@ -361,7 +379,6 @@ class PictureLimitTest {
     }
 
     private fun playSmallFilm() {
-        playability(version(FIRST_VERSION_ID, asItIs(1280, 720)))
         jellyscale.pictureSize = 1280 to 720
         openTheFilm()
         compose.press(KEYCODE_DPAD_CENTER)
@@ -373,14 +390,10 @@ class PictureLimitTest {
         compose.press(KEYCODE_INFO)
         assertEquals(ROW_AT_720, compose.focusedName())
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitForFocus("Up to 720p, For 7 Mbps or faster")
+        compose.waitForFocus("Up to 720p")
     }
 
     private fun keptLimit() = runBlocking { KeptSettings.of(app).choices.first() }.pictureLimit
-
-    private fun playability(vararg versions: String) {
-        jellyscale.playability = { answer(200, """{"versions":[${versions.joinToString(",")}]}""") }
-    }
 
     private fun openTheFilm() {
         compose.openTheLead()

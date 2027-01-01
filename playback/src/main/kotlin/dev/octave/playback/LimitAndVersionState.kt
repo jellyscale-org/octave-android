@@ -2,16 +2,17 @@ package dev.octave.playback
 
 import dev.octave.contract.Playback
 
-internal const val dataCapNotMet = "data-cap-not-met"
+private val playsWithoutMaxPicture = listOf("maxPicture")
 
-// Holds the chosen/played version IDs, the picture-limit state, and the server's cached minimum bitrate cap.
+// Holds the chosen/played version IDs and picture-limit state.
 internal class LimitAndVersionState(
     initialVersionId: String?,
+    private val versionPicked: Boolean,
     initialLimitOff: Boolean,
     private val limit: () -> PictureLimit?,
 ) {
     // The version later Plays name: the one picked by hand, or the last that played where no limit chose it.
-    var versionId: String? = initialVersionId
+    var versionId: String? = initialVersionId.takeIf { versionPicked || limit() == null }
 
     // The version that played last, the limit's choice included: a picked track belongs to it.
     var playedVersionId: String? = null
@@ -19,30 +20,36 @@ internal class LimitAndVersionState(
     // The viewer asked to play without the limit, which lasts until they choose one.
     var limitOff: Boolean = initialLimitOff
 
-    // What the last Play held to the limit, for what it brought or why it was refused.
-    var limited: Limited? = null
-
-    // The server holds no cap under this; asked when a Play first needs it, and again until the server says.
-    private var smallestCap: Long? = null
+    // The picture limit and whether the viewer held the version on the last Play request.
+    var lastLimit: PictureLimit? = null
+        private set
+    private var lastHeld: Boolean = false
 
     fun activeLimit(): PictureLimit? = limit.takeUnless { limitOff }?.invoke()
+
+    fun noteAsked(within: PictureLimit?, held: Boolean) {
+        lastLimit = within
+        lastHeld = held
+    }
 
     fun resetForOutOfDate() {
         versionId = null
         playedVersionId = null
     }
 
-    fun versionFor(picked: Boolean, signsVersion: String?): String? =
-        signsVersion ?: if (picked) playedVersionId ?: versionId else versionId
-
-    fun heldVersion(ownVersion: String?, picked: Boolean, versionPicked: Boolean): String? =
-        ownVersion.takeIf { picked || versionPicked }
+    fun versionFor(picked: Boolean, signsVersion: String?, underLimit: Boolean): String? {
+        if (signsVersion != null) return signsVersion
+        if (picked) return playedVersionId ?: versionId
+        if (versionPicked) return versionId
+        return versionId.takeUnless { underLimit }
+    }
 
     // Records the version that started; returns true when a limit chose it rather than the viewer.
     fun noteStarted(playback: Playback): Boolean {
         playedVersionId = playback.versionId
-        val limitChose = limited != null && limited?.held == null
+        val limitChose = lastLimit != null && !lastHeld
         if (!limitChose) versionId = playback.versionId
+        else if (!versionPicked) versionId = null
         return limitChose
     }
 
@@ -52,15 +59,10 @@ internal class LimitAndVersionState(
     }
 
     fun refusalState(answer: StartAnswer.Refused): PlaybackState {
-        val under = limited
-        if (answer.reason != dataCapNotMet || under == null) return PlaybackState.Refused(answer.reason, answer.action)
-        return under.notMet()
-    }
-
-    fun smallestCap(calls: PlaybackCalls): Long {
-        smallestCap?.let { return it }
-        val said = smallestCapOf(calls.get(identityPath))
-        smallestCap = said
-        return said ?: 0
+        val within = lastLimit
+        if (within != null && answer.playsWithout == playsWithoutMaxPicture) {
+            return PlaybackState.LimitNotMet(within, largerPicked = lastHeld)
+        }
+        return PlaybackState.Refused(answer.reason, answer.action)
     }
 }

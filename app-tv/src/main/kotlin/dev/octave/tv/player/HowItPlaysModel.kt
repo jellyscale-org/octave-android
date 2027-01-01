@@ -168,8 +168,8 @@ internal fun howItPlays(input: HowItPlaysInput, words: HowItPlaysWords): HowItPl
     val shownRangeCode = effectiveShownRange(how, input.playerPicture, input.dolbyVisionFallback)
     val convertingDolbyVision = isConvertingDolbyVision(how, input.playerPicture, input.dolbyVisionFallback)
     val decodedOnTv = soundDecodedOnTv(how, input.soundTrack, input.playerSound)
-    // The limit is named only where it changed what is delivered, which the server says with data-cap.
-    val limitSize = input.limit?.takeIf { "data-cap" in how.why }?.let { words.lines(it.height) }
+    // The limit is named only where it changed what is delivered, which the server says with picture-limit or data-cap.
+    val limitSize = input.limit?.takeIf { "picture-limit" in how.why || "data-cap" in how.why }?.let { words.lines(it.height) }
     val placed = collectReasons(how, input, shownRangeCode, convertingDolbyVision, decodedOnTv, limitSize, words)
 
     val loweredSize = limitSize?.takeUnless { asItIs(how.picture.sent) }?.let { limitedSizeName(how.picture, words) }
@@ -307,6 +307,7 @@ private fun reasonFor(
     limitSize: String?,
     words: HowItPlaysWords,
 ): PlacedReason? = when (code) {
+    "picture-limit" -> limitSize?.takeUnless { asItIs(how.picture.sent) }?.let { PlacedReason(ReasonPlace.Picture, words.whyLimit(it)) }
     "data-cap" -> dataCapReason(how, limitSize, words)
     // Only a picture limit asks for a rendition, and data-cap says it.
     "rendition-chosen" -> null

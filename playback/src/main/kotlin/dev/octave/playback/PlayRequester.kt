@@ -3,19 +3,17 @@ package dev.octave.playback
 import dev.octave.contract.Action
 import dev.octave.contract.DeviceStatement
 import dev.octave.contract.How
+import dev.octave.contract.MaxPicture
 import dev.octave.contract.PlayRequest
-import dev.octave.contract.PlayableVersion
-import dev.octave.contract.PlayabilityRequest
 import dev.octave.contract.Playback
 import dev.octave.contract.WISH_NOT_DELIVERED
-import dev.octave.contract.encodePlayabilityRequest
 import kotlinx.serialization.json.Json
 
 private const val trackUnavailable = "track-unavailable"
 private const val trackNotFound = "track-not-found"
 private const val accountStreamLimit = "account-stream-limit"
 
-// Builds and sends Play requests, handling language hints, signs negotiation, and picture-limit playability checks.
+// Builds and sends Play requests, handling language hints, signs negotiation, and the viewer's picture limit.
 internal class PlayRequester(
     private val calls: PlaybackCalls,
     private val target: PlaybackTarget,
@@ -90,13 +88,15 @@ internal class PlayRequester(
     // `signsVersion`: the version whose signs `askedTracks` names, which the viewer didn't pick.
     private fun askFor(askedTracks: AskedTracks, fromMs: Long?, signsVersion: String? = null): StartAnswer {
         tracks.asked = askedTracks
-        limits.limited = null
+        val within = limits.activeLimit()
         // A picked track belongs to the version playing, which holds the film to it.
         val picked = askedTracks.audioTrackId != null || (askedTracks.subtitleTrackId != null && signsVersion == null)
-        val ownVersion = limits.versionFor(picked, signsVersion)
+        val ownVersion = limits.versionFor(picked, signsVersion, underLimit = within != null)
+        limits.noteAsked(within, held = target.versionPicked || picked)
         val request = PlayRequest(
             audioTrackId = askedTracks.audioTrackId,
             device = if (tracks.streamOnly) device().copy(delivery = listOf("hls")) else device(),
+            maxPicture = within?.let { MaxPicture(it.width, it.height) },
             preferredAudioLanguage = askedTracks.audioLanguage,
             preferredSubtitleLanguage = askedTracks.subtitleLanguage,
             showSigns = true.takeIf { askedTracks.showSigns },
@@ -107,67 +107,7 @@ internal class PlayRequester(
             versionId = ownVersion,
         )
         tracks.drawsPictures = drawsPictures(request.device)
-        val within = limits.activeLimit() ?: return post(request)
-        return askWithin(within, request, limits.heldVersion(ownVersion, picked, target.versionPicked), signsVersion)
-    }
-
-    // Under a limit the Play names a version or a rendition, and a picture larger than the limit is never opened.
-    // When a candidate is refused with a limit or conversion-capacity refusal, the next picture within the limit is
-    // asked for silently, each at most once, before refusing.
-    private fun askWithin(
-        within: PictureLimit,
-        request: PlayRequest,
-        held: String?,
-        signsVersion: String?,
-    ): StartAnswer {
-        val body = encodePlayabilityRequest(PlayabilityRequest(request.device))
-        val answer = calls.post(playabilityPath(target.titleId), body)
-        // The viewer left, or the film stopped, while that was asked: nothing more is.
-        if (lifecycle.isStopping) return StartAnswer.Failed
-        val versions = playableVersions(answer) ?: return startAnswerOf(answer)
-        val under = Limited(within, versions, held)
-        limits.limited = under
-        val cannot = StartAnswer.Refused(dataCapNotMet, Action.CHOOSE_ANOTHER)
-        // Named signs are one version's own. The limit may have chosen it, so it isn't held as the viewer's.
-        val pool = under.pool(signsVersion)
-        val candidates = under.candidates(signsVersion)
-        if (candidates.isEmpty()) return cannot
-        val capped = request.copy(maxBitrate = maxOf(within.maxBitrate, limits.smallestCap(calls)))
-        return tryCandidates(candidates, capped, under, pool, versions, mutableSetOf(), anyBusy = false, allowFallback = true)
-    }
-
-    private fun tryCandidates(
-        candidates: List<Named>,
-        capped: PlayRequest,
-        under: Limited,
-        pool: List<PlayableVersion>,
-        versions: List<PlayableVersion>,
-        tried: MutableSet<Named>,
-        anyBusy: Boolean,
-        allowFallback: Boolean,
-    ): StartAnswer {
-        var sawBusy = anyBusy
-        for (candidate in candidates) {
-            if (!tried.add(candidate)) continue
-            if (lifecycle.isStopping) return StartAnswer.Failed
-            val response = post(capped.copy(versionId = candidate.versionId, renditionId = candidate.renditionId))
-            if (lifecycle.isStopping) return response
-            if (response is StartAnswer.Started) {
-                val picture = response.playback.how.picture
-                if (under.limit.holds(picture.width, picture.height)) return response
-                // The version asked for couldn't start and a larger one plays: ask it at the limit's size.
-                calls.delete(endPath(response.playback.id))
-                under.fellBackTo = response.playback.versionId
-                if (!allowFallback) return StartAnswer.Refused(dataCapNotMet, Action.CHOOSE_ANOTHER)
-                val fellPool = versions.filter { it.id == response.playback.versionId }
-                val fallback = under.limit.renditionsIn(fellPool).map { Named(response.playback.versionId, it) }
-                if (fallback.isEmpty()) return StartAnswer.Refused(dataCapNotMet, Action.CHOOSE_ANOTHER)
-                return tryCandidates(fallback, capped, under, fellPool, versions, tried, sawBusy, allowFallback = false)
-            }
-            if (!triesNextUnderLimit(response)) return response
-            if ((response as StartAnswer.Refused).reason == machinesBusy) sawBusy = true
-        }
-        return under.finalRefusal(pool, sawBusy)
+        return post(request)
     }
 
     private fun post(request: PlayRequest): StartAnswer {

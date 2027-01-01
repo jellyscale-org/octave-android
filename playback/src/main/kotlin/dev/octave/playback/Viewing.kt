@@ -159,10 +159,10 @@ sealed interface PlaybackState {
 
     /**
      * The film can't play within the viewer's picture limit. [largerPicked]: a version the viewer holds the film to
-     * is larger than it. [filmWidth]: how wide the film's picture is, where the server said.
-     * [playWithoutLimit][PlaybackSession.playWithoutLimit] then [retry][PlaybackSession.retry] plays it anyway.
+     * is larger than it. [playWithoutLimit][PlaybackSession.playWithoutLimit] then [retry][PlaybackSession.retry] plays
+     * it anyway.
      */
-    data class LimitNotMet(val limit: PictureLimit, val largerPicked: Boolean, val filmWidth: Int?) : PlaybackState
+    data class LimitNotMet(val limit: PictureLimit, val largerPicked: Boolean) : PlaybackState
 
     /** The server started a playback in a delivery this release does not know. The playback has been ended. */
     data object UnknownDelivery : PlaybackState

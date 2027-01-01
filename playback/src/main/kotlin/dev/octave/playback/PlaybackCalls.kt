@@ -48,8 +48,6 @@ interface PlaybackCalls {
 internal const val startPath = "/api/v1/playbacks"
 internal const val identityPath = "/api"
 
-internal fun playabilityPath(titleId: String) = "/api/v1/titles/${pathSegment(titleId)}/playability"
-
 internal fun reportPath(playbackId: String) = "$startPath/${pathSegment(playbackId)}/reports"
 
 internal fun deliveryPath(playbackId: String) = "$startPath/${pathSegment(playbackId)}/delivery"

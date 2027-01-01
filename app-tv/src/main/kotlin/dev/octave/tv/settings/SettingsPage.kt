@@ -265,7 +265,7 @@ private fun ColumnScope.PictureLimitChoices(state: SettingsState, choices: KeptC
     Rows(ROW_GAP) {
         GroupLabel(stringResource(SharedR.string.settings_picture_limit))
         limitChoices.forEach { choice ->
-            ChoiceRow(state, choice, limitName(choice.limit), choice.limit == choices.pictureLimit, under = limitNeeds(choice.limit))
+            ChoiceRow(state, choice, limitName(choice.limit), choice.limit == choices.pictureLimit)
         }
         val lastFocused = state.inChoices && state.pane == Pane.PictureLimit && state.focusedKey() == limitChoices.last().key
         NoteAfterLastRow(stringResource(SharedR.string.picture_limit_help), lastFocused)
