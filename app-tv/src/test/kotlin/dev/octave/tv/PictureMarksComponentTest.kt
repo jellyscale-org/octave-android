@@ -5,9 +5,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import dev.octave.catalog.PictureMark
 import dev.octave.contract.DeviceStatement
 import dev.octave.playback.PictureLimit
@@ -19,11 +22,15 @@ import dev.octave.tv.library.SampleLibrary
 import dev.octave.tv.sample.SampleEpisodeFacts
 import dev.octave.tv.settings.LocalPictureLimit
 import dev.octave.tv.title.EpisodeTileFace
+import dev.octave.tv.title.StillCardFace
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveTheme
 import dev.octave.tv.ui.theme.OctaveType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -130,5 +137,55 @@ class PictureMarksComponentTest {
         // Wide line displays the late mark on the same line; narrow line keeps it out so nothing wraps or moves.
         compose.onNode(hasText("Film · 2023 · 4K\u00A0Dolby\u00A0Vision")).assertIsDisplayed()
         compose.onNode(hasText("Film · 2023")).assertIsDisplayed()
+    }
+
+    @Test
+    fun knownMarkOnEpisodeBreaksBeforeMarkWithoutCuttingOffAtLargeText() {
+        val marks = marksWith(mapOf("ep-long" to PictureMark.FourKDolbyVision))
+        runBlocking { marks.request(listOf("ep-long"), mutableSetOf()) }
+        val episode = SampleEpisodeFacts(
+            1,
+            "Pilot",
+            minutes = 95,
+            note = null,
+            still = null,
+            id = "ep-long",
+            ready = true,
+        )
+
+        compose.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(baseDensity.density, fontScale = 2.0f),
+                LocalPictureMarks provides marks,
+                LocalPictureLimit provides { null },
+            ) {
+                OctaveTheme(higherContrast = false, reducedMotion = false) {
+                    StillCardFace(episode, watched = false, focused = false)
+                }
+            }
+        }
+
+        val fullText = "1 h 35 min · 4K\u00A0Dolby\u00A0Vision"
+        val node = compose.onNode(hasText(fullText))
+        node.assertIsDisplayed()
+        val layouts = mutableListOf<TextLayoutResult>()
+        node.fetchSemanticsNode().config.forEach { (key, value) ->
+            if (key.name == "GetTextLayoutResult") {
+                @Suppress("UNCHECKED_CAST")
+                val action = value as androidx.compose.ui.semantics.AccessibilityAction<(MutableList<TextLayoutResult>) -> Boolean>
+                action.action?.invoke(layouts)
+            }
+        }
+        val layout = layouts.firstOrNull()
+        assertNotNull(layout)
+        assertTrue(
+            "Expected wrapped line, got ${layout!!.lineCount} (w=${layout.size.width}, lr=${layout.getLineRight(0)}, maxW=${layout.layoutInput.constraints.maxWidth})",
+            layout.lineCount >= 2,
+        )
+        val lastLineStart = layout.getLineStart(layout.lineCount - 1)
+        val lastLineEnd = layout.getLineEnd(layout.lineCount - 1)
+        assertTrue(fullText.substring(lastLineStart, lastLineEnd).contains("4K\u00A0Dolby\u00A0Vision"))
+        assertFalse(layout.hasVisualOverflow)
     }
 }

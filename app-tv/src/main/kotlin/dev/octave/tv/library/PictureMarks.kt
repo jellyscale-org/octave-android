@@ -12,7 +12,9 @@ import dev.octave.tv.sample.SampleCard
 import dev.octave.tv.sample.SampleKind
 import dev.octave.tv.sample.SampleTitle
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -34,6 +36,7 @@ internal class PictureMarks(
     private val library: Library,
     private val pictureLimit: () -> PictureLimit?,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val scope: CoroutineScope? = null,
 ) {
     private var generation = 0
     private var currentContext: PictureContext? = null
@@ -85,22 +88,37 @@ internal class PictureMarks(
             val fresh = batch.filter { it !in answered && it !in inFlight && it !in visitTried }
             if (fresh.isEmpty()) continue
             inFlight.addAll(fresh)
-            val reply = try {
-                withContext(io) { library.unconvertedPictures(fresh, context) }
-            } finally {
-                if (askGen == generation) inFlight.removeAll(fresh.toSet())
+            val ownerScope = scope
+            if (ownerScope != null) {
+                // Run on the store's scope so restarting a caller's LaunchedEffect never cancels or drops the answer.
+                ownerScope.launch { runBatch(fresh, context, askGen, visitTried) }.join()
+            } else {
+                runBatch(fresh, context, askGen, visitTried)
             }
-            if (askGen != generation) return
-            if (reply == null) {
-                visitTried.addAll(fresh)
-                continue
-            }
-            for (id in fresh) {
-                if (reply.containsKey(id)) {
-                    answered[id] = reply[id]
-                } else {
-                    visitTried.add(id)
-                }
+        }
+    }
+
+    private suspend fun runBatch(
+        fresh: List<String>,
+        context: PictureContext,
+        askGen: Int,
+        visitTried: MutableSet<String>,
+    ) {
+        val reply = try {
+            withContext(io) { library.unconvertedPictures(fresh, context) }
+        } finally {
+            if (askGen == generation) inFlight.removeAll(fresh.toSet())
+        }
+        if (askGen != generation) return
+        if (reply == null) {
+            visitTried.addAll(fresh)
+            return
+        }
+        for (id in fresh) {
+            if (reply.containsKey(id)) {
+                answered[id] = reply[id]
+            } else {
+                visitTried.add(id)
             }
         }
     }

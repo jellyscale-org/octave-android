@@ -20,7 +20,14 @@ import dev.octave.tv.sample.SampleFirstEpisode
 import dev.octave.tv.sample.SampleKind
 import dev.octave.tv.sample.SampleRow
 import dev.octave.tv.sample.SampleTitle
+import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -184,5 +191,53 @@ class PictureMarksStoreTest {
         assertTrue("film-75" in jumped)
         assertTrue("film-99" in jumped)
         assertFalse("film-3" in jumped)
+    }
+
+    @Test
+    fun restartingCallerWhileRequestIsOutStillKeepsFirstAnswerWithOneRequestEach() = runBlocking {
+        val firstStarted = CountDownLatch(1)
+        val releaseFirst = CountDownLatch(1)
+        val calls = Collections.synchronizedList(mutableListOf<List<String>>())
+        val library = FakeLibrary { ids, _ ->
+            calls.add(ids)
+            if ("cw-1" in ids) {
+                firstStarted.countDown()
+                releaseFirst.await(5, TimeUnit.SECONDS)
+                mapOf("cw-1" to PictureMark.FourKDolbyVision)
+            } else {
+                ids.associateWith { PictureMark.FourKHdr }
+            }
+        }
+        val ownerScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val marks = PictureMarks(library, { null }, Dispatchers.IO, scope = ownerScope)
+            val visit = mutableSetOf<String>()
+
+            // First effect starts asking for cw-1.
+            val firstEffect = launch(Dispatchers.Unconfined) {
+                marks.request(listOf("cw-1"), visit)
+            }
+            assertTrue(firstStarted.await(5, TimeUnit.SECONDS))
+
+            // Next list arrives: cancels the first effect and starts a new one covering both cw-1 and recent-1.
+            firstEffect.cancel()
+            val secondEffect = launch(Dispatchers.Unconfined) {
+                marks.request(listOf("cw-1", "recent-1"), visit)
+            }
+            releaseFirst.countDown()
+            secondEffect.join()
+
+            // Wait briefly for ownerScope's in-flight cw-1 writeback.
+            val deadline = System.currentTimeMillis() + 5_000
+            while (marks.markOf("cw-1") == null && System.currentTimeMillis() < deadline) {
+                Thread.yield()
+            }
+
+            assertEquals(PictureMark.FourKDolbyVision, marks.markOf("cw-1"))
+            assertEquals(PictureMark.FourKHdr, marks.markOf("recent-1"))
+            assertEquals(listOf(listOf("cw-1"), listOf("recent-1")), calls)
+        } finally {
+            ownerScope.cancel()
+        }
     }
 }

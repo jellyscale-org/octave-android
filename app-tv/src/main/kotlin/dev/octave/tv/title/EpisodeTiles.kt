@@ -264,7 +264,7 @@ private fun TileWords(
     OctaveText(title, OctaveType.body.copy(fontWeight = FontWeight.SemiBold), color = titleColor, maxLines = TITLE_LINES)
     foot?.let {
         if (markId != null) {
-            MarkedMetaText(markId, it, OctaveType.meta, footColor, footWidthPx)
+            MarkedMetaText(markId, it, OctaveType.meta, footColor, footWidthPx, knownMaxLines = Int.MAX_VALUE)
         } else {
             OctaveText(it, OctaveType.meta, color = footColor)
         }
@@ -318,7 +318,7 @@ internal fun StillCardFace(facts: SampleEpisodeFacts, watched: Boolean, focused:
             OctaveText(title, OctaveType.body.copy(fontWeight = FontWeight.SemiBold), color = OctaveColors.textPrimary, maxLines = TITLE_LINES)
             length?.let {
                 if (markId != null) {
-                    MarkedMetaText(markId, it, OctaveType.meta, OctaveColors.textPrimary, footWidthPx)
+                    MarkedMetaText(markId, it, OctaveType.meta, OctaveColors.textPrimary, footWidthPx, knownMaxLines = Int.MAX_VALUE)
                 } else {
                     OctaveText(it, OctaveType.meta, color = OctaveColors.textPrimary)
                 }

@@ -137,7 +137,7 @@ internal fun AppShell(
     val keptState = store.choices.collectAsStateWithLifecycle(kept)
     val latestChoices: () -> KeptChoices = { keptState.value }
     val pictureLimit: () -> PictureLimit? = remember { { latestChoices().pictureLimit } }
-    val pictureMarks = remember(library, profileKey) { PictureMarks(library, pictureLimit) }
+    val pictureMarks = remember(library, profileKey) { PictureMarks(library, pictureLimit, scope = scope) }
     val films = rememberGrid(Collection.Films, lists.films.readyValue(), latestChoices, store)
     val shows = rememberGrid(Collection.Shows, lists.shows.readyValue(), latestChoices, store)
     val tabs = TabStates(lists, home, films, shows)
