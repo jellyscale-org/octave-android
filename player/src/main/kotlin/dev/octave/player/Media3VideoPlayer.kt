@@ -81,7 +81,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
     private val renderers = SurroundRenderers(context, decoders, ::onSoundOutputChanged) { conversionSession }
     private val facts = PlayingFacts(decoders, screen, ::currentConversionFacts, ::publish, ::onSoundStarts, ::onSoundPlays)
     private val frameRate = FrameRate()
-    private val soundRestarts = SoundRestarts()
+    private val soundRestarts = SoundRestarts(::prepareAgain)
     private val streamMoves = StreamMoves()
     private val hlsRenditions = HlsRenditionIndex()
 
@@ -235,6 +235,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         screenSwitch.begin()
         firstFrameShown = false
         screenShowsHdr = screen.ranges().isNotEmpty()
+        soundRestarts.stop()
         soundRestarts.refill()
         streamMoves.reset()
         facts.reset()
@@ -384,6 +385,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         released = true
         listener = null
         screenSwitch.stop()
+        soundRestarts.stop()
         subtitles.show(null)
         pictureSubtitles.release()
         textSubtitles.release()
@@ -465,6 +467,8 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         if (sound != null && passesThrough(sound) && stoppedMoving(error) && carryOnWithout(sound)) return
         val fallback = switches.before
         if (!switches.pending || fallback == null) return failOrRestart(error, passesThrough(sound))
+        // A change made while the sound output was away did not kill it, so it gets restarts too.
+        if (soundRestarts.away && soundRestarts.take(error.errorCode)) return publish()
         // The change broke playback: put back what played before it, where it was, and nothing asked for meanwhile.
         goBack(fallback, soundFailed = failedOnSound(error, passesThrough(sound)))
     }
@@ -513,10 +517,11 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         publish()
     }
 
-    // A sound output that died, as when the TV drops its HDMI sound, is opened again where playback stands. Past that,
-    // a sound switched to that fails while on trial goes back to the one before it, with the subtitles and speed since.
+    // A sound output that died, as when the TV drops its HDMI sound, is opened again where playback stands, a moment
+    // later. Past that, a sound switched to that fails while on trial goes back to the one before it, with the subtitles
+    // and speed since.
     private fun failOrRestart(error: PlaybackException, soundPassedThrough: Boolean) {
-        if (soundRestarts.take(error.errorCode)) return prepareAgain()
+        if (soundRestarts.take(error.errorCode)) return publish()
         val onSound = failedOnSound(error, soundPassedThrough)
         if (!onSound || !soundTrial.onTrial(player.currentPosition)) return fail(failureOf(error, soundPassedThrough), onSound)
         goBack(choices().copy(audioId = soundTrial.before), soundFailed = true)
@@ -585,7 +590,10 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         }
         val switchesAudio = player.currentTracks.wouldSwitchTo(C.TRACK_TYPE_AUDIO, id)
         switches.start(switchesAudio, sound = true, before = choices())
-        if (switchesAudio) soundTrial.switched(from = audioId, to = id, positionMs = player.currentPosition)
+        if (switchesAudio) {
+            soundTrial.switched(from = audioId, to = id, positionMs = player.currentPosition)
+            soundRestarts.refill()
+        }
         audioId = id
         applyChoices()
         applySpeed()
@@ -671,7 +679,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
     }
 
     private fun onSoundPlays() {
-        soundRestarts.refill()
+        soundRestarts.soundPlays()
         if (switches.applied) finishSwitch()
         publish()
     }
@@ -758,7 +766,8 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
             Player.STATE_BUFFERING -> PlayerPhase.BUFFERING
             Player.STATE_READY -> PlayerPhase.READY
             Player.STATE_ENDED -> PlayerPhase.ENDED
-            else -> PlayerPhase.IDLE
+            // Media3 stands still until the sound output is opened again.
+            else -> if (soundRestarts.away) PlayerPhase.BUFFERING else PlayerPhase.IDLE
         }
     }
 
