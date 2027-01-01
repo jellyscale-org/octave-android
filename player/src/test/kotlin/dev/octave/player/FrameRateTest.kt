@@ -97,11 +97,11 @@ class FrameRateTest {
     }
 
     @Test
-    fun returnsTheTvToItsOwnModeWhenThePlayerLeaves() {
+    fun returnsTheTvToItsOwnModeWhenTheFilmIsLeft() {
         frameRate.show(view)
         frameRate.request(FILM_RATE)
 
-        frameRate.show(null)
+        giveBackFrameRate(view)
 
         assertEquals(NO_MODE, chosenMode())
     }
@@ -112,7 +112,7 @@ class FrameRateTest {
         frameRate.request(FILM_RATE)
 
         activity.setContentView(SurfaceView(activity))
-        frameRate.show(null)
+        giveBackFrameRate(view)
 
         assertEquals(NO_MODE, chosenMode())
     }
@@ -263,6 +263,58 @@ class FrameRateTest {
         player.release()
     }
 
+    // Another sound track, subtitle or picture limit is a new player for the same film, on the same view.
+    @Test
+    fun aNewPlayerForTheSameFilmLeavesTheTvAtItsRate() {
+        addVideoDecoder()
+        val film = Media(film("film-sound-23.976.mkv"), matchFrameRate = true)
+        playerOf(film).let { first ->
+            waitUntil(first) { opened(first) }
+            first.release()
+        }
+        // Past any wait for the TV to settle.
+        idle(ms = 10_000)
+        val askedBefore = activity.modes.toList()
+
+        val second = playerOf(film)
+        waitUntil(second) { second.state.tracksKnown }
+        assertFalse("nothing to wait for", second.state.tvTakesRate)
+        waitUntil(second) { opened(second) }
+        second.release()
+
+        assertEquals("no other mode asked for", askedBefore, activity.modes)
+        assertEquals(TV_23_976, chosenMode())
+    }
+
+    // The display says its old rate until the TV has changed: reading it then, the film's rate seems to be there already.
+    @Test
+    fun aFilmsSoundStaysClosedWhileTheTvIsStillGivingTheLastFilmsRateBack() {
+        addVideoDecoder()
+        val film = Media(film("film-sound-23.976.mkv"), matchFrameRate = true)
+        val first = playerOf(film)
+        waitUntil(first) { opened(first) }
+        // Paused past any wait for the TV to settle, so that only giving the rate back counts.
+        first.pause()
+        idle(ms = 10_000)
+        activity.tvSwitches = false
+        first.release()
+        giveBackFrameRate(view)
+
+        val second = playerOf(film)
+        waitUntil(second) { soundClosed(second) }
+        assertEquals("the TV has not changed yet", TV_23_976, view.display?.mode?.modeId)
+        idle(ms = 300)
+        displayTakes(TV_60)
+        idle(ms = 300)
+        displayTakes(TV_23_976)
+        idle(ms = 1_900)
+        assertStillOpening(second)
+
+        idle(ms = 200)
+        waitUntil(second) { opened(second) }
+        second.release()
+    }
+
     // Before Android 12 only the viewer's Match frame rate lets the TV blank for the film's rate, so only then does
     // the film wait for the screen.
     @Test
@@ -274,7 +326,7 @@ class FrameRateTest {
         assertFalse("off, nothing to wait for", frameRate.switching())
         assertEquals(NO_MODE, chosenMode())
 
-        frameRate.clear()
+        frameRate.request(null)
         frameRate.forced = true
         frameRate.request(FILM_RATE)
 
@@ -294,6 +346,11 @@ class FrameRateTest {
         player.release()
 
         assertTrue("no mode chosen", activity.modes.all { it == NO_MODE })
+    }
+
+    private fun playerOf(film: Media) = VideoPlayer(activity, okhttp3.OkHttpClient()).apply {
+        show(view)
+        load(film)
     }
 
     private fun assertStillOpening(player: VideoPlayer) {
