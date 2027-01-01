@@ -24,6 +24,7 @@ internal data class AskedTracks(
     val subtitleLanguage: String? = null,
     val subtitleMode: String? = null,
     val showSigns: Boolean = false,
+    val subtitlesOff: Boolean = false,
 )
 
 // The one place that orders what a Play asks for, for audio and subtitles alike: the viewer's own pick, then the
@@ -63,6 +64,8 @@ internal class LanguageHints(private val languages: ViewerLanguages?) {
             subtitleLanguage = language,
             subtitleMode = mode,
             showSigns = !noSubtitleWish,
+            // Said outright, as a Play that only leaves the subtitle out gets what the server kept.
+            subtitlesOff = subtitlesOff && subtitlePick == null,
         )
     }
 }
