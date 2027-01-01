@@ -315,7 +315,7 @@ internal class ShowPageState(
 
     fun startOver() {
         val at = resumeAt ?: return
-        playEpisode(at, fromStart = true)
+        playEpisode(at, more.picked?.id?.takeIf { at == first }, fromStart = true)
     }
 
     // Plays an episode from its start, from its place once the release that shows places comes; `versionId` none lets

@@ -31,6 +31,7 @@ import dev.octave.tv.sample.SampleProgress
 import dev.octave.tv.sample.SampleSeason
 import dev.octave.tv.sample.SampleShowPage
 import dev.octave.tv.sample.SampleTitle
+import dev.octave.tv.sample.SampleVersion
 import dev.octave.tv.title.FilmPage
 import dev.octave.tv.title.FilmPageState
 import dev.octave.tv.title.LocalSetTitleWatched
@@ -165,6 +166,56 @@ class StartOverTest {
         state.applyEpisodeWatchedById("ep-2", true)
         rule.waitForIdle()
         rule.onNodeWithContentDescription("Start over").assertDoesNotExist()
+    }
+
+    @Test
+    fun showStartOverUsesVersionPickedInMore() {
+        val played = mutableListOf<PlayAsk>()
+        val s1 = SampleSeason(
+            number = 1,
+            id = "s-1",
+            episodes = listOf(SampleEpisodeFacts(1, "Pilot", 45, watched = false, id = "ep-1", ready = true)),
+        )
+        val showPage = SampleShowPage(
+            show = SampleTitle.Show("Saltmarsh", 1, 45, id = "sh-1"),
+            note = null,
+            art = SampleArt(),
+            firstYear = 2024,
+            lastYear = null,
+            seasons = listOf(s1),
+            versions = listOf(SampleVersion("4K HDR", id = "v-4k"), SampleVersion("1080p", id = "v-1080")),
+        )
+        val card = SampleCard(
+            "Saltmarsh",
+            SampleKind.Show(1, 2024),
+            note = null,
+            progress = SampleProgress(0.5f, 22, started = true),
+            firstEpisode = SampleFirstEpisode(1, 1, 45, name = "Pilot", id = "ep-1"),
+            id = "sh-1",
+        )
+        val state = ShowPageState(showPage, KeyGate(), play = { played += it }, continuing = { card })
+
+        rule.setContent {
+            OctaveTheme(higherContrast = false, reducedMotion = true) {
+                CompositionLocalProvider(LocalSetTitleWatched provides { _, _ -> Loaded.Ready(Unit) }) {
+                    ShowPage(state, rail = {})
+                }
+            }
+        }
+        rule.waitForIdle()
+
+        rule.onNodeWithContentDescription("More").performClick()
+        rule.waitForIdle()
+        rule.onNode(hasContentDescription("Version", substring = true)).performClick()
+        rule.waitForIdle()
+        rule.onNode(hasContentDescription("1080p", substring = true)).performClick()
+        rule.waitForIdle()
+
+        rule.onNodeWithContentDescription("Start over").performClick()
+        assertEquals(1, played.size)
+        assertEquals("v-1080", played.single().versionId)
+        assertTrue(played.single().versionPicked)
+        assertTrue(played.single().fromStart)
     }
 
     @Test
