@@ -14,11 +14,13 @@ import dev.octave.tv.pictures.Fetched
 import dev.octave.tv.pictures.LARGEST_PICTURE_PIXELS
 import dev.octave.tv.pictures.LONGEST_RETRY_WAIT_MS
 import dev.octave.tv.pictures.LocalPictureSource
+import dev.octave.tv.pictures.PICTURE_WAIT_BEFORE_CARD_MS
 import dev.octave.tv.pictures.Pictures
 import dev.octave.tv.pictures.Turn
 import dev.octave.tv.pictures.pictureWidthTier
 import java.io.IOException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -130,37 +132,50 @@ internal fun rememberStagePicture(name: String, width: Int, height: Int, rtl: Bo
         val refetch = suspend { (Pictures.fetchBytes(source, name, widthTier = tier) as? Fetched.Bytes)?.bytes }
         var late = false
         var wait = FIRST_RETRY_WAIT_MS
-        while (true) {
-            val startedGeneration = Pictures.generation()
-            val attempt = Pictures.withFetchedBytes(source, name, widthTier = tier) { fetched ->
-                when (fetched) {
-                    is Fetched.Bytes -> StageAttempt.Done(
-                        Pictures.withDecodePlace { decodeStagePicture(fetched.bytes, width, height, rtl, refetch) },
-                    )
-                    Fetched.Later -> StageAttempt.Later
-                    Fetched.Missing, null -> StageAttempt.Missing
-                }
-            }
-            when (attempt) {
-                is StageAttempt.Done -> {
-                    val picture = attempt.picture
-                    if (picture != null) {
-                        StagePictures.keep(source.server, name, width, height, rtl, picture, startedGeneration)
+        // If no answer arrives within 10 seconds, show the stand-in while the request keeps running behind it.
+        val waitTimer = launch {
+            delay(PICTURE_WAIT_BEFORE_CARD_MS)
+            late = true
+            if (loaded.value == StageLoad.Loading) loaded.value = StageLoad.Later
+        }
+        try {
+            while (true) {
+                val startedGeneration = Pictures.generation()
+                val attempt = Pictures.withFetchedBytes(source, name, widthTier = tier) { fetched ->
+                    when (fetched) {
+                        is Fetched.Bytes -> StageAttempt.Done(
+                            Pictures.withDecodePlace { decodeStagePicture(fetched.bytes, width, height, rtl, refetch) },
+                        )
+                        Fetched.Later -> StageAttempt.Later
+                        Fetched.Missing, null -> StageAttempt.Missing
                     }
-                    loaded.value = picture?.let { StageLoad.Shown(it, late) } ?: StageLoad.Failed
-                    return@LaunchedEffect
                 }
-                StageAttempt.Missing -> {
-                    loaded.value = StageLoad.Failed
-                    return@LaunchedEffect
-                }
-                StageAttempt.Later -> {
-                    late = true
-                    loaded.value = StageLoad.Later
-                    delay(wait)
-                    wait = (wait * 2).coerceAtMost(LONGEST_RETRY_WAIT_MS)
+                when (attempt) {
+                    is StageAttempt.Done -> {
+                        waitTimer.cancel()
+                        val picture = attempt.picture
+                        if (picture != null) {
+                            StagePictures.keep(source.server, name, width, height, rtl, picture, startedGeneration)
+                        }
+                        loaded.value = picture?.let { StageLoad.Shown(it, late) } ?: StageLoad.Failed
+                        return@LaunchedEffect
+                    }
+                    StageAttempt.Missing -> {
+                        waitTimer.cancel()
+                        loaded.value = StageLoad.Failed
+                        return@LaunchedEffect
+                    }
+                    StageAttempt.Later -> {
+                        waitTimer.cancel()
+                        late = true
+                        loaded.value = StageLoad.Later
+                        delay(wait)
+                        wait = (wait * 2).coerceAtMost(LONGEST_RETRY_WAIT_MS)
+                    }
                 }
             }
+        } finally {
+            waitTimer.cancel()
         }
     }
     return loaded.value

@@ -22,8 +22,11 @@ import androidx.compose.ui.semantics.semantics
 import dev.octave.design.TvDarkTokens
 import dev.octave.tv.pictures.KeptColours
 import dev.octave.tv.pictures.LocalPictureSource
+import dev.octave.tv.pictures.PICTURE_WAIT_BEFORE_CARD_MS
 import dev.octave.tv.pictures.PictureSource
 import dev.octave.tv.pictures.fetchPatiently
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import dev.octave.tv.sample.SampleArt
 import dev.octave.tv.ui.theme.AmbientRow
 import dev.octave.tv.ui.theme.OctaveColors
@@ -145,8 +148,23 @@ private fun subjectColor(subject: TitleSubject?): SubjectColor {
     val opened = remember(subject) { subject?.let { openingColor(source, it.name, picture) } }
     var arrived by remember(subject) { mutableStateOf(opened) }
     LaunchedEffect(subject) {
-        if (arrived != null || picture == null) return@LaunchedEffect
-        arrived = loadColor(source, picture)
+        if (arrived != null || subject == null || picture == null) return@LaunchedEffect
+        val fallbackName = nameColour(subject.name)
+        val waitTimer = launch {
+            delay(PICTURE_WAIT_BEFORE_CARD_MS)
+            if (arrived == null) arrived = fallbackName
+        }
+        try {
+            val loaded = KeptColours.load(source.server, picture) { name ->
+                fetchPatiently(source, name) {
+                    waitTimer.cancel()
+                    if (arrived == null) arrived = fallbackName
+                }
+            }
+            arrived = loaded ?: fallbackName
+        } finally {
+            waitTimer.cancel()
+        }
     }
     return SubjectColor(arrived ?: TitleColour.Neutral, opened != null)
 }
@@ -156,11 +174,6 @@ private fun openingColor(source: PictureSource, name: String, picture: String?):
     if (picture == null) return nameColour(name)
     return KeptColours.kept(source.server, picture)
 }
-
-// The picture's color, read as every client reads it (a straight 24 by 36 decode), and kept. Null where there is no
-// picture to read.
-private suspend fun loadColor(source: PictureSource, picture: String): TitleColour? =
-    KeptColours.load(source.server, picture) { fetchPatiently(source, it) }
 
 // The row moved `share` of the way from one to another, in linear light.
 private fun rowBetween(from: AmbientRow, to: AmbientRow, share: Float): AmbientRow {

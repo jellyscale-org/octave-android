@@ -34,6 +34,7 @@ import dev.octave.tv.pictures.KeptColours
 import dev.octave.tv.pictures.LONGEST_RETRY_WAIT_MS
 import dev.octave.tv.pictures.LocalPictureSource
 import dev.octave.tv.pictures.PICTURE_TIER_SMALL
+import dev.octave.tv.pictures.PICTURE_WAIT_BEFORE_CARD_MS
 import dev.octave.tv.pictures.PicturePriority
 import dev.octave.tv.pictures.PictureSource
 import dev.octave.tv.pictures.Pictures
@@ -55,11 +56,15 @@ import dev.octave.tv.ui.theme.nameColour
 import dev.octave.tv.ui.theme.tvDp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.coroutineContext
 import dev.octave.design.OctaveTokensTvDark as Tokens
 
 // Focus must rest this long before Home's picture, ground, and shade follow. Kept local beside Home rather than
@@ -185,6 +190,30 @@ internal class HomeBackdropController(
         onSettled: (SampleCard?) -> Unit,
         restMs: Long = HOME_BACKDROP_REST_MS,
         forceReload: Boolean = false,
+    ) = scheduleScopedTransition(
+        target = target,
+        zone = zone,
+        isKeyHeld = isKeyHeld,
+        reducedMotion = reducedMotion,
+        crossfadeMs = crossfadeMs,
+        prepare = { _, card, nextZone -> prepare(card, nextZone) },
+        onSettled = onSettled,
+        restMs = restMs,
+        forceReload = forceReload,
+    )
+
+    // Same as [scheduleTransition], giving `prepare` a child scope cancelled when this transition stops so slow
+    // background loads can finish past the 10-second fallback without leaking.
+    fun scheduleScopedTransition(
+        target: SampleCard?,
+        zone: HomeZone,
+        isKeyHeld: Boolean,
+        reducedMotion: Boolean,
+        crossfadeMs: Int,
+        prepare: suspend (CoroutineScope, SampleCard, HomeZone) -> PreparedBackdrop,
+        onSettled: (SampleCard?) -> Unit,
+        restMs: Long = HOME_BACKDROP_REST_MS,
+        forceReload: Boolean = false,
     ) {
         val targetKey = target?.cardKey() to zone
         // If this exact card and zone are already loading (for example during a slow first load or `Later` retry),
@@ -257,54 +286,60 @@ internal class HomeBackdropController(
         zone: HomeZone,
         reducedMotion: Boolean,
         crossfadeMs: Int,
-        prepare: suspend (SampleCard, HomeZone) -> PreparedBackdrop,
+        prepare: suspend (CoroutineScope, SampleCard, HomeZone) -> PreparedBackdrop,
         onSettled: (SampleCard?) -> Unit,
         restMs: Long,
     ) {
-        if (restMs > 0L) {
-            delay(restMs)
+        val work = Job(coroutineContext[Job])
+        val workScope = CoroutineScope(coroutineContext + work)
+        try {
+            if (restMs > 0L) {
+                delay(restMs)
+                if (thisRequest != requestId) return
+            }
+            if (target == null) {
+                commit(
+                    thisRequest,
+                    targetKey,
+                    HomeBackdropFrame(null, zone, null, TitleColour.Neutral, HomeShadeStrengths.Safe, false),
+                    isComplete = true,
+                    reducedMotion = reducedMotion,
+                    crossfadeMs = crossfadeMs,
+                    onSettled = onSettled,
+                )
+                return
+            }
+            val prepared = prepare(workScope, target, zone)
             if (thisRequest != requestId) return
-        }
-        if (target == null) {
+            val retry = prepared.retryLater
             commit(
                 thisRequest,
                 targetKey,
-                HomeBackdropFrame(null, zone, null, TitleColour.Neutral, HomeShadeStrengths.Safe, false),
+                prepared.frame,
+                isComplete = retry == null,
+                reducedMotion = reducedMotion,
+                crossfadeMs = crossfadeMs,
+                onSettled = onSettled,
+            )
+            if (retry == null) return
+            val arrived = retry()
+            if (thisRequest != requestId) return
+            if (arrived == null) {
+                completeKey = targetKey
+                return
+            }
+            commit(
+                thisRequest,
+                targetKey,
+                arrived,
                 isComplete = true,
                 reducedMotion = reducedMotion,
                 crossfadeMs = crossfadeMs,
                 onSettled = onSettled,
             )
-            return
+        } finally {
+            work.cancel()
         }
-        val prepared = prepare(target, zone)
-        if (thisRequest != requestId) return
-        val retry = prepared.retryLater
-        commit(
-            thisRequest,
-            targetKey,
-            prepared.frame,
-            isComplete = retry == null,
-            reducedMotion = reducedMotion,
-            crossfadeMs = crossfadeMs,
-            onSettled = onSettled,
-        )
-        if (retry == null) return
-        val arrived = retry()
-        if (thisRequest != requestId) return
-        if (arrived == null) {
-            completeKey = targetKey
-            return
-        }
-        commit(
-            thisRequest,
-            targetKey,
-            arrived,
-            isComplete = true,
-            reducedMotion = reducedMotion,
-            crossfadeMs = crossfadeMs,
-            onSettled = onSettled,
-        )
     }
 
     private suspend fun commit(
@@ -345,8 +380,9 @@ internal class HomeBackdropController(
 }
 
 // Resolves a card's color, optional 1920x1080 wide picture, and precomputed fixed-place shade strengths before the
-// crossfade starts. On `Fetched.Later`, returns the ground immediately with a background retry so an unready server
-// picture never blocks other cards or traps the previous picture under the new title.
+// crossfade starts. On `Fetched.Later`, `Missing`, or after 10 seconds with no answer, shows the lone poster (on
+// Continue watching) or title ground immediately while background loads and retries continue on `workScope`.
+@OptIn(ExperimentalCoroutinesApi::class)
 internal suspend fun prepareBackdropFrame(
     card: SampleCard,
     zone: HomeZone,
@@ -361,57 +397,139 @@ internal suspend fun prepareBackdropFrame(
     textDisplay: Color,
     focusRing: Color,
     buttonsRight: Int = HOME_BUTTONS_RIGHT_FALLBACK,
+    workScope: CoroutineScope? = null,
 ): PreparedBackdrop {
+    val nameColor = nameColour(card.title)
     val colorPic = card.art.poster ?: card.art.wide
-    val color = if (colorPic == null) {
-        nameColour(card.title)
-    } else {
-        KeptColours.kept(source.server, colorPic)
-            ?: KeptColours.load(source.server, colorPic) {
+    val cachedColor = colorPic?.let { KeptColours.kept(source.server, it) }
+    val wideName = if (largeText) null else card.art.wide
+    val cachedWide = wideName?.let { StagePictures.cached(source.server, it, width, height, rtl) }
+    val lonePoster = !largeText && zone == HomeZone.Continue && card.art.poster != null
+
+    val colorDeferred = if (colorPic != null && cachedColor == null && workScope != null) {
+        workScope.async {
+            KeptColours.load(source.server, colorPic) {
                 Pictures.fetchBytes(source, it, widthTier = PICTURE_TIER_SMALL, priority = PicturePriority.Focused)
             }
-            ?: nameColour(card.title)
+        }
+    } else {
+        null
+    }
+    val wideDeferred = if (wideName != null && cachedWide == null && workScope != null) {
+        workScope.async { loadHomeStagePictureOnce(source, wideName, width, height, rtl) }
+    } else {
+        null
+    }
+
+    var timedOut = false
+    if (workScope != null && (colorDeferred != null || wideDeferred != null)) {
+        val allLoaded = workScope.async {
+            colorDeferred?.await()
+            wideDeferred?.await()
+        }
+        val waitTimer = workScope.async { delay(PICTURE_WAIT_BEFORE_CARD_MS) }
+        timedOut = select<Boolean> {
+            allLoaded.onAwait { false }
+            waitTimer.onAwait { true }
+        }
+        waitTimer.cancel()
+        allLoaded.cancel()
+    }
+
+    val color = when {
+        cachedColor != null -> cachedColor
+        colorPic == null -> nameColor
+        colorDeferred != null -> if (colorDeferred.isCompleted) colorDeferred.getCompleted() ?: nameColor else nameColor
+        else -> KeptColours.load(source.server, colorPic) {
+            Pictures.fetchBytes(source, it, widthTier = PICTURE_TIER_SMALL, priority = PicturePriority.Focused)
+        } ?: nameColor
     }
     if (largeText) {
+        val colorPending = colorDeferred != null && !colorDeferred.isCompleted
+        val frame = HomeBackdropFrame(card, zone, picture = null, color = color, strengths = HomeShadeStrengths.Safe, showLonePoster = false)
+        if (!colorPending) return PreparedBackdrop(frame)
         return PreparedBackdrop(
-            HomeBackdropFrame(card, zone, picture = null, color = color, strengths = HomeShadeStrengths.Safe, showLonePoster = false),
+            frame = frame,
+            retryLater = {
+                val lateColor = colorDeferred.await() ?: return@PreparedBackdrop null
+                if (lateColor == color) return@PreparedBackdrop null
+                frame.copy(color = lateColor)
+            },
         )
     }
-    val wideName = card.art.wide
-    val lonePoster = zone == HomeZone.Continue && card.art.poster != null
     if (wideName == null) {
+        val colorPending = colorDeferred != null && !colorDeferred.isCompleted
+        val frame = HomeBackdropFrame(card, zone, picture = null, color = color, strengths = HomeShadeStrengths.Safe, showLonePoster = lonePoster)
+        if (!colorPending) return PreparedBackdrop(frame)
         return PreparedBackdrop(
-            HomeBackdropFrame(card, zone, picture = null, color = color, strengths = HomeShadeStrengths.Safe, showLonePoster = lonePoster),
+            frame = frame,
+            retryLater = {
+                val lateColor = colorDeferred.await() ?: return@PreparedBackdrop null
+                if (lateColor == color) return@PreparedBackdrop null
+                frame.copy(color = lateColor)
+            },
         )
     }
-    return when (val result = loadHomeStagePictureOnce(source, wideName, width, height, rtl)) {
-        is StageLoad.Ready -> {
-            val strengths = resolveStrengths(
-                source.server, wideName, width, height, rtl, result.picture, higherContrast, tones, textPrimary, textDisplay, focusRing, buttonsRight,
-            )
-            PreparedBackdrop(
-                HomeBackdropFrame(card, zone, picture = result.picture, color = color, strengths = strengths, showLonePoster = false),
-            )
-        }
-        StageLoad.Missing -> {
-            PreparedBackdrop(
-                HomeBackdropFrame(card, zone, picture = null, color = color, strengths = HomeShadeStrengths.Safe, showLonePoster = lonePoster),
-            )
-        }
-        StageLoad.Later -> {
-            val fallback = HomeBackdropFrame(card, zone, picture = null, color = color, strengths = HomeShadeStrengths.Safe, showLonePoster = false)
-            PreparedBackdrop(
-                frame = fallback,
-                retryLater = {
-                    val picture = retryHomeStagePicture(source, wideName, width, height, rtl) ?: return@PreparedBackdrop null
-                    val strengths = resolveStrengths(
-                        source.server, wideName, width, height, rtl, picture, higherContrast, tones, textPrimary, textDisplay, focusRing, buttonsRight,
-                    )
-                    HomeBackdropFrame(card, zone, picture = picture, color = color, strengths = strengths, showLonePoster = false)
-                },
-            )
-        }
+
+    val initialWide: StageLoad? = when {
+        cachedWide != null -> StageLoad.Ready(cachedWide)
+        wideDeferred != null -> if (wideDeferred.isCompleted) wideDeferred.getCompleted() else null
+        else -> loadHomeStagePictureOnce(source, wideName, width, height, rtl)
     }
+    val colorPending = timedOut && colorDeferred != null && !colorDeferred.isCompleted
+    val widePending = timedOut && wideDeferred != null && initialWide == null
+
+    if (initialWide is StageLoad.Ready) {
+        val strengths = resolveStrengths(
+            source.server, wideName, width, height, rtl, initialWide.picture, higherContrast, tones, textPrimary, textDisplay, focusRing, buttonsRight,
+        )
+        val frame = HomeBackdropFrame(card, zone, picture = initialWide.picture, color = color, strengths = strengths, showLonePoster = false)
+        if (!colorPending) return PreparedBackdrop(frame)
+        return PreparedBackdrop(
+            frame = frame,
+            retryLater = {
+                val lateColor = colorDeferred.await() ?: return@PreparedBackdrop null
+                if (lateColor == color) return@PreparedBackdrop null
+                frame.copy(color = lateColor)
+            },
+        )
+    }
+
+    if (initialWide == StageLoad.Missing) {
+        val frame = HomeBackdropFrame(card, zone, picture = null, color = color, strengths = HomeShadeStrengths.Safe, showLonePoster = lonePoster)
+        if (!colorPending) return PreparedBackdrop(frame)
+        return PreparedBackdrop(
+            frame = frame,
+            retryLater = {
+                val lateColor = colorDeferred.await() ?: return@PreparedBackdrop null
+                if (lateColor == color) return@PreparedBackdrop null
+                frame.copy(color = lateColor)
+            },
+        )
+    }
+
+    val fallback = HomeBackdropFrame(card, zone, picture = null, color = color, strengths = HomeShadeStrengths.Safe, showLonePoster = lonePoster)
+    return PreparedBackdrop(
+        frame = fallback,
+        retryLater = {
+            val finalColor = if (colorPending) colorDeferred.await() ?: color else color
+            val picture = when {
+                widePending -> when (val late = wideDeferred.await()) {
+                    is StageLoad.Ready -> late.picture
+                    StageLoad.Missing -> null
+                    StageLoad.Later -> retryHomeStagePicture(source, wideName, width, height, rtl)
+                }
+                else -> retryHomeStagePicture(source, wideName, width, height, rtl)
+            }
+            if (picture == null) {
+                return@PreparedBackdrop if (finalColor != color) fallback.copy(color = finalColor) else null
+            }
+            val strengths = resolveStrengths(
+                source.server, wideName, width, height, rtl, picture, higherContrast, tones, textPrimary, textDisplay, focusRing, buttonsRight,
+            )
+            HomeBackdropFrame(card, zone, picture = picture, color = finalColor, strengths = strengths, showLonePoster = false)
+        },
+    )
 }
 
 private suspend fun resolveStrengths(
@@ -581,6 +699,7 @@ private fun BackdropLayer(
                     CW_LONE_POSTER_HEIGHT.tvDp,
                     corner = OctaveCorners.small,
                     focused = true,
+                    typeCardWhenMissing = false,
                 )
             }
         }
@@ -662,7 +781,7 @@ internal fun rememberHomeBackdrop(
             .collect { (card, zone, held) ->
                 val isOpening = openingNeedsLoad[0]
                 if (isOpening) openingNeedsLoad[0] = false
-                controller.scheduleTransition(
+                controller.scheduleScopedTransition(
                     target = card,
                     zone = zone,
                     isKeyHeld = held,
@@ -670,7 +789,7 @@ internal fun rememberHomeBackdrop(
                     crossfadeMs = tokens.sysMotionDurationCrossfade,
                     restMs = if (isOpening) 0L else HOME_BACKDROP_REST_MS,
                     forceReload = isOpening,
-                    prepare = { nextCard, nextZone ->
+                    prepare = { workScope, nextCard, nextZone ->
                         prepareBackdropFrame(
                             nextCard,
                             nextZone,
@@ -685,6 +804,7 @@ internal fun rememberHomeBackdrop(
                             textDisplay,
                             focusRingColor,
                             currentButtonsRight,
+                            workScope = workScope,
                         )
                     },
                     onSettled = { home.settledCard = it },

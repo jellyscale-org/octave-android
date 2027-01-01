@@ -265,7 +265,7 @@ internal fun rememberGridBackdrop(
             .collect { (card, held) ->
                 val isOpening = openingNeedsLoad[0]
                 if (isOpening) openingNeedsLoad[0] = false
-                controller.scheduleTransition(
+                controller.scheduleScopedTransition(
                     target = card,
                     zone = HomeZone.Poster,
                     isKeyHeld = held,
@@ -273,7 +273,7 @@ internal fun rememberGridBackdrop(
                     crossfadeMs = tokens.sysMotionDurationCrossfade,
                     restMs = if (isOpening) 0L else HOME_BACKDROP_REST_MS,
                     forceReload = isOpening,
-                    prepare = { nextCard, _ ->
+                    prepare = { workScope, nextCard, _ ->
                         val prepared = prepareBackdropFrame(
                             nextCard,
                             HomeZone.Poster,
@@ -288,6 +288,7 @@ internal fun rememberGridBackdrop(
                             textDisplay,
                             focusRingColor,
                             buttonsRight,
+                            workScope = workScope,
                         )
                         cacheGridStripStrengths(
                             source.server,
