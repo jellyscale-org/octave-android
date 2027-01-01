@@ -37,13 +37,19 @@ import dev.octave.tv.home.HomeState
 import dev.octave.tv.home.ON_TRY_AGAIN
 import dev.octave.tv.library.Library
 import dev.octave.tv.library.LibraryLists
+import dev.octave.tv.library.LocalPictureMarks
+import dev.octave.tv.library.LocalPictureMarksProvider
+import dev.octave.tv.library.PictureMarks
 import dev.octave.tv.library.RefreshAfterPlaying
 import dev.octave.tv.library.continueRetry
 import dev.octave.tv.library.homeRows
+import dev.octave.tv.library.pictureMarkIdOf
 import dev.octave.tv.library.rememberHomeLead
 import dev.octave.tv.library.reportsSent
 import dev.octave.tv.library.Loaded
 import dev.octave.tv.library.readyValue
+import dev.octave.playback.PictureLimit
+import dev.octave.tv.sample.SampleCard
 import dev.octave.tv.player.PlayerControls
 import dev.octave.tv.player.PlayerScreen
 import dev.octave.tv.player.ServerPlaying
@@ -131,6 +137,12 @@ internal fun AppShell(
     val store = remember(context) { KeptSettings.of(context) }
     val keptState = store.choices.collectAsStateWithLifecycle(kept)
     val latestChoices: () -> KeptChoices = { keptState.value }
+    val pictureLimit: () -> PictureLimit? = remember { { latestChoices().pictureLimit } }
+    val marksProvider = LocalPictureMarksProvider.current
+    val pictureMarks = remember(library, profileKey, marksProvider) {
+        marksProvider?.invoke(library, profileKey, pictureLimit)
+            ?: PictureMarks(library, pictureLimit, scope = scope)
+    }
     val films = rememberGrid(Collection.Films, lists.films.readyValue(), latestChoices, store)
     val shows = rememberGrid(Collection.Shows, lists.shows.readyValue(), latestChoices, store)
     val tabs = TabStates(lists, home, films, shows)
@@ -229,11 +241,21 @@ internal fun AppShell(
         { id, watched -> lists.setTitleWatched(id, watched) }
     }
     val sideMenuDim = remember { SideMenuDim() }
+    LaunchedEffect(pictureMarks, settings != null, layers.playing != null, pictureLimit()) {
+        if (settings == null && layers.playing == null && pictureLimit() == null) {
+            pictureMarks.refreshContext()
+        }
+    }
+    if (menu.tab == Tab.Home && !menu.searchOpen && shownPage == null && settings == null && shownFilm == null) {
+        RequestHomePictureMarks(pictureMarks, lists, tabs.home?.headCard, pictureLimit())
+    }
     // Left from a screen's leftmost item reaches the menu on the current row.
     CompositionLocalProvider(
         LocalRailEntry provides rail.requester(currentRow),
         LocalSetTitleWatched provides setTitleWatched,
         LocalSideMenuDim provides sideMenuDim,
+        LocalPictureLimit provides pictureLimit,
+        LocalPictureMarks provides pictureMarks,
     ) {
         Box(Modifier.fillMaxSize().background(OctaveColors.ground)) {
             // Nothing more shows from a server that has signed this TV out.
@@ -282,11 +304,10 @@ internal fun AppShell(
                         enter = rail::focusCurrent,
                         draw = { shownRail(false) },
                     )
-                    val limit = remember { { latestChoices().pictureLimit } }
                     val refreshShow: (String) -> Unit = remember(layers, scope, context) {
                         { id -> layers.refreshShowPage(id, scope, context) }
                     }
-                    CompositionLocalProvider(LocalPictureLimit provides limit, LocalRefreshShow provides refreshShow) {
+                    CompositionLocalProvider(LocalRefreshShow provides refreshShow) {
                         key(shownPage) {
                             TitlePage(shownPage, onRetry = layers::retryPage, onBack = layers::closePage, rail = pageRail)
                         }
@@ -401,4 +422,28 @@ private fun TabScreen(
         return
     }
     key(grid) { GridScreen(grid, onOpen, takesFocus) }
+}
+
+// Requests Home's unconverted picture marks in priority order: Continue watching first, then Recently added and
+// the fallback lead, then any genre rows loaded beneath.
+@Composable
+private fun RequestHomePictureMarks(
+    marks: PictureMarks,
+    lists: LibraryLists,
+    headCard: SampleCard?,
+    limit: PictureLimit?,
+) {
+    val visitTried = remember(marks) { mutableSetOf<String>() }
+    LaunchedEffect(marks, lists.continuing, lists.home, lists.genreRows, headCard, marks.contextVersion, limit) {
+        if (limit != null) return@LaunchedEffect
+        val cwIds = lists.continuing.readyValue().orEmpty().mapNotNull(::pictureMarkIdOf)
+        if (cwIds.isNotEmpty()) marks.request(cwIds, visitTried)
+        val homeIds = buildList {
+            headCard?.let(::pictureMarkIdOf)?.let(::add)
+            lists.home.readyValue().orEmpty().flatMap { it.cards }.mapNotNull(::pictureMarkIdOf).let(::addAll)
+        }
+        if (homeIds.isNotEmpty()) marks.request(homeIds, visitTried)
+        val genreIds = lists.genreRows.flatMap { it.cards }.mapNotNull(::pictureMarkIdOf)
+        if (genreIds.isNotEmpty()) marks.request(genreIds, visitTried)
+    }
 }

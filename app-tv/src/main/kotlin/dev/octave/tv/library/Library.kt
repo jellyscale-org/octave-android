@@ -1,7 +1,9 @@
 package dev.octave.tv.library
 
 import android.content.res.AssetManager
+import dev.octave.catalog.PictureMark
 import dev.octave.contract.Action
+import dev.octave.contract.DeviceStatement
 import dev.octave.session.SignIns
 import dev.octave.session.SignedInServer
 import dev.octave.tv.pictures.PictureSource
@@ -93,6 +95,20 @@ internal interface Library {
     // is chosen; none for a library at hand.
     fun ofAccount(account: SignedInServer): Library? = null
 
+    // The device statement and profile language hints used to ask for unconverted picture marks; null when unavailable.
+    suspend fun pictureContext(): PictureContext? = null
+
+    // For up to 50 films and episodes, asks the server which picture marks play unconverted under `context`.
+    // Returns null on failure. Titles left out by the server are omitted from the map; titles mapped to null have no mark.
+    fun unconvertedPictures(titleIds: List<String>, context: PictureContext): Map<String, PictureMark?>? = null
+
     // Where the pictures its titles name come from.
     fun pictures(assets: AssetManager): PictureSource
 }
+
+/** The device statement and language hints sent with both Play and unconverted-picture mark requests. */
+internal data class PictureContext(
+    val device: DeviceStatement,
+    val preferredAudioLanguage: String?,
+    val preferredSubtitleLanguage: String?,
+)

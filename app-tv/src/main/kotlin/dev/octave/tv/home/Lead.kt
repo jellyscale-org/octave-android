@@ -29,10 +29,15 @@ import androidx.compose.ui.unit.sp
 import dev.octave.tv.CONTENT_START
 import dev.octave.tv.LocalRailEntry
 import dev.octave.tv.LocalTakesOver
+import dev.octave.tv.MarkedMetaText
 import dev.octave.tv.leaveForRail
+import dev.octave.tv.library.pictureMarkIdOf
 import dev.octave.tv.player.PlayAsk
+import dev.octave.tv.rememberFrozenPictureMark
 import dev.octave.tv.sample.SampleCard
 import dev.octave.tv.sample.SampleKind
+import dev.octave.tv.spokenWithPictureMark
+import dev.octave.tv.withPictureMark
 import dev.octave.tv.title.LARGE_WORDS_WIDTH
 import dev.octave.tv.title.PlayButton
 import dev.octave.tv.title.PlayWords
@@ -172,6 +177,8 @@ internal fun HomePosterTitleBlock(
         widthCanvasPx = HOME_TITLE_WIDTH,
     )
     val facts = posterFacts(card)
+    val widthPx = with(LocalDensity.current) { HOME_TITLE_WIDTH.tvDp.roundToPx() }
+    val markId = if (card.kind is SampleKind.Film) card.id else null
     Column(
         modifier
             .padding(start = CONTENT_START.tvDp)
@@ -188,11 +195,13 @@ internal fun HomePosterTitleBlock(
             maxLines = set.maxLines,
             ratio = TITLE_RATIO,
         )
-        OctaveText(
-            facts,
-            OctaveType.meta,
-            Modifier.padding(top = POSTER_TITLE_TO_FACTS.tvDp),
-            OctaveColors.textPrimary,
+        MarkedMetaText(
+            markId = markId,
+            base = facts,
+            style = OctaveType.meta,
+            color = OctaveColors.textPrimary,
+            maxWidthPx = widthPx,
+            modifier = Modifier.padding(top = POSTER_TITLE_TO_FACTS.tvDp),
         )
     }
 }
@@ -221,7 +230,10 @@ private fun LeadActions(
     modifier: Modifier,
 ) {
     val railEntry = LocalRailEntry.current
-    val play = leadPlayWords(card)
+    val basePlay = leadPlayWords(card)
+    val shownMark = rememberFrozenPictureMark(pictureMarkIdOf(card), card.cardKey(), home.activeZone)
+    val playLine = basePlay.line?.let { withPictureMark(it, shownMark) }
+    val playSpoken = if (basePlay.line != null) spokenWithPictureMark(basePlay.spoken, shownMark) else basePlay.spoken
     val showStartOver = hasStartOver(card)
     val takesOver = LocalTakesOver.current && home.topRow == ON_LEAD && home.leadButton == LeadButton.Play
     val details = stringResource(SharedR.string.action_details)
@@ -250,9 +262,9 @@ private fun LeadActions(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PlayButton(
-            play.action,
-            play.line,
-            play.spoken,
+            basePlay.action,
+            playLine,
+            playSpoken,
             watched = card.progress?.watched,
             home.play,
             drawsFocus = { focused -> focused || takesOver },

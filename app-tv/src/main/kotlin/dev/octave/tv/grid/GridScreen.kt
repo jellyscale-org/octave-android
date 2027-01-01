@@ -58,7 +58,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.octave.tv.NoChasing
 import dev.octave.tv.R
 import dev.octave.tv.home.LocalHeldDirectionKeys
+import dev.octave.tv.library.LocalPictureMarks
+import dev.octave.tv.library.nextFilmMarkBatch
 import dev.octave.tv.moveToItem
+import dev.octave.tv.settings.LocalPictureLimit
 import dev.octave.tv.sharedWords
 import dev.octave.tv.showsWhole
 import dev.octave.tv.title.LocalSetTitleWatched
@@ -73,6 +76,7 @@ import dev.octave.tv.ui.theme.isReducedMotion
 import dev.octave.tv.ui.theme.isScreenReaderOn
 import dev.octave.tv.ui.theme.tvDp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.conflate
 import dev.octave.design.OctaveTokensTvDark as Tokens
 
 private const val GRID_READ_AFTER_LETTERS = 2f
@@ -94,6 +98,20 @@ internal fun GridScreen(
     val heldKeys = LocalHeldDirectionKeys.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val backdrop = rememberGridBackdrop(grid, largeText = large, reducedMotion = reducedMotion)
+    val pictureMarks = LocalPictureMarks.current
+    val pictureLimit = LocalPictureLimit.current()
+    if (grid.collection == Collection.Films && pictureMarks != null) {
+        val visitTried = remember(grid) { mutableSetOf<String>() }
+        LaunchedEffect(grid, pictureMarks, pictureMarks.contextVersion, pictureLimit) {
+            if (pictureLimit != null) return@LaunchedEffect
+            snapshotFlow { grid.place to grid.shown }
+                .conflate()
+                .collect { (place, shown) ->
+                    val batch = nextFilmMarkBatch(shown, place, shouldSkip = { pictureMarks.shouldSkip(it, visitTried) })
+                    if (batch.isNotEmpty()) pictureMarks.request(batch, visitTried)
+                }
+        }
+    }
     val setWatched = LocalSetTitleWatched.current
     val filmMenu = remember(grid) { SingleWatchedMenuState() }
     val watchedOverrides = remember(grid) { mutableStateMapOf<String, Boolean>() }

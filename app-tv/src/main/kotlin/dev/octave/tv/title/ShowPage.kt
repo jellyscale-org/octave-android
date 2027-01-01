@@ -20,10 +20,12 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import dev.octave.tv.library.LocalPictureMarks
 import dev.octave.tv.rememberOpenGate
 import dev.octave.tv.sample.EpisodeAt
 import dev.octave.tv.sample.SampleShowPage
 import dev.octave.tv.sample.episode
+import dev.octave.tv.settings.LocalPictureLimit
 import dev.octave.tv.sharedWords
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
@@ -51,6 +53,19 @@ internal val LocalRefreshShow = staticCompositionLocalOf<((String) -> Unit)?> { 
 internal fun ShowPage(state: ShowPageState, rail: @Composable () -> Unit) {
     SeasonOpens(state)
     val page = state.page
+    val pictureMarks = LocalPictureMarks.current
+    val pictureLimit = LocalPictureLimit.current()
+    if (pictureMarks != null) {
+        val visitTried = remember(state.id) { mutableSetOf<String>() }
+        val openSeason = page.seasons.getOrNull(state.season)
+        LaunchedEffect(state.id, state.season, openSeason, pictureMarks, pictureMarks.contextVersion, pictureLimit) {
+            if (pictureLimit != null || openSeason == null) return@LaunchedEffect
+            val episodeIds = openSeason.episodes
+                .filter { it.ready && !it.watched }
+                .mapNotNull { it.id }
+            if (episodeIds.isNotEmpty()) pictureMarks.request(episodeIds, visitTried)
+        }
+    }
     val setWatched = LocalSetTitleWatched.current
     SideEffect { state.offersWatched = setWatched != null }
     TitleBackdrop(

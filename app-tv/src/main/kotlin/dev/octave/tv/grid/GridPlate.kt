@@ -37,6 +37,9 @@ import dev.octave.tv.ui.theme.capHeightCanvas
 import dev.octave.tv.ui.theme.capLineBelow
 import dev.octave.tv.ui.theme.tvDp
 import dev.octave.tv.CONTENT_START
+import dev.octave.tv.MarkedMetaText
+import dev.octave.tv.rememberFrozenPictureMark
+import dev.octave.tv.withPictureMark
 import dev.octave.design.OctaveTokensTvDark as Tokens
 
 // The plate's parts, for a test to measure.
@@ -103,18 +106,32 @@ internal fun FullPictureTitleBlock(
             ratio = TITLE_RATIO,
         )
         // Always reserve the year/count line so titles without a year (or a letter without a count) never shift down.
-        OctaveText(
-            meta ?: "\u00A0",
-            OctaveType.meta,
-            Modifier
-                .padding(top = POSTER_TITLE_TO_FACTS.tvDp)
-                .clearAndSetSemantics {
-                    testTag = PLATE_FACTS_TAG
-                    if (countText != null) this[ShownLetterCount] = countText
-                },
-            OctaveColors.textPrimary,
-            maxLines = 1,
-        )
+        val markId = if (heldLetter == null && title is SampleTitle.Film && meta != null) title.id else null
+        val factsModifier = Modifier
+            .padding(top = POSTER_TITLE_TO_FACTS.tvDp)
+            .clearAndSetSemantics {
+                testTag = PLATE_FACTS_TAG
+                if (countText != null) this[ShownLetterCount] = countText
+            }
+        if (markId != null && meta != null) {
+            val widthPx = with(LocalDensity.current) { HOME_TITLE_WIDTH.tvDp.roundToPx() }
+            MarkedMetaText(
+                markId = markId,
+                base = meta,
+                style = OctaveType.meta,
+                color = OctaveColors.textPrimary,
+                maxWidthPx = widthPx,
+                modifier = factsModifier,
+            )
+        } else {
+            OctaveText(
+                meta ?: "\u00A0",
+                OctaveType.meta,
+                factsModifier,
+                OctaveColors.textPrimary,
+                maxLines = 1,
+            )
+        }
     }
 }
 
@@ -125,7 +142,10 @@ internal fun FullPictureTitleBlock(
 internal fun GridPlate(resting: SampleTitle, heldLetter: HeldLetter? = null, countWordsRes: Int = 0) {
     val heading = heldLetter?.letter?.toString() ?: resting.title
     val countText = heldLetter?.let { sharedWords(countWordsRes, "count" to it.count) }
-    val facts = countText ?: plateFacts(resting)
+    val baseFacts = countText ?: plateFacts(resting)
+    val markId = if (heldLetter == null && resting is SampleTitle.Film && baseFacts.isNotEmpty()) resting.id else null
+    val shownMark = rememberFrozenPictureMark(markId)
+    val facts = withPictureMark(baseFacts, shownMark)
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
     val room = with(density) { (CANVAS_WIDTH - CONTENT_START - Tokens.sysSpaceInsetX).tvDp.roundToPx() }

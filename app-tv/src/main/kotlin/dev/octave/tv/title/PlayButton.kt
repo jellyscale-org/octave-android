@@ -233,7 +233,8 @@ internal fun spokenPlayLine(minutesLeft: Int?, minutes: Int?, now: Long): String
 @Composable
 internal fun spokenPlay(action: String, line: String?): String = line?.let { twoFacts(action, it) } ?: action
 
-// A clock time never breaks from its AM or PM: the space between the last digit and a closing word holds.
-private val DAY_PERIOD_SPACE = Regex("(?<=\\d) (?=[^\\s\\d]+$)")
+// A clock time never breaks from its AM or PM: the space between the last digit and a closing word holds,
+// including when a picture mark follows after " · ".
+private val DAY_PERIOD_SPACE = Regex("(?<=\\d) (?=[^\\s\\d]+(?=\\s·|$))")
 
 internal fun keepDayPeriod(line: String): String = line.replace(DAY_PERIOD_SPACE, " ")

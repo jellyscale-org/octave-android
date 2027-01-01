@@ -6,18 +6,25 @@ import dev.octave.catalog.CatalogOrder
 import dev.octave.catalog.CatalogRequest
 import dev.octave.catalog.CatalogResult
 import dev.octave.catalog.CatalogSort
+import dev.octave.catalog.PictureMark
 import dev.octave.catalog.TitleDetails
+import dev.octave.catalog.pictureMarkOf
 import dev.octave.contract.Action
+import dev.octave.contract.DeviceStatement
 import dev.octave.contract.Film
 import dev.octave.contract.FilmDetails
+import dev.octave.contract.LanguagePreferences
 import dev.octave.contract.SearchEntry
 import dev.octave.contract.Season
 import dev.octave.contract.Show
 import dev.octave.contract.ShowContinueEpisode
 import dev.octave.contract.ShowDetails
 import dev.octave.contract.Track
+import dev.octave.contract.UnconvertedPicturesRequest
 import dev.octave.contract.Version
 import dev.octave.contract.WidePicture
+import dev.octave.contract.audioLanguage
+import dev.octave.contract.wantsSubtitles
 import dev.octave.session.SignedInServer
 import dev.octave.tv.localeOf
 import dev.octave.tv.pictures.LARGEST_PICTURE_PIXELS
@@ -61,6 +68,8 @@ internal class CatalogLibrary(
     override val plays: Plays = Plays.Nothing,
     private val address: () -> String? = { null },
     private val accounts: (SignedInServer) -> Library? = { null },
+    private val device: (() -> DeviceStatement)? = null,
+    private val languages: (suspend () -> LanguagePreferences?)? = null,
     private val posters: PictureSource = NoPictures,
 ) : Library {
     override val atHand = false
@@ -131,6 +140,29 @@ internal class CatalogLibrary(
         catalog.searchPage(query, from, SEARCH_PAGE_SIZE).loaded { page ->
             SearchPage(page.entries.mapNotNull(::searchTitle), page.next)
         }
+
+    override suspend fun pictureContext(): PictureContext? {
+        val readDevice = device ?: return null
+        val readLanguages = languages ?: return null
+        val prefs = readLanguages() ?: return null
+        return PictureContext(
+            device = readDevice(),
+            preferredAudioLanguage = prefs.audioLanguage,
+            preferredSubtitleLanguage = prefs.preferredSubtitleLanguage.takeIf { prefs.wantsSubtitles },
+        )
+    }
+
+    override fun unconvertedPictures(titleIds: List<String>, context: PictureContext): Map<String, PictureMark?>? {
+        val request = UnconvertedPicturesRequest(
+            device = context.device,
+            preferredAudioLanguage = context.preferredAudioLanguage,
+            preferredSubtitleLanguage = context.preferredSubtitleLanguage,
+            titleIds = titleIds,
+        )
+        val answer = (catalog.unconvertedPictures(request) as? CatalogResult.Ok)?.value ?: return null
+        val marks = answer.titles.associate { it.id to pictureMarkOf(it.pictureFormats) }
+        return marks.takeIf { it.size == answer.titles.size }
+    }
 
     override fun pictures(assets: AssetManager): PictureSource = posters
 }

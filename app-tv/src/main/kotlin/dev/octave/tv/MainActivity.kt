@@ -12,6 +12,8 @@ import androidx.core.view.WindowCompat
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dev.octave.playback.PictureLimit
 import dev.octave.tv.accounts.ProfileCalls
 import dev.octave.tv.accounts.RememberedProfiles
 import dev.octave.tv.accounts.ServerProfileCalls
@@ -19,6 +21,8 @@ import dev.octave.tv.accounts.TvProfiles
 import dev.octave.tv.home.HeldDirectionKeys
 import dev.octave.tv.home.LocalHeldDirectionKeys
 import dev.octave.tv.library.Library
+import dev.octave.tv.library.LocalPictureMarksProvider
+import dev.octave.tv.library.PictureMarks
 import dev.octave.tv.settings.openingWithKeptChoices
 import dev.octave.tv.ui.theme.DeviceOctaveTheme
 
@@ -37,6 +41,7 @@ class MainActivity : ComponentActivity() {
                 CompositionLocalProvider(
                     LocalKeyGate provides keyGate,
                     LocalHeldDirectionKeys provides heldDirectionKeys,
+                    LocalPictureMarksProvider provides kept::pictureMarks,
                 ) {
                     DeviceOctaveTheme { Octave(kept.opening) { open().also { kept.opening = it } } }
                 }
@@ -83,9 +88,24 @@ class MainActivity : ComponentActivity() {
 }
 
 // What Octave opened on, kept while Android rebuilds the activity, so the rebuilt one opens at once: a press made as
-// it is rebuilt then reaches its screen.
+// it is rebuilt then reaches its screen. Also keeps the per-profile picture marks cache and in-flight requests alive
+// across activity recreation.
 internal class KeptOpening : ViewModel() {
     var opening: Opening? = null
+    private var marksKey: Pair<Library, String>? = null
+    private var heldMarks: PictureMarks? = null
+    private var currentLimit: () -> PictureLimit? = { null }
+
+    fun pictureMarks(library: Library, profileKey: String, pictureLimit: () -> PictureLimit?): PictureMarks {
+        currentLimit = pictureLimit
+        val key = library to profileKey
+        val existing = heldMarks
+        if (existing != null && marksKey == key) return existing
+        return PictureMarks(library, { currentLimit() }, scope = viewModelScope).also {
+            marksKey = key
+            heldMarks = it
+        }
+    }
 }
 
 // An application that names the library, as the tests' does. Otherwise the build chooses (BuildOpening).

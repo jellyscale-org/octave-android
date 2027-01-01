@@ -4,8 +4,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import dev.octave.tv.home.runningTime
 import dev.octave.tv.home.spokenTimeLeft
+import dev.octave.tv.library.LocalPictureMarks
 import dev.octave.tv.sample.SampleTitle
 import dev.octave.tv.sharedWords
+import dev.octave.tv.spokenWithPictureMark
 import dev.octave.design.R as SharedR
 
 // A card's meta line: a film's year; a show's new episode, or else how many seasons it has.
@@ -33,7 +35,9 @@ internal fun spokenName(title: SampleTitle): String {
         title.title
     }
     val left = title.place?.takeIf { WATCH_CONTROLS_OFFERED }?.minutesLeft?.let { spokenTimeLeft(it) }
-    return listOfNotNull(name, plateFacts(title).ifEmpty { null }, left).joinToString(", ")
+    val base = listOfNotNull(name, plateFacts(title).ifEmpty { null }, left).joinToString(", ")
+    val mark = if (title is SampleTitle.Film) LocalPictureMarks.current?.markOf(title.id) else null
+    return spokenWithPictureMark(base, mark)
 }
 
 // "39 films".

@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.layout.layout
@@ -242,6 +243,25 @@ fun isLargeText(): Boolean = LocalDensity.current.fontScale >= 1.3f
 @Composable
 fun OctaveText(
     text: String,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+    color: Color = OctaveColors.textPrimary,
+    maxLines: Int = Int.MAX_VALUE,
+    onTextLayout: (TextLayoutResult) -> Unit = {},
+) {
+    BasicText(
+        text = text,
+        modifier = modifier.wordsMark(color),
+        style = style.copy(color = color),
+        onTextLayout = onTextLayout,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+@Composable
+fun OctaveText(
+    text: AnnotatedString,
     style: TextStyle,
     modifier: Modifier = Modifier,
     color: Color = OctaveColors.textPrimary,

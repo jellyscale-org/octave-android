@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.octave.tv.CONTENT_START
+import dev.octave.tv.MarkedMetaText
 import dev.octave.tv.sample.SampleCard
 import dev.octave.tv.startRoom
 import dev.octave.tv.ui.theme.FOCUS_RING_REACH
@@ -256,6 +257,9 @@ internal fun CardCaption(
     showWords: () -> Boolean,
     metaStyle: TextStyle = OctaveType.meta,
     metaLines: Int = 1,
+    metaMarkId: String? = null,
+    metaWidthPx: Int = 0,
+    metaKnownMaxLines: Int = metaLines,
 ) {
     Column(
         Modifier
@@ -270,13 +274,25 @@ internal fun CardCaption(
             Modifier.capLineBelow(captionGap(pictureHeight).tvDp, titleStyle),
             maxLines = CAPTION_LINES,
         )
-        OctaveText(
-            meta,
-            metaStyle,
-            Modifier.capLineBelow(Tokens.sysSpaceS.tvDp, metaStyle),
-            color = OctaveColors.textSecondary,
-            maxLines = metaLines,
-        )
+        if (metaMarkId != null && meta.isNotEmpty()) {
+            MarkedMetaText(
+                markId = metaMarkId,
+                base = meta,
+                style = metaStyle,
+                color = OctaveColors.textSecondary,
+                maxWidthPx = metaWidthPx,
+                modifier = Modifier.capLineBelow(Tokens.sysSpaceS.tvDp, metaStyle),
+                knownMaxLines = metaKnownMaxLines,
+            )
+        } else {
+            OctaveText(
+                meta,
+                metaStyle,
+                Modifier.capLineBelow(Tokens.sysSpaceS.tvDp, metaStyle),
+                color = OctaveColors.textSecondary,
+                maxLines = metaLines,
+            )
+        }
     }
 }
 
