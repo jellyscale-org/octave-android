@@ -683,6 +683,18 @@ class ServerPlaybackTest {
         assertEquals(1, jellyscale.ends.size)
     }
 
+    // Nothing plays behind the message, so the TV goes back to its own rate.
+    @Test
+    fun aFilmThatCantPlayGivesTheTvsRateBack() {
+        playTheFilm()
+        compose.playerAsksForMode(FILM_MODE)
+
+        compose.runOnUiThread { player.fail() }
+
+        compose.waitForFocus("Try again")
+        assertEquals(TV_CHOOSES, compose.modeAskedFor())
+    }
+
     // The server ended the TV's sign-in during the film: the picture stops, then Octave asks to sign in again, and
     // nothing more is sent with the ended sign-in.
     @Test

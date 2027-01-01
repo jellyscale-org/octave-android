@@ -52,6 +52,7 @@ import dev.octave.player.Media
 import dev.octave.player.PlayerPhase
 import dev.octave.player.VideoPlayer
 import dev.octave.player.displayShowsHdr
+import dev.octave.player.giveBackFrameRate
 import dev.octave.tv.rememberOpenGate
 import dev.octave.tv.title.TitleSubject
 import dev.octave.tv.title.VersionChoice
@@ -176,7 +177,12 @@ internal fun PlayerScreen(
 
     LaunchedEffect(controls, screenReader) { controls.onScreenReaderChanged(screenReader) }
 
-    // Declared before PlayerLifecycle so disposal runs after player.release() (and any display-mode restore).
+    // Each player leaves the TV at the film's rate for the next one, as after a pick of another sound track. The TV goes
+    // back to its own once the film is left, put away or can't play.
+    LifecycleStartEffect(surface) { onStopOrDispose { giveBackFrameRate(surface) } }
+    LaunchedEffect(surface, controls.failed) { if (controls.failed) giveBackFrameRate(surface) }
+
+    // Declared before PlayerLifecycle so disposal runs after player.release().
     DisposableEffect(surface) {
         onDispose {
             surface.keepScreenOn = false

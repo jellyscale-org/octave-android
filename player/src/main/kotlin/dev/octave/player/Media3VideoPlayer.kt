@@ -233,7 +233,6 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         soundRestarts.refill()
         streamMoves.reset()
         facts.reset()
-        frameRate.clear()
         frameRate.forced = media.matchFrameRate
         renderers.sink?.let {
             it.notSentAsIs = media.notSentAsIs
@@ -487,7 +486,7 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         // A film loaded again may bring the same tracks, which Media3 does not report as a change.
         if (!player.currentTracks.isEmpty) {
             syncFrameRate()
-            screenSwitch.rateKnown(filmFps, frameRate.switching())
+            screenSwitch.rateKnown(filmFps, frameRate.switching(), frameRate.unsettledMs())
             if (screenSwitch.holdsSound) applyChoices()
         }
         pictureSubtitles.sync()
@@ -650,8 +649,10 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         listOf(player.videoFormat, player.currentTracks.selectedFormat(C.TRACK_TYPE_VIDEO))
             .firstNotNullOfOrNull { format -> format?.frameRate?.takeIf { it > 0f } }
             ?.let { filmFps = it }
-        val onScreen = failure == null && player.playbackState in setOf(Player.STATE_BUFFERING, Player.STATE_READY)
-        frameRate.request(frameRateToAsk(filmFps, onScreen))
+        val ended = player.playbackState == Player.STATE_ENDED
+        // Until the rate is known, the one a player before this asked for stays: it may be the same film's.
+        if (filmFps == null && !ended) return
+        frameRate.request(frameRateToAsk(filmFps, onScreen = !ended))
     }
 
     // Playing into a chapter changes nothing else, so the player has to be asked to say when it gets there.

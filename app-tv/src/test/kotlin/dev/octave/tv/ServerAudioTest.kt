@@ -355,6 +355,26 @@ class ServerAudioTest {
         assertEquals(listOf(described), checkedAudio())
     }
 
+    // The TV keeps the film's rate while the picked track's playback takes over, so it doesn't go dark again and drop its
+    // sound. Leaving the film gives the TV's own rate back.
+    @Test
+    fun aPickInANewPlaybackKeepsTheTvAtTheFilmsRateUntilTheFilmIsLeft() {
+        jellyscale.sound = { asked -> if (asked.audioTrackId == DESCRIBED) DESCRIBED_CONVERTED else FILE }
+        playTheFilm()
+        compose.playerAsksForMode(FILM_MODE)
+        openAudio()
+        repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { players.size == 2 }
+        compose.waitForIdle()
+        assertEquals(FILM_MODE, compose.modeAskedFor())
+
+        // Back closes the panel, hides the band and leaves.
+        repeat(3) { compose.press(KEYCODE_BACK) }
+        compose.waitForPagePlay()
+        assertEquals(TV_CHOOSES, compose.modeAskedFor())
+    }
+
     // The server can't send the pick now: the film plays on as it was, and the picked row says so.
     @Test
     fun aRefusedPickKeepsTheTrackThatPlaysAndSaysSo() {

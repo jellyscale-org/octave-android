@@ -46,7 +46,7 @@ class FrameRateChoiceTest {
         frameRate.show(view)
 
         frameRate.request(FILM_RATE)
-        frameRate.clear()
+        frameRate.request(null)
 
         assertEquals(listOf(Ask(FILM_RATE, null), Ask(0f, null)), RateAskingSurface.asked)
         assertEquals(NO_MODE, chosenMode())
@@ -62,6 +62,7 @@ class FrameRateChoiceTest {
 
             frameRate.request(FILM_RATE)
             frameRate.show(null)
+            giveBackFrameRate(view)
 
             val always = Surface.CHANGE_FRAME_RATE_ALWAYS
             assertEquals("forced $forced", listOf(Ask(FILM_RATE, always), Ask(0f, always)), RateAskingSurface.asked)
