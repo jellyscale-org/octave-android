@@ -772,6 +772,32 @@ class PlaybackSessionTest {
     }
 
     @Test
+    fun checkDeliveryAnswersTrueOnlyForAValidDeliveryAnswerBeforeEnding() {
+        val session = session()
+        assertFalse(session.checkDelivery())
+
+        session.start()
+        server.deliveryAnswer = { ServerAnswer.Answer(200, Published.example("/api/{version}/playbacks/{playbackId}/delivery", "get", "200")) }
+        assertTrue(session.checkDelivery())
+        assertEquals(listOf(DELIVERY_CHECK_LIMIT_MS), server.getLimits)
+        assertEquals("/api/v1/playbacks/p1/delivery", server.calls.last().path)
+
+        server.deliveryAnswer = { ServerAnswer.NoAnswer }
+        assertFalse(session.checkDelivery())
+
+        server.deliveryAnswer = { ServerAnswer.Answer(503, "") }
+        assertFalse(session.checkDelivery())
+
+        server.deliveryAnswer = { ServerAnswer.Answer(200, "not-json") }
+        assertFalse(session.checkDelivery())
+
+        session.halt()
+        session.stopHere(PlayerPoint(20_000, paused = true))
+        server.deliveryAnswer = { ServerAnswer.Answer(200, Published.example("/api/{version}/playbacks/{playbackId}/delivery", "get", "200")) }
+        assertFalse(session.checkDelivery())
+    }
+
+    @Test
     fun aLinkOutsideOnePlaybacksFolderAtTheServersAddressIsNeverPlayedAndItsPlaybackEnds() {
         val links = listOf(
             "https://elsewhere.example/api/stream/v1/playbacks/$secret/film.mkv",

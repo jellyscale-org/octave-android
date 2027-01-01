@@ -740,6 +740,7 @@
   <string name="player_stopped_unknown_body">Octave couldn’t tell why. Try again, or choose something else.</string>
   <string name="player_lost_connection_title">Lost the connection to {address}</string>
   <string name="player_lost_connection_body">The network may be down, or the server may be off. Try again once it’s back.</string>
+  <string name="player_not_arriving_body">It isn’t arriving from {addressKnown, select, yes {{address}} other {this address}} fast enough to play. Try again in a few minutes.</string>
   <string name="player_ends_soon_title">This may stop soon</string>
   <string name="player_ends_soon_body">It’s being converted for this TV as it plays, and the conversion is slower than the film right now. {addressKnown, select, yes {{address}} other {This address}} may be busy.</string>
   <string name="player_audio_could_not_play">Couldn’t play {picked} on this TV.</string>

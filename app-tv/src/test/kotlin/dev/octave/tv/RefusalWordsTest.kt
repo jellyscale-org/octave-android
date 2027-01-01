@@ -26,6 +26,7 @@ import dev.octave.tv.player.KIND_EPISODE
 import dev.octave.tv.player.KIND_FILM
 import dev.octave.tv.player.PlayRequest
 import dev.octave.tv.player.PlaySource
+import dev.octave.tv.player.StopCause
 import dev.octave.tv.player.Unplayable
 import dev.octave.tv.ui.theme.DeviceOctaveTheme
 import org.junit.Rule
@@ -236,5 +237,27 @@ class RefusalWordsTest {
         setCase(Unplayable.Refused(Loaded.Problem("title-not-found", Action.RELOAD), "media.example.com"))
         compose.onNode(hasText("This film isn’t available any more")).assertIsDisplayed()
         assertFocused("Back")
+    }
+
+    @Test
+    fun notArrivingUsesApprovedWordsAndAddressFallback() {
+        val setCase = showCases(film(), Unplayable.Stopped(started = false, StopCause.NotArriving, address = null))
+        compose.onNode(hasText("Glasshouse isn’t starting")).assertIsDisplayed()
+        compose.onNode(hasText("It isn’t arriving from this address fast enough to play. Try again in a few minutes.")).assertIsDisplayed()
+        assertFocused("Try again")
+        assertAlert(
+            "Glasshouse isn’t starting",
+            "It isn’t arriving from this address fast enough to play. Try again in a few minutes.",
+        )
+
+        setCase(Unplayable.Stopped(started = true, StopCause.NotArriving, address = "media.example.com"))
+        compose.onNode(hasText("Glasshouse stopped")).assertIsDisplayed()
+        compose.onNode(hasText("It isn’t arriving from media.example.com fast enough to play. Try again in a few minutes.")).assertIsDisplayed()
+        compose.onNode(hasText("Back to Glasshouse")).assertIsDisplayed()
+        assertFocused("Try again")
+        assertAlert(
+            "Glasshouse stopped",
+            "It isn’t arriving from media.example.com fast enough to play. Try again in a few minutes.",
+        )
     }
 }
