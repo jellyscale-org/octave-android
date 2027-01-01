@@ -1,6 +1,7 @@
 package dev.octave.tv.settings
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import dev.octave.playback.PictureLimit
@@ -14,7 +15,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -52,6 +55,14 @@ class KeptSettingsTest {
         kept.askWhosWatching()
         assertNull(kept.choices.first().straightTo)
         assertNull(kept.choices.first().straightToProfile)
+    }
+
+    @Test
+    fun matchFrameRateIsOnUntilTurnedOffAndASavedOffStaysOff() = runBlocking {
+        assertTrue(kept.choices.first().matchFrameRate)
+
+        store.edit { it[booleanPreferencesKey("matchFrameRate")] = false }
+        assertFalse(kept.choices.first().matchFrameRate)
     }
 
     @Test

@@ -22,9 +22,9 @@ import org.robolectric.annotation.GraphicsMode
 
 private const val MATCH_FRAME_RATE = "Match frame rate"
 private const val WHAT_IT_DOES = "Switches the TV to the frame rate of what you play, for smoother motion. The screen may " +
-    "go dark, and playback starts a few seconds later. When off, the TV’s own settings decide."
+    "go dark, and playback starts a few seconds later. Turn this off to start sooner, with less smooth motion."
 
-// Before Android 12 the TV changes its display mode for a film only where the viewer turns Match frame rate on in
+// Before Android 12 the TV changes its display mode for a film unless the viewer turns Match frame rate off in
 // Playback; from Android 12 the system's own setting decides, and Playback does not offer it.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -60,24 +60,24 @@ class MatchFrameRateTest {
     }
 
     @Test
-    fun onAndroid11ItIsOffUntilTheViewerTurnsItOnAndThenTheFilmIsToldSo() {
+    fun onAndroid11ItIsOnUntilTheViewerTurnsItOffAndThenTheFilmIsToldSo() {
         compose.openSettings()
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_DOWN)
-        assertEquals("$MATCH_FRAME_RATE, Off, $WHAT_IT_DOES", compose.focusedName())
+        assertEquals("$MATCH_FRAME_RATE, On, $WHAT_IT_DOES", compose.focusedName())
         compose.saveDeviceShot("tv-Settings-Playback-API30.png")
         // The section's value stays the skip step.
         compose.onNode(hasContentDescription("Playback, Skip by 10 seconds")).assertExists()
         compose.assertRingAroundControl()
         compose.press(KEYCODE_DPAD_CENTER)
-        assertEquals("$MATCH_FRAME_RATE, On, $WHAT_IT_DOES", compose.focusedName())
+        assertEquals("$MATCH_FRAME_RATE, Off, $WHAT_IT_DOES", compose.focusedName())
         // To the sections, to the menu on Settings, then Home.
         repeat(3) { compose.press(KEYCODE_BACK) }
         compose.press(KEYCODE_DPAD_RIGHT)
 
         compose.openNineWintersNorth()
         compose.press(KEYCODE_DPAD_CENTER)
-        assertEquals(true, players.last().media?.matchFrameRate)
+        assertEquals(false, players.last().media?.matchFrameRate)
     }
 
     @Test

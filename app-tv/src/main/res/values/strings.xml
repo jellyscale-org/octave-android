@@ -33,7 +33,7 @@
     <string name="settings_devices_sign_out_body">It has to sign in again to play anything. Something already playing there may not stop straight away.</string>
     <!-- Settings, Playback: the switch that lets the TV change its display mode for a film, offered before Android 12. -->
     <string name="settings_match_frame_rate">Match frame rate</string>
-    <string name="settings_match_frame_rate_help">Switches the TV to the frame rate of what you play, for smoother motion. The screen may go dark, and playback starts a few seconds later. When off, the TV’s own settings decide.</string>
+    <string name="settings_match_frame_rate_help">Switches the TV to the frame rate of what you play, for smoother motion. The screen may go dark, and playback starts a few seconds later. Turn this off to start sooner, with less smooth motion.</string>
     <!-- Settings, Sound: Sound formats, Automatic or Choose them myself; under the second, each format to send as it is or decode on this TV. -->
     <string name="settings_sound">Sound</string>
     <string name="settings_sound_automatic">Automatic</string>

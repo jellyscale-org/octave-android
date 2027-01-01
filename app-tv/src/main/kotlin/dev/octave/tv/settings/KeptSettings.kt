@@ -32,15 +32,17 @@ import kotlin.coroutines.CoroutineContext
 // The skip steps a viewer can choose, in seconds; 10 until changed.
 internal val SKIP_STEPS = listOf(5, 10, 30)
 private const val DEFAULT_SKIP_STEP = 10
+private const val DEFAULT_MATCH_FRAME_RATE = true
 
 // What this TV keeps of the viewer's choices: the playback settings, each grid's order, the sign-in and the profile
 // Octave opens straight to, and the profile used last, each by its fingerprint only. `matchFrameRate` lets the TV
-// change its display mode for a film. `soundChosen`: the viewer chooses which sound formats go to the sound system as
-// they are, rather than the TV's own settings deciding; `soundOff` holds the formats they turned off, which stay kept
-// while the TV decides. `pictureLimit`: the largest picture Play asks for, for a slow connection; none until chosen.
+// change its display mode for a film; on until turned off. `soundChosen`: the viewer chooses which sound formats go to
+// the sound system as they are, rather than the TV's own settings deciding; `soundOff` holds the formats they turned
+// off, which stay kept while the TV decides. `pictureLimit`: the largest picture Play asks for, for a slow connection;
+// none until chosen.
 internal data class KeptChoices(
     val skipStep: Int = DEFAULT_SKIP_STEP,
-    val matchFrameRate: Boolean = false,
+    val matchFrameRate: Boolean = DEFAULT_MATCH_FRAME_RATE,
     val filmsSort: Sort = Sort.TitleAscending,
     val showsSort: Sort = Sort.TitleAscending,
     val straightTo: String? = null,
@@ -88,7 +90,7 @@ internal class KeptSettings(private val store: DataStore<Preferences>) {
         .map { stored ->
             KeptChoices(
                 skipStep = stored[SKIP_STEP]?.takeIf { it in SKIP_STEPS } ?: DEFAULT_SKIP_STEP,
-                matchFrameRate = stored[MATCH_FRAME_RATE] ?: false,
+                matchFrameRate = stored[MATCH_FRAME_RATE] ?: DEFAULT_MATCH_FRAME_RATE,
                 filmsSort = sortOr(stored[FILMS_SORT]),
                 showsSort = sortOr(stored[SHOWS_SORT]),
                 straightTo = stored[STRAIGHT_TO]?.takeIf { FINGERPRINT.matches(it) },
@@ -105,7 +107,7 @@ internal class KeptSettings(private val store: DataStore<Preferences>) {
         }
 
     // Each answers whether the choice was kept; one that wasn't leaves the old value showing.
-    suspend fun toggleMatchFrameRate(): Boolean = save { it[MATCH_FRAME_RATE] = !(it[MATCH_FRAME_RATE] ?: false) }
+    suspend fun toggleMatchFrameRate(): Boolean = save { it[MATCH_FRAME_RATE] = !(it[MATCH_FRAME_RATE] ?: DEFAULT_MATCH_FRAME_RATE) }
 
     suspend fun chooseSkipStep(seconds: Int): Boolean {
         if (seconds !in SKIP_STEPS) return false

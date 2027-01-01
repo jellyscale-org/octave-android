@@ -429,14 +429,13 @@ class HdrBlackStartTest : ServerFilmOpening() {
         assertTrue(theOTurns())
     }
 
-    // Before Android 12, Match frame rate can blank the TV even for an SDR film, so start on plain black until the
-    // first frame arrives instead of cutting the O in two.
+    // Before Android 12, Match frame rate can blank the TV even for an SDR film, so one opened with nothing chosen starts on
+    // plain black until the first frame arrives instead of cutting the O in two.
     @Test
     @Config(sdk = [30])
     fun anSdrFilmStartsOnBlackWithMatchFrameRateOnAndroid11() {
         lists(LISTED_SDR)
         sends(DynamicRange.SDR, "sdr")
-        enableMatchFrameRate()
         val answerPlay = holdPlay()
 
         pressPlayOnTheFilm()
@@ -494,18 +493,6 @@ class HdrBlackStartTest : ServerFilmOpening() {
 
     private fun lists(range: String) {
         jellyscale.titles = { it.replace(LISTED_HDR, range) }
-    }
-
-    private fun enableMatchFrameRate() {
-        compose.openSettings()
-        while (!compose.focusedName().startsWith("Playback")) compose.press(KEYCODE_DPAD_DOWN)
-        compose.press(KEYCODE_DPAD_RIGHT)
-        compose.press(KEYCODE_DPAD_DOWN)
-        assertTrue(compose.focusedName().startsWith("Match frame rate, Off"))
-        compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitUntil(TIMEOUT) { compose.focusedName().startsWith("Match frame rate, On") }
-        repeat(3) { compose.press(KEYCODE_BACK) }
-        compose.press(KEYCODE_DPAD_RIGHT)
     }
 
     // Home asks the server for everything again.

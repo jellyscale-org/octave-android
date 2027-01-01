@@ -79,7 +79,7 @@ internal class PlayerControls(
     startedAtMs: Long,
     viewer: Locale,
     unknownLanguage: String,
-    val matchFrameRate: () -> Boolean = { false },
+    val matchFrameRate: () -> Boolean = { true },
     val soundNotSent: () -> Set<SoundFormat> = { DECODED_UNLESS_CHOSEN },
     val soundChosen: () -> Boolean = { false },
     val pictureLimit: () -> PictureLimit? = { null },
