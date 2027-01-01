@@ -7,6 +7,7 @@ import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
@@ -18,7 +19,9 @@ import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import dev.octave.tv.player.Players
 import dev.octave.tv.settings.KeptSettings
 import kotlinx.coroutines.Dispatchers
@@ -173,6 +176,17 @@ class SettingsTest {
         compose.openSettings()
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.saveDeviceShot("tv-Settings-Playback.png")
+        val least = with(compose.density) { 48.dp.toPx() }
+        listOf(SKIP_STEP to "10 seconds", "Picture limit" to "Best for this TV").forEach { (name, value) ->
+            val row = compose.onNode(hasContentDescription("$name, $value")).fetchSemanticsNode()
+            assertTrue("$name height was ${row.boundsInRoot.height}", row.boundsInRoot.height >= least)
+            listOf(name, value).forEach { text ->
+                val layouts = mutableListOf<TextLayoutResult>()
+                compose.onNode(hasText(text), useUnmergedTree = true).fetchSemanticsNode()
+                    .config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+                assertEquals(text, 1.2.em, layouts.single().layoutInput.style.lineHeight)
+            }
+        }
         compose.assertNothingMovesAsFocusMoves(KEYCODE_DPAD_DOWN, times = 1)
         compose.press(KEYCODE_DPAD_UP)
 

@@ -230,11 +230,12 @@ internal fun OpensRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(WORDS_GAP)) {
-            OctaveText(name, OctaveType.body, color = OctaveColors.textPrimary)
-            when {
-                under == null -> Unit
-                failed -> FailedLine(under)
-                else -> OctaveText(under, OctaveType.meta, color = OctaveColors.textSecondary)
+            if (under == null) {
+                OctaveText(name, OctaveType.body, color = OctaveColors.textPrimary)
+            } else {
+                TightText(name, SECTION_NAME, color = OctaveColors.textPrimary)
+                if (failed) FailedLine(under)
+                else TightText(under, SECTION_VALUE, color = OctaveColors.textSecondary)
             }
         }
         Icon(SharedR.drawable.ic_next, scaled(ICON), OctaveColors.textSecondary, Modifier.padding(start = TRAILING_GAP))

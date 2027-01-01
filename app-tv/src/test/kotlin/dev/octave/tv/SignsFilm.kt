@@ -17,8 +17,8 @@ import dev.octave.tv.QuietCoastSubtitles.track
 // The Quiet Coast with signs in both of its sounds' languages, as the signs tests play it.
 internal object SignsFilm {
     const val FRENCH_FORCED = "sub.fr-forced"
-    const val ENGLISH_SIGNS = "English (signs and foreign words only)"
-    const val FRENCH_SIGNS = "French (signs and foreign words only)"
+    const val ENGLISH_SIGNS = "English · Signs & foreign"
+    const val FRENCH_SIGNS = "French · Signs & foreign"
 
     private val ENGLISH_AUDIO = track(ENGLISH_SOUND, "eng", "aac", kind = "audio")
 

@@ -76,9 +76,12 @@ private const val NAME_LINES = 2
 private val UNDER_LIST_HEADING = 20.tvDp
 
 // A panel's heading is 40 SemiBold, a size no type role carries; its lists' headings take the label role, 24 SemiBold.
+// Track names are 28 (SemiBold when chosen), while notes beneath stay at 24 (the meta role).
 private const val PANEL_HEADING_SIZE = 40
 private val PANEL_HEADING =
     OctaveType.heading.copy(fontSize = (PANEL_HEADING_SIZE / 2f).sp, fontWeight = FontWeight.SemiBold)
+private const val TRACK_NAME_SIZE = 28
+private val TRACK_NAME = OctaveType.label.copy(fontSize = (TRACK_NAME_SIZE / 2f).sp)
 
 // The panel rises over the lower half of the screen, which is the lower half of the picture too, as the picture is
 // centered.
@@ -211,14 +214,14 @@ private fun RowScope.TrackColumn(controls: PlayerControls, column: TrackColumn, 
     }
 }
 
-// A track's name and, on the one in use, the check in the text tone, with its name in SemiBold. Focus is the ring,
-// never a fill. Every row keeps room for
-// the check, and below large text for two lines of name, cut after two, so the rows keep one pitch and nothing moves
-// as focus or the choice moves. At large text a name is never cut: its row grows to hold it. A note shows under the
-// name, in secondary text, and is read with it; its row grows to hold it. A commentary shows its speakers above its
-// label without purpose, with any note on a line under that. A track that can't be chosen keeps its focus,
-// shows its name in secondary text too, and is read as disabled; Select does nothing on it. Once a row has said
-// "Loading" its note's line stays, empty, until the panel closes, so that the rows below don't jump back.
+// A track's name at 28 (SemiBold on the one in use) and, on the one in use, the check in the text tone. Focus is the
+// ring, never a fill. Every row keeps room for the check and at least two lines of name, so rows keep one pitch for
+// one- and two-line names as focus or the choice moves. Longer names wrap and are never cut: the row grows to hold
+// them. A note shows under the name at 24, in secondary text, and is read with it; its row grows to hold it. A
+// commentary shows its speakers at 28 above its label without purpose at 24, with any note on a line under that. A
+// track that can't be chosen keeps its focus, shows its name in secondary text too, and is read as disabled; Select does
+// nothing on it. Once a row has said "Loading" its note's line stays, empty, until the panel closes, so that the rows
+// below don't jump back.
 @Composable
 private fun TrackRowItem(
     controls: PlayerControls,
@@ -239,16 +242,13 @@ private fun TrackRowItem(
         (row as? TrackRow.ServerAudio)?.note == AudioNote.Loading
     LaunchedEffect(loading) { if (loading) waited += row.key }
     val choosable = row.choosable
-    val label = if (row.inUse) OctaveType.label else OctaveType.label.copy(fontWeight = FontWeight.Normal)
+    val label = if (row.inUse) TRACK_NAME else TRACK_NAME.copy(fontWeight = FontWeight.Normal)
     val large = isLargeText()
     val twoLines = with(LocalDensity.current) { (label.fontSize * label.lineHeight.value * NAME_LINES).toDp() }
     val multiLine = commentary != null
-    val height = when {
-        large -> Modifier.heightIn(min = controlSize())
-        multiLine || note != null || row.key in waited -> Modifier.heightIn(min = max(controlSize(), twoLines))
-        else -> Modifier.height(max(controlSize(), twoLines))
-    }
-    val verticalPad = if (multiLine) 10.tvDp else 0.tvDp
+    val hasExtraLine = multiLine || note != null || row.key in waited
+    val height = Modifier.heightIn(min = if (large) controlSize() else max(controlSize(), twoLines))
+    val verticalPad = if (hasExtraLine) 10.tvDp else 0.tvDp
     val check = Tokens.sysSizeIcon.tvDp
     Row(
         Modifier
@@ -275,7 +275,7 @@ private fun TrackRowItem(
             OctaveText(
                 rowLabel.displayTitle,
                 label,
-                maxLines = if (large) Int.MAX_VALUE else NAME_LINES,
+                maxLines = Int.MAX_VALUE,
                 color = if (choosable) colors.textPrimary else colors.textSecondary,
             )
             rowLabel.beneath?.let { OctaveText(it, OctaveType.meta, color = colors.textSecondary) }

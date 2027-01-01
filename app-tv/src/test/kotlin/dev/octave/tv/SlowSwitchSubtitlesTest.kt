@@ -358,7 +358,7 @@ class SlowSwitchSubtitlesTest {
         compose.waitForIdle()
 
         assertEquals(listOf(null, ENGLISH, ENGLISH_DEAF), jellyscale.plays.map { it.subtitleTrackId })
-        assertEquals(listOf("English, for deaf and hard of hearing"), viewer.checked())
+        assertEquals(listOf("English · Deaf & hard of hearing"), viewer.checked())
     }
 
     @Test

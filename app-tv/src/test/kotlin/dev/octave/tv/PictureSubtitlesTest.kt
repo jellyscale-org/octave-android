@@ -248,7 +248,7 @@ class PictureSubtitlesTest {
         viewer.playTheFilm()
         viewer.openSubtitles()
 
-        listOf("English", "English $AS_PICTURES", "English, for deaf and hard of hearing").forEach { row ->
+        listOf("English", "English $AS_PICTURES", "English · Deaf & hard of hearing").forEach { row ->
             compose.press(KEYCODE_DPAD_DOWN)
             assertEquals(row, compose.focusedName())
         }
