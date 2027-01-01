@@ -120,6 +120,8 @@ data class PlayerState(
     val pictureAspectRatio: Float? = null,
     /** Set only in [PlayerPhase.FAILED]. */
     val failure: PlayerFailure? = null,
+    /** The [failure] was the sound's, so the film may play with another sound track. */
+    val soundFailed: Boolean = false,
     /** Held back although not paused, as while another app has the audio focus for a moment. */
     val suppressed: Boolean = false,
     /**

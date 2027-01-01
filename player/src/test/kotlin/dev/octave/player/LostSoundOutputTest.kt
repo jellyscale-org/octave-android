@@ -71,6 +71,7 @@ class LostSoundOutputTest {
         waitUntil(player) { player.state.phase == PlayerPhase.FAILED }
 
         assertEquals(PlayerFailure.AUDIO_OUTPUT_FAILED, player.state.failure)
+        assertTrue(player.state.soundFailed)
     }
 
     private fun play() = player.load(Media(server.url("/media/film.wav").toString()))

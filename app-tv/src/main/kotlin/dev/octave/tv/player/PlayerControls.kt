@@ -133,6 +133,7 @@ internal class PlayerControls(
         set(value) {
             val pausedItself = value.pausedForSound && !heard.pausedForSound
             val firstFrame = value.firstFrameShown && !heard.firstFrameShown
+            if (value.phase == PlayerPhase.FAILED && heard.phase != PlayerPhase.FAILED) pausedAtFailure = paused
             heard = value
             value.dolbyVisionFallback?.let { if (dolbyVisionFallbackForLink == null) dolbyVisionFallbackForLink = it }
             value.durationMs?.let { lengthMs = it }
@@ -143,6 +144,10 @@ internal class PlayerControls(
             if (value.leavesTvAsItIs) overlay.onLeavesTvAsItIs(seek.holdHeld, seek::holdFrame, player)
         }
     private var heard by mutableStateOf(PlayerState())
+
+    // Whether the film was paused when the player failed. The failure itself pauses the player.
+    var pausedAtFailure = false
+        private set
 
     // The film's length as the bar shows it: a playback replacing this one keeps it until its own player knows.
     var lengthMs by mutableStateOf<Long?>(null)

@@ -78,6 +78,16 @@ internal class FakePlayer(
     fun fail(failure: PlayerFailure = PlayerFailure.DECODER_FAILED) =
         publish(state.copy(phase = PlayerPhase.FAILED, failure = failure, playWhenReady = false))
 
+    // The film stopped because its sound can't play here.
+    fun failOnSound() = publish(
+        state.copy(
+            phase = PlayerPhase.FAILED,
+            failure = PlayerFailure.AUDIO_OUTPUT_FAILED,
+            soundFailed = true,
+            playWhenReady = false,
+        ),
+    )
+
     fun end() = publish(state.copy(phase = PlayerPhase.ENDED))
 
     // Waiting for more of the film, still meant to play: `loading` while still fetching it, with what a failed load

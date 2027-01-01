@@ -382,6 +382,7 @@ class PlaybackTest {
 
         player.load(Media("rtmp://example.invalid/film"))
         assertEquals(PlayerPhase.FAILED, player.state.phase)
+        assertFalse(player.state.soundFailed)
 
         player.load(Media(link("/film.wav")))
         assertEquals(PlayerPhase.BUFFERING, player.state.phase)
@@ -401,6 +402,7 @@ class PlaybackTest {
         waitUntil { player.state.phase == PlayerPhase.FAILED }
 
         assertEquals(PlayerFailure.DECODER_UNAVAILABLE, player.state.failure)
+        assertTrue(player.state.soundFailed)
         assertFalse(player.state.playWhenReady)
     }
 
