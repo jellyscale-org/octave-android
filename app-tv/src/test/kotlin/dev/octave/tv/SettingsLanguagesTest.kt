@@ -16,12 +16,12 @@ import androidx.test.core.app.ApplicationProvider
 import dev.octave.tv.accounts.MAYA
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -42,8 +42,8 @@ class SettingsLanguagesTest {
 
     private val app get() = ApplicationProvider.getApplicationContext<SignOutApp>()
 
-    @Before
-    fun open() {
+    // Home reads what Settings shows as it opens: what the server is to answer then is scripted first.
+    private fun openHome() {
         compose.openAsTheAccount()
         compose.setTheEvening()
     }
@@ -57,6 +57,7 @@ class SettingsLanguagesTest {
     // Languages is first, under the profile's name; what stays on this TV is under This TV.
     @Test
     fun settingsOpensOnTheProfilesLanguagesWithThisTvsOwnSettingsBelow() {
+        openHome()
         compose.openLanguages(NOTHING_SET)
 
         compose.onNode(hasText("Maya") and isHeading()).assertIsDisplayed()
@@ -75,6 +76,7 @@ class SettingsLanguagesTest {
     // The viewer's own language comes first, then the rest A to Z; a choice applies at once and lasts.
     @Test
     fun anAudioLanguageChosenIsKeptForTheProfile() {
+        openHome()
         compose.openLanguages(NOTHING_SET)
         compose.press(KEYCODE_DPAD_RIGHT)
         assertEquals("Audio language: Film’s default", compose.focusedName())
@@ -93,7 +95,10 @@ class SettingsLanguagesTest {
         compose.press(KEYCODE_DPAD_CENTER)
 
         assertEquals("Audio language: Japanese", compose.focusedName())
-        compose.waitUntil(TIMEOUT) { app.jellyscale.languagesSent.isNotEmpty() }
+        compose.waitUntil(TIMEOUT) {
+            compose.waitForIdle()
+            app.jellyscale.languagesSent.isNotEmpty()
+        }
         assertKept("""{"audioMode":"preferred","preferredAudioLanguage":"jpn","subtitleMode":"off"}""")
 
         // Settings opened again asks the server again.
@@ -105,7 +110,10 @@ class SettingsLanguagesTest {
         repeat(200) { compose.press(KEYCODE_DPAD_UP) }
         assertEquals("Film’s default", compose.focusedName())
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitUntil(TIMEOUT) { app.jellyscale.languagesSent.size == 2 }
+        compose.waitUntil(TIMEOUT) {
+            compose.waitForIdle()
+            app.jellyscale.languagesSent.size == 2
+        }
         assertKept(NO_LANGUAGES_SET)
     }
 
@@ -113,6 +121,7 @@ class SettingsLanguagesTest {
     // while they are off.
     @Test
     fun subtitlesTurnedOnStartInTheViewersOwnLanguage() {
+        openHome()
         compose.openLanguages(NOTHING_SET)
         compose.press(KEYCODE_DPAD_RIGHT)
         repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
@@ -124,7 +133,10 @@ class SettingsLanguagesTest {
         assertEquals("When the audio isn’t in English", compose.focusedName())
         compose.press(KEYCODE_DPAD_CENTER)
         assertEquals("Subtitles: When the audio isn’t in English", compose.focusedName())
-        compose.waitUntil(TIMEOUT) { app.jellyscale.languagesSent.isNotEmpty() }
+        compose.waitUntil(TIMEOUT) {
+            compose.waitForIdle()
+            app.jellyscale.languagesSent.isNotEmpty()
+        }
         assertKept("""{"audioMode":"original","preferredSubtitleLanguage":"eng","subtitleMode":"when-needed"}""")
 
         compose.press(KEYCODE_DPAD_DOWN)
@@ -155,6 +167,7 @@ class SettingsLanguagesTest {
 
     @Test
     fun backClosesAMenuOnItsRowChangingNothing() {
+        openHome()
         compose.openLanguages(NOTHING_SET)
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_CENTER)
@@ -175,6 +188,7 @@ class SettingsLanguagesTest {
     fun aLanguageKeptWithItsRegionIsNamedAndSentBackAsItCame() {
         app.jellyscale.languages[MAYA] =
             """{"audioMode":"preferred","preferredAudioLanguage":"por-BR","subtitleMode":"off"}"""
+        openHome()
         compose.openLanguages("Portuguese (Brazil) audio, no subtitles")
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_CENTER)
@@ -186,7 +200,10 @@ class SettingsLanguagesTest {
         compose.press(KEYCODE_DPAD_CENTER)
         repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitUntil(TIMEOUT) { app.jellyscale.languagesSent.isNotEmpty() }
+        compose.waitUntil(TIMEOUT) {
+            compose.waitForIdle()
+            app.jellyscale.languagesSent.isNotEmpty()
+        }
         assertKept(
             """{"audioMode":"preferred","preferredAudioLanguage":"por-BR","preferredSubtitleLanguage":"eng",""" +
                 """"subtitleMode":"always"}""",
@@ -197,6 +214,7 @@ class SettingsLanguagesTest {
     @Test
     fun aProfileWithNoNameIsCalledByItsAccount() {
         app.jellyscale.profiles.has("credential-1", MAYA to " ")
+        openHome()
         compose.openLanguages(NOTHING_SET)
 
         compose.onNode(hasText(app.shownAddress) and isHeading()).assertIsDisplayed()
@@ -207,6 +225,7 @@ class SettingsLanguagesTest {
     // viewer has chosen the profile before the server says it.
     @Test
     fun aProfileWithNoNameIsCalledByItsAccountsName() {
+        openHome()
         val chosen = CountDownLatch(1)
         app.jellyscale.profiles.accountName = "Beach house"
         app.jellyscale.profiles.naming = {
@@ -226,7 +245,12 @@ class SettingsLanguagesTest {
     // So is one the server doesn't say is this TV's, rather than seeming to load for good.
     @Test
     fun aProfileTheServerDoesNotNameIsCalledByItsAccount() {
-        app.jellyscale.profiles.list = { answer(200, """{"profiles":[$MAYA_NOT_CURRENT,$BEN]}""") }
+        // Opening reads the profile list twice; Settings' own read of it is the next.
+        val asked = AtomicInteger()
+        app.jellyscale.profiles.list = {
+            if (asked.getAndIncrement() < 2) null else answer(200, """{"profiles":[$MAYA_NOT_CURRENT,$BEN]}""")
+        }
+        openHome()
         compose.openLanguages(NOTHING_SET)
 
         compose.onNode(hasText(app.shownAddress) and isHeading()).assertIsDisplayed()

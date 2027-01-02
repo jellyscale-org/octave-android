@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -74,8 +75,11 @@ internal fun ColumnScope.SignedInDevicesChoices(state: SettingsState) {
         val shown = state.deviceRows
         if (shown.isEmpty()) return@Rows
         shown.forEach { device ->
-            if (device.current) CurrentDeviceRow(device, nowMillis)
-            else DeviceSignOutRow(state, device, nowMillis)
+            // Keyed, so that focus goes with its device where reading the list again reorders it.
+            key(device.id) {
+                if (device.current) CurrentDeviceRow(device, nowMillis)
+                else DeviceSignOutRow(state, device, nowMillis)
+            }
         }
         if (state.devicesBound && !state.devicesFailed) {
             val last = shown.last()

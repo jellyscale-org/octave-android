@@ -13,7 +13,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-internal enum class DeviceRefresh { Initial, Retry, AfterRemoved, AfterMissing }
+internal enum class DeviceRefresh { Read, Retry, AfterRemoved, AfterMissing }
 
 internal enum class DeviceLoadOutcome { Loaded, Failed, Stale, Ended }
 
@@ -41,8 +41,11 @@ internal class DevicesState(
     var loaded by mutableStateOf(false)
         private set
 
+    // The open page, which hears how a load or a sign-out ended; `previous` is what showed before the load.
+    var onLoaded: ((previous: List<SignedInDevice>, DeviceRefresh, DeviceLoadOutcome) -> Unit)? = null
+    var onSignedOut: ((SignedInDevice, DeviceSignOutOutcome) -> Unit)? = null
+
     private var initialized = false
-    private var attempted = false
     private var accountEpoch = 0
     private var listGeneration = 0
     private var listJob: Job? = null
@@ -61,28 +64,25 @@ internal class DevicesState(
         failed = false
         failures = emptySet()
         busy = emptySet()
-        attempted = false
         loaded = false
         return true
     }
 
-    fun ensureLoaded(onLoad: (DeviceRefresh, DeviceLoadOutcome) -> Unit) {
-        if (attempted || loading || bound == null) return
-        attempted = true
-        fetch(DeviceRefresh.Initial, onLoad)
-    }
-
-    fun retry(onLoad: (DeviceRefresh, DeviceLoadOutcome) -> Unit) {
+    fun read() {
         if (loading || bound == null) return
-        attempted = true
-        fetch(DeviceRefresh.Retry, onLoad)
+        fetch(DeviceRefresh.Read)
     }
 
-    fun signOutDevice(
-        device: SignedInDevice,
-        onSignedOut: (SignedInDevice, DeviceSignOutOutcome) -> Unit,
-        onLoad: (DeviceRefresh, DeviceLoadOutcome) -> Unit,
-    ) {
+    fun retry() {
+        if (bound == null) return
+        fetch(DeviceRefresh.Retry)
+    }
+
+    fun forgetFailures() {
+        failures = emptySet()
+    }
+
+    fun signOutDevice(device: SignedInDevice) {
         val signedIn = bound ?: return
         val id = device.id
         if (device.current || id in busy || rows.none { it.id == id }) return
@@ -93,105 +93,91 @@ internal class DevicesState(
             if (startedEpoch != accountEpoch || bound !== signedIn) {
                 // Stale for another sign-in: its jobs were already dropped on the change, and a new job for this id
                 // under the new sign-in must not be removed here.
-                onSignedOut(device, DeviceSignOutOutcome.Stale)
+                onSignedOut?.invoke(device, DeviceSignOutOutcome.Stale)
                 return@launch
             }
             busy = busy - id
             signOutJobs.remove(id)
             when {
-                answer is Answered.Ok -> removed(signedIn, device, onSignedOut, onLoad)
-                answer is Answered.Refused && endsSession(answer) -> endSessionFromSignOut(signedIn, device, onSignedOut)
+                answer is Answered.Ok -> removed(signedIn, device)
+                answer is Answered.Refused && endsSession(answer) -> endSessionFromSignOut(signedIn, device)
                 answer is Answered.Refused && answer.reason == DEVICE_NOT_FOUND -> {
                     rows = rows.filterNot { it.id == id }
                     failures = failures - id
-                    onSignedOut(device, DeviceSignOutOutcome.Refetched)
-                    fetch(DeviceRefresh.AfterMissing, onLoad)
+                    onSignedOut?.invoke(device, DeviceSignOutOutcome.Refetched)
+                    fetch(DeviceRefresh.AfterMissing)
                 }
                 else -> {
                     failures = failures + id
-                    onSignedOut(device, DeviceSignOutOutcome.Failed)
+                    onSignedOut?.invoke(device, DeviceSignOutOutcome.Failed)
                 }
             }
         }
         signOutJobs[id] = job
     }
 
-    private fun removed(
-        signedIn: SignedInServer,
-        device: SignedInDevice,
-        onSignedOut: (SignedInDevice, DeviceSignOutOutcome) -> Unit,
-        onLoad: (DeviceRefresh, DeviceLoadOutcome) -> Unit,
-    ) {
+    private fun removed(signedIn: SignedInServer, device: SignedInDevice) {
         rows = rows.filterNot { it.id == device.id }
         failures = failures - device.id
-        onSignedOut(device, DeviceSignOutOutcome.Removed)
+        onSignedOut?.invoke(device, DeviceSignOutOutcome.Removed)
         // Only the same credential's list replaces the rows removed above; a stale account is caught by epoch.
-        if (bound === signedIn) fetch(DeviceRefresh.AfterRemoved, onLoad)
+        if (bound === signedIn) fetch(DeviceRefresh.AfterRemoved)
     }
 
-    private fun fetch(refresh: DeviceRefresh, onLoad: (DeviceRefresh, DeviceLoadOutcome) -> Unit) {
+    private fun fetch(refresh: DeviceRefresh) {
         val signedIn = bound ?: return
         val startedEpoch = accountEpoch
         val generation = ++listGeneration
         listJob?.cancel()
         loading = true
-        if (refresh != DeviceRefresh.Retry) failed = false
         listJob = scope.launch {
             val answer = signedIn.listDevices()
             if (startedEpoch != accountEpoch || bound !== signedIn || generation != listGeneration) {
-                onLoad(refresh, DeviceLoadOutcome.Stale)
+                onLoaded?.invoke(rows, refresh, DeviceLoadOutcome.Stale)
                 return@launch
             }
             loading = false
             when {
-                answer is Answered.Ok -> loaded(answer.value, refresh, onLoad)
-                answer is Answered.Refused && endsSession(answer) -> endSessionFromLoad(signedIn, refresh, onLoad)
+                answer is Answered.Ok -> show(answer.value, refresh)
+                answer is Answered.Refused && endsSession(answer) -> endSessionFromLoad(signedIn, refresh)
+                // A list already shown stays where reading it again quietly fails.
+                refresh == DeviceRefresh.Read && loaded -> Unit
                 else -> {
+                    val previous = rows
                     failed = true
                     rows = emptyList()
                     failures = emptySet()
-                    onLoad(refresh, DeviceLoadOutcome.Failed)
+                    onLoaded?.invoke(previous, refresh, DeviceLoadOutcome.Failed)
                 }
             }
         }
     }
 
-    private fun loaded(
-        devices: List<SignedInDevice>,
-        refresh: DeviceRefresh,
-        onLoad: (DeviceRefresh, DeviceLoadOutcome) -> Unit,
-    ) {
+    private fun show(devices: List<SignedInDevice>, refresh: DeviceRefresh) {
+        val previous = rows
         val ordered = orderedDevices(devices)
         val keptIds = ordered.map { it.id }.toSet()
         failed = false
         loaded = true
         rows = ordered
         failures = failures.filter { it in keptIds }.toSet()
-        onLoad(refresh, DeviceLoadOutcome.Loaded)
+        onLoaded?.invoke(previous, refresh, DeviceLoadOutcome.Loaded)
     }
 
-    private fun endSessionFromLoad(
-        signedIn: SignedInServer,
-        refresh: DeviceRefresh,
-        onLoad: (DeviceRefresh, DeviceLoadOutcome) -> Unit,
-    ) {
+    private fun endSessionFromLoad(signedIn: SignedInServer, refresh: DeviceRefresh) {
         endSession(signedIn, cancelListJob = false)
         scope.launch {
             endAtServer(signedIn)
-            onLoad(refresh, DeviceLoadOutcome.Ended)
+            onLoaded?.invoke(emptyList(), refresh, DeviceLoadOutcome.Ended)
             onSignInEnded()
         }
     }
 
-    private fun endSessionFromSignOut(
-        signedIn: SignedInServer,
-        device: SignedInDevice,
-        onSignedOut: (SignedInDevice, DeviceSignOutOutcome) -> Unit,
-    ) {
+    private fun endSessionFromSignOut(signedIn: SignedInServer, device: SignedInDevice) {
         endSession(signedIn, cancelListJob = true)
         scope.launch {
             endAtServer(signedIn)
-            onSignedOut(device, DeviceSignOutOutcome.Ended)
+            onSignedOut?.invoke(device, DeviceSignOutOutcome.Ended)
             onSignInEnded()
         }
     }

@@ -14,12 +14,12 @@ import dev.octave.tv.accounts.MAYA
 import dev.octave.tv.accounts.SAM
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import mockwebserver3.MockResponse
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -43,10 +43,16 @@ class SettingsLanguagesAnswersTest {
     private val app get() = ApplicationProvider.getApplicationContext<SignOutApp>()
     private val held = mutableListOf<CountDownLatch>()
 
-    @Before
-    fun open() {
+    // Home reads what Settings shows as it opens: what the server is to answer then is scripted first.
+    private fun openHome() {
         compose.openAsTheAccount()
         compose.setTheEvening()
+    }
+
+    // Opening reads the profile list twice; Settings' own read of it is the next.
+    private fun afterOpening(answer: () -> MockResponse) {
+        val asked = AtomicInteger()
+        app.jellyscale.profiles.list = { if (asked.getAndIncrement() < 2) null else answer() }
     }
 
     @After
@@ -61,6 +67,7 @@ class SettingsLanguagesAnswersTest {
     fun aSlowAnswerShowsNoLanguagesUntilItComes() {
         val release = hold()
         app.jellyscale.languagesAnswer = { release.waitThen(null) }
+        openHome()
         compose.openLanguages("Loading…")
 
         assertFalse(compose.languagesAre(NOTHING_SET))
@@ -78,8 +85,11 @@ class SettingsLanguagesAnswersTest {
     @Test
     fun languagesThatDidNotLoadCanBeAskedForAgain() {
         app.jellyscale.languagesAnswer = { answer(500, FAILED) }
+        openHome()
         compose.openSettingsFromHome()
-        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == "Try again" }
+        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == "Languages, Couldn’t load" }
+        compose.press(KEYCODE_DPAD_RIGHT)
+        assertEquals("Try again", compose.focusedName())
         compose.onNode(hasText(LOAD_FAILED)).assertIsDisplayed()
 
         // Back out, the first section's end goes nowhere; into the section again, Try again has focus again.
@@ -100,14 +110,18 @@ class SettingsLanguagesAnswersTest {
     // Whose languages these are is part of the answer.
     @Test
     fun aProfileThatDidNotLoadIsTheSameFailure() {
-        app.jellyscale.profiles.list = { answer(500, FAILED) }
+        afterOpening { answer(500, FAILED) }
+        openHome()
         compose.openSettingsFromHome()
-        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == "Try again" }
+        compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == "Languages, Couldn’t load" }
+        compose.press(KEYCODE_DPAD_RIGHT)
+        assertEquals("Try again", compose.focusedName())
         compose.onNode(hasText(LOAD_FAILED)).assertIsDisplayed()
     }
 
     @Test
     fun aChoiceThatWasNotSavedGoesBackAndSaysSo() {
+        openHome()
         app.jellyscale.keepLanguagesAnswer = { answer(500, FAILED) }
         compose.openLanguages(NOTHING_SET)
         compose.press(KEYCODE_DPAD_RIGHT)
@@ -122,7 +136,10 @@ class SettingsLanguagesAnswersTest {
 
         app.jellyscale.keepLanguagesAnswer = null
         chooseBelow()
-        compose.waitUntil(TIMEOUT) { app.jellyscale.languagesSent.size == 2 }
+        compose.waitUntil(TIMEOUT) {
+            compose.waitForIdle()
+            app.jellyscale.languagesSent.size == 2
+        }
         compose.waitForIdle()
         assertEquals("Subtitles: When the audio isn’t in English", compose.focusedName())
     }
@@ -130,6 +147,7 @@ class SettingsLanguagesAnswersTest {
     // The menu was open on the choice that wasn't saved: it closes on its row, which says what is kept.
     @Test
     fun aMenuOpenOnTheChoiceThatWasNotSavedCloses() {
+        openHome()
         val release = hold()
         app.jellyscale.keepLanguagesAnswer = { release.waitThen(answer(500, FAILED)) }
         compose.openLanguages(NOTHING_SET)
@@ -148,6 +166,7 @@ class SettingsLanguagesAnswersTest {
     // Another row's menu marks what it did before, so the viewer goes on choosing in it.
     @Test
     fun aMenuOpenOnAnotherRowStaysOpen() {
+        openHome()
         val release = hold()
         app.jellyscale.keepLanguagesAnswer = { release.waitThen(answer(500, FAILED)) }
         compose.openLanguages(NOTHING_SET)
@@ -166,35 +185,49 @@ class SettingsLanguagesAnswersTest {
     // Two choices made faster than the server answers are both kept, one request after the other.
     @Test
     fun aSecondChoiceMadeWhileTheFirstIsSavedIsKeptToo() {
+        openHome()
         val release = hold()
         app.jellyscale.keepLanguagesAnswer = { release.waitThen(null) }
         compose.openLanguages(NOTHING_SET)
         compose.press(KEYCODE_DPAD_RIGHT)
         chooseBelow()
+        compose.waitUntil(TIMEOUT) {
+            compose.waitForIdle()
+            app.jellyscale.languagesSent.isNotEmpty()
+        }
         compose.press(KEYCODE_DPAD_DOWN)
         chooseBelow()
-        compose.waitUntil(TIMEOUT) { app.jellyscale.languagesSent.isNotEmpty() }
         assertEquals("Subtitles: When the audio isn’t in English", compose.focusedName())
         assertEquals(1, app.jellyscale.languagesSent.size)
 
         // Leaving Settings doesn't lose the one still waiting.
         repeat(3) { compose.press(KEYCODE_BACK) }
         release.countDown()
-        compose.waitUntil(TIMEOUT) { app.jellyscale.languagesSent.size == 2 }
-        compose.waitUntil(TIMEOUT) { app.jellyscale.languages[MAYA].orEmpty().contains("when-needed") }
+        compose.waitUntil(TIMEOUT) {
+            compose.waitForIdle()
+            app.jellyscale.languagesSent.size == 2
+        }
+        compose.waitUntil(TIMEOUT) {
+            compose.waitForIdle()
+            app.jellyscale.languages[MAYA].orEmpty().contains("when-needed")
+        }
         assertTrue(app.jellyscale.languages.getValue(MAYA).contains(""""preferredAudioLanguage":"eng""""))
     }
 
     // A save on its way when another account is chosen belongs to the profile it was made for: the other one shows its own.
     @Test
     fun anotherAccountNeverShowsOrSendsTheFirstOnesLanguages() {
+        openHome()
         val release = hold()
         anotherAccountKeepsJapanese()
         app.jellyscale.keepLanguagesAnswer = { release.waitThen(answer(500, FAILED)) }
         compose.openLanguages(NOTHING_SET)
         compose.press(KEYCODE_DPAD_RIGHT)
         chooseBelow()
-        compose.waitUntil(TIMEOUT) { app.jellyscale.languagesSent.isNotEmpty() }
+        compose.waitUntil(TIMEOUT) {
+            compose.waitForIdle()
+            app.jellyscale.languagesSent.isNotEmpty()
+        }
 
         switchToTheOtherAccount()
         compose.openLanguages("Japanese audio, no subtitles")
@@ -211,13 +244,17 @@ class SettingsLanguagesAnswersTest {
     // The server ends the first sign-in only once another is in use: that one stays signed in, and in Settings.
     @Test
     fun aSignInThatEndedAfterAnotherTookItsPlaceChangesNothing() {
+        openHome()
         val release = hold()
         anotherAccountKeepsJapanese()
         app.jellyscale.keepLanguagesAnswer = { release.waitThen(answer(401, NOT_SIGNED_IN_REFUSAL)) }
         compose.openLanguages(NOTHING_SET)
         compose.press(KEYCODE_DPAD_RIGHT)
         chooseBelow()
-        compose.waitUntil(TIMEOUT) { app.jellyscale.languagesSent.isNotEmpty() }
+        compose.waitUntil(TIMEOUT) {
+            compose.waitForIdle()
+            app.jellyscale.languagesSent.isNotEmpty()
+        }
 
         switchToTheOtherAccount()
         compose.openLanguages("Japanese audio, no subtitles")
@@ -231,16 +268,21 @@ class SettingsLanguagesAnswersTest {
 
     @Test
     fun aSignInTheServerEndedLeavesSettings() {
+        openHome()
         app.jellyscale.languagesAnswer = { answer(401, NOT_SIGNED_IN_REFUSAL) }
         compose.openSettingsFromHome()
 
-        compose.waitUntil(TIMEOUT) { app.signIns.signedIn.value.isEmpty() }
+        compose.waitUntil(TIMEOUT) {
+            compose.waitForIdle()
+            app.signIns.signedIn.value.isEmpty()
+        }
         compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == "Add an account" }
     }
 
     // Another device removed Maya, so the server now has this TV on Sam: Settings neither shows nor changes Sam's.
     @Test
     fun aProfileRemovedBeforeSettingsOpensIsLeft() {
+        openHome()
         mayaIsRemovedElsewhere()
         compose.openSettingsFromHome()
 
@@ -250,6 +292,7 @@ class SettingsLanguagesAnswersTest {
 
     @Test
     fun aProfileRemovedWhileSettingsIsOpenIsLeftAsLanguagesOpens() {
+        openHome()
         compose.openLanguages(NOTHING_SET)
         compose.press(KEYCODE_DPAD_DOWN)
         mayaIsRemovedElsewhere()
@@ -261,6 +304,7 @@ class SettingsLanguagesAnswersTest {
     // A choice made before the server has said whose languages these are now waits for that, and goes to nobody else.
     @Test
     fun aQuickChoiceIsNotKeptForAnotherProfile() {
+        openHome()
         compose.openLanguages(NOTHING_SET)
         compose.press(KEYCODE_DPAD_DOWN)
         mayaIsRemovedElsewhere()

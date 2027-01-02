@@ -25,10 +25,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -94,15 +92,6 @@ private val HEADING = OctaveType.heading.copy(fontWeight = FontWeight.SemiBold)
 // The contract version Octave speaks to the server.
 private const val CONTRACT_VERSION = "v1"
 
-// The jellyscale release the server says it runs: asked once About is first visited.
-private sealed interface ServerRelease {
-    data object Asking : ServerRelease
-
-    data class Known(val release: String) : ServerRelease
-
-    data object Unknown : ServerRelease
-}
-
 // Settings: its own page on the neutral ground with the faint wordmark, beside the menu with Settings current. The
 // sections at the left, the open one's choices at the right; directions and Select move only as SettingsState says.
 // Presses wait until a new pane is focused. `account` holds the account in use, whose server About names.
@@ -116,14 +105,15 @@ internal fun SettingsPage(state: SettingsState, kept: () -> KeptChoices, account
         withFrameNanos {}
         openGate()
     }
-    LaunchedEffect(activeAccount) { state.bindAccount(activeAccount) }
-    DisposableEffect(state) { onDispose { state.dispose() } }
-    var pageOrigin by remember { mutableStateOf(Offset.Zero) }
-    // Leaving Settings before the server answers cancels the request.
-    val release by produceState<ServerRelease>(ServerRelease.Asking, account?.account) {
-        snapshotFlow { state.section }.first { it == Section.About }
-        value = account?.account?.serverRelease()?.let(ServerRelease::Known) ?: ServerRelease.Unknown
+    DisposableEffect(state) {
+        state.attach()
+        onDispose { state.dispose() }
     }
+    LaunchedEffect(activeAccount) { state.bindAccount(activeAccount) }
+    LaunchedEffect(state.goesStraightToAnother) { state.readStraightProfile() }
+    var pageOrigin by remember { mutableStateOf(Offset.Zero) }
+    // A build with no account has no server to name.
+    val release = if (account == null) ServerRelease.Unknown else state.reads.releaseOf(activeAccount)
     ReadsTvSound(state)
     val version = versionName()
     // Opaque, over the tab's screen, which keeps its place underneath.

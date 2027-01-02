@@ -4,6 +4,7 @@ import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
+import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import android.app.Application
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -168,7 +169,9 @@ class OneProfileTest {
         assertEquals("Settings", compose.focusedName())
         compose.press(KEYCODE_DPAD_CENTER)
         // This TV has no server to answer for the languages: once that shows, Back returns to the sections.
-        compose.waitForFocusedName("Try again")
+        compose.waitForFocusedName("Languages, Couldn’t load")
+        compose.press(KEYCODE_DPAD_RIGHT)
+        assertEquals("Try again", compose.focusedName())
         compose.press(KEYCODE_BACK)
         assertEquals("Languages, Couldn’t load", compose.focusedName())
 

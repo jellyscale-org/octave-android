@@ -13,7 +13,6 @@ import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -33,8 +32,8 @@ class SettingsDevicesBindingTest {
 
     private val app get() = ApplicationProvider.getApplicationContext<SignOutApp>()
 
-    @Before
-    fun open() {
+    // Home reads the devices as it opens: what the server is to answer is scripted first.
+    private fun openHome() {
         compose.openAsTheAccount()
         compose.setTheEvening()
     }
@@ -67,6 +66,7 @@ class SettingsDevicesBindingTest {
                 answer(200, deviceListJson(newRows))
             }
         }
+        openHome()
         compose.openSignedInDevices()
         compose.waitForSectionValue("2 devices")
         val oldOther = "Old other device"
@@ -79,7 +79,10 @@ class SettingsDevicesBindingTest {
         compose.onNode(hasText(CONFIRM_BODY_BIND)).assertExists()
 
         app.signInToServer()
-        compose.waitUntil(TIMEOUT) { newAsked.count == 0L }
+        compose.waitUntil(TIMEOUT) {
+            compose.waitForIdle()
+            newAsked.count == 0L
+        }
 
         compose.onAllNodes(hasContentDescription(oldOther, substring = true)).assertCountEquals(0)
         compose.onNode(hasText(CONFIRM_BODY_BIND)).assertDoesNotExist()
@@ -105,6 +108,7 @@ class SettingsDevicesBindingTest {
                 answer(200, deviceListJson(newRows))
             }
         }
+        openHome()
         compose.openSignedInDevices()
         assertTrue(oldAsked.await(TIMEOUT, TimeUnit.MILLISECONDS))
 
@@ -136,6 +140,7 @@ class SettingsDevicesBindingTest {
             releaseDelete.await(TIMEOUT, TimeUnit.MILLISECONDS)
             answer(401, """{"action":"sign-in","reason":"not-signed-in","service":"jellyscale"}""")
         }
+        openHome()
         compose.openSignedInDevices()
         compose.waitForSectionValue("2 devices")
         compose.press(KEYCODE_DPAD_RIGHT)
