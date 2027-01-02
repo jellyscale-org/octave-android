@@ -21,6 +21,9 @@ interface VideoPlayer {
      */
     fun showSubtitles(container: ViewGroup?)
 
+    /** Hears where drawn text subtitle lines sit on the picture, in shares of its width and height; empty when none show. */
+    fun setSubtitleTextBoundsListener(listener: ((List<SubtitleTextBounds>) -> Unit)?)
+
     /**
      * Subtitle pictures for the media loaded, drawn while [SubtitleChoice.Pictures] is chosen; [load] forgets them. They
      * never hold the film up: one handed in late shows for what is left of its time.
@@ -103,6 +106,12 @@ class Media(
 
     override fun toString(): String = "Media([redacted])"
 }
+
+/**
+ * Where a drawn text subtitle cue sits on the picture, in shares of its width and height from its top-left.
+ * [top] may be below 0 when tall lines run off the picture's top.
+ */
+data class SubtitleTextBounds(val left: Float, val top: Float, val right: Float, val bottom: Float)
 
 data class PlayerState(
     val phase: PlayerPhase = PlayerPhase.IDLE,

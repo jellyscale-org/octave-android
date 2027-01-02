@@ -15,6 +15,7 @@ import dev.octave.player.SubtitleChoice
 import dev.octave.player.SubtitleLook
 import dev.octave.player.SubtitlePictures
 import dev.octave.player.SubtitleText
+import dev.octave.player.SubtitleTextBounds
 import dev.octave.player.SubtitleTrack
 import dev.octave.player.VideoPlayer
 import dev.octave.tv.player.testPictureFacts
@@ -50,6 +51,9 @@ internal class FakePlayer(
         private set
 
     private var listener: ((PlayerState) -> Unit)? = null
+    private var textBoundsListener: ((List<SubtitleTextBounds>) -> Unit)? = null
+    var subtitleTextBounds: List<SubtitleTextBounds> = emptyList()
+        private set
     var media: Media? = null
     var released = false
     var shownOn: SurfaceView? = null
@@ -124,6 +128,16 @@ internal class FakePlayer(
 
     override fun showSubtitles(container: ViewGroup?) {
         subtitlesOn = container
+    }
+
+    override fun setSubtitleTextBoundsListener(listener: ((List<SubtitleTextBounds>) -> Unit)?) {
+        textBoundsListener = listener
+        listener?.invoke(subtitleTextBounds)
+    }
+
+    fun showTextBounds(bounds: List<SubtitleTextBounds>) {
+        subtitleTextBounds = bounds
+        textBoundsListener?.invoke(bounds)
     }
 
     // The subtitle text handed in last; a load forgets it, as the Player library's does.

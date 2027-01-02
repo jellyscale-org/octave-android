@@ -190,6 +190,64 @@ class SubtitlePlaceTest {
         assertTrue("${rows()}", rows().last <= HEIGHT * HALF)
     }
 
+    @Test
+    fun reportsTextBoundsMatchingDrawnPixelsAndClearsWhenRemoved() {
+        val reported = mutableListOf<List<SubtitleTextBounds>>()
+        player.setSubtitleTextBoundsListener { reported += it }
+        playText("The mast is down.\nCut it loose, and mind the boom.")
+        val uncoveredRows = rows()
+        val uncoveredBounds = reported.last()
+        assertEquals(1, uncoveredBounds.size)
+        assertBoundsMatchRows(uncoveredBounds.single(), uncoveredRows)
+
+        player.setSubtitlesCovered(HALF)
+        val raisedRows = rows()
+        val raisedBounds = reported.last()
+        assertEquals(1, raisedBounds.size)
+        assertBoundsMatchRows(raisedBounds.single(), raisedRows)
+
+        player.setSubtitleText(null)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("expected empty bounds when text is cleared, got ${reported.last()}", reported.last().isEmpty())
+    }
+
+    @Test
+    fun tallRaisedTextBoundsMatchDrawnRowsAboveTheScreenTop() {
+        val reported = mutableListOf<List<SubtitleTextBounds>>()
+        player.setSubtitleTextBoundsListener { reported += it }
+        player.setSubtitleLook(SubtitleLook(SubtitleSize.VERY_LARGE, SubtitleStyle.WHITE_ON_BLACK))
+        playText("The mast is down.\nCut it loose,\nand mind the boom.\nHold fast.")
+        player.setSubtitlesCovered(0.72f)
+        val drawn = rows()
+        val bounds = reported.last()
+        assertEquals(1, bounds.size)
+        assertBoundsMatchRows(bounds.single(), drawn)
+    }
+
+    @OptIn(UnstableApi::class)
+    @Test
+    fun pictureSubtitlesReportNoTextBounds() {
+        val picture = Bitmap.createBitmap(40, 10, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
+        val cue = Cue.Builder().setBitmap(picture).setPosition(0.3f).setPositionAnchor(Cue.ANCHOR_TYPE_START)
+            .setLine(0.85f, Cue.LINE_TYPE_FRACTION).setLineAnchor(Cue.ANCHOR_TYPE_START)
+            .setSize(0.4f).setBitmapHeight(0.1f).build()
+        val subtitles = Subtitles(context)
+        var reported: List<SubtitleTextBounds> = listOf(SubtitleTextBounds(0f, 0f, 1f, 1f))
+        subtitles.onTextBounds = { reported = it }
+        subtitles.show(screen)
+        subtitles.draw(listOf(cue), ownPlaces = false)
+        assertTrue("expected picture cue to be drawn", !rows().isEmpty())
+        assertTrue("expected no text bounds for picture cue, got $reported", reported.isEmpty())
+    }
+
+    private fun assertBoundsMatchRows(bounds: SubtitleTextBounds, drawn: IntRange) {
+        val topPx = bounds.top * HEIGHT
+        val bottomPx = bounds.bottom * HEIGHT
+        // StaticLayout includes font ascent/descent padding; drawn ink sits inside or within a couple pixels.
+        assertTrue("top $topPx vs drawn first ${drawn.first}", topPx <= drawn.first + 2f && topPx >= drawn.first - 30f)
+        assertTrue("bottom $bottomPx vs drawn last ${drawn.last}", bottomPx >= drawn.last - 2f && bottomPx <= drawn.last + 30f)
+    }
+
     private fun text(words: String, settings: String = "") = "WEBVTT\n\n00:00.000 --> 00:09.000 $settings\n$words\n"
 
     private fun playText(words: String, settings: String = "") = play(text(words, settings))

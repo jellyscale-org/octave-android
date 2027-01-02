@@ -2,6 +2,7 @@ package dev.octave.player
 
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Typeface
 import android.text.SpannableString
 import android.text.style.BackgroundColorSpan
 import android.text.style.ForegroundColorSpan
@@ -58,6 +59,13 @@ internal class Subtitles(context: Context) {
     // Whether every cue stays where its file put it, whatever covers the picture's foot.
     private var ownPlaces = false
 
+    var onTextBounds: ((List<SubtitleTextBounds>) -> Unit)? = null
+        set(value) {
+            field = value
+            view?.onTextBounds = value
+            if (view == null) value?.invoke(emptyList())
+        }
+
     var look = SubtitleLook()
         set(value) {
             field = value
@@ -82,12 +90,17 @@ internal class Subtitles(context: Context) {
 
     fun show(container: ViewGroup?) {
         view?.let { old ->
+            old.onTextBounds = null
             captions.removeCaptioningChangeListener(settingsListener)
             (old.parent as? ViewGroup)?.removeView(old)
         }
         view = null
-        if (container == null) return
+        if (container == null) {
+            onTextBounds?.invoke(emptyList())
+            return
+        }
         val next = LinesView(container.context)
+        next.onTextBounds = onTextBounds
         next.apply(look)
         container.addView(next, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         captions.addCaptioningChangeListener(settingsListener)
@@ -126,8 +139,19 @@ internal class Subtitles(context: Context) {
 private class LinesView(context: Context) : FrameLayout(context) {
     private val lines = SubtitleView(context)
     private var textShare = 0f
+    private var typeface: Typeface? = null
     private var cues: List<Cue> = emptyList()
+    private var shownCues: List<Cue> = emptyList()
     private var foot = 0f
+    private var lastWidth = 0
+    private var lastHeight = 0
+    private var lastReported: List<SubtitleTextBounds> = emptyList()
+
+    var onTextBounds: ((List<SubtitleTextBounds>) -> Unit)? = null
+        set(value) {
+            field = value
+            value?.invoke(lastReported)
+        }
 
     init {
         // Lines too tall for the room left run on over what covers the picture instead of clipping.
@@ -140,6 +164,8 @@ private class LinesView(context: Context) : FrameLayout(context) {
     fun apply(look: SubtitleLook) {
         lines.apply(look)
         textShare = textFraction(context, look.size)
+        typeface = captionTypeface(context, look.style)
+        reportBounds(lastWidth, lastHeight)
         requestLayout()
     }
 
@@ -147,18 +173,34 @@ private class LinesView(context: Context) : FrameLayout(context) {
     fun show(cues: List<Cue>, foot: Float) {
         // The same list, not an equal one: equal cues can still differ in their colours.
         if (cues === this.cues && foot == this.foot) return
+        val shown = if (foot == 0f) cues else cues.map { it.inTheUpper(1 - foot) }
+        val footChanged = foot != this.foot
         this.cues = cues
-        lines.setCues(if (foot == 0f) cues else cues.map { it.inTheUpper(1 - foot) })
-        if (foot == this.foot) return
+        this.shownCues = shown
         this.foot = foot
-        requestLayout()
+        lines.setCues(shown)
+        reportBounds(lastWidth, lastHeight)
+        if (footChanged) requestLayout()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val width = MeasureSpec.getSize(widthMeasureSpec)
         val height = MeasureSpec.getSize(heightMeasureSpec)
         lines.setFixedTextSize(TypedValue.COMPLEX_UNIT_PX, textShare * height)
         (lines.layoutParams as LayoutParams).bottomMargin = (height * foot).roundToInt()
+        lastWidth = width
+        lastHeight = height
+        reportBounds(width, height)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    private fun reportBounds(width: Int, height: Int) {
+        if (width <= 0 || height <= 0) return
+        val parentHeight = (height - (height * foot).roundToInt()).coerceAtLeast(1)
+        val bounds = measureTextBounds(shownCues, width, height, parentHeight, textShare * height, typeface)
+        if (bounds == lastReported) return
+        lastReported = bounds
+        onTextBounds?.invoke(bounds)
     }
 }
 
@@ -214,6 +256,12 @@ private fun textFraction(context: Context, size: SubtitleSize): Float {
     val captions = context.getSystemService(CaptioningManager::class.java)
     val deviceScale = if (captions.isEnabled) captions.fontScale else 1f
     return SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * (size.scale ?: deviceScale)
+}
+
+private fun captionTypeface(context: Context, style: SubtitleStyle): Typeface? {
+    if (style != SubtitleStyle.SAME_AS_DEVICE) return null
+    val captions = context.getSystemService(CaptioningManager::class.java)
+    return if (captions.isEnabled) captions.userStyle.typeface else null
 }
 
 @OptIn(UnstableApi::class)

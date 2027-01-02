@@ -171,6 +171,10 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
 
     override fun showSubtitles(container: ViewGroup?) = subtitles.show(container)
 
+    override fun setSubtitleTextBoundsListener(listener: ((List<SubtitleTextBounds>) -> Unit)?) {
+        subtitles.onTextBounds = listener
+    }
+
     override fun setSubtitlePictures(pictures: SubtitlePictures?) {
         if (released) return
         pictureSubtitles.pictures = pictures

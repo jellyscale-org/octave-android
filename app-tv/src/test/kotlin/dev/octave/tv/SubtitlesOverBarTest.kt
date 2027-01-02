@@ -15,6 +15,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.Lifecycle
 import dev.octave.player.PlayerPhase
+import dev.octave.player.SubtitleTextBounds
 import dev.octave.player.SubtitleTrack
 import dev.octave.tv.player.Players
 import dev.octave.tv.player.ShownSpeed
@@ -382,6 +383,61 @@ class SubtitlesOverBarTest {
         compose.mainClock.advanceTimeBy(500)
         assertTrue(barShows())
         assertEquals(alone, theO())
+    }
+
+    // A two-line raised subtitle comes within 8 px of the O during a wait: the O jumps at once at full size to the
+    // middle of the clear picture above it and stays there until the wait ends.
+    @Test
+    fun theOMovesAboveARaisedTwoLineSubtitleAtFullSizeAndStaysUntilTheWaitEnds() {
+        playTheFilm()
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.mainClock.advanceTimeBy(500)
+        compose.waitForIdle()
+        val lineTopPx = 560f
+        compose.runOnUiThread {
+            player.showTextBounds(listOf(SubtitleTextBounds(0.25f, lineTopPx / 1080f, 0.75f, 720f / 1080f)))
+            player.publish(player.state.copy(phase = PlayerPhase.BUFFERING))
+        }
+        compose.mainClock.advanceTimeBy(1_500)
+        compose.waitForIdle()
+
+        val moved = theO()
+        assertEquals("the O keeps its full height", 104f, moved.height, 0.5f)
+        assertEquals("the O centers in the clear picture above the line", lineTopPx / 2f, moved.center.y, 1f)
+
+        // Subtitle clears while the wait continues: the O stays where it moved.
+        compose.runOnUiThread { player.showTextBounds(emptyList()) }
+        compose.waitForIdle()
+        assertEquals(moved, theO())
+
+        // The wait ends, then a new wait starts without a nearby line: the O returns to the middle.
+        compose.runOnUiThread { player.ready() }
+        compose.mainClock.advanceTimeBy(500)
+        compose.runOnUiThread { player.buffer() }
+        compose.mainClock.advanceTimeBy(1_500)
+        compose.waitForIdle()
+        assertEquals(540f, theO().center.y, 1f)
+    }
+
+    // A very tall raised subtitle while a panel is open clamps the O 8 px from the top, and draws the line in front.
+    @Test
+    fun aVeryTallRaisedSubtitleOverAPanelKeepsTheOEightPxFromTopWithTheLineInFront() {
+        playTheFilm()
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitForIdle()
+        paintTheSubtitles()
+        compose.runOnUiThread {
+            player.showTextBounds(listOf(SubtitleTextBounds(0.25f, 40f / 1080f, 0.75f, 490f / 1080f)))
+            player.buffer()
+        }
+        compose.mainClock.advanceTimeBy(1_500)
+        compose.waitForIdle()
+
+        val o = theO()
+        assertEquals("the O keeps 8 px from the top", 8f, o.top, 0.5f)
+        assertEquals("the O keeps its full height", 104f, o.height, 0.5f)
+        assertEquals("the subtitle line draws in front of the O", Color.GREEN, compose.screen().getPixel(960, 80))
     }
 
     private fun theO(): Rect =

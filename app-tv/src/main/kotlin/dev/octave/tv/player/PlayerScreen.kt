@@ -238,7 +238,7 @@ internal fun PlayerScreen(
                 val loading = isLoading(link, controls)
                 PictureSkipOverlay(controls, loading, opening.done)
                 BandScrim(controls, lift)
-                Loader(controls, opening, waiting = waiting(loading), onBlack, feed.attempt)
+                Loader(controls, opening, waiting = waiting(loading), onBlack, feed.attempt, lift)
                 Band(request.title, controls, lift)
                 NextEpisodeOverlay(
                     controls,
@@ -361,6 +361,7 @@ private fun PlayerLifecycle(
         player.show(surface)
         player.showSubtitles(subtitles)
         player.setSubtitlesCovered(lift.share)
+        player.setSubtitleTextBoundsListener { lift.textBounds = it }
         val startMs = if (first) link.startMs else request.positionMs ?: link.startMs
         val mode = if (controls.hasDolbyVisionFallbackFor(link.url)) {
             DolbyVisionProfile7Mode.OFF
@@ -382,6 +383,8 @@ private fun PlayerLifecycle(
         onStopOrDispose {
             request.positionMs = player.positionMs()
             controls.player = null
+            player.setSubtitleTextBoundsListener(null)
+            lift.textBounds = emptyList()
             // Put away, as opposed to a try again or a new link making a new player.
             request.returning = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
             if (request.returning) controls.resumedAt = null

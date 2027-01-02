@@ -23,20 +23,22 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.zIndex
+import dev.octave.player.SubtitleTextBounds
 import dev.octave.tv.ui.theme.OctaveTokens
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
 
 // How far up the picture the subtitle lines are lifted, clear of an open panel or of the bar. The bar, a held seek's
 // bubble and the picture say where they were laid out, so the lines follow whatever height the bar has. The player is
-// told frame by frame without the screen being composed again. What the O stands clear of is `subtitlesCovered`, which
-// the bar is no part of, so the O never moves for it.
+// told frame by frame without the screen being composed again. The drawn text line bounds are kept here so the O moves
+// clear of them during a wait.
 internal class SubtitleLift(private val controls: PlayerControls) {
     // Where the bar's solid ground, the next-episode offer and the bubble begin, down the screen; null while none is laid out.
     var barTop by mutableStateOf<Float?>(null)
     var offerTop by mutableStateOf<Float?>(null)
     var bubbleTop by mutableStateOf<Float?>(null)
     var picture by mutableStateOf<Rect?>(null)
+    var textBounds by mutableStateOf<List<SubtitleTextBounds>>(emptyList())
 
     private val lift = Animatable(0f)
 
@@ -96,16 +98,16 @@ internal fun rememberSubtitleLift(controls: PlayerControls): SubtitleLift {
 private fun moving(durationMs: Int, easing: FloatArray): AnimationSpec<Float> =
     tween(durationMs, easing = CubicBezierEasing(easing[0], easing[1], easing[2], easing[3]))
 
-// The subtitles, laid exactly over the picture. Plain lines are drawn over the bar, so its scrim never dims them. A
-// picture track and one with a style of its own keep their place, so the bar is drawn over them; and while the film is
-// `opening`, so is its black. A screen reader is told nothing of this layer: it would count what lies under it, the
-// focused picture or the bar, as covered and leave that out.
+// The subtitles, laid exactly over the picture. Plain lines are drawn over the bar, its scrim and the loading O, while
+// remaining behind open panels. A picture track and one with a style of its own keep their place, so the bar is drawn
+// over them; and while the film is `opening`, so is its black. A screen reader is told nothing of this layer: it would
+// count what lies under it, the focused picture or the bar, as covered and leave that out.
 @Composable
 internal fun BoxScope.SubtitleLines(controls: PlayerControls, view: FrameLayout, lift: SubtitleLift, opening: Boolean) {
     val track = controls.state.subtitleTracks.firstOrNull { it.selected }
     val plain = controls.pictures?.isText == true || track != null && !track.isPictures && !track.hasOwnStyle
-    val overTheBar = plain && (controls.barShows || controls.next.isCounting) && !opening
-    Box(Modifier.matchParentSize().zIndex(if (overTheBar) 0f else UNDER_THE_BAR).clearAndSetSemantics {}) {
+    val inFront = plain && !opening && !controls.pictureSkip.visible
+    Box(Modifier.matchParentSize().zIndex(if (inFront) 0f else UNDER_THE_BAR).clearAndSetSemantics {}) {
         AndroidView(
             factory = { view },
             modifier = Modifier
