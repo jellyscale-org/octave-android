@@ -9,8 +9,10 @@ import dev.octave.session.SignedInServer
 import dev.octave.tv.player.ServerPlaying
 import dev.octave.tv.settings.fingerprintOf
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import okhttp3.Dns
 import org.junit.Assert.assertEquals
@@ -421,5 +423,27 @@ class TvProfilesTest {
 
         assertNull(profiles.inUse)
         assertEquals(emptyList<String>(), profiles.signedOutOf)
+    }
+
+    // Neither the list being saved as it is signed out nor the one waiting its turn stays on this TV.
+    @Test
+    fun anAccountSignedOutWhileItsListIsSavedIsForgotten() = runBlocking {
+        val store = HeldStore()
+        val kept = TvProfiles(signIns, server, store)
+        val held = store.holdTheNextSave()
+        val underWay = async { kept.refresh(first) }
+        store.saving.await()
+        val waiting = async { kept.refresh(first) }
+        repeat(5) { yield() }
+
+        kept.signedOut(first, notice = false)
+        // Forgetting that waits for no save comes before this one ends.
+        withContext(Dispatchers.IO) { }
+        held.complete(Unit)
+        underWay.await()
+        waiting.await()
+        store.forgotten.await()
+
+        assertNull(store.saved)
     }
 }

@@ -22,6 +22,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import dev.octave.design.OctaveTokensTvDark as Tokens
 
@@ -281,7 +282,8 @@ internal class TvProfiles(
         if (entering?.account === account) ask()
         unsure = false
         foundSignedOut = if (notice) foundSignedOut + account else foundSignedOut - account
-        remembered?.let { store -> givingUp.launch { store.forget(fingerprintOf(account)) } }
+        // After a save under way, which would bring it back.
+        remembered?.let { store -> givingUp.launch { saving.withLock { store.forget(fingerprintOf(account)) } } }
     }
 
     // The viewer left the profile in use to sign in to an account.
@@ -419,17 +421,20 @@ internal class TvProfiles(
         return Answered.Ok(profiles)
     }
 
-    // One save at a time, each of what is known once its turn comes, so the last one saved is never an older list.
+    // One save at a time, each of what is known once its turn comes, so the last one saved is never an older list. Its
+    // turn ends off the caller's thread, which may be busy: the next save doesn't wait for that.
     private suspend fun persist(account: SignedInServer) {
         val store = remembered ?: return
-        saving.withLock {
-            if (account in ended) return
-            val profiles = (lists[account] as? AccountProfiles.Ready)?.profiles ?: return
-            val saved = RememberedAccount(
-                accountName = names[account],
-                profiles = profiles.map { RememberedProfile(it.id, shownPlainly(it.name)) },
-            )
-            store.save(fingerprintOf(account), saved)
+        withContext(Dispatchers.IO) {
+            saving.withLock {
+                if (account in ended) return@withContext
+                val profiles = (lists[account] as? AccountProfiles.Ready)?.profiles ?: return@withContext
+                val saved = RememberedAccount(
+                    accountName = names[account],
+                    profiles = profiles.map { RememberedProfile(it.id, shownPlainly(it.name)) },
+                )
+                store.save(fingerprintOf(account), saved)
+            }
         }
     }
 
