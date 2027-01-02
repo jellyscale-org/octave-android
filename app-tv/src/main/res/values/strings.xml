@@ -292,4 +292,17 @@
     <string name="error_remove_continue">Couldn’t remove it. Try again.</string>
     <!-- Home's genre row heading: "Drama you haven’t watched yet". -->
     <string name="heading_genre_unwatched">%1$s you haven’t watched yet</string>
+    <!-- The line above Films and Shows: its Genre menu, what a screen reader says for it, and no titles left. -->
+    <string name="filter_any_genre">Any genre</string>
+    <string name="a11y_genre">Genre: %1$s</string>
+    <string name="a11y_any_genre">Genre: any</string>
+    <string name="empty_films_left">No films left to watch</string>
+    <string name="empty_shows_left">No shows left to watch</string>
+    <string name="format_empty_genre_films_left">No %1$s films left to watch</string>
+    <string name="format_empty_genre_shows_left">No %1$s shows left to watch</string>
+    <string name="format_empty_genre_films">No %1$s films</string>
+    <string name="format_empty_genre_shows">No %1$s shows</string>
+    <string name="empty_all_watched">You’ve watched every one here.</string>
+    <string name="action_show_all_films">Show all films</string>
+    <string name="action_show_all_shows">Show all shows</string>
 </resources>

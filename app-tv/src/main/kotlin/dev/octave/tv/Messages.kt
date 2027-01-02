@@ -61,6 +61,17 @@ internal fun Message(heading: String, body: String?, button: MessageButton?, mod
     }
 }
 
+// Why titles couldn't be loaded, in the refusal's words, with its one button.
+@Composable
+internal fun ProblemMessage(problem: Loaded.Problem, server: String?, requester: FocusRequester, onRetry: () -> Unit) {
+    val button = buttonFor(problem)
+    Message(
+        reasonHeading(problem, address = server),
+        reasonBody(problem, address = server),
+        MessageButton(button.words, requester) { if (button == ProblemButton.TryAgain) onRetry() },
+    )
+}
+
 // A refusal's one button. It follows the refusal's action (reasons.en.json, octave.unknown-reason): retry, and any
 // action Octave doesn't know, ask again; the others can only be read, so OK. A title gone has Back, as its own words
 // say. Where the build can sign in, sign-in gives way to the signed-out screen (SignedOut.kt); elsewhere it gets OK.

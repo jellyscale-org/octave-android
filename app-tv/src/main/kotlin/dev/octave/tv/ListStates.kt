@@ -18,6 +18,7 @@ import dev.octave.design.R as SharedR
 // icon and its one button when they can't load; and when there are none, what is missing on `server`, with no button,
 // focus resting on the rail (`onRest`), so the viewer can always leave. Only Try again acts: OK leaves the words to be
 // read. `standIn` is the first poster's place or the button, and `takesFocus` says whether it takes focus as it comes.
+// `hasGenres` says whether the titles' own line will have Genre.
 @Composable
 internal fun ListState(
     tab: Tab,
@@ -27,19 +28,14 @@ internal fun ListState(
     onRetry: () -> Unit,
     onRest: () -> Unit,
     takesFocus: () -> Boolean,
+    hasGenres: Boolean,
 ) {
     when (list) {
-        Loaded.Loading -> GridLoading(standIn, takesFocus)
+        Loaded.Loading -> GridLoading(standIn, takesFocus, hasGenres)
         is Loaded.Problem -> {
             LaunchedEffect(list) { if (takesFocus()) standIn.requestFocus() }
             WordsInPlace {
-                Message(
-                    reasonHeading(list, address = server),
-                    reasonBody(list, address = server),
-                    MessageButton(buttonFor(list).words, standIn) {
-                        if (buttonFor(list) == ProblemButton.TryAgain) onRetry()
-                    },
-                )
+                ProblemMessage(list, server, standIn, onRetry)
             }
         }
         is Loaded.Ready -> {

@@ -7,9 +7,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -22,16 +23,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.paneTitle
@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.octave.tv.title.DIM
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
 import dev.octave.tv.ui.theme.OctaveType
@@ -58,18 +59,20 @@ private val MENU_PADDING = Tokens.sysSpaceL.tvDp
 private val MENU_TOP_GAP = Tokens.sysSpaceS.tvDp
 private val ROW_GAP = 4.tvDp
 private val ROW_HEIGHT = Tokens.sysSizeControl.tvDp
-private val DIM = Color.Black.copy(alpha = 0.3f)
 
-// The orders Sort offers, in the menu under its pill: the one in use checked, focus on it when the menu opens. It
-// stays composed while closed, so that a press that opens it can move focus into it in the same step.
+// The menu of whichever pill has one open, over the whole screen.
 @Composable
-internal fun SortMenu(grid: GridState) {
-    val open = grid.sortOpen
-    val pill = grid.sortPill
-    if (pill == null) return
-    val title = stringResource(SharedR.string.action_sort_by)
+internal fun PillMenus(grid: GridState) {
+    SortMenu(grid)
+    GenreMenu(grid)
+}
+
+// Over the screen, dimmed while `open`, with the pill that opened the menu drawn again above the dim: its own place lies
+// under it, and its text-tone fill must reach the eye whole, as the title page's More button does. `menu` is placed in
+// the screen's pixels, from where this sits in it.
+@Composable
+internal fun UnderPill(pill: Rect, open: Boolean, face: @Composable RowScope.() -> Unit, menu: @Composable (Offset) -> Unit) {
     val density = LocalDensity.current.density
-    // The menu is placed in the screen's pixels, from where the pill sits in it.
     var origin by remember { mutableStateOf(Offset.Zero) }
     Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }) {
         if (open) {
@@ -80,22 +83,33 @@ internal fun SortMenu(grid: GridState) {
                     .background(DIM)
                     .clearAndSetSemantics {},
             )
-            // The pill's own place lies under that dim. Draw its open face above the dim and under the menu, so its
-            // text-tone fill reaches the eye whole, as the title page's More button does.
             Row(
                 Modifier
                     .offset(
                         x = ((pill.left - origin.x) / density).dp,
                         y = ((pill.top - origin.y) / density).dp,
                     )
-                    .height(SORT_PILL_HEIGHT.tvDp)
+                    .size((pill.width / density).dp, (pill.height / density).dp)
                     .clearAndSetSemantics {}
-                    .then(Modifier.SortPillLook(open = true)),
+                    .pillLook(filled = true),
                 verticalAlignment = Alignment.CenterVertically,
-            ) {
-                SortPillWords(stringResource(grid.sort.words), open = true)
-            }
+                content = face,
+            )
         }
+        menu(origin)
+    }
+}
+
+// The orders Sort offers, in the menu under its pill: the one in use checked, focus on it when the menu opens. It
+// stays composed while closed, so that a press that opens it can move focus into it in the same step.
+@Composable
+private fun SortMenu(grid: GridState) {
+    val open = grid.openMenu == Pill.Sort
+    val pill = grid.boundsOf(Pill.Sort) ?: return
+    val title = stringResource(SharedR.string.action_sort_by)
+    val density = LocalDensity.current.density
+    val order = stringResource(grid.sort.words)
+    UnderPill(pill, open, face = { SortPillWords(order, filled = true) }) { origin ->
         Column(
             Modifier
                 .offset(
@@ -107,7 +121,7 @@ internal fun SortMenu(grid: GridState) {
                 .then(if (open) Modifier.semantics { paneTitle = title } else Modifier.clearAndSetSemantics {})
                 .clip(cornerShape(MENU_CORNERS))
                 .background(OctaveColors.surfaceRaised)
-                .focusProperties { onExit = { if (grid.sortOpen) cancelFocusChange() } }
+                .focusProperties { onExit = { if (grid.openMenu == Pill.Sort) cancelFocusChange() } }
                 .focusGroup()
                 .padding(MENU_PADDING),
             verticalArrangement = Arrangement.spacedBy(ROW_GAP),
@@ -129,15 +143,17 @@ private fun SortMenuRow(grid: GridState, order: Sort) {
             .fillMaxWidth()
             .heightIn(min = ROW_HEIGHT)
             .focusRequester(grid.sortRows.getValue(order))
-            .focusProperties { canFocus = grid.sortOpen }
+            .focusProperties { canFocus = grid.openMenu == Pill.Sort }
             .onFocusChanged {
                 focused = it.isFocused
-                if (it.isFocused) grid.focused(Spot.InSheet)
+                if (it.isFocused) grid.focused(Spot.InMenu)
             }
             .semantics { selected = chosen }
             // Closed, the menu takes no input at all, touch included: a tap answers only while it is open. The row
             // stays composed and focusable for the request that opens the menu.
-            .clickable(interactionSource = null, indication = null) { if (grid.sortOpen) grid.chooseSort(order) }
+            .clickable(interactionSource = null, indication = null) {
+                if (grid.openMenu == Pill.Sort) grid.chooseSort(order)
+            }
             .focusRing(focused, OctaveColors.focusRing, corner = OctaveCorners.small)
             .padding(horizontal = Tokens.sysSpaceM.tvDp),
         verticalAlignment = Alignment.CenterVertically,

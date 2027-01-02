@@ -75,6 +75,11 @@ internal interface Library {
     // Marks a film, episode, season, or show as watched or not watched for the active profile.
     fun setTitleWatched(titleId: String, watched: Boolean): Loaded<Unit> = Loaded.Problem(GENERAL_REASON, Action.RETRY)
 
+    // The library's genres A to Z, for narrowing Films and Shows; none where they can't be loaded.
+    fun filmGenres(): List<String> = emptyList()
+
+    fun showGenres(): List<String> = emptyList()
+
     // Genres from the library in daily per-profile order, for Home's unwatched genre rows.
     fun genreCandidates(profileKey: String): List<String> = emptyList()
 
@@ -82,9 +87,9 @@ internal interface Library {
     fun genreRow(genre: String, excludedIds: Set<String>, profileKey: String): SampleRow? = null
 
     // Newest added first, as the grids expect.
-    fun films(): Loaded<List<SampleTitle>>
+    fun films(filters: ListFilters = ListFilters()): Loaded<List<SampleTitle>>
 
-    fun shows(): Loaded<List<SampleTitle>>
+    fun shows(filters: ListFilters = ListFilters()): Loaded<List<SampleTitle>>
 
     fun title(id: String): Loaded<TitleData>
 

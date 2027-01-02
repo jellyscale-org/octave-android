@@ -4,12 +4,14 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.shape.CircleShape
@@ -32,18 +34,17 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.expand
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
+import dev.octave.tv.LocalKeyGate
 import dev.octave.tv.LocalRailEntry
+import dev.octave.tv.R
 import androidx.compose.ui.focus.FocusRequester
 import dev.octave.tv.sharedWords
 import dev.octave.tv.title.stage.wordsMark
@@ -57,110 +58,186 @@ import dev.octave.tv.CONTENT_START
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.design.R as SharedR
 
-// The sort pill's height and its words' room either side, in canvas pixels, and its chevron.
+// A pill's height and its words' room either side, in canvas pixels, and its chevron.
 internal const val SORT_PILL_HEIGHT = 56
 internal const val SORT_WORDS_TAG = "sort-words"
 internal const val SORT_CARET_TAG = "sort-caret"
 private const val PILL_PADDING = 26
 private const val CHEVRON_SIZE = 24
 
-// The line above the grid: Sort, showing the order in use, and how many titles the grid lists. In the full-picture
-// layout the count is not drawn (screen readers still announce it).
+// The gap between the filters, and the wider one that sets Sort apart from them.
+private const val FILTER_GAP = 14
+private const val SORT_GAP = 46
+
+// The line above the grid: Not watched yet, Genre where the library has genres, and Sort.
 @Composable
-internal fun FilterLine(grid: GridState, modifier: Modifier = Modifier, fullPicture: Boolean = false) {
-    val count = countWords(grid)
+internal fun FilterLine(grid: GridState, modifier: Modifier = Modifier) {
+    PillLine(
+        modifier,
+        hasGenres = grid.list.genres.isNotEmpty(),
+        notWatched = { NotWatchedPill(grid) },
+        genre = { GenrePill(grid, it) },
+        sort = { SortPill(grid) },
+    )
+}
+
+// The pills where they stand. A genre whose name is too long for the line gives way, never Sort.
+@Composable
+internal fun PillLine(
+    modifier: Modifier,
+    hasGenres: Boolean,
+    notWatched: @Composable () -> Unit,
+    genre: @Composable (Modifier) -> Unit,
+    sort: @Composable () -> Unit,
+) {
     Row(
         modifier
             .fillMaxWidth()
             .padding(start = CONTENT_START.tvDp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        SortPill(grid)
-        if (fullPicture) {
-            Spacer(
-                Modifier
-                    .size(0.dp)
-                    .semantics {
-                        contentDescription = count
-                        liveRegion = LiveRegionMode.Polite
-                    },
-            )
-        } else {
-            Spacer(Modifier.width(Tokens.sysSpaceS.tvDp))
-            OctaveText(
-                count,
-                OctaveType.meta,
-                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                OctaveColors.textSecondary,
-            )
+        notWatched()
+        if (hasGenres) {
+            Spacer(Modifier.width(FILTER_GAP.tvDp))
+            genre(Modifier.weight(1f, fill = false))
         }
+        Spacer(Modifier.width(SORT_GAP.tvDp))
+        sort()
     }
 }
 
-// Sort is the line's one control: a full-round pill on the control tone naming the order in use, its chevron saying
-// it opens a list. It takes the ring alone, and its name says what it does, so the order is not read twice. While its
-// menu is open it is filled in the text tone, as a TV menu's button is.
+// Hides the titles watched to the end. Select turns it on and off and focus stays on it; on, it is filled.
+@Composable
+private fun NotWatchedPill(grid: GridState) {
+    val words = sharedWords(SharedR.string.filter_not_watched)
+    val on = grid.list.filters.notWatched
+    val acts = Modifier.toggleable(on, interactionSource = null, indication = null, role = Role.Switch) {
+        grid.toggleNotWatched()
+    }
+    LinePill(grid, Pill.NotWatched, spoken = words, filled = on, acts) { PillWords(words, filled = on) }
+}
+
+// Opens the library's genres, and carries the name of the one in use, filled. It says which that is.
+@Composable
+private fun GenrePill(grid: GridState, modifier: Modifier) {
+    val chosen = grid.list.filters.genre
+    val spoken = if (chosen == null) stringResource(R.string.a11y_any_genre) else stringResource(R.string.a11y_genre, chosen)
+    val gate = LocalKeyGate.current
+    // Presses wait until the menu is drawn and has focus.
+    val open = {
+        gate.close()
+        grid.openGenres()
+    }
+    LinePill(
+        grid,
+        Pill.Genre,
+        spoken,
+        filled = chosen != null || grid.openMenu == Pill.Genre,
+        modifier.opensMenu(grid, Pill.Genre, open),
+    ) {
+        GenrePillWords(chosen, filled = chosen != null || grid.openMenu == Pill.Genre)
+    }
+}
+
+@Composable
+internal fun RowScope.GenrePillWords(chosen: String?, filled: Boolean) {
+    PillWords(chosen ?: sharedWords(SharedR.string.details_genre), filled, Modifier.weight(1f, fill = false))
+    PillCaret(filled)
+}
+
+// Names the order in use. Its name says what it does, so the order is not read twice. While its menu is open it is
+// filled in the text tone, as a TV menu's button is.
 @Composable
 private fun SortPill(grid: GridState) {
-    var focused by remember { mutableStateOf(false) }
-    val railEntry = LocalRailEntry.current
     val order = stringResource(grid.sort.words)
     val name = sharedWords(SharedR.string.sort_current, "order" to order)
-    val open = grid.sortOpen
+    val open = grid.openMenu == Pill.Sort
+    LinePill(grid, Pill.Sort, name, filled = open, Modifier.opensMenu(grid, Pill.Sort, grid::openSort)) {
+        SortPillWords(order, open)
+    }
+}
+
+// A menu button: it says it opens a list, and whether that list is open.
+private fun Modifier.opensMenu(grid: GridState, pill: Pill, open: () -> Unit): Modifier = this
+    .semantics {
+        if (grid.openMenu == pill) {
+            collapse { grid.closeMenu(); true }
+        } else {
+            expand { open(); true }
+        }
+    }
+    .clickable(interactionSource = null, indication = null, role = Role.DropdownList, onClick = open)
+
+// One control of the line: a full-round pill that takes the ring alone. `acts` is what it does.
+@Composable
+private fun LinePill(
+    grid: GridState,
+    pill: Pill,
+    spoken: String,
+    filled: Boolean,
+    acts: Modifier,
+    words: @Composable RowScope.() -> Unit,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val railEntry = LocalRailEntry.current
     Row(
         Modifier
             .height(SORT_PILL_HEIGHT.tvDp)
-            // The menu hangs 16 px under this pill, from the pill's own place on the screen.
-            .onGloballyPositioned { grid.pillAt(it.boundsInRoot()) }
-            .focusRequester(grid.sortButton)
+            // Its menu hangs 16 px under this pill, from the pill's own place on the screen.
+            .onGloballyPositioned { grid.pillAt(pill, it.boundsInRoot()) }
+            .focusRequester(grid.pills.getValue(pill))
             .onFocusChanged {
                 focused = it.isFocused
-                if (it.isFocused) grid.focused(Spot.SortButton)
+                if (it.isFocused) grid.focusedPill(pill)
             }
-            .onPreviewKeyEvent { sortKey(it, grid, railEntry) }
-            .semantics {
-                contentDescription = name
-                // A menu button: it says it opens a list, and whether that list is open.
-                if (grid.sortOpen) {
-                    collapse { grid.closeSheet(); true }
-                } else {
-                    expand { grid.openSheet(); true }
-                }
-            }
-            .clickable(interactionSource = null, indication = null, role = Role.DropdownList) { grid.openSheet() }
+            .onPreviewKeyEvent { lineKey(it, grid, pill, railEntry) }
+            .semantics { contentDescription = spoken }
+            .then(acts)
             .focusRing(focused, OctaveColors.focusRing, corner = SORT_PILL_HEIGHT.tvDp / 2)
-            .then(Modifier.SortPillLook(open = open)),
+            .pillLook(filled),
         verticalAlignment = Alignment.CenterVertically,
-    ) {
-        SortPillWords(order, open = open)
-    }
+        content = words,
+    )
 }
 
-// The pill's own look, for the line above a grid that has no titles yet: its fill, its words and its chevron. While the
-// menu is open, and so only where there is a menu, the pill is filled in the text tone.
+// A pill's own look: on the control tone at rest, in the text tone while its filter is on or its menu is open.
 @Composable
-internal fun Modifier.SortPillLook(open: Boolean = false): Modifier {
-    val fill = if (open) OctaveColors.textPrimary else OctaveColors.surfaceControl
+internal fun Modifier.pillLook(filled: Boolean = false): Modifier {
+    val fill = if (filled) OctaveColors.textPrimary else OctaveColors.surfaceControl
     return background(fill, CircleShape).padding(horizontal = PILL_PADDING.tvDp)
 }
 
 @Composable
-internal fun SortPillWords(order: String, open: Boolean = false) {
-    // The open pill is filled in the text tone, so its words take the neutral ground, as More's do.
-    val words = if (open) tokenColor(Tokens.refColorAmbientNeutralGround) else OctaveColors.textPrimary
-    OctaveText(order, OctaveType.label, Modifier.clearAndSetSemantics { testTag = SORT_WORDS_TAG }, words)
-    Spacer(Modifier.width(Tokens.sysSpaceXs.tvDp))
-    Icon(SharedR.drawable.ic_down, CHEVRON_SIZE.tvDp, words, Modifier.semantics { testTag = SORT_CARET_TAG })
+internal fun SortPillWords(order: String, filled: Boolean = false) {
+    PillWords(order, filled, tag = SORT_WORDS_TAG)
+    PillCaret(filled, tag = SORT_CARET_TAG)
 }
 
-// Sort is the line's only stop: Right and Up stay on it, Down returns to the card left, and Left leaves the line for
-// the rail.
-private fun sortKey(event: KeyEvent, grid: GridState, railEntry: FocusRequester?): Boolean {
+@Composable
+internal fun PillWords(words: String, filled: Boolean, modifier: Modifier = Modifier, tag: String = "") {
+    OctaveText(words, OctaveType.label, modifier.clearAndSetSemantics { testTag = tag }, pillInk(filled), maxLines = 1)
+}
+
+@Composable
+private fun PillCaret(filled: Boolean, tag: String = "") {
+    Spacer(Modifier.width(Tokens.sysSpaceXs.tvDp))
+    Icon(SharedR.drawable.ic_down, CHEVRON_SIZE.tvDp, pillInk(filled), Modifier.semantics { testTag = tag })
+}
+
+// A pill filled in the text tone has its words in the neutral ground, as More's do.
+@Composable
+private fun pillInk(filled: Boolean): Color =
+    if (filled) tokenColor(Tokens.refColorAmbientNeutralGround) else OctaveColors.textPrimary
+
+// Left and Right move along the line, Right stopping at its end and Left going on to the rail; Up stays, and Down goes
+// to the card left.
+private fun lineKey(event: KeyEvent, grid: GridState, pill: Pill, railEntry: FocusRequester?): Boolean {
     if (event.type != KeyEventType.KeyDown) return false
     when (event.key) {
-        Key.DirectionUp, Key.DirectionRight -> Unit
-        Key.DirectionDown -> grid.focusCard(grid.place)
-        Key.DirectionLeft -> railEntry?.requestFocus()
+        Key.DirectionUp -> grid.stayInLine()
+        Key.DirectionDown -> grid.leaveLineDown()
+        Key.DirectionLeft -> (grid.pillBeside(pill, -1)?.let(grid.pills::getValue) ?: railEntry)?.requestFocus()
+        Key.DirectionRight -> grid.pillBeside(pill, 1)?.let(grid.pills::getValue)?.requestFocus()
         else -> return false
     }
     return true

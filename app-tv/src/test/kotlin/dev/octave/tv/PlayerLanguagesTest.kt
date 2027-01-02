@@ -4,6 +4,7 @@ import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasText
@@ -182,6 +183,53 @@ class PlayerLanguagesTest {
         assertEquals(listOf(SubtitleChoice.Track("s0")), player.subtitleChoices)
     }
 
+    // Subtitles and audio opened before the title's tracks come can show no more than Off. As they come, focus goes to
+    // the subtitles in use, with nothing picked.
+    @Test
+    fun focusGoesToTheSubtitlesInUseAsTheTitlesTracksCome() {
+        jellyscale.keep(subtitles = "eng")
+        val tracksCome = playWithTheTitlesTracksHeldBack()
+        compose.waitUntil(TIMEOUT) { player.showsText }
+        openOnOff()
+
+        tracksCome.countDown()
+        viewer.waitForTracks()
+        compose.waitForIdle()
+        assertEquals("English", compose.focusedName())
+        assertEquals(listOf("English"), viewer.checked())
+        assertTrue(player.subtitleChoices.isEmpty())
+    }
+
+    // Subtitles inside the file are switched to only then, so focus goes to the ones about to show.
+    @Test
+    fun focusGoesToTheFilesSubtitlesSwitchedToAsTheTitlesTracksCome() {
+        val tracksCome = playBeforeTheTitlesTracksCome()
+        openOnOff()
+
+        tracksCome.countDown()
+        viewer.waitForTracks()
+        compose.waitForIdle()
+        assertEquals("English", compose.focusedName())
+        assertEquals(listOf("English"), viewer.checked())
+        assertEquals(listOf(SubtitleChoice.Track("s0")), player.subtitleChoices)
+    }
+
+    // A viewer who has moved is where they want to be, even back on the row it opened on.
+    @Test
+    fun focusStaysWhereTheViewerMovedItAsTheTitlesTracksCome() {
+        val tracksCome = playBeforeTheTitlesTracksCome()
+        openOnOff()
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_UP)
+        assertEquals("Off", compose.focusedName())
+
+        tracksCome.countDown()
+        viewer.waitForTracks()
+        compose.waitForIdle()
+        assertEquals("Off", compose.focusedName())
+        assertEquals(listOf("English"), viewer.checked())
+    }
+
     // Until the title's tracks come, the column lists the player's own: what the viewer chooses there stays.
     @Test
     fun subtitlesChosenBeforeTheTitlesTracksComeStay() {
@@ -347,9 +395,13 @@ class PlayerLanguagesTest {
 
     // The film plays from its file, its subtitles named, with the title's tracks held back until the latch opens.
     private fun playBeforeTheTitlesTracksCome(audio: String? = null): CountDownLatch {
-        val tracksCome = CountDownLatch(1)
         playedAsAFile()
         jellyscale.keep(audio = audio, subtitles = "eng")
+        return playWithTheTitlesTracksHeldBack()
+    }
+
+    private fun playWithTheTitlesTracksHeldBack(): CountDownLatch {
+        val tracksCome = CountDownLatch(1)
         openTheFilm()
         jellyscale.titleAnswer = {
             tracksCome.await(TIMEOUT, TimeUnit.MILLISECONDS)
@@ -359,6 +411,13 @@ class PlayerLanguagesTest {
         compose.waitUntil(TIMEOUT) { players.isNotEmpty() && player.media != null }
         compose.waitForIdle()
         return tracksCome
+    }
+
+    // Subtitles and audio opens on Off, as no subtitles are known to show yet.
+    private fun openOnOff() {
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        assertEquals("Off", compose.focusedName())
     }
 
     // Subtitles and audio opens on Subtitles; Right reaches the sound in use.

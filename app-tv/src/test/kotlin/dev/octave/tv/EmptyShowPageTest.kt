@@ -11,6 +11,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import dev.octave.tv.library.Library
+import dev.octave.tv.library.ListFilters
 import dev.octave.tv.library.Loaded
 import dev.octave.tv.library.Plays
 import dev.octave.tv.library.SearchPage
@@ -93,9 +94,9 @@ private class EmptyShowLibrary(title: String, seasons: List<dev.octave.tv.sample
         listOf(SampleRow(SharedR.string.heading_recently_added, wide = false, cards = listOf(card))),
     )
 
-    override fun films(): Loaded<List<SampleTitle>> = Loaded.Ready(emptyList())
+    override fun films(filters: ListFilters): Loaded<List<SampleTitle>> = Loaded.Ready(emptyList())
 
-    override fun shows(): Loaded<List<SampleTitle>> = Loaded.Ready(listOf(show))
+    override fun shows(filters: ListFilters): Loaded<List<SampleTitle>> = Loaded.Ready(listOf(show))
 
     override fun title(id: String): Loaded<TitleData> = Loaded.Ready(TitleData.Show(page))
 

@@ -12,6 +12,7 @@ import dev.octave.tv.accounts.ScriptedProfiles
 import dev.octave.tv.library.CatalogLibrary
 import dev.octave.tv.library.ContractExamples
 import dev.octave.tv.library.Library
+import dev.octave.tv.library.ListFilters
 import dev.octave.tv.library.Loaded
 import dev.octave.tv.library.SampleLibrary
 import dev.octave.tv.library.SignedInCall
@@ -338,7 +339,8 @@ internal val HELD_ACCOUNT: ServerAddress =
 internal const val HELD_SIGNED_IN_ON = 1_796_298_000_000L
 
 // The lists' answers wait until the test lets them through, so that a test can see what a list shows meanwhile. Home's
-// lead, the newest film, leads a row of posters, as the state boards draw it; a title's own page answers at once.
+// lead, the newest film, leads a row of posters, as the state boards draw it; a title's own page and the filters answer
+// at once.
 internal class SlowLeadListsFixture {
     // Counted down once a list's request has reached the server.
     val listsAsked = CountDownLatch(1)
@@ -346,7 +348,7 @@ internal class SlowLeadListsFixture {
     val answerLists = CountDownLatch(1)
 
     val library: Library = CatalogLibrary(Catalog { path, query ->
-        if (isTitle(path)) return@Catalog examples.get(path, query)
+        if (isTitle(path) || path.endsWith("/filters")) return@Catalog examples.get(path, query)
         listsAsked.countDown()
         answerLists.await(LIST_WAIT_SECONDS, TimeUnit.SECONDS)
         examples.get(path, query)
@@ -392,10 +394,10 @@ internal open class AnswersWhenToldFixture {
     }
 
     val library: Library = object : Library by held {
-        override fun films(): Loaded<List<SampleTitle>> {
+        override fun films(filters: ListFilters): Loaded<List<SampleTitle>> {
             synchronized(filmsLock) { filmsOwed++ }
             return try {
-                held.films()
+                held.films(filters)
             } finally {
                 synchronized(filmsLock) {
                     filmsOwed--

@@ -9,7 +9,7 @@ private const val COLUMNS = 6
 // In dp.
 private const val POSTER_WIDTH = 120
 private const val POSTER_HEIGHT = 180
-private const val SORT_HEIGHT = 28
+private const val PILL_HEIGHT = 28
 private const val ROW_HEIGHT = 36
 private const val LETTER_WIDTH = 20
 
@@ -82,6 +82,8 @@ private fun letterOf(title: String): Char {
 private sealed interface Spot {
     data object Card : Spot
 
+    data object NotWatchedButton : Spot
+
     data object SortButton : Spot
 
     data class Letter(val letter: Char) : Spot
@@ -99,11 +101,16 @@ internal class GridOracle(private val library: Library, private val onOpen: (Str
         set(order) {
             keptSorts[library] = order
         }
+    private var notWatched = false
     private var place = 0
+    private var lastInLine: Spot = Spot.NotWatchedButton
     private var spot: Spot = Spot.Card
     private var returnSpot: Spot = Spot.Card
 
     private val shown: List<String>
+        get() = inOrder.filterNot { notWatched && it in library.watched }
+
+    private val inOrder: List<String>
         get() = when (sort) {
             0 -> library.byTitle
             1 -> library.byTitle.asReversed()
@@ -119,7 +126,8 @@ internal class GridOracle(private val library: Library, private val onOpen: (Str
     val expected: Expected
         get() = when (val at = spot) {
             Spot.Card -> Expected.Card(shown[place], POSTER_WIDTH, POSTER_HEIGHT, captioned = false)
-            Spot.SortButton -> Expected.Control("Sort: ${ORDERS[sort]}", height = SORT_HEIGHT)
+            Spot.NotWatchedButton -> Expected.Control("Not watched yet", height = PILL_HEIGHT)
+            Spot.SortButton -> Expected.Control("Sort: ${ORDERS[sort]}", height = PILL_HEIGHT)
             is Spot.Letter -> Expected.Control("Jump to ${at.letter}", width = LETTER_WIDTH)
             is Spot.SortRow -> Expected.Control(ORDERS[at.order], height = ROW_HEIGHT)
         }
@@ -129,7 +137,7 @@ internal class GridOracle(private val library: Library, private val onOpen: (Str
     val maySelect: Boolean
         get() = when (spot) {
             Spot.Card -> shown[place] in PAGES
-            Spot.SortButton -> true
+            Spot.NotWatchedButton, Spot.SortButton -> true
             is Spot.Letter, is Spot.SortRow -> false
         }
 
@@ -154,6 +162,7 @@ internal class GridOracle(private val library: Library, private val onOpen: (Str
     fun press(key: Int): Boolean {
         val leaves = when (val at = spot) {
             Spot.Card -> pressOnCard(key)
+            Spot.NotWatchedButton -> pressOnNotWatched(key)
             Spot.SortButton -> pressOnSort(key)
             is Spot.Letter -> pressOnLetter(at.letter, key)
             is Spot.SortRow -> pressOnSortRow(at.order, key)
@@ -164,7 +173,9 @@ internal class GridOracle(private val library: Library, private val onOpen: (Str
 
     private fun remember() {
         val at = spot
-        if (at == Spot.Card || at == Spot.SortButton) returnSpot = at
+        if (at is Spot.Letter || at is Spot.SortRow) return
+        returnSpot = at
+        if (at != Spot.Card) lastInLine = at
     }
 
     private fun pressOnCard(key: Int): Boolean {
@@ -177,7 +188,7 @@ internal class GridOracle(private val library: Library, private val onOpen: (Str
             KeyEvent.KEYCODE_DPAD_RIGHT -> if (place == rowEnd) enterLetters() else place++
             // With none straight below, the last card of the next row.
             KeyEvent.KEYCODE_DPAD_DOWN -> if (row < lastRow) place = (place + COLUMNS).coerceAtMost(shown.lastIndex)
-            KeyEvent.KEYCODE_DPAD_UP -> if (row == 0) spot = Spot.SortButton else place -= COLUMNS
+            KeyEvent.KEYCODE_DPAD_UP -> if (row == 0) spot = lastInLine else place -= COLUMNS
             KeyEvent.KEYCODE_BACK -> return true
             KeyEvent.KEYCODE_DPAD_CENTER -> onOpen(shown[place])
         }
@@ -190,12 +201,29 @@ internal class GridOracle(private val library: Library, private val onOpen: (Str
         return false
     }
 
-    // Sort is the line's one control: Up and Right stay on it, Down reaches the card left, Left leaves for the rail.
+    // Not watched yet starts the line: Left leaves for the rail, and Select hides or shows the watched titles, from
+    // the list's top.
+    private fun pressOnNotWatched(key: Int): Boolean {
+        when (key) {
+            KeyEvent.KEYCODE_DPAD_RIGHT -> spot = Spot.SortButton
+            KeyEvent.KEYCODE_DPAD_DOWN -> spot = Spot.Card
+            KeyEvent.KEYCODE_DPAD_LEFT -> return true
+            KeyEvent.KEYCODE_DPAD_CENTER -> {
+                notWatched = !notWatched
+                place = 0
+            }
+            KeyEvent.KEYCODE_BACK -> return backToGrid()
+        }
+        return false
+    }
+
+    // Sort ends the line: Up and Right stay on it, Down reaches the card left, Left goes to Not watched yet. The sample
+    // library has no genres, so Genre isn't there.
     private fun pressOnSort(key: Int): Boolean {
         when (key) {
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_RIGHT -> Unit
             KeyEvent.KEYCODE_DPAD_DOWN -> spot = Spot.Card
-            KeyEvent.KEYCODE_DPAD_LEFT -> return true
+            KeyEvent.KEYCODE_DPAD_LEFT -> spot = Spot.NotWatchedButton
             KeyEvent.KEYCODE_DPAD_CENTER -> spot = Spot.SortRow(sort)
             KeyEvent.KEYCODE_BACK -> return backToGrid()
         }

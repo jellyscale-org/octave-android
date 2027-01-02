@@ -107,9 +107,13 @@ internal class CatalogLibrary(
     override fun setTitleWatched(titleId: String, watched: Boolean): Loaded<Unit> =
         catalog.setTitleWatched(titleId, watched).loaded { }
 
+    override fun filmGenres(): List<String> = (catalog.filmFilters() as? CatalogResult.Ok)?.value?.genres.orEmpty()
+
+    override fun showGenres(): List<String> = (catalog.showFilters() as? CatalogResult.Ok)?.value?.genres.orEmpty()
+
     override fun genreCandidates(profileKey: String): List<String> {
-        val filmGenres = (catalog.filmFilters() as? CatalogResult.Ok)?.value?.genres.orEmpty()
-        val showGenres = (catalog.showFilters() as? CatalogResult.Ok)?.value?.genres.orEmpty()
+        val filmGenres = filmGenres()
+        val showGenres = showGenres()
         if (filmGenres.isEmpty() && showGenres.isEmpty()) return emptyList()
         return mergeAndShuffleGenres(filmGenres, showGenres, profileKey, currentLocalDayKey())
     }
@@ -124,9 +128,14 @@ internal class CatalogLibrary(
 
     // shortcut: every page of the list is asked for before it shows; load pages as the grid scrolls once a library
     // is large enough for the wait to show.
-    override fun films(): Loaded<List<SampleTitle>> = catalog.allFilms(newestFirst).loaded { it.map(::filmTitle) }
+    override fun films(filters: ListFilters): Loaded<List<SampleTitle>> =
+        catalog.allFilms(narrowed(filters)).loaded { it.map(::filmTitle) }
 
-    override fun shows(): Loaded<List<SampleTitle>> = catalog.allShows(newestFirst).loaded { it.map(::showTitle) }
+    override fun shows(filters: ListFilters): Loaded<List<SampleTitle>> =
+        catalog.allShows(narrowed(filters)).loaded { it.map(::showTitle) }
+
+    private fun narrowed(filters: ListFilters): CatalogRequest =
+        newestFirst.copy(genre = filters.genre, watched = if (filters.notWatched) false else null)
 
     override fun title(id: String): Loaded<TitleData> = catalog.getTitle(id).loaded { details ->
         when (details) {

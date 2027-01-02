@@ -55,7 +55,7 @@ class ArrivingGridRingTest {
             assertTrue("focus is still on the card on frame $frame", !shown.focus.orEmpty().startsWith(FIRST_FILM))
             assertNull("the card's ring on frame $frame, with focus on ${shown.focus}", compose.drawnRing(card.at!!))
         }
-        assertTrue("the sort pill has no ring", compose.drawnRing() != null)
+        assertTrue("the first pill has no ring", compose.drawnRing() != null)
     }
 
     private fun openFilmsStillLoading() {

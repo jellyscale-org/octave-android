@@ -35,7 +35,7 @@ class GridHeldKeyTest(private val everyMillis: Int, private val textScale: Float
         compose.openWithRemote(compose.activityRule.scenario)
         compose.openFilms()
         if (textScale < 2f) {
-            compose.press(KEYCODE_DPAD_UP)
+            compose.goToSort()
             compose.press(KEYCODE_DPAD_CENTER)
             repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
             compose.press(KEYCODE_DPAD_CENTER)

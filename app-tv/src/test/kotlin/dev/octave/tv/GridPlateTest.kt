@@ -141,7 +141,7 @@ class GridPlateTest {
 
         compose.press(KEYCODE_DPAD_UP)
 
-        compose.assertFocused("Sort: Title, A to Z")
+        compose.assertFocused("Not watched yet")
         compose.onNode(hasTestTag(PLATE_TITLE_TAG), useUnmergedTree = true).assertExists()
     }
 
@@ -235,10 +235,8 @@ class GridPlateTest {
         compose.openFilms()
         compose.mainClock.advanceTimeBy(SETTLED)
 
-        // The controls' item ends on the lowest of the pill and the count beside it.
         val controls = compose.onNode(control("Sort: Title, A to Z")).fetchSemanticsNode().boundsInRoot
-        val count = compose.onNode(hasText("39 films"), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        val room = canvas(compose.focusedArea("card-picture").top) - canvas(maxOf(controls.bottom, count.bottom))
+        val room = canvas(compose.focusedArea("card-picture").top) - canvas(controls.bottom)
         assertEquals("the room above the first row is $room", (ringReach() + 16).toFloat(), room, 1f)
     }
 

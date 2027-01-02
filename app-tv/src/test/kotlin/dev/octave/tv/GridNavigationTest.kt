@@ -218,23 +218,23 @@ class GridNavigationTest {
     }
 
     // Up from the grid reaches the filter line, where Up does nothing more. Left reaches the screen's own button on the
-    // rail; Right from the rail returns to what had focus last, and Sort's Down is the card left.
+    // rail; Right from the rail returns to what had focus last, and the line's Down is the card left.
     @Test
     fun upFromTheFirstRowReachesTheSortLineAndRightFromTheRailComesBack() {
         compose.openFilms()
         repeat(4) { compose.press(KEYCODE_DPAD_RIGHT) }
 
         compose.press(KEYCODE_DPAD_UP)
-        compose.assertFocused("Sort: Title, A to Z")
+        compose.assertFocused("Not watched yet")
         compose.press(KEYCODE_DPAD_UP)
-        compose.assertFocused("Sort: Title, A to Z")
+        compose.assertFocused("Not watched yet")
         compose.press(KEYCODE_DPAD_LEFT)
         compose.assertFocused("Films")
         // Moving along the rail changes nothing.
         compose.press(KEYCODE_DPAD_UP)
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_RIGHT)
-        compose.assertFocused("Sort: Title, A to Z")
+        compose.assertFocused("Not watched yet")
 
         compose.press(KEYCODE_DPAD_DOWN)
         compose.assertFocused("The Glass Sea")
@@ -254,7 +254,7 @@ class GridNavigationTest {
         compose.assertFocused("Thistle and Tram")
     }
 
-    // From Sort, Back returns to the card left, not to the rail.
+    // From the line, Back returns to the card left, not to the rail.
     @Test
     fun backFromTheSortLineReturnsToTheGrid() {
         compose.openFilms()
@@ -262,23 +262,30 @@ class GridNavigationTest {
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_UP)
         compose.press(KEYCODE_DPAD_UP)
-        compose.assertFocused("Sort: Title, A to Z")
+        compose.assertFocused("Not watched yet")
 
         compose.press(KEYCODE_BACK)
         compose.assertFocused("The Cartographer’s Daughter")
         assertFalse(compose.activity.isFinishing)
     }
 
-    // Sort is the line's one stop: Up and Right stay on it, it never jumps to the letters, and Left reaches the rail.
+    // Sort is the line's last stop: Up and Right stay on it and it never jumps to the letters. Down and Up come back to
+    // it, and Left goes along the line to the rail.
     @Test
     fun theSortLineStopsAtItsEnds() {
         compose.openFilms()
-        compose.press(KEYCODE_DPAD_UP)
+        compose.goToSort()
 
         compose.press(KEYCODE_DPAD_UP)
         compose.assertFocused("Sort: Title, A to Z")
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.assertFocused("Sort: Title, A to Z")
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.assertFocused("Bumper Cars")
+        compose.press(KEYCODE_DPAD_UP)
+        compose.assertFocused("Sort: Title, A to Z")
+        compose.press(KEYCODE_DPAD_LEFT)
+        compose.assertFocused("Not watched yet")
         compose.press(KEYCODE_DPAD_LEFT)
         compose.assertFocused("Films")
     }

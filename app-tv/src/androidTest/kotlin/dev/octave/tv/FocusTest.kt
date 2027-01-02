@@ -312,10 +312,10 @@ class FocusTest {
         addAll(taps(KEYCODE_DPAD_LEFT, KEYCODE_DPAD_RIGHT, KEYCODE_BACK))
     }
 
-    // From a grid's first card: up to the sort line and title order chosen, whatever order an earlier run left kept
+    // From a grid's first card: up to the line and along to Sort, and title order chosen, whatever order an earlier run left kept
     // on the device, and down to the first card again, which the walks after it count from.
     private fun inTitleOrder(): List<Step> = buildList {
-        addAll(taps(KEYCODE_DPAD_UP, KEYCODE_DPAD_CENTER))
+        addAll(taps(KEYCODE_DPAD_UP, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_CENTER))
         add(Step.Hold(KEYCODE_DPAD_UP, 4))
         addAll(taps(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN))
     }

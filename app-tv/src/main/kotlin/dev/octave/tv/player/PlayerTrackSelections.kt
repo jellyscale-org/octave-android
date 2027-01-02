@@ -14,6 +14,8 @@ import dev.octave.player.SubtitleChoice
 import dev.octave.player.VideoPlayer
 import java.util.Locale
 
+private val DIRECTIONS = setOf(Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight)
+
 // Audio and subtitle column state, row focus, and reconciliation between player tracks and server tracks.
 internal class PlayerTrackSelections(
     private val viewer: Locale,
@@ -71,6 +73,9 @@ internal class PlayerTrackSelections(
         private set
     var row by mutableIntStateOf(0)
         private set
+
+    // The viewer has pressed a direction since the panel opened, so focus is where they put it.
+    private var viewerMoved = false
 
     private val rowRequesters = mutableMapOf<String, FocusRequester>()
 
@@ -151,15 +156,20 @@ internal class PlayerTrackSelections(
         }
     }
 
+    // Focus stays on the row the viewer moved to, where it is still listed, and otherwise goes to the row in use.
     fun tracksLoaded(unloaded: Boolean, shown: Shown, state: PlayerState, playerLink: String?, show: () -> Unit) {
         val focusedKey = rows(column, state, playerLink).getOrNull(row)?.key
+        val wantedBefore = wantedSubtitles
         show()
         tracksUnloaded = unloaded
         if (shown != Shown.Tracks) return
         val listed = rows(column, state, playerLink)
-        val kept = listed.indexOfFirst { it.key == focusedKey }.takeIf { it >= 0 }
+        val kept = listed.indexOfFirst { viewerMoved && it.key == focusedKey }.takeIf { it >= 0 }
         if (kept == row) return
-        row = kept ?: listed.indexOfFirst { it.inUse }.coerceAtLeast(0)
+        // The player was told to switch to these as the tracks came, and only says so later.
+        val switchedTo = wantedBefore.takeIf { wantedSubtitles == null }
+        val comingIntoUse = listed.indexOfFirst { it is TrackRow.ServerSubtitles && it.track.id == switchedTo }
+        row = kept ?: comingIntoUse.takeIf { it >= 0 } ?: listed.indexOfFirst { it.inUse }.coerceAtLeast(0)
         rowsReplaced++
     }
 
@@ -174,7 +184,12 @@ internal class PlayerTrackSelections(
         row = index
     }
 
-    fun openColumn(of: TrackColumn, state: PlayerState, playerLink: String?) {
+    fun open(state: PlayerState, playerLink: String?) {
+        viewerMoved = false
+        openColumn(TrackColumn.Subtitles, state, playerLink)
+    }
+
+    private fun openColumn(of: TrackColumn, state: PlayerState, playerLink: String?) {
         val listed = rows(of, state, playerLink)
         if (listed.isEmpty()) return
         focusRow(of, listed.indexOfFirst { it.inUse }.coerceAtLeast(0), state, playerLink)
@@ -196,6 +211,7 @@ internal class PlayerTrackSelections(
     ): Boolean {
         val listed = rows(column, state, playerLink)
         val oneColumn = tracksUnloaded
+        if (key in DIRECTIONS) viewerMoved = true
         when (key) {
             Key.DirectionUp -> focusRow(column, (row - 1).coerceAtLeast(0), state, playerLink)
             Key.DirectionDown -> focusRow(column, (row + 1).coerceAtMost(listed.lastIndex), state, playerLink)

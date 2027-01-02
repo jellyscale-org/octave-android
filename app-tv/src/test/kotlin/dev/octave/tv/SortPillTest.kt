@@ -1,7 +1,6 @@
 package dev.octave.tv
 
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
-import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import dev.octave.design.OctaveTokensTvDark
@@ -30,7 +29,7 @@ class SortPillTest {
     fun open() {
         compose.openWithRemote(compose.activityRule.scenario)
         compose.openFilms()
-        compose.press(KEYCODE_DPAD_UP)
+        compose.goToSort()
     }
 
     @Test

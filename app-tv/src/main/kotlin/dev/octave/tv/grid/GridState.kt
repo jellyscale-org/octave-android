@@ -1,11 +1,11 @@
 package dev.octave.tv.grid
 
-import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.Saver
@@ -13,58 +13,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Rect
+import dev.octave.tv.library.ListFilters
+import dev.octave.tv.library.Loaded
+import dev.octave.tv.library.TitleList
+import dev.octave.tv.library.readyValue
 import dev.octave.tv.sample.SampleTitle
 import dev.octave.tv.settings.KeptChoices
 import dev.octave.tv.settings.KeptSettings
 import kotlinx.coroutines.flow.filter
 import java.util.Locale
 import kotlin.math.abs
-import dev.octave.design.R as SharedR
 
-// The two ways into your library.
-internal enum class Collection(@StringRes val heading: Int, @StringRes val countWords: Int) {
-    Films(SharedR.string.heading_films, SharedR.string.format_film_count),
-    Shows(SharedR.string.heading_shows, SharedR.string.format_show_count),
-}
-
-// Where focus is on the screen. The index, the sheet and the sort line each return to the grid.
-internal sealed interface Spot {
-    data object Card : Spot
-
-    data object SortButton : Spot
-
-    data object Index : Spot
-
-    data object InSheet : Spot
-}
-
-// How the screen brings a row into view, set by the screen as it is drawn.
-internal interface GridMover {
-    // The row holding this title, where the focused row sits, laid out at once so its card can take focus.
-    fun showTitle(index: Int)
-
-    // The row holding this title, scrolled to while focus is in the letters.
-    fun previewTitle(index: Int)
-
-    // What sits above the grid, which scrolls away at large text.
-    fun showControls()
-
-    // True when the row holding this title is already laid out on screen.
-    fun isTitleVisible(index: Int): Boolean = false
-}
-
-private object StandingStill : GridMover {
-    override fun showTitle(index: Int) = Unit
-
-    override fun previewTitle(index: Int) = Unit
-
-    override fun showControls() = Unit
-}
-
-// One grid's order and the card the viewer left, kept while the grid is away. `titles` is newest added first.
+// One grid's order, the card the viewer left and the control they used last, kept while the grid is away and as its
+// filters change the titles in `list`, which are newest added first.
 internal class GridState(
     val collection: Collection,
-    val titles: List<SampleTitle>,
+    val list: TitleList,
     sort: Sort = Sort.TitleAscending,
     place: Int = 0,
 ) {
@@ -75,19 +39,19 @@ internal class GridState(
     var place by mutableIntStateOf(place)
         private set
 
-    // Whether the list of orders is open, and where the pill that opens it sits, for the menu to hang under it.
-    var sortOpen by mutableStateOf(false)
+    // The pill whose menu is open, and where each pill sits, for its menu to hang under it.
+    var openMenu by mutableStateOf<Pill?>(null)
         private set
-    var sortPill by mutableStateOf<Rect?>(null)
-        private set
+    private val pillBounds = mutableStateMapOf<Pill, Rect>()
 
     // The letter focus is on in the index.
     var indexLetter by mutableStateOf<Char?>(null)
         private set
 
     val shown: List<SampleTitle> by derivedStateOf {
-        browse(titles, this.sort, Locale.getDefault())
+        browse(list.titles.readyValue().orEmpty(), this.sort, Locale.getDefault())
     }
+    val isLoading: Boolean get() = list.titles == Loaded.Loading
     val letterStarts: Map<Char, Int> by derivedStateOf { letterStarts(shown) }
     val letterCounts: Map<Char, Int> by derivedStateOf { letterCounts(shown) }
 
@@ -103,6 +67,12 @@ internal class GridState(
     var spot by mutableStateOf<Spot>(Spot.Card)
         private set
     private var returnSpot: Spot = Spot.Card
+
+    // The pill focus was on last, which Up from the grid returns to.
+    private var lastPill = Pill.NotWatched
+
+    // Whether the first title takes focus as it comes: Down was pressed while there was none yet.
+    private var firstTitleTakesFocus = false
 
     // The title the plate above the grid shows: the focused card's, once focus has rested on it.
     var resting by mutableStateOf<SampleTitle?>(null)
@@ -122,23 +92,33 @@ internal class GridState(
 
     var mover: GridMover = StandingStill
 
-    // One for each card and control, so that one can be asked for before it is drawn where it was just brought.
-    val cards = titles.associate { it.id to FocusRequester() }
-    val sortButton = FocusRequester()
+    // One for each card and control, so that one can be asked for before it is drawn where it was just brought. A
+    // card's outlives the filters that hide it: its row may be drawn once more before it goes.
+    private val cards = mutableMapOf<String, FocusRequester>()
+    val pills = Pill.entries.associateWith { FocusRequester() }
+    val action = FocusRequester()
     val letters = LETTERS.associateWith { FocusRequester() }
     val sortRows = Sort.entries.associateWith { FocusRequester() }
 
-    // Up from the grid: the sort line, brought back first where it scrolls away at large text.
+    fun card(id: String): FocusRequester = cards.getOrPut(id) { FocusRequester() }
+
+    // Up from the grid: the line of controls, brought back first where it scrolls away at large text.
     fun focusLine() {
         mover.showControls()
-        sortButton.requestFocus()
+        pills.getValue(lastPill).requestFocus()
     }
 
     fun focused(at: Spot) {
         if (at != Spot.Card) letterHold.cancel()
+        firstTitleTakesFocus = false
         spot = at
-        if (at == Spot.Index || at == Spot.InSheet) return
+        if (at == Spot.Index || at == Spot.InMenu) return
         returnSpot = at
+    }
+
+    fun focusedPill(pill: Pill) {
+        lastPill = pill
+        focused(Spot.Line)
     }
 
     fun focusedCard(index: Int) {
@@ -147,27 +127,50 @@ internal class GridState(
         focused(Spot.Card)
     }
 
-    // Opening the screen or its tab: the card the viewer left.
+    // Opening the screen or its tab: the card the viewer left, or the controls where the filters show none.
     fun focusPlace() {
-        if (shown.isEmpty()) return
+        if (shown.isEmpty()) return focusLine()
         focusCard(place)
     }
 
     // Right from the rail: what had focus last.
     fun focusLast() {
-        when (val last = returnSpot) {
-            Spot.Card -> focusPlace()
-            Spot.SortButton -> focusLine()
-            Spot.Index, Spot.InSheet -> focusPlace()
+        when (returnSpot) {
+            Spot.Line -> focusLine()
+            Spot.Action -> if (offersAction) action.requestFocus() else focusPlace()
+            Spot.Card, Spot.Index, Spot.InMenu -> focusPlace()
         }
     }
 
-    // Down from the sort line: the card last focused, else the first.
+    // Whether words and a button stand where the titles would: the filters left none, or they couldn't be loaded.
+    private val offersAction: Boolean get() = !isLoading && shown.isEmpty()
+
+    // The pill beside this one, or none past the line's ends. Genre is missing where no genres are known.
+    fun pillBeside(pill: Pill, step: Int): Pill? {
+        val standing = Pill.entries.filter { it != Pill.Genre || list.genres.isNotEmpty() }
+        return standing.getOrNull(standing.indexOf(pill) + step)
+    }
+
+    // Down from the line: the card last focused, else the button under the words in its place. While the titles load
+    // the press waits for the first of them.
+    fun leaveLineDown() {
+        if (isLoading) {
+            firstTitleTakesFocus = true
+            return
+        }
+        if (offersAction) action.requestFocus() else focusCard(place)
+    }
+
+    // Up from the line goes nowhere, but takes back a Down that still waits.
+    fun stayInLine() {
+        firstTitleTakesFocus = false
+    }
+
     fun focusCard(index: Int) {
         if (shown.isEmpty()) return
         val at = index.coerceIn(0, shown.lastIndex)
         mover.showTitle(at)
-        cards.getValue(shown[at].id).requestFocus()
+        card(shown[at].id).requestFocus()
     }
 
     // Moves to a letter's first title during a hold, jumping with reduced motion or when the row is not yet composed.
@@ -177,7 +180,7 @@ internal class GridState(
         if (reducedMotion || !mover.isTitleVisible(at)) {
             mover.showTitle(at)
         }
-        cards.getValue(shown[at].id).requestFocus()
+        card(shown[at].id).requestFocus()
     }
 
     // Advances one letter step while holding Up or Down. With a screen reader on, leaves real focus until release so
@@ -221,10 +224,10 @@ internal class GridState(
         return true
     }
 
-    // Answers whether Back stays on this screen: from the sheet, the sort line or the letters, it returns to the grid.
+    // Answers whether Back stays on this screen: from a menu, the line or the letters, it returns to the grid.
     fun back(): Boolean {
-        if (spot == Spot.InSheet) {
-            closeSheet()
+        if (spot == Spot.InMenu) {
+            closeMenu()
             return true
         }
         if (spot == Spot.Card || shown.isEmpty()) return false
@@ -232,34 +235,84 @@ internal class GridState(
         return true
     }
 
-    fun pillAt(bounds: Rect) {
-        sortPill = bounds
+    fun pillAt(pill: Pill, bounds: Rect) {
+        pillBounds[pill] = bounds
     }
 
-    fun openSheet() {
-        sortOpen = true
+    fun boundsOf(pill: Pill): Rect? = pillBounds[pill]
+
+    fun openSort() {
+        openMenu = Pill.Sort
         sortRows.getValue(sort).requestFocus()
     }
 
-    // Back from the sheet changes nothing: focus returns to the line that opened it. The sheet closes first, so that
-    // focus may leave it.
-    fun closeSheet() {
-        sortOpen = false
-        mover.showControls()
-        sortButton.requestFocus()
+    // The genres' menu takes focus itself, once it is drawn.
+    fun openGenres() {
+        firstTitleTakesFocus = false
+        openMenu = Pill.Genre
     }
 
-    // Sort applies, and focus goes to the first card.
+    // Back from a menu changes nothing: focus returns to the pill that opened it. The menu closes first, so that
+    // focus may leave it.
+    fun closeMenu() {
+        val opener = openMenu ?: return
+        openMenu = null
+        mover.showControls()
+        pills.getValue(opener).requestFocus()
+    }
+
     // The order applies at once, the menu closes, and focus returns to the pill that opened it, as the Designer rules
     // for a TV menu.
     fun chooseSort(chosen: Sort) {
         letterHold.cancel()
         sort = chosen
-        sortOpen = false
         place = 0
         mover.showTitle(0)
-        focused(Spot.SortButton)
-        sortButton.requestFocus()
+        closeMenu()
+    }
+
+    fun chooseGenre(genre: String?) {
+        closeMenu()
+        if (genre != list.filters.genre) narrow(list.filters.copy(genre = genre))
+    }
+
+    fun toggleNotWatched() = narrow(list.filters.copy(notWatched = !list.filters.notWatched))
+
+    // Show all films turns both filters off. Its button goes with the words, so focus waits on the line for the titles.
+    fun showAll() {
+        focusLine()
+        narrow(ListFilters())
+        firstTitleTakesFocus = true
+    }
+
+    // Try again, under a list that couldn't be loaded.
+    fun retry() {
+        focusLine()
+        list.load()
+        firstTitleTakesFocus = true
+    }
+
+    // The list starts again from its top; focus stays where it is.
+    private fun narrow(filters: ListFilters) {
+        letterHold.cancel()
+        firstTitleTakesFocus = false
+        place = 0
+        resting = null
+        mover.showTitle(0)
+        list.filter(filters)
+    }
+
+    // The titles, or a refusal, have come: a Down that waited goes on to the first title, and Try again takes focus
+    // unless a menu has it. Where the filters leave nothing, focus stays on the one just used.
+    fun answered(takesFocus: () -> Boolean) {
+        val waited = firstTitleTakesFocus
+        firstTitleTakesFocus = false
+        if (openMenu != null) return
+        when (list.titles) {
+            Loaded.Loading -> return
+            is Loaded.Problem -> if (takesFocus()) action.requestFocus()
+            is Loaded.Ready -> if (waited && shown.isNotEmpty() && takesFocus()) focusCard(0)
+        }
     }
 
     // Right from the end of a row: the focused title's letter in a title order, else the first with titles.
@@ -323,25 +376,26 @@ internal class GridState(
 
     companion object {
         // While Octave is open the order is kept as saved screen state; across a restart, on the device (rememberGrid).
-        fun saver(collection: Collection, titles: List<SampleTitle>): Saver<GridState, List<Int>> = Saver(
-            save = { grid -> listOf(grid.place, grid.sort.ordinal) },
-            restore = { saved -> GridState(collection, titles, Sort.entries[saved[1]], saved[0]) },
+        // The filters are not kept, nor is a place in the titles they left.
+        fun saver(collection: Collection, list: TitleList): Saver<GridState, List<Int>> = Saver(
+            save = { grid -> listOf(if (list.filters.any) 0 else grid.place, grid.sort.ordinal) },
+            restore = { saved -> GridState(collection, list, Sort.entries[saved[1]], saved[0]) },
         )
     }
 }
 
 // A collection's grid once its titles have come, and there are some: it opens in the order kept on this device, and
-// each order chosen is kept for the next time Octave opens.
+// each order chosen is kept for the next time Octave opens. It stays as its filters change, whatever they leave.
 @Composable
 internal fun rememberGrid(
     collection: Collection,
-    titles: List<SampleTitle>?,
+    list: TitleList,
     kept: () -> KeptChoices,
     store: KeptSettings,
 ): GridState? {
-    val shown = titles?.takeIf { it.isNotEmpty() } ?: return null
-    val grid = rememberSaveable(shown, saver = GridState.saver(collection, shown)) {
-        GridState(collection, shown, kept().sortOf(collection))
+    if (!list.hasTitles) return null
+    val grid = rememberSaveable(list, saver = GridState.saver(collection, list)) {
+        GridState(collection, list, kept().sortOf(collection))
     }
     // Watched, not read as the screen is drawn: an order chosen redraws only the grid.
     LaunchedEffect(grid) {

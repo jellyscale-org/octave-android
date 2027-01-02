@@ -42,7 +42,7 @@ internal fun spokenName(title: SampleTitle): String {
 
 // "39 films".
 @Composable
-internal fun countWords(grid: GridState): String = sharedWords(grid.collection.countWords, "count" to grid.titles.size)
+internal fun countWords(grid: GridState): String = sharedWords(grid.collection.countWords, "count" to grid.list.count)
 
 // The plate's facts: a film's year and how long it runs, a show's year, its seasons and whether it has a new episode.
 @Composable

@@ -649,7 +649,7 @@ internal class PlayerControls(
         pictureSkip.dismissForBar(loadingNow)
         seek.clearUnheard()
         overlay.shown = Shown.Tracks
-        tracks.openColumn(TrackColumn.Subtitles, state, playerLink)
+        tracks.open(state, playerLink)
     }
 
     private fun togglePlay() {

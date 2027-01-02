@@ -18,7 +18,6 @@ import androidx.compose.ui.unit.dp
 import dev.octave.design.R as SharedR
 import dev.octave.tv.grid.Collection
 import dev.octave.tv.grid.GridScreen
-import dev.octave.tv.grid.GridState
 import dev.octave.tv.home.HomeRow
 import dev.octave.tv.home.RowState
 import dev.octave.tv.pictures.DECODE_AT_ONCE
@@ -226,7 +225,7 @@ class ArtworkPrefetchAndStageCacheTest {
         val titles = List(48) { index ->
             SampleTitle.Film("Title ${index.toString().padStart(2, '0')}", 2024, 90, poster = "grid-poster-$index", id = "t-$index")
         }
-        val grid = GridState(Collection.Films, titles)
+        val grid = gridOf(Collection.Films, titles)
 
         compose.setContent {
             OctaveTheme(higherContrast = false, reducedMotion = false) {

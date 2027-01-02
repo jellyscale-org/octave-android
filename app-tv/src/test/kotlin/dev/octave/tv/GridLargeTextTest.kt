@@ -7,7 +7,6 @@ import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import dev.octave.tv.grid.PLATE_TITLE_TAG
 import org.junit.Assert.assertEquals
@@ -75,18 +74,18 @@ class GridLargeTextTest {
     @Config(fontScale = 2f)
     fun atLargeTextTheFilterLineScrollsAwayAndUpBringsItBack() {
         compose.openFilms()
-        compose.onNode(hasText("39 films")).assertIsDisplayed()
+        compose.onNode(control("Not watched yet")).assertIsDisplayed()
 
         compose.press(KEYCODE_DPAD_DOWN)
-        compose.onNode(hasText("39 films")).assertDoesNotExist()
+        compose.onNode(control("Not watched yet")).assertDoesNotExist()
         compose.press(KEYCODE_DPAD_UP)
 
         compose.assertFocused("Bumper Cars")
-        compose.onNode(hasText("39 films")).assertIsDisplayed()
+        compose.onNode(control("Not watched yet")).assertIsDisplayed()
         compose.press(KEYCODE_DPAD_UP)
-        compose.assertFocused("Sort: Title, A to Z")
+        compose.assertFocused("Not watched yet")
         compose.press(KEYCODE_DPAD_UP)
-        compose.assertFocused("Sort: Title, A to Z")
+        compose.assertFocused("Not watched yet")
         compose.press(KEYCODE_DPAD_LEFT)
         compose.assertFocused("Films")
     }

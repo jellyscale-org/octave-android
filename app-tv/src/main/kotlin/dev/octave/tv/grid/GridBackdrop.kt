@@ -93,7 +93,7 @@ private const val GRID_ROW_SHADE_TOP = 590
 private const val GRID_LETTERS_SHADE_LEFT = 1756f
 private const val GRID_LETTERS_SHADE_WIDTH = 340
 private const val GRID_FILTERS_SHADE_BOTTOM = 132f
-private const val GRID_FILTERS_SHADE_RIGHT = 620f
+private const val GRID_FILTERS_SHADE_RIGHT = 1000f
 private const val GRID_LEAST_STRENGTH = 0.0f
 private const val GRID_CACHE_MAX_ENTRIES = 128
 

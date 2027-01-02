@@ -45,10 +45,8 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CollectionInfo
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.collectionInfo
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.unit.dp
@@ -56,13 +54,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.octave.tv.NoChasing
-import dev.octave.tv.R
 import dev.octave.tv.home.LocalHeldDirectionKeys
 import dev.octave.tv.library.LocalPictureMarks
 import dev.octave.tv.library.nextFilmMarkBatch
 import dev.octave.tv.moveToItem
 import dev.octave.tv.settings.LocalPictureLimit
-import dev.octave.tv.sharedWords
 import dev.octave.tv.showsWhole
 import dev.octave.tv.title.LocalSetTitleWatched
 import dev.octave.tv.title.SingleWatchedMenuOverlay
@@ -91,6 +87,7 @@ internal fun GridScreen(
     grid: GridState,
     onOpen: (id: String, name: String, kind: TitleKind?) -> Unit,
     takesFocus: () -> Boolean = { true },
+    server: String? = null,
 ) {
     val large = isLargeText()
     val reducedMotion = isReducedMotion()
@@ -114,7 +111,7 @@ internal fun GridScreen(
     }
     val setWatched = LocalSetTitleWatched.current
     val filmMenu = remember(grid) { SingleWatchedMenuState() }
-    val watchedOverrides = remember(grid) { mutableStateMapOf<String, Boolean>() }
+    val watchedOverrides = remember(grid, grid.list.answers) { mutableStateMapOf<String, Boolean>() }
     var menuClosedFocus by remember(grid) { mutableIntStateOf(0) }
     LaunchedEffect(menuClosedFocus) {
         if (menuClosedFocus == 0) return@LaunchedEffect
@@ -159,6 +156,7 @@ internal fun GridScreen(
             SideEffect { grid.mover = mover }
 
             LaunchedEffect(grid) { if (takesFocus()) grid.focusPlace() }
+            LaunchedEffect(grid, grid.list.answers) { grid.answered(takesFocus) }
             LaunchedEffect(scroller, scroller.moves) {
                 val focusedRow = grid.place / columns
                 scroller.follow(focusedRow, reducedMotion, this)
@@ -227,7 +225,7 @@ internal fun GridScreen(
             LaunchedEffect(focused) {
                 val showing = focused ?: return@LaunchedEffect
                 if (showing.id == grid.resting?.id) return@LaunchedEffect
-                delay(tokens.sysMotionDurationDwell.toLong())
+                if (grid.resting != null) delay(tokens.sysMotionDurationDwell.toLong())
                 grid.restOn(showing)
             }
 
@@ -239,8 +237,7 @@ internal fun GridScreen(
                 Column(Modifier.weight(1f).padding(end = INDEX_GAP)) {
                     if (fullPicture) {
                         Box(Modifier.height(fit.plateRoom).fillMaxWidth()) {
-                            FilterLine(grid, Modifier.padding(top = Tokens.sysSpaceInsetY.tvDp), fullPicture = true)
-                            LetterAnnouncementNode(grid)
+                            FilterLine(grid, Modifier.padding(top = Tokens.sysSpaceInsetY.tvDp))
                             focused?.let {
                                 FullPictureTitleBlock(
                                     it,
@@ -251,7 +248,6 @@ internal fun GridScreen(
                             }
                         }
                     } else if (fit.layout == GridLayout.Plated) {
-                        LetterAnnouncementNode(grid)
                         GridHeader(grid, fit.plateRoom, heldLetter)
                     }
                     CompositionLocalProvider(LocalBringIntoViewSpec provides NoChasing) {
@@ -276,6 +272,10 @@ internal fun GridScreen(
                             if (controlsInList) {
                                 item { FilterLine(grid) }
                             }
+                            if (grid.shown.isEmpty()) {
+                                if (grid.isLoading) item { GridPlaceholders(fit) }
+                                return@LazyColumn
+                            }
                             gridRows(
                                 grid,
                                 { rows },
@@ -295,12 +295,15 @@ internal fun GridScreen(
                     }
                     PrefetchUpcoming(grid, rows, columns, list, controlItems, fit.posterWidth)
                 }
-                LetterIndex(
-                    grid,
-                    Modifier.indexPlacement(large, topInset = fullPicture),
-                    overPicture = fullPicture && grid.showsPicture,
-                )
+                if (grid.shown.isNotEmpty()) {
+                    LetterIndex(
+                        grid,
+                        Modifier.indexPlacement(large, topInset = fullPicture),
+                        overPicture = fullPicture && grid.showsPicture,
+                    )
+                }
             }
+            NoTitles(grid, server, lineTop = if (controlsInList) fit.roomAbove else 0.dp)
         }
     }
     if (setWatched != null && grid.collection == Collection.Films) {
@@ -318,6 +321,7 @@ internal fun GridScreen(
             },
         )
     }
+    GridAnnouncements(grid)
     }
 }
 
@@ -327,24 +331,6 @@ private fun Modifier.gridWordsFoot(footOffset: Int): Modifier = layout { measura
     val top = (footOffset.tvDp.roundToPx() - placeable.height).coerceAtLeast(0)
     layout(constraints.maxWidth, constraints.maxHeight) {
         placeable.place(0, top)
-    }
-}
-
-// Polite live region announcing the landed letter and title count once on release or media-key step.
-@Composable
-private fun LetterAnnouncementNode(grid: GridState) {
-    val spoken = grid.letterHold.announcement ?: return
-    val countText = sharedWords(grid.collection.countWords, "count" to spoken.count)
-    val words = stringResource(R.string.format_two_facts, spoken.letter.toString(), countText)
-    key(spoken.seq) {
-        Spacer(
-            Modifier
-                .size(0.dp)
-                .semantics {
-                    contentDescription = words
-                    liveRegion = LiveRegionMode.Polite
-                },
-        )
     }
 }
 

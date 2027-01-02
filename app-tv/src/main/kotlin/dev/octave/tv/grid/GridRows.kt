@@ -182,7 +182,7 @@ private fun RowScope.GridCard(
     val index = rowIndex * columns + column
     val railEntry = LocalRailEntry.current
     val modifier = Modifier
-        .focusRequester(grid.cards.getValue(title.id))
+        .focusRequester(grid.card(title.id))
         .onPreviewKeyEvent {
             // Up from the first row reaches the sort line, brought into view first.
             if (rowIndex != 0 || !it.isPress(Key.DirectionUp)) return@onPreviewKeyEvent false
