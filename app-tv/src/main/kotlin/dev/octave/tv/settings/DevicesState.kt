@@ -48,7 +48,9 @@ internal class DevicesState(
     private var initialized = false
     private var accountEpoch = 0
     private var listGeneration = 0
-    private var listJob: Job? = null
+    // A list asked for before this one is out of date.
+    private var oldestWanted = 0
+    private var listJobs = emptyList<Job>()
     private val signOutJobs = mutableMapOf<String, Job>()
 
     // Answers whether the bound account changed. A change drops every row and control before anything is asked.
@@ -68,8 +70,9 @@ internal class DevicesState(
         return true
     }
 
+    // Asks even while a list is on its way: that one was sent before whatever brought the viewer here.
     fun read() {
-        if (loading || bound == null) return
+        if (bound == null) return
         fetch(DeviceRefresh.Read)
     }
 
@@ -128,20 +131,25 @@ internal class DevicesState(
         val signedIn = bound ?: return
         val startedEpoch = accountEpoch
         val generation = ++listGeneration
-        listJob?.cancel()
+        // Anything but a quiet read replaces what is on its way: an older list may still name a removed device.
+        if (refresh != DeviceRefresh.Read) {
+            cancelList()
+            oldestWanted = generation
+        }
         loading = true
-        listJob = scope.launch {
+        listJobs = listJobs.filter { it.isActive } + scope.launch {
             val answer = signedIn.listDevices()
-            if (startedEpoch != accountEpoch || bound !== signedIn || generation != listGeneration) {
+            if (startedEpoch != accountEpoch || bound !== signedIn || generation < oldestWanted) {
                 onLoaded?.invoke(rows, refresh, DeviceLoadOutcome.Stale)
                 return@launch
             }
-            loading = false
+            oldestWanted = generation + 1
+            loading = generation != listGeneration
             when {
                 answer is Answered.Ok -> show(answer.value, refresh)
                 answer is Answered.Refused && endsSession(answer) -> endSessionFromLoad(signedIn, refresh)
-                // A list already shown stays where reading it again quietly fails.
-                refresh == DeviceRefresh.Read && loaded -> Unit
+                // A quiet read that fails leaves a list already shown, and says nothing while a newer one is on its way.
+                refresh == DeviceRefresh.Read && (loaded || loading) -> Unit
                 else -> {
                     val previous = rows
                     failed = true
@@ -165,7 +173,7 @@ internal class DevicesState(
     }
 
     private fun endSessionFromLoad(signedIn: SignedInServer, refresh: DeviceRefresh) {
-        endSession(signedIn, cancelListJob = false)
+        endSession(signedIn)
         scope.launch {
             endAtServer(signedIn)
             onLoaded?.invoke(emptyList(), refresh, DeviceLoadOutcome.Ended)
@@ -174,7 +182,7 @@ internal class DevicesState(
     }
 
     private fun endSessionFromSignOut(signedIn: SignedInServer, device: SignedInDevice) {
-        endSession(signedIn, cancelListJob = true)
+        endSession(signedIn)
         scope.launch {
             endAtServer(signedIn)
             onSignedOut?.invoke(device, DeviceSignOutOutcome.Ended)
@@ -188,12 +196,9 @@ internal class DevicesState(
         withContext(Dispatchers.IO) { signedIn.signOut() }
     }
 
-    private fun endSession(signedIn: SignedInServer, cancelListJob: Boolean) {
+    private fun endSession(signedIn: SignedInServer) {
         accountEpoch++
-        listGeneration++
-        val runningList = listJob
-        listJob = null
-        if (cancelListJob) runningList?.cancel()
+        cancelList()
         cancelSignOuts()
         bound = null
         rows = emptyList()
@@ -206,9 +211,8 @@ internal class DevicesState(
     }
 
     private fun cancelList() {
-        listGeneration++
-        listJob?.cancel()
-        listJob = null
+        listJobs.forEach(Job::cancel)
+        listJobs = emptyList()
     }
 
     private fun cancelSignOuts() {

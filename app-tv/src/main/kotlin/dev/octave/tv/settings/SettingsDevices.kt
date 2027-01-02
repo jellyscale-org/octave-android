@@ -132,8 +132,9 @@ internal fun SettingsState.devicesArrived(
     }
     if (!inChoices) return
     val unchanged = otherDeviceIds(previous) == otherDeviceIds(devices.rows)
-    if (refresh == DeviceRefresh.Read && unchanged && !questionGone) return
     val shown = choicesOf(Section.SignedInDevices)
+    // Nothing left to choose can still be unchanged devices: the focused Try again went, and only this TV is listed.
+    if (refresh == DeviceRefresh.Read && unchanged && shown.isNotEmpty() && !questionGone) return
     if (shown.isEmpty()) {
         inChoices = false
         row = 0

@@ -297,6 +297,8 @@ internal class TvProfiles(
 
     // The account was signed out: by the server, which the viewer is told of, or, with no notice, by the viewer.
     fun signedOut(account: SignedInServer, notice: Boolean) {
+        // A later report of the same ending must not bring back a notice the viewer has dismissed.
+        if (notice && account in ended) return
         ended = ended + account
         confirmed.remove(account)
         lists = lists - account

@@ -126,6 +126,27 @@ class SettingsReadyTest {
         assertEquals("Try again", compose.focusedName())
     }
 
+    @Test
+    fun tryAgainGivesWayToItsSectionWhenOnlyThisTvTurnsOutToBeSignedIn() {
+        app.jellyscale.deviceListAnswer = { answer(500, FAILED) }
+        compose.openWithRemote(compose.activityRule.scenario)
+        compose.waitForLead("The Quiet Coast")
+        compose.openSettingsFromHome()
+        compose.waitUntil(TIMEOUT) { shows("Signed-in devices, Couldn’t load") }
+        closeSettings()
+
+        val release = hold()
+        app.jellyscale.deviceListAnswer = { release.waitThen(answer(200, deviceListJson(listOf(current())))) }
+        compose.openSignedInDevices()
+        compose.press(KEYCODE_DPAD_RIGHT)
+        assertEquals("Try again", compose.focusedName())
+
+        release.countDown()
+        compose.waitUntil(TIMEOUT) { shows("Signed-in devices, 1 device") }
+        compose.waitForIdle()
+        assertEquals("Signed-in devices, 1 device", compose.focusedName())
+    }
+
     // One account's profiles share its sign-in, so the other profile must not be shown what this one keeps.
     @Test
     fun anotherProfileIsNeverShownTheOneBeforesLanguages() {

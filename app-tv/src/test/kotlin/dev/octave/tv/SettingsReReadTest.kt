@@ -8,10 +8,12 @@ import dev.octave.tv.settings.ProfileLanguages
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -47,6 +49,32 @@ class SettingsReReadTest {
 
         assertEquals(1, devices.rows.size)
         assertFalse(devices.failed)
+    }
+
+    // The list on its way may have been asked for long ago: it must not stand in for the one asked for now.
+    @Test
+    fun aDevicesReadAsksAfreshWhileOneIsStillOnItsWay() = runBlocking {
+        val asks = AtomicInteger()
+        val release = CountDownLatch(1)
+        app.jellyscale.deviceListAnswer = {
+            if (asks.getAndIncrement() > 0) {
+                answer(200, deviceListJson(emptyList()))
+            } else {
+                release.await(TIMEOUT, TimeUnit.MILLISECONDS)
+                answer(200, deviceListJson(listOf(deviceJson(DEVICE_CHROME_ID, "Chrome"))))
+            }
+        }
+        val devices = DevicesState(this) {}
+        devices.bind(signedIn)
+        devices.read()
+        withTimeout(TIMEOUT) { while (asks.get() == 0) yield() }
+
+        devices.read()
+        release.countDown()
+        settle()
+
+        assertEquals(emptyList<String>(), devices.rows.map { it.name })
+        assertFalse(devices.loading)
     }
 
     @Test
