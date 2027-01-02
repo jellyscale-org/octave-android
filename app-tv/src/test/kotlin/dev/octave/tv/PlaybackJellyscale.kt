@@ -89,6 +89,9 @@ internal class PlaybackJellyscale : Dispatcher() {
     // subtitles.
     val languages = ConcurrentHashMap<String, String>()
 
+    // The sound and subtitles kept for each title, by its id, as JSON; a title with none has nothing kept.
+    val trackPicks = ConcurrentHashMap<String, String>()
+
     // Whole answers in place of the kept languages'. A null answer leaves it to the rest.
     @Volatile var languagesAnswer: ((Sent) -> MockResponse?)? = null
     @Volatile var keepLanguagesAnswer: ((Sent) -> MockResponse?)? = null
@@ -211,6 +214,7 @@ internal class PlaybackJellyscale : Dispatcher() {
         }
         val asked = Sent(request.method.orEmpty(), path, request.body?.utf8().orEmpty(), request.headers["Authorization"])
         requests.add(asked)
+        if (path.endsWith("/track-picks")) return keptTracks(asked)
         val isTitle = asked.method == "GET" && path.startsWith("/api/v1/titles/")
         titleAnswer?.takeIf { isTitle }?.invoke(path)?.let { return it }
         identityAnswer?.takeIf { asked.method == "GET" && path == "/api" }?.let { return it() }
@@ -250,6 +254,19 @@ internal class PlaybackJellyscale : Dispatcher() {
         keepLanguagesAnswer?.invoke(asked)?.let { return it }
         languages[profile] = asked.body
         return answer(200, asked.body)
+    }
+
+    private fun keptTracks(asked: Sent): MockResponse {
+        val titleId = asked.path.removeSuffix("/track-picks").substringAfterLast('/')
+        if (asked.method == "GET") return answer(200, trackPicks[titleId] ?: trackPicksOf())
+        val sent = asked.json
+        val picks = trackPicksOf(
+            sent.optString("audioTrackId").ifEmpty { null },
+            sent.optString("subtitleTrackId").ifEmpty { null },
+            sent.optBoolean("subtitlesOff"),
+        )
+        trackPicks[titleId] = picks
+        return answer(200, picks)
     }
 
     // The playback's link for the nth Play: a path inside its own folder, 43 characters of secret.
@@ -335,6 +352,12 @@ internal fun playabilityOf(vararg versions: Pair<String, Boolean>): MockResponse
         """{"id":"$id","playableHere":{"playable":$playable${if (playable) "" else refusal}}}"""
     }
     return answer(200, """{"versions":$entries}""")
+}
+
+// What is kept for a title, as the server answers it.
+internal fun trackPicksOf(audio: String? = null, subtitles: String? = null, off: Boolean = false): String {
+    fun named(id: String?) = id?.let { "\"$it\"" }
+    return """{"audioTrackId":${named(audio)},"subtitleTrackId":${named(subtitles)},"subtitlesOff":$off}"""
 }
 
 // The example film's first version, the 4K one.

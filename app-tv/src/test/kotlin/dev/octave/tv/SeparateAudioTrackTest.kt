@@ -94,6 +94,8 @@ class SeparateAudioTrackTest {
 
             override fun report(path: String, body: String, limitMs: Long) = ServerAnswer.Answer(204, "")
 
+            override fun put(path: String, body: String) = ServerAnswer.NoAnswer
+
             override fun delete(path: String) = ServerAnswer.Answer(204, "")
 
             override fun get(path: String) = ServerAnswer.NoAnswer

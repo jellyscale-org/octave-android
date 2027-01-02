@@ -58,6 +58,7 @@ class FakeServer(private val clock: FakeClock) : PlaybackCalls {
     var reportAnswer: (count: Int) -> ServerAnswer = { ServerAnswer.Answer(204, "") }
     var duringStart: () -> Unit = {}
     var playabilityAnswer: () -> ServerAnswer = { ServerAnswer.Answer(200, """{"versions":[]}""") }
+    var keptAnswer: () -> ServerAnswer = { ServerAnswer.NoAnswer }
     var identityAnswer: () -> ServerAnswer = { ServerAnswer.NoAnswer }
     var deliveryAnswer: () -> ServerAnswer = { ServerAnswer.NoAnswer }
     var deleteAnswer: () -> ServerAnswer = { ServerAnswer.Answer(204, "") }
@@ -80,6 +81,7 @@ class FakeServer(private val clock: FakeClock) : PlaybackCalls {
     override fun get(path: String): ServerAnswer {
         calls.add(Call("GET", path, null, clock.now))
         if (path.endsWith("/delivery")) return deliveryAnswer()
+        if (path.endsWith("/track-picks")) return keptAnswer()
         return identityAnswer()
     }
 
@@ -97,6 +99,13 @@ class FakeServer(private val clock: FakeClock) : PlaybackCalls {
     override fun report(path: String, body: String, limitMs: Long): ServerAnswer {
         reportLimits.add(limitMs)
         return post(path, body)
+    }
+
+    var putAnswer: (body: String) -> ServerAnswer = { ServerAnswer.NoAnswer }
+
+    override fun put(path: String, body: String): ServerAnswer {
+        calls.add(Call("PUT", path, body, clock.now))
+        return putAnswer(body)
     }
 
     override fun delete(path: String): ServerAnswer {

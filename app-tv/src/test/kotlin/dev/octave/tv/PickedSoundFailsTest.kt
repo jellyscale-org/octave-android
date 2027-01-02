@@ -41,6 +41,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 private const val PLACE_MS = 600_000L
+private const val FILM_ID = "5eb97db7-0e14-4f7e-a883-38f7173f875f"
 private const val CANT_PLAY = "Octave couldn’t tell why. Try again, or choose something else."
 private const val TRACK_UNAVAILABLE = """{"action":"choose-another","reason":"track-unavailable","service":"jellyscale"}"""
 
@@ -115,6 +116,20 @@ class PickedSoundFailsTest {
         assertEquals(listOf(ENGLISH_ROW), checkedAudio())
         compose.press(KEYCODE_DPAD_DOWN)
         assertTrue(compose.focusedName().startsWith("$FRENCH_ROW Couldn’t play on this TV"))
+    }
+
+    // The viewer never heard it, so what the profile kept before stays.
+    @Test
+    fun theSoundKeptBeforeStaysKept() {
+        val kept = trackPicksOf(audio = DESCRIBED, off = true)
+        jellyscale.trackPicks[FILM_ID] = kept
+        playTheFilm()
+        pickFrench()
+        compose.waitUntil(TIMEOUT) { jellyscale.trackPicks[FILM_ID] == trackPicksOf(audio = FRENCH, off = true) }
+
+        compose.runOnUiThread { player.failOnSound() }
+
+        compose.waitUntil(TIMEOUT) { jellyscale.trackPicks[FILM_ID] == kept }
     }
 
     @Test

@@ -18,6 +18,8 @@ internal class SignedInPlayback(private val signedIn: SignedInServer?) : Playbac
     override fun report(path: String, body: String, limitMs: Long): ServerAnswer =
         sent { it.postReport(path, body, limitMs) }
 
+    override fun put(path: String, body: String): ServerAnswer = sent { it.put(path, body) }
+
     override fun delete(path: String): ServerAnswer = sent { it.delete(path) }
 
     override fun get(path: String): ServerAnswer = sent { it.get(path) }

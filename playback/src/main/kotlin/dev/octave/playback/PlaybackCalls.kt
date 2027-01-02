@@ -36,6 +36,9 @@ interface PlaybackCalls {
      */
     fun report(path: String, body: String, limitMs: Long): ServerAnswer
 
+    /** Puts [body], a JSON object, at [path] in place of what is there. */
+    fun put(path: String, body: String): ServerAnswer
+
     fun delete(path: String): ServerAnswer
 
     fun get(path: String): ServerAnswer
@@ -51,6 +54,8 @@ internal const val identityPath = "/api"
 internal fun reportPath(playbackId: String) = "$startPath/${pathSegment(playbackId)}/reports"
 
 internal fun deliveryPath(playbackId: String) = "$startPath/${pathSegment(playbackId)}/delivery"
+
+internal fun trackPicksPath(titleId: String) = "/api/v1/titles/${pathSegment(titleId)}/track-picks"
 
 internal fun endPath(playbackId: String) = "$startPath/${pathSegment(playbackId)}"
 

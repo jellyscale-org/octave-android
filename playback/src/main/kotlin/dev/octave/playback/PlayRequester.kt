@@ -3,6 +3,7 @@ package dev.octave.playback
 import dev.octave.contract.Action
 import dev.octave.contract.DeviceStatement
 import dev.octave.contract.How
+import dev.octave.contract.KEPT_USED
 import dev.octave.contract.MaxPicture
 import dev.octave.contract.PlayRequest
 import dev.octave.contract.Playback
@@ -44,6 +45,8 @@ internal class PlayRequester(
     ): StartAnswer {
         // Subtitles already shown leave nothing more to ask for.
         if (playback.selectedSubtitleTrackId != null) return answer
+        // A kept Off shows none, signs included.
+        if (playback.keptChoice?.subtitles == KEPT_USED) return answer
         val wishes = playback.subtitleWishes ?: return answer
         if (wishes.signs != WISH_NOT_DELIVERED) return answer
         val signsId = wishes.signsTrackId ?: return answer
