@@ -4,6 +4,7 @@ import dev.octave.contract.DeviceStatement
 import dev.octave.contract.PictureFormat
 import dev.octave.contract.UnconvertedPicturesRequest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -116,5 +117,16 @@ class PictureMarksTest {
         assertEquals(listOf("film-1", "film-2"), ok.value.titles.map { it.id })
         assertEquals(PictureMark.FourKHdr, pictureMarkOf(ok.value.titles[0].pictureFormats))
         assertNull(pictureMarkOf(ok.value.titles[1].pictureFormats))
+    }
+
+    @Test
+    fun aTitleIsListedInSdrOnlyWhereEveryPairIsSdr() {
+        val sdr = PictureFormat(hdr = "sdr", size = "1080p")
+
+        assertTrue(listsOnlySdr(listOf(sdr, PictureFormat(hdr = "sdr", size = "4k"))))
+        assertFalse(listsOnlySdr(listOf(sdr, PictureFormat(hdr = "hdr10", size = "4k"))))
+        assertFalse(listsOnlySdr(listOf(sdr, PictureFormat(hdr = "a-new-range", size = "4k"))))
+        assertFalse(listsOnlySdr(emptyList()))
+        assertFalse(listsOnlySdr(null))
     }
 }

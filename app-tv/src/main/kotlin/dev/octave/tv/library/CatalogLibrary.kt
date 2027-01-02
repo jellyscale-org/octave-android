@@ -8,6 +8,7 @@ import dev.octave.catalog.CatalogResult
 import dev.octave.catalog.CatalogSort
 import dev.octave.catalog.PictureMark
 import dev.octave.catalog.TitleDetails
+import dev.octave.catalog.listsOnlySdr
 import dev.octave.catalog.pictureMarkOf
 import dev.octave.catalog.pictureSize
 import dev.octave.contract.Action
@@ -365,6 +366,7 @@ private fun season(season: Season, from: String?): SampleSeason {
             watched = episode.watched == true,
             id = episode.id,
             ready = episode.ready,
+            inSdr = listsOnlySdr(episode.pictureFormats),
         )
     }
     return SampleSeason(number, episodes, name = season.name, id = season.id)

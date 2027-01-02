@@ -54,7 +54,9 @@ private fun leadWithPlay(lead: SampleCard, page: Loaded<TitleData>): SampleCard?
         val show = title.page
         val at = show.firstReady()
         val episode = at?.let(show::episode)
-        val first = episode?.let { SampleFirstEpisode(show.seasons[at.season].number, it.number, it.minutes, it.id) }
+        val first = episode?.let {
+            SampleFirstEpisode(show.seasons[at.season].number, it.number, it.minutes, it.id, inSdr = it.inSdr)
+        }
         lead.copy(firstEpisode = first)
     }
 }

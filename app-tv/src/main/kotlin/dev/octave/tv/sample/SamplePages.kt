@@ -85,6 +85,8 @@ data class SampleEpisodeFacts(
     val id: String? = null,
     // False while no version of it is ready to play.
     val ready: Boolean = true,
+    // As on a film's card.
+    val inSdr: Boolean = false,
 )
 
 // `name` is the season's own name where the server gives one ("The Last Winter").

@@ -48,6 +48,12 @@ fun pictureMarkOf(formats: List<PictureFormat>): PictureMark? {
     }
 }
 
+/**
+ * Whether a list entry's formats let a title be called standard range: at least one pair, and every pair SDR. Omitted
+ * formats mean unknown.
+ */
+fun listsOnlySdr(formats: List<PictureFormat>?): Boolean = !formats.isNullOrEmpty() && formats.all { it.hdr == "sdr" }
+
 private const val SIZE_4K = 3
 private const val RANGE_HDR = 1
 private const val RANGE_DOLBY_VISION = 2

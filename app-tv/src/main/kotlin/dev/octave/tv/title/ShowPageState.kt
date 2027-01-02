@@ -496,6 +496,7 @@ internal class ShowPageState(
             triedVersionIds = if (isTarget && triedFor == current) tried else emptyList(),
             readyVersionIds = if (isTarget && targetVersionsKnown) targetVersions.mapNotNull { it.id } else null,
             versionChoiceOffered = offersChoice,
+            listedSdr = facts.inSdr,
         )
         if (isTarget) {
             tried = emptyList()

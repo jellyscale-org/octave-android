@@ -37,7 +37,8 @@ internal data class PlayAsk(
     val triedVersionIds: List<String> = emptyList(),
     val readyVersionIds: List<String>? = null,
     val versionChoiceOffered: Boolean = true,
-    // Whether whichever version plays is listed in SDR; false too where nothing lists its range.
+    // Whether whichever version plays is listed in SDR; false too where nothing lists its range. Play's answer
+    // overrules it.
     val listedSdr: Boolean = false,
     // How many episodes in a row have auto-played without a press on the remote before this one.
     val episodesWithoutPress: Int = 0,

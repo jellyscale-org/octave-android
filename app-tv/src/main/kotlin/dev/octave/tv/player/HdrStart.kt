@@ -23,8 +23,8 @@ internal fun shouldStartOnBlack(
 ): Boolean = (switchesFrameRateWithBlank || (tvShowsHdr && !inSdr)) && isStart && !returning
 
 // Whether a film's start is on plain black: whenever the TV may blank the screen, either for HDR on a TV that shows
-// it until the film is known to come in SDR, or for a frame-rate switch that is not seamless. That keeps the O from
-// being cut in two, so it comes once to open the film.
+// it until the film is listed or answered as SDR, or for a frame-rate switch that is not seamless. That keeps the O
+// from being cut in two, so it comes once to open the film.
 @Composable
 internal fun startsOnBlack(request: PlayRequest, feed: FilmFeed, controls: PlayerControls, opening: Opening): Boolean {
     val context = LocalContext.current
@@ -32,7 +32,9 @@ internal fun startsOnBlack(request: PlayRequest, feed: FilmFeed, controls: Playe
     val switchesRate = remember(request) { displaySwitchesFrameRateWithBlank(context, controls.matchFrameRate()) }
     // The player open says nothing of the playback that replaces its own.
     val playsSdr = !controls.beingReplaced && controls.state.picture?.range == DynamicRange.SDR
-    val inSdr = request.listedSdr || feed.sentHdr == false || playsSdr
+    // What the list said stands only until Play's answer.
+    val sentInSdr = feed.sentHdr?.not() ?: request.listedSdr
+    val inSdr = sentInSdr || playsSdr
     return shouldStartOnBlack(tvShowsHdr, inSdr, switchesRate, opening.isStart, request.returning)
 }
 
