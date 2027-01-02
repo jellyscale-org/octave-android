@@ -47,6 +47,15 @@ private const val STEREO_ROW = "English, Dolby Digital"
 private const val SUBTITLE_ROW = "English · Deaf & hard of hearing"
 private const val SUBTITLE = "e2f4a6c8-1b3d-4f59-8a7c-9d0e1f2a3b4c.0"
 
+// The picture of each version's only chapter that has one.
+private const val FIRST_CHAPTER =
+    "/api/stream/v1/pictures/5eb97db7-0e14-4f7e-a883-38f7173f875f/chapter/Hs2Kd9fLqX1vTb7mNc4pRz8wYj3eGa6uQo0iVh5tMkE"
+private const val SECOND_CHAPTER =
+    "/api/stream/v1/pictures/5eb97db7-0e14-4f7e-a883-38f7173f875f/chapter/Second9fLqX1vTb7mNc4pRz8wYj3eGa6uQo0iVh5tMk"
+
+// Past the time the film plays before its chapters' pictures are asked for.
+private const val STEADY_MS = 11_000L
+
 // What the server says it delivers once it has moved the film to the second version's stream, sending `soundId`.
 internal fun movedTo(soundId: String, subtitleId: String? = null): String {
     val subtitle = subtitleId?.let { ""","selectedSubtitleTrackId":"$it"""" } ?: ""
@@ -228,6 +237,22 @@ class MovedFilmTest {
         assertEquals("Off", compose.focusedName())
     }
 
+    // The chapters are the playing version's own, so the pictures downloaded as it plays change with it.
+    @Test
+    fun theChaptersFollowTheFilmToTheOtherVersion() {
+        playTheFilm()
+        compose.mainClock.advanceTimeBy(STEADY_MS)
+        compose.waitUntil(TIMEOUT) { chapterPicturesAsked().isNotEmpty() }
+        assertEquals(listOf(FIRST_CHAPTER), chapterPicturesAsked())
+
+        theServerMovesTheFilm()
+        compose.mainClock.advanceTimeBy(STEADY_MS)
+        compose.waitUntil(TIMEOUT) { chapterPicturesAsked().size > 1 }
+        assertEquals(listOf(FIRST_CHAPTER, SECOND_CHAPTER), chapterPicturesAsked())
+    }
+
+    private fun chapterPicturesAsked() = app.picturesAsked.filter { "/chapter/" in it }
+
     private fun checkedRows(): List<String> = compose.onAllNodes(isSelected()).fetchSemanticsNodes()
         .mapNotNull { it.config.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull() }
 
@@ -296,7 +321,11 @@ private fun withASecondVersionOf(body: String, soundIds: List<String>): String {
     val all = List(tracks.length()) { JSONObject(tracks.getJSONObject(it).toString()) }
     val first = all.first { it.getString("id") == FIRST_SOUND }
     val subtitles = all.filter { it.getString("kind") == "subtitle" }.map { it.put("id", "second-${it.getString("id")}") }
-    versions.getJSONObject(1).put("tracks", JSONArray(soundIds.map { secondVersionSound(first, it) } + subtitles))
+    val second = versions.getJSONObject(1)
+    second.put("tracks", JSONArray(soundIds.map { secondVersionSound(first, it) } + subtitles))
+    val chapters = JSONArray(second.getJSONArray("chapters").toString())
+    chapters.getJSONObject(0).put("picture", SECOND_CHAPTER)
+    second.put("chapters", chapters)
     return title.toString()
 }
 

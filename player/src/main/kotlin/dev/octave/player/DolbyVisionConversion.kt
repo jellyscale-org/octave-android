@@ -186,7 +186,6 @@ internal fun buildConversionFallbackReload(
     playWhenReady: Boolean,
     audioId: String?,
     subtitles: SubtitleChoice,
-    chapters: List<Chapter>,
     subtitlePictures: SubtitlePictures?,
     subtitleText: SubtitleText?,
 ): ConversionFallbackReload = ConversionFallbackReload(
@@ -195,7 +194,6 @@ internal fun buildConversionFallbackReload(
         startPositionMs = positionMs.coerceAtLeast(0L),
         audioId = audioId,
         subtitles = subtitles,
-        chapters = chapters,
         matchFrameRate = media.matchFrameRate,
         notSentAsIs = media.notSentAsIs,
         onlyReported = media.onlyReported,

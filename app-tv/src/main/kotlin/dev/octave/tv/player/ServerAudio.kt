@@ -1,6 +1,7 @@
 package dev.octave.tv.player
 
 import dev.octave.catalog.TitleDetails
+import dev.octave.contract.Chapter
 import dev.octave.contract.HowSound
 import dev.octave.contract.Picture
 import dev.octave.contract.Track
@@ -28,11 +29,12 @@ private val PASSTHROUGH_CODECS = setOf("ac3", "eac3", "truehd", "dts")
 // Each version's tracks of one kind, by the version's id.
 internal typealias VersionTracks = Map<String, List<Track>>
 
-// Every version's audio and subtitle tracks and its picture, as getTitle lists them. `unloaded`: they didn't come.
+// Every version's audio and subtitle tracks, its picture and its chapters, as getTitle lists them. `unloaded`: they didn't come.
 internal class TitleTracks(
     val allAudio: VersionTracks = emptyMap(),
     val allSubtitles: VersionTracks = emptyMap(),
     val pictures: Map<String, Picture?> = emptyMap(),
+    val chapters: Map<String, List<Chapter>> = emptyMap(),
     val unloaded: Boolean = false,
 )
 
@@ -43,6 +45,7 @@ internal fun titleTracks(title: TitleDetails?): TitleTracks {
         allAudio = versions.tracksOf("audio"),
         allSubtitles = versions.tracksOf("subtitle"),
         pictures = versions.associate { it.id to it.picture },
+        chapters = versions.associate { it.id to it.chapters.orEmpty() },
     )
 }
 

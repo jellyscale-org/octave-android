@@ -47,6 +47,16 @@ class PostersTest {
         assertEquals("https://films.example.test:8443$poster", pictureAddress(poster, server))
     }
 
+    // Loaded while a film plays, so the server is never asked to resize one.
+    @Test
+    fun aPublishedChaptersPictureLoadsAsItIsStoredWhateverWidthIsAsked() {
+        val chapters = Regex("\"(/api/stream/[^\"]+/chapter/[^\"]+)\"").findAll(contract).map { it.groupValues[1] }.toSet()
+        assertFalse(chapters.isEmpty())
+        for (chapter in chapters) {
+            assertEquals("https://films.example.test:8443$chapter", pictureAddress(chapter, server, 600, "webp"))
+        }
+    }
+
     @Test
     fun aTitleWithNoPictureHasNoAddress() {
         assertNull(pictureAddress(null, server))

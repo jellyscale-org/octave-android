@@ -9,6 +9,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.key.Key
 import dev.octave.contract.Picture
 import dev.octave.contract.Track
+import dev.octave.playback.FilmChapter
 import dev.octave.playback.PictureLimit
 import dev.octave.playback.StartedPlayback
 import dev.octave.player.DECODED_UNLESS_CHOSEN
@@ -213,6 +214,9 @@ internal class PlayerControls(
 
     // Whether what plays is the choice kept for the film or show, which Subtitles and audio says under its heading.
     val keptInUse = KeptInUse()
+
+    // The chapters of the version playing, on the player's clock.
+    var chapters by mutableStateOf<List<FilmChapter>>(emptyList())
 
     // Whether the server ended the playback of the player open, and the one replacing it has no player yet.
     val beingReplaced: Boolean

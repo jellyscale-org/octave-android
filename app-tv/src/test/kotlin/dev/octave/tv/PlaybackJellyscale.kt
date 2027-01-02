@@ -13,6 +13,8 @@ import dev.octave.tv.library.CatalogLibrary
 import dev.octave.tv.library.ContractExamples
 import dev.octave.tv.library.Plays
 import dev.octave.tv.library.SignedInCall
+import dev.octave.tv.pictures.Fetched
+import dev.octave.tv.pictures.PictureSource
 import java.io.File
 import java.net.InetAddress
 import java.text.SimpleDateFormat
@@ -426,7 +428,17 @@ internal class ServerPlaybackApp : Application(), SignInOwner, LibraryOwner {
 
     override val account = Account(signIns)
 
-    override val library = CatalogLibrary(Catalog(SignedInCall(signIns)), Plays.FromServer(signIns))
+    // Every picture asked for, by its name; none comes.
+    val picturesAsked = CopyOnWriteArrayList<String>()
+
+    override val library = CatalogLibrary(
+        Catalog(SignedInCall(signIns)),
+        Plays.FromServer(signIns),
+        posters = PictureSource { name ->
+            picturesAsked += name
+            Fetched.Missing
+        },
+    )
 
     override fun onCreate() {
         super.onCreate()

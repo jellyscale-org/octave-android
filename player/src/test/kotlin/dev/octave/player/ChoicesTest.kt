@@ -236,26 +236,13 @@ class ChoicesTest {
     }
 
     @Test
-    fun saysWhichChapterPlaysAndKeepsPausedOrPlayingOnAJump() {
-        // Far apart, as Robolectric runs through a film fast; short enough to be read at once, so loading says nothing on the way.
-        val chapters = listOf(Chapter(30_000, "The causeway"), Chapter(15_000))
-        player.load(Media(film(seconds = 45), chapters = chapters))
-        val seen = mutableListOf<PlayerState>()
-        player.setListener { seen += it }
-        waitUntil(player, timeoutSeconds = 120) { player.state.phase == PlayerPhase.ENDED }
-        // Said on the way, not only at the end. Which chapter it is by then depends on how far Robolectric has run.
-        assertTrue(seen.any { it.phase == PlayerPhase.READY && it.chapter != null })
-        assertEquals(1, player.state.chapter)
-
-        player.load(Media(film(seconds = 45), chapters = chapters))
+    fun aJumpKeepsAPausedFilmPaused() {
+        player.load(Media(film(seconds = 45)))
         player.pause()
         player.seekTo(30_000)
         waitUntil(player) { player.state.phase == PlayerPhase.READY }
-        assertEquals(1, player.state.chapter)
+        assertEquals(30_000L, player.positionMs())
         assertFalse(player.state.playWhenReady)
-
-        player.load(Media(film()))
-        assertNull(player.state.chapter)
     }
 
     private fun open(media: Media) {

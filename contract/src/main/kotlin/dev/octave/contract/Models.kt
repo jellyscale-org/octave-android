@@ -72,6 +72,8 @@ data class CannotPlay(
 @Serializable
 data class Chapter(
     val name: String?,
+    val picture: String? = null,
+    val pictureState: String? = null,
     val startMs: Int,
 )
 

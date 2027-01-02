@@ -14,6 +14,7 @@ import dev.octave.playback.PlaybackState
 import dev.octave.playback.PlayerPoint
 import dev.octave.playback.StartedPlayback
 import dev.octave.playback.TrackPick
+import dev.octave.playback.placed
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.player.SubtitleChoice
 import kotlinx.coroutines.Dispatchers
@@ -457,6 +458,13 @@ internal class ServerFeedTracks(
             pictures = controls.pictures,
             restarting = isRestarting(),
         )
+        showChapters()
+    }
+
+    // The version playing says which. While a new playback is on its way, the ones before it stay.
+    private fun showChapters() {
+        val started = currentPlaying() ?: return
+        controls.chapters = started.placed(titleTracks?.chapters?.get(started.versionId).orEmpty())
     }
 
     // The choice that shows now is kept with the player entry; a pick on its way and any note go.

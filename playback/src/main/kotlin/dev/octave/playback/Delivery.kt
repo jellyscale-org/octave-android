@@ -64,6 +64,7 @@ fun StartedPlayback.delivering(change: PlaybackState.DeliveryChanged): StartedPl
         mimeType = mimeType,
         link = link,
         playerStartMs = playerStartMs,
+        playerClock = playerClock,
         limit = limit,
     )
 }
