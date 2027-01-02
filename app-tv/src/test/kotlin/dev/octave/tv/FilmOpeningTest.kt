@@ -291,7 +291,7 @@ class FilmOpeningTest {
 
         assertFalse(isOpening())
         assertFalse(isLoading())
-        compose.onNode(hasText("This device couldn’t play this film")).assertIsDisplayed()
+        compose.onNode(hasText("$FILM can’t play right now")).assertIsDisplayed()
         assertEquals("Try again", compose.focusedName())
     }
 

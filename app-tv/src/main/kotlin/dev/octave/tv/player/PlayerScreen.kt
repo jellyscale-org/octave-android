@@ -276,9 +276,7 @@ internal fun PlayerScreen(
                     feed.tryAgain()
                 },
                 onBack = {
-                    val toTitle = why is Unplayable.TooSlow || why is Unplayable.RenditionUnavailable ||
-                        why is Unplayable.ConversionStopped || why is Unplayable.OverLimit ||
-                        (why is Unplayable.Refused && why.backsToTitle())
+                    val toTitle = why !is Unplayable.Refused || why.backsToTitle()
                     val reload = why is Unplayable.Refused && why.reloadsTitleOnBack()
                     if (toTitle) onBackToTitle(request, reload) else leave()
                 },

@@ -343,7 +343,7 @@ internal class ServerFeed(
                 viewing.takeOver(state.playback.link.url, point(leftAt?.paused ?: controls.paused))
             PlaybackState.UnknownDelivery -> {
                 drop()
-                controls.unplayable = Unplayable.Refused(Loaded.Problem(GENERAL_REASON, Action.CHOOSE_ANOTHER))
+                controls.unplayable = Unplayable.Refused(Loaded.Problem(GENERAL_REASON, Action.CHOOSE_ANOTHER), address)
             }
             PlaybackState.Failed -> couldNotPlay()
             is PlaybackState.PictureFailed -> {

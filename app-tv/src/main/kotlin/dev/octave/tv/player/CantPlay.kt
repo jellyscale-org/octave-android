@@ -53,7 +53,7 @@ private val ABOVE_BUTTONS = 56.tvDp
 
 // Why a film can't play.
 internal sealed interface Unplayable {
-    // This device couldn't play it, or the server answered as something else, or not at all.
+    // The player could not go on, or the server answered as something else, or not at all: Octave can't tell which.
     data object OnThisDevice : Unplayable
 
     // The server refused, with its reason and what the viewer may do. `address` is the server's, for a refusal that
@@ -119,7 +119,7 @@ internal fun stoppedBy(gaveUp: GaveUp, address: String?, serverAnswered: Boolean
 // When the film can't play: on black, the alert icon, the reason's words and the buttons, set from the safe area's
 // left as the boards draw them, read out as an alert, with the action focused. An episode's show and place sit on a
 // line above the heading, and for a lost connection a film's title does. The player's own failure, and a server
-// answering as something else or not at all, get the player's words with Try again, and Back to details beside it. A
+// answering as something else or not at all, say Octave couldn't tell why, with Try again and Back to the title. A
 // refusal gets the server's words and the button its action names: Try again for retry, play-again and any action
 // Octave doesn't know, again with Back to details; Back for choose-another and a title gone; OK for the rest, which
 // return to the page. The account at its screen limit instead names the title, with Try again and Back to it beside
@@ -176,13 +176,13 @@ internal fun CantPlay(
             if (why is Unplayable.ConversionStopped) {
                 val place = clockOf(why.placeMs)
                 CantPlayButton(sharedWords(SharedR.string.action_play_from, "place" to place), first, ButtonLook.Primary, onTryAgain)
-                CantPlayButton(backWords(why, backTo), back, ButtonLook.Secondary, onBack)
+                CantPlayButton(sharedWords(SharedR.string.action_back_to_title, "title" to backTo), back, ButtonLook.Secondary, onBack)
                 return@Row
             }
             if (why is Unplayable.OverLimit) {
                 val without = sharedWords(SharedR.string.action_play_without_limit)
                 CantPlayButton(without, first, ButtonLook.Primary, onTryAgain)
-                CantPlayButton(backWords(why, backTo), back, ButtonLook.Secondary, onBack)
+                CantPlayButton(sharedWords(SharedR.string.action_back_to_title, "title" to backTo), back, ButtonLook.Secondary, onBack)
                 return@Row
             }
             if (why is Unplayable.TooSlow) {
@@ -229,7 +229,7 @@ internal fun CantPlay(
                 return@Row
             }
             CantPlayButton(sharedWords(button), first, ButtonLook.Primary, onTryAgain)
-            CantPlayButton(backWords(why, backTo), back, ButtonLook.Secondary, onBack)
+            CantPlayButton(sharedWords(SharedR.string.action_back_to_title, "title" to backTo), back, ButtonLook.Secondary, onBack)
         }
     }
 }
@@ -287,8 +287,8 @@ private fun nameLine(why: Unplayable, request: PlayRequest, show: String): Strin
 @Composable
 private fun wordsFor(why: Unplayable, kind: String, title: String): CantPlayWords = when (why) {
     Unplayable.OnThisDevice -> CantPlayWords(
-        sharedWords(SharedR.string.reason_octave_player_failed_title, "kind" to kind),
-        sharedWords(SharedR.string.reason_octave_player_failed_body),
+        sharedWords(SharedR.string.player_refusal_cant_play_right_now_title, "title" to title),
+        sharedWords(SharedR.string.player_stopped_unknown_body),
     )
     is Unplayable.Refused -> refusedWordsFor(why, kind, title)
     is Unplayable.TooSlow -> tooSlowWords(why, title)
@@ -324,7 +324,7 @@ private fun conversionStoppedWords(why: Unplayable.ConversionStopped, title: Str
     )
 
 // The server's machines are too slow to convert it: the heading names the title, never the device, and the line
-// names the server by its address, or as "The server" where its address isn't known.
+// names the server by its address, or as "This address" where its address isn't known.
 @Composable
 private fun tooSlowWords(why: Unplayable.TooSlow, title: String): CantPlayWords {
     val heading = sharedWords(SharedR.string.reason_server_machines_too_slow_title, "title" to title)
@@ -343,9 +343,11 @@ private fun tooSlowWords(why: Unplayable.TooSlow, title: String): CantPlayWords 
 @Composable
 private fun stoppedWords(why: Unplayable.Stopped, title: String): CantPlayWords {
     if (why.cause == StopCause.LostConnection) {
+        val address = why.address.orEmpty()
+        val addressKnown = if (address.isBlank()) "other" else "yes"
         return CantPlayWords(
-            sharedWords(SharedR.string.player_lost_connection_title, "address" to why.address.orEmpty()),
-            sharedWords(SharedR.string.player_lost_connection_body),
+            sharedWords(SharedR.string.player_lost_connection_title, "address" to address),
+            sharedWords(SharedR.string.player_lost_connection_body, "address" to address, "addressKnown" to addressKnown),
         )
     }
     if (why.cause == StopCause.NotArriving) {
@@ -358,16 +360,6 @@ private fun stoppedWords(why: Unplayable.Stopped, title: String): CantPlayWords 
         else -> SharedR.string.player_stopped_unknown_body
     }
     return CantPlayWords(sharedWords(heading, "title" to title), sharedWords(body))
-}
-
-@Composable
-private fun backWords(why: Unplayable, backTo: String): String {
-    val alwaysToTitle = why is Unplayable.Stopped || why is Unplayable.TooSlow || why is Unplayable.RenditionUnavailable ||
-        why is Unplayable.OverLimit || why is Unplayable.ConversionStopped
-    if (alwaysToTitle || (why is Unplayable.Refused && why.backsToTitle())) {
-        return sharedWords(SharedR.string.action_back_to_title, "title" to backTo)
-    }
-    return sharedWords(SharedR.string.action_back_to_details)
 }
 
 @StringRes

@@ -43,13 +43,15 @@ check_debuggable() {
   fi
 }
 
-# A new permission is added here, with the change that needs it. INTERNET signs in to the viewer's own server.
+# A new permission is added here, with the change that needs it. INTERNET signs in to the viewer's own server;
+# ACCESS_NETWORK_STATE tells an offline TV from an unreachable server.
 check_permissions() {
   local unexpected
   sed -n "s/^uses-permission[^:]*: name='\([^']*\)'.*/\1/p" "$scratch/badging" >"$scratch/permissions"
   unexpected="$(grep -vxF \
     -e "$package.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" \
     -e "android.permission.INTERNET" \
+    -e "android.permission.ACCESS_NETWORK_STATE" \
     "$scratch/permissions" || true)"
   [[ -z $unexpected ]] || fail "unexpected permissions: $unexpected"
   grep -qxF "android.permission.INTERNET" "$scratch/permissions" || fail "no INTERNET permission, so it can't sign in"

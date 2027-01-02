@@ -40,7 +40,7 @@ private fun anotherVersionBody(address: String) =
     "$address can’t convert it fast enough to play on this TV. Another version may play."
 
 private fun noOtherVersionBody(address: String) =
-    "$address can’t convert it fast enough to play on this TV. Whoever runs your server can add a faster machine, or a second one."
+    "$address can’t convert it fast enough to play on this TV. Whoever runs it can add a faster machine, or a second one."
 
 // A server that says its machines can't convert the film fast enough: Can't play names the server and the title, never
 // the device, and offers the title's other version where this play hasn't tried one.

@@ -533,7 +533,7 @@ class ServerPlaybackTest {
         assertEquals(app.origin + jellyscale.linkPath(2), player.media?.link)
         assertFalse(player.released)
         assertEquals(listOf("$PLAYBACKS/${jellyscale.playbackId(1)}"), jellyscale.ends.map { it.path })
-        assertFalse(compose.hasWords("This device couldn’t play this film"))
+        assertFalse(compose.hasWords("Octave couldn’t tell why. Try again, or choose something else."))
     }
 
     // The server ended the playback, and the new one's link is heard before the screen has replaced the player: the
@@ -640,9 +640,9 @@ class ServerPlaybackTest {
         compose.waitForFocus("Back to The Quiet Coast")
         compose.onNode(hasText("Octave can’t play The Quiet Coast")).assertIsDisplayed()
         compose.onNode(
-            hasText("The server sent it in a way this version of Octave doesn’t understand. Updating Octave may fix it."),
+            hasText("${app.origin} sent something this version of Octave doesn’t understand. Updating Octave may fix it."),
         ).assertIsDisplayed()
-        assertFalse(compose.hasWords("This device couldn’t play this film"))
+        assertFalse(compose.hasWords("Octave couldn’t tell why. Try again, or choose something else."))
         assertFalse(compose.hasWords("Try again"))
         assertTrue(players.isEmpty())
         compose.waitUntil(TIMEOUT) { jellyscale.ends.size == 1 }
@@ -678,7 +678,7 @@ class ServerPlaybackTest {
         compose.runOnUiThread { player.fail() }
 
         compose.waitForFocus("Try again")
-        compose.onNode(hasText("This device couldn’t play this film")).assertIsDisplayed()
+        compose.onNode(hasText("Octave couldn’t tell why. Try again, or choose something else.")).assertIsDisplayed()
         assertEquals(1, jellyscale.reports.size)
         assertEquals(1, jellyscale.ends.size)
     }

@@ -38,7 +38,7 @@ private const val FILM = "The Quiet Coast"
 private const val NOT_STARTING = "The Quiet Coast isn’t starting"
 private const val KEEPS_STOPPING = "The Quiet Coast keeps stopping"
 private const val UNKNOWN_CAUSE = "Octave couldn’t tell why. Try again, or choose something else."
-private const val NOT_READY = "The server is still getting it ready. Try again in a moment."
+private const val NOT_READY = "Still getting ready. Try again in a moment."
 private const val BACK_TO_FILM = "Back to The Quiet Coast"
 
 // The reports' clock, standing still.
@@ -248,7 +248,7 @@ class StallTest {
         compose.waitForFocus("Try again")
         val heading = "Lost the connection to ${app.origin}"
         compose.onNode(hasText(heading)).assertIsDisplayed()
-        compose.onNode(hasText("The network may be down, or the server may be off. Try again once it’s back.")).assertIsDisplayed()
+        compose.onNode(hasText("The network may be down, or ${app.origin} may be off. Try again once it’s back.")).assertIsDisplayed()
         assertFalse(compose.hasWords(KEEPS_STOPPING))
         compose.onNode(
             SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive)

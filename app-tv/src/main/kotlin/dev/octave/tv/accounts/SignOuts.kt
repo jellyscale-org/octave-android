@@ -12,13 +12,17 @@ import dev.octave.tv.signin.shownAddress
 // The reason a server gives when it has too much to do to answer now.
 private const val BUSY_REASON = "unavailable"
 
-internal enum class NotSignedOut { NoAnswer, Busy, Other }
+internal enum class NotSignedOut { NoAnswer, Offline, Busy, Other }
 
 // The sign-in at `address` wasn't ended, and stays on this TV.
 internal data class StillSignedIn(val address: String, val why: NotSignedOut)
 
 // Signs accounts out for the viewer, each only once its server has ended it.
-internal class SignOuts(private val signIns: SignIns, private val profiles: TvProfiles) {
+internal class SignOuts(
+    private val signIns: SignIns,
+    private val profiles: TvProfiles,
+    private val offline: () -> Boolean,
+) {
     // An account that goes meanwhile was signed out here, not by its server.
     var underWay by mutableStateOf(false)
         private set
@@ -50,7 +54,7 @@ internal class SignOuts(private val signIns: SignIns, private val profiles: TvPr
                 profiles.signedOut(account, notice = answer.value == SignOut.HadEnded)
                 return null
             }
-            Answered.NoAnswer -> NotSignedOut.NoAnswer
+            Answered.NoAnswer -> if (offline()) NotSignedOut.Offline else NotSignedOut.NoAnswer
             Answered.Failed -> NotSignedOut.Other
             is Answered.Refused -> if (answer.reason == BUSY_REASON) NotSignedOut.Busy else NotSignedOut.Other
         }

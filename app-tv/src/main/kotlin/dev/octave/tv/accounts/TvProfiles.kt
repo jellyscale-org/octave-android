@@ -90,6 +90,10 @@ internal class TvProfiles(
     // Counts the profiles added and renamed: a list asked for before the last of them may lack it.
     private var namings = 0
 
+    // Lists can arrive out of the order they were asked in: how many were asked, and for each account the one shown.
+    private var listsAsked = 0
+    private val listShown = mutableMapOf<SignedInServer, Int>()
+
     // The accounts with a choice the server may still make, at any time until it has made a later one.
     private val maySelect = mutableSetOf<SignedInServer>()
 
@@ -380,6 +384,7 @@ internal class TvProfiles(
     suspend fun read(account: SignedInServer, named: Job? = null): Answered<List<Profile>> {
         val asked = selections
         val namedBefore = namings
+        val list = ++listsAsked
         val answer = calls.profiles(account)
         if (answer is Answered.Ok && namedBefore != namings) return read(account, named)
         val profiles = (answer as? Answered.Ok)?.value.orEmpty().distinctBy { it.id }
@@ -398,6 +403,10 @@ internal class TvProfiles(
             if (!known) lists = lists + (account to AccountProfiles.Failed(answer == Answered.NoAnswer))
             return if (answer is Answered.Ok) Answered.Failed else answer
         }
+        // One asked before the list shown is out of date: the caller gets the one shown.
+        val newer = lists[account].takeIf { list < (listShown[account] ?: 0) } as? AccountProfiles.Ready
+        if (newer != null) return Answered.Ok(newer.profiles)
+        listShown[account] = list
         confirmed.add(account)
         val existing = (lists[account] as? AccountProfiles.Ready)?.profiles
         if (existing != profiles) lists = lists + (account to AccountProfiles.Ready(profiles))

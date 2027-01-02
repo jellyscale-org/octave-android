@@ -70,6 +70,7 @@
     <string name="account_signing_out">Signing out…</string>
     <!-- Settings, Account: why the account wasn't signed out; its address. -->
     <string name="account_still_signed_in_no_answer">Couldn’t reach %1$s, so this TV is still signed in.</string>
+    <string name="account_still_signed_in_offline">This TV is offline, so it is still signed in.</string>
     <string name="account_still_signed_in_busy">%1$s is busy right now, so this TV is still signed in.</string>
     <string name="account_still_signed_in">Couldn’t sign out, so this TV is still signed in.</string>
     <!-- Settings, About: the versions, as text, and who to give them to. "jellyscale" is the server's name. -->
