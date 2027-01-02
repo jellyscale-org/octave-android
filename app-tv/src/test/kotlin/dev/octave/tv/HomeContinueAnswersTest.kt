@@ -187,6 +187,36 @@ class HomeContinueAnswersTest {
         assertFalse(compose.hasWords("Recently added"))
     }
 
+    // Home's own list that failed says so while Continue watching is still asking, and its answer moves nothing.
+    @Test
+    fun aFailedHomeDoesNotWaitForContinueWatching() {
+        jellyscale.films = "unreadable"
+        val answers = holdContinueWatching(HARBOUR)
+        openHome()
+
+        compose.waitForFocus("Try again")
+        assertFalse(served)
+        answers.countDown()
+
+        assertFalse(focusLeaves("Try again"))
+    }
+
+    // An empty Home has no titles for Continue watching to hold, so it says so without waiting for that answer.
+    @Test
+    fun anEmptyHomeDoesNotWaitForContinueWatching() {
+        jellyscale.films = """{"films":[],"next":null}"""
+        jellyscale.shows = """{"next":null,"shows":[]}"""
+        val answers = holdContinueWatching(entries())
+        openHome()
+
+        compose.waitUntil(TIMEOUT) { compose.hasWords("Nothing here yet") }
+        compose.waitForFocus("Home")
+        assertFalse(served)
+        answers.countDown()
+
+        assertFalse(focusLeaves("Home"))
+    }
+
     // A play that changes Continue watching brings its new lead, and focus, still on Home, moves to its Resume.
     @Test
     fun aChangedAnswerAfterAPlayFocusesTheNewLead() {
@@ -352,6 +382,18 @@ class HomeContinueAnswersTest {
         }
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitUntil(TIMEOUT) { jellyscale.continueWatchingAsks.size == 2 }
+        return answers
+    }
+
+    // Continue watching that answers `body` once the latch is let go. It waits longer than a test waits for the screen,
+    // so that a screen that waits for it fails.
+    private fun holdContinueWatching(body: String): CountDownLatch {
+        val answers = CountDownLatch(1)
+        jellyscale.continueWatching = {
+            answers.await(2 * TIMEOUT, TimeUnit.MILLISECONDS)
+            served = true
+            answer(200, body)
+        }
         return answers
     }
 
