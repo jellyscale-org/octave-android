@@ -10,6 +10,7 @@ import dev.octave.playback.PictureLimit
 import dev.octave.playback.StartedPlayback
 import dev.octave.player.DynamicRange
 import dev.octave.tv.languageNamed
+import dev.octave.tv.localeOf
 import java.util.Locale
 
 // Plain-language labels for How it plays: picture size, dynamic range, audio track format and channels,
@@ -90,6 +91,9 @@ internal interface HowItPlaysWords : SubtitleWords {
     val tvNoHdr: String
     val versionAnother: String
     val textCopyInList: String
+    val textCopiesInList: String
+    val someTextCopiesInList: String
+    val picturesNotShownSome: String
 
     fun channelCount(count: Int): String
     fun withChannels(language: String, channels: String): String
@@ -102,7 +106,8 @@ internal interface HowItPlaysWords : SubtitleWords {
     fun tvDecodedUnsupported(format: String): String
     fun tvDecodedTurnedOff(format: String): String
     fun versionNotReady(playing: String, asked: String): String
-    fun picturesNotShown(name: String): String
+    fun picturesNotShown(names: List<String>): String
+    fun picturesNotShownIn(count: Int): String
 }
 
 // Any value other than as-it-is counts as converted, as the contract asks for unknown future values.
@@ -206,21 +211,45 @@ internal fun versionPlaying(
     return words.versionAnother
 }
 
-// Why each picture subtitle track this TV cannot show isn't shown, naming a text copy when one exists in the list.
-internal fun pictureSubtitleLines(
+// A note, with the wording said instead where it would take more than two lines.
+internal data class FittedNote(val text: String, val shorter: String? = null)
+
+// One note for the picture subtitles this TV cannot show, counted by language. A language that also has subtitles this
+// TV can show is left out; a text copy does not count as that.
+internal fun pictureSubtitleNote(
     tracks: List<Track>,
     playback: StartedPlayback,
     locale: Locale,
     words: HowItPlaysWords,
-): List<String> {
-    val names = serverSubtitleNames(tracks, locale, words)
-    return tracks
-        .filter { it.image && !it.text && cannotShow(it, playback) }
-        .map { track ->
-            val line = words.picturesNotShown(names.getValue(track.id))
-            val hasTextCopy = tracks.any { other -> other.derivedFrom == track.id }
-            if (hasTextCopy) "$line ${words.textCopyInList}" else line
-        }
-        // Duplicate tracks are one row, so one line.
-        .distinct()
+): FittedNote? {
+    val copied = tracks.mapNotNull { it.derivedFrom }.toSet()
+    val shown = tracks
+        .filter { it.derivedFrom == null && !cannotShow(it, playback) }
+        .mapNotNull { plainLanguage(it.language, locale) }
+        .toSet()
+    val unshown = tracks.filter { it.image && !it.text && cannotShow(it, playback) }
+    // Each language left, in the list's order, and whether it has a text copy. A null name is an unknown language.
+    val copies = listedSubtitles(unshown, locale, words.unknownLanguage, preferred = copied)
+        .groupBy({ plainLanguage(it.language, locale) }, { it.id in copied })
+        .filterKeys { it == null || it !in shown }
+        .mapValues { (_, hasCopy) -> true in hasCopy }
+    if (copies.isEmpty()) return null
+
+    val copySentence = when {
+        copies.values.none { it } -> null
+        copies.size == 1 -> words.textCopyInList
+        copies.values.all { it } -> words.textCopiesInList
+        else -> words.someTextCopiesInList
+    }
+    fun withCopies(sentence: String) = listOfNotNull(sentence, copySentence).joinToString(" ")
+
+    val names = copies.keys.filterNotNull()
+    if (names.size < copies.size) return FittedNote(withCopies(words.picturesNotShownSome))
+    val counted = withCopies(words.picturesNotShownIn(names.size))
+    if (names.size > 3) return FittedNote(counted)
+    return FittedNote(withCopies(words.picturesNotShown(names)), counted.takeIf { names.size > 1 })
 }
+
+// The language alone, with no region or script: "Portuguese" for every Portuguese track.
+private fun plainLanguage(tag: String?, viewer: Locale): String? =
+    tag?.let { languageNamed(localeOf(chineseTag(it)).language, null, viewer) }

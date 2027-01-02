@@ -242,7 +242,9 @@
     <string name="how_subtitles_forced">{language} · Signs &amp; foreign</string>
     <string name="how_subtitles_for_deaf">{language} · Deaf &amp; hard of hearing</string>
     <string name="how_subtitles_forced_and_deaf">{language} · Signs &amp; foreign, deaf &amp; hard of hearing</string>
-    <string name="how_pictures_not_shown">{name} subtitles are pictures, which this TV can’t show.</string>
+    <string name="how_pictures_not_shown">{count, plural, =1 {{first}} =2 {{first} and {second}} other {{first}, {second} and {third}}} subtitles are pictures, which this TV can’t show.</string>
+    <string name="how_pictures_not_shown_count">Subtitles in {count, plural, one {# language} other {# languages}} are pictures, which this TV can’t show.</string>
+    <string name="how_pictures_not_shown_some">Some subtitles are pictures, which this TV can’t show.</string>
     <string name="subtitles_cantonese">Cantonese</string>
     <string name="subtitles_mandarin">Mandarin</string>
     <string name="subtitles_simplified">Simplified</string>
@@ -254,6 +256,8 @@
     <string name="subtitles_text_copy">{name} · Text copy</string>
     <string name="subtitles_numbered">{name} ({number})</string>
     <string name="how_text_copy_in_list">A text copy is in the list.</string>
+    <string name="how_text_copies_in_list">Text copies are in the list.</string>
+    <string name="how_some_text_copies_in_list">Some have a text copy in the list.</string>
     <!-- Technical details drill-in inside How it plays. -->
     <string name="how_technical_details">Technical details</string>
     <string name="how_tech_original">Original</string>

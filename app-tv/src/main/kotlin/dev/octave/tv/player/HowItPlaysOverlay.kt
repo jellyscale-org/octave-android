@@ -324,17 +324,24 @@ private fun SummaryTableRow(columns: InfoColumns, row: HowRow, thisTv: Modifier)
                     color = colors.textSecondary,
                 )
             }
-            row.facts.forEachIndexed { index, fact ->
-                val gap = if (row.here != null || row.why != null || index > 0) HOW_WHY_TOP else 0.tvDp
-                TightText(
-                    fact,
-                    HOW_TABLE_META,
-                    Modifier.padding(top = gap),
-                    color = colors.textSecondary,
-                )
+            row.note?.let {
+                val gap = if (row.here != null || row.why != null) HOW_WHY_TOP else 0.tvDp
+                FittedText(it, Modifier.padding(top = gap))
             }
         }
     }
+}
+
+@Composable
+private fun FittedText(note: FittedNote, modifier: Modifier) {
+    var tooLong by remember(note) { mutableStateOf(false) }
+    TightText(
+        note.shorter?.takeIf { tooLong } ?: note.text,
+        HOW_TABLE_META,
+        modifier,
+        color = OctaveColors.textSecondary,
+        onLines = { if (it > 2) tooLong = true },
+    )
 }
 
 @Composable

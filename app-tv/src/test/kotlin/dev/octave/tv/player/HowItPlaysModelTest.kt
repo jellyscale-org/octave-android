@@ -472,38 +472,56 @@ class HowItPlaysModelTest {
     }
 
     @Test
-    fun pictureSubtitleLinesNameEachUnshownPictureTrackAndTextCopy() {
-        val pgsEnglish = subtitleTrack("sub.0", codec = "hdmv_pgs_subtitle", language = "eng", image = true, text = false)
-        val textCopy = subtitleTrack("sub.1", codec = "webvtt", language = "eng", image = false, text = true, derivedFrom = "sub.0")
-        val pgsFrench = subtitleTrack("sub.2", codec = "hdmv_pgs_subtitle", language = "fra", image = true, text = false, forced = true)
-        val srtGerman = subtitleTrack("sub.3", codec = "subrip", language = "deu", image = false, text = true)
-        val tracks = listOf(pgsEnglish, textCopy, pgsFrench, srtGerman)
+    fun pictureSubtitlesAreOneNoteCountedByLanguage() {
+        fun pictures(id: String, language: String?, forced: Boolean = false) =
+            subtitleTrack(id, codec = "hdmv_pgs_subtitle", language = language, image = true, text = false, forced = forced)
+        fun copy(of: Track) =
+            subtitleTrack("${of.id}-copy", codec = "webvtt", language = of.language, derivedFrom = of.id)
+        fun note(vararg tracks: Track) =
+            pictureSubtitleNote(tracks.toList(), startedPlaybackForTest(delivery = "hls"), Locale.US, WORDS.how)
+        val english = pictures("en", "eng")
+        val englishSigns = pictures("en-signs", "eng", forced = true)
+        val french = pictures("fr", "fra")
+        val spanish = pictures("es", "spa")
+        val german = pictures("de", "deu")
 
-        val hlsPlayback = startedPlaybackForTest(delivery = "hls")
         assertEquals(
-            listOf(
-                "English subtitles are pictures, which this TV can’t show. A text copy is in the list.",
-                "French · Signs & foreign subtitles are pictures, which this TV can’t show.",
-            ),
-            pictureSubtitleLines(tracks, hlsPlayback, Locale.US, WORDS.how),
+            FittedNote("English subtitles are pictures, which this TV can’t show. A text copy is in the list."),
+            note(english, englishSigns, copy(englishSigns)),
         )
-
+        assertEquals(
+            FittedNote(
+                "English, French and Spanish subtitles are pictures, which this TV can’t show. " +
+                    "Some have a text copy in the list.",
+                "Subtitles in 3 languages are pictures, which this TV can’t show. Some have a text copy in the list.",
+            ),
+            note(spanish, french, english, copy(french)),
+        )
+        assertEquals(
+            FittedNote(
+                "English and French subtitles are pictures, which this TV can’t show. Text copies are in the list.",
+                "Subtitles in 2 languages are pictures, which this TV can’t show. Text copies are in the list.",
+            ),
+            note(english, copy(english), french, copy(french)),
+        )
+        assertEquals(
+            FittedNote("Subtitles in 4 languages are pictures, which this TV can’t show."),
+            note(english, french, spanish, german),
+        )
+        assertEquals(
+            FittedNote("Some subtitles are pictures, which this TV can’t show."),
+            note(english, pictures("none", null)),
+        )
+        // A language with subtitles this TV can show is left out, and its copy with it. A text copy doesn't count.
+        val englishText = subtitleTrack("en-text", language = "eng")
+        assertEquals(
+            FittedNote("French subtitles are pictures, which this TV can’t show."),
+            note(english, copy(english), englishText, french),
+        )
+        assertEquals(null, note(english, englishText))
         // A TV that told the server it draws them has nothing to say about them.
         val drawn = startedPlaybackForTest(delivery = "hls", drawsPictures = true)
-        assertEquals(emptyList<String>(), pictureSubtitleLines(tracks, drawn, Locale.US, WORDS.how))
-
-        // In a direct file, picture subtitles that the TV can show produce no line unless marked player-cannot-show.
-        val filePlayback = startedPlaybackForTest(
-            delivery = "file",
-            subtitles = listOf(
-                TrackDelivery(delivery = "in-file", fileOrder = 0, reason = null, trackId = "sub.0"),
-                TrackDelivery(delivery = "unavailable", fileOrder = null, reason = "player-cannot-show", trackId = "sub.2"),
-            ),
-        )
-        assertEquals(
-            listOf("French · Signs & foreign subtitles are pictures, which this TV can’t show."),
-            pictureSubtitleLines(tracks, filePlayback, Locale.US, WORDS.how),
-        )
+        assertEquals(null, pictureSubtitleNote(listOf(english), drawn, Locale.US, WORDS.how))
     }
 
     @Test

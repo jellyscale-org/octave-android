@@ -299,6 +299,7 @@ fun TightText(
     ratio: Float = WORDS_RATIO,
     // How many opening characters are set SemiBold.
     semiBold: Int = 0,
+    onLines: (Int) -> Unit = {},
 ) {
     val lineHeight = with(LocalDensity.current) { style.fontSize.toPx() * style.lineHeight.value }
     val lines = remember { intArrayOf(1) }
@@ -313,7 +314,10 @@ fun TightText(
             layout(placeable.width, height) { placeable.place(0, (height - placeable.height) / 2) }
         },
         style = style.copy(color = color),
-        onTextLayout = { lines[0] = it.lineCount },
+        onTextLayout = {
+            lines[0] = it.lineCount
+            onLines(it.lineCount)
+        },
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
     )

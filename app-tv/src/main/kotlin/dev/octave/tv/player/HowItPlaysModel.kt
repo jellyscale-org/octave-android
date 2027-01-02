@@ -22,8 +22,8 @@ internal data class HowRow(
     val differs: Boolean = false,
     // The reasons for this row, in the server's order, joined as one paragraph.
     val why: String? = null,
-    // Additional facts about the row's part, each on its own line beneath it.
-    val facts: List<String> = emptyList(),
+    // A further note about the row's part, on its own line beneath it.
+    val note: FittedNote? = null,
 )
 
 internal data class HowItPlaysView(
@@ -50,8 +50,8 @@ internal data class HowItPlaysInput(
     val subtitleDelivery: String? = null,
     // True when subtitles are confirmed Off.
     val subtitlesOff: Boolean = false,
-    // Why each picture subtitle track this TV cannot show isn't shown.
-    val pictureSubtitles: List<String> = emptyList(),
+    // Why picture subtitles this TV cannot show aren't shown.
+    val pictureSubtitles: FittedNote? = null,
     // Which version plays, when the server chose another.
     val versionNote: String? = null,
     val playerPicture: PictureFacts? = null,
@@ -172,7 +172,7 @@ internal fun howItPlays(input: HowItPlaysInput, words: HowItPlaysWords): HowItPl
         part = words.subtitles,
         film = input.subtitleLabel,
         here = input.subtitleLabel,
-        facts = input.pictureSubtitles,
+        note = input.pictureSubtitles,
     )
     val how = input.how ?: return HowItPlaysView(
         notes = listOfNotNull(input.versionNote),
@@ -425,15 +425,15 @@ private fun howRow(
     film: String?,
     here: String?,
     why: List<String> = emptyList(),
-    facts: List<String> = emptyList(),
+    note: FittedNote? = null,
 ) = HowRow(
     part = part,
     film = film,
     here = here,
     differs = film != null && here != null && film != here,
     why = why.takeIf { it.isNotEmpty() }?.joinToString(" "),
-    facts = facts,
+    note = note,
 )
 
 private fun hasContent(row: HowRow): Boolean =
-    row.film != null || row.here != null || row.why != null || row.facts.isNotEmpty()
+    row.film != null || row.here != null || row.why != null || row.note != null

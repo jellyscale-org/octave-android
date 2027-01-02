@@ -246,6 +246,8 @@ internal class EnglishHowWords : HowItPlaysWords {
     override val tvNoHdr = "This TV doesn’t support HDR."
     override val versionAnother = "Playing another version of this film."
     override val textCopyInList = "A text copy is in the list."
+    override val textCopiesInList = "Text copies are in the list."
+    override val someTextCopiesInList = "Some have a text copy in the list."
 
     override fun channelCount(count: Int) = "$count channels"
     override fun withChannels(language: String, channels: String) = "$language $channels"
@@ -271,7 +273,12 @@ internal class EnglishHowWords : HowItPlaysWords {
     override fun languageVariant(language: String, variant: String) = "$language ($variant)"
     override fun textCopy(name: String) = "$name · Text copy"
     override fun numbered(name: String, number: Int) = "$name ($number)"
-    override fun picturesNotShown(name: String) = "$name subtitles are pictures, which this TV can’t show."
+    override fun picturesNotShown(names: List<String>): String {
+        val listed = if (names.size == 1) names[0] else names.dropLast(1).joinToString(", ") + " and " + names.last()
+        return "$listed subtitles are pictures, which this TV can’t show."
+    }
+    override fun picturesNotShownIn(count: Int) = "Subtitles in $count languages are pictures, which this TV can’t show."
+    override val picturesNotShownSome = "Some subtitles are pictures, which this TV can’t show."
 }
 
 internal class EnglishTechnicalWords : TechnicalDetailsWords {

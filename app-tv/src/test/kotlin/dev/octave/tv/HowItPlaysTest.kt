@@ -268,6 +268,45 @@ class HowItPlaysTest {
     }
 
     @Test
+    fun aFewPictureLanguagesAreNamed() {
+        showsPictureSubtitlesIn("fra", "deu", "spa")
+
+        compose.onNode(hasText("French, German and Spanish subtitles are pictures, which this TV can’t show.")).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(fontScale = 2f)
+    fun namesThatWouldTakeMoreThanTwoLinesAreCounted() {
+        // Western Frisian, Scottish Gaelic and Norwegian Bokmål.
+        showsPictureSubtitlesIn("fry", "gla", "nob")
+
+        compose.onNode(hasText("Subtitles in 3 languages are pictures, which this TV can’t show.")).assertExists()
+    }
+
+    @Test
+    fun manyPictureTracksAreOneCountedNote() {
+        showsPictureSubtitlesIn("ces", "dan", "deu", "ell", "fin", "fra", "ita", "nld", "nor", "pol", "spa")
+
+        compose.onNode(hasText("Subtitles in 11 languages are pictures, which this TV can’t show.")).assertIsDisplayed()
+        saveInfoCapture(compose.screen(), "how-pictures-counted.png")
+    }
+
+    private fun showsPictureSubtitlesIn(vararg languages: String) {
+        val tracks = languages.joinToString("") {
+            """{"audioDescription":false,"beside":false,"channels":null,"codec":"hdmv_pgs_subtitle",""" +
+                """"commentary":false,"default":false,"forced":false,"hearingImpaired":false,"id":"sub.$it",""" +
+                """"image":true,"kind":"subtitle","language":"$it","text":false,"title":null},"""
+        }
+        // In place of the French pictures and their copy.
+        val from = INFO_TITLE.indexOf("""{"audioDescription":false,"beside":false,"channels":null,"codec":"hdmv""")
+        jellyscale.title = INFO_TITLE.substring(0, from) + tracks.dropLast(1) + INFO_TITLE.substring(INFO_TITLE.indexOf("]}],\"widePicture"))
+        jellyscale.play = { playbackResponse(asItIs = false) }
+        playTheFilm()
+        publishFacts(range = DynamicRange.SDR, output = SoundOutput.DECODED, width = 1920, height = 1080)
+        openHowItPlaysFromBar()
+    }
+
+    @Test
     @Config(fontScale = 2f)
     fun largeTextKeepsBothRowsOnALineAndInsideTheSafeArea() {
         jellyscale.play = { playbackResponse(asItIs = false) }

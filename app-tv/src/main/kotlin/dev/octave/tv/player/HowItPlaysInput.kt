@@ -47,7 +47,7 @@ internal fun rememberHowItPlaysInput(
     val soundTrack = server.audioTracks.firstOrNull { it.id == playingAudioId }
 
     val subtitleInfo = resolveSubtitleInfo(server, playerLink, state.subtitleTracks, locale, words)
-    val pictureLines = pictureSubtitleLines(server.subtitleTracks, playback, locale, words)
+    val pictureNote = pictureSubtitleNote(server.subtitleTracks, playback, locale, words)
     val version = versionPlaying(
         chosen = playback.chosen,
         askedPicture = playback.chosen?.asked?.let(server.versionPictures::get),
@@ -64,7 +64,7 @@ internal fun rememberHowItPlaysInput(
         subtitleTrack = subtitleInfo.track,
         subtitleDelivery = subtitleInfo.delivery,
         subtitlesOff = subtitleInfo.off,
-        pictureSubtitles = pictureLines,
+        pictureSubtitles = pictureNote,
         versionNote = version,
         playerPicture = state.picture,
         playerSound = state.sound,
