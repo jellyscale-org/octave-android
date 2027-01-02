@@ -6,9 +6,6 @@ import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasContentDescription
@@ -25,6 +22,7 @@ import dev.octave.tv.sample.SampleTitle
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -72,7 +70,7 @@ class GridFiltersTest {
 
         notWatched().assertIsOn()
         compose.assertFocused("Not watched yet")
-        assertCountSaid("34 films")
+        assertCount("34 films")
         // The list starts again from its top.
         compose.press(KEYCODE_DPAD_DOWN)
         compose.assertFocused("Bumper Cars")
@@ -92,10 +90,10 @@ class GridFiltersTest {
         compose.press(KEYCODE_DPAD_CENTER)
 
         compose.waitForFocus("Bumper Cars")
-        assertCountSaid("34 films")
+        assertCount("34 films")
         compose.press(KEYCODE_DPAD_UP)
         repeat(2) { compose.press(KEYCODE_DPAD_CENTER) }
-        assertCountSaid("33 films")
+        assertCount("33 films")
     }
 
     @Test
@@ -103,7 +101,7 @@ class GridFiltersTest {
         chooseComedy()
 
         compose.assertFocused("Genre: Comedy")
-        assertCountSaid("4 films")
+        assertCount("4 films")
         compose.press(KEYCODE_DPAD_DOWN)
         listOf("Copper Sky", "Hum", "Ironwood", "Tape 7").forEachIndexed { index, film ->
             if (index > 0) compose.press(KEYCODE_DPAD_RIGHT)
@@ -121,7 +119,7 @@ class GridFiltersTest {
         compose.press(KEYCODE_DPAD_LEFT)
         compose.press(KEYCODE_DPAD_CENTER)
 
-        assertCountSaid("2 films")
+        assertCount("2 films")
     }
 
     @Test
@@ -135,7 +133,7 @@ class GridFiltersTest {
         compose.press(KEYCODE_BACK)
 
         compose.assertFocused("Genre: Comedy")
-        assertCountSaid("4 films")
+        assertCount("4 films")
     }
 
     // Select, Down and Select pressed before the menu is drawn choose its first genre.
@@ -166,7 +164,29 @@ class GridFiltersTest {
         compose.assertFocused("Bumper Cars")
         notWatched().assertIsOff()
         compose.onNode(control("Genre: any")).assertExists()
-        assertCountSaid("39 films")
+        assertCount("39 films")
+    }
+
+    @Test
+    fun aScreenReaderSaysEachNewCountOnce() = assertNewCountsAreSaid()
+
+    // Here the line of filters is part of the list, and scrolls.
+    @Test
+    @Config(fontScale = 2f)
+    fun atTheLargestTextAScreenReaderSaysEachNewCountOnce() = assertNewCountsAreSaid()
+
+    @Test
+    fun theCountIsNotSaidAgainOnTheWayBackFromATitle() {
+        chooseComedy()
+        compose.press(KEYCODE_DPAD_DOWN)
+
+        val said = compose.saidDuring {
+            compose.press(KEYCODE_DPAD_CENTER)
+            compose.press(KEYCODE_BACK)
+        }
+
+        compose.assertFocused("Copper Sky")
+        assertEquals(emptyList<String>(), said.filter { it.endsWith("films") })
     }
 
     @Test
@@ -177,14 +197,14 @@ class GridFiltersTest {
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
         compose.onNode(control("Genre: any")).assertExists()
-        assertCountSaid("27 shows")
+        assertCount("27 shows")
 
         compose.press(KEYCODE_BACK)
         compose.press(KEYCODE_DPAD_UP)
         compose.press(KEYCODE_DPAD_CENTER)
 
         compose.onNode(control("Genre: Comedy")).assertExists()
-        assertCountSaid("4 films")
+        assertCount("4 films")
     }
 
     @Test
@@ -210,7 +230,7 @@ class GridFiltersTest {
 
         compose.onNode(control("Genre: Comedy")).assertDoesNotExist()
         compose.onNode(control("Genre: any")).assertExists()
-        assertCountSaid("39 films")
+        assertCount("39 films")
     }
 
     private fun notWatched() = compose.onNode(control("Not watched yet"))
@@ -225,19 +245,31 @@ class GridFiltersTest {
 
     // The only western has been watched.
     private fun chooseWesternsNotWatched() {
+        chooseWesterns()
+        leaveOutTheWatched()
+    }
+
+    private fun chooseWesterns() {
         compose.press(KEYCODE_DPAD_UP)
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_CENTER)
         repeat(GENRES.size) { compose.press(KEYCODE_DPAD_DOWN) }
         compose.press(KEYCODE_DPAD_CENTER)
         compose.assertFocused("Genre: Western")
+    }
+
+    private fun leaveOutTheWatched() {
         compose.press(KEYCODE_DPAD_LEFT)
         compose.press(KEYCODE_DPAD_CENTER)
     }
 
-    private fun assertCountSaid(words: String) {
-        val isSaid = SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
-        compose.onNode(hasContentDescription(words) and isSaid).assertExists()
+    private fun assertNewCountsAreSaid() {
+        assertEquals(listOf("1 film"), compose.saidDuring { chooseWesterns() })
+        assertEquals(listOf("0 films"), compose.saidDuring { leaveOutTheWatched() })
+    }
+
+    private fun assertCount(words: String) {
+        compose.onNode(hasContentDescription(words)).assertExists()
     }
 }
 
@@ -277,17 +309,23 @@ class GridFiltersLoadingTest {
     @Test
     fun aRefusedListOffersTryAgainAndLeavesTheLineInReach() {
         app.refuses = true
-        compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitForFocus("Try again")
+        val refused = compose.saidDuring {
+            compose.press(KEYCODE_DPAD_CENTER)
+            compose.waitForFocus("Try again")
+        }
+        assertEquals(emptyList<String>(), refused.filter { it.endsWith("films") })
         compose.press(KEYCODE_DPAD_UP)
         compose.assertFocused("Not watched yet")
         compose.press(KEYCODE_DPAD_DOWN)
         compose.assertFocused("Try again")
 
         app.refuses = false
-        compose.press(KEYCODE_DPAD_CENTER)
+        val found = compose.saidDuring {
+            compose.press(KEYCODE_DPAD_CENTER)
+            compose.waitForFocus("Bumper Cars")
+        }
 
-        compose.waitForFocus("Bumper Cars")
+        assertEquals(listOf("34 films"), found)
         compose.onNode(control("Not watched yet")).assertIsOn()
     }
 }

@@ -34,17 +34,14 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.expand
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import dev.octave.tv.LocalKeyGate
 import dev.octave.tv.LocalRailEntry
 import dev.octave.tv.R
@@ -72,25 +69,15 @@ private const val CHEVRON_SIZE = 24
 private const val FILTER_GAP = 14
 private const val SORT_GAP = 46
 
-// The line above the grid: Not watched yet, Genre where the library has genres, and Sort. How many titles the grid
-// lists isn't drawn: a screen reader says it once it is known.
+// The line above the grid: Not watched yet, Genre where the library has genres, and Sort.
 @Composable
 internal fun FilterLine(grid: GridState, modifier: Modifier = Modifier) {
-    val count = countWords(grid)
     PillLine(
         modifier,
         hasGenres = grid.list.genres.isNotEmpty(),
         notWatched = { NotWatchedPill(grid) },
         genre = { GenrePill(grid, it) },
         sort = { SortPill(grid) },
-    )
-    Spacer(
-        Modifier
-            .size(0.dp)
-            .semantics {
-                contentDescription = count
-                liveRegion = LiveRegionMode.Polite
-            },
     )
 }
 

@@ -8,12 +8,8 @@ import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import android.view.KeyEvent.KEYCODE_MEDIA_FAST_FORWARD
 import android.view.KeyEvent.KEYCODE_MEDIA_REWIND
-import android.view.accessibility.AccessibilityManager
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import dev.octave.tv.grid.PLATE_FACTS_TAG
@@ -24,13 +20,11 @@ import dev.octave.tv.title.PageColor
 import dev.octave.tv.title.ShownColor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -194,10 +188,7 @@ class LetterHoldScreenTest {
 
     @Test
     fun screenReaderAnnouncesLetterAndCountOnceOnReleaseThenFocusesTitle() {
-        val manager = shadowOf(compose.activity.getSystemService(AccessibilityManager::class.java))
-        manager.setTouchExplorationEnabled(true)
-        try {
-            compose.waitForIdle()
+        val said = compose.saidDuring {
             val held = compose.holdDown(KEYCODE_DPAD_DOWN, repeats = 0, everyMillis = 50)
             // Step past 500 ms -> M, then +200 ms -> O.
             held.keep(740)
@@ -205,22 +196,11 @@ class LetterHoldScreenTest {
             // Real focus stays on the original card during hold so intermediate titles are not read aloud.
             compose.assertFocused(FILMS_BY_TITLE[6])
             assertEquals("O", shownLetterTitle())
-            assertTrue(
-                compose.onAllNodes(hasContentDescription("M, 2 films")).fetchSemanticsNodes().isEmpty(),
-            )
-
             held.release()
-            // Live region announces the final letter and count once, then focus moves to the landed title.
-            compose.onNode(
-                hasContentDescription("O, 1 film") and
-                    SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite),
-            ).assertExists()
-            compose.mainClock.advanceTimeByFrame()
-            compose.waitForIdle()
-            compose.assertFocused("Orchard Under Glass")
-        } finally {
-            manager.setTouchExplorationEnabled(false)
         }
+
+        assertEquals(listOf("O, 1 film"), said)
+        compose.assertFocused("Orchard Under Glass")
     }
 
     private fun pressNoWait(keyCode: Int) {
