@@ -108,6 +108,7 @@ internal class FilmPageState(
         PageShade(),
         own = { listOf(PageRow.Buttons) },
         focusOwn = { focusButton() },
+        focusedIsGone = { spot == FilmSpot.StartOver && !hasStartOver },
     )
 
     private fun focusButton() = when (spot) {
