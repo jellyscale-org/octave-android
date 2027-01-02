@@ -39,14 +39,14 @@ internal class SettingsState(
     private val store: KeptSettings,
     internal val scope: CoroutineScope,
     private val choices: () -> KeptChoices,
-    private val account: AccountChoices?,
+    internal val account: AccountChoices?,
+    internal val reads: SettingsReads,
     internal val viewer: Locale,
     private val readReported: () -> Set<SoundFormat>,
     private val soundOutputChanges: Flow<Unit>,
     private val openTvSoundSettings: () -> Unit,
     private val holdPresses: () -> Unit,
     private val onLeft: () -> Unit,
-    internal val onSignInEnded: () -> Unit = {},
 ) {
     val sections: List<Section>
         get() = Section.entries.filter {
@@ -71,11 +71,11 @@ internal class SettingsState(
         focusHere()
     }
 
-    val devices = DevicesState(scope, onSignInEnded)
+    val devices = reads.devices
     val accountQuestions = account?.let { AccountQuestions(scope, it, ::focusHere, ::refocus) }
 
     // The languages of the sign-in in use, and the menu open at one of their rows.
-    internal var languages by mutableStateOf<ProfileLanguages?>(null)
+    internal val languages: ProfileLanguages? get() = reads.languages
     internal var languageMenu by mutableStateOf<LanguageMenu?>(null)
 
     // Where each row a menu opens beside is drawn, by its key.
@@ -119,9 +119,6 @@ internal class SettingsState(
 
     private val profileInUse: AccountProfile? get() = account?.profiles?.inUse
 
-    // Asks the server again whether that profile still is; null once it isn't.
-    internal suspend fun recheckProfile() = account?.profiles?.recheck()
-
     val profileName: String? get() = profileInUse?.let { account?.profiles?.nameOf(it) }
 
     val accountName: String? get() = activeAccount?.let { account?.profiles?.accountName(it) }
@@ -129,6 +126,9 @@ internal class SettingsState(
     val accountAddress: String? get() = account?.account?.address
 
     internal val activeAccount: SignedInServer? get() = account?.account?.inUse
+
+    // The account the page last showed, to know when another takes its place.
+    internal var seen = activeAccount
 
     // The one sign-in this whole TV opens straight to, while it still holds it; none asks who's watching, as does a
     // sign-in since signed out or removed.
@@ -202,10 +202,19 @@ internal class SettingsState(
         Section.About -> listOf(Choice.Licences, Choice.Credits)
     }
 
+    // Hears what arrives while the page is open. A sign-out or choice that failed before this opening is old news.
+    fun attach() {
+        devices.forgetFailures()
+        languages?.forgetUnsaved()
+        devices.onLoaded = ::devicesArrived
+        devices.onSignedOut = ::deviceSignedOut
+        reads.onLanguagesAnswer = ::languagesAnswered
+    }
+
     fun dispose() {
-        devices.dispose()
-        languages?.stopLoading()
-        languages = null
+        devices.onLoaded = null
+        devices.onSignedOut = null
+        reads.onLanguagesAnswer = null
         accountQuestions?.stopWaiting()
     }
 

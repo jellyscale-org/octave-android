@@ -236,6 +236,18 @@ class TvProfilesTest {
         assertEquals(listOf("http://127.0.0.1:1"), profiles.signedOutOf)
     }
 
+    // Each thing that was asking finds the sign-in ended on its own, some long after the viewer has read of it.
+    @Test
+    fun aSignInFoundEndedAgainIsNotToldOfAgain() = runBlocking {
+        openMaya()
+        profiles.signedOut(first, notice = true)
+        profiles.clearNotices()
+
+        profiles.signedOut(first, notice = true)
+
+        assertEquals(emptyList<String>(), profiles.signedOutOf)
+    }
+
     @Test
     fun aSignInEndedAsAProfileIsChosenIsGivenUp() = runBlocking {
         openMaya()

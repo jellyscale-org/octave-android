@@ -60,7 +60,6 @@ class SwitchLanguagesTest {
         jellyscale.profiles.has("credential-2", LEO to "Leo")
         jellyscale.languages[SAM] = JAPANESE
         app.signInToServer()
-        compose.openAndChooseTheFirstProfile()
     }
 
     @After
@@ -73,6 +72,7 @@ class SwitchLanguagesTest {
 
     @Test
     fun theLanguagesShownAndTheNextPlayAreTheNewProfiles() {
+        compose.openAndChooseTheFirstProfile()
         compose.openLanguages(NOTHING_SET)
         compose.press(KEYCODE_BACK)
         choose("Sam", KEYCODE_DPAD_RIGHT)
@@ -85,13 +85,17 @@ class SwitchLanguagesTest {
         compose.waitForFocus("Play")
         compose.press(KEYCODE_DPAD_CENTER)
 
-        compose.waitUntil(TIMEOUT) { jellyscale.plays.isNotEmpty() }
+        compose.waitUntil(TIMEOUT) {
+            compose.waitForIdle()
+            jellyscale.plays.isNotEmpty()
+        }
         assertEquals("jpn", jellyscale.plays.single().audioLanguage)
     }
 
     // Two choices made faster than the server answers go out one after the other: both do before the switch.
     @Test
     fun choicesStillBeingSavedAreKeptForTheProfileTheyWereMadeFor() {
+        compose.openAndChooseTheFirstProfile()
         jellyscale.keepLanguagesAnswer = { waitThen(null) }
         chooseEnglishAudioAndSubtitles()
 
@@ -113,6 +117,7 @@ class SwitchLanguagesTest {
     // Another account's profile opens without waiting for the first one's server, which still gets both choices.
     @Test
     fun choicesStillBeingSavedAreKeptThoughAnotherAccountOpens() {
+        compose.openAndChooseTheFirstProfile()
         val first = checkNotNull(app.signIns.active.value)
         app.signInToServer()
         app.signIns.choose(first)
@@ -123,8 +128,14 @@ class SwitchLanguagesTest {
         waitForHomeAs(LEO)
         held.countDown()
 
-        compose.waitUntil(TIMEOUT) { jellyscale.languagesSent.size == 2 }
-        compose.waitUntil(TIMEOUT) { jellyscale.languages[MAYA].orEmpty().contains("when-needed") }
+        compose.waitUntil(TIMEOUT) {
+            compose.waitForIdle()
+            jellyscale.languagesSent.size == 2
+        }
+        compose.waitUntil(TIMEOUT) {
+            compose.waitForIdle()
+            jellyscale.languages[MAYA].orEmpty().contains("when-needed")
+        }
         assertMayasChoicesAreKept()
         assertNull(jellyscale.languages[LEO])
     }
@@ -135,6 +146,7 @@ class SwitchLanguagesTest {
         jellyscale.languagesAnswer = { asked ->
             if (jellyscale.profiles.actingAs(asked) == MAYA) waitThen(answer(200, NO_LANGUAGES_SET)) else null
         }
+        compose.openAndChooseTheFirstProfile()
         compose.openLanguages("Loading…")
         compose.press(KEYCODE_BACK)
         choose("Sam", KEYCODE_DPAD_RIGHT)
@@ -159,9 +171,12 @@ class SwitchLanguagesTest {
         compose.openLanguages(NOTHING_SET)
         compose.press(KEYCODE_DPAD_RIGHT)
         chooseBelow()
+        compose.waitUntil(TIMEOUT) {
+            compose.waitForIdle()
+            jellyscale.languagesSent.isNotEmpty()
+        }
         compose.press(KEYCODE_DPAD_DOWN)
         chooseBelow()
-        compose.waitUntil(TIMEOUT) { jellyscale.languagesSent.isNotEmpty() }
         assertEquals("Subtitles: When the audio isn’t in English", compose.focusedName())
         repeat(2) { compose.press(KEYCODE_BACK) }
     }
@@ -185,8 +200,11 @@ class SwitchLanguagesTest {
         compose.press(KEYCODE_DPAD_CENTER)
     }
 
+    // A save goes on, and the switch behind it, as answers come back on Android's main queue, which only waiting for
+    // idle runs here.
     private fun waitForHomeAs(profile: String) {
         compose.waitUntil(TIMEOUT) {
+            compose.waitForIdle()
             jellyscale.continueWatchingAsks.lastOrNull()?.let(jellyscale.profiles::actingAs) == profile
         }
         compose.waitForFocus("Play")

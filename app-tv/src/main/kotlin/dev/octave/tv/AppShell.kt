@@ -58,6 +58,8 @@ import dev.octave.tv.sample.SampleVersion
 import dev.octave.tv.settings.KeptChoices
 import dev.octave.tv.settings.KeptSettings
 import dev.octave.tv.settings.LocalPictureLimit
+import dev.octave.tv.settings.LocalSettingsReadsProvider
+import dev.octave.tv.settings.SettingsReads
 import dev.octave.tv.settings.SettingsPage
 import dev.octave.tv.settings.SettingsState
 import dev.octave.tv.settings.openTvSoundSettings
@@ -186,6 +188,14 @@ internal fun AppShell(
     layers.FillWaitingPage()
 
     val focus = remember(rail, menu) { ShellFocus(rail, menu) }
+    // What Settings shows from the server is read once Home's own pictures are in, before Settings is opened.
+    val readsProvider = LocalSettingsReadsProvider.current
+    val reads = remember(profileKey, readsProvider) { readsProvider?.invoke(profileKey) ?: SettingsReads(scope) }
+    SideEffect { reads.onSignInEnded = { signInEnded?.invoke() } }
+    val activeAccount = account?.account?.active?.collectAsStateWithLifecycle()?.value
+    LaunchedEffect(reads, lists.backgroundReleased, activeAccount) {
+        if (lists.backgroundReleased) account?.let { reads.read(activeAccount, it) }
+    }
     // Settings, a page in place of the screen, opened from the side menu. Each opening starts on its first section.
     // Left from its sections goes to the menu, on Settings.
     val settings = remember(menu.settingsOpen) {
@@ -195,13 +205,13 @@ internal fun AppShell(
             scope,
             latestChoices,
             account,
+            reads,
             viewer,
             readReported = { ServerPlaying.tvSound(context.applicationContext).reported },
             soundOutputChanges = soundOutputChanges(context),
             openTvSoundSettings = { openTvSoundSettings(context) },
             holdPresses = gate::close,
             onLeft = { rail.focus(MenuRow.Settings) },
-            onSignInEnded = { signInEnded?.invoke() },
         )
     }
     // The screen last composed. Presses can arrive after a tab is chosen and before its screen replaces this.

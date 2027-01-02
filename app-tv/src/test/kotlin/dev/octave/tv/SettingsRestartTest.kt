@@ -196,15 +196,14 @@ class SharedScreenTest {
         compose.onNode(hasContentDescription(STRAIGHT)).assertDoesNotExist()
     }
 
-    // About names the server's jellyscale release, from its identity answer, asked only once About is visited, and
-    // without the invisible marks that could turn the words around it.
+    // About names the server's jellyscale release, from its identity answer, without the invisible marks that could
+    // turn the words around it.
     @Test
     fun aboutNamesTheServersRelease() {
         app.jellyscale.servesIdentity = true
         app.jellyscale.release = "\u202E1.0.0\u2066"
         compose.openAndChooseTheFirstProfile()
         openSharedScreen()
-        assertEquals(0, app.jellyscale.requests.count { it.path == "/api" && it.authorization != null })
         repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
 
         assertEquals("About, Octave 0.1.0", compose.focusedName())

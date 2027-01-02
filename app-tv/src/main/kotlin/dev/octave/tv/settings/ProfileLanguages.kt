@@ -9,10 +9,12 @@ import dev.octave.session.Answered
 import dev.octave.session.SignedInServer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 internal enum class LanguagesAnswer { Loaded, LoadedAgain, NotLoaded, NotSaved, SignInEnded }
 
@@ -45,42 +47,67 @@ internal class ProfileLanguages(
     private val saves = CoroutineScope(scope.coroutineContext + SupervisorJob())
 
     private var kept: LanguagePreferences? = null
-    private var loading: Job? = null
+    private var reads = emptyList<Job>()
+    private var readsAsked = 0
+    private var readsAnswered = 0
     private var asking: Deferred<Answered<List<Profile>>?>? = null
     private var saving = false
+    private var choices = 0
 
+    // Asks afresh each time: one still on its way was sent before whatever brought the viewer here. It is still shown if
+    // it arrives first, and never over a newer one.
     fun load() {
-        if (loading?.isActive == true) return
-        loading = scope.launch {
-            val profiles = async { recheck() }
-            val languages = signedIn.languagePreferences()
-            loaded(profiles.await(), languages)
+        val read = ++readsAsked
+        // A choice waits for this answer too, to be saved only for the profile still in use.
+        val profiles = saves.async { recheck() }
+        asking = profiles
+        val choicesBefore = choices
+        val wasSaving = saving
+        reads = reads.filter { it.isActive } + scope.launch {
+            // A Play waits for this same call with its thread held: it must not need the screen's thread to finish.
+            val languages = withContext(Dispatchers.IO) { signedIn.languagePreferences() }
+            val whose = profiles.await()
+            if (read < readsAnswered) return@launch
+            readsAnswered = read
+            // An answer asked for before a choice was kept would bring the old value back.
+            loaded(whose, languages) { !wasSaving && choices == choicesBefore }
         }
+    }
+
+    fun forgetUnsaved() {
+        unsaved = emptySet()
     }
 
     // Whose these languages are, asked again: what is chosen from now on is saved only after the answer.
     fun askWhoseAgain() {
-        if (loading?.isActive == true || asking?.isActive == true) return
         asking = saves.async { recheck() }
     }
 
     // A save on its way goes on: the choice was made.
     fun stopLoading() {
-        loading?.cancel()
+        reads.forEach(Job::cancel)
     }
 
-    private fun loaded(profiles: Answered<List<Profile>>?, languages: Answered<LanguagePreferences>) {
+    private fun loaded(
+        profiles: Answered<List<Profile>>?,
+        languages: Answered<LanguagePreferences>,
+        stillCurrent: () -> Boolean,
+    ) {
         if (profiles == null) return
         if (endsSignIn(profiles) || endsSignIn(languages)) return onAnswer(this, LanguagesAnswer.SignInEnded)
         if (profiles is Answered.Ok) profile = profiles.value.firstOrNull { it.current }
         if (profiles !is Answered.Ok || languages !is Answered.Ok) {
+            // What already shows stays where reading it again quietly fails.
+            if (shown != null) return
             failed = true
             return onAnswer(this, LanguagesAnswer.NotLoaded)
         }
         val answer = if (failed) LanguagesAnswer.LoadedAgain else LanguagesAnswer.Loaded
         failed = false
-        kept = languages.value
-        shown = languages.value
+        if (stillCurrent()) {
+            kept = languages.value
+            shown = languages.value
+        }
         onAnswer(this, answer)
     }
 
@@ -88,6 +115,7 @@ internal class ProfileLanguages(
     fun choose(row: LanguageRow, value: String?, interfaceLanguage: String) {
         val chosen = shown?.with(row, value, interfaceLanguage) ?: return
         unsaved = emptySet()
+        choices++
         shown = chosen
         if (saving) return
         saving = true

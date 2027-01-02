@@ -30,25 +30,22 @@ internal val SettingsState.confirmingDevice: SignedInDevice?
 internal fun SettingsState.deviceChoices(): List<Choice> {
     if (!devicesBound) return emptyList()
     if (devices.failed) return listOf(Choice.DevicesRetry)
-    return deviceRows
-        .filterNot { it.current }
-        .distinctBy { it.id.lowercase(Locale.ROOT) }
-        .map { Choice.Device(it.id) }
+    return otherDeviceIds(deviceRows).map(Choice::Device)
 }
 
-// The account in use changed: drop every stale row and control, and refetch before offering another.
+// Reads everything for the account in use. Where that changed under the page, every stale row and control goes.
 internal fun SettingsState.bindAccount(active: SignedInServer?) {
-    bindLanguages(active)
-    val changed = devices.bind(active)
-    if (!changed) return
+    account?.let { reads.read(active, it) }
+    if (seen === active) return
+    seen = active
+    languageMenu = null
     confirmingId = null
     confirmFocus = ConfirmFocus.Cancel
     rowBounds.clear()
-    if (section != Section.SignedInDevices) return
+    if (section != Section.Languages && section != Section.SignedInDevices) return
     inChoices = false
     row = 0
-    devices.ensureLoaded { refresh, outcome -> devicesLoaded(refresh, outcome) }
-    refocus()
+    if (section == Section.Languages) refocusOnPage() else refocus()
 }
 
 internal fun SettingsState.pressConfirm(key: Key) {
@@ -66,12 +63,9 @@ private fun SettingsState.moveConfirm(next: ConfirmFocus) {
     focusHere()
 }
 
-// Each visit to Signed-in devices keeps its rows bound to the account in use and loads them once; an earlier
-// failure leaves Try again focused as the section is reached.
+// A list that didn't load leaves Try again focused as the section is reached.
 internal fun SettingsState.openDevicesSection() {
-    devices.bind(activeAccount)
-    devices.ensureLoaded { refresh, outcome -> devicesLoaded(refresh, outcome) }
-    if (!devices.failed || !devicesBound) return
+    if (!devicesFailed) return
     inChoices = true
     row = 0
     refocus()
@@ -101,11 +95,7 @@ internal fun SettingsState.confirmSignOut() {
     val device = deviceRows.firstOrNull { it.id == id } ?: return closeConfirm()
     if (!devicesBound || device.current) return closeConfirm()
     confirmFocus = ConfirmFocus.SignOut
-    devices.signOutDevice(
-        device,
-        { signedOut, outcome -> deviceSignedOut(signedOut, outcome) },
-        { refresh, outcome -> devicesLoaded(refresh, outcome) },
-    )
+    devices.signOutDevice(device)
     focusHere()
 }
 
@@ -117,61 +107,48 @@ internal fun SettingsState.closeConfirm() {
 
 internal fun SettingsState.retryDevices() {
     if (!devicesBound || devices.loading) return
-    devices.retry { refresh, outcome -> devicesLoaded(refresh, outcome) }
+    devices.retry()
     focusHere()
 }
 
-private fun SettingsState.devicesLoaded(refresh: DeviceRefresh, outcome: DeviceLoadOutcome) {
-    if (section != Section.SignedInDevices) return
-    when (outcome) {
-        DeviceLoadOutcome.Stale -> Unit
-        DeviceLoadOutcome.Ended -> {
-            confirmingId = null
-            confirmFocus = ConfirmFocus.Cancel
-            inChoices = false
-            row = 0
-        }
-        DeviceLoadOutcome.Failed -> {
-            confirmingId = null
-            confirmFocus = ConfirmFocus.Cancel
-            inChoices = true
-            row = 0
-            refocus()
-        }
-        DeviceLoadOutcome.Loaded -> loadedDevices(refresh)
-    }
-}
-
-private fun SettingsState.loadedDevices(refresh: DeviceRefresh) {
+// What arrives moves no focus from the sections; in the choices it stays on the same device while that one is there.
+internal fun SettingsState.devicesArrived(
+    previous: List<SignedInDevice>,
+    refresh: DeviceRefresh,
+    outcome: DeviceLoadOutcome,
+) {
+    if (section != Section.SignedInDevices || outcome == DeviceLoadOutcome.Stale) return
+    val focused = otherDeviceIds(previous).getOrNull(row)
     // A refetch that drops the device being confirmed closes its question, so no stale id traps the keys.
-    if (confirmingId != null && confirmingDevice == null) {
+    val questionGone = confirmingId != null && confirmingDevice == null
+    if (questionGone || outcome != DeviceLoadOutcome.Loaded) {
         confirmingId = null
         confirmFocus = ConfirmFocus.Cancel
     }
-    if (refresh == DeviceRefresh.Initial) return
-    val shown = choicesOf(Section.SignedInDevices)
-    if (refresh == DeviceRefresh.Retry) {
-        if (shown.isEmpty()) {
-            inChoices = false
-            row = 0
-        } else {
-            inChoices = true
-            row = 0
-        }
-        refocus()
+    if (outcome == DeviceLoadOutcome.Ended) {
+        inChoices = false
+        row = 0
         return
     }
     if (!inChoices) return
+    val unchanged = otherDeviceIds(previous) == otherDeviceIds(devices.rows)
+    val shown = choicesOf(Section.SignedInDevices)
+    // Nothing left to choose can still be unchanged devices: the focused Try again went, and only this TV is listed.
+    if (refresh == DeviceRefresh.Read && unchanged && shown.isNotEmpty() && !questionGone) return
     if (shown.isEmpty()) {
         inChoices = false
         row = 0
     } else {
-        row = row.coerceIn(0, shown.lastIndex)
+        val followed = focused?.let { shown.indexOf(Choice.Device(it)) } ?: -1
+        row = if (followed >= 0) followed else row.coerceIn(0, shown.lastIndex)
     }
-    refocus()
+    refocusOnPage()
 }
 
-private fun SettingsState.deviceSignedOut(device: SignedInDevice, outcome: DeviceSignOutOutcome) {
+private fun otherDeviceIds(rows: List<SignedInDevice>): List<String> =
+    rows.filterNot { it.current }.distinctBy { it.id.lowercase(Locale.ROOT) }.map { it.id }
+
+internal fun SettingsState.deviceSignedOut(device: SignedInDevice, outcome: DeviceSignOutOutcome) {
     // A stale completion belongs to another sign-in: it must not close this sign-in's question or move its focus.
     if (outcome == DeviceSignOutOutcome.Stale) return
     val id = device.id

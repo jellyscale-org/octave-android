@@ -13,11 +13,12 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -40,8 +41,8 @@ class SettingsDevicesTest {
 
     private val app get() = ApplicationProvider.getApplicationContext<SignOutApp>()
 
-    @Before
-    fun open() {
+    // Home reads the devices as it opens: what the server is to answer is scripted first.
+    private fun openHome() {
         compose.openAsTheAccount()
         compose.setTheEvening()
     }
@@ -69,6 +70,7 @@ class SettingsDevicesTest {
 
     private fun openThreeDevices() {
         app.jellyscale.deviceListAnswer = { answer(200, deviceListJson(threeDevices())) }
+        openHome()
         compose.openSignedInDevices()
         compose.waitForSectionValue(THREE_ROWS)
     }
@@ -80,15 +82,23 @@ class SettingsDevicesTest {
         "${isolated(name)}, $dates, This device"
 
     @Test
-    fun theDevicesSectionRowDoesNotClaimZeroDevicesBeforeItIsVisited() {
-        app.jellyscale.deviceListAnswer = { answer(200, deviceListJson(threeDevices())) }
+    fun theDevicesSectionRowDoesNotClaimZeroDevicesWhileTheyAreBeingRead() {
+        val release = CountDownLatch(1)
+        app.jellyscale.deviceListAnswer = {
+            release.await(TIMEOUT, TimeUnit.MILLISECONDS)
+            answer(200, deviceListJson(threeDevices()))
+        }
+        openHome()
         compose.openSettingsFromHome()
 
         compose.waitUntil(TIMEOUT) {
             compose.onAllNodes(hasContentDescription("Signed-in devices, Loading…")).fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNode(hasContentDescription("Signed-in devices, 0 devices")).assertDoesNotExist()
-        assertTrue(app.jellyscale.deviceLists.isEmpty())
+        release.countDown()
+        compose.waitUntil(TIMEOUT) {
+            compose.onAllNodes(hasContentDescription("Signed-in devices, 3 devices")).fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     @Test
@@ -125,6 +135,7 @@ class SettingsDevicesTest {
         app.jellyscale.deviceListAnswer = {
             answer(200, deviceListJson(listOf(deviceJson(DEVICE_CURRENT_ID, "SHIELD Android TV", current = true))))
         }
+        openHome()
         compose.openSignedInDevices()
         compose.waitForSectionValue("1 device")
 
@@ -156,6 +167,7 @@ class SettingsDevicesTest {
                 ),
             )
         }
+        openHome()
         compose.openSignedInDevices()
         compose.waitForSectionValue("2 devices")
 

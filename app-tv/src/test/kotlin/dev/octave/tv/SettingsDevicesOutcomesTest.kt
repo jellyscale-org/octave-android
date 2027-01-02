@@ -18,7 +18,6 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -43,8 +42,8 @@ class SettingsDevicesOutcomesTest {
 
     private val app get() = ApplicationProvider.getApplicationContext<SignOutApp>()
 
-    @Before
-    fun open() {
+    // Home reads the devices as it opens: what the server is to answer is scripted first.
+    private fun openHome() {
         compose.openAsTheAccount()
         compose.setTheEvening()
     }
@@ -66,9 +65,14 @@ class SettingsDevicesOutcomesTest {
 
     private fun openWith(rows: List<String>, count: String) {
         app.jellyscale.deviceListAnswer = { answer(200, deviceListJson(rows)) }
+        openHome()
         compose.openSignedInDevices()
         compose.waitForSectionValue(count)
     }
+
+    private fun listsAfterSignOut() = app.jellyscale.requests
+        .dropWhile { it.method != "DELETE" }
+        .count { it.method == "GET" && it.path == "/api/v1/devices" }
 
     private fun confirmSignOut() {
         compose.press(KEYCODE_DPAD_RIGHT)
@@ -87,6 +91,7 @@ class SettingsDevicesOutcomesTest {
             rows.updateAndGet { list -> list.filterNot { asked.path.endsWith(DEVICE_CHROME_ID) && it.contains(DEVICE_CHROME_ID) } }
             empty(204)
         }
+        openHome()
         compose.openSignedInDevices()
         compose.waitForSectionValue("3 devices")
         val chrome = rowSpoken("Chrome on macOS", "Signed in November 21 · Last used November 30")
@@ -102,7 +107,7 @@ class SettingsDevicesOutcomesTest {
         compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == living }
         compose.onNode(hasContentDescription(living)).assertExists()
         compose.onNode(hasContentDescription(chrome)).assertDoesNotExist()
-        compose.waitUntil(TIMEOUT) { app.jellyscale.deviceLists.size >= 2 }
+        compose.waitUntil(TIMEOUT) { listsAfterSignOut() == 1 }
         assertEquals(1, app.jellyscale.deviceSignOuts.size)
         assertEquals("/api/v1/devices/$DEVICE_CHROME_ID", app.jellyscale.deviceSignOuts.single().path)
         assertEquals("Bearer credential-1", app.jellyscale.deviceSignOuts.single().authorization)
@@ -121,6 +126,7 @@ class SettingsDevicesOutcomesTest {
             rows.updateAndGet { list -> list.filterNot { asked.path.endsWith(DEVICE_CHROME_ID) && it.contains(DEVICE_CHROME_ID) } }
             answer(404, DEVICE_NOT_FOUND)
         }
+        openHome()
         compose.openSignedInDevices()
         compose.waitForSectionValue("4 devices")
         val chrome = rowSpoken("Chrome on macOS", "Signed in November 21 · Last used November 30")
@@ -133,7 +139,7 @@ class SettingsDevicesOutcomesTest {
         compose.press(KEYCODE_DPAD_CENTER)
 
         compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == living }
-        compose.waitUntil(TIMEOUT) { app.jellyscale.deviceLists.size >= 2 }
+        compose.waitUntil(TIMEOUT) { listsAfterSignOut() == 1 }
         compose.waitUntil(TIMEOUT) { compose.onAllNodes(hasContentDescription(chrome)).fetchSemanticsNodes().isEmpty() }
         compose.waitUntil(TIMEOUT) {
             compose.onAllNodes(hasContentDescription("Signed-in devices, 3 devices")).fetchSemanticsNodes().isNotEmpty()
@@ -151,11 +157,10 @@ class SettingsDevicesOutcomesTest {
                 deviceJson(DEVICE_BEDROOM_ID, "Bedroom TV") +
                 deviceJson(DEVICE_KITCHEN_ID, "Kitchen TV"),
         )
-        val lists = AtomicInteger()
         val refetchAsked = CountDownLatch(1)
         val releaseRefetch = CountDownLatch(1)
         app.jellyscale.deviceListAnswer = {
-            if (lists.incrementAndGet() == 1) {
+            if (app.jellyscale.deviceSignOuts.isEmpty()) {
                 answer(200, deviceListJson(rows.get()))
             } else {
                 refetchAsked.countDown()
@@ -167,6 +172,7 @@ class SettingsDevicesOutcomesTest {
             rows.updateAndGet { list -> list.filterNot { asked.path.endsWith(DEVICE_CHROME_ID) && it.contains(DEVICE_CHROME_ID) } }
             empty(204)
         }
+        openHome()
         compose.openSignedInDevices()
         compose.waitForSectionValue("5 devices")
         val chrome = rowSpoken("Chrome on macOS", "Signed in November 21 · Last used November 30")
@@ -181,7 +187,10 @@ class SettingsDevicesOutcomesTest {
         compose.press(KEYCODE_DPAD_CENTER)
 
         // Chrome is removed and the refetch is held; open the question on the next device meanwhile.
-        compose.waitUntil(TIMEOUT) { refetchAsked.count == 0L }
+        compose.waitUntil(TIMEOUT) {
+            compose.waitForIdle()
+            refetchAsked.count == 0L
+        }
         compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == living }
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == "Cancel" }
@@ -203,7 +212,7 @@ class SettingsDevicesOutcomesTest {
     @Test
     fun notSignedInOnTheListEndsTheSignIn() {
         app.jellyscale.deviceListAnswer = { answer(401, NOT_SIGNED_IN) }
-        compose.openSignedInDevices()
+        compose.openWithRemote(compose.activityRule.scenario)
 
         compose.waitForFocus(ADD_AN_ACCOUNT)
         assertTrue(app.signIns.signedIn.value.isEmpty())
@@ -214,6 +223,7 @@ class SettingsDevicesOutcomesTest {
     fun notSignedInOnSignOutEndsTheSignIn() {
         app.jellyscale.deviceListAnswer = { answer(200, deviceListJson(currentAndTwo())) }
         app.jellyscale.deviceSignOutAnswer = { answer(401, NOT_SIGNED_IN) }
+        openHome()
         compose.openSignedInDevices()
         compose.waitForSectionValue("3 devices")
         confirmSignOut()
@@ -237,17 +247,17 @@ class SettingsDevicesOutcomesTest {
                 }
             }
         }
+        openHome()
         compose.openSignedInDevices()
         compose.waitForSectionValue("3 devices")
         val chrome = rowSpoken("Chrome on macOS", "Signed in November 21 · Last used November 30")
         val failedRow = "${isolated("Chrome on macOS")}, $SIGN_OUT_FAILED, Sign out"
-        val listsBefore = app.jellyscale.deviceLists.size
 
         confirmSignOut()
         compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == failedRow }
         compose.onNode(hasText(SIGN_OUT_FAILED)).assertIsDisplayed()
         compose.onNode(hasContentDescription(failedRow)).assertExists()
-        assertEquals(listsBefore, app.jellyscale.deviceLists.size)
+        assertEquals(0, listsAfterSignOut())
         compose.saveDeviceShot("tv-Settings-Devices-SignOutFailed.png")
 
         // Select opens the question again, Cancel focused; the second attempt fails too, keeping the row.
@@ -256,7 +266,7 @@ class SettingsDevicesOutcomesTest {
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == failedRow }
-        assertEquals(listsBefore, app.jellyscale.deviceLists.size)
+        assertEquals(0, listsAfterSignOut())
 
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == "Cancel" }
@@ -264,7 +274,7 @@ class SettingsDevicesOutcomesTest {
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() != failedRow && !compose.hasWords(SIGN_OUT_FAILED) }
         compose.onNode(hasContentDescription(failedRow)).assertDoesNotExist()
-        compose.waitUntil(TIMEOUT) { app.jellyscale.deviceLists.size >= listsBefore + 1 }
+        compose.waitUntil(TIMEOUT) { listsAfterSignOut() == 1 }
     }
 
     @Test
@@ -277,6 +287,7 @@ class SettingsDevicesOutcomesTest {
             release.await(TIMEOUT, TimeUnit.MILLISECONDS)
             empty(204)
         }
+        openHome()
         compose.openSignedInDevices()
         compose.waitForSectionValue("3 devices")
         confirmSignOut()
@@ -287,7 +298,10 @@ class SettingsDevicesOutcomesTest {
         compose.waitForIdle()
         assertEquals(1, app.jellyscale.deviceSignOuts.size)
         release.countDown()
-        compose.waitUntil(TIMEOUT) { app.jellyscale.deviceSignOuts.size == 1 }
+        compose.waitUntil(TIMEOUT) {
+            compose.waitForIdle()
+            app.jellyscale.deviceSignOuts.size == 1
+        }
         compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == null || compose.focusedName().startsWith(isolated("Living room TV")) }
     }
 
@@ -299,16 +313,22 @@ class SettingsDevicesOutcomesTest {
         val missingId = """{"app":"web","name":"Missing id","current":false,""" +
             """"signedInAt":"2026-11-21T12:00:00Z","lastUsedAt":"2026-11-30T12:00:00Z"}"""
         val duplicate = deviceJson(DEVICE_CHROME_ID.uppercase(), "Duplicate by case")
-        val modes = ArrayDeque(listOf("malformed", "wrong", "foreign", "valid"))
+        val mode = AtomicReference("malformed")
         app.jellyscale.deviceListAnswer = {
-            when (modes.removeFirstOrNull()) {
+            when (mode.get()) {
                 "malformed" -> answer(200, "{not json")
                 "wrong" -> answer(200, """{"devices":"no"}""")
                 "foreign" -> MockResponse.Builder().code(403).addHeader("Content-Type", "text/html").body("<html>login</html>").build()
                 else -> answer(200, deviceListJson(listOf(badId, missingId, validA, duplicate, validB)))
             }
         }
-        compose.openSignedInDevices()
+        openHome()
+        compose.openSettingsFromHome()
+        compose.waitUntil(TIMEOUT) {
+            compose.onAllNodes(hasContentDescription("Signed-in devices, Couldn’t load"))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
 
         compose.waitForFocus("Try again")
         compose.onNode(hasText(LOAD_FAILED)).assertIsDisplayed()
@@ -316,20 +336,35 @@ class SettingsDevicesOutcomesTest {
         compose.onAllNodes(hasContentDescription("Sign out", substring = true)).assertCountEquals(0)
         compose.saveDeviceShot("tv-Settings-Devices-LoadError.png")
 
+        mode.set("wrong")
+        val beforeWrong = app.jellyscale.deviceLists.size
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitUntil(TIMEOUT) { app.jellyscale.deviceLists.size >= 2 }
+        compose.waitUntil(TIMEOUT) {
+            compose.waitForIdle()
+            app.jellyscale.deviceLists.size > beforeWrong
+        }
         Thread.sleep(150)
         compose.waitForIdle()
         compose.waitForFocus("Try again")
         compose.onNode(hasText(LOAD_FAILED)).assertIsDisplayed()
+        mode.set("foreign")
+        val beforeForeign = app.jellyscale.deviceLists.size
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitUntil(TIMEOUT) { app.jellyscale.deviceLists.size >= 3 }
+        compose.waitUntil(TIMEOUT) {
+            compose.waitForIdle()
+            app.jellyscale.deviceLists.size > beforeForeign
+        }
         Thread.sleep(150)
         compose.waitForIdle()
         compose.waitForFocus("Try again")
         compose.onNode(hasText(LOAD_FAILED)).assertIsDisplayed()
+        mode.set("valid")
+        val beforeValid = app.jellyscale.deviceLists.size
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitUntil(TIMEOUT) { app.jellyscale.deviceLists.size >= 4 }
+        compose.waitUntil(TIMEOUT) {
+            compose.waitForIdle()
+            app.jellyscale.deviceLists.size > beforeValid
+        }
         compose.waitUntil(TIMEOUT) {
             compose.onAllNodes(hasContentDescription("Signed-in devices, 2 devices")).fetchSemanticsNodes().isNotEmpty()
         }

@@ -37,7 +37,8 @@ internal class LibraryLists(
     private var genreRowsStarted = false
     // Whether background work (films, shows, genre rows) has been released after Home's initial visible pictures
     // finished their first attempt.
-    private var backgroundReleased = false
+    var backgroundReleased by mutableStateOf(false)
+        private set
 
     // Whether Continue watching's Try again is asking, which meanwhile does nothing more.
     private var retrying = false

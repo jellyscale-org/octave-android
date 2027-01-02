@@ -16,7 +16,6 @@ internal fun ColumnScope.SharedScreenChoices(state: SettingsState) {
     LaunchedEffect(toAnother) {
         // Its row went, or came.
         state.keepFocusOnRow()
-        state.readStraightProfile()
     }
     GroupLabel(stringResource(R.string.settings_when_octave_opens))
     val note = stringResource(R.string.settings_shared_screen_help)

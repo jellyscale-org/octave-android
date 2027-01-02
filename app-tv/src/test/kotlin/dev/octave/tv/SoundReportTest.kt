@@ -4,6 +4,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import dev.octave.player.SoundFormat
 import dev.octave.tv.settings.KeptChoices
 import dev.octave.tv.settings.KeptSettings
+import dev.octave.tv.settings.SettingsReads
 import dev.octave.tv.settings.SettingsState
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
@@ -41,6 +42,7 @@ class SoundReportTest {
             scope,
             choices = { KeptChoices() },
             account = null,
+            reads = SettingsReads(scope),
             viewer = Locale.US,
             readReported = {
                 val saw = synchronized(reads) { reads.removeFirst() }

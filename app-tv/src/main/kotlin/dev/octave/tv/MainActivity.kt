@@ -23,6 +23,8 @@ import dev.octave.tv.home.LocalHeldDirectionKeys
 import dev.octave.tv.library.Library
 import dev.octave.tv.library.LocalPictureMarksProvider
 import dev.octave.tv.library.PictureMarks
+import dev.octave.tv.settings.LocalSettingsReadsProvider
+import dev.octave.tv.settings.SettingsReads
 import dev.octave.tv.settings.openingWithKeptChoices
 import dev.octave.tv.ui.theme.DeviceOctaveTheme
 
@@ -42,6 +44,7 @@ class MainActivity : ComponentActivity() {
                     LocalKeyGate provides keyGate,
                     LocalHeldDirectionKeys provides heldDirectionKeys,
                     LocalPictureMarksProvider provides kept::pictureMarks,
+                    LocalSettingsReadsProvider provides kept::settingsReads,
                 ) {
                     DeviceOctaveTheme { Octave(kept.opening) { open().also { kept.opening = it } } }
                 }
@@ -95,6 +98,12 @@ internal class KeptOpening : ViewModel() {
     private var marksKey: Pair<Library, String>? = null
     private var heldMarks: PictureMarks? = null
     private var currentLimit: () -> PictureLimit? = { null }
+    private var reads: Pair<String, SettingsReads>? = null
+
+    fun settingsReads(profileKey: String): SettingsReads {
+        reads?.let { (key, held) -> if (key == profileKey) return held else held.dispose() }
+        return SettingsReads(viewModelScope).also { reads = profileKey to it }
+    }
 
     fun pictureMarks(library: Library, profileKey: String, pictureLimit: () -> PictureLimit?): PictureMarks {
         currentLimit = pictureLimit

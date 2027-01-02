@@ -1,10 +1,6 @@
 package dev.octave.tv.settings
 
 import androidx.compose.ui.input.key.Key
-import dev.octave.session.SignedInServer
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 // The languages of the sign-in in use; none in the moment between another taking its place and its own being asked for.
 internal val SettingsState.shownLanguages: ProfileLanguages?
@@ -14,20 +10,6 @@ internal fun SettingsState.languageChoices(): List<Choice> {
     val profile = shownLanguages ?: return emptyList()
     if (profile.failed) return listOf(Choice.LanguagesRetry)
     return profile.shown?.rows.orEmpty().map(Choice::Language)
-}
-
-// Asks for the languages of the sign-in now in use. What another one had on the page goes at once.
-internal fun SettingsState.bindLanguages(active: SignedInServer?) {
-    val before = languages
-    if (before?.signedIn === active) return
-    before?.stopLoading()
-    languageMenu = null
-    languages = active?.let { ProfileLanguages(it, scope, ::recheckProfile, ::languagesAnswered) }
-    languages?.load()
-    if (before == null || section != Section.Languages) return
-    inChoices = false
-    row = 0
-    refocusOnPage()
 }
 
 // The profile may have been removed elsewhere while another section was open. Reaching this one after a failure, Try
@@ -40,17 +22,12 @@ internal fun SettingsState.openLanguagesSection() {
     refocus()
 }
 
-private fun SettingsState.languagesAnswered(from: ProfileLanguages, answer: LanguagesAnswer) {
-    if (from !== languages) return
+// Arriving, they move no focus from the sections; Try again gives way to the first row.
+internal fun SettingsState.languagesAnswered(from: ProfileLanguages, answer: LanguagesAnswer) {
     when (answer) {
-        LanguagesAnswer.Loaded -> Unit
         LanguagesAnswer.LoadedAgain -> if (inChoices) focusLanguageRow(0)
-        LanguagesAnswer.NotLoaded -> focusLanguageRow(0)
         LanguagesAnswer.NotSaved -> rowsWentBack(from.unsaved)
-        LanguagesAnswer.SignInEnded -> scope.launch {
-            withContext(Dispatchers.IO) { from.signedIn.signOut() }
-            onSignInEnded()
-        }
+        LanguagesAnswer.Loaded, LanguagesAnswer.NotLoaded, LanguagesAnswer.SignInEnded -> Unit
     }
 }
 
