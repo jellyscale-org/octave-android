@@ -3,8 +3,8 @@ package dev.octave.tv
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
-import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+import android.view.KeyEvent.KEYCODE_INFO
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
@@ -144,17 +144,11 @@ class SimplerContractTest {
         compose.waitForIdle()
     }
 
-    // Down shows the band on Subtitles and audio; How it plays is beside it.
-    private fun openHowItPlays() {
-        compose.press(KEYCODE_DPAD_DOWN)
-        compose.press(KEYCODE_DPAD_RIGHT)
-        compose.press(KEYCODE_DPAD_CENTER)
-    }
+    private fun openHowItPlays() = compose.press(KEYCODE_INFO)
 
-    // Back from How it plays leaves focus on its button, with Subtitles and audio to its left.
+    // Back from How it plays leaves focus on its button, with Chapters and then Subtitles and audio to its left.
     private fun openTracksFromHowItPlays() {
-        compose.press(KEYCODE_DPAD_LEFT)
-        assertEquals("Subtitles and audio", compose.focusedName())
+        compose.pressLeftToTracks()
         compose.press(KEYCODE_DPAD_CENTER)
     }
 

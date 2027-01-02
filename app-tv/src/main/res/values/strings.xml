@@ -324,4 +324,6 @@
     <string name="empty_all_watched">You’ve watched every one here.</string>
     <string name="action_show_all_films">Show all films</string>
     <string name="action_show_all_shows">Show all shows</string>
+    <!-- The player's chapters: the one playing now, after its start time. -->
+    <string name="chapter_playing">Playing</string>
 </resources>

@@ -7,6 +7,7 @@ import android.os.SystemClock
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
@@ -17,6 +18,7 @@ import dev.octave.tv.pictures.KeptColours
 import dev.octave.tv.pictures.Pictures
 import kotlinx.coroutines.Dispatchers
 import kotlin.coroutines.EmptyCoroutineContext
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 
 // A 1080p Android TV: 960x540 dp at xhdpi.
@@ -115,6 +117,14 @@ internal fun restorePicturesWhenClosed(activity: ComponentActivity) {
 
 // One press of a remote key, sent to the window as Android sends it.
 internal fun AndroidComposeTestRule<*, MainActivity>.press(key: Int) = pressTogether(key)
+
+// From How it plays' button, past Chapters, which comes with the title's answer.
+internal fun AndroidComposeTestRule<*, MainActivity>.pressLeftToTracks() {
+    waitUntil(TIMEOUT) { onAllNodes(hasContentDescription("Chapters")).fetchSemanticsNodes().isNotEmpty() }
+    press(KeyEvent.KEYCODE_DPAD_LEFT)
+    press(KeyEvent.KEYCODE_DPAD_LEFT)
+    assertEquals("Subtitles and audio", focusedName())
+}
 
 // Select held as a remote holds it: one down, the system's repeats past the long-press time, then its release.
 internal fun AndroidComposeTestRule<*, MainActivity>.holdSelect(repeats: Int = 3) {

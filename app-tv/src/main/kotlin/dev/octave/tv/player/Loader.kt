@@ -176,15 +176,17 @@ private fun BoxScope.MidFilm(controls: PlayerControls, waiting: Boolean, lights:
     }
 }
 
-// The share of the screen's foot the O stands clear of. It is taken as the O comes and as a panel opens, closes or
-// changes its view; a panel that only changes height leaves the O where it is, unless it would cover part of it.
+// The share of the screen's foot the O stands clear of, an open panel's or the chapters'. It is taken as the O comes and
+// as a panel opens, closes or changes its view; a panel that only changes height leaves the O where it is, unless it
+// would cover part of it.
 //
 // shortcut: a panel's height is known once it is laid out, so the O follows it a frame later; lay both out together if
 // that frame is ever seen.
 @Composable
 private fun clearedForTheO(controls: PlayerControls): Float {
-    val covered = controls.subtitlesCovered()
     val screen = LocalWindowInfo.current.containerSize.height
+    val chaptersTop = controls.chapterStrip.top?.takeIf { controls.chaptersOpen }
+    val covered = if (chaptersTop == null) controls.subtitlesCovered() else 1f - chaptersTop / screen
     val halfTheO = with(LocalDensity.current) { O_TALL.toPx() } / 2 / screen
     val clearance = remember(controls.shown, controls.infoCoversTechnical) { Clearance(covered) }
     return clearance.under(covered, halfTheO)

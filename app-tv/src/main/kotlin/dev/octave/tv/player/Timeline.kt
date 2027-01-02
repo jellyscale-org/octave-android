@@ -65,11 +65,11 @@ import dev.octave.design.R as SharedR
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private val TRACK_HEIGHT = 8.tvDp
+internal val TRACK_HEIGHT = 8.tvDp
 private val THUMB = 28.tvDp
 // The room the thumb needs, the track centered in it, and how far the track's edges sit inside that room.
-private val TRACK_AREA = THUMB
-private val TRACK_INSET = (TRACK_AREA - TRACK_HEIGHT) / 2
+internal val TRACK_AREA = THUMB
+internal val TRACK_INSET = (TRACK_AREA - TRACK_HEIGHT) / 2
 // From the line above the timeline to the track's top edge.
 private val TIMELINE_GAP = Tokens.sysSpaceL.tvDp - TRACK_INSET
 // How far the focus ring round the thumb's room reaches past it. The times' cap line sits a gap under the ring and a held
@@ -108,8 +108,7 @@ internal fun Timeline(controls: PlayerControls, onBubbleTop: (Float?) -> Unit) {
     val spoken = spokenTimeOf(shownAt, duration)
     val loaded = share(controls.bufferedMs, duration)
     val name = sharedWords(SharedR.string.player_timeline)
-    // The part loaded ahead is the secondary text tone, which reads as the primary at 45% over the track.
-    val trackColors = TrackColors(colors.progressTrack, colors.playerTextSecondary, colors.playerFill, colors.scrubberThumb)
+    val trackColors = trackColors()
     Column(Modifier.fillMaxWidth().padding(top = TIMELINE_GAP)) {
         val target = controls.seekingTo
         if (controls.bubbleShows && target != null && duration != null) SeekBubble(controls, target, duration, onBubbleTop)
@@ -145,7 +144,7 @@ internal fun Timeline(controls: PlayerControls, onBubbleTop: (Float?) -> Unit) {
     }
 }
 
-private fun share(at: Long, duration: Long?): Float {
+internal fun share(at: Long, duration: Long?): Float {
     if (duration == null || duration <= 0) return 0f
     return (at.toFloat() / duration).coerceIn(0f, 1f)
 }
@@ -154,7 +153,13 @@ private fun share(at: Long, duration: Long?): Float {
 internal val LoadedShare = SemanticsPropertyKey<Float>("LoadedShare")
 private var SemanticsPropertyReceiver.loadedShare by LoadedShare
 
-private class TrackColors(val track: Color, val loaded: Color, val fill: Color, val thumb: Color)
+internal class TrackColors(val track: Color, val loaded: Color, val fill: Color, val thumb: Color)
+
+// The part loaded ahead is the secondary text tone, which reads as the primary at 45% over the track.
+@Composable
+internal fun trackColors(): TrackColors = OctaveColors.run {
+    TrackColors(progressTrack, playerTextSecondary, playerFill, scrubberThumb)
+}
 
 // Shares of the film: the playing place, none without the film's length; how far it is loaded; and the marker while
 // Left or Right is down.
@@ -177,9 +182,13 @@ private fun DrawScope.drawTrack(colors: TrackColors, places: Places) {
     bar(colors.fill, 0f, minOf(place, marker))
     bar(colors.fill.copy(alpha = TOWARD_MARKER_ALPHA), minOf(place, marker), maxOf(place, marker))
     if (places.marker != null) drawTick(colors.fill, place)
+    drawThumb(colors.thumb, marker)
+}
+
+internal fun DrawScope.drawThumb(color: Color, at: Float) {
     val thumb = THUMB.toPx()
-    val thumbX = leftInside(size.width * marker, thumb, size.width)
-    drawCircle(colors.thumb, radius = thumb / 2, center = Offset(thumbX + thumb / 2, size.height / 2))
+    val left = leftInside(size.width * at, thumb, size.width)
+    drawCircle(color, radius = thumb / 2, center = Offset(left + thumb / 2, size.height / 2))
 }
 
 private fun DrawScope.drawTick(color: Color, place: Float) {

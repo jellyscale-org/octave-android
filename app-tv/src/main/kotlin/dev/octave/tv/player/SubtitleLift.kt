@@ -38,6 +38,9 @@ internal class SubtitleLift(private val controls: PlayerControls) {
     var bubbleTop by mutableStateOf<Float?>(null)
     var picture by mutableStateOf<Rect?>(null)
 
+    // The ground under what shows now: the chapters stand in the bar's place.
+    val groundTop: Float? get() = if (controls.chaptersOpen) controls.chapterStrip.top else barTop
+
     private val lift = Animatable(0f)
 
     // The share of the picture, from its foot, that the lines end above now.
@@ -71,7 +74,7 @@ internal class SubtitleLift(private val controls: PlayerControls) {
             return Covered(((picture.bottom - top) / picture.height).coerceIn(0f, 1f), byPanel = false, picture)
         }
         if (!controls.barShows) return Covered(0f, byPanel = false, picture)
-        val bar = barTop ?: return null
+        val bar = groundTop ?: return null
         val top = if (controls.bubbleShows) minOf(bar, bubbleTop ?: bar) else bar
         return Covered(((picture.bottom - top) / picture.height).coerceIn(0f, 1f), byPanel = false, picture)
     }

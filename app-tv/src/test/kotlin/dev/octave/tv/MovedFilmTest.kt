@@ -3,7 +3,6 @@ package dev.octave.tv
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
-import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import android.view.KeyEvent.KEYCODE_INFO
@@ -156,8 +155,7 @@ class MovedFilmTest {
         compose.onNode(hasText("English stereo, Dolby Digital", substring = true)).assertExists()
         compose.press(KEYCODE_BACK)
 
-        compose.press(KEYCODE_DPAD_LEFT)
-        assertEquals("Subtitles and audio", compose.focusedName())
+        compose.pressLeftToTracks()
         compose.press(KEYCODE_DPAD_CENTER)
         compose.press(KEYCODE_DPAD_RIGHT)
         assertEquals(listOf(SUBTITLE_ROW, STEREO_ROW), checkedRows())
