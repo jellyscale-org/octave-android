@@ -22,6 +22,7 @@ import dev.octave.tv.accounts.BUSY
 import dev.octave.tv.accounts.MAYA
 import dev.octave.tv.accounts.RememberedProfiles
 import dev.octave.tv.accounts.SAM
+import dev.octave.tv.settings.KeptSettings
 import dev.octave.tv.settings.fingerprintOf
 import kotlinx.coroutines.runBlocking
 import dev.octave.tv.accounts.SESSION_ENDED
@@ -67,6 +68,14 @@ class WhosWatchingAnswersTest {
 
     private fun open() = compose.openAfterItsProcessEnded(compose.activityRule.scenario)
 
+    // This TV remembers these accounts' profiles no more. First the Octave the rule opened has saved both lists: one
+    // saved later would be remembered again.
+    private fun forget(vararg accounts: SignedInServer) {
+        val remembered = RememberedProfiles.of(app)
+        compose.waitUntil(TIMEOUT) { runBlocking { remembered.readAll() }.size == 2 }
+        runBlocking { accounts.forEach { remembered.forget(fingerprintOf(it)) } }
+    }
+
     private fun openMaya() {
         open()
         compose.waitForWhosWatching()
@@ -90,7 +99,7 @@ class WhosWatchingAnswersTest {
     // While nothing has come (and nothing is remembered) there is nothing to choose, and Back still leaves.
     @Test
     fun whileProfilesAreOnTheirWayNothingTakesFocusAndBackLeaves() {
-        runBlocking { RememberedProfiles.of(app).keepOnly(emptySet()) }
+        forget(app.first, app.second)
         served.list = { held.await(); null }
         open()
         compose.mainClock.advanceTimeBy(2_000)
@@ -104,7 +113,7 @@ class WhosWatchingAnswersTest {
 
     @Test
     fun profilesThatComeLateTakeFocus() {
-        runBlocking { RememberedProfiles.of(app).keepOnly(emptySet()) }
+        forget(app.first, app.second)
         served.list = { held.await(); null }
         open()
         compose.mainClock.advanceTimeBy(5_000)
@@ -118,7 +127,7 @@ class WhosWatchingAnswersTest {
     // the viewer put it once it answers.
     @Test
     fun oneSlowServerHoldsUpNobodyElse() {
-        runBlocking { RememberedProfiles.of(app).keepOnly(emptySet()) }
+        forget(app.first, app.second)
         answerFor(app.first) { held.await(); null }
         open()
 
@@ -133,7 +142,7 @@ class WhosWatchingAnswersTest {
     // account's profiles are there all along.
     @Test
     fun anAccountThatCantBeReachedSaysSoAndIsTriedAgain() {
-        runBlocking { RememberedProfiles.of(app).forget(fingerprintOf(app.second)) }
+        forget(app.second)
         answerFor(app.second) { Answered.NoAnswer }
         open()
         compose.waitForWhosWatching()
@@ -150,7 +159,7 @@ class WhosWatchingAnswersTest {
 
     @Test
     fun withNoNetworkAtAllTryAgainHasFocus() {
-        runBlocking { RememberedProfiles.of(app).keepOnly(emptySet()) }
+        forget(app.first, app.second)
         served.list = { Answered.NoAnswer }
         open()
 
@@ -163,12 +172,8 @@ class WhosWatchingAnswersTest {
 
     @Test
     fun onceTriedAgainTheProfileUsedLastHasFocus() {
-        open()
-        compose.waitForWhosWatching()
-        compose.press(KEYCODE_DPAD_RIGHT)
-        compose.press(KEYCODE_DPAD_CENTER)
-        compose.waitForLead(FIRST_LEAD)
-        runBlocking { RememberedProfiles.of(app).keepOnly(emptySet()) }
+        runBlocking { KeptSettings.of(app).rememberLastProfile(fingerprintOf(app.first, SAM)) }
+        forget(app.first, app.second)
         served.list = { Answered.NoAnswer }
         open()
         compose.waitForFocusedName("Try again, $FIRST_LABEL")
@@ -181,7 +186,7 @@ class WhosWatchingAnswersTest {
 
     @Test
     fun anyOtherFailureNamesTheAddressToo() {
-        runBlocking { RememberedProfiles.of(app).forget(fingerprintOf(app.second)) }
+        forget(app.second)
         answerFor(app.second) { Answered.Failed }
         open()
 

@@ -159,6 +159,46 @@ class ProfileNamesTest {
         assertEquals(listOf("Maya", "Sam", "Leo"), names)
     }
 
+    // The list may have come before the rename and still be waiting for the account's name.
+    @Test
+    fun aRenameWhileAListWaitsForTheAccountsNameStays() = runBlocking {
+        openMaya()
+        val nameHeard = CompletableDeferred<Unit>()
+        server.naming = { nameHeard.await(); null }
+        server.asked.clear()
+        val late = async { profiles.refreshAll() }
+        while (server.asked.isEmpty()) yield()
+        repeat(5) { yield() }
+
+        profiles.rename(profiles.inUse!!, "May")
+        nameHeard.complete(Unit)
+        late.await()
+
+        assertEquals(listOf("May", "Sam"), names)
+        assertEquals("May", profiles.railProfile()?.name)
+    }
+
+    @Test
+    fun aRenameWhileAListIsSavedStaysAndIsSaved() = runBlocking {
+        val store = HeldStore()
+        val kept = TvProfiles(signIns, server, store)
+        kept.refreshAll()
+        assertTrue(kept.open(AccountProfile(account, server.of(account).first())))
+        val held = store.holdTheNextSave()
+        val late = async { kept.refreshAll() }
+        store.saving.await()
+
+        val renaming = async { kept.rename(kept.inUse!!, "May") }
+        while (kept.railProfile()?.name != "May") yield()
+        repeat(5) { yield() }
+        held.complete(Unit)
+        late.await()
+        renaming.await()
+
+        assertEquals("May", kept.railProfile()?.name)
+        assertEquals(listOf("May", "Sam"), store.saved?.profiles?.map { it.name })
+    }
+
     @Test
     fun aSignInFoundEndedAsAProfileIsAddedIsGivenUp() = runBlocking {
         server.adding = { _, _ -> SESSION_ENDED }
