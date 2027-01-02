@@ -47,12 +47,15 @@ internal class ServedProfiles {
     }
 
     fun answerTo(asked: Sent): MockResponse? = when {
-        asked.path == PROFILES && asked.method == "GET" -> list?.invoke(asked) ?: answer(200, listFor(asked))
+        asked.path == PROFILES && asked.method == "GET" -> list?.invoke(asked) ?: listed(asked)
         asked.path == SELECTED && asked.method == "PUT" -> selection?.invoke(asked) ?: select(asked)
         asked.path.endsWith(NAME) && asked.method == "PUT" -> renaming?.invoke(asked) ?: rename(asked)
         asked.path == ME && asked.method == "GET" -> naming?.invoke(asked) ?: answer(200, me())
         else -> null
     }
+
+    // As the server lists them.
+    fun listed(asked: Sent): MockResponse = answer(200, listFor(asked))
 
     // As the server makes a selection.
     fun select(asked: Sent): MockResponse {
