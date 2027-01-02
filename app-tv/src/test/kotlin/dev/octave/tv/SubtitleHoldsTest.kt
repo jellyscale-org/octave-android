@@ -325,6 +325,6 @@ class SubtitleHoldsTest {
         assertFalse(player.showsText)
         assertEquals(listOf("Off"), viewer.checked())
         compose.onNode(hasContentDescription("English $NOT_LOADED")).assertExists()
-        assertFalse(compose.hasWords("This device couldn’t play this film"))
+        assertFalse(compose.hasWords("Octave couldn’t tell why. Try again, or choose something else."))
     }
 }

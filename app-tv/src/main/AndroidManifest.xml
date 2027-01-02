@@ -10,11 +10,9 @@
         android:required="false" />
 
     <!-- INTERNET, from the Session library, signs in to the viewer's own server and reads its titles. The player's
-         libraries ask for these two; the app plays files only, and keeps the screen on through its view. Media3
-         reads the network type without ACCESS_NETWORK_STATE as unknown. Playing from the server adds what it needs. -->
-    <uses-permission
-        android:name="android.permission.ACCESS_NETWORK_STATE"
-        tools:node="remove" />
+         libraries ask for WAKE_LOCK too; the app keeps the screen on through its view. ACCESS_NETWORK_STATE lets a
+         failed sign-out say that the TV itself is offline. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission
         android:name="android.permission.WAKE_LOCK"
         tools:node="remove" />

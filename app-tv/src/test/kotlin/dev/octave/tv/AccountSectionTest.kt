@@ -1,6 +1,7 @@
 package dev.octave.tv
 
 import android.app.Application
+import android.net.ConnectivityManager
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
@@ -42,6 +43,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -177,6 +179,18 @@ class AccountSectionTest {
         assertEquals("Try again", compose.focusedName())
         assertEquals(1, held.size)
         assertFalse(compose.hasWords(ADD_AN_ACCOUNT))
+    }
+
+    @Test
+    fun anOfflineTvIsSaidRatherThanTheServerBeingUnreachable() {
+        openSignOutQuestion()
+        app.server.close()
+        val network = app.getSystemService(ConnectivityManager::class.java)
+        shadowOf(network).setActiveNetworkInfo(null)
+        confirm(SIGN_OUT)
+
+        compose.waitForText("This TV is offline, so it is still signed in.")
+        assertEquals(1, held.size)
     }
 
     // An answer that says nothing of the sign-in ends nothing; opened again, the question starts afresh.

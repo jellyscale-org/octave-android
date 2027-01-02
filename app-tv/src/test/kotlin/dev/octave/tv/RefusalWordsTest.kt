@@ -230,7 +230,7 @@ class RefusalWordsTest {
 
         setCase(Unplayable.Refused(Loaded.Problem(GENERAL_REASON, Action.CHOOSE_ANOTHER), "media.example.com"))
         compose.onNode(hasText("Octave can’t play Glasshouse")).assertIsDisplayed()
-        compose.onNode(hasText("The server sent it in a way this version of Octave doesn’t understand. Updating Octave may fix it.")).assertIsDisplayed()
+        compose.onNode(hasText("media.example.com sent something this version of Octave doesn’t understand. Updating Octave may fix it.")).assertIsDisplayed()
         compose.onNode(hasText("Try again")).assertDoesNotExist()
         assertFocused("Back to Glasshouse")
 

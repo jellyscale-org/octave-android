@@ -681,7 +681,7 @@
   <string name="reason_server_conversion_stopped_title">{serverNamed, select, yes {{serverName} couldn’t do that} other {The server couldn’t do that}}</string>
   <string name="reason_server_machines_busy_title">{serverNamed, select, yes {{serverName} couldn’t do that} other {The server couldn’t do that}}</string>
   <string name="reason_server_machines_too_slow_title">{title} can’t play</string>
-  <string name="reason_server_machines_too_slow_body">{addressKnown, select, yes {{address}} other {The server}} can’t convert it fast enough to play on this TV. {another, select, yes {Another version may play.} other {Whoever runs your server can add a faster machine, or a second one.}}</string>
+  <string name="reason_server_machines_too_slow_body">{addressKnown, select, yes {{address}} other {This address}} can’t convert it fast enough to play on this TV. {another, select, yes {Another version may play.} other {Whoever runs it can add a faster machine, or a second one.}}</string>
   <string name="reason_server_cannot_play_yet_title">{serverNamed, select, yes {{serverName} couldn’t do that} other {The server couldn’t do that}}</string>
   <string name="reason_server_device_cannot_play_title">{serverNamed, select, yes {{serverName} couldn’t do that} other {The server couldn’t do that}}</string>
   <string name="reason_server_data_cap_not_met_title">{serverNamed, select, yes {{serverName} couldn’t do that} other {The server couldn’t do that}}</string>
@@ -733,14 +733,12 @@
   <string name="reason_octave_no_answer_body">Check that this device is online. Octave keeps trying.</string>
   <string name="reason_octave_offline_title">You’re offline</string>
   <string name="reason_octave_offline_body">Octave carries on when you’re connected.</string>
-  <string name="reason_octave_player_failed_title">{kind, select, show {This device couldn’t play this episode} episode {This device couldn’t play this episode} other {This device couldn’t play this film}}</string>
-  <string name="reason_octave_player_failed_body">Try again, or choose something else.</string>
   <string name="player_not_starting_title">{title} isn’t starting</string>
   <string name="player_keeps_stopping_title">{title} keeps stopping</string>
-  <string name="player_stopped_not_ready_body">The server is still getting it ready. Try again in a moment.</string>
+  <string name="player_stopped_not_ready_body">Still getting ready. Try again in a moment.</string>
   <string name="player_stopped_unknown_body">Octave couldn’t tell why. Try again, or choose something else.</string>
   <string name="player_lost_connection_title">Lost the connection to {address}</string>
-  <string name="player_lost_connection_body">The network may be down, or the server may be off. Try again once it’s back.</string>
+  <string name="player_lost_connection_body">The network may be down, or {addressKnown, select, yes {{address}} other {this address}} may be off. Try again once it’s back.</string>
   <string name="player_not_arriving_body">It isn’t arriving from {addressKnown, select, yes {{address}} other {this address}} fast enough to play. Try again in a few minutes.</string>
   <string name="player_ends_soon_title">This may stop soon</string>
   <string name="player_ends_soon_body">It’s being converted for this TV as it plays, and the conversion is slower than the film right now. {addressKnown, select, yes {{address}} other {This address}} may be busy.</string>
@@ -792,5 +790,5 @@
   <string name="player_refusal_film_changed_body">Its file was changed while it was playing. Try again in a few minutes.</string>
   <string name="player_refusal_failed_body">Something went wrong at {addressKnown, select, yes {{address}} other {this address}}. Try again in a moment. If it keeps happening, whoever runs it can find the reason in its log.</string>
   <string name="player_refusal_unknown_delivery_title">Octave can’t play {title}</string>
-  <string name="player_refusal_unknown_delivery_body">The server sent it in a way this version of Octave doesn’t understand. Updating Octave may fix it.</string>
+  <string name="player_refusal_unknown_delivery_body">{addressKnown, select, yes {{address}} other {This address}} sent something this version of Octave doesn’t understand. Updating Octave may fix it.</string>
 </resources>

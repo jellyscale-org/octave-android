@@ -109,6 +109,7 @@ private fun goWords(asking: AccountQuestion, questions: AccountQuestions): Strin
 @Composable
 private fun stillSignedInWords(still: StillSignedIn): String = when (still.why) {
     NotSignedOut.NoAnswer -> stringResource(R.string.account_still_signed_in_no_answer, still.address)
+    NotSignedOut.Offline -> stringResource(R.string.account_still_signed_in_offline)
     NotSignedOut.Busy -> stringResource(R.string.account_still_signed_in_busy, still.address)
     NotSignedOut.Other -> stringResource(R.string.account_still_signed_in)
 }

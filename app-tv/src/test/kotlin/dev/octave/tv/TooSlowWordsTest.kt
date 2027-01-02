@@ -53,7 +53,7 @@ class TooSlowWordsTest {
         compose.onNode(hasText("Saltmarsh Radio · Season 2, episode 4")).assertIsDisplayed()
         compose.onNode(
             hasText(
-                "The server can’t convert it fast enough to play on this TV. Whoever runs your server can add a faster machine, or a second one.",
+                "This address can’t convert it fast enough to play on this TV. Whoever runs it can add a faster machine, or a second one.",
             ),
         ).assertIsDisplayed()
         compose.onNode(hasContentDescription("Back to Saltmarsh Radio")).assertIsDisplayed()

@@ -1,5 +1,6 @@
 package dev.octave.tv
 
+import android.net.ConnectivityManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -134,8 +135,9 @@ private fun SignedInOctave(opening: Opening, signIn: TvSignIn, signIns: SignIns,
     // The sign-ins held now, so the first screen is chosen from them and not from an empty list.
     val held by signIns.signedIn.collectAsStateWithLifecycle()
     val accounts = profiles.stillHeld(held)
-    val signOuts = remember(profiles) { SignOuts(signIns, profiles) }
     val context = LocalContext.current
+    val network = remember(context) { context.getSystemService(ConnectivityManager::class.java) }
+    val signOuts = remember(profiles) { SignOuts(signIns, profiles) { network.activeNetwork == null } }
     val scope = rememberCoroutineScope()
     val early = remember(profiles) { EarlyHome(opening.library, profiles, scope, context.assets) }
     val store = remember(context) { KeptSettings.of(context) }

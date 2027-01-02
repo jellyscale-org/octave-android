@@ -41,7 +41,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 private const val PLACE_MS = 600_000L
-private const val CANT_PLAY = "This device couldn’t play this film"
+private const val CANT_PLAY = "Octave couldn’t tell why. Try again, or choose something else."
 private const val TRACK_UNAVAILABLE = """{"action":"choose-another","reason":"track-unavailable","service":"jellyscale"}"""
 
 // Each track converted in a stream of its own, so that every pick is a new playback.

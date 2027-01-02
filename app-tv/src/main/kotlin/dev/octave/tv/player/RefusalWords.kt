@@ -71,9 +71,11 @@ internal fun refusedWordsFor(why: Unplayable.Refused, kind: String, title: Strin
     val reason = why.problem.reason
     if (reason in KEPT_OWN_MESSAGES) return CantPlayWords(reasonHeading(why.problem, kind), reasonBody(why.problem, kind))
     return when (reason) {
-        GENERAL_REASON -> CantPlayWords(
-            sharedWords(SharedR.string.player_refusal_unknown_delivery_title, "title" to title),
-            sharedWords(SharedR.string.player_refusal_unknown_delivery_body),
+        GENERAL_REASON -> addressWords(
+            SharedR.string.player_refusal_unknown_delivery_title,
+            SharedR.string.player_refusal_unknown_delivery_body,
+            title,
+            why.address,
         )
         ACCOUNT_STREAM_LIMIT -> addressWords(
             SharedR.string.reason_server_account_stream_limit_title,

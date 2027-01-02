@@ -704,7 +704,7 @@ class PlayerTest {
         assertEquals(2, players.size)
         assertFalse(player.state.playWhenReady)
         assertEquals("Play", compose.focusedName())
-        compose.onNode(hasText("This device couldn’t play this film")).assertDoesNotExist()
+        compose.onNode(hasText("$FILM can’t play")).assertDoesNotExist()
     }
 
     @Test
@@ -725,7 +725,7 @@ class PlayerTest {
 
         compose.runOnUiThread { player.fail() }
         compose.waitForIdle()
-        compose.onNode(hasText("This device couldn’t play this film")).assertIsDisplayed()
+        compose.onNode(hasText("$FILM can’t play")).assertIsDisplayed()
         assertEquals("Try again", compose.focusedName())
         compose.assertRingAroundControl(lift = BUTTON_LIFT)
 
@@ -752,16 +752,16 @@ class PlayerTest {
 
         assertEquals(1, players.size)
         assertTrue(player.state.isPlaying)
-        compose.onNode(hasText("This device couldn’t play this film")).assertDoesNotExist()
+        compose.onNode(hasText("$FILM can’t play")).assertDoesNotExist()
     }
 
     @Test
-    fun backToDetailsLeavesAFilmThatCantPlay() {
+    fun backToTheTitleLeavesAFilmThatCantPlay() {
         playTheFilm()
 
         compose.runOnUiThread { player.fail() }
         compose.press(KEYCODE_DPAD_RIGHT)
-        assertEquals("Back to details", compose.focusedName())
+        assertEquals("Back to $FILM", compose.focusedName())
         compose.press(KEYCODE_DPAD_CENTER)
 
         compose.assertFocused("Play")
