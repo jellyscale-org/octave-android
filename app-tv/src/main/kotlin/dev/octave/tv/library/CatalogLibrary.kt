@@ -260,7 +260,7 @@ private fun filmPage(details: FilmDetails, from: String?): SampleFilmPage {
 // shortcut: the contract gives no file size, so a server's version says no size; add it once the server reports one.
 private fun versionOf(version: Version): SampleVersion? {
     val picture = version.picture ?: return null
-    val size = pictureSize(picture.width).label
+    val size = pictureSize(picture.width, picture.height).label
     val range = RANGES[picture.hdr] ?: picture.hdr.uppercase(Locale.ROOT)
     val inSdr = picture.hdr == "sdr"
     val name = if (inSdr) size else "$size HDR"

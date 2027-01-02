@@ -368,6 +368,19 @@ class HowItPlaysModelTest {
     }
 
     @Test
+    fun aNarrowFilmAndItsConvertedPictureAreNamedByHeightToo() {
+        val narrow = FOUR_K.copy(sent = "re-encoded", width = 960, height = 720, filmWidth = 1440, filmHeight = 1080)
+        val view = howItPlays(
+            HowItPlaysInput(how = testConverted(narrow, HowSound(sent = "as-it-is")), soundTrack = ATMOS, subtitleLabel = "Off"),
+            WORDS.how,
+        )
+
+        val picture = rowOf(view, "Picture")
+        assertEquals("1080p", picture?.film)
+        assertEquals("720p", picture?.here)
+    }
+
+    @Test
     fun unknownAndFutureValuesLeaveMissingFactsOutWithNoRawCodesOrUnknown() {
         val future = howItPlays(
             HowItPlaysInput(
