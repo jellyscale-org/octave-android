@@ -3,9 +3,15 @@ package dev.octave.tv
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+import android.view.KeyEvent.KEYCODE_DPAD_UP
 import android.view.KeyEvent.KEYCODE_MEDIA_PLAY
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onRoot
 import androidx.lifecycle.Lifecycle
 import dev.octave.tv.QuietCoastSound.DESCRIBED
 import dev.octave.tv.QuietCoastSound.ENGLISH
@@ -78,6 +84,64 @@ class FilmBroughtBackTest : ServerFilmOpening() {
 
         compose.onNode(hasText("The Quiet Coast")).assertIsDisplayed()
         compose.onNode(hasText("Resumed at", substring = true)).assertDoesNotExist()
+    }
+
+    // Rebuilt by Android, the film keeps its place but not its length: the bar draws no dot until the new player knows
+    // the length, and then draws it at the place.
+    @Test
+    fun aRebuiltScreenDrawsNoDotUntilItCanDrawItAtThePlace() {
+        Players.make = { _, _ ->
+            FakePlayer(settlesLater = true, firstFrameLater = true, lengthLater = players.isNotEmpty()).also { players += it }
+        }
+        jellyscale.placeMs = FILM_MS / 2
+        askForTheFilm()
+        showFirstFrame()
+        move(OPENED_MS)
+        compose.activityRule.scenario.recreate()
+        moveUntil { players.size == 2 && player.media != null }
+        move(OPENED_MS)
+
+        compose.onNode(hasText("0:45")).assertIsDisplayed()
+        assertEquals(0, dotPixels().size)
+
+        compose.runOnUiThread { player.lengthArrives() }
+        move(OPENED_MS)
+
+        val track = timeline().boundsInRoot
+        assertEquals(track.center.x, dotPixels().average().toFloat(), 2f)
+    }
+
+    // Asked of the server and not yet answered, the film's place is not known: the bar says no time for it, and draws no
+    // dot.
+    @Test
+    fun theBarSaysNoPlaceBeforeTheServerDoes() {
+        val answer = CountDownLatch(1)
+        jellyscale.playWaitsFor = answer
+        compose.openTheLead()
+        compose.waitForPagePlay()
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.mainClock.autoAdvance = false
+        moveUntil { jellyscale.plays.size == 1 }
+        press(KEYCODE_DPAD_UP)
+
+        try {
+            timeline()
+            compose.onNode(hasText("0:00")).assertDoesNotExist()
+            assertEquals(0, dotPixels().size)
+        } finally {
+            answer.countDown()
+        }
+    }
+
+    private fun timeline() = compose.onNode(hasContentDescription("Timeline")).fetchSemanticsNode()
+
+    // The columns of the timeline where its dot is drawn, read along a row above the track, where only the dot reaches.
+    private fun dotPixels(): List<Int> {
+        val area = timeline().boundsInRoot
+        val screen = compose.onRoot().captureToImage().asAndroidBitmap()
+        val row = (area.center.y - area.height / 3).toInt()
+        val dot = StandardColors.scrubberThumb.toArgb()
+        return (area.left.toInt() until area.right.toInt()).filter { screen.getPixel(it, row) == dot }
     }
 
     // Try again on a film that was brought back is a start as any other.

@@ -6,6 +6,7 @@ import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import android.view.KeyEvent.KEYCODE_INFO
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -155,7 +156,7 @@ class BarWhileRestartingTest {
         compose.press(KEYCODE_DPAD_CENTER)
 
         val timeline = compose.onNode(hasContentDescription("Timeline")).fetchSemanticsNode()
-        assertEquals(1f, timeline.config[SemanticsProperties.ProgressBarRangeInfo].range.endInclusive)
+        assertEquals(ProgressBarRangeInfo.Indeterminate, timeline.config[SemanticsProperties.ProgressBarRangeInfo])
         compose.onNode(hasText("Ends at", substring = true)).assertDoesNotExist()
     }
 

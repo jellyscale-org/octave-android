@@ -95,12 +95,14 @@ private const val TOWARD_MARKER_ALPHA = 0.45f
 
 // The timeline: the place line's track, the part loaded ahead, the rose fill to the place and a round thumb, with the
 // times either side. While Left or Right is down the thumb is the marker and a rose tick keeps the playing place;
-// held, the bubble shows above the marker. The times stay at the playing place.
+// held, the bubble shows above the marker. The times stay at the playing place. Without the film's length there is no
+// thumb, and without its place either, no time: 0 would be a place the film may not be at.
 @Composable
 internal fun Timeline(controls: PlayerControls, onBubbleTop: (Float?) -> Unit) {
     val duration = controls.lengthMs
     val position = controls.positionMs
     val shownAt = controls.seekingTo ?: position
+    val placeKnown = duration != null || position > 0
     var focused by remember { mutableStateOf(false) }
     val colors = OctaveColors
     val spoken = spokenTimeOf(shownAt, duration)
@@ -124,11 +126,12 @@ internal fun Timeline(controls: PlayerControls, onBubbleTop: (Float?) -> Unit) {
                 .semantics {
                     contentDescription = name
                     loadedShare = loaded
-                    stateDescription = spoken
-                    progressBarRangeInfo = ProgressBarRangeInfo(
-                        current = shownAt.toFloat(),
-                        range = 0f..(duration ?: 0L).toFloat().coerceAtLeast(1f),
-                    )
+                    if (placeKnown) stateDescription = spoken
+                    progressBarRangeInfo = if (duration == null) {
+                        ProgressBarRangeInfo.Indeterminate
+                    } else {
+                        ProgressBarRangeInfo(shownAt.toFloat(), 0f..duration.toFloat().coerceAtLeast(1f))
+                    }
                 }
                 .clickable(interactionSource = null, indication = null, role = Role.Button) {
                     controls.activate(BandControl.Timeline)
@@ -136,9 +139,9 @@ internal fun Timeline(controls: PlayerControls, onBubbleTop: (Float?) -> Unit) {
                 .focusRing(focused, colors.focusRing),
         ) {
             val marker = controls.seekingTo?.let { share(it, duration) }
-            drawTrack(trackColors, Places(share(position, duration), loaded, marker))
+            drawTrack(trackColors, Places(duration?.let { share(position, it) }, loaded, marker))
         }
-        Times(position, duration)
+        Times(position.takeIf { placeKnown }, duration)
     }
 }
 
@@ -153,8 +156,9 @@ private var SemanticsPropertyReceiver.loadedShare by LoadedShare
 
 private class TrackColors(val track: Color, val loaded: Color, val fill: Color, val thumb: Color)
 
-// Shares of the film: the playing place, how far it is loaded, and the marker while Left or Right is down.
-private class Places(val place: Float, val loaded: Float, val marker: Float?)
+// Shares of the film: the playing place, none without the film's length; how far it is loaded; and the marker while
+// Left or Right is down.
+private class Places(val place: Float?, val loaded: Float, val marker: Float?)
 
 private fun DrawScope.drawTrack(colors: TrackColors, places: Places) {
     val trackHeight = TRACK_HEIGHT.toPx()
@@ -166,12 +170,13 @@ private fun DrawScope.drawTrack(colors: TrackColors, places: Places) {
         size = Size(size.width * (to - from), trackHeight),
         cornerRadius = corner,
     )
-    val marker = places.marker ?: places.place
     bar(colors.track, 0f, 1f)
+    val place = places.place ?: return
+    val marker = places.marker ?: place
     bar(colors.loaded, 0f, places.loaded)
-    bar(colors.fill, 0f, minOf(places.place, marker))
-    bar(colors.fill.copy(alpha = TOWARD_MARKER_ALPHA), minOf(places.place, marker), maxOf(places.place, marker))
-    if (places.marker != null) drawTick(colors.fill, places.place)
+    bar(colors.fill, 0f, minOf(place, marker))
+    bar(colors.fill.copy(alpha = TOWARD_MARKER_ALPHA), minOf(place, marker), maxOf(place, marker))
+    if (places.marker != null) drawTick(colors.fill, place)
     val thumb = THUMB.toPx()
     val thumbX = leftInside(size.width * marker, thumb, size.width)
     drawCircle(colors.thumb, radius = thumb / 2, center = Offset(thumbX + thumb / 2, size.height / 2))
@@ -192,7 +197,7 @@ private fun DrawScope.drawTick(color: Color, place: Float) {
 // The time played at the left; at the right when the film ends and the time left, with a minus. Each starts on its
 // cap line, a gap under the focus ring, so the times end on their own baseline.
 @Composable
-private fun Times(at: Long, duration: Long?) {
+private fun Times(at: Long?, duration: Long?) {
     val colors = OctaveColors
     val style = OctaveType.time
     Row(
@@ -200,8 +205,10 @@ private fun Times(at: Long, duration: Long?) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        OctaveText(clockOf(at), style, Modifier.capLineBelow(TIMES_CAP_GAP, style), color = colors.playerTextPrimary)
-        if (duration == null) return@Row
+        // Empty rather than absent, so the row keeps its height.
+        val played = at?.let { clockOf(it) }.orEmpty()
+        OctaveText(played, style, Modifier.capLineBelow(TIMES_CAP_GAP, style), color = colors.playerTextPrimary)
+        if (duration == null || at == null) return@Row
         val left = (duration - at).coerceAtLeast(0)
         Row(horizontalArrangement = Arrangement.spacedBy(TIMES_APART)) {
             val ends = clockTime(TonightClock.now() + left)
