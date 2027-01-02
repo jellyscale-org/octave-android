@@ -9,6 +9,7 @@ import android.view.KeyEvent.KEYCODE_DPAD_UP
 import android.view.KeyEvent.KEYCODE_INFO
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -43,6 +44,7 @@ private const val FIRST_SOUND = "b6c1d9a2-4e8f-4a37-9b25-7c0d1e2f3a45.0"
 private const val SECOND_SOUND = "second-sound"
 private const val SURROUND_SOUND = "surround-sound"
 private const val STEREO_ROW = "English, Dolby Digital"
+private const val SUBTITLE_ROW = "English · Deaf & hard of hearing"
 private const val SUBTITLE = "e2f4a6c8-1b3d-4f59-8a7c-9d0e1f2a3b4c.0"
 
 // What the server says it delivers once it has moved the film to the second version's stream, sending `soundId`.
@@ -149,7 +151,7 @@ class MovedFilmTest {
         assertEquals("Subtitles and audio", compose.focusedName())
         compose.press(KEYCODE_DPAD_CENTER)
         compose.press(KEYCODE_DPAD_RIGHT)
-        assertEquals(listOf("English · Deaf & hard of hearing", STEREO_ROW), checkedRows())
+        assertEquals(listOf(SUBTITLE_ROW, STEREO_ROW), checkedRows())
     }
 
     @Test
@@ -204,8 +206,7 @@ class MovedFilmTest {
     @Test
     fun focusInSubtitlesStaysWhereItIsWhenTheSoundsChange() {
         playTheFilm()
-        compose.press(KEYCODE_DPAD_DOWN)
-        compose.press(KEYCODE_DPAD_CENTER)
+        openTheSubtitles()
         compose.press(KEYCODE_DPAD_UP)
         assertEquals("Off", compose.focusedName())
 
@@ -219,8 +220,7 @@ class MovedFilmTest {
     @Test
     fun focusOnASubtitleTrackGoesToTheFirstRowWhenTheFilmMovesToAnotherVersion() {
         playTheFilm()
-        compose.press(KEYCODE_DPAD_DOWN)
-        compose.press(KEYCODE_DPAD_CENTER)
+        openTheSubtitles()
         assertNotEquals("Off", compose.focusedName())
 
         theServerMovesTheFilm()
@@ -234,9 +234,19 @@ class MovedFilmTest {
     // The film plays, the panel is open and focus is on the sound in use.
     private fun openTheSounds() {
         playTheFilm()
+        openTheSubtitles()
+        compose.press(KEYCODE_DPAD_RIGHT)
+    }
+
+    // The title's tracks are asked beside Play, so until they come the panel lists the player's own. Only the server's
+    // list has a subtitle for the deaf and hard of hearing.
+    private fun openTheSubtitles() {
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)
-        compose.press(KEYCODE_DPAD_RIGHT)
+        compose.waitUntil(TIMEOUT) {
+            compose.onAllNodes(hasContentDescription(SUBTITLE_ROW)).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.waitForIdle()
     }
 
     private fun theServerMovesTheFilm() {
