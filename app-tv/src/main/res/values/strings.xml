@@ -215,6 +215,8 @@
     <string name="how_why_picture_not_kept">This file’s picture can’t play as it is, so it’s converted.</string>
     <string name="how_why_range_not_converted">This film is Dolby Vision only, which can’t be converted to standard range yet.</string>
     <string name="how_why_standard_range">Converted to standard range, with colors adjusted to look right on any screen.</string>
+    <string name="how_why_range_busy">This film’s HDR can’t be converted right now, so it plays in standard range.</string>
+    <string name="how_why_range_too_slow">This film’s HDR can’t be converted fast enough, so it plays in standard range.</string>
     <string name="how_why_sound_not_played">This TV doesn’t support {format}, so the sound is converted.</string>
     <string name="how_why_sound_unknown_format">This TV doesn’t support this track’s format, so the sound is converted.</string>
     <string name="how_why_only_atmos_lost">This TV doesn’t support Atmos, so it plays without Atmos.</string>

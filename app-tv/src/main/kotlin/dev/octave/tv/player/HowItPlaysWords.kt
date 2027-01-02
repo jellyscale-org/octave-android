@@ -80,6 +80,8 @@ internal class ResourceHowWords(
     override val whyPictureNotKept get() = str(R.string.how_why_picture_not_kept)
     override val whyRangeNotConverted get() = str(R.string.how_why_range_not_converted)
     override val whyStandardRange get() = str(R.string.how_why_standard_range)
+    override val whyRangeBusy get() = str(R.string.how_why_range_busy)
+    override val whyRangeTooSlow get() = str(R.string.how_why_range_too_slow)
     override val whySoundUnknownFormat get() = str(R.string.how_why_sound_unknown_format)
     override val whyOnlyAtmosLost get() = str(R.string.how_why_only_atmos_lost)
     override val whyContainerNotPlayed get() = str(R.string.how_why_container_not_played)

@@ -79,6 +79,8 @@ internal interface HowItPlaysWords : SubtitleWords {
     val whyPictureNotKept: String
     val whyRangeNotConverted: String
     val whyStandardRange: String
+    val whyRangeBusy: String
+    val whyRangeTooSlow: String
     val whySoundUnknownFormat: String
     val whyOnlyAtmosLost: String
     val whyContainerNotPlayed: String

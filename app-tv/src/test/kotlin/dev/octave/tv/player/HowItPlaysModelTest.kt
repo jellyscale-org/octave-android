@@ -7,6 +7,7 @@ import dev.octave.contract.HowSound
 import dev.octave.contract.Picture
 import dev.octave.contract.Track
 import dev.octave.contract.TrackDelivery
+import dev.octave.playback.PictureLimit
 import dev.octave.player.DynamicRange
 import dev.octave.player.PictureFacts
 import dev.octave.player.SoundFacts
@@ -292,6 +293,36 @@ class HowItPlaysModelTest {
             ),
             fileNotes.notes,
         )
+    }
+
+    @Test
+    fun hdrTheMachinesCannotConvertSaysSoOnRangeUnlessTheTvOrTheLimitIsTheReason() {
+        val sdr = FOUR_K.copy(sent = "re-encoded", shown = "sdr", width = 1920, height = 1080)
+        fun say(vararg why: String) = howItPlays(
+            HowItPlaysInput(how = converted(picture = sdr, why = why.toList()), limit = PictureLimit.UpTo1080),
+            WORDS.how,
+        )
+
+        mapOf(
+            "machines-busy" to "This film’s HDR can’t be converted right now, so it plays in standard range.",
+            "machines-too-slow" to "This film’s HDR can’t be converted fast enough, so it plays in standard range.",
+        ).forEach { (code, line) ->
+            val alone = say("standard-range", code)
+            assertEquals(line, rowOf(alone, "Range")?.why)
+            assertEquals(emptyList<String>(), alone.notes)
+
+            val tvCannot = say("range-not-played", "standard-range", code)
+            assertEquals(
+                "This TV doesn’t support HDR10, so the picture is converted. " +
+                    "Converted to standard range, with colors adjusted to look right on any screen.",
+                rowOf(tvCannot, "Range")?.why,
+            )
+            assertEquals(emptyList<String>(), tvCannot.notes)
+
+            val limited = say("picture-limit", "standard-range", code)
+            assertEquals("Converted to fit your limit.", rowOf(limited, "Range")?.why)
+            assertEquals(emptyList<String>(), limited.notes)
+        }
     }
 
     @Test
