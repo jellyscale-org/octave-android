@@ -4,7 +4,7 @@
 
 - The tools `mise.toml` pins, including Temurin 25 (Robolectric needs Java 21 or later for API 36); see the root README
 - Android SDK platform `android-37.1` and build tools 36.0.0, found through `ANDROID_HOME`
-- Rust 1.95.0 (`rustup`) with targets `aarch64-linux-android`, `armv7-linux-androideabi`, and (for debug/emulator builds) `x86_64-linux-android`
+- Rust 1.101.0 (`rustup`) with targets `aarch64-linux-android`, `armv7-linux-androideabi`, and (for debug/emulator builds) `x86_64-linux-android`
 - `unzip`, and `readelf` from binutils, which the release checks and the build for Google Play run
 
 `.github/workflows/android.yml` runs the lint, unit tests, builds and release checks. `.github/workflows/publish-android-tv.yml` publishes to Google Play (below).
