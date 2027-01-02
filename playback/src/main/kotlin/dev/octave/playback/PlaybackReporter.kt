@@ -56,7 +56,8 @@ internal class PlaybackReporter(
     private fun heardFrom(answer: ReportAnswer): ReportAnswer.Refused? {
         if (answer !is ReportAnswer.Live) return interrupting(answer)
         lifecycle.noteSteady(reportClock.nowMs(), reportClock.startedAtMs)
-        hearEndsSoon(answer.endsSoon)
+        hearEndsSoon(answer.endsSoon, alreadySaid = answer.endsSoon && lifecycle.reportWarned)
+        lifecycle.reportWarned = answer.endsSoon
         return null
     }
 
@@ -106,10 +107,10 @@ internal class PlaybackReporter(
     }
 
     // The warning is told when it begins or ends, not with every report.
-    fun hearEndsSoon(coming: Boolean) {
+    fun hearEndsSoon(coming: Boolean, alreadySaid: Boolean = false) {
         if (coming == lifecycle.endsSoon) return
         lifecycle.endsSoon = coming
-        tell(PlaybackState.EndsSoon(coming))
+        tell(PlaybackState.EndsSoon(coming, alreadySaid))
     }
 
     // A conversion that stopped or a file that changed mid-film is told to the viewer, who plays again from where it

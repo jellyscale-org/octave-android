@@ -39,10 +39,10 @@ private val ICON_GAP = Tokens.sysSpaceS.tvDp
 private val LINE_GAP = Tokens.sysSpaceXs.tvDp
 
 // A short notice over the film, top right: an icon and one or two lines. It takes no focus and asks for no press, shows
-// with the bar shown or hidden, and is announced once, politely, when it appears. Whoever composes it decides how long
-// it stays.
+// with the bar shown or hidden, and is announced once, politely, when it appears, unless `announced` is off. Whoever
+// composes it decides how long it stays.
 @Composable
-internal fun BoxScope.Notice(icon: Int, heading: String, body: String) = NoticePanel(icon) {
+internal fun BoxScope.Notice(icon: Int, heading: String, body: String, announced: Boolean = true) = NoticePanel(icon, announced) {
     OctaveText(heading, OctaveType.body.copy(fontWeight = FontWeight.SemiBold), color = OctaveColors.textPrimary)
     OctaveText(body, OctaveType.meta, color = OctaveColors.textSecondary)
 }
@@ -54,7 +54,7 @@ internal fun BoxScope.PlainNotice(icon: Int, vararg lines: String) = NoticePanel
 }
 
 @Composable
-private fun BoxScope.NoticePanel(icon: Int, lines: @Composable ColumnScope.() -> Unit) {
+private fun BoxScope.NoticePanel(icon: Int, announced: Boolean = true, lines: @Composable ColumnScope.() -> Unit) {
     Box(
         Modifier
             .align(Alignment.TopEnd)
@@ -66,7 +66,7 @@ private fun BoxScope.NoticePanel(icon: Int, lines: @Composable ColumnScope.() ->
         Row(horizontalArrangement = Arrangement.spacedBy(ICON_GAP)) {
             Icon(icon, ICON_SIZE, OctaveColors.textDisplay)
             Column(
-                Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+                Modifier.semantics(mergeDescendants = true) { if (announced) liveRegion = LiveRegionMode.Polite },
                 verticalArrangement = Arrangement.spacedBy(LINE_GAP),
                 content = lines,
             )
@@ -74,28 +74,13 @@ private fun BoxScope.NoticePanel(icon: Int, lines: @Composable ColumnScope.() ->
     }
 }
 
-// The server warns that the conversion behind the film may stop.
-@Composable
-internal fun BoxScope.EndsSoonNotice(address: String?) {
-    val knownAddress = address?.takeIf { it.isNotBlank() }
-    Notice(
-        SharedR.drawable.ic_clock,
-        sharedWords(SharedR.string.player_ends_soon_title),
-        sharedWords(
-            SharedR.string.player_ends_soon_body,
-            "address" to knownAddress.orEmpty(),
-            "addressKnown" to if (knownAddress == null) "other" else "yes",
-        ),
-    )
-}
-
 // The player went back from a track that couldn't play on this TV to the one before it: said for a few seconds. It
-// gives way at once, and doesn't come back, to the warning that the film may stop soon, to the message that the film
-// can't play, and to Subtitles and audio, where the track's own row says it couldn't play.
+// gives way at once, and doesn't come back, to the notice that the film may stop soon while that is on screen, to the
+// message that the film can't play, and to Subtitles and audio, where the track's own row says it couldn't play.
 @Composable
 internal fun BoxScope.AudioFallbackNotice(controls: PlayerControls) {
     val fell = controls.fellBack
-    val givesWay = controls.endsSoon || controls.failed || controls.tracksOpen
+    val givesWay = controls.endsSoonShows || controls.failed || controls.tracksOpen
     LaunchedEffect(fell, givesWay) {
         if (fell == null) return@LaunchedEffect
         // A new fall back starts its time again.

@@ -12,9 +12,9 @@ private const val SUBTITLE_NOTICE_SHOWN_MS = 6_000L
 // One thing said over the film about a subtitle track; each time is a new one, with its own time on screen.
 internal class SubtitleNews(val trackId: String, val stillLoading: Boolean)
 
-// Whether the corner is another's: the warning that the film may stop soon, the message that it can't play, or Subtitles
-// and audio, where the track's own row says it.
-private val PlayerControls.subtitleNoticeGivesWay: Boolean get() = endsSoon || failed || tracksOpen
+// Whether the corner is another's: the notice on screen that the film may stop soon, the message that it can't play, or
+// Subtitles and audio, where the track's own row says it.
+private val PlayerControls.subtitleNoticeGivesWay: Boolean get() = endsSoonShows || failed || tracksOpen
 
 // "Still loading" holds only while that track shows and its lines are late. A failure holds until subtitles are chosen
 // again, which takes the panel, so the notice has gone by then.
