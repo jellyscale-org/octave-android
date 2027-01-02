@@ -241,14 +241,18 @@ class MovedFilmTest {
     @Test
     fun theChaptersFollowTheFilmToTheOtherVersion() {
         playTheFilm()
-        compose.mainClock.advanceTimeBy(STEADY_MS)
-        compose.waitUntil(TIMEOUT) { chapterPicturesAsked().isNotEmpty() }
+        playUntil { chapterPicturesAsked().isNotEmpty() }
         assertEquals(listOf(FIRST_CHAPTER), chapterPicturesAsked())
 
         theServerMovesTheFilm()
-        compose.mainClock.advanceTimeBy(STEADY_MS)
-        compose.waitUntil(TIMEOUT) { chapterPicturesAsked().size > 1 }
+        playUntil { chapterPicturesAsked().size > 1 }
         assertEquals(listOf(FIRST_CHAPTER, SECOND_CHAPTER), chapterPicturesAsked())
+    }
+
+    // The chapters come with the title's answer, and the film plays steadily from then on.
+    private fun playUntil(condition: () -> Boolean) = compose.waitUntil(TIMEOUT) {
+        compose.mainClock.advanceTimeBy(STEADY_MS)
+        condition()
     }
 
     private fun chapterPicturesAsked() = app.picturesAsked.filter { "/chapter/" in it }
