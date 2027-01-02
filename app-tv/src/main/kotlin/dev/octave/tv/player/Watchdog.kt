@@ -8,8 +8,8 @@ import dev.octave.player.PlayerState
 // and a wait mid-film this long without the film moving.
 internal const val STALL_BOUND_MS = 15_000L
 
-// Mid-film, or a start that waits paused, while the player is still fetching what the film waits for, waiting to ask
-// again included, so its own retries can bring it.
+// A player that has shown a picture, or a start that waits paused, while it is still fetching what the film waits for,
+// waiting to ask again included, so its own retries can bring it.
 internal const val FETCHING_BOUND_MS = 60_000L
 
 // How often the watchdog looks. Its clock is its own looks: it never counts time it was not looking, as while Octave
@@ -18,12 +18,14 @@ internal const val WATCH_EVERY_MS = 1_000L
 
 // What the watchdog sees at a look. `player` is the one open, none while a playback is being asked for.
 // `paused` waits on the viewer, as a film held for its opening does not; `pausedStart` is a start that waits paused, as
-// one brought back after Octave was put away.
+// one brought back after Octave was put away. `replaced` is a player whose playback the server ended, with the next one
+// not yet here.
 internal class Sight(
     val player: PlayerState?,
     val positionMs: Long?,
     val paused: Boolean,
     val pausedStart: Boolean,
+    val replaced: Boolean = false,
 )
 
 // Why the film stopped waiting: whether it had shown a picture since the viewer pressed Play or Try again, and what
@@ -73,9 +75,11 @@ internal class Watchdog {
         return loading && (starting(sight) || !sight.paused || failingToLoad)
     }
 
+    // A playback that replaces another is a start, however long the film has played.
     private fun boundMs(sight: Sight): Long {
-        val fetching = sight.player?.loading == true
-        if (!starting(sight) && fetching) return FETCHING_BOUND_MS
+        val player = sight.player ?: return STALL_BOUND_MS
+        val playsOn = sight.pausedStart || (player.firstFrameShown && !sight.replaced)
+        if (player.loading && playsOn) return FETCHING_BOUND_MS
         return STALL_BOUND_MS
     }
 }
