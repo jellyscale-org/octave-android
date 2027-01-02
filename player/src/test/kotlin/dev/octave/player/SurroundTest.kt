@@ -313,6 +313,26 @@ class SurroundTest {
         waitUntil(player) { player.state.sound?.output == SoundOutput.PASSED_THROUGH && player.positionMs() > 500 }
     }
 
+    // A seek opens the sound output again, so sound that has played can still fail to start there.
+    @Test
+    @Config(shadows = [SilentAudioTrack::class])
+    fun carriesOnFromTheNewPlaceWithTheSoundDecodedWhenPassedThroughItNeverPlaysAfterASeek() {
+        addDecoder(DTS_DECODER, MimeTypes.AUDIO_DTS)
+        player.load(Media(film("dts-long.mkv"), startPositionMs = 8_000))
+        waitUntil(player) { player.state.sound?.output == SoundOutput.PASSED_THROUGH && player.positionMs() > 8_500 }
+        val seen = recordStates()
+
+        SilentAudioTrack.silent = setOf(AudioFormat.ENCODING_DTS)
+        player.seekTo(2_000)
+        waitUntil(player) { player.state.sound?.output == SoundOutput.DECODED || player.state.phase == PlayerPhase.FAILED }
+        val carriedOnFrom = player.positionMs()
+        waitUntil(player) { player.positionMs() > 2_500 || player.state.phase == PlayerPhase.FAILED }
+
+        assertTrue("carried on from $carriedOnFrom", carriedOnFrom in 2_000L..2_500L)
+        assertTrue(player.state.isPlaying)
+        assertTrue("an error shown", seen.none { it.phase == PlayerPhase.FAILED || it.trackSwitchFailed })
+    }
+
     @Test
     @Config(shadows = [SilentAudioTrack::class])
     fun carriesOnWithAnotherTrackOfTheLanguageWhenTheTvCannotDecodeTheSoundThatNeverPlays() {
