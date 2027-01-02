@@ -92,6 +92,7 @@ class StartedPlayback internal constructor(
     val link: MediaLink,
     /** Where the player starts, on its own clock. */
     val playerStartMs: Long,
+    internal val playerClock: PlayerClock,
     /** The picture limit Play was asked under; null for none. */
     val limit: PictureLimit?,
 ) {
@@ -248,15 +249,21 @@ internal fun startedPlayback(
     lengthMs = playback.lengthMs.toLong(),
     mimeType = playback.mimeType,
     link = link,
-    playerStartMs = playerStartMs(playback, startMs),
+    playerStartMs = playerClockOf(playback).at(startMs),
+    playerClock = playerClockOf(playback),
     limit = limit,
 )
 
-// Where the player starts for a start on the version's clock. From the file's own start it is 0 even where the file's
-// clock starts late, so that a film from its beginning isn't taken for one resumed partway.
-private fun playerStartMs(playback: Playback, startMs: Long): Long {
-    if (playback.delivery == "file" && startMs <= playback.fileStartMs) return 0L
-    return maxOf(0L, startMs - playerZeroMs(playback))
+/** The player's clock beside the version's, whose place [zeroMs] is the player's position 0. */
+internal class PlayerClock(private val zeroMs: Long, private val filmStartMs: Long) {
+    // From the film's own start it is 0 even where the file's clock starts late, so that a film from its beginning isn't
+    // taken for one resumed partway.
+    fun at(versionMs: Long): Long = if (versionMs <= filmStartMs) 0L else maxOf(0L, versionMs - zeroMs)
+}
+
+private fun playerClockOf(playback: Playback): PlayerClock {
+    val zeroMs = playerZeroMs(playback)
+    return PlayerClock(zeroMs, if (playback.delivery == "file") playback.fileStartMs.toLong() else zeroMs)
 }
 
 // Where the player's position 0 sits on the version's clock. Media3 counts an MPEG-TS file from its first picture, and

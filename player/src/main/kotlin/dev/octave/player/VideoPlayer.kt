@@ -78,7 +78,6 @@ interface VideoPlayer {
  * [link] is an `http`, `https` or `file` address. It is secret: never log, cache, save or show it.
  * The caller decides which servers may be reached, and over plain HTTP.
  * [audioId] and [subtitles] are the viewer's choices to start with; without them the player picks.
- * [chapters] come from the caller; none are read from the file.
  * [matchFrameRate] is the viewer's choice to let the TV change its display mode to the film's frame rate even where
  * that blanks the screen, the film waiting for it. Only Android 11 and before heed it; from Android 12 the system's
  * own "match content frame rate" setting decides.
@@ -91,7 +90,6 @@ class Media(
     val startPositionMs: Long = 0,
     val audioId: String? = null,
     val subtitles: SubtitleChoice = SubtitleChoice.Automatic,
-    chapters: List<Chapter> = emptyList(),
     val matchFrameRate: Boolean = false,
     val notSentAsIs: Set<SoundFormat> = DECODED_UNLESS_CHOSEN,
     val onlyReported: Boolean = false,
@@ -99,18 +97,12 @@ class Media(
     /** Primary-first HLS `STABLE-RENDITION-ID` values for the server's chosen audio track on separate-stream HLS. */
     val audioRenditionIds: List<String> = emptyList(),
 ) {
-    /** In order of their start. */
-    val chapters = chapters.sortedBy { it.startMs }
-
     init {
         require(startPositionMs >= 0)
     }
 
     override fun toString(): String = "Media([redacted])"
 }
-
-/** A null [name] means the chapter has none. */
-data class Chapter(val startMs: Long, val name: String? = null)
 
 data class PlayerState(
     val phase: PlayerPhase = PlayerPhase.IDLE,
@@ -138,8 +130,6 @@ data class PlayerState(
     /** Whether the media's tracks have been read: until then the lists above are empty because nothing is known, not because there are none. */
     val tracksKnown: Boolean = false,
     val speed: Float = 1f,
-    /** The index in [Media.chapters] of the one playing; null before the first, or without chapters. */
-    val chapter: Int? = null,
     /** Null until a picture plays. */
     val picture: PictureFacts? = null,
     /** Set when a Profile 7 -> 8.1 conversion fell back to HDR10 in the same file; survives until the next load. */

@@ -142,6 +142,7 @@ internal fun startedPlaybackForTest(
     val linkClass = Class.forName("dev.octave.playback.MediaLink")
     val link = linkClass.declaredConstructors.single().apply { isAccessible = true }
         .newInstance("http://127.0.0.1/api/stream/v1/playbacks/${"q".repeat(43)}/film.mkv")
+    val clock = Class.forName("dev.octave.playback.PlayerClock").declaredConstructors.single().newInstance(0L, 0L)
     return constructor.newInstance(
         "title-1",
         "version-1",
@@ -164,6 +165,7 @@ internal fun startedPlaybackForTest(
         "video/x-matroska",
         link,
         0L,
+        clock,
         null,
     ) as StartedPlayback
 }

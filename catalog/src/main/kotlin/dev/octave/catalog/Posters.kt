@@ -2,11 +2,12 @@ package dev.octave.catalog
 
 import okhttp3.HttpUrl
 
-// The only shape a title's picture path takes, a poster's, a wide picture's or an episode still's. Matched as written,
-// so nothing in it can name another host or folder, nor a kind other than a poster, a wide picture or a still.
-private val picturePath = Regex("""/api/stream/[A-Za-z0-9]+/pictures/[A-Za-z0-9_-]+/(?:(?:poster|wide|still)/)?[A-Za-z0-9_-]{43}""")
+// The only shape a title's picture path takes, a poster's, a wide picture's, an episode still's or a chapter's. Matched
+// as written, so nothing in it can name another host or folder, nor another kind.
+private val picturePath = Regex("""/api/stream/[A-Za-z0-9]+/pictures/[A-Za-z0-9_-]+/(?:(?:poster|wide|still|chapter)/)?[A-Za-z0-9_-]{43}""")
 
-// Discrete v1 routes carrying the picture kind segment (`poster`, `wide`, `still`) accept `w` and `format`.
+// Discrete v1 routes carrying the picture kind segment (`poster`, `wide`, `still`) accept `w` and `format`. A chapter's
+// picture is asked for as it is stored, already small, so that the server resizes nothing while a film plays.
 private val sizedPicturePath = Regex("""/api/stream/[A-Za-z0-9]+/pictures/[A-Za-z0-9_-]+/(?:poster|wide|still)/[A-Za-z0-9_-]{43}""")
 
 private val VALID_WIDTH_TIERS = setOf(300, 600, 1920)

@@ -295,7 +295,6 @@ class DolbyVisionConversionTest {
 
     @Test
     fun fallbackReloadPreservesPositionPausedStateAudioAndExternalSubtitles() {
-        val chapters = listOf(Chapter(0L, "Start"), Chapter(60_000L, "Next"))
         val pictures = SubtitlePictures(canvasWidth = 1920, canvasHeight = 1080, cues = emptyList())
         val text = SubtitleText(moments = emptyList(), shiftMs = 0L)
         val original = Media(
@@ -303,7 +302,6 @@ class DolbyVisionConversionTest {
             startPositionMs = 0L,
             audioId = "audio-1",
             subtitles = SubtitleChoice.Automatic,
-            chapters = chapters,
             matchFrameRate = true,
             notSentAsIs = setOf(SoundFormat.DTS),
             onlyReported = true,
@@ -316,7 +314,6 @@ class DolbyVisionConversionTest {
             playWhenReady = false,
             audioId = "audio-2",
             subtitles = SubtitleChoice.Pictures,
-            chapters = chapters,
             subtitlePictures = pictures,
             subtitleText = text,
         )
@@ -325,7 +322,6 @@ class DolbyVisionConversionTest {
         assertEquals(DolbyVisionProfile7Mode.OFF, reload.media.dolbyVisionProfile7Mode)
         assertEquals("audio-2", reload.media.audioId)
         assertEquals(SubtitleChoice.Pictures, reload.media.subtitles)
-        assertEquals(chapters, reload.media.chapters)
         assertTrue(reload.media.matchFrameRate)
         assertEquals(setOf(SoundFormat.DTS), reload.media.notSentAsIs)
         assertTrue(reload.media.onlyReported)

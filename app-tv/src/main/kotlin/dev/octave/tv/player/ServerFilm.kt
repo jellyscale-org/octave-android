@@ -29,6 +29,7 @@ import dev.octave.session.serverClient
 import dev.octave.tv.library.GENERAL_REASON
 import dev.octave.tv.library.Loaded
 import dev.octave.tv.library.SignedInCall
+import dev.octave.tv.pictures.LocalPictureSource
 import dev.octave.tv.settings.KeptSettings
 import dev.octave.tv.signin.shownAddress
 import kotlinx.coroutines.Dispatchers
@@ -486,6 +487,8 @@ internal fun serverFeed(
             { KeptSettings.of(context).pictureLimitNow() },
         )
     }
+    val pictureSource = LocalPictureSource.current
+    val chapterPictures = remember(feed, pictureSource) { ChapterPictures(controls, pictureSource) }
     val signInEnded by rememberUpdatedState(onSignInEnded)
     DisposableEffect(feed) {
         controls.serverJudges = true
@@ -512,6 +515,7 @@ internal fun serverFeed(
     LaunchedEffect(feed) { feed.drawPictures() }
     LaunchedEffect(feed) { feed.readPictures() }
     LaunchedEffect(feed) { feed.tellOfPictures() }
+    LaunchedEffect(chapterPictures) { chapterPictures.download() }
     LifecycleStartEffect(feed) {
         feed.inFront()
         onStopOrDispose {

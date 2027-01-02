@@ -553,8 +553,10 @@ class AnswersTest {
             assertEquals(tracks?.map { it.getValue("codec").jsonPrimitive.content }, version.tracks?.map { it.codec })
             assertEquals(tracks?.map { it["profile"]?.jsonPrimitive?.contentOrNull }, version.tracks?.map { it.profile })
             assertEquals(tracks?.map { it["atmos"]?.jsonPrimitive?.booleanOrNull }, version.tracks?.map { it.atmos })
-            val chapters = (example["chapters"] as? JsonArray)?.map { it.jsonObject.getValue("startMs").jsonPrimitive.int }
-            assertEquals(chapters, version.chapters?.map { it.startMs })
+            val chapters = (example["chapters"] as? JsonArray)?.map { it.jsonObject }
+            assertEquals(chapters?.map { it.getValue("startMs").jsonPrimitive.int }, version.chapters?.map { it.startMs })
+            assertEquals(chapters?.map { it["picture"]?.jsonPrimitive?.contentOrNull }, version.chapters?.map { it.picture })
+            assertEquals(chapters?.map { it["pictureState"]?.jsonPrimitive?.contentOrNull }, version.chapters?.map { it.pictureState })
         }
     }
 

@@ -68,7 +68,6 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
             pictureSubtitles.chosen = value == SubtitleChoice.Pictures
             drawSubtitles()
         }
-    private var chapters: List<Chapter> = emptyList()
     private var wantedSpeed = 1f
     private val main = Handler(Looper.getMainLooper())
     private var currentMedia: Media? = null
@@ -255,7 +254,6 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         pictureSubtitles.pictures = preservedPictures
         textSubtitles.text = preservedText
         subtitleChoice = media.subtitles
-        chapters = media.chapters
         val link = Uri.parse(media.link)
         // Every address read for this link stays in its folder, on its origin, however long its loads run.
         val dataSources = mediaDataSources(mediaClient, link)
@@ -263,7 +261,6 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
             // The previous media's position and length must not outlive it.
             conversionSession = null
             player.clearMediaItems()
-            chapters = emptyList()
             fail(PlayerFailure.UNSUPPORTED)
             return
         }
@@ -303,7 +300,6 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         }
         player.setMediaSource(source, media.startPositionMs)
         applyChoices()
-        reportChapterStarts()
         wantsToPlay = initialPlayWhenReady
         player.playWhenReady = false
         player.prepare()
@@ -339,7 +335,6 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
             playWhenReady = wantsToPlay,
             audioId = audioId,
             subtitles = subtitleChoice,
-            chapters = chapters,
             subtitlePictures = pictureSubtitles.pictures,
             subtitleText = textSubtitles.text,
         )
@@ -695,20 +690,6 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
         frameRate.request(frameRateToAsk(filmFps, onScreen = !ended))
     }
 
-    // Playing into a chapter changes nothing else, so the player has to be asked to say when it gets there.
-    private fun reportChapterStarts() = chapters.forEach { chapter ->
-        player.createMessage { _, _ -> publish() }
-            .setPosition(chapter.startMs)
-            .setLooper(Looper.getMainLooper())
-            .setDeleteAfterDelivery(false)
-            .send()
-    }
-
-    private fun chapterPlaying(): Int? {
-        val position = player.currentPosition
-        return chapters.indexOfLast { it.startMs <= position }.takeIf { it >= 0 }
-    }
-
     private fun fail(reason: PlayerFailure, onSound: Boolean = false) {
         failure = reason
         soundFailed = onSound
@@ -740,7 +721,6 @@ private class Media3VideoPlayer(context: Context, client: OkHttpClient) : VideoP
             subtitleTracks = player.currentTracks.subtitleTracks(),
             tracksKnown = !player.currentTracks.isEmpty,
             speed = player.playbackParameters.speed,
-            chapter = chapterPlaying(),
             picture = facts.picture(player),
             dolbyVisionFallback = conversionFallbackFacts,
             screenShowsHdr = screenShowsHdr,
