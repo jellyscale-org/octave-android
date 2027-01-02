@@ -86,15 +86,29 @@ internal class SubtitleNamesTest {
     }
 
     @Test
-    fun aTitleThatPromisesAllTheDialogueIsNotReadAsSignsOnly() {
+    fun aTitleMakesATrackSignsOnlyWhereItSaysForced() {
         val names = rows(
-            track("1", "eng", "Signs"),
-            track("2", "deu", "Full + Signs"),
-            track("3", "fra", "Non-Forced"),
-            track("4", "ita", "Commentary"),
+            track("1", "dan", "with Signs"),
+            track("2", "deu", "No Signs"),
+            track("3", "fin", "Without signs"),
+            track("4", "fra", "Forced"),
+            track("5", "ita", "Non-Forced"),
+            track("6", "nld", "Not forced"),
+            track("7", "swe", "Commentary"),
         )
 
-        assertEquals(listOf("English · Signs & foreign", "French", "German", "Italian · Commentary"), names)
+        assertEquals(
+            listOf(
+                "Danish",
+                "Dutch",
+                "Finnish",
+                "French · Signs & foreign",
+                "German",
+                "Italian",
+                "Swedish · Commentary",
+            ),
+            names,
+        )
     }
 
     @Test
