@@ -12,12 +12,13 @@ import android.view.KeyEvent.KEYCODE_DPAD_UP
 // What a viewer expects to have focus on the Settings page. Written from the intended behavior, with its own copy of
 // the names: it shares nothing with the app.
 private const val LANGUAGES_SECTION = 0
-private const val PLAYBACK = 1
-private const val SOUND = 2
-private const val SHARED_SCREEN = 3
-private const val SIGNED_IN_DEVICES = 4
-private const val ACCOUNT = 5
-private const val ABOUT = 6
+private const val NAME = 1
+private const val PLAYBACK = 2
+private const val SOUND = 3
+private const val SHARED_SCREEN = 4
+private const val SIGNED_IN_DEVICES = 5
+private const val ACCOUNT = 6
+private const val ABOUT = 7
 
 // The sections that ask the server.
 private val ASKED = listOf(LANGUAGES_SECTION, SIGNED_IN_DEVICES)
@@ -78,7 +79,7 @@ private enum class SettingsPane { Choices, Licences, Text, Credits }
 // What a press in Settings did: nothing outside it, or took focus to the menu, Settings staying open.
 internal enum class SettingsPress { Stays, ToRail }
 
-internal class SettingsOracle(profile: String) {
+internal class SettingsOracle(private val profile: String) {
     private val goStraight = "Go straight to $profile"
     private val straightHere = "Straight to $profile"
 
@@ -110,16 +111,17 @@ internal class SettingsOracle(profile: String) {
     // Select on Go straight to the profile would open the next run straight to it, past the Who's watching? the gate
     // opens on: only the scripted walk chooses it, and Ask who's watching again after.
     // A format's row on a TV that doesn't report it opens the TV's own settings, leaving Octave: only Automatic and
-    // Choose them myself are selected.
+    // Choose them myself are selected. Select on the name opens the keyboard.
     val maySelect: Boolean
         get() {
             if (!inChoices || pane != SettingsPane.Choices) return true
-            return choices()[row] != goStraight && choices()[row] !in SOUND_FORMATS
+            return section != NAME && choices()[row] != goStraight && choices()[row] !in SOUND_FORMATS
         }
 
     // The section's name, then its value. About's value, Octave's version, changes from build to build.
     private fun sectionExpected(): Expected = when (section) {
         LANGUAGES_SECTION -> Expected.Control("Languages, Couldn’t load", height = SECTION_HEIGHT)
+        NAME -> Expected.Control("Name, $profile", height = SECTION_HEIGHT)
         PLAYBACK -> Expected.Control("Playback, ${playbackValue()}", height = SECTION_HEIGHT)
         SOUND -> Expected.Control("Sound, ${soundValue()}", height = SECTION_HEIGHT)
         SHARED_SCREEN -> Expected.Control("Shared screen, ${sharedScreenValue()}", height = SECTION_HEIGHT)
@@ -139,6 +141,7 @@ internal class SettingsOracle(profile: String) {
     private fun sharedScreenValue(): String = if (straight) straightHere else ASK
 
     private fun choices(): List<String> = when (section) {
+        NAME -> listOf("Name")
         PLAYBACK -> STEPS.map { "$it seconds" } + listOfNotNull("Match frame rate".takeIf { MATCHES_FRAME_RATE }) + LIMITS
         SOUND -> listOf(AUTOMATIC, CHOOSE_SOUND) + SOUND_FORMATS.takeIf { soundChosen }.orEmpty()
         SHARED_SCREEN -> listOf(ASK, goStraight)
@@ -299,7 +302,7 @@ private class AccountQuestionOracle(action: String) {
 }
 
 // From Languages, which failed as Settings opened: Try again retried and Back out, Up going nowhere, into Languages
-// again from Playback and Left out; the sections down and back, Signed-in devices failing and Try again retried and
+// again from Name and Left out; the sections down and back, Signed-in devices failing and Try again retried and
 // Back out; Right into the skip step, 5 and 30 seconds chosen, the last picture limit and Best for this TV chosen, 10
 // seconds chosen again, the ends going nowhere and Left out; Sound, Choose
 // them myself chosen, every format reached and Automatic again; Shared screen, Go straight to the profile chosen and

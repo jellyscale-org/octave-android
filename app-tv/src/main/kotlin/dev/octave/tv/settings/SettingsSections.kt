@@ -95,8 +95,12 @@ private fun ProfileLabel(state: SettingsState) {
 }
 
 // The profile's name; where the server gives none, its account's, or that account's address.
-internal fun SettingsState.nameOf(languages: ProfileLanguages): String =
-    shownPlainly(languages.profile?.name.orEmpty()).ifEmpty { accountName ?: shownAddress(languages.signedIn.server) }
+internal fun SettingsState.nameOf(languages: ProfileLanguages): String {
+    val read = languages.profile
+    // It may have been renamed since its languages were read.
+    val current = profileInUse?.profile?.takeIf { it.id == read?.id } ?: read
+    return shownPlainly(current?.name.orEmpty()).ifEmpty { accountName ?: shownAddress(languages.signedIn.server) }
+}
 
 @Composable
 private fun ThisTvLabel() {
@@ -111,6 +115,7 @@ private fun ThisTvLabel() {
 @Composable
 private fun sectionName(section: Section): String = when (section) {
     Section.Languages -> stringResource(R.string.settings_languages)
+    Section.Name -> stringResource(R.string.profile_name)
     Section.Playback -> stringResource(SharedR.string.heading_playback)
     Section.Sound -> stringResource(R.string.settings_sound)
     Section.SharedScreen -> stringResource(R.string.settings_shared_screen)
@@ -124,6 +129,7 @@ private fun sectionName(section: Section): String = when (section) {
 private fun sectionValue(state: SettingsState, section: Section, choices: KeptChoices, version: String): String? =
     when (section) {
         Section.Languages -> languagesWords(state)
+        Section.Name -> state.profileName
         Section.Playback -> playbackValue(choices)
         Section.Sound -> stringResource(soundValue(choices))
         Section.SharedScreen -> sharedScreenWords(state)

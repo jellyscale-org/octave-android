@@ -144,6 +144,8 @@ private fun PlayableHere.isAsPublished(): Boolean {
 
 fun decodeProfileList(body: String): ProfileList = decode(body, ProfileList.serializer())
 
+fun decodeProfile(body: String): Profile = decode(body, Profile.serializer())
+
 fun decodeLanguagePreferences(body: String): LanguagePreferences = decode(body, LanguagePreferences.serializer())
 
 fun decodePlayback(body: String): Playback = decode(body, Playback.serializer())

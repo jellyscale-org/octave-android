@@ -176,7 +176,7 @@ class OneProfileTest {
         assertEquals("Languages, Couldn’t load", compose.focusedName())
 
         // Sound, then Signed-in devices, with no Shared screen between them. Its list fails here too.
-        repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
+        repeat(4) { compose.press(KEYCODE_DPAD_DOWN) }
         compose.waitForFocusedName("Try again")
         compose.press(KEYCODE_BACK)
         assertTrue(compose.focusedName(), compose.focusedName().startsWith("Signed-in devices, "))

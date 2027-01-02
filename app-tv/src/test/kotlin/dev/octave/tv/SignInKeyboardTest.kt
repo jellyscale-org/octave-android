@@ -5,7 +5,6 @@ import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputConnection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -51,12 +50,12 @@ class SignInKeyboardTest {
 
     @Test
     fun selectOnTheFieldLetsAKeyboardTypeTheAddressAndContinue() {
-        assertNull(keyboardConnection())
+        assertNull(compose.keyboardConnection())
 
         compose.press(KEYCODE_DPAD_CENTER)
 
         val editor = EditorInfo()
-        val connection = keyboardConnection(editor)
+        val connection = compose.keyboardConnection(editor)
         assertNotNull(connection)
         assertEquals(InputType.TYPE_TEXT_VARIATION_URI, editor.inputType and InputType.TYPE_MASK_VARIATION)
         assertEquals(EditorInfo.IME_ACTION_GO, editor.imeOptions and EditorInfo.IME_MASK_ACTION)
@@ -80,20 +79,9 @@ class SignInKeyboardTest {
         compose.press(KEYCODE_DPAD_UP)
 
         assertEquals(FIELD, compose.focusedName())
-        assertNull(keyboardConnection())
+        assertNull(compose.keyboardConnection())
         compose.press(KEYCODE_DPAD_CENTER)
-        assertNotNull(keyboardConnection())
-    }
-
-    // What a keyboard gets when it asks the focused view for somewhere to type: nothing while none is open.
-    private fun keyboardConnection(editor: EditorInfo = EditorInfo()): InputConnection? {
-        compose.waitForIdle()
-        var connection: InputConnection? = null
-        compose.runOnUiThread {
-            val focused = compose.activity.window.decorView.findFocus()
-            connection = focused?.takeIf { it.onCheckIsTextEditor() }?.onCreateInputConnection(editor)
-        }
-        return connection
+        assertNotNull(compose.keyboardConnection())
     }
 }
 

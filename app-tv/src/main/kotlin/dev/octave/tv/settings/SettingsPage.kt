@@ -124,6 +124,7 @@ internal fun SettingsPage(state: SettingsState, kept: () -> KeptChoices, account
             .onGloballyPositioned { pageOrigin = it.positionInRoot() }
             .onFocusChanged { state.hasFocus = it.hasFocus }
             .onPreviewKeyEvent { event ->
+                if (state.typesName(event.key)) return@onPreviewKeyEvent false
                 // Settings acts as a key goes down; its release goes nowhere else.
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent event.key in KEYS
                 event.key in KEYS && state.press(event.key)
@@ -146,7 +147,7 @@ internal fun SettingsPage(state: SettingsState, kept: () -> KeptChoices, account
                 Box(Modifier.width(SECTIONS_WIDTH)) { Sections(state, choices, version) }
                 Column(Modifier.padding(start = PANES_APART).width(CHOICES_WIDTH)) {
                     // Panes whose first item scrolls inside Rows already leave room above it for the ring.
-                    val scrollsTop = (state.pane == Pane.Choices && state.section != Section.Sound &&
+                    val scrollsTop = (state.pane == Pane.Choices && state.section != Section.Name && state.section != Section.Sound &&
                         state.section != Section.SharedScreen && state.section != Section.SignedInDevices &&
                         state.section != Section.Account) ||
                         state.pane == Pane.SkipStep || state.pane == Pane.PictureLimit || state.pane == Pane.Licences
@@ -171,6 +172,7 @@ private fun ColumnScope.Pane(state: SettingsState, choices: KeptChoices, release
     when (state.pane) {
         Pane.Choices -> when (state.section) {
             Section.Languages -> LanguagesChoices(state)
+            Section.Name -> NameChoices(state)
             Section.Playback -> PlaybackChoices(state, choices)
             Section.Sound -> SoundChoices(state, choices)
             Section.SharedScreen -> SharedScreenChoices(state)

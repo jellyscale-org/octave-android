@@ -358,7 +358,7 @@ class AccountSectionTest {
     }
 }
 
-// Octave opened as the account, then Settings on its Account section, below Languages, Playback, Sound and
+// Octave opened as the account, then Settings on its Account section, below Languages, Name, Playback, Sound and
 // Signed-in devices.
 internal fun AndroidComposeTestRule<ActivityScenarioRule<MainActivity>, MainActivity>.openAccountSection(
     twoAccounts: Boolean = false,
@@ -368,8 +368,8 @@ internal fun AndroidComposeTestRule<ActivityScenarioRule<MainActivity>, MainActi
     repeat(3) { press(KEYCODE_DPAD_DOWN) }
     assertEquals("Settings", focusedName())
     press(KEYCODE_DPAD_CENTER)
-    // With a second account there is someone to choose between, so Shared screen is a fourth section above.
-    repeat(if (twoAccounts) 5 else 4) { press(KEYCODE_DPAD_DOWN) }
+    // With a second account there is someone to choose between, so Shared screen is one more section above.
+    repeat(if (twoAccounts) 6 else 5) { press(KEYCODE_DPAD_DOWN) }
     assertTrue(focusedName(), focusedName().startsWith("Account, "))
 }
 

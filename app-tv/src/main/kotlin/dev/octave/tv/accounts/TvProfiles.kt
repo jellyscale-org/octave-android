@@ -35,48 +35,6 @@ private val SELECTS_NOTHING =
 
 private fun selectsNothing(answer: Answered<Unit>) = answer is Answered.Refused && answer.reason in SELECTS_NOTHING
 
-// A profile, and the account it belongs to.
-internal data class AccountProfile(val account: SignedInServer, val profile: Profile) {
-    // Names this profile on this TV without saying who it is, for the choices the TV keeps.
-    val fingerprint: String get() = fingerprintOf(account, profile.id)
-
-    fun isSameAs(other: AccountProfile?): Boolean =
-        other != null && other.account === account && other.profile.id == profile.id
-}
-
-// An account's profiles, as last read from its server.
-internal sealed interface AccountProfiles {
-    data object Loading : AccountProfiles
-
-    data class Ready(val profiles: List<Profile>) : AccountProfiles
-
-    // `noAnswer`: the server couldn't be reached; otherwise it answered with something else.
-    data class Failed(val noAnswer: Boolean) : AccountProfiles
-}
-
-// Why the profile chosen didn't open.
-internal sealed interface OpenProblem {
-    // `still` is the profile in use all the same, if one is.
-    data class Couldnt(val name: String, val still: String?, val noAnswer: Boolean) : OpenProblem
-
-    // `name` is null where it was never known.
-    data class Removed(val name: String?) : OpenProblem
-}
-
-// Which profile Octave opens without asking.
-internal sealed interface Wanted {
-    // The one chosen in Settings, by its fingerprint.
-    data class Kept(val fingerprint: String) : Wanted
-
-    // The one the account is on: a choice kept before accounts had profiles names the account only.
-    data object Current : Wanted
-
-    // After a new sign-in, an account's only profile; with more, the viewer chooses.
-    data object OnlyOne : Wanted
-}
-
-internal data class Entering(val account: SignedInServer, val wanted: Wanted)
-
 // The profiles of every account on this TV, and the one in use. The server keeps which profile this TV acts as, so a
 // profile is in use only once the server has said so. Last-known profiles and account names may be remembered on this
 // TV (never backed up, forgotten at sign-out) so Who's watching? opens complete while the server is asked again. Used
@@ -128,6 +86,9 @@ internal class TvProfiles(
     // profile in use now.
     private var selections = 0
     private var selecting = false
+
+    // Counts the profiles added and renamed: a list asked for before the last of them may lack it.
+    private var namings = 0
 
     // The accounts with a choice the server may still make, at any time until it has made a later one.
     private val maySelect = mutableSetOf<SignedInServer>()
@@ -253,7 +214,7 @@ internal class TvProfiles(
                 select(chosen)
             }
             // Whether the server made the switch all the same, `recheck` finds out.
-            if (opened == null) problem = OpenProblem.Couldnt(nameOf(chosen), inUse?.let(::nameOf), noAnswer = true)
+            if (opened == null) problem = couldnt(chosen, noAnswer = true)
             return opened == true
         } finally {
             opening = null
@@ -282,7 +243,7 @@ internal class TvProfiles(
         if (entering !== asked) return
         val wanted = pick(asked, profiles)
         if (wanted == null) {
-            if (asked.wanted is Wanted.Kept) problem = OpenProblem.Removed(name = null)
+            if (asked.wanted is Wanted.Kept) problem = OpenProblem.Removed(asked.account, name = null)
             return ask()
         }
         if (wanted.profile.current) {
@@ -304,6 +265,10 @@ internal class TvProfiles(
         lists = lists - account
         names = names - account
         nameAnswered = nameAnswered - account
+        // No message names a profile of an account that has ended.
+        val couldnt = problem as? OpenProblem.Couldnt
+        if (couldnt != null && inUse?.account === account) problem = couldnt.copy(still = null)
+        if (problem?.account === account) problem = null
         if (inUse?.account === account) inUse = null
         if (entering?.account === account) ask()
         unsure = false
@@ -377,10 +342,15 @@ internal class TvProfiles(
         val profiles = (list as? Answered.Ok)?.value
         val now = profiles?.firstOrNull { it.id == chosen.profile.id }
         if (now?.current == true) return use(AccountProfile(chosen.account, now))
-        val name = nameOf(chosen)
         val removed = profiles != null && now == null
-        problem = if (removed) OpenProblem.Removed(name) else OpenProblem.Couldnt(name, inUse?.let(::nameOf), noAnswer)
+        problem = if (removed) OpenProblem.Removed(chosen.account, nameOf(chosen)) else couldnt(chosen, noAnswer)
         return false
+    }
+
+    // Null once the account has ended: that is told of instead.
+    private fun couldnt(chosen: AccountProfile, noAnswer: Boolean): OpenProblem? {
+        if (chosen.account in ended) return null
+        return OpenProblem.Couldnt(chosen.account, nameOf(chosen), inUse?.let(::nameOf), noAnswer)
     }
 
     private fun use(chosen: AccountProfile): Boolean {
@@ -407,9 +377,11 @@ internal class TvProfiles(
     }
 
     // The account's profiles, never an empty list: every account has one, so none is a wrong answer.
-    private suspend fun read(account: SignedInServer, named: Job? = null): Answered<List<Profile>> {
+    suspend fun read(account: SignedInServer, named: Job? = null): Answered<List<Profile>> {
         val asked = selections
+        val namedBefore = namings
         val answer = calls.profiles(account)
+        if (answer is Answered.Ok && namedBefore != namings) return read(account, named)
         val profiles = (answer as? Answered.Ok)?.value.orEmpty().distinctBy { it.id }
         // Waited for as long as a quick answer has, so that the account's label doesn't change as its discs show. With
         // no discs to show, or the sign-in ended, nothing waits.
@@ -444,13 +416,39 @@ internal class TvProfiles(
         store.save(fingerprintOf(account), saved)
     }
 
+    // Adds or renames one of the account's profiles through `send`, and shows what the server kept everywhere at once.
+    suspend fun name(
+        account: SignedInServer,
+        send: suspend ProfileCalls.() -> Answered<Profile>,
+    ): Answered<Profile> {
+        val answer = calls.send()
+        if (answer is Answered.Refused && endsSession(answer)) endedByServer(account)
+        if (answer is Answered.Ok) keep(account, answer.value)
+        return answer
+    }
+
+    private suspend fun keep(account: SignedInServer, named: Profile) {
+        if (account in ended) return
+        namings++
+        val shown = inUse
+        if (shown != null && shown.isSameAs(AccountProfile(account, named))) {
+            inUse = shown.copy(profile = shown.profile.copy(name = named.name))
+        }
+        val known = (lists[account] as? AccountProfiles.Ready)?.profiles ?: return
+        val isNew = known.none { it.id == named.id }
+        val renamed = known.map { if (it.id == named.id) it.copy(name = named.name) else it }
+        val profiles = if (isNew) known + named else renamed
+        lists = lists + (account to AccountProfiles.Ready(profiles))
+        persist(account, profiles)
+    }
+
     // The profile in use goes once the server no longer has it, or says this TV acts as another.
     private fun check(account: SignedInServer, profiles: List<Profile>) {
         val shown = inUse?.takeIf { it.account === account } ?: return
         unsure = false
         val now = profiles.firstOrNull { it.id == shown.profile.id }
         if (now == null) {
-            problem = OpenProblem.Removed(nameOf(shown))
+            problem = OpenProblem.Removed(account, nameOf(shown))
             inUse = null
             return
         }

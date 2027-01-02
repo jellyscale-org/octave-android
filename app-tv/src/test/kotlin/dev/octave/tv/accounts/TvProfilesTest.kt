@@ -113,7 +113,7 @@ class TvProfilesTest {
         assertFalse(profiles.open(choice(first, SAM)))
 
         assertEquals(MAYA, profiles.inUse?.profile?.id)
-        assertEquals(OpenProblem.Couldnt("Sam", still = "Maya", noAnswer = false), profiles.problem)
+        assertEquals(OpenProblem.Couldnt(first, "Sam", still = "Maya", noAnswer = false), profiles.problem)
         assertFalse(profiles.unsure)
     }
 
@@ -125,7 +125,7 @@ class TvProfilesTest {
         assertFalse(profiles.open(choice(first, SAM)))
 
         assertNull(profiles.inUse)
-        assertEquals(OpenProblem.Couldnt("Sam", still = null, noAnswer = false), profiles.problem)
+        assertEquals(OpenProblem.Couldnt(first, "Sam", still = null, noAnswer = false), profiles.problem)
     }
 
     // The answer was lost, but the server made the switch: it is found out by asking, not guessed.
@@ -149,7 +149,7 @@ class TvProfilesTest {
 
         assertFalse(profiles.open(choice(first, SAM)))
         assertTrue(profiles.unsure)
-        assertEquals(OpenProblem.Couldnt("Sam", still = "Maya", noAnswer = true), profiles.problem)
+        assertEquals(OpenProblem.Couldnt(first, "Sam", still = "Maya", noAnswer = true), profiles.problem)
 
         server.list = { null }
         profiles.recheck()
@@ -166,7 +166,7 @@ class TvProfilesTest {
 
         assertFalse(profiles.open(AccountProfile(first, Profile(current = false, id = SAM, name = "Sam"))))
 
-        assertEquals(OpenProblem.Removed("Sam"), profiles.problem)
+        assertEquals(OpenProblem.Removed(first, "Sam"), profiles.problem)
         assertEquals(listOf(MAYA), shown(first).map { it.id })
         assertEquals(MAYA, profiles.inUse?.profile?.id)
     }
@@ -179,7 +179,7 @@ class TvProfilesTest {
         profiles.recheck()
 
         assertNull(profiles.inUse)
-        assertEquals(OpenProblem.Removed("Maya"), profiles.problem)
+        assertEquals(OpenProblem.Removed(first, "Maya"), profiles.problem)
     }
 
     @Test
@@ -260,6 +260,22 @@ class TvProfilesTest {
         assertEquals(listOf("http://127.0.0.1:1"), profiles.signedOutOf)
     }
 
+    // The message of a switch that failed says who is still watching; an account that ends takes its names with it.
+    @Test
+    fun aFailedSwitchNamesNoProfileOfAnAccountThatHasEnded() = runBlocking {
+        server.has(second, SAM to "Sam", LEO to "Leo")
+        openMaya()
+        server.selection = { _, _ -> BUSY }
+        profiles.open(choice(second, LEO))
+        assertEquals(OpenProblem.Couldnt(second, "Leo", still = "Maya", noAnswer = false), profiles.problem)
+
+        profiles.signedOut(first, notice = true)
+        assertEquals(OpenProblem.Couldnt(second, "Leo", still = null, noAnswer = false), profiles.problem)
+
+        profiles.signedOut(second, notice = true)
+        assertNull(profiles.problem)
+    }
+
     @Test
     fun oneAccountThatDoesNotAnswerLeavesTheOther() = runBlocking {
         server.list = { account -> Answered.NoAnswer.takeIf { account === first } }
@@ -323,7 +339,7 @@ class TvProfilesTest {
 
         assertNull(profiles.inUse)
         assertNull(profiles.entering)
-        assertEquals(OpenProblem.Removed(name = null), profiles.problem)
+        assertEquals(OpenProblem.Removed(first, name = null), profiles.problem)
     }
 
     @Test

@@ -1,6 +1,7 @@
 package dev.octave.tv.accounts
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -12,8 +13,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -27,6 +30,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -44,6 +49,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import dev.octave.tv.R
+import dev.octave.tv.grid.Icon
 import dev.octave.tv.settings.rememberNextInView
 import dev.octave.tv.sharedWords
 import dev.octave.tv.signin.ButtonLook
@@ -75,9 +81,13 @@ private const val INITIAL_SHARE = 0.4f
 
 private const val FAILED_GAP = 32
 
+private val ADD_ICON = 40.tvDp
+private val ADD_EDGE = 2.tvDp
+private const val ADD_EDGE_ALPHA = 0.28f
+
 // One account's profiles, centered; more than fit start at the safe area's edge, run off the screen's, and scroll to keep
 // the focused one in view. Left and Right stay in the row. `account` is the account's label, read with each name; null
-// for the only one.
+// for the only one. `onAdd`, where given, adds a last disc for Add a profile.
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ProfileRow(
@@ -86,6 +96,7 @@ internal fun ProfileRow(
     account: String?,
     focus: WhosWatchingFocus,
     onChoose: (AccountProfile) -> Unit,
+    onAdd: (() -> Unit)?,
 ) {
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         // Room past the focused disc keeps a little of the next one in view.
@@ -100,6 +111,7 @@ internal fun ProfileRow(
                 discs.forEach { tile ->
                     ProfileChoice(tile, size, account, focus, onClick = { onChoose(tile.profile) })
                 }
+                if (onAdd != null) AddProfileChoice(size, focus, onAdd)
             }
         }
     }
@@ -118,7 +130,7 @@ internal data class ProfileTile(val profile: AccountProfile, val name: String, v
     val key: String = profile.fingerprint
 }
 
-// A profile's disc with its name under it. Focus rings and lifts the disc alone; the name brightens.
+// A profile's disc with its name under it.
 @Composable
 private fun ProfileChoice(
     tile: ProfileTile,
@@ -127,23 +139,67 @@ private fun ProfileChoice(
     focus: WhosWatchingFocus,
     onClick: () -> Unit,
 ) {
-    var focused by remember { mutableStateOf(false) }
-    val ringed = focused || LocalAwaited.current == tile.key
     val opening = stringResource(R.string.who_opening)
-    val spoken = listOfNotNull(tile.name, account).distinct().joinToString()
+    DiscChoice(
+        tile.key,
+        words = if (tile.opening) opening else tile.name,
+        spoken = listOfNotNull(tile.name, account).distinct().joinToString(),
+        size,
+        focus,
+        onClick,
+        Modifier.semantics { if (tile.opening) stateDescription = opening },
+    ) {
+        ProfileDisc(tile.name, tile.profile.profile.id, size.disc, INITIAL_SHARE)
+    }
+}
+
+// Add a profile: a clear disc with a plus.
+@Composable
+private fun AddProfileChoice(size: DiscSize, focus: WhosWatchingFocus, onClick: () -> Unit) {
+    val words = stringResource(R.string.profile_add)
+    val edge = OctaveColors.textPrimary.copy(alpha = ADD_EDGE_ALPHA)
+    DiscChoice(
+        ADD_PROFILE_KEY,
+        words,
+        spoken = words,
+        size,
+        focus,
+        onClick,
+        Modifier.onGloballyPositioned { focus.addProfileBounds = it.boundsInRoot() },
+    ) {
+        Box(
+            Modifier.size(size.disc.tvDp).border(ADD_EDGE, edge, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) { Icon(SharedR.drawable.ic_add, ADD_ICON, OctaveColors.textPrimary) }
+    }
+}
+
+// A disc with words under it. Focus rings and lifts the disc alone; the words brighten.
+@Composable
+private fun DiscChoice(
+    key: String,
+    words: String,
+    spoken: String,
+    size: DiscSize,
+    focus: WhosWatchingFocus,
+    onClick: () -> Unit,
+    modifier: Modifier,
+    disc: @Composable () -> Unit,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val ringed = focused || LocalAwaited.current == key
     Column(
-        Modifier
+        modifier
             .width(size.pitch.tvDp)
-            .focusRequester(focus.requester(tile.key))
+            .focusRequester(focus.requester(key))
             .onFocusChanged {
                 focused = it.isFocused
-                if (it.isFocused) focus.focused(tile.key)
+                if (it.isFocused) focus.focused(key)
             }
             .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick)
             .clearAndSetSemantics {
                 contentDescription = spoken
                 role = Role.Button
-                if (tile.opening) stateDescription = opening
                 onClick { onClick(); true }
             },
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -152,11 +208,9 @@ private fun ProfileChoice(
             Modifier
                 .focusLift(ringed, BUTTON_LIFT)
                 .focusRing(ringed, OctaveColors.focusRing, corner = (size.disc / 2).tvDp),
-        ) {
-            ProfileDisc(tile.name, tile.profile.profile.id, size.disc, INITIAL_SHARE)
-        }
+        ) { disc() }
         OctaveText(
-            if (tile.opening) opening else tile.name,
+            words,
             OctaveType.body.copy(
                 fontSize = size.words,
                 fontWeight = if (ringed) FontWeight.SemiBold else FontWeight.Normal,

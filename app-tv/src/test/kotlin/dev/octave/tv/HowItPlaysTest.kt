@@ -591,7 +591,7 @@ class HowItPlaysTest {
 
     private fun turnOffDolbyTrueHd() {
         compose.openSettings()
-        repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
+        repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_CENTER)

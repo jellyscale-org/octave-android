@@ -52,6 +52,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 internal const val WHOS_WATCHING = "Who’s watching?"
+internal const val ADD_A_PROFILE = "Add a profile"
 private const val ADD_AN_ACCOUNT = "Add an account"
 private const val FIRST_LEAD = "The Quiet Coast"
 private const val SECOND_LEAD = "Borrowed Time"
@@ -147,14 +148,14 @@ class WhosWatchingTest {
     }
 
     @Test
-    fun aScreenReaderReadsTheHeadingThenEachAccountsProfilesThenAdd() {
+    fun aScreenReaderReadsTheHeadingThenEachAccountsProfilesThenTheTwoAdds() {
         open()
 
         assertEquals(
             listOf(
                 WHOS_WATCHING,
                 FIRST_LABEL, "Maya, $FIRST_LABEL", "Sam, $FIRST_LABEL",
-                SECOND_LABEL, "Leo, $SECOND_LABEL",
+                SECOND_LABEL, "Leo, $SECOND_LABEL", ADD_A_PROFILE,
                 ADD_AN_ACCOUNT,
             ),
             compose.readingOrder().filter { it != "Octave" },
@@ -281,7 +282,10 @@ class WhosWatchingOneAccountTest {
     fun oneProfileIsOneDiscThatOneSelectOpens() {
         open()
         compose.waitForFocusedName("Maya")
-        assertEquals(listOf(WHOS_WATCHING, "Maya", ADD_AN_ACCOUNT), compose.readingOrder().filter { it != "Octave" })
+        assertEquals(
+            listOf(WHOS_WATCHING, "Maya", ADD_A_PROFILE, ADD_AN_ACCOUNT),
+            compose.readingOrder().filter { it != "Octave" },
+        )
 
         compose.press(KEYCODE_DPAD_CENTER)
 
@@ -289,7 +293,7 @@ class WhosWatchingOneAccountTest {
         compose.waitForFocus("Play")
     }
 
-    // Far more profiles than fit: each is reached with Right, whole on the screen, and the last goes no further.
+    // Far more profiles than fit: each is reached with Right, whole on the screen, with Add a profile after the last.
     @Test
     fun everyOneOfManyProfilesIsReachedWhole() {
         val many = List(30) { index -> UUID(0, index.toLong()).toString() to "Profile ${index + 1}" }
@@ -303,7 +307,9 @@ class WhosWatchingOneAccountTest {
             assertTrue("$name: $bounds", bounds.left >= 0 && bounds.right <= compose.screen().width)
             compose.press(KEYCODE_DPAD_RIGHT)
         }
-        assertEquals("Profile 30", compose.focusedName())
+        assertEquals(ADD_A_PROFILE, compose.focusedName())
+        compose.press(KEYCODE_DPAD_RIGHT)
+        assertEquals(ADD_A_PROFILE, compose.focusedName())
     }
 
     @Test

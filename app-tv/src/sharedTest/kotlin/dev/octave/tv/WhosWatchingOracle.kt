@@ -12,7 +12,10 @@ internal val SAMPLE_PROFILES = listOf("Maya", "Sam", "Leo")
 
 private const val DISC_SIZE = 100
 private const val ADD_HEIGHT = 36
-private const val MIDDLE = 1
+
+// Add a profile's disc comes after the profiles'.
+private val DISCS = SAMPLE_PROFILES + "Add a profile"
+private const val MIDDLE = 2
 
 // What a viewer expects to have focus on Who's watching?, opened from the side menu: the profile in use at first. Written
 // from the intended behavior, with its own copy of the names and sizes: it shares nothing with the app.
@@ -27,7 +30,7 @@ internal class WhosWatchingOracle(
     val expected: Expected
         get() {
             if (onAdd) return Expected.Control("Add an account", height = ADD_HEIGHT, lift = LIFT_BUTTON)
-            return Expected.Disc(SAMPLE_PROFILES[disc], DISC_SIZE)
+            return Expected.Disc(DISCS[disc], DISC_SIZE)
         }
 
     fun press(key: Int) {
@@ -35,13 +38,13 @@ internal class WhosWatchingOracle(
         if (onAdd) return pressOnAdd(key)
         when (key) {
             KEYCODE_DPAD_LEFT -> disc = (disc - 1).coerceAtLeast(0)
-            KEYCODE_DPAD_RIGHT -> disc = (disc + 1).coerceAtMost(SAMPLE_PROFILES.lastIndex)
+            KEYCODE_DPAD_RIGHT -> disc = (disc + 1).coerceAtMost(DISCS.lastIndex)
             KEYCODE_DPAD_DOWN -> onAdd = true
             KEYCODE_DPAD_CENTER -> onChosen(SAMPLE_PROFILES[disc])
         }
     }
 
-    // Up reaches the disc nearest above, the middle one of the three.
+    // Up reaches the disc nearest above, the third of the four.
     private fun pressOnAdd(key: Int) {
         check(key != KEYCODE_DPAD_CENTER) { "the gate pressed Select on Add an account" }
         if (key != KEYCODE_DPAD_UP) return
