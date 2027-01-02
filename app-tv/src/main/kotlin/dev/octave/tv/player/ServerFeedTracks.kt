@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import dev.octave.contract.KEPT_NOT_DELIVERED
 import dev.octave.contract.Track
 import dev.octave.contract.WISH_NOT_NEEDED
 import dev.octave.contract.WISH_SHOWN
@@ -364,6 +365,8 @@ internal class ServerFeedTracks(
         }
         showAudio()
         sayWhatPlaysInstead(started.selectedAudioTrackId)
+        controls.keptInUse.played(started.keptChoice)
+        sayKeptSubtitlesAreMissing(started)
         showSubtitles()
         showUnmetLanguages()
     }
@@ -373,6 +376,17 @@ internal class ServerFeedTracks(
         val left = leftAudio ?: return
         leftAudio = null
         controls.fellBack = audioFallback(audio, audio.tracks.firstOrNull { it.id == left }, playing)
+    }
+
+    // The film has the kept subtitles, and the server can't send them now. They stay kept, and what shows in their place
+    // goes on.
+    private fun sayKeptSubtitlesAreMissing(started: StartedPlayback) {
+        val shows = started.subtitle?.trackId
+        if (shows != null && shows == notLoadedSubtitles) notLoadedSubtitles = null
+        val kept = started.keptChoice?.takeIf { it.subtitles == KEPT_NOT_DELIVERED }?.subtitleTrackId ?: return
+        if (viewerDecides) return
+        notLoadedSubtitles = kept
+        notices.notLoaded(kept, insteadId = shows)
     }
 
     // Chosen inside the file while this playback was asked for, which has no such file: a new Play brings it.

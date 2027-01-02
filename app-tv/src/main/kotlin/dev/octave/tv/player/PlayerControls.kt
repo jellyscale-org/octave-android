@@ -211,6 +211,9 @@ internal class PlayerControls(
     // The server's current playback and version metadata for How it plays; none for a bundled film.
     var serverPlayback by mutableStateOf<ServerPlaybackInfo?>(null)
 
+    // Whether what plays is the choice kept for the film or show, which Subtitles and audio says under its heading.
+    val keptInUse = KeptInUse()
+
     // Whether the server ended the playback of the player open, and the one replacing it has no player yet.
     val beingReplaced: Boolean
         get() = serverPlayback?.let { it.restarting || it.playback.link.url != playerLink } == true

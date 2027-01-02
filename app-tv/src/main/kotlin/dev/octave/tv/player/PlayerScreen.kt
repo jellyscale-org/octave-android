@@ -255,7 +255,7 @@ internal fun PlayerScreen(
                     },
                 )
                 SubtitleLines(controls, subtitles, lift, opening = !opening.done)
-                TracksOverlay(controls)
+                TracksOverlay(controls, keptFor = request.showName ?: request.title)
                 HowItPlaysOverlay(controls)
                 PictureLimitMenu(controls, feed)
                 EndsSoonNotice(controls, feed.address)

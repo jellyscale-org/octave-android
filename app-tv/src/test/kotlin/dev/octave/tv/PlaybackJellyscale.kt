@@ -92,6 +92,12 @@ internal class PlaybackJellyscale : Dispatcher() {
     // The sound and subtitles kept for each title, by its id, as JSON; a title with none has nothing kept.
     val trackPicks = ConcurrentHashMap<String, String>()
 
+    // What saving them answers; null keeps them, as a working server does.
+    @Volatile var keepTracksAnswer: ((Sent) -> MockResponse)? = null
+
+    // What a Play says it did with them, as JSON; null says nothing, as where nothing is kept.
+    @Volatile var keptChoice: ((Sent) -> String?)? = null
+
     // Whole answers in place of the kept languages'. A null answer leaves it to the rest.
     @Volatile var languagesAnswer: ((Sent) -> MockResponse?)? = null
     @Volatile var keepLanguagesAnswer: ((Sent) -> MockResponse?)? = null
@@ -259,6 +265,7 @@ internal class PlaybackJellyscale : Dispatcher() {
     private fun keptTracks(asked: Sent): MockResponse {
         val titleId = asked.path.removeSuffix("/track-picks").substringAfterLast('/')
         if (asked.method == "GET") return answer(200, trackPicks[titleId] ?: trackPicksOf())
+        keepTracksAnswer?.let { return it(asked) }
         val sent = asked.json
         val picks = trackPicksOf(
             sent.optString("audioTrackId").ifEmpty { null },
@@ -309,6 +316,7 @@ internal class PlaybackJellyscale : Dispatcher() {
             ?.let { ""","subtitleWishes":$it""" }.orEmpty()
         val picked = named?.let { ""","selectedAudioTrackId":"$it"""" }.orEmpty() +
             subtitlesNamed(asked)?.let { ""","selectedSubtitleTrackId":"$it"""" }.orEmpty() + wishes
+        val kept = keptChoice?.invoke(asked)?.let { ""","keptChoice":$it""" }.orEmpty()
         val container = if (simpler) "" else """"container":{"sent":"$how"},"""
         val streamStart = streamStartMs?.let { ""","streamStartMs":${it(number)}""" }.orEmpty()
         val version = versionOf?.invoke(number) ?: "7d2a4f10-5c3e-4b9a-8f61-0e2d3c4b5a69"
@@ -318,7 +326,7 @@ internal class PlaybackJellyscale : Dispatcher() {
             """"id":"${playbackId(number)}","lengthMs":5712000,"link":"${linkPath(number, played.delivery)}",""" +
             """"mimeType":"$mimeType","reportEveryMs":$reportEveryMs,"startMs":$startMs,""" +
             """"subtitles":${subtitlesOf(asked, folderPath(number))},""" +
-            """"titleId":"$titleId","versionId":"$version"$picked}"""
+            """"titleId":"$titleId","versionId":"$version"$picked$kept}"""
     }
 
     private fun catalog(path: String, query: Map<String, String>): MockResponse {

@@ -4,6 +4,7 @@ import dev.octave.contract.Action
 import dev.octave.contract.DeviceStatement
 import dev.octave.contract.How
 import dev.octave.contract.KEPT_USED
+import dev.octave.contract.KeptChoice
 import dev.octave.contract.MaxPicture
 import dev.octave.contract.PlayRequest
 import dev.octave.contract.Playback
@@ -62,7 +63,17 @@ internal class PlayRequester(
             tracks.goWithoutSigns(signsId, unavailable = false)
             return answer
         }
-        return askNaming(askedTracks, signsId, fromMs, signsVersion = playback.versionId)
+        return askNaming(askedTracks, signsId, fromMs, signsVersion = playback.versionId).withKeptSubtitlesOf(playback)
+    }
+
+    // A Play that names the signs says nothing of the kept subtitles, which the one before it answered for.
+    private fun StartAnswer.withKeptSubtitlesOf(before: Playback): StartAnswer {
+        val playback = (this as? StartAnswer.Started)?.playback ?: return this
+        val kept = before.keptChoice ?: return this
+        if (playback.keptChoice?.subtitles != null) return this
+        val carried = (playback.keptChoice ?: KeptChoice())
+            .copy(subtitles = kept.subtitles, subtitleTrackId = kept.subtitleTrackId)
+        return StartAnswer.Started(playback.copy(keptChoice = carried))
     }
 
     // Where the server doesn't play the signs, the film is asked again without them: they are never why it doesn't

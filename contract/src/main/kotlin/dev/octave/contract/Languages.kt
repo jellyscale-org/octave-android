@@ -13,8 +13,9 @@ const val WISH_NOT_NEEDED = "not-needed"
 const val WISH_NO_TRACK = "no-track"
 const val WISH_NOT_DELIVERED = "not-delivered"
 
-// What Play says of a kept sound or kept subtitles that it applied, Off included. Open set.
+// What Play says of a kept sound or kept subtitles: applied, Off included, or in the film but not sent. Open set.
 const val KEPT_USED = "used"
+const val KEPT_NOT_DELIVERED = "not-delivered"
 
 /** The audio language to ask for; null for the film's own, and for a mode Octave doesn't know. */
 val LanguagePreferences.audioLanguage: String?

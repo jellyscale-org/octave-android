@@ -3,19 +3,31 @@ package dev.octave.tv
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import dev.octave.contract.DeviceStatement
 import dev.octave.playback.Clock
+import dev.octave.tv.QuietCoastSubtitles.ENGLISH_FORCED
 import dev.octave.tv.QuietCoastSubtitles.FILM_ID
 import dev.octave.tv.QuietCoastSubtitles.FRENCH
 import dev.octave.tv.QuietCoastSubtitles.FRENCH_SOUND
+import dev.octave.tv.QuietCoastSubtitles.SPANISH_BESIDE
+import dev.octave.tv.QuietCoastSubtitles.TITLE
 import dev.octave.tv.QuietCoastSubtitles.TITLE_WITHOUT_SIGNS
 import dev.octave.tv.QuietCoastSubtitles.streamWithSound
 import dev.octave.tv.player.Players
 import dev.octave.tv.player.ServerPlaying
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -76,6 +88,7 @@ class KeptChoiceTest {
         compose.openAsTheAccount()
         viewer.playTheFilm()
         viewer.openSubtitles()
+        assertFalse(saysKept())
 
         viewer.chooseRow(FRENCH_ROW)
         waitUntilKept(FILM_ID, trackPicksOf(subtitles = FRENCH))
@@ -102,7 +115,102 @@ class KeptChoiceTest {
         compose.press(KEYCODE_DPAD_CENTER)
 
         waitUntilKept(SHOW_ID, trackPicksOf(off = true))
+        waitForTheLine("The Harbour")
+        compose.saveDeviceShot("tv-Player-KeptPicks-Episode.png")
     }
+
+    @Test
+    fun theLineNamesTheFilmWhenPlayUsedAKeptChoice() {
+        jellyscale.title = TITLE_WITHOUT_SIGNS
+        jellyscale.keptChoice = { """{"audio":"used","subtitles":"no-match"}""" }
+        compose.openAsTheAccount()
+        viewer.playTheFilm()
+        viewer.openSubtitles()
+
+        waitForTheLine("The Quiet Coast")
+        compose.saveDeviceShot("tv-Player-KeptPicks.png")
+    }
+
+    @Test
+    fun aPickThatIsNotSavedBringsNoLineAndPlaysOn() {
+        jellyscale.title = TITLE_WITHOUT_SIGNS
+        jellyscale.keptChoice = { """{"subtitles":"used"}""" }
+        val refused = CountDownLatch(1)
+        jellyscale.keepTracksAnswer = { empty(500).also { refused.countDown() } }
+        compose.openAsTheAccount()
+        viewer.playTheFilm()
+        viewer.openSubtitles()
+        waitForTheLine("The Quiet Coast")
+
+        viewer.chooseRow(OFF_ROW)
+
+        assertTrue(refused.await(TIMEOUT, TimeUnit.MILLISECONDS))
+        compose.waitUntil(TIMEOUT) { !saysKept() }
+        assertTrue(players.last().state.playWhenReady)
+    }
+
+    @Test
+    fun keptSubtitlesThatAreNotSentSayWhatShowsInstead() {
+        jellyscale.title = TITLE_WITHOUT_SIGNS
+        jellyscale.namesSubtitles = { FRENCH }
+        playWithSpanishNotSent()
+
+        waitForNotice("Showing French subtitles.")
+        viewer.openSubtitles()
+        assertEquals(listOf("French"), viewer.checked())
+        assertTrue(compose.onAllNodes(hasContentDescription("Spanish Couldn’t load")).fetchSemanticsNodes().isNotEmpty())
+        assertFalse(saysKept())
+        assertTrue(jellyscale.trackPicks.isEmpty())
+    }
+
+    @Test
+    fun keptSubtitlesThatAreNotSentSayThatOnlySignsShow() {
+        jellyscale.title = TITLE
+        jellyscale.namesSubtitles = { ENGLISH_FORCED }
+        playWithSpanishNotSent()
+
+        waitForNotice("Only signs and foreign words will show.")
+    }
+
+    @Test
+    fun keptSubtitlesThatAreNotSentSayThatNoneShow() {
+        jellyscale.title = TITLE_WITHOUT_SIGNS
+        playWithSpanishNotSent()
+
+        waitForNotice("Subtitles are off.")
+    }
+
+    @Test
+    fun keptTracksTheFilmLacksAndAKeptSoundThatIsNotSentSayNothing() {
+        jellyscale.title = TITLE_WITHOUT_SIGNS
+        jellyscale.keptChoice = { """{"audio":"not-delivered","audioTrackId":"$FRENCH_SOUND","subtitles":"no-match"}""" }
+        compose.openAsTheAccount()
+        viewer.playTheFilm()
+        viewer.letPass(2_000)
+        assertFalse(compose.hasWords("Subtitles are off."))
+
+        viewer.openSubtitles()
+        assertFalse(saysKept())
+    }
+
+    private fun playWithSpanishNotSent() {
+        jellyscale.keptChoice = { """{"subtitles":"not-delivered","subtitleTrackId":"$SPANISH_BESIDE"}""" }
+        compose.openAsTheAccount()
+        viewer.playTheFilm()
+    }
+
+    private fun waitForNotice(secondLine: String) = compose.waitUntil(TIMEOUT) {
+        compose.hasWords("Couldn’t load Spanish subtitles.") && compose.hasWords(secondLine)
+    }
+
+    // On screen, and heard as part of the panel's name as it opens.
+    private fun waitForTheLine(title: String) = compose.waitUntil(TIMEOUT) {
+        val heard = SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "Subtitles and audio. Kept for $title")
+        compose.hasWords("Kept for $title") && compose.onAllNodes(heard).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    private fun saysKept() =
+        compose.onAllNodes(hasText("Kept for", substring = true)).fetchSemanticsNodes().isNotEmpty()
 
     private fun waitUntilKept(titleId: String, picks: String) =
         compose.waitUntil(TIMEOUT) { jellyscale.trackPicks[titleId] == picks }

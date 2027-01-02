@@ -108,7 +108,7 @@ class SignsPlaybackTest {
             put("selectedSubtitleTrackId", JsonPrimitive(selected))
             put("subtitles", JsonArray(subtitles))
             if (named == null) answerWishes?.let { put("subtitleWishes", it) }
-            answerKeptChoice?.let { put("keptChoice", Json.encodeToJsonElement(it)) }
+            if (named == null) answerKeptChoice?.let { put("keptChoice", Json.encodeToJsonElement(it)) }
         }
         return ServerAnswer.Answer(201, JsonObject(published + changes).toString())
     }
@@ -276,6 +276,23 @@ class SignsPlaybackTest {
         session.keepAudio(FRENCH_SOUND, at(1))
         assertEquals(1, server.startRequests.size)
         assertTrue(states.none { it is PlaybackState.SignsChanged })
+    }
+
+    // The Play that names the signs says nothing of the kept subtitles, and the viewer is still told.
+    @Test
+    fun keptSubtitlesThatAreNotSentAreToldOfBesideSignsThatNeedAPlay() {
+        answerKeptChoice = KeptChoice(audio = "used", subtitles = "not-delivered", subtitleTrackId = "kept")
+        answerSubtitles = listOf(delivery(SIGNS, "unavailable", reason = "not-yet"))
+        answerWishes = wishes("not-delivered", SIGNS)
+        val session = session()
+
+        session.start()
+
+        assertEquals(2, server.startRequests.size)
+        val playing = states.filterIsInstance<PlaybackState.Playing>().single().playback
+        assertEquals(SIGNS, playing.selectedSubtitleTrackId)
+        assertEquals("not-delivered", playing.keptChoice?.subtitles)
+        assertEquals("kept", playing.keptChoice?.subtitleTrackId)
     }
 
     @Test

@@ -3,6 +3,7 @@ package dev.octave.playback
 import dev.octave.contract.Action
 import dev.octave.contract.Chosen
 import dev.octave.contract.How
+import dev.octave.contract.KeptChoice
 import dev.octave.contract.Playback
 import dev.octave.contract.SubtitleWishes
 import dev.octave.contract.TrackDelivery
@@ -79,6 +80,8 @@ class StartedPlayback internal constructor(
     val askedSubtitleLanguage: String?,
     /** What became of the subtitle wishes Play sent; null when none were sent or not answered. */
     val subtitleWishes: SubtitleWishes?,
+    /** What Play did with the sound and subtitles kept for the film or show; null where it considered none. */
+    val keptChoice: KeptChoice?,
     /** Why another version than the one asked for plays; null when the asked one does. */
     val chosen: Chosen?,
     val how: How,
@@ -237,6 +240,7 @@ internal fun startedPlayback(
     askedAudioLanguage = asked.audioLanguage,
     askedSubtitleLanguage = asked.subtitleLanguage,
     subtitleWishes = playback.subtitleWishes,
+    keptChoice = playback.keptChoice,
     chosen = chosen,
     how = playback.how,
     audio = playback.audio,
