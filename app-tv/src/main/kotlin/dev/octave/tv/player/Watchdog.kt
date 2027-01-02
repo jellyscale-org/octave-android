@@ -39,6 +39,7 @@ internal class Watchdog {
     private var lastPositionMs: Long? = null
     private var started = false
     private var gaveUp = false
+    private var replacing = false
 
     // The film had to stop looking for a while, as while Octave was put away: the wait starts again.
     fun rest() {
@@ -53,6 +54,7 @@ internal class Watchdog {
         val position = sight.positionMs
         val moved = position != null && lastPositionMs != null && position != lastPositionMs
         if (position != null) lastPositionMs = position
+        timeReplacement(sight)
         if (!waits(sight) || moved) {
             waitedMs = 0L
             return null
@@ -61,6 +63,15 @@ internal class Watchdog {
         if (waitedMs < boundMs(sight)) return null
         gaveUp = true
         return GaveUp(started, sight.player?.loadTrouble)
+    }
+
+    // A replacement's wait is its own, from when the old playback ended; its new player, with no picture yet, is the
+    // same replacement. No player says nothing either way.
+    private fun timeReplacement(sight: Sight) {
+        val player = sight.player ?: return
+        val replacement = started && (sight.replaced || !player.firstFrameShown)
+        if (replacement && !replacing) waitedMs = 0L
+        replacing = replacement
     }
 
     // Before its first picture, a start that is meant to play: paused then is the film held for its opening.
