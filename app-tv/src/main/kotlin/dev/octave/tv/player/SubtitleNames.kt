@@ -198,15 +198,15 @@ private fun titleRegion(title: String, language: String?): String? {
 }
 
 private val DEAF_WORDS = word("sdh|cc|hi")
-private val SIGNS_WORDS = word("forced|signs|songs")
+private val FORCED_WORD = word("forced")
 private val COMMENTARY_WORDS = word("commentary")
 
-// A title such as "Non-Forced", "Dialogue & Signs" or "Full + Signs" names a track with all the dialogue.
+// A title such as "Non-Forced", "Not forced" or "Full (Forced Signs)" names a track with all the dialogue.
 private val ALL_DIALOGUE_WORDS = word("full|dialogue|dialog|non[ -]?forced|not forced")
 
 private fun withPurposes(name: String, track: Naming, words: SubtitleWords): String {
     val title = track.title.orEmpty()
-    val signs = track.forced || (SIGNS_WORDS.containsMatchIn(title) && !ALL_DIALOGUE_WORDS.containsMatchIn(title))
+    val signs = track.forced || (FORCED_WORD.containsMatchIn(title) && !ALL_DIALOGUE_WORDS.containsMatchIn(title))
     val deaf = track.forDeaf || DEAF_WORDS.containsMatchIn(title)
     val commentary = track.commentary || COMMENTARY_WORDS.containsMatchIn(title)
     val purposed = when {
