@@ -20,6 +20,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import dev.octave.design.OctaveTokensTvDark as Tokens
 
@@ -89,6 +91,8 @@ internal class TvProfiles(
 
     // Counts the profiles added and renamed: a list asked for before the last of them may lack it.
     private var namings = 0
+
+    private val saving = Mutex()
 
     // Lists can arrive out of the order they were asked in: how many were asked, and for each account the one shown.
     private var listsAsked = 0
@@ -376,8 +380,7 @@ internal class TvProfiles(
         val name = shownPlainly(me.value.accountName.orEmpty())
         if (account in ended) return
         names = if (name.isEmpty()) names - account else names + (account to name)
-        val ready = (lists[account] as? AccountProfiles.Ready)?.profiles ?: return
-        if (account in confirmed) persist(account, ready)
+        if (account in confirmed) persist(account)
     }
 
     // The account's profiles, never an empty list: every account has one, so none is a wrong answer.
@@ -386,13 +389,13 @@ internal class TvProfiles(
         val namedBefore = namings
         val list = ++listsAsked
         val answer = calls.profiles(account)
-        if (answer is Answered.Ok && namedBefore != namings) return read(account, named)
         val profiles = (answer as? Answered.Ok)?.value.orEmpty().distinctBy { it.id }
         // Waited for as long as a quick answer has, so that the account's label doesn't change as its discs show. With
         // no discs to show, or the sign-in ended, nothing waits.
         val awaited = profiles.isNotEmpty() && account !in names && account !in ended
         if (awaited) withTimeoutOrNull(Tokens.sysMotionDurationPatience.toLong()) { named?.join() }
         if (account in ended) return Answered.Failed
+        if (answer is Answered.Ok && namedBefore != namings) return read(account, named)
         if (answer is Answered.Refused && endsSession(answer)) {
             endedByServer(account)
             return answer
@@ -410,19 +413,24 @@ internal class TvProfiles(
         confirmed.add(account)
         val existing = (lists[account] as? AccountProfiles.Ready)?.profiles
         if (existing != profiles) lists = lists + (account to AccountProfiles.Ready(profiles))
-        persist(account, profiles)
+        // Before the save, during which a profile may be renamed.
         if (asked == selections && !selecting) check(account, profiles)
+        persist(account)
         return Answered.Ok(profiles)
     }
 
-    private suspend fun persist(account: SignedInServer, profiles: List<Profile>) {
+    // One save at a time, each of what is known once its turn comes, so the last one saved is never an older list.
+    private suspend fun persist(account: SignedInServer) {
         val store = remembered ?: return
-        if (account in ended) return
-        val saved = RememberedAccount(
-            accountName = names[account],
-            profiles = profiles.map { RememberedProfile(it.id, shownPlainly(it.name)) },
-        )
-        store.save(fingerprintOf(account), saved)
+        saving.withLock {
+            if (account in ended) return
+            val profiles = (lists[account] as? AccountProfiles.Ready)?.profiles ?: return
+            val saved = RememberedAccount(
+                accountName = names[account],
+                profiles = profiles.map { RememberedProfile(it.id, shownPlainly(it.name)) },
+            )
+            store.save(fingerprintOf(account), saved)
+        }
     }
 
     // Adds or renames one of the account's profiles through `send`, and shows what the server kept everywhere at once.
@@ -448,7 +456,7 @@ internal class TvProfiles(
         val renamed = known.map { if (it.id == named.id) it.copy(name = named.name) else it }
         val profiles = if (isNew) known + named else renamed
         lists = lists + (account to AccountProfiles.Ready(profiles))
-        persist(account, profiles)
+        persist(account)
     }
 
     // The profile in use goes once the server no longer has it, or says this TV acts as another.
