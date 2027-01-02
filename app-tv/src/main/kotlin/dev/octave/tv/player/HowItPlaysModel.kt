@@ -173,8 +173,8 @@ internal fun howItPlays(input: HowItPlaysInput, words: HowItPlaysWords): HowItPl
     val placed = collectReasons(how, input, shownRangeCode, convertingDolbyVision, decodedOnTv, limitSize, words)
 
     val loweredSize = limitSize?.takeUnless { asItIs(how.picture.sent) }?.let { limitedSizeName(how.picture, words) }
-    val hereSize = loweredSize ?: sizeName(how.picture.width, words)
-    val filmSize = if (asItIs(how.picture.sent)) hereSize else sizeName(how.picture.filmWidth, words)
+    val hereSize = loweredSize ?: sizeName(how.picture.width, how.picture.height, words)
+    val filmSize = if (asItIs(how.picture.sent)) hereSize else sizeName(how.picture.filmWidth, how.picture.filmHeight, words)
     val filmRange = rangeName(how.picture.hdr, words)
     val hereRange = rangeName(shownRangeCode, words)
     val filmSoundLabel = input.soundTrack?.let { filmSound(it, input.locale, words) }
@@ -313,7 +313,7 @@ private fun reasonFor(
     "rendition-chosen" -> null
     "picture-not-played" -> if (how.why.any { it in PICTURE_WAYS }) null else pictureNotPlayed(words)
     "size-not-played" -> {
-        val delivered = sizeName(how.picture.width, words)
+        val delivered = sizeName(how.picture.width, how.picture.height, words)
         if (delivered != null) PlacedReason(ReasonPlace.Picture, words.whySizeNotPlayed(delivered)) else pictureNotPlayed(words)
     }
     "interlaced-not-played" -> PlacedReason(ReasonPlace.Picture, words.whyInterlacedNotPlayed)

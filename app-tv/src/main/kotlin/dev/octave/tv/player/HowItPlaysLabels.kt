@@ -105,9 +105,11 @@ internal interface HowItPlaysWords : SubtitleWords {
 // Any value other than as-it-is counts as converted, as the contract asks for unknown future values.
 internal fun asItIs(sent: String): Boolean = sent == "as-it-is"
 
-internal fun sizeName(width: Int?, words: HowItPlaysWords): String? {
-    if (width == null || width <= 0) return null
-    return when (pictureSize(width)) {
+internal fun sizeName(width: Int?, height: Int?, words: HowItPlaysWords): String? {
+    val knownWidth = width?.coerceAtLeast(0) ?: 0
+    val knownHeight = height?.coerceAtLeast(0) ?: 0
+    if (knownWidth == 0 && knownHeight == 0) return null
+    return when (pictureSize(knownWidth, knownHeight)) {
         PictureSize.Uhd -> words.size4k
         PictureSize.FullHd -> words.size1080
         PictureSize.Hd -> words.size720
@@ -194,8 +196,8 @@ internal fun versionPlaying(
     words: HowItPlaysWords,
 ): String? {
     if (chosen == null) return null
-    val askedSize = sizeName(askedPicture?.width, words)
-    val playingSize = sizeName(playingPicture?.width, words)
+    val askedSize = sizeName(askedPicture?.width, askedPicture?.height, words)
+    val playingSize = sizeName(playingPicture?.width, playingPicture?.height, words)
     val named = chosen.because == "not-ready" && askedSize != null && playingSize != null && askedSize != playingSize
     if (named) return words.versionNotReady(playingSize, askedSize)
     return words.versionAnother
