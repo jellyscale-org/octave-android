@@ -328,6 +328,8 @@ private fun reasonFor(
     "standard-range" -> standardRangeReason(how, limitSize, words)
     "sound-not-played" -> soundReason(how, track, words)
     "fewer-lines", "fewer-channels" -> null
+    // Why HDR could not be converted: said on Range, in place of the standard-range line.
+    MACHINES_BUSY, MACHINES_TOO_SLOW -> null
     "container-not-played" -> PlacedReason(ReasonPlace.File, words.whyContainerNotPlayed)
     "player-misreads-file" -> PlacedReason(ReasonPlace.File, words.whyPlayerMisreadsFile)
     else -> PlacedReason(ReasonPlace.File, words.whyConvertedUnknown)
@@ -340,11 +342,17 @@ private fun dataCapReason(how: How, limitSize: String?, words: HowItPlaysWords):
     return PlacedReason(ReasonPlace.Picture, words.whyLimit(limitSize))
 }
 
-// HDR lost under a limit is the limit's doing, unless the TV or the film already ruled it out.
+// The TV or the film ruling HDR out comes first, then the viewer's limit, then what the machines couldn't do.
 private fun standardRangeReason(how: How, limitSize: String?, words: HowItPlaysWords): PlacedReason {
     val ruledOut = how.why.any { it == "range-not-played" || it == "range-not-converted" }
-    if (limitSize == null || ruledOut) return PlacedReason(ReasonPlace.Range, words.whyStandardRange)
-    return PlacedReason(ReasonPlace.Range, words.whyLimitRange)
+    val text = when {
+        ruledOut -> words.whyStandardRange
+        limitSize != null -> words.whyLimitRange
+        MACHINES_BUSY in how.why -> words.whyRangeBusy
+        MACHINES_TOO_SLOW in how.why -> words.whyRangeTooSlow
+        else -> words.whyStandardRange
+    }
+    return PlacedReason(ReasonPlace.Range, text)
 }
 
 private fun pictureNotPlayed(words: HowItPlaysWords) = PlacedReason(ReasonPlace.Picture, words.whyPictureNotPlayed)

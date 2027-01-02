@@ -234,6 +234,8 @@ internal class EnglishHowWords : HowItPlaysWords {
     override val whyPictureNotKept = "This file’s picture can’t play as it is, so it’s converted."
     override val whyRangeNotConverted = "This film is Dolby Vision only, which can’t be converted to standard range yet."
     override val whyStandardRange = "Converted to standard range, with colors adjusted to look right on any screen."
+    override val whyRangeBusy = "This film’s HDR can’t be converted right now, so it plays in standard range."
+    override val whyRangeTooSlow = "This film’s HDR can’t be converted fast enough, so it plays in standard range."
     override val whySoundUnknownFormat = "This TV doesn’t support this track’s format, so the sound is converted."
     override val whyOnlyAtmosLost = "This TV doesn’t support Atmos, so it plays without Atmos."
     override val whyContainerNotPlayed = "This TV can’t open this kind of file, so it’s repackaged as it plays."
