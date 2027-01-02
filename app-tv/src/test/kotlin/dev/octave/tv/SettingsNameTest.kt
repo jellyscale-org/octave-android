@@ -21,6 +21,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -75,8 +76,10 @@ class SettingsNameTest {
         compose.keyboardClosed()
     }
 
+    private fun fieldWith(name: String) = hasSetTextAction() and hasText(name)
+
     private fun assertInTheField(name: String) {
-        compose.onNode(hasSetTextAction() and hasText(name)).assertIsDisplayed()
+        compose.onNode(fieldWith(name)).assertIsDisplayed()
         assertEquals("Name", compose.focusedName())
     }
 
@@ -86,8 +89,9 @@ class SettingsNameTest {
         type(" Ida ")
         pressDone()
 
-        compose.waitUntil(TIMEOUT) { compose.reads("Name, Ida") }
+        compose.waitUntil(TIMEOUT) { compose.onAllNodes(fieldWith("Ida")).fetchSemanticsNodes().isNotEmpty() }
         assertInTheField("Ida")
+        assertTrue(compose.reads("Name, Ida"))
         compose.onNode(hasText("Ida") and isHeading()).assertIsDisplayed()
         repeat(3) { compose.press(KEYCODE_BACK) }
         repeat(2) { compose.press(KEYCODE_DPAD_UP) }
