@@ -91,6 +91,9 @@ internal class ResourceHowWords(
     override val tvNoHdr get() = str(R.string.how_tv_no_hdr)
     override val versionAnother get() = str(R.string.how_version_another)
     override val textCopyInList get() = str(R.string.how_text_copy_in_list)
+    override val textCopiesInList get() = str(R.string.how_text_copies_in_list)
+    override val someTextCopiesInList get() = str(R.string.how_some_text_copies_in_list)
+    override val picturesNotShownSome get() = str(R.string.how_pictures_not_shown_some)
 
     override fun channelCount(count: Int) = fmt(SharedR.string.tracks_channel_count, "count" to count)
     override fun withChannels(language: String, channels: String) =
@@ -122,7 +125,14 @@ internal class ResourceHowWords(
     override fun textCopy(name: String) = fmt(R.string.subtitles_text_copy, "name" to name)
     override fun numbered(name: String, number: Int) =
         fmt(R.string.subtitles_numbered, "name" to name, "number" to number.toString())
-    override fun picturesNotShown(name: String) = fmt(R.string.how_pictures_not_shown, "name" to name)
+    override fun picturesNotShown(names: List<String>) = fmt(
+        R.string.how_pictures_not_shown,
+        "count" to names.size,
+        "first" to names[0],
+        "second" to names.getOrElse(1) { "" },
+        "third" to names.getOrElse(2) { "" },
+    )
+    override fun picturesNotShownIn(count: Int) = fmt(R.string.how_pictures_not_shown_count, "count" to count)
 }
 
 internal class ResourceTechnicalWords(
