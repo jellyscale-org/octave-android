@@ -26,7 +26,8 @@ private const val DOLBY_VISION_FORMAT = "video/dolby-vision"
 private val DOLBY_VISION_CODECS = mapOf(4 to "hevc", 5 to "hevc", 6 to "hevc", 7 to "hevc", 8 to "hevc", 10 to "av1")
 
 // The ranges a decoder shows plain, in the contract's order. HDR10 and HLG ride in any 10-bit picture the decoder takes,
-// as the Player library plays them; HDR10+ is stated only where the decoder itself names it.
+// as the Player library plays them; HDR10+ is stated only where the decoder itself names it. A software decoder is
+// credited with none of them: it may not keep up.
 private val RANGE_NAMES = mapOf(
     DynamicRange.SDR to "sdr",
     DynamicRange.HDR10 to "hdr10",
@@ -207,7 +208,7 @@ private fun kindsOf(
     if (decoder.format == VP8_FORMAT) return mapOf(Kind(0, listOf("sdr"), false) to emptyList())
     return decoder.profiles
         .mapNotNull { profile ->
-            kindOf(decoder.format, decoder.name, profile, display, onReject)?.let { it to profileName(profile.name) }
+            kindOf(decoder, profile, display, onReject)?.let { it to profileName(profile.name) }
         }
         .groupBy({ it.first }, { it.second })
         .mapValues { (_, names) -> names.distinct() }
@@ -215,12 +216,13 @@ private fun kindsOf(
 
 // A profile the decoder lists without a level this TV can name in ffprobe's numbers is not stated.
 private fun kindOf(
-    format: String,
-    decoderName: String,
+    decoder: VideoDecoder,
     profile: VideoProfile,
     display: Set<DynamicRange>,
     onReject: ((String) -> Unit)?,
 ): Kind? {
+    val format = decoder.format
+    val decoderName = decoder.name
     val rawLevel = profile.level
     if (rawLevel == null) {
         onReject?.invoke("rejected: $format decoder $decoderName profile '${profile.name}' skipped (level missing)")
@@ -232,7 +234,11 @@ private fun kindOf(
         return null
     }
     val tenBit = profile.bitDepth == TEN_BITS || profile.name.endsWith(" 10")
-    val available = decoderRanges(profile, tenBit)
+    val software = decoder.hardware == false
+    if (software && tenBit) {
+        onReject?.invoke("rejected: $format decoder $decoderName profile '${profile.name}' HDR dropped (software decoder)")
+    }
+    val available = decoderRanges(profile, tenBit && !software)
     val ranges = RANGE_NAMES.filter { (range, _) -> range in available && shownBy(range, display) }
     if (onReject != null) reportDroppedRanges(format, decoderName, profile, tenBit, available, display, onReject)
     return Kind(level, ranges.values.toList(), tenBit)
@@ -264,8 +270,8 @@ private fun reportDroppedRanges(
 }
 
 // What the decoder takes of this profile, apart from what the display shows.
-private fun decoderRanges(profile: VideoProfile, tenBit: Boolean): Set<DynamicRange> {
-    if (!tenBit) return setOf(DynamicRange.SDR)
+private fun decoderRanges(profile: VideoProfile, takesHdr: Boolean): Set<DynamicRange> {
+    if (!takesHdr) return setOf(DynamicRange.SDR)
     return setOf(DynamicRange.SDR, DynamicRange.HDR10, DynamicRange.HLG) + profile.ranges
 }
 

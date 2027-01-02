@@ -201,6 +201,18 @@ class VideoStatementTest {
         assertTrue(onlySoftware.plays("hevc", "main", 153, 7680, 4320, 24.0))
     }
 
+    // Where only software takes a 10-bit picture, it still plays as SDR, but no HDR is claimed for it.
+    @Test
+    fun aSoftwareDecoderStatesNoHdr() {
+        val software = decoder("software", MAIN_10_HDR10_PLUS, hardware = false)
+        val display = listOf(DynamicRange.HDR10, DynamicRange.HDR10_PLUS, DynamicRange.HLG)
+
+        val entry = statedBy(listOf(software), mapOf("software" to listOf(UHD_AT_60)), display).single()
+
+        assertEquals(listOf("sdr"), entry.ranges)
+        assertEquals(null, entry.dolbyVisionTransformations)
+    }
+
     @Test
     fun theSameDeviceIsStatedTheSameEachTime() {
         val decoders = listOf(decoder("hevc", MAIN, MAIN_10_HDR10), dolbyVision)

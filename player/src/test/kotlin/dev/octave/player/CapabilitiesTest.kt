@@ -52,7 +52,7 @@ class CapabilitiesTest {
         val capabilities = deviceCapabilities(context)
 
         val hevc = capabilities.videoDecoders.single()
-        assertEquals(listOf(MimeTypes.VIDEO_H265, "test.hevc.decoder"), listOf(hevc.format, hevc.name))
+        assertEquals(listOf(MimeTypes.VIDEO_H265, "OMX.test.hevc.decoder"), listOf(hevc.format, hevc.name))
         // Main 10 is listed twice, plain and as HDR10: it is one profile that names HDR10.
         val level = CodecProfileLevel.HEVCMainTierLevel51
         val profiles = listOf(
@@ -64,6 +64,21 @@ class CapabilitiesTest {
         assertEquals(true.takeIf { hardwareKnown }, hevc.hardware)
         assertEquals(listOf(DynamicRange.HDR10, DynamicRange.HLG), capabilities.displayRanges)
         assertEquals(listOf(MimeTypes.AUDIO_AC3, MimeTypes.AUDIO_DTS), capabilities.passthrough)
+    }
+
+    // Before Android 10 the platform does not say, but a software decoder is still known by its name.
+    @Test
+    @Config(sdk = [24, 36])
+    fun reportsASoftwareDecoderAsNotHardware() {
+        addDecoder(
+            "OMX.google.hevc.decoder",
+            MimeTypes.VIDEO_H265,
+            CodecProfileLevel.HEVCMainTierLevel51,
+            CodecProfileLevel.HEVCProfileMain10,
+            hardware = false,
+        )
+
+        assertEquals(false, deviceCapabilities(context).videoDecoders.single().hardware)
     }
 
     // The Dolby Vision decoder is a decoder of its own: its profiles are named by number, as the statement reads them.
@@ -118,7 +133,7 @@ class CapabilitiesTest {
     }
 
     private fun addHevcDecoder() = addDecoder(
-        "test.hevc.decoder",
+        "OMX.test.hevc.decoder",
         MimeTypes.VIDEO_H265,
         CodecProfileLevel.HEVCMainTierLevel51,
         CodecProfileLevel.HEVCProfileMain,
@@ -126,7 +141,7 @@ class CapabilitiesTest {
         CodecProfileLevel.HEVCProfileMain10HDR10,
     )
 
-    private fun addDecoder(name: String, format: String, level: Int, vararg profiles: Int) {
+    private fun addDecoder(name: String, format: String, level: Int, vararg profiles: Int, hardware: Boolean = true) {
         val profileLevels = profiles.map { profile ->
             CodecProfileLevel().apply { this.profile = profile; this.level = level }
         }
@@ -137,7 +152,8 @@ class CapabilitiesTest {
             .build()
         val decoder = MediaCodecInfoBuilder.newBuilder()
             .setName(name)
-            .setIsHardwareAccelerated(true)
+            .setIsHardwareAccelerated(hardware)
+            .setIsSoftwareOnly(!hardware)
             .setCapabilities(capabilities)
             .build()
         ShadowMediaCodecList.addCodec(decoder)

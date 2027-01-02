@@ -29,7 +29,7 @@ data class VideoDecoder(
     /** The sample MIME type it decodes, such as `video/hevc`. */
     val format: String,
     val name: String,
-    /** Null where the platform does not say (before Android 10). */
+    /** False for a software decoder. Null for any other before Android 10, where the platform does not say. */
     val hardware: Boolean?,
     /** The profiles it reports, by name; empty when it names none. */
     val profiles: List<VideoProfile>,
@@ -91,7 +91,8 @@ private fun videoDecoder(format: String, decoder: MediaCodecInfo): VideoDecoder 
     return VideoDecoder(
         format = format,
         name = decoder.name,
-        hardware = hardware.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q },
+        // Before Android 10 Media3 guesses from the name: enough to tell software, not to vouch for hardware.
+        hardware = hardware.takeIf { decoder.softwareOnly || Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q },
         profiles = merged(decoder.profileLevels.mapNotNull { named(format, it) }),
         maxWidth = sizes?.supportedWidths?.upper,
         maxHeight = sizes?.supportedHeights?.upper,
