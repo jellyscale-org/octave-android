@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
@@ -95,7 +96,7 @@ internal fun TitleBackdrop(
         null
     }
     val column = if (isLargeText()) LARGE_WORDS_WIDTH else maxOf(REST_WORDS_WIDTH, widest)
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().onFocusChanged { rows?.hasFocus = it.hasFocus }) {
         if (art != null && rows != null && !isLargeText()) {
             // The scrim behind the words reaches the title's column, or past it where the words run wider. It is where
             // the page has scrolled the words as it is drawn, never a frame behind them.

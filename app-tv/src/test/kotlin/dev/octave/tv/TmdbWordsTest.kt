@@ -30,7 +30,7 @@ class TmdbWordsTest {
 
     @Test
     fun theDescriptionBreaksOnlyBetweenWords() {
-        val rows = PageRows(KeyGate(), LONG_WORDS, facts = null, PageShade(), own = { emptyList() }, focusOwn = {})
+        val rows = PageRows(KeyGate(), LONG_WORDS, facts = null, PageShade(), own = { emptyList() }, focusOwn = {}, focusedIsGone = { false })
         compose.setContent {
             OctaveTheme(higherContrast = false, reducedMotion = false) {
                 Column { PageWords("Glasshouse", meta = null, rows, widest = 1160, moved = { 0f }) }

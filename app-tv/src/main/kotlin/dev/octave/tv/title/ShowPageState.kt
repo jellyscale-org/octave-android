@@ -124,6 +124,9 @@ internal class ShowPageState(
     // What focus is on in Play's row, or was before it left it: Play, More, or the words where there are no episodes.
     private var button: ShowSpot by mutableStateOf(if (noEpisodes) ShowSpot.NoEpisodes else ShowSpot.Play)
 
+    // What focus was last on in any of the page's own rows.
+    private var spot: ShowSpot by mutableStateOf(button)
+
     val playButton = FocusRequester()
     val startOverButton = FocusRequester()
     val watchedButton = FocusRequester()
@@ -324,7 +327,7 @@ internal class ShowPageState(
     }
 
     val noEpisodesWords = FocusRequester()
-    val seasons = List(page.seasons.size) { FocusRequester() }
+    private val seasonTabs = mutableMapOf<Int, FocusRequester>()
 
     // The seasons' tabs, scrolled along where they are wider than the screen.
     val tabs = ScrollState(0)
@@ -352,34 +355,49 @@ internal class ShowPageState(
         PageShade(wordsRise = hasStills, tileScroll = !hasStills && !noEpisodes),
         own = ::ownRows,
         focusOwn = ::focusOwn,
+        focusedIsGone = ::focusedIsGone,
     )
 
     // With one season there are no tabs; a season with nothing in it yet has no episodes to reach.
     private fun ownRows(): List<PageRow> = listOfNotNull(
         PageRow.Buttons,
-        PageRow.Seasons.takeIf { !noEpisodes && seasons.size > 1 },
+        PageRow.Seasons.takeIf { !noEpisodes && page.seasons.size > 1 },
         PageRow.Episodes.takeIf { page.seasons.getOrNull(season)?.episodes?.isNotEmpty() == true },
     )
 
-    private fun focusOwn(row: PageRow) = when (row) {
-        PageRow.Seasons -> seasons[season].requestFocus()
+    private fun focusOwn(row: PageRow) = when (row.takeIf { it in ownRows() }) {
+        PageRow.Seasons -> seasonTab(season).requestFocus()
         PageRow.Episodes -> episode(lastEpisode()).requestFocus()
         else -> focusButton()
     }
 
-    private fun focusButton() = when (button) {
+    // The page read again can come without the season or the episode focus is on, or with nothing left to start over.
+    private fun focusedIsGone(): Boolean = when (val last = spot) {
+        is ShowSpot.Season -> PageRow.Seasons !in ownRows() || last.season !in page.seasons.indices
+        is ShowSpot.Episode -> last.at.episode !in page.seasons.getOrNull(last.at.season)?.episodes.orEmpty().indices
+        ShowSpot.StartOver -> noEpisodes || !hasStartOver
+        ShowSpot.NoEpisodes -> !noEpisodes
+        ShowSpot.Play, ShowSpot.Watched, ShowSpot.More -> noEpisodes
+    }
+
+    private fun focusButton() = when (button.takeUnless { noEpisodes }) {
         ShowSpot.StartOver -> if (hasStartOver) startOverButton.requestFocus() else focusAtRest()
         ShowSpot.Watched -> if (offersWatched) watchedButton.requestFocus() else focusAtRest()
         ShowSpot.More -> moreButton.requestFocus()
         else -> focusAtRest()
     }
 
-    // The open season's episode last focused, else its first.
-    private fun lastEpisode() = EpisodeAt(season, lastInSeason[season] ?: 0)
+    // The open season's episode last focused, or its last where it no longer has that one; else its first.
+    private fun lastEpisode(): EpisodeAt {
+        val last = lastInSeason[season] ?: 0
+        return EpisodeAt(season, last.coerceAtMost(page.seasons[season].episodes.lastIndex))
+    }
 
     fun lastEpisodeRequester(): FocusRequester = episode(lastEpisode())
 
     fun row(season: Int): ScrollState = episodeRows.getOrPut(season) { ScrollState(0) }
+
+    fun seasonTab(season: Int): FocusRequester = seasonTabs.getOrPut(season) { FocusRequester() }
 
     fun episode(at: EpisodeAt): FocusRequester = episodes.getOrPut(at) { FocusRequester() }
 
@@ -428,6 +446,7 @@ internal class ShowPageState(
 
     // A season's tab with focus opens its season at once.
     fun focused(at: ShowSpot) {
+        spot = at
         when (at) {
             is ShowSpot.Season -> {
                 rows.focused(PageRow.Seasons)
@@ -550,7 +569,7 @@ internal class ShowPageState(
                 val current = buttons.indexOf(currentRequester).coerceAtLeast(0)
                 buttons.getOrNull(current + by)
             }
-            PageRow.Seasons -> seasons.getOrNull(season + by)
+            PageRow.Seasons -> (season + by).takeIf { it in page.seasons.indices }?.let(::seasonTab)
             PageRow.Episodes -> {
                 val next = lastEpisode().let { it.copy(episode = it.episode + by) }
                 next.takeIf { it.episode in page.seasons[season].episodes.indices }?.let(::episode)

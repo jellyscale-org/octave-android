@@ -72,7 +72,7 @@ internal fun SeasonTabs(state: ShowPageState) {
     val onScreen = rememberRingInView()
     val density = LocalDensity.current
     val slide = remember(density, atRest, onScreen, state.tabs) {
-        with(density) { TabSlide(state.tabs, seasons.size, start.toPx(), apart.roundToPx(), atRest, onScreen) }
+        with(density) { TabSlide(state.tabs, start.toPx(), apart.roundToPx(), atRest, onScreen) }
     }
     CompositionLocalProvider(LocalBringIntoViewSpec provides atRest) {
         Row(
@@ -102,21 +102,20 @@ internal fun SeasonTabs(state: ShowPageState) {
 @OptIn(ExperimentalFoundationApi::class)
 private class TabSlide(
     private val row: ScrollState,
-    tabs: Int,
     private val start: Float,
     private val apart: Int,
     private val atRest: BringIntoViewSpec,
     private val onScreen: BringIntoViewSpec,
 ) {
-    // Each tab's width, as measured.
-    val widths = IntArray(tabs)
+    // Each tab's width, as measured: a season can come while the page is open.
+    val widths = mutableMapOf<Int, Int>()
     private var opened = false
 
     // Between the row's first measuring and its placing: moved any later, it is drawn for a frame where it was.
     fun openAt(season: Int) {
         if (opened) return
         opened = true
-        slide(start + widths.take(season).sum() + season * apart, widths[season], atRest)
+        slide(start + (0 until season).sumOf(widths::getValue) + season * apart, widths.getValue(season), atRest)
     }
 
     fun ontoTheScreen(tab: LayoutCoordinates) = slide(start + tab.positionInParent().x, tab.size.width, onScreen)
@@ -138,7 +137,7 @@ private fun SeasonTab(state: ShowPageState, index: Int, name: String, slide: Tab
     Box(
         Modifier
             .heightIn(min = height)
-            .focusRequester(state.seasons[index])
+            .focusRequester(state.seasonTab(index))
             .onFocusChanged {
                 focused = it.isFocused
                 if (!it.isFocused) return@onFocusChanged

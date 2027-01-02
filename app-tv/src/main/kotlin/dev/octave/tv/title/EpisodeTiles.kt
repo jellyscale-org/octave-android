@@ -15,8 +15,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -39,7 +43,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import dev.octave.tv.CONTENT_START
@@ -164,7 +167,7 @@ internal fun EpisodeTiles(state: ShowPageState, modifier: Modifier) {
                 WithoutMarks {
                     episodes.forEachIndexed { index, facts ->
                         val at = EpisodeAt(season, index)
-                        if (stills) StillCard(state, at, facts) else EpisodeTile(state, at, facts)
+                        Episode(state, at, facts, stills)
                     }
                 }
             }
@@ -202,26 +205,25 @@ internal fun EpisodeTileFace(facts: SampleEpisodeFacts, watched: Boolean, focuse
     }
 }
 
+// One episode, as a still card or a text tile. What takes focus is the same in both, so focus stays on it when the page
+// is read again and the season's first stills come.
 @Composable
-private fun EpisodeTile(state: ShowPageState, at: EpisodeAt, facts: SampleEpisodeFacts) {
+private fun Episode(state: ShowPageState, at: EpisodeAt, facts: SampleEpisodeFacts, still: Boolean) {
     var focused by remember { mutableStateOf(false) }
     var bounds by remember { mutableStateOf(Rect.Zero) }
+    val inView = remember { BringIntoViewRequester() }
+    // A still card is taller than a tile: with focus already on it, the page moves until it is whole.
+    LaunchedEffect(still) { if (focused) inView.bringIntoView() }
     val watched = state.isEpisodeWatched(at)
     val length = tileFoot(facts, watched)
     val mark = if (facts.ready && !watched && facts.minutes != null) LocalPictureMarks.current?.markOf(facts.id) else null
-    val spoken = spokenWithPictureMark(
-        listOfNotNull(facts.number.toString(), episodeTitle(facts), length).joinToString(", "),
-        mark,
-    )
+    val spoken = spokenWithPictureMark(if (still) spokenStill(facts, length) else spokenTile(facts, length), mark)
     val episodeId = facts.id
     val hasWatchedMenu = state.offersWatched && facts.ready && episodeId != null
     val actionLabel = stringResource(if (watched) SharedR.string.action_mark_not_watched else SharedR.string.action_mark_watched)
-    EpisodeTileFace(
-        facts = facts,
-        watched = watched,
-        focused = focused,
-        modifier = Modifier
-            .drawnOnlyWhole()
+    Box(
+        Modifier
+            .bringIntoViewRequester(inView)
             .onGloballyPositioned { bounds = it.boundsInRoot() }
             .focusRequester(state.episode(at))
             .onFocusChanged {
@@ -248,7 +250,26 @@ private fun EpisodeTile(state: ShowPageState, at: EpisodeAt, facts: SampleEpisod
                 }
             }
             .clickable(interactionSource = null, indication = null, role = Role.Button) { state.playEpisode(at) },
-    )
+    ) {
+        if (still) {
+            StillCardFace(facts, watched, focused)
+        } else {
+            EpisodeTileFace(facts, watched, focused, Modifier.drawnOnlyWhole())
+        }
+    }
+}
+
+// "2, Low Tide, 51 min".
+@Composable
+private fun spokenTile(facts: SampleEpisodeFacts, length: String?): String =
+    listOfNotNull(facts.number.toString(), episodeTitle(facts), length).joinToString(", ")
+
+// "Episode 2: Low Tide, 51 min"; "Episode 2" where nothing more is known of it.
+@Composable
+private fun spokenStill(facts: SampleEpisodeFacts, length: String?): String {
+    val named = sharedWords(SharedR.string.format_episode_untitled, "episode" to facts.number.toString())
+    val about = listOfNotNull(facts.title, length).joinToString(", ")
+    return if (about.isEmpty()) named else stringResource(R.string.a11y_episode_card, named, about)
 }
 
 // The title, two lines at most, over the running time or "Not ready yet".
@@ -328,54 +349,6 @@ internal fun StillCardFace(facts: SampleEpisodeFacts, watched: Boolean, focused:
             }
         }
     }
-}
-
-@Composable
-private fun StillCard(state: ShowPageState, at: EpisodeAt, facts: SampleEpisodeFacts) {
-    var focused by remember { mutableStateOf(false) }
-    var bounds by remember { mutableStateOf(Rect.Zero) }
-    val watched = state.isEpisodeWatched(at)
-    val length = tileFoot(facts, watched)
-    val named = sharedWords(SharedR.string.format_episode_untitled, "episode" to facts.number.toString())
-    val about = listOfNotNull(facts.title, length).joinToString(", ")
-    val mark = if (facts.ready && !watched && facts.minutes != null) LocalPictureMarks.current?.markOf(facts.id) else null
-    val baseSpoken = if (about.isEmpty()) named else stringResource(R.string.a11y_episode_card, named, about)
-    val spoken = spokenWithPictureMark(baseSpoken, mark)
-    val episodeId = facts.id
-    val hasWatchedMenu = state.offersWatched && facts.ready && episodeId != null
-    val actionLabel = stringResource(if (watched) SharedR.string.action_mark_not_watched else SharedR.string.action_mark_watched)
-    StillCardFace(
-        facts = facts,
-        watched = watched,
-        focused = focused,
-        modifier = Modifier
-            .onGloballyPositioned { bounds = it.boundsInRoot() }
-            .focusRequester(state.episode(at))
-            .onFocusChanged {
-                focused = it.isFocused
-                if (it.isFocused) state.focused(ShowSpot.Episode(at))
-            }
-            .holdSelectWatchedMenu(
-                enabled = hasWatchedMenu,
-                boundsProvider = { bounds },
-                onShortPress = { state.playEpisode(at) },
-                onHold = { rect ->
-                    episodeId?.let { state.episodeMenu.open(WatchedMenuItem(it, actionLabel, watched, rect), openedByHold = true) }
-                },
-            )
-            .semantics {
-                contentDescription = spoken
-                if (hasWatchedMenu) {
-                    customActions = listOf(
-                        CustomAccessibilityAction(actionLabel) {
-                            state.episodeMenu.open(WatchedMenuItem(episodeId, actionLabel, watched, bounds))
-                            true
-                        },
-                    )
-                }
-            }
-            .clickable(interactionSource = null, indication = null, role = Role.Button) { state.playEpisode(at) },
-    )
 }
 
 // The still, or where the episode has none or it can't be shown, a quiet tile in its place that names the episode:
