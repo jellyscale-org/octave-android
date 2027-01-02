@@ -81,7 +81,7 @@ class PlaybackSession(
         onDropWaiting = starter::dropWaiting,
         onBegin = starter::begin,
         onPlay = starter::play,
-        onAnswered = starter::answered,
+        onAnswered = starter::answeredWhileShowing,
         onRestart = starter::restart,
         onRefused = reporter::refused,
         tell = ::tell,

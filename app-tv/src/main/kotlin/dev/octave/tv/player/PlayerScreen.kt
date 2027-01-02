@@ -194,7 +194,7 @@ internal fun PlayerScreen(
         if (opening.isStart) controls.startsAt(startMs)
         holds
     }
-    PlayerTimers(request, controls, opened = opening.done) {
+    PlayerTimers(request, controls) {
         launchNext(controls.next.nextStreakForAutoPlay())
     }
     SeekClock(controls)
@@ -237,6 +237,7 @@ internal fun PlayerScreen(
                 val onBlack = startsOnBlack(request, feed, controls, opening)
                 val loading = isLoading(link, controls)
                 PictureSkipOverlay(controls, loading, opening.done)
+                BandScrim(controls, lift)
                 Loader(controls, opening, waiting = waiting(loading), onBlack, feed.attempt)
                 Band(request.title, controls, lift)
                 NextEpisodeOverlay(
@@ -396,10 +397,9 @@ private class OpenedLink {
     var link: FilmLink? = null
 }
 
-// Where the film is and how far it is loaded, read as it plays; the band hiding after five quiet seconds, and
-// "Resumed at" going with it once the film has `opened`, so that nothing on the band moves while it shows.
+// Where the film is and how far it is loaded, read as it plays; and the band hiding after five quiet seconds.
 @Composable
-private fun PlayerTimers(request: PlayRequest, controls: PlayerControls, opened: Boolean, onAutoPlayNext: () -> Unit) {
+private fun PlayerTimers(request: PlayRequest, controls: PlayerControls, onAutoPlayNext: () -> Unit) {
     val autoPlayNext by rememberUpdatedState(onAutoPlayNext)
     LaunchedEffect(controls) {
         while (true) {
@@ -435,9 +435,6 @@ private fun PlayerTimers(request: PlayRequest, controls: PlayerControls, opened:
     LaunchedEffect(controls.shown, controls.presses, controls.waitsOnViewer) {
         delay(BAND_HIDES_MS)
         controls.quiet()
-    }
-    LaunchedEffect(controls.shown, opened) {
-        if (opened && controls.shown == Shown.Nothing) controls.resumedAt = null
     }
 }
 

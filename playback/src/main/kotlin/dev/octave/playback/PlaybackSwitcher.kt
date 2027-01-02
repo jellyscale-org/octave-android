@@ -16,7 +16,7 @@ internal class PlaybackSwitcher(
     private val onDropWaiting: () -> Unit,
     private val onBegin: (fromMs: Long?, paused: Boolean, shown: Playback?) -> Unit,
     private val onPlay: (Playback, Boolean, Long, Long, String?) -> Unit,
-    private val onAnswered: (StartAnswer, Boolean) -> Unit,
+    private val onAnswered: (answer: StartAnswer, shown: Playback, askedMs: Long?) -> Unit,
     private val onRestart: (paused: Boolean, showing: Playback?) -> Unit,
     private val onRefused: (ReportAnswer.Refused, Boolean) -> Unit,
     private val tell: (PlaybackState) -> Unit,
@@ -41,7 +41,8 @@ internal class PlaybackSwitcher(
         // The app asks for a sound the file playing already holds only where its player couldn't switch to it.
         val needsStream = playback.holdsInFile(trackId)
         tracks.streamOnly = streamedBefore || needsStream
-        val answer = requester.ask(reportClock.positionMs, trackId, tracks.subtitlePick)
+        val askedMs = reportClock.positionMs
+        val answer = requester.ask(askedMs, trackId, tracks.subtitlePick)
         if (lifecycle.isStopping) {
             // The next Play asks for the pick.
             tracks.pick = trackId
@@ -65,7 +66,7 @@ internal class PlaybackSwitcher(
         if (holdsForText(answer, shown = playback, onlySubtitles = false)) return
         lifecycle.current = null
         lifecycle.clearEndedAway()
-        onAnswered(answer, reportClock.heardPause(playback))
+        onAnswered(answer, playback, askedMs)
         calls.delete(endPath(playback.id))
     }
 
@@ -95,7 +96,8 @@ internal class PlaybackSwitcher(
     private fun refreshForAutomaticSubtitle(playback: Playback, trackId: String, point: PlayerPoint) {
         if (!reportClock.fromElsewhere(playback, point.link)) reportClock.note(playback, point)
         onDropWaiting()
-        val answer = requester.ask(reportClock.positionMs, trackId, subtitleTrackId = null)
+        val askedMs = reportClock.positionMs
+        val answer = requester.ask(askedMs, trackId, subtitleTrackId = null)
         if (lifecycle.isStopping) return endOrphan(answer)
         if (againstTheStream(answer)) return
         if (atAccountLimit(answer)) {
@@ -104,7 +106,7 @@ internal class PlaybackSwitcher(
         if (holdsForText(answer, shown = playback, onlySubtitles = false)) return
         lifecycle.current = null
         lifecycle.clearEndedAway()
-        onAnswered(answer, reportClock.heardPause(playback))
+        onAnswered(answer, playback, askedMs)
         calls.delete(endPath(playback.id))
     }
 

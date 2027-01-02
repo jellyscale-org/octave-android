@@ -1,5 +1,6 @@
 package dev.octave.tv
 
+import android.graphics.Color as AndroidColor
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
@@ -9,7 +10,9 @@ import android.view.KeyEvent.KEYCODE_INFO
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import dev.octave.contract.DeviceStatement
@@ -40,10 +43,13 @@ private const val ABOVE_TRACKS = 270f
 // At this size the panels stand taller than their least height, so what they say sets their tops.
 private const val LARGE_TEXT = 1.5f
 
+// The loader's lights come round to where they were after this long.
+private const val TURN_MS = 1_600L
+
 // The pane's words start this far under the panel's top edge.
 private const val PANE_UNDER_PANEL_TOP = 36f
 
-// Where the loader stands while the film waits with a panel open.
+// The loader while the film waits with the bar up or a panel open.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P, application = ServerPlaybackApp::class)
@@ -101,6 +107,24 @@ class PanelLoaderTest {
         assertLoaderAt(SCREEN_MIDDLE)
     }
 
+    // The bar's shade reaches up over the loader's lower half, the lights at the same place in their turn both times.
+    @Test
+    fun theLoaderIsAsBrightWithTheBarUp() {
+        players.last().buffer()
+        waitForTheLoader()
+        compose.press(KEYCODE_BACK)
+        compose.onNode(hasText("The Quiet Coast")).assertDoesNotExist()
+        compose.mainClock.autoAdvance = false
+        val lookedAt = compose.mainClock.currentTime
+        val alone = brightestInTheLoadersFoot()
+
+        compose.press(KEYCODE_DPAD_UP)
+        compose.mainClock.advanceTimeBy(lookedAt + TURN_MS - compose.mainClock.currentTime)
+        compose.onNode(hasText("The Quiet Coast")).assertIsDisplayed()
+
+        assertEquals(alone, brightestInTheLoadersFoot())
+    }
+
     @Test
     @Config(fontScale = LARGE_TEXT)
     fun theLoaderMovesAsTechnicalDetailsOpensAndCloses() {
@@ -147,6 +171,14 @@ class PanelLoaderTest {
         compose.waitUntil(TIMEOUT) { compose.onAllNodes(hasContentDescription(LOADING)).fetchSemanticsNodes().isNotEmpty() }
 
     private fun loader(): Offset = compose.onNode(hasContentDescription(LOADING)).fetchSemanticsNode().boundsInRoot.center
+
+    private fun brightestInTheLoadersFoot(): Int {
+        val bounds = compose.onNode(hasContentDescription(LOADING)).fetchSemanticsNode().boundsInRoot
+        val screen = compose.screen()
+        return (bounds.center.y.toInt() until bounds.bottom.toInt()).maxOf { row ->
+            (bounds.left.toInt() until bounds.right.toInt()).maxOf { column -> AndroidColor.green(screen.getPixel(column, row)) }
+        }
+    }
 
     private fun assertLoaderAt(middle: Float) {
         compose.waitForIdle()
