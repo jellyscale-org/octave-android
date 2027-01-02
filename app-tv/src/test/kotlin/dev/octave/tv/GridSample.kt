@@ -1,11 +1,20 @@
 package dev.octave.tv
 
 import android.provider.Settings
+import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
+import dev.octave.tv.grid.Collection
+import dev.octave.tv.grid.GridState
 import dev.octave.tv.grid.TonightClock
+import dev.octave.tv.library.Loaded
+import dev.octave.tv.library.TitleList
+import dev.octave.tv.sample.SampleTitle
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import java.util.TimeZone
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 
 // The sample Films and Shows as a viewer sees them sorted by title, with leading articles ignored. The tests keep
 // their own copy: they share nothing with the app.
@@ -45,6 +54,24 @@ internal val FILMS_WATCHED = listOf("Ironwood", "Moth and Meridian", "Seventh Ti
 
 internal const val LONG_FILM = "The Unabridged and Complete Account of the Winter the Harbour Clock Ran Backwards"
 internal const val LAST_FILM = "潮見坂の郵便番号"
+
+// A grid of these titles, at hand, for a test of the grid alone.
+internal fun gridOf(collection: Collection, titles: List<SampleTitle>): GridState {
+    val list = TitleList(
+        CoroutineScope(Dispatchers.Unconfined),
+        Dispatchers.Unconfined,
+        atHand = true,
+        askTitles = { Loaded.Ready(titles) },
+        askGenres = { emptyList() },
+    )
+    return GridState(collection, list)
+}
+
+// From the grid's first row to Sort: Up to the line above it, which starts at Not watched yet, and Right.
+internal fun AndroidComposeTestRule<*, MainActivity>.goToSort() {
+    press(KEYCODE_DPAD_UP)
+    press(KEYCODE_DPAD_RIGHT)
+}
 
 // 1080 px less the safe area's foot.
 internal const val SAFE_FOOT = 1080 - 54

@@ -42,13 +42,14 @@ class GridTextSizeTest(private val textScale: Float) {
     @Test
     fun everyControlAboveTheGridIsReachedWhole() {
         compose.press(KEYCODE_DPAD_UP)
-        assertFocusedWhole("Sort: Title, A to Z")
-        // Sort is the line's one stop: Right and Up stay on it, and Left reaches the rail.
+        assertFocusedWhole("Not watched yet")
         compose.press(KEYCODE_DPAD_RIGHT)
         assertFocusedWhole("Sort: Title, A to Z")
+        // Right and Up stay on the line's last stop.
+        compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_UP)
         assertFocusedWhole("Sort: Title, A to Z")
-        compose.press(KEYCODE_DPAD_LEFT)
+        repeat(2) { compose.press(KEYCODE_DPAD_LEFT) }
         compose.assertFocused("Films")
     }
 
@@ -59,7 +60,7 @@ class GridTextSizeTest(private val textScale: Float) {
         val cardLeft = if (textScale >= 2f) "Bumper Cars" else "The Cartographer’s Daughter"
         if (textScale < 2f) compose.press(KEYCODE_DPAD_RIGHT)
         compose.press(KEYCODE_DPAD_UP)
-        compose.assertFocused("Sort: Title, A to Z")
+        compose.assertFocused("Not watched yet")
 
         compose.press(KEYCODE_DPAD_DOWN)
 
@@ -87,7 +88,7 @@ class GridTextSizeTest(private val textScale: Float) {
 
     @Test
     fun everyRowOfTheSortSheetIsReachedWhole() {
-        compose.press(KEYCODE_DPAD_UP)
+        compose.goToSort()
         compose.press(KEYCODE_DPAD_CENTER)
         listOf("Title, A to Z", "Title, Z to A", "Newest added", "Oldest added").forEachIndexed { index, order ->
             if (index > 0) compose.press(KEYCODE_DPAD_DOWN)

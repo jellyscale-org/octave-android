@@ -91,6 +91,7 @@ internal fun GridScreen(
     grid: GridState,
     onOpen: (id: String, name: String, kind: TitleKind?) -> Unit,
     takesFocus: () -> Boolean = { true },
+    server: String? = null,
 ) {
     val large = isLargeText()
     val reducedMotion = isReducedMotion()
@@ -114,7 +115,7 @@ internal fun GridScreen(
     }
     val setWatched = LocalSetTitleWatched.current
     val filmMenu = remember(grid) { SingleWatchedMenuState() }
-    val watchedOverrides = remember(grid) { mutableStateMapOf<String, Boolean>() }
+    val watchedOverrides = remember(grid, grid.list.answers) { mutableStateMapOf<String, Boolean>() }
     var menuClosedFocus by remember(grid) { mutableIntStateOf(0) }
     LaunchedEffect(menuClosedFocus) {
         if (menuClosedFocus == 0) return@LaunchedEffect
@@ -159,6 +160,7 @@ internal fun GridScreen(
             SideEffect { grid.mover = mover }
 
             LaunchedEffect(grid) { if (takesFocus()) grid.focusPlace() }
+            LaunchedEffect(grid, grid.list.answers) { grid.answered(takesFocus) }
             LaunchedEffect(scroller, scroller.moves) {
                 val focusedRow = grid.place / columns
                 scroller.follow(focusedRow, reducedMotion, this)
@@ -227,7 +229,7 @@ internal fun GridScreen(
             LaunchedEffect(focused) {
                 val showing = focused ?: return@LaunchedEffect
                 if (showing.id == grid.resting?.id) return@LaunchedEffect
-                delay(tokens.sysMotionDurationDwell.toLong())
+                if (grid.resting != null) delay(tokens.sysMotionDurationDwell.toLong())
                 grid.restOn(showing)
             }
 
@@ -239,7 +241,7 @@ internal fun GridScreen(
                 Column(Modifier.weight(1f).padding(end = INDEX_GAP)) {
                     if (fullPicture) {
                         Box(Modifier.height(fit.plateRoom).fillMaxWidth()) {
-                            FilterLine(grid, Modifier.padding(top = Tokens.sysSpaceInsetY.tvDp), fullPicture = true)
+                            FilterLine(grid, Modifier.padding(top = Tokens.sysSpaceInsetY.tvDp))
                             LetterAnnouncementNode(grid)
                             focused?.let {
                                 FullPictureTitleBlock(
@@ -276,6 +278,10 @@ internal fun GridScreen(
                             if (controlsInList) {
                                 item { FilterLine(grid) }
                             }
+                            if (grid.shown.isEmpty()) {
+                                if (grid.isLoading) item { GridPlaceholders(fit) }
+                                return@LazyColumn
+                            }
                             gridRows(
                                 grid,
                                 { rows },
@@ -295,12 +301,15 @@ internal fun GridScreen(
                     }
                     PrefetchUpcoming(grid, rows, columns, list, controlItems, fit.posterWidth)
                 }
-                LetterIndex(
-                    grid,
-                    Modifier.indexPlacement(large, topInset = fullPicture),
-                    overPicture = fullPicture && grid.showsPicture,
-                )
+                if (grid.shown.isNotEmpty()) {
+                    LetterIndex(
+                        grid,
+                        Modifier.indexPlacement(large, topInset = fullPicture),
+                        overPicture = fullPicture && grid.showsPicture,
+                    )
+                }
             }
+            NoTitles(grid, server, lineTop = if (controlsInList) fit.roomAbove else 0.dp)
         }
     }
     if (setWatched != null && grid.collection == Collection.Films) {

@@ -3,6 +3,7 @@ package dev.octave.tv
 import android.content.res.AssetManager
 import dev.octave.tv.library.Library
 import dev.octave.tv.library.LibraryLists
+import dev.octave.tv.library.ListFilters
 import dev.octave.tv.library.Loaded
 import dev.octave.tv.library.Plays
 import dev.octave.tv.library.SearchPage
@@ -96,8 +97,8 @@ class HomeGenreRowsTest {
                 }
                 return buildGenreRow(genre, ids.map(::card), excludedIds, profileKey, dayKey = 1L)
             }
-            override fun films() = Loaded.Ready(emptyList<SampleTitle>())
-            override fun shows() = Loaded.Ready(emptyList<SampleTitle>())
+            override fun films(filters: ListFilters) = Loaded.Ready(emptyList<SampleTitle>())
+            override fun shows(filters: ListFilters) = Loaded.Ready(emptyList<SampleTitle>())
             override fun title(id: String) = Loaded.Problem("none", dev.octave.contract.Action.RETRY)
             override fun search(query: String, from: String?) = Loaded.Ready(SearchPage(emptyList(), null))
             override fun pictures(assets: AssetManager): PictureSource = NoPictures
@@ -145,8 +146,8 @@ class HomeGenreRowsTest {
                     null
                 }
             }
-            override fun films() = Loaded.Ready(emptyList<SampleTitle>())
-            override fun shows() = Loaded.Ready(emptyList<SampleTitle>())
+            override fun films(filters: ListFilters) = Loaded.Ready(emptyList<SampleTitle>())
+            override fun shows(filters: ListFilters) = Loaded.Ready(emptyList<SampleTitle>())
             override fun title(id: String) = Loaded.Problem("none", dev.octave.contract.Action.RETRY)
             override fun search(query: String, from: String?) = Loaded.Ready(SearchPage(emptyList(), null))
             override fun pictures(assets: AssetManager): PictureSource = NoPictures

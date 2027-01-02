@@ -20,7 +20,6 @@ import androidx.compose.ui.test.performSemanticsAction
 import dev.octave.contract.Action
 import dev.octave.tv.grid.Collection
 import dev.octave.tv.grid.GridScreen
-import dev.octave.tv.grid.GridState
 import dev.octave.tv.home.HOLD_SELECT_MS
 import dev.octave.tv.library.Library
 import dev.octave.tv.library.LibraryLists
@@ -244,7 +243,7 @@ class WatchedControlsTest {
     @Test
     fun filmPosterHoldMenuClosesAndNextShortSelectOpensTitle() {
         val opened = mutableListOf<String>()
-        val filmsGrid = GridState(
+        val filmsGrid = gridOf(
             Collection.Films,
             listOf(
                 SampleTitle.Film("Copper Sky", 2023, 95, id = "f-1", watched = false),
@@ -483,7 +482,7 @@ class WatchedControlsTest {
 
     @Test
     fun filmPostersOfferWatchedAction() {
-        val filmsGrid = GridState(
+        val filmsGrid = gridOf(
             Collection.Films,
             listOf(SampleTitle.Film("Copper Sky", 2023, 95, id = "f-1", watched = false)),
         )
@@ -503,7 +502,7 @@ class WatchedControlsTest {
 
     @Test
     fun showPostersOfferNoWatchedAction() {
-        val showsGrid = GridState(
+        val showsGrid = gridOf(
             Collection.Shows,
             listOf(SampleTitle.Show("Saltmarsh Radio", 1, 45, id = "s-1", year = 2022)),
         )

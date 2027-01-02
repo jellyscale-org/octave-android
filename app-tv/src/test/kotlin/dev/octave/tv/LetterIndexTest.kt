@@ -277,9 +277,9 @@ class LetterIndexTest {
         compose.assertFocused("Jump to B")
     }
 
-    // Sort is the line's only stop, and the list of orders opens on the order in use.
+    // The list of orders opens on the order in use.
     private fun sortByNewest() {
-        compose.press(KEYCODE_DPAD_UP)
+        compose.goToSort()
         compose.press(KEYCODE_DPAD_CENTER)
         repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
         compose.press(KEYCODE_DPAD_CENTER)

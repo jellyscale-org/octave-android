@@ -12,8 +12,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-// Home's rows, its Continue watching and the two lists, each asked for once as Octave opens and again on Try again. A
-// library at hand answers at once, so its screens open as they always have.
+// Home's rows, its Continue watching and the two lists, each asked for once as Octave opens and again on Try again, and
+// Films and Shows with each change of their filters. A library at hand answers at once, so its screens open as they
+// always have.
 internal class LibraryLists(
     private val library: Library,
     private val scope: CoroutineScope,
@@ -26,10 +27,8 @@ internal class LibraryLists(
         private set
     var genreRows by mutableStateOf<List<SampleRow>>(emptyList())
         private set
-    var films by mutableStateOf(firstAnswer(library::films))
-        private set
-    var shows by mutableStateOf(firstAnswer(library::shows))
-        private set
+    val films = TitleList(scope, io, library.atHand, library::films, library::filmGenres)
+    val shows = TitleList(scope, io, library.atHand, library::shows, library::showGenres)
 
     var continuingFailures by mutableStateOf(0)
         private set
@@ -39,8 +38,6 @@ internal class LibraryLists(
     // Whether background work (films, shows, genre rows) has been released after Home's initial visible pictures
     // finished their first attempt.
     private var backgroundReleased = false
-    private var filmsStarted = false
-    private var showsStarted = false
 
     // Whether Continue watching's Try again is asking, which meanwhile does nothing more.
     private var retrying = false
@@ -61,8 +58,6 @@ internal class LibraryLists(
     init {
         if (library.atHand) {
             backgroundReleased = true
-            filmsStarted = true
-            showsStarted = true
         } else {
             loadHome()
         }
@@ -91,27 +86,9 @@ internal class LibraryLists(
     fun releaseBackground() {
         if (backgroundReleased) return
         backgroundReleased = true
-        if (!filmsStarted) loadFilms()
-        if (!showsStarted) loadShows()
+        films.ensure()
+        shows.ensure()
         maybeLoadGenreRows()
-    }
-
-    fun ensureFilms() {
-        if (!filmsStarted && films == Loaded.Loading) loadFilms()
-    }
-
-    fun ensureShows() {
-        if (!showsStarted && shows == Loaded.Loading) loadShows()
-    }
-
-    fun loadFilms() {
-        filmsStarted = true
-        load(library::films) { films = it }
-    }
-
-    fun loadShows() {
-        showsStarted = true
-        load(library::shows) { shows = it }
     }
 
     // Continue watching asked again after a play, with Home still showing what it had, which the answer replaces.

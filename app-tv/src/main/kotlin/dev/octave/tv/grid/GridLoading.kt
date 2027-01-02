@@ -18,14 +18,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
-import dev.octave.tv.CONTENT_START
 import dev.octave.tv.CaptionBlocks
 import dev.octave.tv.FocusPlace
 import dev.octave.tv.LOADING_PICTURE_TAG
@@ -33,6 +30,7 @@ import dev.octave.tv.LOADING_SORT_TAG
 import dev.octave.tv.LocalBlocksDrawn
 import dev.octave.tv.LocalRailEntry
 import dev.octave.tv.PictureBlock
+import dev.octave.tv.Placeholders
 import dev.octave.tv.PlaceholdersAroundFocus
 import dev.octave.tv.WordsBlock
 import dev.octave.tv.home.pictureHeight
@@ -52,48 +50,55 @@ private const val POSTER_ROWS = 2
 // As wide as a line's words are drawn beside its poster at the largest text size.
 private const val LINE_WORDS_WIDTH = 560
 
-// A count of titles, for measuring the line it takes.
-private const val COUNT_SAMPLE = "10"
-
 // The grid before its titles come: the sort line, then posters' places under the room the plate takes, so that no
 // poster moves when the titles arrive. The plate holds its room whether or not a title is in it, so only the sort
 // line shows. At the largest text one title a line, with its words beside its poster, as the grid draws it. The first
 // poster's place, `first`, takes focus at once where `takesFocus` says so.
 @Composable
-internal fun GridLoading(first: FocusRequester, takesFocus: () -> Boolean) {
+internal fun GridLoading(first: FocusRequester, takesFocus: () -> Boolean, hasGenres: Boolean) {
     val large = isLargeText()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val fit = gridFit(if (large) maxHeight - Tokens.sysSpaceInsetY.tvDp else maxHeight)
         val fullPicture = fit.layout == GridLayout.FullPicture
-        val place = gridRowPlace(fit.posterWidth, fit.columns, fullPicture = fullPicture)
-        val poster = fit.posterWidth.tvDp
         val topPad = if (fullPicture) Modifier else Modifier.padding(top = Tokens.sysSpaceInsetY.tvDp)
         PlaceholdersAroundFocus {
             val plated = fit.layout == GridLayout.Plated || fullPicture
-            if (plated) SortPillRoom(fit.plateRoom, topPad, pillTopInset = fullPicture)
+            if (plated) PillsRoom(fit.plateRoom, hasGenres, topPad, pillTopInset = fullPicture)
             Spacer(Modifier.height(fit.roomAbove))
             // One title a line: the sort line heads the list.
-            if (!plated) SortPillRoom(sortLineHeight(), topPad.padding(bottom = fit.roomAbove))
-            Column(Modifier.fillMaxWidth().padding(start = place.start)) {
-                repeat(POSTER_ROWS) { row ->
-                    if (row > 0) Box(Modifier.height(fit.roomAbove))
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(place.gutter),
-                    ) {
-                        repeat(fit.columns) { column ->
-                            val focus = first.takeIf { row == 0 && column == 0 }
-                            if (fit.layout == GridLayout.Lines) {
-                                LineBlocks(poster, focus)
-                            } else {
-                                PosterBlocks(poster, focus, withCaption = !fullPicture)
-                            }
-                        }
+            if (!plated) PillsRoom(SORT_PILL_HEIGHT.tvDp, hasGenres, topPad.padding(bottom = fit.roomAbove))
+            PosterRows(fit, first)
+        }
+        LaunchedEffect(first) { if (takesFocus()) first.requestFocus() }
+    }
+}
+
+// The same places in a grid already drawn, while the titles its filters leave are awaited: focus stays on the line.
+@Composable
+internal fun GridPlaceholders(fit: GridFit) = Placeholders(loading = true) { PosterRows(fit, first = null) }
+
+@Composable
+private fun PosterRows(fit: GridFit, first: FocusRequester?) {
+    val fullPicture = fit.layout == GridLayout.FullPicture
+    val place = gridRowPlace(fit.posterWidth, fit.columns, fullPicture = fullPicture)
+    val poster = fit.posterWidth.tvDp
+    Column(Modifier.fillMaxWidth().padding(start = place.start)) {
+        repeat(POSTER_ROWS) { row ->
+            if (row > 0) Box(Modifier.height(fit.roomAbove))
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(place.gutter),
+            ) {
+                repeat(fit.columns) { column ->
+                    val focus = first?.takeIf { row == 0 && column == 0 }
+                    if (fit.layout == GridLayout.Lines) {
+                        LineBlocks(poster, focus)
+                    } else {
+                        PosterBlocks(poster, focus, withCaption = !fullPicture)
                     }
                 }
             }
         }
-        LaunchedEffect(first) { if (takesFocus()) first.requestFocus() }
     }
 }
 
@@ -140,35 +145,31 @@ private fun RowScope.LineBlocks(poster: Dp, focus: FocusRequester?) {
     }
 }
 
-// The sort line is as tall as its pill, or as its count of titles where large text makes that taller.
+// The line above the grid, in the `room` it takes, with the plate's where there is one: its pills as they will stand,
+// Sort's in the order the grid opens in.
 @Composable
-private fun sortLineHeight(): Dp {
-    val count = rememberTextMeasurer().measure(COUNT_SAMPLE, OctaveType.meta).size.height
-    return maxOf(SORT_PILL_HEIGHT.tvDp, with(LocalDensity.current) { count.toDp() })
-}
-
-// The sort line above the grid, in the `room` it takes, with the plate's where there is one: the order the grid opens
-// in, before there is anything to sort, as the pill that will open its list.
-@Composable
-private fun SortPillRoom(room: Dp, modifier: Modifier = Modifier, pillTopInset: Boolean = false) {
+private fun PillsRoom(room: Dp, hasGenres: Boolean, modifier: Modifier = Modifier, pillTopInset: Boolean = false) {
     Box(modifier.height(room)) {
         if (!LocalBlocksDrawn.current) return@Box
-        Row(
-            Modifier
-                .then(if (pillTopInset) Modifier.padding(top = Tokens.sysSpaceInsetY.tvDp) else Modifier)
-                .height(sortLineHeight())
-                .padding(start = CONTENT_START.tvDp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(
-                Modifier
-                    .height(SORT_PILL_HEIGHT.tvDp)
-                    .semantics { testTag = LOADING_SORT_TAG }
-                    .then(Modifier.SortPillLook()),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                SortPillWords(stringResource(Sort.TitleAscending.words))
-            }
-        }
+        PillLine(
+            if (pillTopInset) Modifier.padding(top = Tokens.sysSpaceInsetY.tvDp) else Modifier,
+            hasGenres,
+            notWatched = { PillBlock { PillWords(sharedWords(SharedR.string.filter_not_watched), filled = false) } },
+            genre = { PillBlock { GenrePillWords(chosen = null, filled = false) } },
+            sort = {
+                PillBlock(Modifier.semantics { testTag = LOADING_SORT_TAG }) {
+                    SortPillWords(stringResource(Sort.TitleAscending.words))
+                }
+            },
+        )
     }
+}
+
+@Composable
+private fun PillBlock(modifier: Modifier = Modifier, words: @Composable RowScope.() -> Unit) {
+    Row(
+        modifier.height(SORT_PILL_HEIGHT.tvDp).pillLook(),
+        verticalAlignment = Alignment.CenterVertically,
+        content = words,
+    )
 }

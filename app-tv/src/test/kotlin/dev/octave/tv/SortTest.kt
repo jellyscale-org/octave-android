@@ -37,8 +37,7 @@ class SortTest {
     fun open() {
         compose.openWithRemote(compose.activityRule.scenario)
         compose.openFilms()
-        // Up to the sort line, whose one control is Sort.
-        compose.press(KEYCODE_DPAD_UP)
+        compose.goToSort()
     }
 
     // Decision 55: Sort opens its menu, a pane of orders, with focus on the one in use.

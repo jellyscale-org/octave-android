@@ -123,9 +123,9 @@ class LetterHoldScreenTest {
         compose.assertFocused("The Glass Sea")
         assertEquals(640f, compose.focusedArea("card-picture").top, 1f)
 
-        // A fresh Up press reaches the sort line.
+        // A fresh Up press reaches the line above the grid.
         compose.press(KEYCODE_DPAD_UP)
-        compose.assertFocused("Sort: Title, A to Z")
+        compose.assertFocused("Not watched yet")
     }
 
     @Test
@@ -166,7 +166,7 @@ class LetterHoldScreenTest {
 
     @Test
     fun nonTitleOrderDoesNotStepByLettersOrRespondToMediaKeys() {
-        compose.press(KEYCODE_DPAD_UP)
+        compose.goToSort()
         compose.press(KEYCODE_DPAD_CENTER)
         repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
         compose.press(KEYCODE_DPAD_CENTER)

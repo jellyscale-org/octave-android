@@ -55,25 +55,33 @@ internal class TabStates(
     // What a tab's titles are while it has no screen of them: loading, a problem, or none.
     fun listOn(shown: Tab): Loaded<*> = when (shown) {
         Tab.Home -> lists.home
-        Tab.Films -> lists.films
-        Tab.Shows -> lists.shows
+        Tab.Films -> lists.films.titles
+        Tab.Shows -> lists.shows.titles
     }
 
     fun ensure(shown: Tab) = when (shown) {
         Tab.Home -> Unit
-        Tab.Films -> lists.ensureFilms()
-        Tab.Shows -> lists.ensureShows()
+        Tab.Films -> lists.films.ensure()
+        Tab.Shows -> lists.shows.ensure()
     }
 
     fun retry(shown: Tab) = when (shown) {
         Tab.Home -> lists.loadHome()
-        Tab.Films -> lists.loadFilms()
-        Tab.Shows -> lists.loadShows()
+        Tab.Films -> lists.films.load()
+        Tab.Shows -> lists.shows.load()
     }
 
-    // Whether a tab's titles, or the lead Home chooses from them, are still to come.
+    // Whether the viewer can narrow a tab's titles by genre.
+    fun hasGenres(shown: Tab): Boolean = when (shown) {
+        Tab.Home -> false
+        Tab.Films -> lists.films.genres.isNotEmpty()
+        Tab.Shows -> lists.shows.genres.isNotEmpty()
+    }
+
+    // Whether a tab's first titles, or the lead Home chooses from them, are still to come. A grid whose filters have
+    // changed waits for its titles itself.
     fun isLoading(shown: Tab): Boolean {
-        if (shown != Tab.Home) return listOn(shown) == Loaded.Loading
+        if (shown != Tab.Home) return gridOn(shown) == null && listOn(shown) == Loaded.Loading
         if (home != null) return false
         val choosingLead = lists.homeRows() != null
         return choosingLead || lists.home == Loaded.Loading || lists.continuing == Loaded.Loading

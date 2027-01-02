@@ -29,7 +29,7 @@ import dev.octave.tv.grid.Collection
 import dev.octave.tv.grid.GridScreen
 import dev.octave.tv.grid.GridState
 import dev.octave.tv.grid.rememberGrid
-import dev.octave.tv.grid.SortMenu
+import dev.octave.tv.grid.PillMenus
 import dev.octave.tv.home.ContinueCardActions
 import dev.octave.tv.home.HomeLoading
 import dev.octave.tv.home.HomeScreen
@@ -101,8 +101,8 @@ internal fun AppShell(
     val lists = remember(library, profileKey) { LibraryLists(library, scope, profileKey) }
     LaunchedEffect(lists, menu.tab) {
         when (menu.tab) {
-            Tab.Films -> lists.ensureFilms()
-            Tab.Shows -> lists.ensureShows()
+            Tab.Films -> lists.films.ensure()
+            Tab.Shows -> lists.shows.ensure()
             Tab.Home -> Unit
         }
     }
@@ -147,8 +147,8 @@ internal fun AppShell(
         marksProvider?.invoke(library, profileKey, pictureLimit)
             ?: PictureMarks(library, pictureLimit, scope = scope)
     }
-    val films = rememberGrid(Collection.Films, lists.films.readyValue(), latestChoices, store)
-    val shows = rememberGrid(Collection.Shows, lists.shows.readyValue(), latestChoices, store)
+    val films = rememberGrid(Collection.Films, lists.films, latestChoices, store)
+    val shows = rememberGrid(Collection.Shows, lists.shows, latestChoices, store)
     val tabs = TabStates(lists, home, films, shows)
     // What takes focus where a tab has no titles to: the placeholder of what will, or a refusal's button.
     val standIn = remember { FocusRequester() }
@@ -396,6 +396,7 @@ internal fun AppShell(
                                             onRetry = { tabs.retry(tab) },
                                             takesFocus = takesFocus,
                                             onRest = focus::restOnRail,
+                                            hasGenres = tabs.hasGenres(tab),
                                         )
                                     }
                                 }
@@ -404,7 +405,7 @@ internal fun AppShell(
                         settings?.let { SettingsPage(it, latestChoices, account) }
                         shownRail(true)
                     }
-                    if (shownGrid != null && shownPage == null && settings == null) key(shownGrid) { SortMenu(shownGrid) }
+                    if (shownGrid != null && shownPage == null && settings == null) key(shownGrid) { PillMenus(shownGrid) }
                 }
             }
             if (menu.whosWatchingOpen) account?.whosWatching?.invoke()
@@ -426,12 +427,13 @@ private fun TabScreen(
     onRetry: () -> Unit,
     takesFocus: () -> Boolean,
     onRest: () -> Unit,
+    hasGenres: Boolean,
 ) {
     if (grid == null) {
-        ListState(tab, list, standIn, server, onRetry, onRest, takesFocus)
+        ListState(tab, list, standIn, server, onRetry, onRest, takesFocus, hasGenres)
         return
     }
-    key(grid) { GridScreen(grid, onOpen, takesFocus) }
+    key(grid) { GridScreen(grid, onOpen, takesFocus, server) }
 }
 
 // Requests Home's unconverted picture marks in priority order: Continue watching first, then Recently added and

@@ -18,9 +18,12 @@ internal object SampleLibrary : Library {
 
     override fun home(): Loaded<List<SampleRow>> = Loaded.Ready(SampleHomeData.rows)
 
-    override fun films(): Loaded<List<SampleTitle>> = Loaded.Ready(SampleGridData.films)
+    // The sample's titles carry no genres, so there is none to narrow them by.
+    override fun films(filters: ListFilters): Loaded<List<SampleTitle>> =
+        Loaded.Ready(SampleGridData.films.filterNot { filters.notWatched && it.watched })
 
-    override fun shows(): Loaded<List<SampleTitle>> = Loaded.Ready(SampleGridData.shows)
+    override fun shows(filters: ListFilters): Loaded<List<SampleTitle>> =
+        Loaded.Ready(SampleGridData.shows.filterNot { filters.notWatched && it.watched })
 
     override fun title(id: String): Loaded<TitleData> {
         SampleTitlePages.film(id)?.let { return Loaded.Ready(TitleData.Film(it)) }

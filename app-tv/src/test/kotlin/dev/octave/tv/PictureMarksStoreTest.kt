@@ -5,6 +5,7 @@ import dev.octave.catalog.PictureMark
 import dev.octave.contract.DeviceStatement
 import dev.octave.playback.PictureLimit
 import dev.octave.tv.library.Library
+import dev.octave.tv.library.ListFilters
 import dev.octave.tv.library.Loaded
 import dev.octave.tv.library.PictureContext
 import dev.octave.tv.library.PictureMarks
@@ -46,8 +47,8 @@ class PictureMarksStoreTest {
         override val atHand = true
         override val plays = Plays.Nothing
         override fun home(): Loaded<List<SampleRow>> = Loaded.Ready(emptyList())
-        override fun films(): Loaded<List<SampleTitle>> = Loaded.Ready(emptyList())
-        override fun shows(): Loaded<List<SampleTitle>> = Loaded.Ready(emptyList())
+        override fun films(filters: ListFilters): Loaded<List<SampleTitle>> = Loaded.Ready(emptyList())
+        override fun shows(filters: ListFilters): Loaded<List<SampleTitle>> = Loaded.Ready(emptyList())
         override fun title(id: String): Loaded<TitleData> = throw UnsupportedOperationException()
         override fun search(query: String, from: String?): Loaded<SearchPage> = Loaded.Ready(SearchPage(emptyList(), null))
         override fun pictures(assets: AssetManager): PictureSource = NoPictures

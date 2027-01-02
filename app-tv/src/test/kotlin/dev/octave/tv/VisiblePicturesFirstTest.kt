@@ -3,6 +3,7 @@ package dev.octave.tv
 import dev.octave.contract.Action
 import dev.octave.tv.library.Library
 import dev.octave.tv.library.LibraryLists
+import dev.octave.tv.library.ListFilters
 import dev.octave.tv.library.Loaded
 import dev.octave.tv.library.SampleLibrary
 import dev.octave.tv.pictures.FETCH_AT_ONCE
@@ -315,11 +316,11 @@ class VisiblePicturesFirstTest {
                 homeGate.countDown()
                 return SampleLibrary.home()
             }
-            override fun films(): Loaded<List<SampleTitle>> {
+            override fun films(filters: ListFilters): Loaded<List<SampleTitle>> {
                 filmsCalls.incrementAndGet()
                 return Loaded.Ready(emptyList())
             }
-            override fun shows(): Loaded<List<SampleTitle>> {
+            override fun shows(filters: ListFilters): Loaded<List<SampleTitle>> {
                 showsCalls.incrementAndGet()
                 return Loaded.Ready(emptyList())
             }
@@ -337,7 +338,7 @@ class VisiblePicturesFirstTest {
             assertEquals("shows must wait for Home visible pictures", 0, showsCalls.get())
             assertEquals("genre rows must wait for Home visible pictures", 0, genreCalls.get())
 
-            lists.ensureFilms()
+            lists.films.ensure()
             delay(100)
             assertEquals(1, filmsCalls.get())
             assertEquals(0, showsCalls.get())
@@ -348,8 +349,8 @@ class VisiblePicturesFirstTest {
             assertEquals(1, filmsCalls.get())
             assertEquals(1, showsCalls.get())
             assertEquals(1, genreCalls.get())
-            assertFalse(lists.films == Loaded.Loading)
-            assertFalse(lists.shows == Loaded.Loading)
+            assertFalse(lists.films.titles == Loaded.Loading)
+            assertFalse(lists.shows.titles == Loaded.Loading)
         } finally {
             scope.cancel()
         }
@@ -363,12 +364,12 @@ class VisiblePicturesFirstTest {
         val library = object : Library by SampleLibrary {
             override val atHand = false
             override fun home(): Loaded<List<SampleRow>> = Loaded.Problem("down", Action.RETRY)
-            override fun films(): Loaded<List<SampleTitle>> {
+            override fun films(filters: ListFilters): Loaded<List<SampleTitle>> {
                 filmsCalls.incrementAndGet()
                 bothCalled.countDown()
                 return Loaded.Ready(emptyList())
             }
-            override fun shows(): Loaded<List<SampleTitle>> {
+            override fun shows(filters: ListFilters): Loaded<List<SampleTitle>> {
                 showsCalls.incrementAndGet()
                 bothCalled.countDown()
                 return Loaded.Ready(emptyList())

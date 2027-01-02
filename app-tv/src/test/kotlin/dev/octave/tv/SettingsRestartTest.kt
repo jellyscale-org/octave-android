@@ -317,7 +317,7 @@ class KeptSortTest {
     fun filmsOpensInTheOrderLeft() {
         compose.openWithRemote(compose.activityRule.scenario)
         compose.openFilms()
-        compose.press(KEYCODE_DPAD_UP)
+        compose.goToSort()
         compose.press(KEYCODE_DPAD_CENTER)
         repeat(2) { compose.press(KEYCODE_DPAD_DOWN) }
         compose.press(KEYCODE_DPAD_CENTER)
@@ -333,6 +333,7 @@ class KeptSortTest {
         again.press(KEYCODE_DPAD_DOWN)
         again.press(KEYCODE_DPAD_CENTER)
         again.press(KEYCODE_DPAD_UP)
+        again.press(KEYCODE_DPAD_RIGHT)
         compose.assertFocused("Sort: Newest added")
         again.press(KEYCODE_DPAD_DOWN)
         compose.assertFocused(FILMS_NEWEST.first())
@@ -342,6 +343,7 @@ class KeptSortTest {
         again.press(KEYCODE_DPAD_DOWN)
         again.press(KEYCODE_DPAD_CENTER)
         again.press(KEYCODE_DPAD_UP)
+        again.press(KEYCODE_DPAD_RIGHT)
         compose.assertFocused("Sort: Title, A to Z")
     }
 
