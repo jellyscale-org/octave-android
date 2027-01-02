@@ -124,13 +124,15 @@ class MovedFilmTest {
         val played = players.size
         compose.waitUntil(TIMEOUT) { player.showsText }
         val textFetchesBefore = jellyscale.subtitleTexts.size
+        val textBefore = player.subtitleText
 
         theServerMovesTheFilm()
+        // The new version's text comes in an answer of its own, after the delivery's.
+        compose.waitUntil(TIMEOUT) { player.showsText && player.subtitleText !== textBefore }
 
         assertEquals(played, players.size)
         assertEquals(1, jellyscale.plays.size)
         assertTrue(jellyscale.subtitleTexts.size > textFetchesBefore)
-        assertTrue(player.showsText)
         assertFalse(player.state.playWhenReady)
         assertTrue(jellyscale.reports.last().path.contains(jellyscale.playbackId(1)))
 
