@@ -1,6 +1,7 @@
 package dev.octave.tv.library
 
 import dev.octave.catalog.ContinueEntry
+import dev.octave.catalog.listsOnlySdr
 import dev.octave.tv.sample.SampleCard
 import dev.octave.tv.sample.SampleFirstEpisode
 import dev.octave.tv.sample.SampleKind
@@ -13,7 +14,7 @@ private const val MINUTE_MS = 60_000
 internal fun continueCard(entry: ContinueEntry): SampleCard = when (entry) {
     is ContinueEntry.OfFilm -> SampleCard(
         entry.film.name,
-        SampleKind.Film(entry.film.year),
+        SampleKind.Film(entry.film.year, inSdr = listsOnlySdr(entry.film.pictureFormats)),
         note = null,
         progress = placeOf(entry),
         art = artOf(entry.film.poster, entry.film.widePicture),
@@ -33,7 +34,14 @@ private fun episodeCard(entry: ContinueEntry.OfEpisode): SampleCard {
         progress = placeOf(entry),
         art = artOf(entry.show.poster, entry.show.widePicture),
         id = entry.show.id,
-        firstEpisode = SampleFirstEpisode(season, episode.number, minutes = null, id = episode.id, name = episode.name),
+        firstEpisode = SampleFirstEpisode(
+            season,
+            episode.number,
+            minutes = null,
+            id = episode.id,
+            name = episode.name,
+            inSdr = listsOnlySdr(episode.pictureFormats),
+        ),
     )
 }
 

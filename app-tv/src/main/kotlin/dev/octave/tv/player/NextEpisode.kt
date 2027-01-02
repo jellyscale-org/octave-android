@@ -1,5 +1,6 @@
 package dev.octave.tv.player
 
+import dev.octave.catalog.listsOnlySdr
 import dev.octave.contract.Episode
 import dev.octave.contract.Season
 import dev.octave.contract.ShowDetails
@@ -16,6 +17,7 @@ internal data class NextEpisode(
     val episodeNumber: Int?,
     val title: String?,
     val still: String? = null,
+    val inSdr: Boolean = false,
 )
 
 // Temporary client-side rule until the server reports the next episode.
@@ -34,6 +36,7 @@ internal fun nextEpisodeAfter(show: ShowDetails, currentEpisodeId: String): Next
         seasonSpecials = season.specials,
         episodeNumber = next.episode.number,
         title = next.episode.name,
+        inSdr = listsOnlySdr(next.episode.pictureFormats),
     )
 }
 
@@ -48,6 +51,7 @@ internal fun NextEpisode.toPlayAsk(art: SampleArt, episodesWithoutPress: Int): P
     episodeNumber = episodeNumber,
     showId = showId,
     versionChoiceOffered = false,
+    listedSdr = inSdr,
     episodesWithoutPress = episodesWithoutPress,
 )
 

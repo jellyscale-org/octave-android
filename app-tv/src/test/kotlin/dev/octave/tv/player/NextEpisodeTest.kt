@@ -1,6 +1,7 @@
 package dev.octave.tv.player
 
 import dev.octave.contract.Episode
+import dev.octave.contract.PictureFormat
 import dev.octave.contract.Season
 import dev.octave.contract.ShowDetails
 import dev.octave.player.PlayerPhase
@@ -73,6 +74,14 @@ class NextEpisodeTest {
         assertEquals(1, next?.seasonNumber)
         assertEquals(2, next?.episodeNumber)
         assertEquals("Low Tide", next?.title)
+    }
+
+    @Test
+    fun theNextEpisodePlaysWithItsListedRange() {
+        val listed = episode("e2", 2).copy(pictureFormats = listOf(PictureFormat(hdr = "sdr", size = "1080p")))
+        val show = show(season("s1", 1, listOf(episode("e1", 1), listed)))
+
+        assertTrue(nextEpisodeAfter(show, "e1")!!.toPlayAsk(SampleArt(), 0).listedSdr)
     }
 
     @Test

@@ -12,17 +12,18 @@ data class SampleProgress(val watched: Float?, val minutesLeft: Int?, val starte
 
 // What Play on a show's card plays: its first episode ready to play, or the one Continue watching names, by its
 // season's and its own number, none where the server numbers it not, with its running time where reported, the
-// server's id, none for a sample episode, and its name where it has one.
+// server's id, none for a sample episode, and its name where it has one. `inSdr` is as on a film.
 data class SampleFirstEpisode(
     val season: Int,
     val number: Int?,
     val minutes: Int?,
     val id: String?,
     val name: String? = null,
+    val inSdr: Boolean = false,
 )
 
 sealed interface SampleKind {
-    // `inSdr`: whichever version plays is listed in SDR; false too where its versions aren't known.
+    // `inSdr`: whichever version plays is listed in SDR; false too where nothing lists its range.
     data class Film(val year: Int?, val minutes: Int? = null, val inSdr: Boolean = false) : SampleKind
     // A show's year, where its season count isn't known.
     data class Show(val seasons: Int?, val year: Int? = null) : SampleKind

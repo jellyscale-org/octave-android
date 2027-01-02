@@ -34,6 +34,9 @@ private const val LISTED_SDR = """"hdr":"sdr""""
 private const val COAST_PART_WATCHED = """{"entries":[{"film":{"id":"5eb97db7-0e14-4f7e-a883-38f7173f875f","label":null,""" +
     """"name":"The Quiet Coast","poster":null,"widePicture":null,"year":1961},"lengthMs":6840000,"positionMs":3120000}],"next":null}"""
 
+private val COAST_LISTED_SDR = COAST_PART_WATCHED
+    .replace(""""year":1961""", """"year":1961,"pictureFormats":[{"size":"1080p",$LISTED_SDR}]""")
+
 // Inside the four seconds the TV has to switch, and past them.
 private const val STILL_SWITCHING_MS = 3_800L
 private const val SWITCHED_MS = 300L
@@ -52,6 +55,8 @@ class HdrBlackStartTest : ServerFilmOpening() {
     fun anHdrTv() {
         Players.showsHdr = { true }
         sends(DynamicRange.HDR10, "hdr10")
+        // The contract's example episode is listed in SDR.
+        jellyscale.titles = { it.replace(LISTED_SDR, LISTED_HDR) }
     }
 
     // The test server can't close while a Play still waits, and the reporting thread is every test's.
@@ -352,7 +357,19 @@ class HdrBlackStartTest : ServerFilmOpening() {
         assertTrue(theOTurns())
     }
 
-    // Continue watching doesn't say a film's range either.
+    @Test
+    fun homesResumeOfAFilmListedInSdrShowsTheOFromPlay() {
+        jellyscale.continueWatching = { answer(200, COAST_LISTED_SDR) }
+        openHomeAfresh()
+        compose.waitForFocus("Resume")
+        holdPlay()
+
+        pressPlay()
+
+        assertTrue(theOTurns())
+    }
+
+    // An entry that says nothing of the film's range waits for the answer to Play.
     @Test
     fun homesResumeStaysBlackUntilTheServerSaysItSendsSdr() {
         sends(DynamicRange.SDR, "sdr")
@@ -369,7 +386,30 @@ class HdrBlackStartTest : ServerFilmOpening() {
         assertOpensThroughTheOAndPlays()
     }
 
-    // The lists don't say an episode's range, so only the answer to its Play does.
+    @Test
+    fun anEpisodeListedInSdrShowsTheOFromPlay() {
+        jellyscale.titles = null
+        holdPlay()
+
+        pressPlayOnTheEpisode()
+
+        assertTrue(theOTurns())
+    }
+
+    @Test
+    fun aFilmListedInSdrGoesBlackWhenTheServerSaysItSendsHdr() {
+        lists(LISTED_SDR)
+        val answerPlay = holdPlay()
+        pressPlayOnTheFilm()
+        assertTrue(theOTurns())
+
+        answerPlay.countDown()
+        playerOpens()
+        move(1_000)
+        assertBlack()
+    }
+
+    // An episode listed in HDR waits for the answer to its Play.
     @Test
     fun anEpisodeStaysBlackWhenTheServerSaysItSendsHdr() {
         val answerPlay = holdPlay()
@@ -535,7 +575,7 @@ class HdrBlackStartTest : ServerFilmOpening() {
         assertBlack()
     }
 
-    // An episode, whose range isn't listed, is sent in SDR and fails. Try again is pressed while a report is still on the
+    // An episode listed in HDR is sent in SDR and fails. Try again is pressed while a report is still on the
     // wire, and Play then goes unanswered.
     private fun tryAgainAfterAnAnswerInSdr(): CountDownLatch {
         sends(DynamicRange.SDR, "sdr")

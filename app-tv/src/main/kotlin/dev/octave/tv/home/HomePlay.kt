@@ -26,6 +26,7 @@ internal fun playAsk(card: SampleCard): PlayAsk {
         episodeNumber = episode?.number ?: sits?.number,
         showId = if (show != null) card.id else null,
         versionChoiceOffered = film,
+        listedSdr = episode?.inSdr ?: ((card.kind as? SampleKind.Film)?.inSdr == true),
     )
 }
 
@@ -37,9 +38,7 @@ internal fun startOverPlayAsk(card: SampleCard): PlayAsk =
 // which has no id, is asked for by its show's. None for a show whose page couldn't be had or has no episode ready:
 // its Play opens the show's page, which says why. A lead from Continue watching resumes where its card is.
 internal fun leadPlayAsk(lead: SampleCard): PlayAsk? {
-    if (lead.progress != null) {
-        return playAsk(lead).copy(listedSdr = (lead.kind as? SampleKind.Film)?.inSdr == true)
-    }
+    if (lead.progress != null) return playAsk(lead)
     if (lead.kind is SampleKind.Film) {
         return PlayAsk(lead.title, lead.id, KIND_FILM, fromStart = true, art = lead.art, listedSdr = lead.kind.inSdr)
     }
@@ -54,5 +53,6 @@ internal fun leadPlayAsk(lead: SampleCard): PlayAsk? {
         episodeNumber = episode.number,
         showId = lead.id,
         versionChoiceOffered = false,
+        listedSdr = episode.inSdr,
     )
 }
