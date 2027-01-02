@@ -43,6 +43,10 @@ import dev.octave.design.R as SharedR
 // One turn of the lights.
 private const val TURN_MS = 1_600L
 
+// The O's width and the clear gap kept from subtitle lines and the screen's top edge.
+private val O_WIDE = 95.tvDp
+private val O_CLEAR_GAP = 8.tvDp
+
 // How long a ready film waits for a first frame before it opens without one.
 private const val NO_PICTURE_MS = 1_000L
 
@@ -85,10 +89,18 @@ internal class Opening {
 
 // The O while the film is coming, and while the TV switches to HDR for it: on black with its glow until the film opens,
 // then through its start; after that, over the picture once a wait has lasted (`waiting`), its lights fading out as the
-// wait ends. There it stands clear of an open panel. With `onBlack`, a film coming has the black alone, and the O only
-// while its picture is late. `attempt` counts the playbacks asked for in place of another.
+// wait ends. There it stands clear of an open panel and any text subtitle line that would come within 8 px. With
+// `onBlack`, a film coming has the black alone, and the O only while its picture is late. `attempt` counts the
+// playbacks asked for in place of another.
 @Composable
-internal fun BoxScope.Loader(controls: PlayerControls, opening: Opening, waiting: Boolean, onBlack: Boolean, attempt: Int) {
+internal fun BoxScope.Loader(
+    controls: PlayerControls,
+    opening: Opening,
+    waiting: Boolean,
+    onBlack: Boolean,
+    attempt: Int,
+    lift: SubtitleLift,
+) {
     if (controls.failed) return
     val lights = remember { Lights() }
     if (!opening.done) {
@@ -104,7 +116,7 @@ internal fun BoxScope.Loader(controls: PlayerControls, opening: Opening, waiting
             controls.filmOpened()
         }
     }
-    MidFilm(controls, waiting, lights)
+    MidFilm(controls, waiting, lights, lift)
 }
 
 // The black before a film opens, with the O on it or without; its lights fade out when it goes. The picture stays hidden,
@@ -150,12 +162,14 @@ private fun tvSwitches(controls: PlayerControls): Boolean {
 
 // The O over the picture while the film waits for more; its lights fade out when it no longer does.
 @Composable
-private fun BoxScope.MidFilm(controls: PlayerControls, waiting: Boolean, lights: Lights) {
+private fun BoxScope.MidFilm(controls: PlayerControls, waiting: Boolean, lights: Lights, lift: SubtitleLift) {
     val arrowLoads = controls.arrowLoads
     val showO = controls.showsO(waiting)
     var shown by remember { mutableStateOf(false) }
+    val waitCenter = remember { WaitOCenter() }
     if (arrowLoads) {
         shown = false
+        waitCenter.reset()
         return
     }
     if (showO) {
@@ -164,9 +178,12 @@ private fun BoxScope.MidFilm(controls: PlayerControls, waiting: Boolean, lights:
             controls.onOShown()
         }
     }
-    if (!showO && !shown) return
-    // The box is the clear picture above an open panel, or the whole screen, and the O stands in its middle.
-    val clear = 1f - clearedForTheO(controls)
+    if (!showO && !shown) {
+        waitCenter.reset()
+        return
+    }
+    // The box sits at the top of the screen and holds the O at its vertical middle, clear of panels and subtitle lines.
+    val clear = clearedBoxHeight(controls, lift, waitCenter, checkSubtitles = showO)
     Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().fillMaxHeight(clear)) {
         if (showO) {
             WaitingO(Behind.Hairline, lights)
@@ -174,6 +191,48 @@ private fun BoxScope.MidFilm(controls: PlayerControls, waiting: Boolean, lights:
             Opens(FilmStart.LightsOut, lights) { shown = false }
         }
     }
+}
+
+@Composable
+private fun clearedBoxHeight(
+    controls: PlayerControls,
+    lift: SubtitleLift,
+    waitCenter: WaitOCenter,
+    checkSubtitles: Boolean,
+): Float {
+    val panelClear = 1f - clearedForTheO(controls)
+    val screen = LocalWindowInfo.current.containerSize
+    if (screen.height <= 0 || screen.width <= 0) return panelClear
+    val density = LocalDensity.current
+    val halfO = with(density) { O_TALL.toPx() } / 2f
+    val halfOW = with(density) { O_WIDE.toPx() } / 2f
+    val gap = with(density) { O_CLEAR_GAP.toPx() }
+    val picture = lift.picture
+    val lines = if (checkSubtitles && picture != null && picture.height > 0f) {
+        lift.textBounds.map { box ->
+            ScreenRect(
+                left = picture.left + box.left * picture.width,
+                top = picture.top + box.top * picture.height,
+                right = picture.left + box.right * picture.width,
+                bottom = picture.top + box.bottom * picture.height,
+            )
+        }
+    } else {
+        emptyList()
+    }
+    val screenH = screen.height.toFloat()
+    val screenW = screen.width.toFloat()
+    val clearTop = picture?.top?.coerceAtLeast(0f) ?: 0f
+    val centerY = waitCenter.resolve(
+        panelCenterY = screenH * panelClear / 2f,
+        oLeft = screenW / 2f - halfOW,
+        oRight = screenW / 2f + halfOW,
+        halfO = halfO,
+        gap = gap,
+        clearTop = clearTop,
+        lines = lines,
+    )
+    return ((2f * centerY) / screenH).coerceIn(0f, 1f)
 }
 
 // The share of the screen's foot the O stands clear of. It is taken as the O comes and as a panel opens, closes or
@@ -185,6 +244,7 @@ private fun BoxScope.MidFilm(controls: PlayerControls, waiting: Boolean, lights:
 private fun clearedForTheO(controls: PlayerControls): Float {
     val covered = controls.subtitlesCovered()
     val screen = LocalWindowInfo.current.containerSize.height
+    if (screen <= 0) return covered
     val halfTheO = with(LocalDensity.current) { O_TALL.toPx() } / 2 / screen
     val clearance = remember(controls.shown, controls.infoCoversTechnical) { Clearance(covered) }
     return clearance.under(covered, halfTheO)
@@ -196,6 +256,49 @@ internal class Clearance(private var share: Float) {
         val middle = (1f - share) / 2
         if (middle + halfTheO > 1f - covered) share = covered
         return share
+    }
+}
+
+internal data class ScreenRect(val left: Float, val top: Float, val right: Float, val bottom: Float)
+
+// Keeps the O clear of any text line within `gap` px during one wait, moving straight to the middle of the clear
+// picture above the line and never dropping back down until the wait ends.
+internal class WaitOCenter {
+    private var raisedToY: Float? = null
+
+    fun reset() {
+        raisedToY = null
+    }
+
+    fun resolve(
+        panelCenterY: Float,
+        oLeft: Float,
+        oRight: Float,
+        halfO: Float,
+        gap: Float,
+        clearTop: Float,
+        lines: List<ScreenRect>,
+    ): Float {
+        val start = raisedToY?.let { minOf(it, panelCenterY) } ?: panelCenterY
+        var center = start
+        val minCenter = gap + halfO
+        while (true) {
+            val hit = lines
+                .filter { line ->
+                    line.right + gap > oLeft &&
+                        line.left - gap < oRight &&
+                        line.bottom + gap > center - halfO &&
+                        line.top - gap < center + halfO
+                }
+                .minByOrNull { it.top }
+                ?: break
+            val middle = (clearTop + hit.top) / 2f
+            val target = minOf(middle, hit.top - gap - halfO).coerceAtLeast(minCenter)
+            if (target >= center) break
+            center = target
+        }
+        if (center < start) raisedToY = center
+        return center
     }
 }
 
@@ -228,7 +331,7 @@ private fun BoxScope.TurningO(behind: Behind, lights: Lights, modifier: Modifier
         while (true) lights.frameMs = withInfiniteAnimationFrameMillis { it }
     }
     val o = rememberTheO()
-    Canvas(modifier.align(Alignment.Center).size(95.tvDp, O_TALL).semantics { theOTurns = Unit }) {
+    Canvas(modifier.align(Alignment.Center).size(O_WIDE, O_TALL).semantics { theOTurns = Unit }) {
         val turn = turnAt(lights.frameMs)
         if (crossfades) return@Canvas drawFilmStart(o, FilmStart.Crossfade, ms = 0f, turn)
         with(o) { drawTheO(turn, solid = 0f, behind) }
