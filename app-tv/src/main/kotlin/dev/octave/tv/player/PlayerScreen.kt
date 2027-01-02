@@ -240,6 +240,7 @@ internal fun PlayerScreen(
                 BandScrim(controls, lift)
                 Loader(controls, opening, waiting = waiting(loading), onBlack, feed.attempt)
                 Band(request.title, controls, lift)
+                ChapterStrip(controls)
                 NextEpisodeOverlay(
                     controls,
                     lift,

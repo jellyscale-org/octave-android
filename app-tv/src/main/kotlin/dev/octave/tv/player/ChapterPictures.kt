@@ -1,8 +1,5 @@
 package dev.octave.tv.player
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import dev.octave.player.PlayerPhase
 import dev.octave.tv.pictures.Fetched
@@ -25,17 +22,14 @@ private const val TRY_AGAIN_MS = 60_000L
 // shortcut: a picture the server had yet to make shows the next time the film is opened, read the title again as it
 // plays if viewers open films before their pictures are made.
 internal class ChapterPictures(private val controls: PlayerControls, private val source: PictureSource) {
+    private val strip = controls.chapterStrip
     private val tries = HashMap<String, Int>()
-
-    // The names of the pictures that came.
-    var downloaded by mutableStateOf(emptySet<String>())
-        private set
 
     suspend fun download() = snapshotFlow { wantedNow() }.collectLatest { names ->
         if (names.isEmpty()) return@collectLatest
         delay(STEADY_MS)
         while (true) {
-            val missing = names.filter { it !in downloaded && tries.getOrDefault(it, 0) < TRIES }
+            val missing = names.filter { it !in strip.downloaded && tries.getOrDefault(it, 0) < TRIES }
             if (missing.isEmpty()) return@collectLatest
             for (name in missing) download(name)
             delay(TRY_AGAIN_MS)
@@ -50,6 +44,6 @@ internal class ChapterPictures(private val controls: PlayerControls, private val
 
     private suspend fun download(name: String) {
         val fetched = Pictures.fetchBytes(source, name, priority = PicturePriority.Prefetch)
-        if (fetched is Fetched.Bytes) downloaded = downloaded + name else tries.merge(name, 1, Int::plus)
+        if (fetched is Fetched.Bytes) strip.downloaded += name else tries.merge(name, 1, Int::plus)
     }
 }

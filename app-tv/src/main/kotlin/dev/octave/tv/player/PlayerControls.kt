@@ -12,6 +12,7 @@ import dev.octave.contract.Track
 import dev.octave.playback.FilmChapter
 import dev.octave.playback.PictureLimit
 import dev.octave.playback.StartedPlayback
+import dev.octave.playback.chapterPlaying
 import dev.octave.player.DECODED_UNLESS_CHOSEN
 import dev.octave.player.DolbyVisionConversionFacts
 import dev.octave.player.PlayerPhase
@@ -30,6 +31,8 @@ internal val PLAYER_KEYS = setOf(
     Key.Info,
 )
 
+internal val SELECT_KEYS = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
+
 // What shows over the picture.
 internal enum class Shown {
     // The picture alone, with nothing focused: every key acts directly.
@@ -46,11 +49,14 @@ internal enum class Shown {
 
     // How it plays, open over the band.
     Info,
+
+    // The film's chapters, in the band's place.
+    Chapters,
 }
 
 internal enum class InfoLevel { Summary, Technical, Limit }
 
-internal enum class BandControl { Timeline, StartOver, SkipBack, PlayPause, SkipForward, Tracks, NextEpisode, Info }
+internal enum class BandControl { Timeline, StartOver, SkipBack, PlayPause, SkipForward, Tracks, Chapters, NextEpisode, Info }
 
 // The band's buttons, left to right, under the timeline. Skip buttons show only while a screen reader owns the remote.
 private val BUTTONS = listOf(BandControl.StartOver, BandControl.PlayPause, BandControl.Tracks, BandControl.Info)
@@ -118,8 +124,11 @@ internal class PlayerControls(
 
     private fun bandButtons(): List<BandControl> {
         val base = if (screenReader) READER_BUTTONS else BUTTONS
-        if (!next.hasNext) return base
-        return base.flatMap { if (it == BandControl.Tracks) listOf(it, BandControl.NextEpisode) else listOf(it) }
+        val afterTracks = listOfNotNull(
+            BandControl.Chapters.takeIf { hasChapters },
+            BandControl.NextEpisode.takeIf { next.hasNext },
+        )
+        return base.flatMap { if (it == BandControl.Tracks) listOf(it) + afterTracks else listOf(it) }
     }
 
     private val loadingNow: Boolean
@@ -215,8 +224,23 @@ internal class PlayerControls(
     // Whether what plays is the choice kept for the film or show, which Subtitles and audio says under its heading.
     val keptInUse = KeptInUse()
 
+    val chapterStrip = ChapterStripState()
+
     // The chapters of the version playing, on the player's clock.
-    var chapters by mutableStateOf<List<FilmChapter>>(emptyList())
+    var chapters: List<FilmChapter>
+        get() = chapterStrip.chapters
+        set(value) {
+            if (value == chapterStrip.chapters) return
+            chapterStrip.chapters = value
+            when {
+                shown == Shown.Chapters && hasChapters -> chapterStrip.focusAgain()
+                shown == Shown.Chapters -> showBand(BandControl.Tracks)
+                shown == Shown.Band && spot == BandControl.Chapters && !hasChapters -> focus(BandControl.Tracks)
+            }
+        }
+
+    // One chapter is the whole film, so there is nowhere to jump to.
+    val hasChapters: Boolean get() = chapters.size >= 2
 
     // Whether the server ended the playback of the player open, and the one replacing it has no player yet.
     val beingReplaced: Boolean
@@ -320,6 +344,7 @@ internal class PlayerControls(
             Shown.Band -> pressInBand(key)
             Shown.Tracks -> tracks.pressInTracks(key, state, playerLink, player, callbacks)
             Shown.Info -> sheets.pressInInfo(key, serverPlayback?.playback?.limit)
+            Shown.Chapters -> chapterStrip.press(key, onPlay = ::playChapter)
         }
     }
 
@@ -331,6 +356,8 @@ internal class PlayerControls(
         if (repeats > 0) {
             if (next.isShowing) return true
             if (seek.isSuppressed(key)) return true
+            // Held, Select would play the chapter over and over, from the press that opened the strip on.
+            if (shown == Shown.Chapters && key in SELECT_KEYS) return true
             if (seek.ownsActivePress(key)) {
                 overlay.presses++
                 seek.repeated(key)
@@ -411,6 +438,7 @@ internal class PlayerControls(
             Shown.Nothing -> return false
             Shown.Tracks -> showBand(BandControl.Tracks)
             Shown.Info -> sheets.backInInfo { showBand(BandControl.Info) }
+            Shown.Chapters -> showBand(BandControl.Chapters)
             Shown.Band, Shown.Timeline -> hide()
         }
         return true
@@ -496,6 +524,7 @@ internal class PlayerControls(
             Shown.Band -> focus(spot)
             Shown.Tracks -> if (keepsTracks) tracks.focusRow(column, row, state, playerLink) else showBand(BandControl.Tracks)
             Shown.Info -> focusInfo()
+            Shown.Chapters -> chapterStrip.focusAgain()
             Shown.Nothing, Shown.Timeline -> picture.requestFocus()
         }
     }
@@ -527,6 +556,7 @@ internal class PlayerControls(
             BandControl.PlayPause -> togglePlay()
             BandControl.SkipForward -> skip(skipMs())
             BandControl.Tracks -> openTracks()
+            BandControl.Chapters -> openChapters()
             BandControl.NextEpisode -> if (next.hasNext) {
                 next.onKeyPressed()
                 onPlayNext(true)
@@ -663,6 +693,20 @@ internal class PlayerControls(
         seek.clearUnheard()
         overlay.shown = Shown.Tracks
         tracks.open(state, playerLink)
+    }
+
+    private fun openChapters() {
+        pictureSkip.dismissForBar(loadingNow)
+        seek.clearUnheard()
+        overlay.shown = Shown.Chapters
+        chapterStrip.focus(chapterPlaying(chapters, positionMs) ?: 0)
+    }
+
+    // The place is set at once, so that the chapter reads as playing before the player has reached it.
+    fun playChapter(chapter: FilmChapter) {
+        if (player == null) return
+        seekTo(chapter.startMs)
+        positionMs = chapter.startMs
     }
 
     private fun togglePlay() {

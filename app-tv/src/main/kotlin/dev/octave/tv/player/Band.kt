@@ -65,7 +65,7 @@ import dev.octave.design.R as SharedR
 
 // The band's stack, measured from type: the scrim's solid top to the title's cap line, the title's baseline to the
 // line under it, that line to the timeline's track, the track to its times, and the times to the buttons.
-private val BAND_TOP = Tokens.sysSpaceL.tvDp
+internal val BAND_TOP = Tokens.sysSpaceL.tvDp
 private val STATUS_GAP = Tokens.sysSpaceS.tvDp
 private val BUTTONS_GAP = Tokens.sysSpaceM.tvDp
 
@@ -86,9 +86,9 @@ private val ICON = Tokens.sysSizeIcon.tvDp
 // The title is Geist SemiBold at 48 on the TV; the tokens carry no role that size.
 private val TITLE_STYLE = OctaveType.subheading.copy(fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
 
-// The bar is drawn, with its buttons or without.
+// The bar is drawn, with its buttons or without, or the chapters in its place.
 internal val PlayerControls.barShows: Boolean
-    get() = (shown == Shown.Timeline || shown == Shown.Band) && !failed
+    get() = (shown == Shown.Timeline || shown == Shown.Band || shown == Shown.Chapters) && !failed
 
 // The bar's scrim, of the title's ground: solid under the bar's words, and fading to clear above them. It is drawn under
 // the loader, which it would dim.
@@ -98,7 +98,7 @@ internal fun BoxScope.BandScrim(controls: PlayerControls, lift: SubtitleLift) {
     Spacer(
         Modifier.matchParentSize().drawBehind {
             if (!controls.barShows) return@drawBehind
-            val top = lift.barTop ?: return@drawBehind
+            val top = lift.groundTop ?: return@drawBehind
             translate(top = top) { drawFadeAbove(ground) }
             drawRect(ground, topLeft = Offset(0f, top))
         },
@@ -109,10 +109,10 @@ internal fun BoxScope.BandScrim(controls: PlayerControls, lift: SubtitleLift) {
 // the icon buttons. It is always composed, so that a key can focus a control in the same step as the bar appears;
 // hidden, it draws nothing and nothing in it can take focus. With only the timeline asked for, the buttons take no
 // room. A wait never shows it: the O does. Under Subtitles and audio it keeps its place, to take focus back on Back,
-// but draws nothing, and nor does its scrim.
+// but draws nothing, and nor does its scrim; under the chapters its scrim stays.
 @Composable
 internal fun BoxScope.Band(title: String, controls: PlayerControls, lift: SubtitleLift) {
-    val visible = controls.barShows
+    val visible = controls.barShows && !controls.chaptersOpen
     // The right edge takes the lifted ring's reach, so the timeline's ring stays inside the safe area there. At the
     // foot, the focused button's name and its gap reach further than any ring.
     val ringRoom = liftedRingReach(Tokens.sysSizeControl, BUTTON_LIFT).tvDp
@@ -134,9 +134,7 @@ internal fun BoxScope.Band(title: String, controls: PlayerControls, lift: Subtit
         BandButtons(
             controls,
             endRoom = ringRoom,
-            Modifier.collapsed {
-                controls.shown != Shown.Band && controls.shown != Shown.Tracks && controls.shown != Shown.Info
-            },
+            Modifier.collapsed { controls.shown == Shown.Nothing || controls.shown == Shown.Timeline },
         )
     }
 }
@@ -224,6 +222,9 @@ private fun BandButtons(controls: PlayerControls, endRoom: Dp, modifier: Modifie
             )
         }
         add(BarButton(BandControl.Tracks, SharedR.drawable.ic_subtitles_and_audio, sharedWords(SharedR.string.action_subtitles_and_audio)))
+        if (controls.hasChapters) {
+            add(BarButton(BandControl.Chapters, SharedR.drawable.ic_chapters, sharedWords(SharedR.string.heading_chapters)))
+        }
         if (controls.next.hasNext) {
             add(BarButton(BandControl.NextEpisode, SharedR.drawable.ic_next_episode, sharedWords(SharedR.string.action_next_episode)))
         }

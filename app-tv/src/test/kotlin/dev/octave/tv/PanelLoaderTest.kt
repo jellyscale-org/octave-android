@@ -3,7 +3,6 @@ package dev.octave.tv
 import android.graphics.Color as AndroidColor
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
-import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import android.view.KeyEvent.KEYCODE_INFO
@@ -12,12 +11,14 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import dev.octave.contract.DeviceStatement
 import dev.octave.playback.Clock
 import dev.octave.playback.PictureLimit
+import dev.octave.tv.player.HOW_LOADING_TAG
 import dev.octave.tv.player.Players
 import dev.octave.tv.player.ServerPlaying
 import dev.octave.tv.settings.KeptSettings
@@ -35,6 +36,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 private const val LOADING = "Loading…"
+// How it plays says the same of its table until the film's tracks come.
+private val LOADER = hasContentDescription(LOADING) and !hasTestTag(HOW_LOADING_TAG)
 private const val SCREEN_MIDDLE = 540f
 
 // Subtitles and audio takes the lower half, so the clear picture above it is centered a quarter of the way down.
@@ -99,7 +102,7 @@ class PanelLoaderTest {
         compose.press(KEYCODE_BACK)
         assertLoaderAt(SCREEN_MIDDLE)
 
-        compose.press(KEYCODE_DPAD_LEFT)
+        compose.pressLeftToTracks()
         compose.press(KEYCODE_DPAD_CENTER)
         assertLoaderAt(ABOVE_TRACKS)
 
@@ -168,12 +171,12 @@ class PanelLoaderTest {
     }
 
     private fun waitForTheLoader() =
-        compose.waitUntil(TIMEOUT) { compose.onAllNodes(hasContentDescription(LOADING)).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(TIMEOUT) { compose.onAllNodes(LOADER).fetchSemanticsNodes().isNotEmpty() }
 
-    private fun loader(): Offset = compose.onNode(hasContentDescription(LOADING)).fetchSemanticsNode().boundsInRoot.center
+    private fun loader(): Offset = compose.onNode(LOADER).fetchSemanticsNode().boundsInRoot.center
 
     private fun brightestInTheLoadersFoot(): Int {
-        val bounds = compose.onNode(hasContentDescription(LOADING)).fetchSemanticsNode().boundsInRoot
+        val bounds = compose.onNode(LOADER).fetchSemanticsNode().boundsInRoot
         val screen = compose.screen()
         return (bounds.center.y.toInt() until bounds.bottom.toInt()).maxOf { row ->
             (bounds.left.toInt() until bounds.right.toInt()).maxOf { column -> AndroidColor.green(screen.getPixel(column, row)) }

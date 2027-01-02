@@ -93,7 +93,7 @@ class ChapterPicturesTest {
         assertEquals(listOf("a", "b"), asked)
         pass(HOUR_MS)
         assertEquals(listOf("a", "b"), asked)
-        assertEquals(setOf("a", "b"), pictures.downloaded)
+        assertEquals(setOf("a", "b"), controls.chapterStrip.downloaded)
     }
 
     // What the wait cut off is asked for again, and doesn't count against the picture; what came already isn't.
@@ -110,7 +110,7 @@ class ChapterPicturesTest {
         assertEquals(listOf("a") + List(6) { "b" }, asked)
         assertEquals(List(5) { "b" }, stopped)
         pass(1_000)
-        assertEquals(setOf("a", "b"), pictures.downloaded)
+        assertEquals(setOf("a", "b"), controls.chapterStrip.downloaded)
     }
 
     // Too busy and a failure are alike: neither says the chapter has no picture.
@@ -128,7 +128,7 @@ class ChapterPicturesTest {
         assertEquals(listOf("busy", "lost", "late"), asked)
         pass(HOUR_MS)
         assertEquals(mapOf("busy" to 4, "lost" to 4, "late" to 3), asked.groupingBy { it }.eachCount())
-        assertEquals(setOf("late"), pictures.downloaded)
+        assertEquals(setOf("late"), controls.chapterStrip.downloaded)
     }
 
     @Test
