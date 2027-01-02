@@ -749,6 +749,9 @@
   <string name="player_subtitles_show_when_ready">They’ll show when they’re ready.</string>
   <string name="player_subtitles_not_loaded">Couldn’t load {track} subtitles.</string>
   <string name="player_subtitles_are_off">Subtitles are off.</string>
+  <string name="player_subtitles_showing_instead">Showing {track} subtitles.</string>
+  <string name="player_subtitles_only_signs">Only signs and foreign words will show.</string>
+  <string name="player_kept_for">Kept for {title}</string>
   <string name="player_conversion_stopped_title">{title} stopped</string>
   <string name="player_conversion_stopped_body">It’s converted for this TV as it plays, and the conversion fell behind the film. {addressKnown, select, yes {{address}} other {This address}} may be busy, or need a faster machine.</string>
   <string name="reason_octave_octave_failed_title">Something went wrong in Octave.</string>

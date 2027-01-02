@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -115,13 +116,19 @@ internal fun PlayerControls.subtitlesCovered(): Float = when {
 // half of the picture stays clear and the subtitles show above the panel: Subtitles at the left, Audio at the right,
 // each a list with a check on the track in use. The headings stay put; each list scrolls under its heading to keep the
 // focused row whole above the safe area's foot. Always composed, like the band, and drawn only while open. Where the
-// title's subtitles and audio both didn't load, one message spans both columns.
+// title's subtitles and audio both didn't load, one message spans both columns. Under the heading, one line says that a
+// kept choice is in use: `keptFor` is the film, or the show an episode belongs to. Its room is kept while it doesn't
+// show, so that no row moves as it comes or goes.
 //
 // shortcut: the Size and Style columns and their sample line are not built; subtitles look as the TV's caption
 // settings say. Every track is listed: "Show only my languages" waits for Settings.
 @Composable
-internal fun BoxScope.TracksOverlay(controls: PlayerControls) {
+internal fun BoxScope.TracksOverlay(controls: PlayerControls, keptFor: String) {
     val open = controls.tracksOpen
+    val heading = sharedWords(SharedR.string.heading_subtitles_and_audio)
+    val kept = sharedWords(SharedR.string.player_kept_for, "title" to keptFor)
+    val keptShows = controls.keptInUse.any
+    val spoken = if (keptShows) "$heading. $kept" else heading
     LaunchedEffect(controls.rowsReplaced) { if (controls.rowsReplaced > 0) controls.focusReplacedRow() }
     // The rows that have said "Loading" since the panel opened.
     val waited = remember(open) { mutableStateSetOf<String>() }
@@ -132,15 +139,23 @@ internal fun BoxScope.TracksOverlay(controls: PlayerControls) {
             .fillMaxHeight(PANEL_SHARE)
             .padding(horizontal = Tokens.sysSpaceInsetX.tvDp)
             .drawWithContent { if (open) drawContent() }
-            .then(if (open) Modifier else Modifier.clearAndSetSemantics {})
+            .then(if (open) Modifier.semantics { paneTitle = spoken } else Modifier.clearAndSetSemantics {})
             .background(OctaveColors.sheetFill, RoundedCornerShape(topStart = PANEL_CORNER, topEnd = PANEL_CORNER))
             .padding(start = PANEL_PADDING_X, top = PANEL_PADDING_TOP, end = PANEL_PADDING_X),
     ) {
         OctaveText(
-            sharedWords(SharedR.string.heading_subtitles_and_audio),
+            heading,
             PANEL_HEADING,
             Modifier.endsOnBaseline().semantics { heading() },
             color = OctaveColors.textDisplay,
+        )
+        OctaveText(
+            kept,
+            OctaveType.meta,
+            Modifier
+                .then(if (keptShows) Modifier else Modifier.drawWithContent {}.clearAndSetSemantics {})
+                .capLineBelow(Tokens.sysSpaceM.tvDp, OctaveType.meta),
+            color = OctaveColors.textSecondary,
         )
         if (controls.tracksUnloaded) {
             NeitherLoaded(controls)
@@ -172,7 +187,7 @@ private fun ColumnHeading(heading: String, modifier: Modifier = Modifier) {
         OctaveType.label,
         modifier
             .padding(bottom = UNDER_LIST_HEADING - RING_REACH)
-            .capLineBelow(Tokens.sysSpaceL.tvDp, OctaveType.label)
+            .capLineBelow(Tokens.sysSpaceGutter.tvDp, OctaveType.label)
             .semantics { heading() },
         color = OctaveColors.textSecondary,
     )
@@ -200,7 +215,12 @@ private fun UnmetLanguage(unmet: UnmetLanguages, column: TrackColumn) {
 // A column's heading, and under it its rows, which scroll with room above for the first row's ring and stop with a
 // whole row at the top so a wrapped row's second line never shows alone under the heading.
 @Composable
-private fun RowScope.TrackColumn(controls: PlayerControls, column: TrackColumn, waited: MutableSet<String>, heading: String) {
+private fun RowScope.TrackColumn(
+    controls: PlayerControls,
+    column: TrackColumn,
+    waited: MutableSet<String>,
+    heading: String,
+) {
     val commentaries = if (column == TrackColumn.Audio) {
         rememberCommentaryLabels(controls.serverAudio?.tracks.orEmpty())
     } else {

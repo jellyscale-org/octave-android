@@ -3,6 +3,7 @@ package dev.octave.tv.player
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import dev.octave.contract.Track
 import dev.octave.design.R as SharedR
 import dev.octave.tv.sharedWords
 import kotlinx.coroutines.delay
@@ -10,7 +11,8 @@ import kotlinx.coroutines.delay
 private const val SUBTITLE_NOTICE_SHOWN_MS = 6_000L
 
 // One thing said over the film about a subtitle track; each time is a new one, with its own time on screen.
-internal class SubtitleNews(val trackId: String, val stillLoading: Boolean)
+// `insteadId`: the track that shows in place of one that didn't load.
+internal class SubtitleNews(val trackId: String, val stillLoading: Boolean, val insteadId: String? = null)
 
 // Whether the corner is another's: the notice on screen that the film may stop soon, the message that it can't play, or
 // Subtitles and audio, where the track's own row says it.
@@ -38,10 +40,10 @@ internal class SubtitleNotices(private val controls: PlayerControls) {
     }
 
     // Once per track, and again only when it has shown since.
-    fun notLoaded(trackId: String) {
+    fun notLoaded(trackId: String, insteadId: String? = null) {
         if (controls.subtitleNoticeGivesWay || trackId in saidNotLoaded) return
         saidNotLoaded += trackId
-        controls.subtitleNotice = SubtitleNews(trackId, stillLoading = false)
+        controls.subtitleNotice = SubtitleNews(trackId, stillLoading = false, insteadId)
     }
 
     fun shows(trackId: String) {
@@ -50,13 +52,13 @@ internal class SubtitleNotices(private val controls: PlayerControls) {
 }
 
 // Said for a few seconds, and no longer than it is true. It names the track as its row does, so it waits for the title's
-// tracks; and it waits for the notice about the sound, which stands in the same place.
+// tracks; and it waits for the film to have `opened`, and for the notice about the sound, which stands in the same place.
 @Composable
-internal fun BoxScope.SubtitleNotice(controls: PlayerControls) {
+internal fun BoxScope.SubtitleNotice(controls: PlayerControls, opened: Boolean) {
     val notice = controls.subtitleNotice ?: return
     val givesWay = controls.subtitleNoticeGivesWay || !controls.stillHolds(notice)
     val track = controls.serverPlayback?.subtitleTracks?.firstOrNull { it.id == notice.trackId }
-    val shows = !givesWay && track != null && controls.fellBack == null
+    val shows = opened && !givesWay && track != null && controls.fellBack == null
     LaunchedEffect(notice, givesWay, shows) {
         if (!givesWay && !shows) return@LaunchedEffect
         if (shows) delay(SUBTITLE_NOTICE_SHOWN_MS)
@@ -64,7 +66,8 @@ internal fun BoxScope.SubtitleNotice(controls: PlayerControls) {
     }
     if (!shows || track == null) return
     val tracks = controls.serverPlayback?.subtitleTracks.orEmpty()
-    val name = rememberSubtitleNames(tracks, emptyList()).getValue(track.id)
+    val names = rememberSubtitleNames(tracks, emptyList())
+    val name = names.getValue(track.id)
     if (notice.stillLoading) {
         PlainNotice(
             SharedR.drawable.ic_info,
@@ -76,6 +79,14 @@ internal fun BoxScope.SubtitleNotice(controls: PlayerControls) {
     PlainNotice(
         SharedR.drawable.ic_info,
         sharedWords(SharedR.string.player_subtitles_not_loaded, "track" to name),
-        sharedWords(SharedR.string.player_subtitles_are_off),
+        whatShows(tracks.firstOrNull { it.id == notice.insteadId }, names),
     )
+}
+
+// What is on screen in place of subtitles that didn't load. Signs, which show a line only now and then, say what they are.
+@Composable
+private fun whatShows(instead: Track?, names: Map<String, String>): String = when {
+    instead == null -> sharedWords(SharedR.string.player_subtitles_are_off)
+    instead.forced -> sharedWords(SharedR.string.player_subtitles_only_signs)
+    else -> sharedWords(SharedR.string.player_subtitles_showing_instead, "track" to names.getValue(instead.id))
 }

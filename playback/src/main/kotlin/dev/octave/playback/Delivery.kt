@@ -54,6 +54,7 @@ fun StartedPlayback.delivering(change: PlaybackState.DeliveryChanged): StartedPl
         askedAudioLanguage = askedAudioLanguage,
         askedSubtitleLanguage = askedSubtitleLanguage,
         subtitleWishes = change.subtitleWishes ?: subtitleWishes.takeIf { sameVersion },
+        keptChoice = keptChoice,
         // Why another version than the one asked plays; nothing to say once it is the one asked.
         chosen = chosen?.takeUnless { it.asked == change.versionId },
         how = change.how,

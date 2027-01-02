@@ -76,18 +76,19 @@ private fun BoxScope.NoticePanel(icon: Int, announced: Boolean = true, lines: @C
 
 // The player went back from a track that couldn't play on this TV to the one before it: said for a few seconds. It
 // gives way at once, and doesn't come back, to the notice that the film may stop soon while that is on screen, to the
-// message that the film can't play, and to Subtitles and audio, where the track's own row says it couldn't play.
+// message that the film can't play, and to Subtitles and audio, where the track's own row says it couldn't play. One due
+// before the film has `opened` waits until it has, and has its whole time then.
 @Composable
-internal fun BoxScope.AudioFallbackNotice(controls: PlayerControls) {
+internal fun BoxScope.AudioFallbackNotice(controls: PlayerControls, opened: Boolean) {
     val fell = controls.fellBack
     val givesWay = controls.endsSoonShows || controls.failed || controls.tracksOpen
-    LaunchedEffect(fell, givesWay) {
-        if (fell == null) return@LaunchedEffect
+    LaunchedEffect(fell, givesWay, opened) {
+        if (fell == null || (!opened && !givesWay)) return@LaunchedEffect
         // A new fall back starts its time again.
         if (!givesWay) delay(AUDIO_FALLBACK_SHOWN_MS)
         controls.endFellBack(fell)
     }
-    if (fell == null || givesWay) return
+    if (fell == null || givesWay || !opened) return
     val allTracks = controls.serverAudio?.tracks.orEmpty()
     val pickedLine = sharedWords(SharedR.string.player_audio_could_not_play, "picked" to serverAudioName(fell.picked, allTracks))
     val previous = fell.previous

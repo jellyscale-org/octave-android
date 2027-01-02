@@ -255,12 +255,12 @@ internal fun PlayerScreen(
                     },
                 )
                 SubtitleLines(controls, subtitles, lift, opening = !opening.done)
-                TracksOverlay(controls)
+                TracksOverlay(controls, keptFor = request.showName ?: request.title)
                 HowItPlaysOverlay(controls)
                 PictureLimitMenu(controls, feed)
                 EndsSoonNotice(controls, feed.address)
-                AudioFallbackNotice(controls)
-                SubtitleNotice(controls)
+                AudioFallbackNotice(controls, opening.done)
+                SubtitleNotice(controls, opening.done)
             }
         }
         controls.why?.let { why ->

@@ -4,6 +4,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import dev.octave.contract.KEPT_NOT_DELIVERED
+import dev.octave.contract.KEPT_USED
 import dev.octave.contract.Track
 import dev.octave.contract.WISH_NOT_NEEDED
 import dev.octave.contract.WISH_SHOWN
@@ -47,13 +49,13 @@ internal class ServerFeedTracks(
     private var audioPicksInFlight = 0
     private var refusedAudio: String? = null
 
-    // The tracks picked that couldn't play on this TV. A new Play doesn't change that: each stays until the viewer leaves
-    // the film, or chooses it again.
+    // The tracks picked, now or for an earlier play, that couldn't play on this TV. A new Play doesn't change that: each
+    // stays until the viewer leaves the film, or chooses it again.
     private var failedAudio = emptySet<String>()
 
     // The track that played when the viewer picked another for a new Play: the film goes back to it, once, if the pick
-    // can't play. A new Play that no pick asked for forgets it. Then the pick it goes back from, said once the film
-    // plays again.
+    // can't play. A new Play that no pick asked for forgets it. Then the pick it goes back from, or the kept sound
+    // that wasn't sent, said once the film plays.
     private var audioBefore: String? = null
     private var leftAudio: String? = null
 
@@ -106,6 +108,7 @@ internal class ServerFeedTracks(
             showAudio()
             showSubtitles()
             showUnmetLanguages()
+            sayWhatPlaysInstead(currentPlaying()?.selectedAudioTrackId)
         }
     }
 
@@ -345,6 +348,7 @@ internal class ServerFeedTracks(
 
     fun onPlay(started: StartedPlayback) {
         switchedAudio = false
+        noteKeptSound(started)
         if (audioPicksInFlight == 0) audioBefore = null
         if (audioPicksInFlight > 0) audioPicksInFlight--
         if (pendingAudio == started.selectedAudioTrackId || audioPicksInFlight == 0) clearPendingAudio()
@@ -364,15 +368,39 @@ internal class ServerFeedTracks(
         }
         showAudio()
         sayWhatPlaysInstead(started.selectedAudioTrackId)
+        controls.keptInUse.played(started.keptChoice)
+        sayKeptSubtitlesAreMissing(started)
         showSubtitles()
         showUnmetLanguages()
     }
 
+    // The film has the kept sound, and the server can't send it in this play: said once, and on its row. It stays kept.
+    private fun noteKeptSound(started: StartedPlayback) {
+        val kept = started.keptChoice ?: return
+        if (kept.audio == KEPT_USED) started.selectedAudioTrackId?.let { failedAudio -= it }
+        if (kept.audio != KEPT_NOT_DELIVERED || pendingAudio != null) return
+        val missing = kept.audioTrackId?.takeUnless { it in failedAudio } ?: return
+        failedAudio += missing
+        leftAudio = missing
+    }
+
+    // It names the tracks, so it waits for the title's.
     private fun sayWhatPlaysInstead(playing: String?) {
         val audio = controls.serverAudio ?: return
         val left = leftAudio ?: return
         leftAudio = null
         controls.fellBack = audioFallback(audio, audio.tracks.firstOrNull { it.id == left }, playing)
+    }
+
+    // The film has the kept subtitles, and the server can't send them now. They stay kept, and what shows in their place
+    // goes on.
+    private fun sayKeptSubtitlesAreMissing(started: StartedPlayback) {
+        val shows = started.subtitle?.trackId
+        if (shows != null && shows == notLoadedSubtitles) notLoadedSubtitles = null
+        val kept = started.keptChoice?.takeIf { it.subtitles == KEPT_NOT_DELIVERED }?.subtitleTrackId ?: return
+        if (viewerDecides) return
+        notLoadedSubtitles = kept
+        notices.notLoaded(kept, insteadId = shows)
     }
 
     // Chosen inside the file while this playback was asked for, which has no such file: a new Play brings it.
