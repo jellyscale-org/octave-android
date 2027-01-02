@@ -52,13 +52,13 @@ internal class SubtitleNotices(private val controls: PlayerControls) {
 }
 
 // Said for a few seconds, and no longer than it is true. It names the track as its row does, so it waits for the title's
-// tracks; and it waits for the notice about the sound, which stands in the same place.
+// tracks; and it waits for the film to have `opened`, and for the notice about the sound, which stands in the same place.
 @Composable
-internal fun BoxScope.SubtitleNotice(controls: PlayerControls) {
+internal fun BoxScope.SubtitleNotice(controls: PlayerControls, opened: Boolean) {
     val notice = controls.subtitleNotice ?: return
     val givesWay = controls.subtitleNoticeGivesWay || !controls.stillHolds(notice)
     val track = controls.serverPlayback?.subtitleTracks?.firstOrNull { it.id == notice.trackId }
-    val shows = !givesWay && track != null && controls.fellBack == null
+    val shows = opened && !givesWay && track != null && controls.fellBack == null
     LaunchedEffect(notice, givesWay, shows) {
         if (!givesWay && !shows) return@LaunchedEffect
         if (shows) delay(SUBTITLE_NOTICE_SHOWN_MS)

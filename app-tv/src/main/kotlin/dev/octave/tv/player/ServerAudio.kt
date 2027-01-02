@@ -59,7 +59,7 @@ internal fun versionsOf(title: TitleDetails): List<Version> = when (title) {
 // couldn't send. `restarting`: the server ended the playback and a new one is asked, so nothing is known to play.
 // `tvSound`: what this TV does with each format, for the notes before choosing; none until it is read.
 // `switchedInFile`: the viewer has switched tracks inside this playback's file since its Play answered.
-// `failedIds`: the tracks switched to in the file that couldn't play on this TV.
+// `failedIds`: the tracks picked, now or for an earlier play, that couldn't play on this TV.
 // `loadingId`: the picked track that has waited long enough for a new Play to say "Loading".
 internal data class ServerAudio(
     val tracks: List<Track>,
@@ -146,7 +146,7 @@ internal sealed interface AudioNote {
     // The server refused the pick.
     data object Unavailable : AudioNote
 
-    // The player switched to the track in the file, and it couldn't play on this TV. It can be chosen again.
+    // The track couldn't play on this TV, or the server couldn't send the one kept. It can be chosen again.
     data object CouldNotPlayHere : AudioNote
 
     // The TV's output doesn't take the track, so the TV decodes it here.

@@ -117,7 +117,8 @@ internal fun PlayerControls.subtitlesCovered(): Float = when {
 // each a list with a check on the track in use. The headings stay put; each list scrolls under its heading to keep the
 // focused row whole above the safe area's foot. Always composed, like the band, and drawn only while open. Where the
 // title's subtitles and audio both didn't load, one message spans both columns. Under the heading, one line says that a
-// kept choice is in use: `keptFor` is the film, or the show an episode belongs to.
+// kept choice is in use: `keptFor` is the film, or the show an episode belongs to. Its room is kept while it doesn't
+// show, so that no row moves as it comes or goes.
 //
 // shortcut: the Size and Style columns and their sample line are not built; subtitles look as the TV's caption
 // settings say. Every track is listed: "Show only my languages" waits for Settings.
@@ -125,9 +126,9 @@ internal fun PlayerControls.subtitlesCovered(): Float = when {
 internal fun BoxScope.TracksOverlay(controls: PlayerControls, keptFor: String) {
     val open = controls.tracksOpen
     val heading = sharedWords(SharedR.string.heading_subtitles_and_audio)
-    val kept = if (controls.keptInUse.any) sharedWords(SharedR.string.player_kept_for, "title" to keptFor) else null
-    val spoken = listOfNotNull(heading, kept).joinToString(". ")
-    val aboveLists = if (kept == null) Tokens.sysSpaceL.tvDp else Tokens.sysSpaceGutter.tvDp
+    val kept = sharedWords(SharedR.string.player_kept_for, "title" to keptFor)
+    val keptShows = controls.keptInUse.any
+    val spoken = if (keptShows) "$heading. $kept" else heading
     LaunchedEffect(controls.rowsReplaced) { if (controls.rowsReplaced > 0) controls.focusReplacedRow() }
     // The rows that have said "Loading" since the panel opened.
     val waited = remember(open) { mutableStateSetOf<String>() }
@@ -148,31 +149,31 @@ internal fun BoxScope.TracksOverlay(controls: PlayerControls, keptFor: String) {
             Modifier.endsOnBaseline().semantics { heading() },
             color = OctaveColors.textDisplay,
         )
-        if (kept != null) {
-            OctaveText(
-                kept,
-                OctaveType.meta,
-                Modifier.capLineBelow(Tokens.sysSpaceM.tvDp, OctaveType.meta),
-                color = OctaveColors.textSecondary,
-            )
-        }
+        OctaveText(
+            kept,
+            OctaveType.meta,
+            Modifier
+                .then(if (keptShows) Modifier else Modifier.drawWithContent {}.clearAndSetSemantics {})
+                .capLineBelow(Tokens.sysSpaceM.tvDp, OctaveType.meta),
+            color = OctaveColors.textSecondary,
+        )
         if (controls.tracksUnloaded) {
-            NeitherLoaded(controls, aboveLists)
+            NeitherLoaded(controls)
             return@Column
         }
         Row(horizontalArrangement = Arrangement.spacedBy(COLUMN_GAP)) {
-            TrackColumn(controls, TrackColumn.Subtitles, waited, sharedWords(SharedR.string.heading_subtitles), aboveLists)
-            TrackColumn(controls, TrackColumn.Audio, waited, sharedWords(SharedR.string.heading_audio), aboveLists)
+            TrackColumn(controls, TrackColumn.Subtitles, waited, sharedWords(SharedR.string.heading_subtitles))
+            TrackColumn(controls, TrackColumn.Audio, waited, sharedWords(SharedR.string.heading_audio))
         }
     }
 }
 
 // Both headings, and under them the one message and Try again, across both columns.
 @Composable
-private fun NeitherLoaded(controls: PlayerControls, above: Dp) {
+private fun NeitherLoaded(controls: PlayerControls) {
     Row(horizontalArrangement = Arrangement.spacedBy(COLUMN_GAP)) {
-        ColumnHeading(sharedWords(SharedR.string.heading_subtitles), above, Modifier.weight(1f))
-        ColumnHeading(sharedWords(SharedR.string.heading_audio), above, Modifier.weight(1f))
+        ColumnHeading(sharedWords(SharedR.string.heading_subtitles), Modifier.weight(1f))
+        ColumnHeading(sharedWords(SharedR.string.heading_audio), Modifier.weight(1f))
     }
     Box(Modifier.padding(top = RING_REACH)) {
         TracksError(controls)
@@ -180,13 +181,13 @@ private fun NeitherLoaded(controls: PlayerControls, above: Dp) {
 }
 
 @Composable
-private fun ColumnHeading(heading: String, above: Dp, modifier: Modifier = Modifier) {
+private fun ColumnHeading(heading: String, modifier: Modifier = Modifier) {
     OctaveText(
         heading,
         OctaveType.label,
         modifier
             .padding(bottom = UNDER_LIST_HEADING - RING_REACH)
-            .capLineBelow(above, OctaveType.label)
+            .capLineBelow(Tokens.sysSpaceGutter.tvDp, OctaveType.label)
             .semantics { heading() },
         color = OctaveColors.textSecondary,
     )
@@ -219,7 +220,6 @@ private fun RowScope.TrackColumn(
     column: TrackColumn,
     waited: MutableSet<String>,
     heading: String,
-    above: Dp,
 ) {
     val commentaries = if (column == TrackColumn.Audio) {
         rememberCommentaryLabels(controls.serverAudio?.tracks.orEmpty())
@@ -239,7 +239,7 @@ private fun RowScope.TrackColumn(
     LaunchedEffect(rows.size) { bounds.pruneTo(rows.size) }
     val tailRoom = with(density) { bounds.tailRoom.toDp() }
     Column(Modifier.weight(1f)) {
-        ColumnHeading(heading, above)
+        ColumnHeading(heading)
         UnmetLanguage(controls.unmetLanguages, column)
         CompositionLocalProvider(LocalBringIntoViewSpec provides rememberWholeRowBringIntoView(bounds, RING_REACH, ROOM_BELOW)) {
             Column(

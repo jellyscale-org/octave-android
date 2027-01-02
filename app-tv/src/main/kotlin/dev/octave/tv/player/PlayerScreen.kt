@@ -259,8 +259,8 @@ internal fun PlayerScreen(
                 HowItPlaysOverlay(controls)
                 PictureLimitMenu(controls, feed)
                 EndsSoonNotice(controls, feed.address)
-                AudioFallbackNotice(controls)
-                SubtitleNotice(controls)
+                AudioFallbackNotice(controls, opening.done)
+                SubtitleNotice(controls, opening.done)
             }
         }
         controls.why?.let { why ->

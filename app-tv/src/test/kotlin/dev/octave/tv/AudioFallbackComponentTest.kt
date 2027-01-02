@@ -56,7 +56,7 @@ class AudioFallbackComponentTest {
     )
 
     private fun show() = compose.setContent {
-        DeviceOctaveTheme { Box(Modifier.fillMaxSize()) { AudioFallbackNotice(controls) } }
+        DeviceOctaveTheme { Box(Modifier.fillMaxSize()) { AudioFallbackNotice(controls, opened = true) } }
     }
 
     private fun shows(word: String) = compose.onAllNodes(hasText(word, substring = true)).fetchSemanticsNodes().isNotEmpty()
