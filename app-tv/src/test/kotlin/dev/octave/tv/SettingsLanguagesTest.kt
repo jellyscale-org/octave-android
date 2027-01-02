@@ -16,7 +16,6 @@ import androidx.test.core.app.ApplicationProvider
 import dev.octave.tv.accounts.MAYA
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -245,11 +244,7 @@ class SettingsLanguagesTest {
     // So is one the server doesn't say is this TV's, rather than seeming to load for good.
     @Test
     fun aProfileTheServerDoesNotNameIsCalledByItsAccount() {
-        // Opening reads the profile list twice; Settings' own read of it is the next.
-        val asked = AtomicInteger()
-        app.jellyscale.profiles.list = {
-            if (asked.getAndIncrement() < 2) null else answer(200, """{"profiles":[$MAYA_NOT_CURRENT,$BEN]}""")
-        }
+        app.jellyscale.profiles.listOnceChosen { answer(200, """{"profiles":[$MAYA_NOT_CURRENT,$BEN]}""") }
         openHome()
         compose.openLanguages(NOTHING_SET)
 

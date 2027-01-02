@@ -14,7 +14,6 @@ import dev.octave.tv.accounts.MAYA
 import dev.octave.tv.accounts.SAM
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
 import mockwebserver3.MockResponse
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -47,12 +46,6 @@ class SettingsLanguagesAnswersTest {
     private fun openHome() {
         compose.openAsTheAccount()
         compose.setTheEvening()
-    }
-
-    // Opening reads the profile list twice; Settings' own read of it is the next.
-    private fun afterOpening(answer: () -> MockResponse) {
-        val asked = AtomicInteger()
-        app.jellyscale.profiles.list = { if (asked.getAndIncrement() < 2) null else answer() }
     }
 
     @After
@@ -110,7 +103,7 @@ class SettingsLanguagesAnswersTest {
     // Whose languages these are is part of the answer.
     @Test
     fun aProfileThatDidNotLoadIsTheSameFailure() {
-        afterOpening { answer(500, FAILED) }
+        app.jellyscale.profiles.listOnceChosen { answer(500, FAILED) }
         openHome()
         compose.openSettingsFromHome()
         compose.waitUntil(TIMEOUT) { compose.focusedNameOrNull() == "Languages, Couldn’t load" }
@@ -282,7 +275,11 @@ class SettingsLanguagesAnswersTest {
     // Another device removed Maya, so the server now has this TV on Sam: Settings neither shows nor changes Sam's.
     @Test
     fun aProfileRemovedBeforeSettingsOpensIsLeft() {
+        val readAhead = CountDownLatch(1)
+        app.jellyscale.profiles.listOnceChosen { app.jellyscale.profiles.listed(it).also { readAhead.countDown() } }
         openHome()
+        // Home reads the list ahead for Settings: answered any later, that read would find her gone first.
+        compose.waitUntil(TIMEOUT) { readAhead.count == 0L }
         mayaIsRemovedElsewhere()
         compose.openSettingsFromHome()
 
