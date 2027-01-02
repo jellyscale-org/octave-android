@@ -11,8 +11,16 @@ import dev.octave.player.VideoPlayer
 
 // Overlay visibility, band focus, play/pause request tracking, and the opening/HDR black-start gate.
 internal class PlayerOverlayState {
-    // A film opens with nothing over it: the O's opening is its start.
-    var shown by mutableStateOf(Shown.Nothing)
+    private var showing by mutableStateOf(Shown.Nothing)
+
+    // A film opens with nothing over it: the O's opening is its start. Whatever puts the bar away, a panel included, ends
+    // "Resumed at" with it.
+    var shown: Shown
+        get() = showing
+        set(value) {
+            if (value != showing && value != Shown.Timeline && value != Shown.Band) resumedAt = null
+            showing = value
+        }
 
     // The control focused in the band.
     var spot by mutableStateOf(BandControl.PlayPause)

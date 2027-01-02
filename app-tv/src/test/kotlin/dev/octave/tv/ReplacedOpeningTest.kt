@@ -1,8 +1,10 @@
 package dev.octave.tv
 
+import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
+import android.view.KeyEvent.KEYCODE_INFO
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import java.util.concurrent.CountDownLatch
@@ -151,6 +153,35 @@ class ReplacedOpeningTest : ServerFilmOpening() {
 
         press(KEYCODE_DPAD_UP)
         compose.onNode(hasText("The Quiet Coast")).assertIsDisplayed()
+        compose.onNode(hasText("Resumed at", substring = true)).assertDoesNotExist()
+    }
+
+    // A panel puts the bar away too.
+    @Test
+    fun whereItResumedStaysAwayOnceAPanelHasOpened() {
+        askForTheFilm()
+        showFirstFrame()
+        move(OPENED_MS + 100)
+        compose.onNode(hasText("Resumed at 45:12")).assertIsDisplayed()
+
+        press(KEYCODE_INFO)
+        press(KEYCODE_BACK)
+
+        compose.onNode(hasText("The Quiet Coast")).assertIsDisplayed()
+        compose.onNode(hasText("Resumed at", substring = true)).assertDoesNotExist()
+    }
+
+    // Seen on a bar brought up while the film opens, and put away again, it isn't said a second time as the film starts.
+    @Test
+    fun whereItResumedStaysAwayOnceTheBarHidesWhileTheFilmOpens() {
+        askForTheFilm()
+        press(KEYCODE_DPAD_UP)
+        compose.onNode(hasText("Resumed at 45:12")).assertIsDisplayed()
+        press(KEYCODE_BACK)
+
+        showFirstFrame()
+        move(OPENED_MS + 100)
+
         compose.onNode(hasText("Resumed at", substring = true)).assertDoesNotExist()
     }
 

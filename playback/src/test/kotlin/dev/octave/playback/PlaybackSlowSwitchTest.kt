@@ -53,6 +53,30 @@ class PlaybackSlowSwitchTest {
         assertEquals(whileWaiting.map { it.atMs }, whileWaiting.map { it.positionMs() })
     }
 
+    // The film played on while the server answered: what the viewer saw meanwhile isn't played to them again.
+    @Test
+    fun aNewSoundStartsWhereTheFilmHasGotTo() {
+        startAndPlay()
+        viewing.slowPlays(5)
+
+        session.chooseAudio("french-sound", viewing.point())
+
+        assertEquals(19_000, viewing.askedStartMs())
+        assertEquals(24_000L, viewing.playing.playerStartMs)
+    }
+
+    @Test
+    fun aFilmTheServerEndedPlaysAgainFromWhereItHasGotTo() {
+        startAndPlay()
+        viewing.firstPlaybackAnswers(FakeServer.refusal(reportsContract, "post", "410", "playback-ended"))
+        viewing.slowPlays(5)
+
+        viewing.tick(1)
+
+        assertEquals(20_000, viewing.askedStartMs())
+        assertEquals(25_000L, viewing.playing.playerStartMs)
+    }
+
     // At the longest cadence, the Play answers while a report the server hardly answers is still out: the new
     // playback's reports are due from the answer, not from when the session gets to it.
     @Test

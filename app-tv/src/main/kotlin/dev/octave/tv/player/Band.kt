@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -29,6 +30,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -87,16 +90,29 @@ private val TITLE_STYLE = OctaveType.subheading.copy(fontSize = 24.sp, fontWeigh
 internal val PlayerControls.barShows: Boolean
     get() = (shown == Shown.Timeline || shown == Shown.Band) && !failed
 
-// The bar along the foot of the screen, on a scrim of the title's ground that is solid under the words and fades to
-// clear above them: the title, a line saying what is happening, the timeline, then the icon buttons. It is always
-// composed, so that a key can focus a control in the same step as the bar appears; hidden, it draws nothing and
-// nothing in it can take focus. With only the timeline asked for, the buttons take no room. A wait never shows it: the
-// O does. Under Subtitles and audio it keeps its place, to take focus back on Back, but draws nothing, so its scrim
-// never reaches above the panel.
+// The bar's scrim, of the title's ground: solid under the bar's words, and fading to clear above them. It is drawn under
+// the loader, which it would dim.
+@Composable
+internal fun BoxScope.BandScrim(controls: PlayerControls, lift: SubtitleLift) {
+    val ground = OctaveColors.playerBand
+    Spacer(
+        Modifier.matchParentSize().drawBehind {
+            if (!controls.barShows) return@drawBehind
+            val top = lift.barTop ?: return@drawBehind
+            translate(top = top) { drawFadeAbove(ground) }
+            drawRect(ground, topLeft = Offset(0f, top))
+        },
+    )
+}
+
+// The bar along the foot of the screen, on its scrim: the title, a line saying what is happening, the timeline, then
+// the icon buttons. It is always composed, so that a key can focus a control in the same step as the bar appears;
+// hidden, it draws nothing and nothing in it can take focus. With only the timeline asked for, the buttons take no
+// room. A wait never shows it: the O does. Under Subtitles and audio it keeps its place, to take focus back on Back,
+// but draws nothing, and nor does its scrim.
 @Composable
 internal fun BoxScope.Band(title: String, controls: PlayerControls, lift: SubtitleLift) {
     val visible = controls.barShows
-    val colors = OctaveColors
     // The right edge takes the lifted ring's reach, so the timeline's ring stays inside the safe area there. At the
     // foot, the focused button's name and its gap reach further than any ring.
     val ringRoom = liftedRingReach(Tokens.sysSizeControl, BUTTON_LIFT).tvDp
@@ -107,8 +123,6 @@ internal fun BoxScope.Band(title: String, controls: PlayerControls, lift: Subtit
             .onGloballyPositioned { lift.barTop = it.positionInRoot().y }
             .drawWithContent { if (visible) drawContent() }
             .then(if (visible) Modifier else Modifier.clearAndSetSemantics {})
-            .fadeAbove(colors.playerBand)
-            .background(colors.playerBand)
             .padding(
                 start = Tokens.sysSpaceInsetX.tvDp,
                 end = Tokens.sysSpaceInsetX.tvDp + ringRoom,
@@ -131,7 +145,9 @@ internal fun BoxScope.Band(title: String, controls: PlayerControls, lift: Subtit
 private const val TITLE_FADE_MS = 150
 
 // The scrim's fade, from the solid ground at the top edge to clear `SCRIM_FADE` above it.
-internal fun Modifier.fadeAbove(ground: Color): Modifier = drawBehind {
+internal fun Modifier.fadeAbove(ground: Color): Modifier = drawBehind { drawFadeAbove(ground) }
+
+private fun DrawScope.drawFadeAbove(ground: Color) {
     val fade = SCRIM_FADE.toPx()
     drawRect(
         Brush.verticalGradient(listOf(Color.Transparent, ground), startY = -fade, endY = 0f),

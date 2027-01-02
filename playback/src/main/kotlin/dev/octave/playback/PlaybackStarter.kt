@@ -57,7 +57,7 @@ internal class PlaybackStarter(
         if (shown == null) return answered(answer, paused)
         if (onHoldsForText(answer, shown, false)) return
         // The film plays on while Play is asked, so the viewer may have paused or played since.
-        answered(answer, reportClock.heardPause(shown))
+        answeredWhileShowing(answer, shown, fromMs)
     }
 
     // Asked for and answered with no subtitle: the pick is dropped, as a refused one is.
@@ -68,9 +68,15 @@ internal class PlaybackStarter(
         tell(PlaybackState.SubtitlesRefused(wanted, unavailable = false))
     }
 
-    fun answered(answer: StartAnswer, paused: Boolean) {
+    // `shown` played on while Play, asked from `askedMs`, was answered: the new one starts where the film has got to.
+    fun answeredWhileShowing(answer: StartAnswer, shown: Playback, askedMs: Long?) {
+        val paused = reportClock.heardPause(shown)
+        answered(answer, paused, movedToMs = reportClock.positionMs.takeIf { it != askedMs })
+    }
+
+    private fun answered(answer: StartAnswer, paused: Boolean, movedToMs: Long? = null) {
         when (answer) {
-            is StartAnswer.Started -> play(answer.playback, paused)
+            is StartAnswer.Started -> play(answer.playback, paused, movedToMs ?: answer.playback.startMs.toLong())
             is StartAnswer.Refused -> show(limits.refusalState(answer))
             StartAnswer.Failed -> show(PlaybackState.Failed)
         }
