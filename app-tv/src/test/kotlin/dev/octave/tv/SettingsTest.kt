@@ -451,7 +451,7 @@ class SettingsTest {
             "Octave, GNU General Public License 3.0 or later" to "Octave is free software",
             "FFmpeg 9.1, GNU Lesser General Public License 2.1 or later" to "This app contains FFmpeg 9.1",
             "dolby_vision 3.5.0, MIT License" to "Dolby Vision Profile 7 conversion",
-            "Rust Standard Library 1.95.0, MIT License, Unicode License v3 and zlib License" to "liboctave_dovi.so statically links",
+            "Rust Standard Library 1.101.0, MIT License, Unicode License v3 and zlib License" to "liboctave_dovi.so statically links",
             "Android Jetpack, with Compose, Media3 and DataStore, Apache License 2.0" to "Android Jetpack (AndroidX)",
             "Kotlin and its kotlinx libraries, Apache License 2.0" to "The Kotlin standard library",
             "Guava, Apache License 2.0" to "Guava: Google Core Libraries",

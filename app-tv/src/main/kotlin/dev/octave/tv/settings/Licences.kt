@@ -20,7 +20,7 @@ internal val LICENCES = listOf(
     ),
     Licence("dolby_vision 3.5.0", "MIT License", listOf("licences/dolby-vision.txt", MIT)),
     Licence(
-        "Rust Standard Library 1.95.0",
+        "Rust Standard Library 1.101.0",
         "MIT License, Unicode License v3 and zlib License",
         listOf("licences/rust.txt", MIT, "licences/unicode-3.0.txt"),
     ),

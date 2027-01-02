@@ -1,6 +1,6 @@
-liboctave_dovi.so statically links the Rust Standard Library from rustc 1.95.0. Its copyright notices, from
-COPYRIGHT-library.html shipped with rustc 1.95.0, cover the in-tree standard library and the out-of-tree crates used
-in its Android builds:
+liboctave_dovi.so statically links the Rust Standard Library from rustc 1.101.0. Its copyright notices, from
+COPYRIGHT-library.html shipped with rustc 1.101.0 and, for addr2line and object, from those crates' own LICENSE-MIT
+files, cover the in-tree standard library and the out-of-tree crates used in its Android builds:
 
 Rust Standard Library (library/core, library/alloc, library/std; Apache-2.0 OR MIT): The Rust Project Developers
 (https://thanks.rust-lang.org).
@@ -10,21 +10,33 @@ library/backtrace (Apache-2.0 OR MIT): Copyright (c) 2014 Alex Crichton; The Rus
 library/std/src/sync/mpmc (Apache-2.0 OR MIT): Copyright (c) 2019 The Crossbeam Project Developers; The Rust Project
 Developers.
 
-library/core/src/unicode/unicode_data.rs (Unicode-3.0): Copyright 1991-2024 Unicode, Inc.
+library/core/src/unicode, except mod.rs (Unicode-3.0): Copyright 1991-2024 Unicode, Inc.
+
+addr2line 0.27.1 (Apache-2.0 OR MIT): Copyright (c) 2016-2018 The gimli Developers.
+
+adler2 2.0.1 (0BSD OR MIT OR Apache-2.0): Jonas Schievink and oyvindln; no copyright line is stated in its LICENSE-MIT
+file.
 
 cfg-if 1.0.4 (MIT OR Apache-2.0): Copyright (c) 2014 Alex Crichton.
 
-dlmalloc 0.2.11 (MIT/Apache-2.0): Copyright (c) 2014 Alex Crichton.
+dlmalloc 0.2.14 (MIT/Apache-2.0): Copyright (c) 2014 Alex Crichton.
 
-gimli 0.32.3 (MIT OR Apache-2.0): Copyright (c) 2015 The Rust Project Developers.
+gimli 0.34.0 (MIT OR Apache-2.0): Copyright (c) 2015 The Rust Project Developers.
 
-hashbrown 0.16.1 (MIT OR Apache-2.0): Copyright (c) 2016 Amanieu d'Antras.
+hashbrown 0.17.1 (MIT OR Apache-2.0): Copyright (c) 2016 Amanieu d'Antras.
 
-libc 0.2.178 (MIT OR Apache-2.0): Copyright (c) 2014-2020 The Rust Project Developers.
+libc 0.2.191 (MIT OR Apache-2.0): Copyright (c) The Rust Project Developers.
 
-rustc-demangle 0.1.27 (MIT/Apache-2.0): Copyright (c) 2014 Alex Crichton.
+memchr 2.8.3 (Unlicense OR MIT): Copyright (c) 2015 Andrew Gallant.
 
-unwinding 0.2.8 (MIT OR Apache-2.0): Gary Guo; no copyright line is stated in its LICENSE-MIT file.
+miniz_oxide 0.9.1 (MIT OR Zlib OR Apache-2.0): Copyright 2013-2014 RAD Game Tools and Valve Software; Copyright
+2010-2014 Rich Geldreich and Tenacious Software LLC; Copyright (c) 2017 Frommi; Copyright (c) 2017-2024 oyvindln.
+
+object 0.39.1 (Apache-2.0 OR MIT): Copyright (c) 2015 The Gimli Developers.
+
+rustc-demangle 0.1.28 (MIT/Apache-2.0): Copyright (c) 2014 Alex Crichton.
+
+unwinding 0.2.10 (MIT OR Apache-2.0): Gary Guo; no copyright line is stated in its LICENSE-MIT file.
 
 foldhash 0.2.0 (Zlib):
 
@@ -45,4 +57,4 @@ software.
 
 3. This notice may not be removed or altered from any source distribution.
 
-Octave elects the MIT License for the dual-licensed Rust components. The MIT License and Unicode License v3 follow.
+Octave elects the MIT License for the Rust components that offer it. The MIT License and Unicode License v3 follow.
