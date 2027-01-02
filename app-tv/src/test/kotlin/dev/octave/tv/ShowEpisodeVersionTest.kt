@@ -316,9 +316,9 @@ class ShowEpisodeVersionTest {
               "positionMs": 120000,
               "lengthMs": 3000000,
               "versions": [
-                {"id": "v-4k", "state": "ready", "lengthMs": 3000000, "tracks": [], "chapters": [], "picture": {"codec": "hevc", "hdr": "hdr10", "width": 3840, "height": 2160}},
+                {"id": "v-4k", "state": "ready", "lengthMs": 3000000, "tracks": [], "chapters": [], "picture": {"codec": "hevc", "hdr": "hdr10", "width": 3840, "height": 1600}},
                 {"id": "v-pending", "state": "processing", "lengthMs": 3000000, "tracks": null, "chapters": null, "picture": {"codec": "h264", "hdr": "sdr", "width": 1920, "height": 1080}},
-                {"id": "v-1080", "state": "ready", "lengthMs": 3000000, "tracks": [], "chapters": [], "picture": {"codec": "h264", "hdr": "sdr", "width": 1920, "height": 1080}},
+                {"id": "v-1080", "state": "ready", "lengthMs": 3000000, "tracks": [], "chapters": [], "picture": {"codec": "h264", "hdr": "sdr", "width": 1920, "height": 800}},
                 {"id": "v-nopicture", "state": "ready", "lengthMs": 3000000, "tracks": [], "chapters": [], "picture": null}
               ]
             }
@@ -333,6 +333,7 @@ class ShowEpisodeVersionTest {
         val versions = library.episodeVersions("ep-2-1")
         assertEquals(listOf("v-4k", "v-1080"), versions?.map { it.id })
         assertEquals(listOf("4K HDR", "1080p"), versions?.map { it.name })
+        assertEquals(listOf("1600p · HDR10", "800p · SDR"), versions?.map { it.facts })
         assertNull(library.episodeVersions("missing"))
     }
 }
