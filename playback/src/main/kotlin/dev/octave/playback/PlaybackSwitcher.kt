@@ -1,6 +1,7 @@
 package dev.octave.playback
 
 import dev.octave.contract.Action
+import dev.octave.contract.KEPT_USED
 import dev.octave.contract.Playback
 import dev.octave.session.ServerAddress
 
@@ -76,6 +77,8 @@ internal class PlaybackSwitcher(
         tracks.hints.leaveAudio()
         val playback = lifecycle.current ?: return
         if (lifecycle.waiting != null || tracks.subtitlePick != null || tracks.subtitlesOff) return
+        // Kept subtitles, or a kept Off, stay as they are whatever the sound.
+        if (playback.keptChoice?.subtitles == KEPT_USED) return
         if (trackId == null) return changeAutomaticSubtitle(null)
         val entry = tracks.audioDelivery(playback, trackId)
         val autoId = entry?.automaticSubtitleTrackId?.takeUnless(tracks::isLeftOut)

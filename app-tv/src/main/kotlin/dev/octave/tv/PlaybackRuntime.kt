@@ -88,4 +88,9 @@ internal object PlaybackRuntime {
     val reports: Executor = Executors.newSingleThreadExecutor { task ->
         Thread(task, "octave-playback").apply { isDaemon = true }
     }
+
+    // Saves the viewer's picks, in the order made. A thread of its own, so a slow save holds back no report and no Play.
+    val saves: Executor = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "octave-saves").apply { isDaemon = true }
+    }
 }

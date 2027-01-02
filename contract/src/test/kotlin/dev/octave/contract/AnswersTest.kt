@@ -10,6 +10,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -414,11 +415,14 @@ class AnswersTest {
         }
     }
 
-    // A version is playable with no reason, or not playable with exactly the reason and action the contract names.
+    // A version is playable with no reason, or not playable with a reason and an action the contract names.
     @Test
     fun aPlayabilityAnswerMustBeAsTheContractGivesIt() {
         val playable = """{"versions":[{"id":"version-1","playableHere":{"playable":true}}]}"""
         assertTrue(decodePlayabilityAnswer(playable).versions.single().playableHere.playable)
+        val tooLarge = """{"playable":false,"reason":"server-picture-limit-not-met","action":"ask-operator"}"""
+        val answer = decodePlayabilityAnswer("""{"versions":[{"id":"version-1","playableHere":$tooLarge}]}""")
+        assertFalse(answer.versions.single().playableHere.playable)
         val rejected = listOf(
             """{"playable":true,"reason":"device-cannot-play","action":"choose-another"}""",
             """{"playable":false}""",

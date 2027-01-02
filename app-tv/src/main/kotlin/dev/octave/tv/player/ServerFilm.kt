@@ -104,6 +104,7 @@ internal class ServerFeed(
         request = request,
         controls = controls,
         viewing = viewing,
+        keeper = ChoiceKeeper(signedIn, request),
         client = client,
         readTvSound = readTvSound,
         isFront = { front },

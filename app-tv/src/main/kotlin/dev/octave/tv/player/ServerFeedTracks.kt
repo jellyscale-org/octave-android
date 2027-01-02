@@ -11,6 +11,7 @@ import dev.octave.playback.PickedSubtitle
 import dev.octave.playback.PlaybackState
 import dev.octave.playback.PlayerPoint
 import dev.octave.playback.StartedPlayback
+import dev.octave.playback.TrackPick
 import dev.octave.design.OctaveTokensTvDark as Tokens
 import dev.octave.player.SubtitleChoice
 import kotlinx.coroutines.Dispatchers
@@ -28,6 +29,7 @@ internal class ServerFeedTracks(
     private val request: PlayRequest,
     private val controls: PlayerControls,
     private val viewing: ServerViewing,
+    private val keeper: ChoiceKeeper,
     client: OkHttpClient?,
     private val readTvSound: () -> TvSound,
     private val isFront: () -> Boolean,
@@ -54,6 +56,9 @@ internal class ServerFeedTracks(
     // plays again.
     private var audioBefore: String? = null
     private var leftAudio: String? = null
+
+    // The track picked for a new Play, kept for the next play of the film or show once it plays.
+    private var audioToKeep: String? = null
 
     // The viewer switched tracks inside the file of the playback playing, so its Play answer no longer says what plays.
     private var switchedAudio = false
@@ -140,6 +145,7 @@ internal class ServerFeedTracks(
         if (audioBefore == null || !soundOnTrial()) audioBefore = playingAudio() ?: audioBefore
         refusedAudio = null
         failedAudio -= trackId
+        audioToKeep = trackId
         askForAudio(trackId, point(controls.paused))
     }
 
@@ -153,6 +159,8 @@ internal class ServerFeedTracks(
             ?.selectedAudioTrackId ?: return false
         val before = audioBefore.takeIf { it != failed } ?: return false
         audioBefore = null
+        audioToKeep = null
+        keeper.takeBackSound()
         leftAudio = failed
         failedAudio += failed
         pendingAudio = before
@@ -178,6 +186,8 @@ internal class ServerFeedTracks(
         // Choosing it again tries it again.
         failedAudio -= trackId
         switchedAudio = true
+        audioToKeep = null
+        keeper.keep(TrackPick.Sound(trackId))
         showAudio()
         viewing.keepAudio(trackId, point(controls.paused))
     }
@@ -187,6 +197,7 @@ internal class ServerFeedTracks(
     fun audioLeft(failedId: String?, playing: String?) {
         if (failedId != null) {
             failedAudio += failedId
+            keeper.takeBackSound()
             if (pendingAudio == failedId) clearPendingAudio()
         }
         // The Play answer no longer says what plays.
@@ -215,12 +226,14 @@ internal class ServerFeedTracks(
     // The viewer switched to a subtitle track inside the file playing.
     fun keepSubtitles(trackId: String) {
         chosen(trackId)
+        keeper.keep(TrackPick.Subtitles(trackId))
         viewing.keepSubtitles(trackId)
     }
 
     // The viewer turned subtitles off: no Play, and none on a later Play of this viewing.
     fun subtitlesOff() {
         chosen(null)
+        keeper.keep(TrackPick.SubtitlesOff)
         viewing.clearSubtitles()
     }
 
@@ -242,6 +255,7 @@ internal class ServerFeedTracks(
         if (audioPicksInFlight > 0) audioPicksInFlight--
         if (pendingAudio == trackId || audioPicksInFlight == 0) clearPendingAudio()
         leftAudio = null
+        if (audioToKeep == trackId) audioToKeep = null
         refusedAudio = trackId
         showAudio()
     }
@@ -295,6 +309,7 @@ internal class ServerFeedTracks(
     fun subtitlesPlaying(started: StartedPlayback) {
         val named = started.selectedSubtitleTrackId
         val overtaken = started.subtitlePicked && pendingSubtitles == null && named != request.subtitleTrackId
+        val arrived = named != null && pendingSubtitles == named
         if (pendingSubtitles == named) pendingSubtitles = null
         val chosenSince = subtitlesChosen
         val wanted = if (chosenSince && (overtaken || !started.subtitlePicked)) request.subtitleTrackId else named
@@ -323,6 +338,7 @@ internal class ServerFeedTracks(
         if (started.subtitlePicked) {
             request.subtitleTrackId = named
             request.subtitlesOff = false
+            if (arrived) keeper.keep(TrackPick.Subtitles(named))
         }
         controls.pickedSubtitles = (subtitle as? PickedSubtitle.InFile)?.trackId
     }
@@ -342,6 +358,10 @@ internal class ServerFeedTracks(
         }
         // Every Play of this viewing asks for the pick the session holds, and the answer names it.
         controls.pickedAudio = started.selectedAudioTrackId
+        audioToKeep?.takeIf { it == started.selectedAudioTrackId }?.let {
+            audioToKeep = null
+            keeper.keep(TrackPick.Sound(it))
+        }
         showAudio()
         sayWhatPlaysInstead(started.selectedAudioTrackId)
         showSubtitles()

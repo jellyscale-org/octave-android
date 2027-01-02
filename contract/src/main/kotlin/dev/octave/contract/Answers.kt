@@ -136,10 +136,13 @@ fun decodePlayabilityAnswer(body: String): PlayabilityAnswer {
     return answer
 }
 
-// Playable with no reason, or not playable with exactly the reason and action the contract names.
+private val cannotPlayReasons = setOf("device-cannot-play", "server-picture-limit-not-met")
+private val cannotPlayActions = setOf(Action.CHOOSE_ANOTHER.wire, Action.ASK_OPERATOR.wire)
+
+// Playable with no reason, or not playable with a reason and an action the contract names.
 private fun PlayableHere.isAsPublished(): Boolean {
     if (playable) return reason == null && action == null
-    return reason == "device-cannot-play" && action == Action.CHOOSE_ANOTHER.wire && renditions == null
+    return reason in cannotPlayReasons && action in cannotPlayActions && renditions == null
 }
 
 fun decodeProfileList(body: String): ProfileList = decode(body, ProfileList.serializer())
@@ -155,6 +158,9 @@ fun decodePlaybackDelivery(body: String): PlaybackDelivery = decode(body, Playba
 fun decodeBitmapCueManifest(body: String): BitmapCueManifest = decode(body, BitmapCueManifest.serializer())
 
 fun decodeTrackPicks(body: String): TrackPicks = decode(body, TrackPicks.serializer())
+
+fun encodeTrackPicksRequest(request: TrackPicksRequest): String =
+    Json.encodeToString(TrackPicksRequest.serializer(), request)
 
 fun decodeTvSignIn(body: String): TvSignIn = decode(body, TvSignIn.serializer())
 

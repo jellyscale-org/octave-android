@@ -51,6 +51,7 @@ class PictureAnswersTest {
         val calls = object : PlaybackCalls {
             override fun post(path: String, body: String) = ServerAnswer.Answer(201, answer)
             override fun report(path: String, body: String, limitMs: Long) = ServerAnswer.NoAnswer
+            override fun put(path: String, body: String) = ServerAnswer.NoAnswer
             override fun delete(path: String) = ServerAnswer.NoAnswer
             override fun get(path: String) = ServerAnswer.NoAnswer
         }

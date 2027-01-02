@@ -524,6 +524,15 @@ data class SubtitleWishes(
     val signsTrackId: String? = null,
 )
 
+// What Play did with the choice the profile keeps for the film or show: of each kind, whether the kept track was used.
+@Serializable
+data class KeptChoice(
+    val audio: String? = null,
+    val audioTrackId: String? = null,
+    val subtitles: String? = null,
+    val subtitleTrackId: String? = null,
+)
+
 @Serializable
 data class Playback(
     val audio: List<TrackDelivery>,
@@ -533,6 +542,7 @@ data class Playback(
     val fileStartMs: Int,
     val how: How,
     val id: String,
+    val keptChoice: KeptChoice? = null,
     val lengthMs: Int,
     val link: String,
     val mimeType: String,
@@ -795,12 +805,14 @@ data class TrackDelivery(
 data class TrackPicks(
     val audioTrackId: String?,
     val subtitleTrackId: String?,
+    val subtitlesOff: Boolean,
 )
 
 @Serializable
 data class TrackPicksRequest(
     val audioTrackId: String? = null,
     val subtitleTrackId: String? = null,
+    val subtitlesOff: Boolean? = null,
 )
 
 @Serializable
