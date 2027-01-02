@@ -117,6 +117,8 @@ class LetteredPictureTest {
         compose.press(KEYCODE_DPAD_DOWN)
         compose.press(KEYCODE_DPAD_RIGHT)
         compose.waitForFocus(LETTERED)
+        // Home's picture waits for focus to rest: a wait that draws the screen each frame can run out of time first.
+        compose.mainClock.advanceTimeBy(PAST_ANY_ARRIVAL)
 
         compose.waitUntil(TIMEOUT) { compose.screen().inkIn(compose.headingBounds(LETTERED)) == 0 }
         assertTrue("${compose.readingOrder()}", LETTERED in compose.readingOrder())
