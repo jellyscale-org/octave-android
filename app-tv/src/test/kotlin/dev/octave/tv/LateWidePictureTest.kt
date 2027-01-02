@@ -217,8 +217,7 @@ class LateWidePictureHomeTest {
 
     @Test
     fun theLeadsWidePictureArrivesOnTheOpenHome() {
-        compose.waitForFocus("Play")
-        compose.waitForIdle()
+        waitForTheLeadWithoutItsWidePicture()
         val play = compose.focusedBounds()
         assertEquals(0, compose.screen().count(STAGE_AREA, WIDE_COLOR))
 
@@ -233,18 +232,31 @@ class LateWidePictureHomeTest {
 
     @Test
     fun theLeadsLateWidePictureFadesIn() {
-        compose.waitForFocus("Play")
-        compose.waitForIdle()
+        waitForTheLeadWithoutItsWidePicture()
         val before = compose.lightPastThePoster()
 
         compose.mainClock.autoAdvance = false
         val asked = pictures.asks.get()
         pictures.answer = { widePictureBytes }
         repeat(FRAMES_TO_ASK_AGAIN_ON_HOME) { if (pictures.asks.get() == asked) compose.mainClock.advanceTimeByFrame() }
-        val picture = compose.eachFrame { compose.lightPastThePoster() }
+        // The shade for the picture is worked out off the main thread, in real time: read from where it starts to show.
+        val first = mutableListOf<Int>()
+        compose.waitUntil(TIMEOUT) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.lightPastThePoster().also { first += it } != before
+        }
+        val picture = first + compose.eachFrame { compose.lightPastThePoster() }
 
         val between = picture.distinct().count { it != before && it != picture.last() }
         assertTrue("it cut from $before: $picture", between >= 5)
+    }
+
+    // The lead's color is worked out off the main thread, in real time, and Home sets when it asks for the wide picture
+    // again only once it has that color. So the test waits for the color before it moves the clock on.
+    private fun waitForTheLeadWithoutItsWidePicture() {
+        compose.waitForFocus("Play")
+        compose.waitUntil(TIMEOUT) { KeptColours.kept(pictures.server, POSTER) != null }
+        compose.waitForIdle()
     }
 }
 
