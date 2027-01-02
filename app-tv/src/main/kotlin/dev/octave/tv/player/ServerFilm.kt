@@ -316,7 +316,7 @@ internal class ServerFeed(
                 drop()
                 controls.unplayable = Unplayable.OverLimit(state.limit, state.largerPicked)
             }
-            is PlaybackState.EndsSoon -> controls.endsSoon = state.coming
+            is PlaybackState.EndsSoon -> controls.endsSoon.hear(state.coming, state.alreadySaid)
             is PlaybackState.DeliveryChanged -> delivered(state)
             is PlaybackState.ConversionStopped -> {
                 drop()
@@ -457,7 +457,7 @@ internal class ServerFeed(
         link = null
         playing = null
         controls.pictures = null
-        controls.endsSoon = false
+        controls.endsSoon.clear()
         controls.clearDolbyVisionFallback()
         tracks.clearPendingAudio()
         tracks.showAudio()

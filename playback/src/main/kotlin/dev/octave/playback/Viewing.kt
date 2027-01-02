@@ -138,9 +138,10 @@ sealed interface PlaybackState {
 
     /**
      * The server warns the conversion may stop soon ([coming]), or no longer does. Nothing pauses and what plays goes
-     * on; it is told only when it begins or ends.
+     * on; it is told only when it begins or ends. [alreadySaid] marks a warning back with no report having come without
+     * it in between, as after a new playback replaced the one it was about.
      */
-    data class EndsSoon(val coming: Boolean) : PlaybackState
+    data class EndsSoon(val coming: Boolean, val alreadySaid: Boolean = false) : PlaybackState
 
     /**
      * The conversion fell behind the film and the playback ended. [retry][PlaybackSession.retry] plays again from

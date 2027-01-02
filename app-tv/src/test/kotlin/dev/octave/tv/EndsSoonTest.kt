@@ -1,5 +1,8 @@
 package dev.octave.tv
 
+import android.view.KeyEvent.KEYCODE_BACK
+import android.view.KeyEvent.KEYCODE_DPAD_DOWN
+import android.view.KeyEvent.KEYCODE_DPAD_UP
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -46,8 +49,8 @@ private fun stoppedBody(address: String) =
         "$address may be busy, or need a faster machine."
 
 // A playing film whose reports are answered with the server's warning that its conversion may stop, and the stop that
-// follows: the warning shows over the film without pausing it and clears with the next report that lacks it, and the
-// stop offers Play from where the film was.
+// follows: the warning shows once over the film without pausing it, then only beside the player bar, clears with the
+// next report that lacks it, and the stop offers Play from where the film was.
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = TV_1080P, application = ServerPlaybackApp::class)
@@ -81,8 +84,8 @@ class EndsSoonTest {
         app.server.close()
     }
 
-    // The header shows the notice, announced politely, with nothing pausing, moving focus or asking for a press; with
-    // the bar shown it stays.
+    // The header shows the notice, announced politely, with nothing pausing, moving focus or asking for a press; the
+    // bar coming up leaves it there.
     @Test
     fun theHeaderShowsTheNoticeOverTheFilmWithoutPausingIt() {
         playTheFilm()
@@ -100,6 +103,83 @@ class EndsSoonTest {
 
         compose.press(KEYCODE_DPAD_CENTER)
         compose.onNode(hasText(NOTICE_TITLE)).assertIsDisplayed()
+    }
+
+    // It goes by itself, then comes and goes with the bar, unannounced.
+    @Test
+    fun itGoesByItselfAndThenShowsOnlyBesideTheBar() {
+        playTheFilm()
+        answerWith(ENDS_SOON_HEADER)
+        moveOn(10_000)
+
+        passTime(10_000)
+        assertFalse(compose.hasWords(NOTICE_TITLE))
+
+        compose.press(KEYCODE_DPAD_UP)
+        compose.onNode(hasText(NOTICE_TITLE)).assertIsDisplayed()
+        assertAnnounced(0)
+
+        passTime(5_000)
+        assertFalse(compose.hasWords(NOTICE_TITLE))
+    }
+
+    @Test
+    fun theFirstBackEndsItAndTheNextLeavesTheFilm() {
+        playTheFilm()
+        // "Resumed at" has gone, and the bar with it.
+        passTime(6_000)
+        answerWith(ENDS_SOON_HEADER)
+        moveOn(10_000)
+
+        compose.press(KEYCODE_BACK)
+        assertFalse(compose.hasWords(NOTICE_TITLE))
+        assertFalse(player.released)
+
+        compose.press(KEYCODE_BACK)
+        compose.waitForPagePlay()
+    }
+
+    // With the bar up, Back takes the notice alone; the next Back hides the bar as ever, and the next bar has the
+    // notice beside it, which Back doesn't stop at.
+    @Test
+    fun backWithTheBarUpEndsTheNoticeBeforeTheBar() {
+        playTheFilm()
+        compose.press(KEYCODE_DPAD_CENTER)
+        answerWith(ENDS_SOON_HEADER)
+        moveOn(10_000)
+        val bar = compose.focusedName()
+
+        compose.press(KEYCODE_BACK)
+        assertFalse(compose.hasWords(NOTICE_TITLE))
+        assertEquals(bar, compose.focusedName())
+
+        compose.press(KEYCODE_BACK)
+        compose.press(KEYCODE_DPAD_UP)
+        compose.onNode(hasText(NOTICE_TITLE)).assertIsDisplayed()
+
+        compose.press(KEYCODE_BACK)
+        assertFalse(compose.hasWords(NOTICE_TITLE))
+        compose.press(KEYCODE_BACK)
+        compose.waitForPagePlay()
+    }
+
+    // Subtitles and audio is on top of the notice, so Back closes it first.
+    @Test
+    fun backClosesAPanelBeforeItEndsTheNotice() {
+        playTheFilm()
+        compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT) { compose.hasWords("Subtitles and audio") }
+        answerWith(ENDS_SOON_HEADER)
+        moveOn(10_000)
+
+        compose.press(KEYCODE_BACK)
+        // Focus back on its button says the panel has closed.
+        assertEquals("Subtitles and audio", compose.focusedName())
+        compose.onNode(hasText(NOTICE_TITLE)).assertIsDisplayed()
+
+        compose.press(KEYCODE_BACK)
+        assertFalse(compose.hasWords(NOTICE_TITLE))
     }
 
     // The next report without the header clears it, and a later one brings it back.
@@ -143,10 +223,13 @@ class EndsSoonTest {
     @Test
     fun theStopOffersPlayFromWhereTheFilmWas() {
         playTheFilm()
+        answerWith(ENDS_SOON_HEADER)
+        moveOn(10_000)
         answerStopped()
         moveOn(10_000)
 
-        compose.waitForFocus(PLAYS_FROM)
+        // Ten seconds further on than a stop with no warning before it.
+        compose.waitForFocus("Play from 45:32")
         compose.onNode(hasText(STOPPED_HEADING)).assertIsDisplayed()
         compose.onNode(hasText(stoppedBody(app.origin))).assertIsDisplayed()
         compose.onNode(hasText(BACK_TO_FILM)).assertIsDisplayed()
@@ -157,9 +240,9 @@ class EndsSoonTest {
         jellyscale.report = null
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitUntil(TIMEOUT) { jellyscale.plays.size == 2 }
-        assertEquals(SERVER_PLACE_MS + 10_000, jellyscale.plays[1].json.getLong("startMs"))
+        assertEquals(SERVER_PLACE_MS + 20_000, jellyscale.plays[1].json.getLong("startMs"))
         compose.waitUntil(TIMEOUT) { players.size == 2 && player.media != null }
-        compose.onNode(hasText("Resumed at 45:22")).assertIsDisplayed()
+        compose.onNode(hasText("Resumed at 45:32")).assertIsDisplayed()
     }
 
     // Back to the title leaves the film for the title's page.
@@ -193,10 +276,18 @@ class EndsSoonTest {
     // One polite live region holds the whole notice as a single node reading its two lines in order, so it is spoken
     // once as one text.
     private fun assertPolite(heading: String, body: String) {
-        val polite = compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
-        polite.assertCountEquals(1)
+        val polite = assertAnnounced(1)
         val spoken = polite[0].fetchSemanticsNode().config[SemanticsProperties.Text].map { it.text }
         assertEquals(listOf(heading, body), spoken)
+    }
+
+    private fun assertAnnounced(count: Int) =
+        compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+            .also { it.assertCountEquals(count) }
+
+    private fun passTime(ms: Long) {
+        compose.mainClock.advanceTimeBy(ms)
+        compose.waitForIdle()
     }
 
     private fun playTheFilm() {

@@ -268,7 +268,10 @@ internal class PlayerControls(
     val waitsOnViewer: Boolean get() = overlay.waitsOnViewer(seek.frameHeld, state.playWhenReady)
 
     var unplayable by mutableStateOf<Unplayable?>(null)
-    var endsSoon by mutableStateOf(false)
+    val endsSoon = EndsSoonWarning()
+
+    // Whether the warning's notice is on screen now.
+    val endsSoonShows: Boolean get() = !failed && endsSoon.onScreen(barShows)
     var fellBack by mutableStateOf<FellBack?>(null)
     var subtitleNotice by mutableStateOf<SubtitleNews?>(null)
     var serverJudges = false
@@ -379,7 +382,8 @@ internal class PlayerControls(
     fun otherKey() = seek.otherKey()
 
     fun back(): Boolean {
-        if (failed || state.phase == PlayerPhase.FAILED) return false
+        if (failed) return false
+        if (state.phase == PlayerPhase.FAILED) return endsSoon.dismiss(barShows)
         if (next.isCounting) {
             next.dismiss()
             picture.requestFocus()
@@ -394,6 +398,8 @@ internal class PlayerControls(
             dropSeek()
             return true
         }
+        // A panel is on top of the warning's notice, so Back closes it first.
+        if (shown != Shown.Tracks && shown != Shown.Info && endsSoon.dismiss(barShows)) return true
         when (shown) {
             Shown.Nothing -> return false
             Shown.Tracks -> showBand(BandControl.Tracks)

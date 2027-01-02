@@ -36,6 +36,9 @@ internal class SessionLifecycle {
 
     // Whether the server last warned that the conversion may stop.
     var endsSoon = false
+
+    // Whether the last report brought that warning, which a new playback does not change.
+    var reportWarned = false
     var playing = false
 
     // After a refusal saying what the app holds is out of date, Try again lets the server choose the version.

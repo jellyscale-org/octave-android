@@ -84,6 +84,22 @@ class PlaybackConversionTest {
         assertEquals(42_500, server.startRequests.last().getValue("startMs").jsonPrimitive.int)
     }
 
+    // A warning back on the new playback was already said; one after a report without it is a new one.
+    @Test
+    fun aWarningBackOnANewPlayWasAlreadySaid() {
+        val answers = listOf(live(ENDS_SOON), null, live(ENDS_SOON), live(null), live(ENDS_SOON))
+        server.reportAnswer = { count -> answers[count] ?: FakeServer.refusal(reportsContract, "post", "410", "playback-ended") }
+        val session = session()
+        session.start()
+
+        answers.indices.forEach { report(session) }
+
+        assertEquals(
+            listOf(false, true, false),
+            states.filterIsInstance<PlaybackState.EndsSoon>().filter { it.coming }.map { it.alreadySaid },
+        )
+    }
+
     // A new play after a warning clears it before the film opens, so the notice never outlives the stream it was about.
     @Test
     fun aNewPlayClearsTheWarningBeforeTheFilmOpens() {

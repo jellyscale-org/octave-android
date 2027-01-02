@@ -257,7 +257,7 @@ internal fun PlayerScreen(
                 TracksOverlay(controls)
                 HowItPlaysOverlay(controls)
                 PictureLimitMenu(controls, feed)
-                if (controls.endsSoon && controls.why == null) EndsSoonNotice(feed.address)
+                EndsSoonNotice(controls, feed.address)
                 AudioFallbackNotice(controls)
                 SubtitleNotice(controls)
             }

@@ -160,11 +160,11 @@ class AudioFallbackComponentTest {
         compose.waitForIdle()
         holds(shows("French"))
 
-        compose.runOnUiThread { controls.endsSoon = true }
+        compose.runOnUiThread { controls.endsSoon.hear(true, alreadySaid = false) }
         compose.waitForIdle()
         holds(!shows("French"), "gone as the warning comes")
 
-        compose.runOnUiThread { controls.endsSoon = false }
+        compose.runOnUiThread { controls.endsSoon.hear(false, alreadySaid = false) }
         compose.waitForIdle()
         holds(!shows("French"), "not back when the warning clears")
     }
@@ -172,13 +172,24 @@ class AudioFallbackComponentTest {
     @Test
     fun oneThatComesWhileTheWarningIsUpNeverShows() {
         show()
-        compose.runOnUiThread { controls.endsSoon = true }
+        compose.runOnUiThread { controls.endsSoon.hear(true, alreadySaid = false) }
         fallBack(french)
         compose.waitForIdle()
-        compose.runOnUiThread { controls.endsSoon = false }
+        compose.runOnUiThread { controls.endsSoon.hear(false, alreadySaid = false) }
         compose.waitForIdle()
 
         holds(!shows("French"))
+    }
+
+    // With the warning left to the bar, which is hidden, the corner is free.
+    @Test
+    fun aWarningThatIsNotOnScreenDoesNotTakeIt() {
+        show()
+        compose.runOnUiThread { controls.endsSoon.hear(true, alreadySaid = true) }
+        fallBack(french)
+        compose.waitForIdle()
+
+        holds(shows("French"))
     }
 
     @Test
