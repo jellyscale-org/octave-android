@@ -177,6 +177,8 @@ class FilmBroughtBackTest : ServerFilmOpening() {
         press(KEYCODE_DPAD_RIGHT)
         press(KEYCODE_DPAD_CENTER)
         press(KEYCODE_DPAD_RIGHT)
+        // The title's answer brings its row.
+        moveUntil { compose.onAllNodes(hasContentDescription(DESCRIBED_ROW)).fetchSemanticsNodes().isNotEmpty() }
         press(KEYCODE_DPAD_DOWN)
         press(KEYCODE_DPAD_DOWN)
         assertEquals(DESCRIBED_ROW, compose.focusedName())
