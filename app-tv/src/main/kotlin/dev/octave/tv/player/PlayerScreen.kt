@@ -454,7 +454,13 @@ private fun Watch(controls: PlayerControls, feed: FilmFeed) {
                     continue
                 }
                 val open = controls.player
-                val sight = Sight(controls.state.takeIf { open != null }, open?.positionMs(), controls.waitsOnViewer, controls.pausedStart)
+                val sight = Sight(
+                    player = controls.state.takeIf { open != null },
+                    positionMs = open?.positionMs(),
+                    paused = controls.waitsOnViewer,
+                    pausedStart = controls.pausedStart,
+                    replaced = controls.beingReplaced,
+                )
                 val gaveUp = watchdog.look(sight) ?: continue
                 val serverAnswered = if (gaveUp.trouble == LoadTrouble.NO_ANSWER && feed.address != null) {
                     feed.halt()

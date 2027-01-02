@@ -78,8 +78,12 @@ class StallTest {
         compose.openAsTheAccount()
     }
 
+    // Held by a test whose Play is never answered.
+    private val replacement = CountDownLatch(1)
+
     @After
     fun restore() {
+        replacement.countDown()
         Players.make = madeBefore
         ServerPlaying.clock = clockBefore
         ServerPlaying.device = deviceBefore
@@ -178,6 +182,24 @@ class StallTest {
         compose.waitForFocus("Try again")
         compose.onNode(hasText(KEEPS_STOPPING)).assertIsDisplayed()
         compose.onNode(hasText(NOT_READY)).assertIsDisplayed()
+    }
+
+    // The server ended the playback and never answers the Play for the next one, while the player of the old one still
+    // fetches: the film waits no longer than a start does.
+    @Test
+    fun aPlaybackTheServerEndedWhoseReplacementNeverComesStopsAtTheStartsBound() {
+        playTheFilm()
+        watch(WATCHED_MS)
+        jellyscale.playWaitsFor = replacement
+        jellyscale.report = { answer(410, PLAYBACK_ENDED) }
+        compose.press(KEYCODE_MEDIA_PAUSE)
+        compose.press(KEYCODE_MEDIA_PLAY)
+        compose.waitUntil(TIMEOUT) { jellyscale.plays.size == 2 }
+        compose.runOnUiThread { player.buffer(loading = true) }
+
+        waitFor(16_000)
+        compose.waitForFocus("Try again")
+        compose.onNode(hasText(KEEPS_STOPPING)).assertIsDisplayed()
     }
 
     // Waits that come again and again, each under the bound, show only the O each time and never stop the film.

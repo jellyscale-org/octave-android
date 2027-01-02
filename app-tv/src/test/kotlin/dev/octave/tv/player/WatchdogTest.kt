@@ -69,6 +69,33 @@ internal class WatchdogTest {
         assertEquals(true, gaveUp?.started)
     }
 
+    // A playback that replaces the one playing gets a new player, which has shown no picture yet: fetching, it has the
+    // start's bound and not the minute, though the film is still one that had started.
+    @Test
+    fun aNewPlayerThatNeverShowsAPictureGivesUpAtFifteenSeconds() {
+        val watchdog = Watchdog()
+        watchdog.look(midFilm(PLAYING))
+        val replacement = midFilm(waiting(firstFrameShown = false, loading = true))
+
+        assertEquals(15, watchdog.givesUpAfter(120) { replacement })
+    }
+
+    // The replacement's seconds count from when the old playback ended, not from when the film ran dry, and not over
+    // again when its player arrives.
+    @Test
+    fun aReplacementGetsTheStartsBoundFromWhenTheOldPlaybackEnded() {
+        val watchdog = Watchdog()
+        watchdog.look(midFilm(PLAYING))
+        val fetching = waiting(loading = true)
+        assertNull(watchdog.givesUpAfter(40) { midFilm(fetching) })
+
+        val ended = Sight(fetching, PLACE_MS, paused = false, pausedStart = false, replaced = true)
+        assertNull(watchdog.givesUpAfter(5) { ended })
+        val replacement = midFilm(waiting(firstFrameShown = false, loading = true))
+
+        assertEquals(10, watchdog.givesUpAfter(120) { replacement })
+    }
+
     // Waits just short of the bound, with the film moving between them, never add up, however many there are.
     @Test
     fun repeatedWaitsUnderTheBoundNeverGiveUp() {
