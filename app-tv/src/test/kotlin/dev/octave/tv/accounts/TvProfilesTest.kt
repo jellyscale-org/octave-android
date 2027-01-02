@@ -69,6 +69,26 @@ class TvProfilesTest {
         assertNull(profiles.opening)
     }
 
+    @Test
+    fun aListAskedEarlierThatArrivesLastBringsBackNoOldName() = runBlocking {
+        openMaya()
+        val late = CompletableDeferred<Unit>()
+        val old = server.of(first)
+        server.list = { late.await(); Answered.Ok(old) }
+        val listsBefore = server.asked.count { it == "list" }
+        val older = async { profiles.recheck() }
+        while (server.asked.count { it == "list" } == listsBefore) yield()
+
+        server.list = { null }
+        server.makeRenamed(first, MAYA, "Robin")
+        profiles.recheck()
+        late.complete(Unit)
+        older.await()
+
+        assertEquals("Robin", profiles.inUse?.profile?.name)
+        assertEquals("Robin", shown(first).first { it.id == MAYA }.name)
+    }
+
     // Nor does the second choice clear what the viewer hasn't seen yet.
     @Test
     fun aSecondChoiceIsRefusedWhileTheFirstOpens() = runBlocking {
