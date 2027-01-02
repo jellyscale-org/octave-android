@@ -9,7 +9,7 @@ import dev.octave.tv.grid.GridState
 import dev.octave.tv.home.HomeState
 import dev.octave.tv.library.LibraryLists
 import dev.octave.tv.library.Loaded
-import dev.octave.tv.library.homeRows
+import dev.octave.tv.library.readyValue
 import dev.octave.tv.search.SearchState
 import dev.octave.tv.settings.SettingsState
 import java.util.concurrent.atomic.AtomicReference
@@ -83,8 +83,8 @@ internal class TabStates(
     fun isLoading(shown: Tab): Boolean {
         if (shown != Tab.Home) return gridOn(shown) == null && listOn(shown) == Loaded.Loading
         if (home != null) return false
-        val choosingLead = lists.homeRows() != null
-        return choosingLead || lists.home == Loaded.Loading || lists.continuing == Loaded.Loading
+        // Where Home's own list failed or is empty, it says so without waiting for Continue watching.
+        return lists.home == Loaded.Loading || !lists.home.readyValue().isNullOrEmpty()
     }
 
     // What tells one tab's screen from another's, and a Home opened afresh from the one before.
