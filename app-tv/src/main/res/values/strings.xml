@@ -202,6 +202,7 @@
     <string name="how_standard_range">Standard range</string>
     <string name="how_without_atmos">{sound}, without Atmos</string>
     <string name="how_summary_as_it_is">Playing as it is: nothing converted, nothing lost.</string>
+    <string name="how_summary_as_it_is_nothing_converted">Playing as it is: nothing converted.</string>
     <string name="how_summary_picture_only_as_it_is">Picture plays as it is.</string>
     <string name="how_summary_picture_only_converted">Picture converted for this TV.</string>
     <string name="how_summary_repackaged_picture_only">Repackaged for this TV. Picture plays as it is.</string>
@@ -269,6 +270,8 @@
     <string name="how_tech_sent_as_it_is">Sent as it is</string>
     <string name="how_tech_shown_standard_on_tv">shown in standard range on this TV</string>
     <string name="how_tech_converted_without_el">converted on this TV, without the enhancement layer</string>
+    <string name="how_tech_base_layer_only">base layer only</string>
+    <string name="how_tech_sent_el_may_be_unused">sent as it is, this TV may not use the enhancement layer</string>
     <string name="how_tech_dv_profile">{range} Profile {profile}</string>
     <string name="how_tech_decoded_on_tv">Decoded on this TV</string>
     <string name="how_tech_in_file">In file</string>

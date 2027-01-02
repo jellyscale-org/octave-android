@@ -201,6 +201,7 @@ internal class EnglishHowWords : HowItPlaysWords {
     override val formatVorbis = "Vorbis"
     override val formatPcm = "PCM"
     override val summaryAsItIs = "Playing as it is: nothing converted, nothing lost."
+    override val summaryAsItIsNothingConverted = "Playing as it is: nothing converted."
     override val summaryPictureConverted = "Picture converted for this TV. Sound plays as it is."
     override val summaryPictureOnlyAsItIs = "Picture plays as it is."
     override val summaryPictureOnlyConverted = "Picture converted for this TV."
@@ -286,6 +287,9 @@ internal class EnglishTechnicalWords : TechnicalDetailsWords {
     override val sentAsItIs = "Sent as it is"
     override val shownInStandardRangeOnTv = "shown in standard range on this TV"
     override val convertedWithoutEnhancementLayer = "converted on this TV, without the enhancement layer"
+    override val baseLayerOnly = "base layer only"
+    override val sentEnhancementLayerMayBeUnused =
+        "sent as it is, this TV may not use the enhancement layer"
     override val decodedOnTv = "Decoded on this TV"
     override val inFile = "In file"
     override val sidecar = "Sidecar"

@@ -1,5 +1,6 @@
 package dev.octave.tv.player
 
+import dev.octave.contract.How
 import dev.octave.player.SoundOutput
 
 // Opt-in Technical details view inside How it plays: original beside delivered, using only facts already reported.
@@ -8,6 +9,8 @@ import dev.octave.player.SoundOutput
 internal data class TechnicalCell(
     val primary: String? = null,
     val secondary: String? = null,
+    // The opening words of `secondary` that differ from the original, set SemiBold.
+    val emphasized: String? = null,
 ) {
     val isEmpty: Boolean get() = primary == null && secondary == null
 }
@@ -37,6 +40,8 @@ internal interface TechnicalDetailsWords {
     val sentAsItIs: String
     val shownInStandardRangeOnTv: String
     val convertedWithoutEnhancementLayer: String
+    val baseLayerOnly: String
+    val sentEnhancementLayerMayBeUnused: String
     val decodedOnTv: String
     val inFile: String
     val sidecar: String
@@ -150,38 +155,51 @@ private fun videoRow(input: HowItPlaysInput, words: TechnicalDetailsWords): Tech
         if (picAsItIs) how.picture.width else how.picture.filmWidth,
         if (picAsItIs) how.picture.height else how.picture.filmHeight,
     )
-    val origRange = rangeName(how.picture.hdr, words.how)
+    val origRange = dolbyVisionProfileName(how.picture.sourceProfile)?.let { words.dvProfile(words.how.dolbyVision, it) }
+        ?: rangeName(filmRangeCode(how), words.how)
     val delivCodec = videoCodecName(how.picture.codec)
     val delivDims = dimensions(how.picture.width, how.picture.height)
-    val convertingDolbyVision = isConvertingDolbyVision(how, input.playerPicture, input.dolbyVisionFallback)
-    if (convertingDolbyVision) {
-        val baseRange = rangeName(how.picture.hdr, words.how) ?: words.how.dolbyVision
-        val sourceMajor = how.picture.sourceProfile?.substringBefore('.')?.takeIf { it.isNotBlank() }
-        val deliveredProfile = how.picture.deliveredProfile?.takeIf { it.isNotBlank() }
-        val dvOrigRange = sourceMajor?.let { words.dvProfile(baseRange, it) } ?: baseRange
-        val dvDelivRange = deliveredProfile?.let { words.dvProfile(baseRange, it) } ?: baseRange
-        val original = TechnicalCell(joinDots(origCodec, origDims), dvOrigRange)
-        val delivered = TechnicalCell(
-            joinDots(delivCodec, delivDims),
-            joinDots(dvDelivRange, words.convertedWithoutEnhancementLayer),
-        )
-        return TechnicalRow(words.video, original, delivered, differs = true)
-    }
-    val shownRangeCode = effectiveShownRange(how, input.playerPicture, input.dolbyVisionFallback)
-    val delivRange = rangeName(shownRangeCode, words.how)
-    val tvStandardizes = picAsItIs && shownRangeCode == "sdr" && how.picture.hdr.let { it != null && it != "sdr" }
-    val deliveredSecondary = when {
-        tvStandardizes -> joinDots(words.sentAsItIs, words.shownInStandardRangeOnTv)
-        picAsItIs -> joinDots(delivRange, words.sentAsItIs)
-        else -> joinDots(delivRange, words.reEncoded)
-    }
+    val shown = shownPicture(how, input, words)
     val original = TechnicalCell(joinDots(origCodec, origDims), origRange)
-    val delivered = TechnicalCell(joinDots(delivCodec, delivDims), deliveredSecondary)
+    val delivered = TechnicalCell(
+        joinDots(delivCodec, delivDims),
+        joinDots(shown.range, shown.state),
+        emphasized = shown.range?.takeIf { origRange != null && it != origRange },
+    )
     if (original.isEmpty && delivered.isEmpty) return null
     val differs = !picAsItIs ||
         differsIfKnown(origCodec, delivCodec) ||
         differsIfKnown(origDims, delivDims)
     return TechnicalRow(words.video, original, delivered, differs)
+}
+
+private data class ShownPicture(val range: String?, val state: String)
+
+// What plays now, by what the player really did before what the server planned.
+private fun shownPicture(how: How, input: HowItPlaysInput, words: TechnicalDetailsWords): ShownPicture {
+    val deliveredProfile = dolbyVisionProfileName(how.picture.deliveredProfile)
+    val deliveredDolbyVision = deliveredProfile?.let { words.dvProfile(words.how.dolbyVision, it) }
+    if (isConvertingDolbyVision(how, input.playerPicture, input.dolbyVisionFallback)) {
+        val range = deliveredDolbyVision ?: words.how.dolbyVision
+        return ShownPicture(range, words.convertedWithoutEnhancementLayer)
+    }
+    val code = effectiveShownRange(how, input.playerPicture, input.dolbyVisionFallback)
+    val range = rangeName(code, words.how)
+    if (!asItIs(how.picture.sent)) return ShownPicture(range, words.reEncoded)
+    if (code == "sdr" && filmRangeCode(how) != "sdr") {
+        return ShownPicture(null, "${words.sentAsItIs}$MIDDLE_DOT${words.shownInStandardRangeOnTv}")
+    }
+    val profile7 = dolbyVisionProfileName(how.picture.sourceProfile) == "7"
+    if (profile7 && code == "hdr10") return ShownPicture(range, words.baseLayerOnly)
+    if (code != "dolby-vision") return ShownPicture(range, words.sentAsItIs)
+    // A 7.6->8.1 plan the player did not carry out leaves the film untouched.
+    val untouched = how.picture.transform == TRANSFORM_76_TO_81 || deliveredProfile == null || deliveredProfile == "7"
+    if (profile7 && untouched) {
+        return ShownPicture(words.dvProfile(words.how.dolbyVision, "7"), words.sentEnhancementLayerMayBeUnused)
+    }
+    // The server converted it, which is not "sent as it is".
+    if (profile7) return ShownPicture(deliveredDolbyVision, "")
+    return ShownPicture(deliveredDolbyVision ?: range, words.sentAsItIs)
 }
 
 private fun audioRow(input: HowItPlaysInput, words: TechnicalDetailsWords): TechnicalRow? {

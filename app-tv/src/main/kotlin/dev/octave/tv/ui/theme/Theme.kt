@@ -24,8 +24,11 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.style.TextOverflow
 import kotlin.math.ceil
@@ -294,11 +297,16 @@ fun TightText(
     maxLines: Int = Int.MAX_VALUE,
     // The contrast the words keep over a stage's picture.
     ratio: Float = WORDS_RATIO,
+    // How many opening characters are set SemiBold.
+    semiBold: Int = 0,
 ) {
     val lineHeight = with(LocalDensity.current) { style.fontSize.toPx() * style.lineHeight.value }
     val lines = remember { intArrayOf(1) }
     BasicText(
-        text = text,
+        text = buildAnnotatedString {
+            append(text)
+            if (semiBold > 0) addStyle(SpanStyle(fontWeight = FontWeight.SemiBold), 0, semiBold)
+        },
         modifier = modifier.wordsMark(color, ratio).layout { measurable, constraints ->
             val placeable = measurable.measure(constraints)
             val height = min(placeable.height, ceil(lines[0] * lineHeight).toInt())

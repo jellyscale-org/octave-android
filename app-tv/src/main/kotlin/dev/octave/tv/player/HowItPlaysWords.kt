@@ -49,6 +49,7 @@ internal class ResourceHowWords(
     override val formatVorbis get() = str(R.string.how_format_vorbis)
     override val formatPcm get() = str(R.string.how_format_pcm)
     override val summaryAsItIs get() = str(R.string.how_summary_as_it_is)
+    override val summaryAsItIsNothingConverted get() = str(R.string.how_summary_as_it_is_nothing_converted)
     override val summaryPictureConverted get() = str(R.string.how_summary_picture_converted)
     override val summaryPictureOnlyAsItIs get() = str(R.string.how_summary_picture_only_as_it_is)
     override val summaryPictureOnlyConverted get() = str(R.string.how_summary_picture_only_converted)
@@ -145,6 +146,8 @@ internal class ResourceTechnicalWords(
     override val sentAsItIs get() = str(R.string.how_tech_sent_as_it_is)
     override val shownInStandardRangeOnTv get() = str(R.string.how_tech_shown_standard_on_tv)
     override val convertedWithoutEnhancementLayer get() = str(R.string.how_tech_converted_without_el)
+    override val baseLayerOnly get() = str(R.string.how_tech_base_layer_only)
+    override val sentEnhancementLayerMayBeUnused get() = str(R.string.how_tech_sent_el_may_be_unused)
     override fun dvProfile(range: String, profile: String) =
         fmt(R.string.how_tech_dv_profile, "range" to range, "profile" to profile)
     override val decodedOnTv get() = str(R.string.how_tech_decoded_on_tv)
