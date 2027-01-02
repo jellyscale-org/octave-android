@@ -49,6 +49,7 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PlatformImeOptions
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.semantics.error
@@ -60,6 +61,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.sp
+import dev.octave.tv.R
 import dev.octave.tv.grid.Icon
 import dev.octave.tv.sharedWords
 import dev.octave.tv.ui.theme.BUTTON_LIFT
@@ -201,8 +203,7 @@ internal fun CantReachStep(model: SignInModel, step: Step.CantReach, opening: Fo
                     "address" to step.server.shown,
                 ),
             )
-            Body(sharedWords(SharedR.string.reason_octave_no_answer_body))
-            Small(retryWords(left))
+            Body(mayBeOffWords(left))
         },
         right = {
             ButtonStack {
@@ -230,6 +231,13 @@ internal fun retryWords(secondsLeft: Int): String {
     if (secondsLeft <= 0) return sharedWords(SharedR.string.state_trying_again)
     val wait = sharedWords(SharedR.string.format_wait_seconds, "count" to secondsLeft)
     return sharedWords(SharedR.string.sign_in_retry_in, "wait" to wait)
+}
+
+// What may be wrong when a server doesn't answer, and when Octave asks it again.
+@Composable
+internal fun mayBeOffWords(secondsLeft: Int): String {
+    if (secondsLeft <= 0) return stringResource(R.string.who_may_be_off_trying)
+    return stringResource(R.string.who_may_be_off, sharedWords(SharedR.string.format_wait_seconds, "count" to secondsLeft))
 }
 
 // A plain http address on this device or the home network: the alert icon and the warning, Change the address

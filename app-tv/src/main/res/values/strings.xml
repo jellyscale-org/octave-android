@@ -151,7 +151,7 @@
     <!-- Who's watching?: in place of an account's profiles, by its address. -->
     <string name="who_cant_reach">Can’t reach %1$s.</string>
     <string name="who_went_wrong">Something went wrong on %1$s.</string>
-    <!-- Opening straight to a profile whose server doesn't answer: counting down to the next try, then trying. -->
+    <!-- Sign-in, and opening straight to a profile, when the server doesn't answer: counting down to the next try, then trying. -->
     <string name="who_may_be_off">It may be off, or this TV may be offline. Octave will try again in %1$s.</string>
     <string name="who_may_be_off_trying">It may be off, or this TV may be offline. Trying again…</string>
     <string name="account_add">Add an account</string>

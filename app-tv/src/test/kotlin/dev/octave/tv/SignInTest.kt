@@ -231,7 +231,9 @@ class SignInTest {
         continueTo("media.example.com")
 
         compose.onNode(hasText("Can’t reach media.example.com")).assertIsDisplayed()
-        compose.onNode(hasText("Trying again in 15 seconds.")).assertIsDisplayed()
+        compose.onNode(
+            hasText("It may be off, or this TV may be offline. Octave will try again in 15 seconds."),
+        ).assertIsDisplayed()
         assertEquals("Try again", compose.focusedName())
         compose.press(KEYCODE_DPAD_DOWN)
         assertEquals("Change the address", compose.focusedName())

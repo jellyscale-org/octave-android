@@ -33,6 +33,7 @@ import dev.octave.tv.signin.SignInButton
 import dev.octave.tv.signin.Small
 import dev.octave.tv.signin.Stacked
 import dev.octave.tv.signin.announced
+import dev.octave.tv.signin.mayBeOffWords
 import dev.octave.tv.signin.retryWords
 import dev.octave.tv.signin.shownAddress
 import dev.octave.tv.ui.theme.OctaveColors
@@ -111,12 +112,6 @@ private fun Why(failed: AccountProfiles.Failed, secondsLeft: Int, vararg named: 
     }
     Body(sharedWords(SharedR.string.reason_server_failed_body, *named))
     Small(retryWords(secondsLeft))
-}
-
-@Composable
-private fun mayBeOffWords(secondsLeft: Int): String {
-    if (secondsLeft <= 0) return stringResource(R.string.who_may_be_off_trying)
-    return stringResource(R.string.who_may_be_off, sharedWords(SharedR.string.format_wait_seconds, "count" to secondsLeft))
 }
 
 @Composable
