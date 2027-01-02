@@ -74,12 +74,12 @@ class SettingsLanguagesAnswersTest {
         compose.press(KEYCODE_DPAD_RIGHT)
         assertEquals("Languages, Loading…", compose.focusedName())
         compose.press(KEYCODE_DPAD_DOWN)
-        assertEquals("Playback, Skip by 10 seconds", compose.focusedName())
+        assertEquals("Name, Maya", compose.focusedName())
 
         // The answer moves no focus.
         release.countDown()
         compose.waitUntil(TIMEOUT) { compose.languagesAre(NOTHING_SET) }
-        assertEquals("Playback, Skip by 10 seconds", compose.focusedName())
+        assertEquals("Name, Maya", compose.focusedName())
     }
 
     @Test

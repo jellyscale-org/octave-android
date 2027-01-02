@@ -54,7 +54,7 @@ class SettingsLanguagesTest {
         app.server.close()
     }
 
-    // Languages is first, under the profile's name; what stays on this TV is under This TV.
+    // Languages is first, under the profile's name, then the name itself; what stays on this TV is under This TV.
     @Test
     fun settingsOpensOnTheProfilesLanguagesWithThisTvsOwnSettingsBelow() {
         openHome()
@@ -66,11 +66,11 @@ class SettingsLanguagesTest {
         compose.assertRingAroundControl()
         compose.press(KEYCODE_DPAD_UP)
         assertEquals("Languages, $NOTHING_SET", compose.focusedName())
-        val below = List(5) {
+        val below = List(6) {
             compose.press(KEYCODE_DPAD_DOWN)
             compose.focusedName().substringBefore(",")
         }
-        assertEquals(listOf("Playback", "Sound", "Signed-in devices", "Account", "About"), below)
+        assertEquals(listOf("Name", "Playback", "Sound", "Signed-in devices", "Account", "About"), below)
     }
 
     // The viewer's own language comes first, then the rest A to Z; a choice applies at once and lasts.

@@ -13,6 +13,7 @@ import dev.octave.session.SignedInServer
 import dev.octave.tv.AccountChoices
 import dev.octave.tv.accounts.AccountProfile
 import dev.octave.tv.accounts.AccountProfiles
+import dev.octave.tv.signin.CURSOR_KEYS
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
@@ -25,7 +26,7 @@ private const val KEY_TEXT = "text"
 
 // The sections there are only with an account.
 private val ACCOUNT_SECTIONS =
-    setOf(Section.Languages, Section.SharedScreen, Section.SignedInDevices, Section.Account)
+    setOf(Section.Languages, Section.Name, Section.SharedScreen, Section.SignedInDevices, Section.Account)
 
 // The sections whose rows can come and go while focus is on them.
 private val CHANGING_SECTIONS = setOf(Section.Sound, Section.SharedScreen)
@@ -76,6 +77,7 @@ internal class SettingsState(
 
     // The languages of the sign-in in use, and the menu open at one of their rows.
     internal val languages: ProfileLanguages? get() = reads.languages
+    internal val name = account?.let { ProfileName(scope, it.profiles) }
     internal var languageMenu by mutableStateOf<LanguageMenu?>(null)
 
     // Where each row a menu opens beside is drawn, by its key.
@@ -117,7 +119,7 @@ internal class SettingsState(
 
     fun requester(key: String): FocusRequester = requesters.getOrPut(key) { FocusRequester() }
 
-    private val profileInUse: AccountProfile? get() = account?.profiles?.inUse
+    internal val profileInUse: AccountProfile? get() = account?.profiles?.inUse
 
     val profileName: String? get() = profileInUse?.let { account?.profiles?.nameOf(it) }
 
@@ -190,6 +192,7 @@ internal class SettingsState(
 
     fun choicesOf(section: Section): List<Choice> = when (section) {
         Section.Languages -> languageChoices()
+        Section.Name -> listOf(Choice.Name)
         Section.Playback -> playbackChoices
         Section.Sound -> soundChoices()
         Section.SharedScreen -> listOfNotNull(
@@ -268,6 +271,13 @@ internal class SettingsState(
             in SELECT -> select()
         }
         return true
+    }
+
+    // Whether `key` is for the field that has focus: Select, and while the keyboard is open its own two cursor keys,
+    // which arrive as Left and Right.
+    fun typesName(key: Key): Boolean {
+        if (!inChoices || section != Section.Name) return false
+        return key in SELECT || key in CURSOR_KEYS && name?.keyboardOpen == true
     }
 
     // Where focus goes once a pane is drawn. A menu's row takes it itself, once the list has scrolled to it.
@@ -357,7 +367,7 @@ internal class SettingsState(
     }
 
     private fun choiceInUse(): Choice? = when (section) {
-        Section.Languages -> null
+        Section.Languages, Section.Name -> null
         Section.Playback -> Choice.SkipStep
         Section.Sound -> if (choices().soundChosen) Choice.SoundChosen else Choice.SoundAutomatic
         Section.SharedScreen -> sharedScreenInUse()
@@ -375,6 +385,8 @@ internal class SettingsState(
         when (choice) {
             is Choice.Language -> openLanguageMenu(choice.row)
             Choice.LanguagesRetry -> shownLanguages?.load() ?: Unit
+            // Its field has Select itself.
+            Choice.Name -> Unit
             Choice.SkipStep -> {
                 row = skipStepChoices.indexOf(Choice.Step(choices().skipStep)).coerceAtLeast(0)
                 openPane(Pane.SkipStep)

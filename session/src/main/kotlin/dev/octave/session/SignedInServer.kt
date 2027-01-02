@@ -4,11 +4,13 @@ import android.content.Context
 import dev.octave.contract.LanguagePreferences
 import dev.octave.contract.Me
 import dev.octave.contract.Profile
+import dev.octave.contract.ProfileName
 import dev.octave.contract.ProfileSelection
 import dev.octave.contract.SignedInDevice
 import dev.octave.contract.decodeDeviceList
 import dev.octave.contract.decodeLanguagePreferences
 import dev.octave.contract.decodeMe
+import dev.octave.contract.decodeProfile
 import dev.octave.contract.decodeProfileList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -278,6 +280,25 @@ class SignedInServer internal constructor(
         return decoded(reply) { decodeProfileList(it).profiles }
     }
 
+    /**
+     * Adds a profile to this account, and answers it with its name as the server keeps it. This device goes on as the
+     * profile it was: [selectProfile] changes that. [Answered.Failed] and [Answered.NoAnswer] may follow a profile the
+     * server did add: [listProfiles] says.
+     */
+    suspend fun createProfile(name: String): Answered<Profile> {
+        val json = Json.encodeToString(ProfileName.serializer(), ProfileName(name))
+        val reply = http.exchange(postRequest(server.at(PROFILES_PATH), json))
+        return decoded(reply, success = 201, ::decodeProfile)
+    }
+
+    /** Renames the profile [id] from [listProfiles], and answers it with its name as the server keeps it. */
+    suspend fun renameProfile(id: String, name: String): Answered<Profile> {
+        if (!isOneSegment(id)) return Answered.Failed
+        val json = Json.encodeToString(ProfileName.serializer(), ProfileName(name))
+        val path = "$PROFILES_PATH/${encodedPathSegment(id)}/name"
+        return decoded(http.exchange(putRequest(server.at(path), json)), ::decodeProfile)
+    }
+
     // One language call at a time: a read during a save would answer what the save is about to replace.
     private val languageCalls = Mutex()
 
@@ -318,8 +339,7 @@ class SignedInServer internal constructor(
 
     /** Ends the sign-in of [deviceId], escaped as one path segment. */
     suspend fun signOutDevice(deviceId: String): Answered<Unit> {
-        // An empty id or a dot segment would resolve away from the devices path, not to one device in it.
-        if (deviceId.isEmpty() || deviceId == "." || deviceId == "..") return Answered.Failed
+        if (!isOneSegment(deviceId)) return Answered.Failed
         val path = "$DEVICES_PATH/${encodedPathSegment(deviceId)}"
         val reply = http.exchange(deleteRequest(server.at(path)))
         if (reply?.status == 204) return Answered.Ok(Unit)
@@ -395,9 +415,14 @@ class SignedInServer internal constructor(
     }
 }
 
+// An empty id or a dot segment would resolve to another path, not to the one thing it names.
+private fun isOneSegment(id: String) = id.isNotEmpty() && id != "." && id != ".."
+
+private fun <T : Any> decoded(reply: Reply?, decode: (String) -> T): Answered<T> = decoded(reply, success = 200, decode)
+
 // A malformed answer is a failure.
-private fun <T : Any> decoded(reply: Reply?, decode: (String) -> T): Answered<T> {
-    if (reply?.status != 200) return failureOf(reply)
+private fun <T : Any> decoded(reply: Reply?, success: Int, decode: (String) -> T): Answered<T> {
+    if (reply?.status != success) return failureOf(reply)
     return runCatching { decode(reply.body) }.getOrNull()?.let { Answered.Ok(it) } ?: Answered.Failed
 }
 

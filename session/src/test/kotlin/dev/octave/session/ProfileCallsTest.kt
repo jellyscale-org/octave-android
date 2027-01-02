@@ -89,6 +89,50 @@ class ProfileCallsTest {
         assertEquals("A redirect must not be followed", 4, server.requestCount)
     }
 
+    // The name shown from then on is the one the server kept, not the one sent.
+    @Test
+    fun aProfileAddedComesBackWithItsNameAsKept(): Unit = runBlocking {
+        server.enqueue(json(201, ContractExamples.answer("createProfile", 201)))
+
+        val added = signedIn().createProfile(" Kids ") as Answered.Ok
+
+        assertEquals("Kids", added.value.name)
+        val sent = JSONObject(assertAsked("POST", "/api/v1/profiles"))
+        assertEquals(" Kids ", sent.getString("name"))
+        assertEquals(1, sent.length())
+    }
+
+    // The id goes back exactly as the server gave it.
+    @Test
+    fun aProfileRenamedComesBackWithItsNameAsKept(): Unit = runBlocking {
+        val given = "8C2D5E31-7b9a-4c6d-8e2f-1a3b5c7d9e02"
+        server.enqueue(json(200, ContractExamples.answer("renameProfile", 200)))
+
+        val renamed = signedIn().renameProfile(given, " Kids ") as Answered.Ok
+
+        assertEquals("Kids", renamed.value.name)
+        val sent = JSONObject(assertAsked("PUT", "/api/v1/profiles/$given/name"))
+        assertEquals(" Kids ", sent.getString("name"))
+        assertEquals(1, sent.length())
+    }
+
+    // Only a 201 says a profile was added, and only a 200 that one was renamed.
+    @Test
+    fun aNameTheServerDidNotKeepIsReported(): Unit = runBlocking {
+        server.enqueue(ContractExamples.refusal("name-taken"))
+        server.enqueue(json(200, ContractExamples.answer("renameProfile", 200)))
+        server.enqueue(ContractExamples.refusal("name-taken"))
+        server.enqueue(json(201, ContractExamples.answer("createProfile", 201)))
+        val signedIn = signedIn()
+
+        assertEquals("name-taken", (signedIn.createProfile("Kids") as Answered.Refused).reason)
+        assertEquals(Answered.Failed, signedIn.createProfile("Kids"))
+        assertEquals("name-taken", (signedIn.renameProfile(GUEST, "Kids") as Answered.Refused).reason)
+        assertEquals(Answered.Failed, signedIn.renameProfile(GUEST, "Kids"))
+        assertEquals("An id that is no path segment is not sent", Answered.Failed, signedIn.renameProfile("..", "Kids"))
+        assertEquals(4, server.requestCount)
+    }
+
     @Test
     fun aListTheServerDidNotGiveIsReported(): Unit = runBlocking {
         server.enqueue(ContractExamples.refusal("not-signed-in"))

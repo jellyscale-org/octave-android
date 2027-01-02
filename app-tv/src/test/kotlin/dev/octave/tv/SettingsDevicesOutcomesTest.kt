@@ -328,7 +328,7 @@ class SettingsDevicesOutcomesTest {
             compose.onAllNodes(hasContentDescription("Signed-in devices, Couldn’t load"))
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
+        repeat(4) { compose.press(KEYCODE_DPAD_DOWN) }
 
         compose.waitForFocus("Try again")
         compose.onNode(hasText(LOAD_FAILED)).assertIsDisplayed()

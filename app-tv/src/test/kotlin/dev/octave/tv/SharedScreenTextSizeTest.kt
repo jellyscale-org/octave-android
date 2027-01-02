@@ -88,7 +88,7 @@ class SharedScreenTextSizeTest(private val textScale: Float) {
         compose.press(KEYCODE_DPAD_LEFT)
         repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
         compose.press(KEYCODE_DPAD_CENTER)
-        repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
+        repeat(4) { compose.press(KEYCODE_DPAD_DOWN) }
     }
 
     // Languages' value comes from the server in its own time, and moves the rows below it as it lands.

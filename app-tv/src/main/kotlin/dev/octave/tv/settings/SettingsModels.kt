@@ -5,7 +5,7 @@ import androidx.compose.ui.input.key.Key
 import dev.octave.player.SoundFormat
 
 // The sections down the left of the page, in the design's order.
-internal enum class Section { Languages, Playback, Sound, SharedScreen, SignedInDevices, Account, About }
+internal enum class Section { Languages, Name, Playback, Sound, SharedScreen, SignedInDevices, Account, About }
 
 // What the right of the page shows for the open section: its choices, a Playback setting's own choices, or About's
 // licences, a licence's text, or the credits.
@@ -21,6 +21,10 @@ internal sealed interface Choice {
 
     data object LanguagesRetry : Choice {
         override val key = "languages-retry"
+    }
+
+    data object Name : Choice {
+        override val key = "name"
     }
 
     data object SkipStep : Choice {

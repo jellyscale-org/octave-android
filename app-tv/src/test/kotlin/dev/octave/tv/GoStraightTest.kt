@@ -150,8 +150,8 @@ class GoStraightTest {
         assertFalse(compose.hasWords(FIRST_LEAD))
     }
 
-    // Who's watching? is one Down away, and there one more from the account that can't be reached to the other's
-    // profile. The choice made in Settings stays.
+    // Who's watching? is one Down away, and there the other account's profiles are one more from the one that can't be
+    // reached. The choice made in Settings stays.
     @Test
     fun whosWatchingIsAWayOut() {
         served.list = { asked -> Answered.NoAnswer.takeIf { asked === app.first } }
@@ -165,6 +165,7 @@ class GoStraightTest {
 
         compose.waitForFocus("Try again, ")
         compose.press(KEYCODE_DPAD_DOWN)
+        compose.press(KEYCODE_DPAD_LEFT)
         assertTrue(compose.focusedName().startsWith("Leo, "))
         compose.press(KEYCODE_DPAD_CENTER)
         compose.waitForLead("Borrowed Time")

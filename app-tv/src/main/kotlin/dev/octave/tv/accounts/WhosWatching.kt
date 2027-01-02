@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -44,11 +43,7 @@ import dev.octave.tv.R
 import dev.octave.tv.rememberOpenGate
 import dev.octave.tv.settings.fingerprintOf
 import dev.octave.tv.settings.rememberNextInView
-import dev.octave.tv.sharedWords
-import dev.octave.tv.signin.Question
 import dev.octave.tv.signin.Refusal
-import dev.octave.tv.signin.announced
-import dev.octave.tv.signin.shownAddress
 import dev.octave.tv.ui.theme.BUTTON_LIFT
 import dev.octave.tv.ui.theme.OctaveColors
 import dev.octave.tv.ui.theme.OctaveText
@@ -59,26 +54,20 @@ import dev.octave.tv.ui.theme.tvDp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import dev.octave.design.OctaveTokensTvDark as Tokens
-import dev.octave.design.R as SharedR
 
-// The frames' places down the screen, in canvas pixels, for the only account's row and for several accounts' rows. The
-// room under the heading and under the rows holds what a sign-in's end or a failed choice says, so nothing moves then.
-private const val HEADING_TOP_ONE = 330
-private const val HEADING_TOP_SEVERAL = 185
-private const val UNDER_HEADING_ONE = 88
-private const val UNDER_HEADING_SEVERAL = 57
-private const val ROWS_APART = 48
+// The room under the rows, in canvas pixels, holds why a choice failed, so nothing moves then.
 private const val UNDER_ROWS = 88
 private const val ADD_PADDING_X = 44
 
 // A wait this long says so, and is long enough for rows still to come not to hold up the first focus.
 private const val LASTING_MILLIS = 1_000L
 
-// Who's watching?: every profile of every account on this TV, a row to an account, with Add an account under them. The
-// profile in use has focus as it opens, else the one used last on this TV (`lastProfile`, by its fingerprint), else
-// the first. A profile's Select opens it, then `onOpened`. `onRest` hears the profile whose disc has focus, or null for
-// anything else. The rail is hidden: this is a first screen. With `givesWay`, an only profile opens by itself, unless
-// something was pressed first; its disc is never drawn meanwhile.
+// Who's watching?: every profile of every account on this TV, a row to an account, with Add a profile last in the last
+// row, whose screen takes this one's place while it is open, and Add an account under them. The profile in use has
+// focus as it opens, else the one used last on this TV (`lastProfile`, by its fingerprint), else the first. A profile's
+// Select opens it, then `onOpened`. `onRest` hears the profile whose disc has focus, or null for anything else. The
+// rail is hidden: this is a first screen. With `givesWay`, an only profile opens by itself, unless something was
+// pressed first; its disc is never drawn meanwhile.
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun WhosWatching(
@@ -90,12 +79,21 @@ internal fun WhosWatching(
     onRest: (AccountProfile?) -> Unit = {},
     givesWay: Boolean = false,
 ) {
-    LaunchedEffect(profiles) { profiles.refreshAll() }
     val state = remember(profiles) { WhosWatchingFocus() }
+    var adding by remember(profiles) { mutableStateOf<AddingProfile?>(null) }
+    // Add a profile's screen goes with its account.
+    val naming = (adding as? AddingProfile.Name)?.profile?.takeIf { it.account in accounts }
+    // Read again after Add a profile, which may have added one without hearing so.
+    LaunchedEffect(profiles, naming == null) { if (naming == null) profiles.refreshAll() }
     // Read as a flow, so that moving focus doesn't recompose the screen. A remembered profile is heard of again once its
     // server has said which one is in use.
     LaunchedEffect(state) { snapshotFlow { state.focused?.let(profiles::withFingerprint) }.collect { onRest(it) } }
-    val choose = rememberChoose(profiles, onOpened)
+    val choose = rememberChoose(profiles, onOpened) { chosen ->
+        if (adding == null) return@rememberChoose
+        // One just added shows among the others, with why it didn't open.
+        adding = null
+        state.returnTo(chosen.fingerprint)
+    }
     val only = profiles.onlyProfile().takeIf { givesWay && profiles.problem == null && profiles.signedOutOf.isEmpty() }
     val gate = LocalKeyGate.current
     // Decided once, as the answer comes: a press made while the profile opens no longer keeps this screen.
@@ -106,19 +104,37 @@ internal fun WhosWatching(
         if (givingWay) AccountProfiles.Loading else profiles.profilesOf(account)
     }
     val waited = rememberLasting(true)
-    val rows = accounts.associate { fingerprintOf(it) to focusKeys(it, knownOf(it)) }
     val loading = accounts.any { knownOf(it) == AccountProfiles.Loading }
+    // Add a profile comes last, once every row has come.
+    val addsIn = if (loading) null else accounts.lastOrNull { knownOf(it) is AccountProfiles.Ready }
+    val rows = accounts.associate { fingerprintOf(it) to focusKeys(it, knownOf(it), addsHere = it == addsIn) }
     val preferred = listOfNotNull(profiles.inUse?.fingerprint, lastProfile)
     val settled = !loading || rows.values.any { it.isNotEmpty() }
     // With nothing to choose yet, focus waits for it, however long that takes; Back works meanwhile.
     val waiting = !settled || loading && !waited
-    val aim = remember(rows, waiting) { state.aim(rows, preferred, waiting) }
-    TakeFocus(state, rows, aim, waiting, waited, choosing = { profiles.opening != null })
+    val aim = remember(rows, waiting, naming) { state.aim(rows, preferred, waiting) }
+    if (naming == null) TakeFocus(state, rows, aim, waiting, waited, choosing = { profiles.opening != null })
     // Nothing of the screen is drawn before the disc that takes focus is, so that they arrive together.
     val slow = rememberSlow(settled)
     val shown = state.placed || aim != null || slow
     // Read once for the whole screen, however many rows are still loading as it shows.
     val spoken = remember(shown) { accounts.firstOrNull { knownOf(it) == AccountProfiles.Loading } }
+    val labels = if (accounts.size > 1) accountLabels(LocalContext.current, accounts, profiles::accountName) else emptyMap()
+
+    fun name(account: SignedInServer) {
+        gate.close()
+        state.returnTo(ADD_PROFILE_KEY)
+        adding = AddingProfile.Name(NewProfile(profiles, account))
+    }
+
+    fun addProfile() {
+        // A press made with no remote can come while a profile opens.
+        if (profiles.opening != null) return
+        if (accounts.size == 1) return name(accounts.single())
+        gate.close()
+        adding = AddingProfile.WhichAccount
+    }
+
     Box(
         Modifier
             .fillMaxSize()
@@ -126,6 +142,13 @@ internal fun WhosWatching(
             .focusProperties { onExit = { cancelFocusChange() } }
             .focusGroup(),
     ) {
+        if (naming != null) {
+            AddProfile(naming, onAdded = choose) {
+                gate.close()
+                adding = null
+            }
+            return@Box
+        }
         CompositionLocalProvider(
             LocalBringIntoViewSpec provides rememberNextInView(),
             LocalAwaited provides aim.takeUnless { state.placed },
@@ -135,20 +158,34 @@ internal fun WhosWatching(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 if (accounts.isEmpty()) Heading(profiles.signedOutOf, several = false)
-                AccountRows(profiles, accounts, knownOf, spoken, state, choose)
+                AccountRows(profiles, labels, accounts, knownOf, spoken, state, choose, addsIn, ::addProfile)
                 Problem(profiles.problem)
                 AddAnAccount(state, enabled = settled, onAdd)
                 Spacer(Modifier.height(Tokens.sysSpaceInsetY.tvDp))
             }
         }
+        if (adding == AddingProfile.WhichAccount && labels.isNotEmpty()) {
+            WhichAccountMenu(
+                state.addProfileBounds,
+                labels,
+                isOpen = { adding == AddingProfile.WhichAccount },
+                onChoose = ::name,
+                onClose = {
+                    adding = null
+                    state.requester(ADD_PROFILE_KEY).requestFocus()
+                },
+            )
+        }
     }
 }
 
-// What can take focus in an account's row: its profiles' discs, or Try again where they didn't come.
-private fun focusKeys(account: SignedInServer, profiles: AccountProfiles): List<String> = when (profiles) {
+// What can take focus in an account's row: its profiles' discs, with Add a profile after them where it `addsHere`, or Try
+// again where they didn't come.
+private fun focusKeys(account: SignedInServer, profiles: AccountProfiles, addsHere: Boolean): List<String> = when (profiles) {
     AccountProfiles.Loading -> emptyList()
     is AccountProfiles.Failed -> listOf(fingerprintOf(account))
-    is AccountProfiles.Ready -> profiles.profiles.map { fingerprintOf(account, it.id) }
+    is AccountProfiles.Ready ->
+        profiles.profiles.map { fingerprintOf(account, it.id) } + listOfNotNull(ADD_PROFILE_KEY.takeIf { addsHere })
 }
 
 // Puts focus where the rows drawn now want it, then lets the presses that waited go on to it. With nothing to focus
@@ -175,9 +212,13 @@ private fun TakeFocus(
 }
 
 // Presses do nothing while a profile opens. One that didn't leaves focus on its disc, and presses work again, unless
-// another is opening by then: a choice made with no remote can come at any time.
+// another is opening by then: a choice made with no remote can come at any time. `onCouldnt` hears which didn't.
 @Composable
-private fun rememberChoose(profiles: TvProfiles, onOpened: () -> Unit): (AccountProfile) -> Unit {
+private fun rememberChoose(
+    profiles: TvProfiles,
+    onOpened: () -> Unit,
+    onCouldnt: (AccountProfile) -> Unit,
+): (AccountProfile) -> Unit {
     val scope = rememberCoroutineScope()
     val gate = LocalKeyGate.current
     val openGate = rememberOpenGate()
@@ -188,123 +229,13 @@ private fun rememberChoose(profiles: TvProfiles, onOpened: () -> Unit): (Account
                 onOpened()
                 return@launch
             }
+            onCouldnt(chosen)
             // The rows may have changed with the answer: focus is put right by the frame after.
             withFrameNanos {}
             withFrameNanos {}
             if (profiles.opening == null) openGate()
         }
     }
-}
-
-// The accounts' rows, the heading in the first one's block, so that going back up to it shows the heading again.
-@Composable
-private fun AccountRows(
-    profiles: TvProfiles,
-    accounts: List<SignedInServer>,
-    knownOf: (SignedInServer) -> AccountProfiles,
-    spoken: SignedInServer?,
-    state: WhosWatchingFocus,
-    onChoose: (AccountProfile) -> Unit,
-) {
-    val several = accounts.size > 1
-    val labels = if (several) accountLabels(LocalContext.current, accounts, profiles::accountName) else emptyMap()
-    accounts.forEachIndexed { at, account ->
-        BroughtIntoViewWhole {
-            if (at == 0) Heading(profiles.signedOutOf, several)
-            labels[account]?.let { AccountLine(it, profiles, account) }
-            AccountRow(profiles, account, knownOf(account), labels[account]?.whole, account == spoken, state, onChoose)
-            if (account != accounts.last()) Spacer(Modifier.height(ROWS_APART.tvDp))
-        }
-    }
-}
-
-// Scrolled into view whole as focus reaches anything in it.
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun BroughtIntoViewWhole(content: @Composable () -> Unit) {
-    val requester = remember { BringIntoViewRequester() }
-    val scope = rememberCoroutineScope()
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .bringIntoViewRequester(requester)
-            .onFocusChanged { if (it.hasFocus) scope.launch { requester.bringIntoView() } },
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) { content() }
-}
-
-@Composable
-private fun Heading(signedOutOf: List<String>, several: Boolean) {
-    Spacer(Modifier.height((if (several) HEADING_TOP_SEVERAL else HEADING_TOP_ONE).tvDp))
-    Question(sharedWords(SharedR.string.who_title))
-    Column(
-        Modifier
-            .heightIn(min = (if (several) UNDER_HEADING_SEVERAL else UNDER_HEADING_ONE).tvDp)
-            .padding(top = Tokens.sysSpaceS.tvDp)
-            .announced(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        signedOutOf.forEach { address ->
-            val words = stringResource(R.string.who_signed_out_of, address)
-            OctaveText(words, OctaveType.meta, color = OctaveColors.textSecondary)
-        }
-    }
-}
-
-@Composable
-private fun AccountRow(
-    profiles: TvProfiles,
-    account: SignedInServer,
-    known: AccountProfiles,
-    label: String?,
-    spoken: Boolean,
-    state: WhosWatchingFocus,
-    onChoose: (AccountProfile) -> Unit,
-) {
-    val size = if (label == null) DiscSize.Large else DiscSize.Small
-    when (known) {
-        AccountProfiles.Loading -> LoadingRow(size, spoken)
-        is AccountProfiles.Failed -> Unreachable(profiles, account, known, label, size, state)
-        is AccountProfiles.Ready -> {
-            val opening = profiles.opening.takeIf { rememberLasting(profiles.opening != null) }
-            val tiles = known.profiles.map { profile ->
-                val shown = AccountProfile(account, profile)
-                ProfileTile(shown, profiles.nameOf(shown), opening = shown.isSameAs(opening))
-            }
-            ProfileRow(tiles, size, label, state, onChoose)
-        }
-    }
-}
-
-@Composable
-private fun Unreachable(
-    profiles: TvProfiles,
-    account: SignedInServer,
-    failed: AccountProfiles.Failed,
-    label: String?,
-    size: DiscSize,
-    state: WhosWatchingFocus,
-) {
-    val scope = rememberCoroutineScope()
-    var retrying by remember { mutableStateOf(false) }
-    val words = if (failed.noAnswer) R.string.who_cant_reach else R.string.who_went_wrong
-    val key = fingerprintOf(account)
-    FailedRow(
-        size,
-        stringResource(words, shownAddress(account.server)),
-        label,
-        state.requester(key),
-        takesOver = LocalAwaited.current == key,
-        onFocused = { state.focused(key) },
-        retrying,
-        onRetry = {
-            retrying = true
-            scope.launch {
-                profiles.refresh(account)
-                retrying = false
-            }
-        },
-    )
 }
 
 // Whether `now` has held for a second without a break.

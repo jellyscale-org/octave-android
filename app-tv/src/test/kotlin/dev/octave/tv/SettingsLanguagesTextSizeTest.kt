@@ -47,11 +47,11 @@ class SettingsLanguagesTextSizeTest(private val textScale: Float) {
 
     @Test
     fun theSectionsAndLanguagesAreWhole() {
-        listOf("Languages", "Playback", "Sound", "Signed-in devices", "Account", "About").forEach {
+        listOf("Languages", "Name", "Playback", "Sound", "Signed-in devices", "Account", "About").forEach {
             assertFocusedWhole(it)
             compose.press(KEYCODE_DPAD_DOWN)
         }
-        repeat(6) { compose.press(KEYCODE_DPAD_UP) }
+        repeat(7) { compose.press(KEYCODE_DPAD_UP) }
         assertFocusedWhole("Languages")
 
         compose.press(KEYCODE_DPAD_RIGHT)

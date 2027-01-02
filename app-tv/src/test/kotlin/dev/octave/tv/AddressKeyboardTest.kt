@@ -10,9 +10,6 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.core.graphics.Insets
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import dev.octave.tv.signin.HostLookup
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -30,10 +27,6 @@ private const val FIELD = "Server address"
 private const val HEADING = "Where is your server?"
 private const val HINT = "The address you were given, such as media.example.com"
 private const val EXPLANATION = "Octave plays the films and shows on your own server. Whoever runs it can tell you its address."
-
-// The system keyboard's height at 1080p, as Android reports it to the window: Gboard for Android TV, captured on the
-// Shield, stands about this tall.
-private const val KEYBOARD_HEIGHT = 480
 
 // The gap the frames draw between the hint under the field and the keyboard's top edge, in screen pixels.
 private const val HINT_CLEARANCE = 24
@@ -146,26 +139,6 @@ class AddressKeyboardTest {
 
         assertEquals("Continue", compose.focusedName())
     }
-}
-
-// The keyboard as Android reports it to the window: its height at the foot of the screen, so the page lifts as it does
-// on a TV. Closing it reports no height at all.
-private fun AndroidComposeTestRule<*, MainActivity>.keyboardOpen() = imeIs(KEYBOARD_HEIGHT)
-
-// Gboard for Android TV as it reaches the window: up, and covering the screen, but without a height to lift by.
-private fun AndroidComposeTestRule<*, MainActivity>.floatingKeyboardOpen() = imeIs(0, shown = true)
-
-private fun AndroidComposeTestRule<*, MainActivity>.keyboardClosed() = imeIs(0)
-
-private fun AndroidComposeTestRule<*, MainActivity>.imeIs(height: Int, shown: Boolean = height > 0) {
-    runOnUiThread {
-        val insets = WindowInsetsCompat.Builder()
-            .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, height))
-            .setVisible(WindowInsetsCompat.Type.ime(), shown)
-            .build()
-        ViewCompat.dispatchApplyWindowInsets(activity.window.decorView, insets)
-    }
-    waitForIdle()
 }
 
 // Where a part of the page is drawn, read from the screen.

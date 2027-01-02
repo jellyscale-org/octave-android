@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Rect
 import kotlinx.coroutines.delay
 import dev.octave.design.OctaveTokensTvDark as Tokens
 
@@ -16,6 +17,7 @@ import dev.octave.design.OctaveTokensTvDark as Tokens
 internal typealias FocusRows = Map<String, List<String>>
 
 internal const val ADD_KEY = "add"
+internal const val ADD_PROFILE_KEY = "add-profile"
 
 // The disc or button focus is on its way to. It draws the ring and the lift as if focus had got there, so that the
 // screen's first frame has them.
@@ -46,11 +48,20 @@ internal class WhosWatchingFocus {
     var placed by mutableStateOf(false)
         private set
 
+    // Where Add a profile is drawn, for the menu it opens.
+    var addProfileBounds = Rect.Zero
+
     fun requester(key: String): FocusRequester = requesters.getOrPut(key) { FocusRequester() }
 
     fun focused(key: String) {
         focused = key
         placed = true
+    }
+
+    // Once the rows are drawn again, after another screen has taken their place, focus goes to `key`.
+    fun returnTo(key: String) {
+        focused = key
+        placed = false
     }
 
     fun drawn(rows: FocusRows) {
@@ -62,12 +73,17 @@ internal class WhosWatchingFocus {
     // come that hold one of the `preferred`.
     fun aim(rows: FocusRows, preferred: List<String>, waiting: Boolean): String? {
         val here = focused ?: return first(rows, preferred, waiting)
-        if (here == ADD_KEY || rows.values.any { here in it }) return null
-        val account = drawn.entries.firstOrNull { here in it.value } ?: return anywhere(rows)
+        if (here == ADD_KEY) return null
+        val before = drawn.entries.firstOrNull { here in it.value }
+        val rowNow = rows.entries.firstOrNull { here in it.value }
+        // Add a profile goes on to another account's row as its own goes: it is drawn afresh there, without focus.
+        if (rowNow != null) return here.takeUnless { placed && before?.key == rowNow.key }
+        val account = before ?: return anywhere(rows)
         val now = rows[account.key].orEmpty()
         // Try again, whose key is its account's, gives way to the profiles as a first focus does.
         if (here == account.key && now.isNotEmpty()) return first(mapOf(account.key to now), preferred, waiting = false)
-        return now.getOrNull(account.value.indexOf(here)) ?: now.lastOrNull() ?: anywhere(rows)
+        val discs = now - ADD_PROFILE_KEY
+        return discs.getOrNull(account.value.indexOf(here)) ?: discs.lastOrNull() ?: anywhere(rows)
     }
 
     private fun first(rows: FocusRows, preferred: List<String>, waiting: Boolean): String? {

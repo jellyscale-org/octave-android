@@ -211,21 +211,21 @@ class SharedScreenTest {
         compose.onNode(hasText("v1")).assertIsDisplayed()
     }
 
-    // From Home: the menu's Settings row, then Down past Playback and Sound to Shared screen.
+    // From Home: the menu's Settings row, then Down past Name, Playback and Sound to Shared screen.
     private fun openSharedScreen() {
         compose.press(KEYCODE_DPAD_LEFT)
         openSettingsAfresh()
         assertEquals("Shared screen, $ASK", compose.focusedName())
     }
 
-    // From the menu's Home row, Settings opened afresh on its first section, then Down past Playback and Sound to Shared
-    // screen.
+    // From the menu's Home row, Settings opened afresh on its first section, then Down past Name, Playback and Sound
+    // to Shared screen.
     private fun openSettingsAfresh() {
         repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
         assertEquals("Settings", compose.focusedName())
         compose.press(KEYCODE_DPAD_CENTER)
         assertTrue(compose.focusedName().startsWith("Languages, "))
-        repeat(3) { compose.press(KEYCODE_DPAD_DOWN) }
+        repeat(4) { compose.press(KEYCODE_DPAD_DOWN) }
     }
 
     // From the Shared screen section: the TV goes straight to the profile in use.

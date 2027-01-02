@@ -155,6 +155,15 @@
     <string name="who_may_be_off">It may be off, or this TV may be offline. Octave will try again in %1$s.</string>
     <string name="who_may_be_off_trying">It may be off, or this TV may be offline. Trying again…</string>
     <string name="account_add">Add an account</string>
+    <!-- Add a profile, from Who's watching?, and Settings, Name: the field, then why a name wasn't taken, by the name typed. -->
+    <string name="profile_add">Add a profile</string>
+    <string name="profile_add_body">They get their own Continue watching, history and languages. Anyone on this TV can choose them.</string>
+    <string name="profile_add_action">Add</string>
+    <string name="profile_name">Name</string>
+    <string name="profile_name_empty">Enter a name.</string>
+    <string name="profile_name_taken">Someone here is already called %1$s.</string>
+    <string name="profile_too_many">This account has as many profiles as it can.</string>
+    <string name="profile_add_failed">Couldn’t add a profile right now.</string>
     <!-- A title page's description, facts and cast, and More's menu. -->
     <!-- What a screen reader says for More and Less at the end of a description. -->
     <string name="a11y_read_more">Read the whole description</string>
