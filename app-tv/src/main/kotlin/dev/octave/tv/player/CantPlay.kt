@@ -287,7 +287,7 @@ private fun nameLine(why: Unplayable, request: PlayRequest, show: String): Strin
 @Composable
 private fun wordsFor(why: Unplayable, kind: String, title: String): CantPlayWords = when (why) {
     Unplayable.OnThisDevice -> CantPlayWords(
-        sharedWords(SharedR.string.player_refusal_cant_play_title, "title" to title),
+        sharedWords(SharedR.string.player_refusal_cant_play_right_now_title, "title" to title),
         sharedWords(SharedR.string.player_stopped_unknown_body),
     )
     is Unplayable.Refused -> refusedWordsFor(why, kind, title)
