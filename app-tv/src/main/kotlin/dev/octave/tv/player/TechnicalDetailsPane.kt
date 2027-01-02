@@ -100,6 +100,7 @@ private fun TechnicalCellColumn(cell: TechnicalCell, differs: Boolean, modifier:
                 HOW_TABLE_META,
                 Modifier.padding(top = if (cell.primary != null) HOW_WHY_TOP else 0.tvDp),
                 color = colors.textSecondary,
+                semiBold = cell.emphasized?.length ?: 0,
             )
         }
     }

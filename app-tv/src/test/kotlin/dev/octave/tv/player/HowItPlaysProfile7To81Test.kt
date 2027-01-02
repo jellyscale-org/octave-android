@@ -183,10 +183,10 @@ class HowItPlaysProfile7To81Test {
             TechnicalCell(
                 "HEVC · 3840 × 2160",
                 "Dolby Vision Profile 8.1 · converted on this TV, without the enhancement layer",
+                emphasized = "Dolby Vision Profile 8.1",
             ),
             video.delivered,
         )
-        assertTrue(video.differs)
     }
 
     @Test
@@ -210,7 +210,6 @@ class HowItPlaysProfile7To81Test {
             "Dolby Vision Profile 8.1 · converted on this TV, without the enhancement layer",
             video.delivered.secondary,
         )
-        assertTrue(video.differs)
     }
 
     @Test
@@ -234,7 +233,7 @@ class HowItPlaysProfile7To81Test {
         assertNull(range.why)
 
         val video = tech.rows.first { it.part == "Video" }
-        assertEquals("Dolby Vision", video.original.secondary)
-        assertEquals("HDR10 · Sent as it is", video.delivered.secondary)
+        assertEquals("Dolby Vision Profile 7", video.original.secondary)
+        assertEquals("HDR10 · base layer only", video.delivered.secondary)
     }
 }

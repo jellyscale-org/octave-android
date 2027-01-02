@@ -94,6 +94,20 @@ private val PICTURE_NOT_PLAYED_WAYS = setOf(
 // The Dolby and DTS formats that this TV can pass through as a bitstream or decode with Octave's bundled decoder.
 private val DECODABLE_PASSTHROUGH_CODECS = setOf("ac3", "eac3", "truehd", "dts")
 
+private val DOLBY_VISION_PROFILE = Regex("""(\d+)(\.\d+)?""")
+
+// The server's "7.6" or "5.0" is profile and compatibility id; Profiles 5 and 7 are named by the profile alone.
+// Null for anything else it sends, such as "hdr10".
+internal fun dolbyVisionProfileName(profile: String?): String? {
+    val match = profile?.let(DOLBY_VISION_PROFILE::matchEntire) ?: return null
+    val major = match.groupValues[1]
+    return if (major == "5" || major == "7") major else profile
+}
+
+// Once Profile 7's layers are removed, `hdr` names only the base layer; a source profile still says Dolby Vision.
+internal fun filmRangeCode(how: How): String =
+    if (how.picture.sourceProfile.isNullOrBlank()) how.picture.hdr else "dolby-vision"
+
 // True only when the answer chose 7.6->8.1 and the player is actively converting frames (never after fallback).
 internal fun isConvertingDolbyVision(
     how: How,
@@ -175,7 +189,7 @@ internal fun howItPlays(input: HowItPlaysInput, words: HowItPlaysWords): HowItPl
     val loweredSize = limitSize?.takeUnless { asItIs(how.picture.sent) }?.let { limitedSizeName(how.picture, words) }
     val hereSize = loweredSize ?: sizeName(how.picture.width, how.picture.height, words)
     val filmSize = if (asItIs(how.picture.sent)) hereSize else sizeName(how.picture.filmWidth, how.picture.filmHeight, words)
-    val filmRange = rangeName(how.picture.hdr, words)
+    val filmRange = rangeName(filmRangeCode(how), words)
     val hereRange = rangeName(shownRangeCode, words)
     val filmSoundLabel = input.soundTrack?.let { filmSound(it, input.locale, words) }
     val hereSoundLabel = input.soundTrack?.let { soundHere(how, it, decodedOnTv, input.locale, words) }
@@ -247,7 +261,9 @@ private fun summaryLine(
     if (rangeChangedOnTv && soundDecodedOnTv) return words.summaryTvChangesBoth
     if (rangeChangedOnTv) return words.summaryTvChangesRange
     if (soundDecodedOnTv) return words.summaryTvChangesSound
-    return words.summaryAsItIs
+    // Nothing establishes that a TV uses Profile 7's enhancement layer; a minimal one carries no picture detail.
+    val layerMayBeUnused = dolbyVisionProfileName(how.picture.sourceProfile) == "7" && how.picture.enhancementLayer != "mel"
+    return if (layerMayBeUnused) words.summaryAsItIsNothingConverted else words.summaryAsItIs
 }
 
 private fun collectReasons(

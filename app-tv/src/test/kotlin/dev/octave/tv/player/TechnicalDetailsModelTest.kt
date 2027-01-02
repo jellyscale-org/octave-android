@@ -129,7 +129,7 @@ class TechnicalDetailsModelTest {
             TechnicalRow(
                 "Video",
                 TechnicalCell("HEVC · 3840 × 2160", "HDR10"),
-                TechnicalCell("H.264 · 1920 × 1080", "Standard range · re-encoded"),
+                TechnicalCell("H.264 · 1920 × 1080", "Standard range · re-encoded", "Standard range"),
                 differs = true,
             ),
             techRowOf(hlsConverted, "Video"),

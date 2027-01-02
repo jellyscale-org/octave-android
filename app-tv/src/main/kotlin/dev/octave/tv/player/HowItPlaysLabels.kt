@@ -48,6 +48,7 @@ internal interface HowItPlaysWords : SubtitleWords {
     val formatVorbis: String
     val formatPcm: String
     val summaryAsItIs: String
+    val summaryAsItIsNothingConverted: String
     val summaryPictureConverted: String
     // Said instead of the summaries above when the Sound row isn't shown: they speak only of the picture.
     val summaryPictureOnlyAsItIs: String
